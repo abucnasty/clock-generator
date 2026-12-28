@@ -4,6 +4,9 @@ use crate::config::clock_kind;
 use crate::contracts::config::EnableControl;
 use crate::world::{Control, ControlKind};
 
+/// The run's window cycle, which a window without one of its own counts on: its ticks, and its exact ratio where it has one
+pub type WindowCycle = (f64, Option<crate::fraction::Fraction>);
+
 /// The always control, as fromConfig gives every inserter
 pub(super) fn always() -> Control {
     Control { is_game_clock: false, looks_ahead: true, decider_build_order: None, kind: ControlKind::Always }
@@ -11,14 +14,14 @@ pub(super) fn always() -> Control {
 
 /// The control coldControlledTrialBuild puts an inserter on from its config's override (ConfigurableEnableControlFactory),
 /// after `resetAll(true)`: a clock of the game on a whole-tick window cycle starts at tick 0, dark for its latency
-pub(super) fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<Control> {
+pub(super) fn control_of(id: &str, c: &Option<EnableControl>, exact: Option<crate::fraction::Fraction>, window_cycle: Option<WindowCycle>) -> Res<Control> {
     let Some(c) = c else { return Err(format!("{id}: planning control (no override)")) };
     match c.mode.as_str() {
         "ALWAYS" => Ok(always()),
         "CLOCKED" => {
-            let (w, matching) = match (c.window_cycle_ticks, plan) {
+            let (w, matching) = match (c.window_cycle_ticks, window_cycle) {
                 (Some(w), _) => (w, exact.filter(|p| p.to_decimal() == w)),
-                (None, Some(plan)) => (plan.total_duration_ticks.to_decimal(), plan.exact.map(|_| plan.total_duration_ticks)),
+                (None, Some(run)) => run,
                 (None, None) => return Err(format!("{id}: a clock on the plan's window cycle")),
             };
             if !(w.is_finite() && w > 0.0) {
@@ -52,11 +55,12 @@ impl Build {
     }
 
     /// Only configured overrides go in this map. Absent and AUTO use the entity's planner control.
-    pub fn configured_controls(&self, exact: Option<crate::fraction::Fraction>, plan: &crate::plan::Plan) -> Res<std::collections::HashMap<String, Control>> {
+    /// `exact`: the ratio of the run's options, for a window cycle that a control names.
+    pub fn configured_controls(&self, exact: Option<crate::fraction::Fraction>, window_cycle: WindowCycle) -> Res<std::collections::HashMap<String, Control>> {
         self.inserters.iter().map(|a| (&a.id, &a.control))
             .chain(self.drills.iter().map(|d| (&d.id, &d.control)))
             .filter(|(_, c)| c.as_ref().is_some_and(|c| c.mode != "AUTO"))
-            .map(|(id, c)| Ok((id.clone(), control_of(id, c, exact, Some(plan))?)))
+            .map(|(id, c)| Ok((id.clone(), control_of(id, c, exact, Some(window_cycle))?)))
             .collect()
     }
 }
