@@ -622,6 +622,7 @@ impl<'a> Recorded<'a> {
             hand.find_events(&alarms, to_tick);
         }
         let joins = hands.iter().map(|_| OnceCell::new()).collect();
+        // needs the full list of inserters, also those without a known place of their decider: one left out leaves its ticks sorted
         let mut unsorted = Bits::new(ticks);
         for hand in hands.iter().filter(|hand| hand.decider_build_order.is_none() && hand.scheduler_place.is_some()) {
             for (tick, before, after) in hand.shown.changes() {

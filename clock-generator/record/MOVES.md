@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: count wakeups in the order in which inserters switch on (#1585)
+
+Of two inserters that switch on in the same tick at a machine, the count always took the other one first. Now it takes the order from the simulator, so it no longer misses the wakeups that the later one causes. Every count that moved on an unchanged clock rose. The verdict and the rate of each selected clock are the same, and each of them holds.
+
+- config-ACCUMULATOR_320: selected coordinated_sources with other windows, wakeups 0 -> 44.444 a minute; the old clock really has 88.889, so the step that narrows the windows runs now and halves that. The alternative time_division_windows 888.889 -> 918.519
+- blocked-blocked-output-turbo-stack-1: selected takt_batches -> coordinated_sources, wakeups 0 -> 0 a minute; the old clock really has 18.75, so the further searches run now. They add takt_batches_observed and time_study_windows (18.75 each) and coordinated_sources, and takt_batches is no longer listed. The alternative time_division_windows 0 -> 18.75
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: the same selected clock, wakeups 2387.603 -> 2396.901 a minute; the simulator has 2419.215
+- variants-SUPERCAPACITOR_960_11_WITNESS: the same selected clock, wakeups 4690.967 -> 4769.319 a minute; the simulator has 4795.563
+- Only alternatives, the same clocks with more wakeups: blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-4, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-ELECTROMAGNETIC_SCIENCE_480, config-IRON_BACTERIA_380_CULTIVATION, config-MILITARY_SCIENCE_240, config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN, config-STEEL_PLATE_26_WAGON_CHEST, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-unmirrored-backed-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-STEEL_HUB_26_CONTAINER_OUTPUT
+
 ## chore: keep a change of wording out of the record
 
 The results hashes of a record file no longer cover the texts that users read, so a change of wording alone no longer moves a record file. README.md, "What is a text", names the texts. The files have a new format number for it. No selected clock moved, and the clock hash, the windows, the verdict, the rate and the wakeups of all 524 clocks are the same.

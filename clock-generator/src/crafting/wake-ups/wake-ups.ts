@@ -230,7 +230,7 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
         countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
         return [inserter.inserter_id, joins] as const;
     }));
-    // without a place for each inserter switched on in a tick the simulator sorts none of them by their deciders
+    // without a place for each inserter switched on in a tick the simulator sorts none of them by their deciders: needs the full list of inserters, also those without a known place
     const unsorted = new Set(inserters.filter(leavesUnsorted)
         .flatMap(it => Array.from(joined.get(it.inserter_id)!).filter((join, tick) => join === joinKey(tick, JOIN_SWITCH_ON))));
     return { ...first_pass, joined, unsorted };
