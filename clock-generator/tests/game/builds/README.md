@@ -207,7 +207,8 @@ operating condition. Cache entries keep underground entrances and exits separate
 affect arm travel.
 
 `BELT_CLOCK_EXPECTATIONS` selects other summaries when verifying a later simulator revision: a family's controls
-file, or a history file and the PR of the recording, `<file>#<pr>` ([clock-controls.ts](clock-controls.ts)). The
+file, or a history file and the commit of the recordings as `recorded.commit` has it, `<file>#<commit>`
+([clock-controls.ts](clock-controls.ts)). The
 history files keep the superseded recordings as experiment evidence; do not overwrite their observations with new clock
 results. Always pair a replay with the summaries of the same retained run: the committed summaries are the durable
 record, and a replay needs captures made locally.
@@ -251,7 +252,7 @@ saves the selected rate, required supply and clock id in `generation-selection.j
 is available in its cache.
 
 To replay against the original 39 controls, set
-`BELT_CLOCK_EXPECTATIONS=tests/game/builds/pickup-clock-history-controls.json#245` with a recording directory of
+`BELT_CLOCK_EXPECTATIONS=tests/game/builds/pickup-clock-history-controls.json#ea649b8b` with a recording directory of
 those clocks made locally; the original recordings were not kept. Current captures use pickup-clock-controls.json by
 default. Always retain failed captures for diagnosis;
 the passing measurement test alone does not certify a clock that a control records below target.
@@ -379,7 +380,7 @@ but fail recovery: turbo moving in both mirroring states, and express moving whe
 changed recommended clocks need fresh game verification rather than replacement of the old counts.
 
 The current default expectations are [over-hood-clock-controls.json](over-hood-clock-controls.json), each entry with
-the PR that recorded it and its frozen head. The two express moving mixed-item variants whose recommended clock #272
+the commit of its recording and its frozen head. The two express moving mixed-item variants whose recommended clock #272
 changed (observed windows judge each lane-phase start over its repeating pattern) were re-recorded from the generator on
 Factorio 2.1.21 (frozen head `4162ddfe`, the PR's source commit before its last amend), both exact in baseline and
 recovery:

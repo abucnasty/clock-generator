@@ -1,7 +1,8 @@
 import fs from "fs";
-import {describe, expect, test} from "vitest";
+import path from "path";
+import {describe, expect, test, vi} from "vitest";
 import {config_paths} from "../../../src/config/config-paths";
-import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
+import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
 import {cold_start} from "./pickup-clock-cold-start-runs";
 import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
@@ -44,6 +45,19 @@ describe.each(FAMILIES)("%s", file => {
     });
 });
 
+test("BELT_CLOCK_EXPECTATIONS finds every recording of every history file by its commit", () => {
+    const files = fs.readdirSync(__dirname).filter(file => file.endsWith("-clock-history-controls.json"));
+    expect(files.length).toBeGreaterThan(0);
+    try {
+        for (const file of files) for (const [name, entries] of Object.entries(readControls<ClockHistory>(file).cases)) for (const {recorded, native} of entries) {
+            vi.stubEnv("BELT_CLOCK_EXPECTATIONS", `${path.join(__dirname, file)}#${recorded.commit}`);
+            expect(expectedNativeSummary("unused", name), `${file} ${name} ${recorded.commit}`).toEqual(native);
+        }
+    } finally {
+        vi.unstubAllEnvs();
+    }
+});
+
 test("a stock guard waiver stands on exactly the recordings that fail the guard", () => {
     const entries = FAMILIES.flatMap(file => Object.entries(readControls<ClockControls<AnyNativeSummary>>(file).cases));
     const failing = entries.filter(([, {native}]) => isRunSummary(native) && native.stock?.holds === false).map(([name]) => name);
@@ -53,7 +67,7 @@ test("a stock guard waiver stands on exactly the recordings that fail the guard"
 
 describe("pinMismatches", () => {
     const entry = (recorded: object, pin = "b".repeat(64)): ClockControl => ({
-        recorded: {pr: 1, commit: "c0ffee", frozen_head: null, clock_basis: "capture", ...recorded},
+        recorded: {commit: "c0ffee", frozen_head: null, clock_basis: "capture", ...recorded},
         native: {generationVerdict: "stable", target: 1, period: 10, expected: 5, baseline: [5], recovery: []},
         generation: {period: 10, expected: 5, verdict: "stable", selection: {id: "x", holds: true, rate: 1, supply: null}, clock_sha256: pin},
     });
@@ -83,7 +97,7 @@ describe("pinMismatches", () => {
 describe("pinMismatches for a hand-made clock", () => {
     const hash = "c".repeat(64);
     const owner = (recorded: object = {}, extra: object = {}): ClockControl => ({
-        recorded: {pr: 1, commit: "c0ffee", frozen_head: null, clock_basis: "built", clock_sha256: hash, ...recorded},
+        recorded: {commit: "c0ffee", frozen_head: null, clock_basis: "built", clock_sha256: hash, ...recorded},
         native: {generationVerdict: "the build's own clock", target: 1, period: 10, expected: 5, baseline: [5], recovery: []},
         ...extra,
     });
@@ -148,7 +162,7 @@ test("cold reference checks include history without accepting missing or orphane
 
 describe("historical identity validation", () => {
     const entry: ClockControl = {
-        recorded: {pr: 1, commit: "c0ffee", frozen_head: null, clock_sha256: "a".repeat(64), clock_basis: "capture"},
+        recorded: {commit: "c0ffee", frozen_head: null, clock_sha256: "a".repeat(64), clock_basis: "capture"},
         native: {generationVerdict: "stable", target: 1, period: 10, expected: 5, baseline: [5], recovery: []},
         generation: {period: 10, expected: 5, verdict: "stable", selection: {id: "x", holds: true, rate: 1, supply: null}, clock_sha256: "a".repeat(64)},
     };
@@ -168,7 +182,7 @@ describe("historical identity validation", () => {
         expect(pinMismatches({one: captured})).toEqual([]);
         const invalid = {...captured, recorded: {...captured.recorded, capture: {...captured.recorded.capture, control_head: "short"}}};
         expect(pinMismatches({one: invalid})[0]).toContain("full control and harness commit identities");
-        expect(pinMismatches({one: {...captured, recorded: {...captured.recorded, pr: 1, commit: "made-up"} as unknown as ClockControl["recorded"]}})[0]).toContain("must not claim pin publication identifiers");
+        expect(pinMismatches({one: {...captured, recorded: {...captured.recorded, commit: "made-up"} as unknown as ClockControl["recorded"]}})[0]).toContain("must not claim a pin commit");
         expect(pinMismatches({one: {...captured, recorded: {...captured.recorded, clock_basis: "history"}}})[0]).toContain("requires the capture clock basis");
     });
 });
@@ -322,7 +336,7 @@ describe("the record", () => {
         const alternative = (extra: object = {}) => ({id: "x", verdict: "stable", holds: true, rate: 1, supply: null, window_cycle_ticks: 10, clock_sha256: pinned, ...extra});
         const job = (alternatives = [alternative()], selected = "x"): RecordJob => ({job: "config-ONE", selected, alternatives});
         const entry = (extra: Partial<ClockControl> = {}): ClockControl => ({
-            recorded: {pr: 1, commit: "c0ffee", frozen_head: null, clock_basis: "capture", clock_sha256: pinned},
+            recorded: {commit: "c0ffee", frozen_head: null, clock_basis: "capture", clock_sha256: pinned},
             native: {generationVerdict: "stable", target: 1, period: 10, expected: 5, baseline: [5], recovery: []},
             generation: {period: 10, expected: 5, verdict: "stable", selection: {id: "x", holds: true, rate: 1, supply: null}, clock_sha256: pinned},
             ...extra,

@@ -172,7 +172,7 @@ export async function recordMissingRecording(item: MissingRecordingCase, {factor
     };
     fs.writeFileSync(path.join(directory, "verdict.json"), JSON.stringify(verdict, null, 1) + "\n");
     fs.writeFileSync(path.join(directory, "controls-entry.json"), JSON.stringify({
-        recorded: {pr: 0, commit: null, frozen_head: null, clock_sha256: clockHash(exported), clock_basis: "capture"},
+        recorded: {commit: null, frozen_head: null, clock_sha256: clockHash(exported), clock_basis: "capture"},
         native: summary,
         generation: {period, expected: Math.round(target * period / 60 * 1e3) / 1e3, verdict: selected.verdict,
             selection: {id: selected.id, holds: selected.assessment.holds, rate: selected.assessment.items_per_second, supply: selected.belt?.kind ?? null},

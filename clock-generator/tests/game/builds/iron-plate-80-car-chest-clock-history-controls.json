@@ -4,7 +4,6 @@
     "car-derived": [
       {
         "recorded": {
-          "pr": 803,
           "commit": "c507b0f1",
           "frozen_head": "c507b0f1",
           "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
@@ -97,7 +96,6 @@
     "car-derived-takers-last": [
       {
         "recorded": {
-          "pr": 803,
           "commit": "c507b0f1",
           "frozen_head": "c507b0f1",
           "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",

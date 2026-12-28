@@ -3,7 +3,6 @@
  "cases": {
   "generated-as-is": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
@@ -74,7 +73,6 @@
   },
   "generated-backed-up": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
@@ -145,7 +143,6 @@
   },
   "per-hand-as-is": {
    "recorded": {
-    "pr": 668,
     "commit": "f659fb4b",
     "frozen_head": "f659fb4b",
     "note": "recorded under the protocol in game ticks on the per-hand windows' clock (#638)",
@@ -216,10 +213,9 @@
   },
   "per-hand-backed-up": {
    "recorded": {
-    "pr": 0,
     "commit": "bb1598e8",
     "frozen_head": "bb1598e8",
-    "note": "recorded under the protocol in game ticks on the engine of this head; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks on the engine of this head",
     "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3",
     "clock_basis": "capture"
    },

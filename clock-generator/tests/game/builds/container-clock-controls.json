@@ -3,10 +3,9 @@
   "cases": {
     "container-car-mixed": {
       "recorded": {
-        "pr": 0,
         "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
         "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "ef6a5269734b5f615d9d19315895ab14a0b9683c4dbad267703587a06da74343",
         "clock_basis": "capture"
       },
@@ -81,10 +80,9 @@
     },
     "container-tank-mixed": {
       "recorded": {
-        "pr": 0,
         "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
         "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "ef6a5269734b5f615d9d19315895ab14a0b9683c4dbad267703587a06da74343",
         "clock_basis": "capture"
       },
@@ -159,10 +157,9 @@
     },
     "container-wagon-filtered": {
       "recorded": {
-        "pr": 0,
         "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "430c6ae1b173465ed07aa59e6917c9e1360618a13dc4436f53d6bee40db3e794",
         "clock_basis": "capture"
       },
@@ -237,10 +234,9 @@
     },
     "container-wagon-legendary": {
       "recorded": {
-        "pr": 0,
         "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21",
         "clock_basis": "capture"
       },
@@ -315,10 +311,9 @@
     },
     "container-wagon-legendary-mixed": {
       "recorded": {
-        "pr": 0,
         "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
         "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "ef6a5269734b5f615d9d19315895ab14a0b9683c4dbad267703587a06da74343",
         "clock_basis": "capture"
       },
@@ -393,10 +388,9 @@
     },
     "container-wagon-normal": {
       "recorded": {
-        "pr": 0,
         "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
         "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
         "clock_sha256": "d3dd0c6a299dc0823c2f32dc8b2e9bdadeab8fda38cb56e18147390a39a76d21",
         "clock_basis": "capture"
       },

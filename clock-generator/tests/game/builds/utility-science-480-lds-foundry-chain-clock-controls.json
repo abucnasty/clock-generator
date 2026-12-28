@@ -3,10 +3,9 @@
  "cases": {
   "generated-one-copy": {
    "recorded": {
-    "pr": 0,
     "commit": "3c26c00f",
     "frozen_head": "3c26c00f",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "7d66c2cd9fc512466aa1c686d6cd249f0a18ad5d694a51fbcf41a8bb576ab69e",
     "clock_basis": "capture"
    },

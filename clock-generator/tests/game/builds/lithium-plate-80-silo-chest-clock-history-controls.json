@@ -4,10 +4,9 @@
     "lithium-silo-swings-1": [
       {
         "recorded": {
-          "pr": 0,
           "commit": "57c76634",
           "frozen_head": "57c76634",
-          "note": "recorded under the protocol in game ticks on the engine of this head; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks on the engine of this head",
           "clock_sha256": "e7f4037c281300ef659c12ffe7392f8cb3d77d1fae7689b0b8da36f7275fc0f5",
           "clock_basis": "capture"
         },
@@ -84,7 +83,6 @@
     "lithium-silo-swings-7": [
       {
         "recorded": {
-          "pr": 837,
           "commit": "05d7dc86",
           "frozen_head": "05d7dc86",
           "note": "recorded again under the protocol in game ticks (Factorio 2.1.24) when the output belt came into the run of one copy and the generation moved this clock from 61effe33; the game reaches no steady state with it, as with 61effe33",
@@ -122,7 +120,6 @@
     "lithium-silo-selected-staged": [
       {
         "recorded": {
-          "pr": 858,
           "commit": "8e0cd17e",
           "frozen_head": "8e0cd17e",
           "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
@@ -200,10 +197,9 @@
       },
       {
         "recorded": {
-          "pr": 0,
           "commit": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
           "frozen_head": "84e63072fe8af9ad85c3f0777ea3b148b004c543",
-          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
           "clock_sha256": "659169f8acc8e4dea27b02701ce6f218e1245a4f7fdae10ddd726bd77ef9342c",
           "clock_basis": "capture"
         },
@@ -278,10 +274,9 @@
       },
       {
         "recorded": {
-          "pr": 0,
           "commit": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
           "frozen_head": "03d6f16bedc2cc85d614a6d1da5c890456385ede",
-          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
           "clock_sha256": "54659686b2283fc8f6540628237968fe35c2b2a1d5ae7687b5752c5811b1fad0",
           "clock_basis": "capture"
         },

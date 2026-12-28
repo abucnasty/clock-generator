@@ -3,7 +3,6 @@
   "cases": {
     "generated-one-copy": {
       "recorded": {
-        "pr": 852,
         "commit": "214bd7ad",
         "frozen_head": "214bd7ad",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
