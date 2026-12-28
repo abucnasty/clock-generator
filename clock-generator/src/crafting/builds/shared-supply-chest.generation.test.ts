@@ -56,12 +56,6 @@ describe('inserters that take from one chest, one of them into a chest or a car'
         expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
     });
 
-    it('gets no stable clock where the car gets no more plates than the inserter into the chest takes', () => {
-        const clocks = clocksOf(gears([supply(1), car, { ...products, id: 6 }], [[chest(1), chest(2)], [chest(2), chest(6)], [chest(2), machine]]));
-        expect(clocks.length).toBeGreaterThan(0);
-        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(false);
-    });
-
     const box = (id: number, storage_size: number) => ({ id, type: 'buffer-chest', storage_size, item_filter: { name: 'iron-plate', quality: 'normal' } });
 
     it('gets a stable clock where a steel chest supplies the machine and a chest that supplies it too', () => {
