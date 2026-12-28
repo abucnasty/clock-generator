@@ -12,8 +12,8 @@ use std::sync::Arc;
 use crate::hash::FxHashMap;
 use crate::world::inserter::use_control;
 use super::prepare::{
-    Prepared, fill, held_off, kick_start, kick_start_allowed, kick_start_items,
-    looping_of, prepared_with, set_up_the_named_start,
+    Prepared, crafts_by_id, crafts_with_backpressure, fill, held_off, kick_start, kick_start_allowed, kick_start_items,
+    looping_of, prepared_alone, prepared_with, set_up_the_named_start,
     tracks_prepare_states,
 };
 use super::outcome::{
@@ -193,6 +193,40 @@ fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan
 fn cold_inserter_clocks(b: &plan::PlanBuild, plan: &plan::Plan) -> Res<Vec<plan::InserterClock>> {
     let shares = if b.inserters.iter().any(|a| plan::fuel_only(b, a)) { plan::crafting_shares(b, plan)? } else { Vec::new() };
     plan::unplanned_inserter_clocks(b, plan.window_cycle_ticks()?, Some(&shares), &plan.off())
+}
+
+/// The controls that a planning run sets on its prepared build: the configured ones and the planner's
+#[allow(clippy::too_many_arguments)]
+fn planning_controls(build: &config::Build, world: &World, labels: &config::Labels, plan: &plan::Plan, clocks: &[plan::InserterClock], exact: Option<crate::fraction::Fraction>, window_cycle: config::WindowCycle, relative_start: i64, fill_late: bool, belt_inputs_on_latch: bool) -> Res<planning::PlannerControls> {
+    let configured = build.configured_controls(exact, window_cycle)?;
+    planning::controls_of(world, labels, &build.plan_build(), plan, clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)
+}
+
+/// `prepare_only`, and why a planning run with no options refuses the build on that preparation: at its plan, its inserter
+/// clocks or its controls. A target that counts an item destroyed prepares nothing (`prepared_with`), so it gives no ticks
+/// and crafts. A window cycle over the budget is no refusal here: a generation plans such a build again on a shorter one.
+#[allow(clippy::type_complexity)]
+pub fn prepare_with_controls(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Res<(Option<(u64, Vec<(String, i64)>)>, Option<String>)> {
+    let build = config::build_of(config, data)?;
+    let (setpoint, overrides) = plan::targets_of(&config.setpoint, config.overrides.as_ref())?;
+    let (prepared, world, labels) = if setpoint.destroyed {
+        let (world, labels) = config::world_of_in(&build, data, radius, false, config::TakerOrder::of(None)?, &[])?;
+        (None, world, labels)
+    } else {
+        let (ticks, world, labels) = prepared_alone(&build, data, radius)?;
+        (Some((ticks, crafts_by_id(&world, &labels))), world, labels)
+    };
+    let b = build.plan_build();
+    let controls = || {
+        let counts: Vec<i64> = prepared.iter().flat_map(|(_, crafts)| crafts).map(|(_, crafts)| *crafts).collect();
+        let plan = plan::plan_of(&b, &setpoint, &overrides, &counts, fractional_swings, &mut || crafts_with_backpressure(config, data, radius))?;
+        let clocks = cold_inserter_clocks(&b, &plan)?;
+        let period = plan.ticks_of_cycles(plan.recipe_lcm)?;
+        let window_cycle = (period.to_decimal(), plan.exact.map(|_| period));
+        planning_controls(&build, &world, &labels, &plan, &clocks, None, window_cycle, world.tick, false, false)
+    };
+    let refused = controls().err();
+    Ok((prepared, refused))
 }
 
 pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Build>) -> Res<()> {
@@ -756,8 +790,8 @@ fn run_clock(
                     }
                 }
                 // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
-                let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), window_cycle)?;
-                let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)?;
+                let exact = exact_period.filter(|_| o.exact_window_cycle.is_some());
+                let planned = planning_controls(&build, &world, &labels, plan, &inserter_clocks, exact, window_cycle, relative_start, fill_late, belt_inputs_on_latch)?;
                 late_output_hands = planned.late_output_hands;
                 for (k, control) in planned.inserters.into_iter().enumerate() {
                     use_control(&mut world.inserters[k], control, false);

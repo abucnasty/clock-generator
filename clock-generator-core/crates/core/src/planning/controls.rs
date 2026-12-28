@@ -262,11 +262,6 @@ fn only_fuel(m: &PlanMachine) -> Option<&crate::plan::PlanFuel> {
     m.fuel.as_ref().filter(|fuel| !m.takes(&fuel.item))
 }
 
-/// The refusal where a planner control would wait on a source's main product that is the fuel of a burner
-fn fuel_input_refused(a: &PlanInserter, m: &PlanMachine, how: &str) -> String {
-    format!("{}: {how} of the fuel of {}, a burner (its fuel slot as the input, not ported)", a.key, m.key)
-}
-
 /// `ConsumptionRate.fromCraftingSpeed(...).rate_per_tick`: Fraction(amount) x speed / energy / 60, a double
 fn consumption_per_tick(m: &PlanMachine, amount: f64) -> Res<f64> {
     Ok(parse(amount)?.mul(&parse(m.crafting_speed)?)?.div(&parse(m.energy_required)?)?.div(&parse(60.0)?)?.to_decimal())
@@ -386,13 +381,13 @@ fn input_inserter_ranges(f: &Factory, a: &PlanInserter) -> Res<Vec<Range>> {
 /// `fromMachinetoMachine` (the factory 530-603): the sink latched on from at most twice a craft's amount of the source's
 /// main product until its insertion limit (`latchedUntilLessThanMinimum`), with the source's next craft ready for a hand
 /// (`sourceIsGreaterThan`) unless the source blocks below a hand; on a split window cycle both under the input's
-/// sub-cycle windows; in the sink's low mode always where the sink blocks below a hand. An inserter that carries only
-/// by-products into a machine that takes no main product waits so on any of them
+/// sub-cycle windows; in the sink's low mode always where the sink blocks below a hand. Into a machine that takes no main
+/// product as an ingredient, an inserter waits so on any product it carries: by-products, and the main product as fuel
 fn from_machine_to_machine(f: &Factory, a: &PlanInserter, (si, sm): (usize, &PlanMachine), (mi, m): (usize, &PlanMachine), tree: &mut Tree) -> Res<usize> {
     let main = &sm.outputs[0];
     let mut waits_on: Vec<&PlanOutput> = Vec::new();
-    if !m.takes(&main.item) && !a.items.contains(&main.item) {
-        waits_on.extend(sm.outputs[1..].iter().filter(|o| a.items.contains(&o.item) && f.sink_input(mi, m, &o.item).is_some()));
+    if !m.takes(&main.item) {
+        waits_on.extend(sm.outputs.iter().filter(|o| a.items.contains(&o.item) && f.sink_input(mi, m, &o.item).is_some()));
     }
     if waits_on.is_empty() {
         waits_on.push(main);
@@ -421,9 +416,6 @@ fn product_conditions(f: &Factory, a: &PlanInserter, (si, sm): (usize, &PlanMach
     let name = &product.item;
     let hand = a.hand_for(name);
     let sink = f.sink_input(mi, m, name);
-    if name == sm.main() && sink.as_ref().is_some_and(|s| s.input == MachineInput::Fuel) {
-        return Err(fuel_input_refused(a, m, "a machine-to-machine latch"));
-    }
     let Some(SinkInput { input, item, per_craft: min, limit }) = sink else {
         return Err(format!("{}: a machine-to-machine input of {}, no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
     };

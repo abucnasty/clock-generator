@@ -54,7 +54,7 @@ describe('simulator preparation in Check', () => {
     });
 
     it.each([
-        ['build refusal', (): string => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'chest:1: unsupported'],
+        ['build refusal', (): string => '{"ok":false,"refused":"chest:1: unsupported","panic":false}', Error, 'Chest 1: unsupported'],
         ['prepare tick limit', (): string => '{"ok":false,"refused":"Simulation exceeded 1,000,000 ticks without reaching ready state"}', Error, '1,000,000 ticks'],
         ['filled rocket silo', (): string => JSON.stringify({ ok: false, refused: FILLED_SILO }), Error, FILLED_SILO_TEXT],
         ['panic', (): string => '{"ok":false,"refused":"prepare panic","panic":true}', SimulatorExecutionError, 'prepare panic'],
@@ -139,11 +139,11 @@ describe('Check of a target that counts the items destroyed', () => {
     });
 
     it.each([
-        ['of its plan', '{"ok":true,"kind":"prepare_only","plan":{"refused":"machine:1: another case"}}'],
-        ['of the build', '{"ok":false,"refused":"chest:14: another case","panic":false}'],
-    ])('leaves any other refusal %s to the generation', (_case, answer) => {
+        ['of its plan', '{"ok":true,"kind":"prepare_only","controls_refused":"machine:1: another case"}', 'machine 1'],
+        ['of the build', '{"ok":false,"refused":"chest:14: another case","panic":false}', 'this build'],
+    ])('puts any other refusal %s in words for the user', (_case, answer, what) => {
         installRunBackend({ core: { run: () => answer } });
-        expect(validateConfig(recycler(0.5))).toMatchObject({ counts: 'destroyed' });
+        expect(() => validateConfig(recycler(0.5))).toThrow(new Error(`There is no plan for ${what}. The clock generator cannot clock that yet.`));
     });
 
     it('reports a failure of the simulator', () => {

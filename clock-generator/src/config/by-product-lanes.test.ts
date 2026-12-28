@@ -8,16 +8,18 @@ import { withByProductLanes } from "./by-product-lanes";
 import { withoutOutsideSupply } from "./outside-supply";
 import { buildKeyOf } from "./pasted-build";
 import { planRepeatedUnitConversion } from "./repeated-unit-conversion";
+import type { PlanningConfig } from "./planning-period";
 import type { Config } from "./schema";
 
 const allRemoved = (id: number) => ({ id, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] });
 const gives = (id: number, name: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(name), request_count: 100 }] });
 
-const uranium = (rates: Rates) => buildOf("uranium-238", 0.5, {
+/** On one part of the period: the period of its own is over the limit, with any count of output swings */
+const uranium = (rates: Rates): Config => ({ ...buildOf("uranium-238", 0.5, {
     machines: [machine(1, "uranium-processing", "centrifuge", 10)],
     belts: [supply(1, "uranium-ore"), belt(2, "uranium-238"), belt(3, "uranium-235", null, rates)],
     arms: [[on(1), at(1)], [at(1), on(2), "uranium-238"], [at(1), on(3), "uranium-235"]],
-});
+}), overrides: { lcm: 1 } as PlanningConfig["overrides"] });
 const scrap = (rates: Rates, more: { machines?: object[]; belts?: object[]; arms?: Arm[] } = {}) => buildOf("iron-gear-wheel", 0.5, {
     machines: [machine(1, "scrap-recycling", "recycler", 2), ...more.machines ?? []],
     belts: [supply(1, "scrap"), belt(2, "iron-gear-wheel"), belt(3, "stone", "ice", rates), ...more.belts ?? []], chests: [allRemoved(9)],

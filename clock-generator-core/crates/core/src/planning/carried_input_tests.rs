@@ -178,3 +178,23 @@ fn an_inserter_from_a_chest_counts_an_ingredient_that_the_machine_also_makes_apa
     assert!(works(0.0, 50.0), "none for the next craft, many made");
     assert!(!works(50.0, 0.0), "many for the next craft, none made");
 }
+
+#[test]
+fn an_inserter_between_machines_waits_on_the_fuel_and_on_the_by_product_it_carries() {
+    // carbon is the main product of the crusher and the fuel of the furnace, sulfur a by-product and the ingredient
+    let mut furnace = machine(2, "explosives", "steel-furnace", 2.0, 0.0);
+    furnace["fuel"] = normal("carbon");
+    let mut build = planned("explosives", 1, &["carbonic-asteroid-chunk", "coal"], &[machine(1, "advanced-carbonic-asteroid-crushing", "crusher", 2.0, 0.0), furnace],
+        &[arm(1, "chest:1", "machine:1", 2, &[]), arm(2, "machine:1", "machine:2", 2, &["carbon", "sulfur"]),
+            arm(3, "chest:1", "machine:2", 2, &["coal"]), arm(4, "machine:2", "chest:9", 2, &[])]);
+    let [carbon, sulfur] = ["carbon", "sulfur"].map(|name| build.item(name));
+    let mut works = |carbon_held: f64, sulfur_held: f64| {
+        build.works(2, |machines| {
+            machines[0].inventory.set(carbon, 50.0);
+            machines[0].inventory.set(sulfur, 50.0);
+            machines[1].fuel_inventory.set(carbon, carbon_held);
+            machines[1].inventory.set(sulfur, sulfur_held);
+        })
+    };
+    assert_eq!([works(0.0, 50.0), works(50.0, 0.0), works(50.0, 50.0)], [true, true, false]);
+}
