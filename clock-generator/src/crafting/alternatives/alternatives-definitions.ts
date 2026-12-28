@@ -24,6 +24,7 @@ import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobin
 import { meteredTakersClock } from '../candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from '../candidates/round-robin-polling-primitive';
 import { otherSwingCountsOffered } from '../plan/allocation';
+import { doubledPeriodOf } from './doubled-period';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from '../candidates/round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import type { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
@@ -425,6 +426,7 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         }];
     }
+    const doubled_period = swings_forced || secondary !== undefined ? undefined : doubledPeriodOf(base_config);
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
     const observedWindows = (options: GenerateClockOptions, mode: "ordinary" | "wider") =>
         generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => {
@@ -533,6 +535,20 @@ function alternativeDefinitionsFor(
             no_shared_windows: true as const,
             ...(isWakeLessSwingsCandidate(config, lower) && { fallback: true, wake_less_fallback: true as const }),
         })),
+        ...(doubled_period === undefined ? [] : [{
+            id: "doubled-period",
+            label: `${outputCountLabel(1, isCountOfEachMachine(base_config, 1))}, twice the period`,
+            strategy: "batched_swings" as const,
+            offers_output_count: true as const,
+            description: `${TAKT_BATCHES} with one output swing in a row, on twice the period that the hands need. `
+                + "Inserters bring different items into one container of this build. With more swings in a period, some of them can wait for fewer wakeups.",
+            planned_on: doubled_period.config,
+            repeat_lcm: doubled_period.cycles,
+            run: () => withSecondaryPlanningProvenance((context.planned_swings ?? swings) === 1
+                ? generateClockWithSwingBackoff(doubled_period.config, { ...quiet, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } })
+                : generateClockForConfig(doubled_period.config, { ...quiet, takt_window_room: { call: "lower_swings", swings: 1 } }), "doubled-period"),
+            no_shared_windows: true as const,
+        }]),
         {
             id: "full-hand",
             label: nameOf("pitch_pickups"),
