@@ -77,15 +77,14 @@ export interface InserterHandSeries {
      */
     waits_for_room?: boolean[];
     /**
-     * The place of its decider in the order the deciders were built, 0 the first, as the run had it (`decider_build_order` of its
-     * enable control): of two inserters switched on in one tick the simulator updates the one whose decider was built last
-     * first. The game goes by the wires, the one wired last to its decider first, and the recorder wires decider by decider. Absent for
-     * one without a decider, or where its place is not known, and where not recorded.
+     * Its place in the order in which the inserters are wired to their deciders, 0 the first, as the run had it (`decider_build_order`
+     * of its enable control): of two inserters switched on in one tick the one wired last is updated first, in the game and in the
+     * simulator. Absent for one without a decider, or where its place is not known, and where not recorded.
      */
     decider_build_order?: number;
     /**
      * Its place among the members of the simulator's update list, for one that a clock switches on: where the simulator does not sort the
-     * switch-ons of a tick by their deciders, it updates the one with the later place first. Absent where not recorded.
+     * switch-ons of a tick by their wires, it updates the one with the later place first. Absent where not recorded.
      */
     scheduler_place?: number;
 }

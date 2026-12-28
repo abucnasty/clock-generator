@@ -13,11 +13,11 @@ import { ownClockGroups } from "./blueprint";
 export type DeciderOrder = "built" | "reversed";
 
 /**
- * Where the window decider of each clocked entity stands in the order the clock's blueprint builds its deciders, 0
- * the first, by entity key ("inserter:3"). In a tick in which the windows of two inserters open together, the
- * simulator updates the one whose decider was built last first, so the order decides which of them sees what the other did in
- * that tick. The game goes by the wires: the inserter wired last to its decider's output comes first. The recorder wires the
- * inserters decider by decider, so its builds have both orders alike (docs/simulator.md, "When a waiting inserter acts").
+ * Where each clocked entity stands in the order the recorder wires them to the window deciders of the clock's blueprint, 0
+ * the first, by entity key ("inserter:3"). In a tick in which the windows of two inserters open together, the one wired last
+ * to its decider's output is updated first, in the game and in the simulator, so the order decides which of them sees what the
+ * other did in that tick (docs/simulator.md, "When a waiting inserter acts"). The recorder wires them decider by decider, and
+ * those of one decider in the order in which the clock's schedule names them, which is that of `windows`.
  *
  * As `createSignalPerInserterBlueprint` builds them: one decider for each set of windows that some entity of the plan
  * has, and for each set of windows and items of the inserters outside it, standing for the first entity with it, in the
@@ -48,23 +48,18 @@ export function deciderBuildOrder(
         by_signature.set(signature, representative);
         representative_of.set(key, representative);
     }
-    const representatives = Array.from(new Set(representative_of.values())).sort((a, b) => a.localeCompare(b));
-    const place_of = new Map(representatives.map((key, place) => [key, place] as const));
-    const order = new Map(Array.from(representative_of, ([key, representative]) => [key, place_of.get(representative)!] as const));
-    let place = representatives.length;
-    for (const { groups } of ownClockGroups(inserter_clocks)) {
-        for (const { clocks } of groups) {
-            const current = place++;
-            for (const clock of clocks) order.set(clock.inserter_id.id, current);
-        }
-    }
-    return order;
+    // the deciders in the order of their first entities; the sort keeps those of one decider in the order of `windows`
+    const wired = Array.from(representative_of).sort(([, a], [, b]) => a.localeCompare(b)).map(([key]) => key);
+    const own_clocks = ownClockGroups(inserter_clocks).flatMap(({ groups }) => groups).flatMap(({ clocks }) => clocks.map(clock => clock.inserter_id.id));
+    // an entity with a clock of its own stands with that clock's decider
+    const own = new Set(own_clocks);
+    return new Map([...wired.filter(key => !own.has(key)), ...own_clocks].map((key, place) => [key, place] as const));
 }
 
 /**
  * Where the window decider of each clocked entity stands in the order the blueprint of a takt output witness builds its
  * deciders (`createWitnessBlueprint`), by entity key: one decider for every clocked arm, arms that share their windows
- * included, in the order of the arms' numbers. `deciderBuildOrder` gives arms with the same windows one place and takes
+ * included, in the order of the arms' numbers. `deciderBuildOrder` puts arms with the same windows together and takes
  * the ids as strings ("inserter:10" before "inserter:6"), which this blueprint does not do.
  */
 export function witnessDeciderBuildOrder(windows: ReadonlyMap<string, unknown>, entity_registry: ReadableEntityRegistry): Map<string, number> {
@@ -95,7 +90,7 @@ export function withWitnessDeciderOrder<T>(on: boolean, run: () => T): T {
     }
 }
 
-/** The order of `deciderBuildOrder` with the deciders built the other way round: the last built first */
+/** The order of `deciderBuildOrder` with the entities wired the other way round: the last wired first */
 export function reversedDeciderOrder(order: ReadonlyMap<string, number>): Map<string, number> {
     const last = Math.max(-1, ...order.values());
     return new Map(Array.from(order, ([key, place]) => [key, last - place] as const));

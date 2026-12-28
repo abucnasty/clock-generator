@@ -34,7 +34,7 @@ By default every clock is selected and judged from the start `overrides.judged_s
 - the judged start with the clock standing 30, 300, 700 and 1,000 ticks into its period at the first tick (`cold+N`; the judged start itself is the 0; a clock whose period is not a whole number of ticks is tried unshifted only),
 - the judged start with the competing inserters of each machine in ascending config ids on the update list it starts with (`ascending`),
 - the judged start with the competing inserters of each machine in a random order on that list, drawn from a fixed seed, twice (`random-1`, `random-2`),
-- the judged start with the clock's window deciders built in reverse order (`deciders-reversed`).
+- the judged start with the clock's window deciders built, and the inserters wired to them, in reverse order (`deciders-reversed`).
 
 Every other run takes the deciders in the order the clock's blueprint builds them, as a build placed in one go has them. Where the window of an inserter opens with the window of the inserter that takes its machine's products, on a machine at its block, the order decides whether it takes its first items in the tick of the take or a tick later: the game updates the inserter of the last built decider first ([simulator](simulator.md), "When a waiting inserter acts"). A build put down by robots can have its deciders in any order; the reversed start turns every such pair the other way round.
 

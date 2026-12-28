@@ -72,6 +72,18 @@ describe("a clock is checked with the wiring of its blueprint", () => {
         expect(place["drill:5"]).not.toBe(place["inserter:1"]);
     });
 
+    it("the inserters of one decider have their places in the order in which its schedule names them", () => {
+        const plan = build.unclockedRun(config, { logger: quiet });
+        const planned = clockOfPlan(plan);
+        const first = [OpenRange.from(0, 9)], windows = new Map([["inserter:3", first], ["inserter:4", [OpenRange.from(40, 60)]], ["inserter:1", first],
+            ["inserter:2", first], [PLATES, [OpenRange.from(10, 20)]], [ORE, [OpenRange.from(50, 90)]]]);
+        const { schedule } = exportClock(plan, planned, windows);
+        const in_blueprint = schedule.inserter_combinators.slice().sort((a, b) => a.entity_number - b.entity_number).map(it => it.inserter_ids);
+        expect(in_blueprint).toContainEqual([3, 1, 2]);
+        const place = deciderBuildOrderOf(plan.config, windows, plan.run.duration.ticks);
+        expect(Object.keys(place).filter(id => id !== PLATES).sort((a, b) => place[a] - place[b])).toEqual(in_blueprint.flat().map(id => `inserter:${id}`));
+    });
+
     it("an inserter without a combinator does not change the order that the others are built in", () => {
         const plan = build.unclockedRun(config, { logger: quiet });
         const planned = clockOfPlan(plan);

@@ -323,23 +323,23 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         || source_changed?.[tick] === 1 || drill_dropped?.[tick] === 1;
     // after its own update in the tick: the machines' part of the tick, and a take by an inserter updated after it: the
     // game updates the inserter that joined the update list last first (`joinKey`); of two switched on in one tick, the
-    // other first but at a machine (below), of two woken in one part of a tick, this one first (5 of 5)
+    // other first at a belt, and by their wires at a machine or a container (below), of two woken in one part of a tick, this one first (5 of 5)
     // A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded. Each of them asks
     // for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     const joined = alarms.joined;
     const handsOfOthers = (hands: ReadonlyMap<string, Hands>, end: string | null | undefined, by: 1 | -1) => (end ? hands.get(end) ?? [] : [])
-        .filter(it => it.inserter_id !== inserter.inserter_id).map(it => ({ held: it.held, held_item: it.held_item, by, join: joined?.get(it.inserter_id) }));
+        .filter(it => it.inserter_id !== inserter.inserter_id).map(it => ({ held: it.held, held_item: it.held_item, by, join: joined?.get(it.inserter_id), ...switchOnPlacesOf(it) }));
     const taker_joins = sink_takers.map(it => joined?.get(it.inserter_id));
     let last_join = -1;
     const updatedAfter = (join: number) => join < last_join || join === last_join && last_join % JOIN_PARTS !== JOIN_SWITCH_ON;
-    const updatedAfterAtMachine = (join: number, other: Hands[number]) => updatedAfter(join)
+    const updatedAfterByWires = (join: number, other: Parameters<typeof switchedOnFirst>[1]) => updatedAfter(join)
         || join === last_join && switchedOnFirst(inserter, other, alarms.unsorted?.has(join) ?? false);
     const takenAfter = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
-        && (taker_joins[index] === undefined || updatedAfterAtMachine(taker_joins[index]![tick - 1], it)));
+        && (taker_joins[index] === undefined || updatedAfterByWires(taker_joins[index]![tick - 1], it)));
     const source_feeders = source === null ? [] : (alarms.feeders.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const feeder_joins = source_feeders.map(it => joined?.get(it.inserter_id));
     const fuelPutInAfter = (tick: number) => source_fuel?.[tick] === true && source_feeders.some((it, index) => it.held[tick] < it.held[tick - 1]
-        && (feeder_joins[index] === undefined || updatedAfterAtMachine(feeder_joins[index]![tick - 1], it)));
+        && (feeder_joins[index] === undefined || updatedAfterByWires(feeder_joins[index]![tick - 1], it)));
     // at a container: the takes (by 1) and the drops (by -1) that alarm its list there, by an inserter updated after it
     const { source_container_id, sink_container_id } = inserter;
     const room_makers = handsOfOthers(alarms.container_takers, sink_container_id, 1);
@@ -347,7 +347,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const fellow_feeders = handsOfOthers(alarms.container_feeders, inserter.sink_container_wakes_all ? sink_container_id : null, -1);
     const fellow_takers = handsOfOthers(alarms.container_takers, inserter.source_container_wakes_all ? source_container_id : null, 1);
     const movedAfter = (hands: typeof room_makers, tick: number, counts: (hand: typeof room_makers[number]) => boolean = () => true) =>
-        hands.some(hand => (hand.held[tick] - hand.held[tick - 1]) * hand.by > 0 && (hand.join === undefined || updatedAfter(hand.join[tick - 1])) && counts(hand));
+        hands.some(hand => (hand.held[tick] - hand.held[tick - 1]) * hand.by > 0 && (hand.join === undefined || updatedAfterByWires(hand.join[tick - 1], hand)) && counts(hand));
     /**
      * Whether another that moves items the same way moved another item than this hand waits with. One that moved the same item in
      * the tick this hand goes to sleep was updated before it: coming after, it would have left that item, or that room, to
@@ -361,8 +361,8 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const sinkChangedAfter = (tick: number) => sink_changed?.[tick] === 1 && (movedAfter(room_makers, tick) || movedAfter(fellow_feeders, tick, anotherItem(tick)));
     const sourceChangedAfter = (tick: number) => source_changed?.[tick] === 1 && (movedAfter(item_bringers, tick) || movedAfter(fellow_takers, tick, anotherItem(tick)));
     /** A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room */
-    const roomCameBefore = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1] && taker_joins[index] !== undefined && !updatedAfterAtMachine(taker_joins[index]![tick - 1], it))
-        || room_makers.some(({ held: hand, join }) => hand[tick] > hand[tick - 1] && join !== undefined && !updatedAfter(join[tick - 1]));
+    const roomCameBefore = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1] && taker_joins[index] !== undefined && !updatedAfterByWires(taker_joins[index]![tick - 1], it))
+        || room_makers.some(it => it.held[tick] > it.held[tick - 1] && it.join !== undefined && !updatedAfterByWires(it.join[tick - 1], it));
     // the other takers of its source, and what those updated before it took in the tick
     const source_takers = source === null ? [] : (alarms.taken.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const source_taker_joins = source_takers.map(it => joined?.get(it.inserter_id));
@@ -370,7 +370,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         let items = 0;
         for (let index = 0; index < source_takers.length; index++) {
             const it = source_takers[index], join = source_taker_joins[index];
-            if (it.held[tick] > it.held[tick - 1] && join !== undefined && !updatedAfterAtMachine(join[tick - 1], it)) items += it.held[tick] - it.held[tick - 1];
+            if (it.held[tick] > it.held[tick - 1] && join !== undefined && !updatedAfterByWires(join[tick - 1], it)) items += it.held[tick] - it.held[tick - 1];
         }
         return items;
     };
