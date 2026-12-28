@@ -184,7 +184,7 @@ The check puts the copies one after another along each lane that they share, `co
 
 The check can stop with an error for another reason. Then the clock does not pass the check: it gets a shared-lane loss that says that the lanes could not be checked, with the message of the error, and its verdict is unstable. The result shows this loss in the description of the clock ("It is not counted as stable. The lanes its copies share could not be checked: ...") and in `assessment.shared_lane_losses`. When it is the recommended clock, the note that tells why no clock is stable gives the same reason. The disturbance trials on the copies are not made for such a clock. An error of the generator itself stops the generation.
 
-An output belt that the simulator cannot run is not such an error. The simulator runs a stated output belt only where the output inserters that it names drop onto turbo belts with stacks of 4. The check of all copies leaves out any other output belt, as the run of one copy does. Each output inserter then drops on a tile of its own. The lanes that the copies share are still checked. The clock is not called unstable for its output belt, and the result has the note "The output belt was not checked" (`output-belt-not-checked`).
+An output belt that the simulator cannot run is not such an error. The simulator runs a stated output belt only where the output inserters that it names drop onto turbo belts with stacks of 4. The check of all copies leaves out any other output belt, as the run of one copy does. The lanes that the copies share are still checked. The clock is not called unstable for its output belt, and the result has the note "The output belt was not checked" (`output-belt-not-checked`).
 
 #### The disturbance trials on the copies
 

@@ -348,7 +348,7 @@ export function outputLineNotJudgedInsights(config: Config, judged?: OutputLines
     if (config.output_lines === undefined && config.output_belt !== undefined) {
         return outputBeltsNotRun(config).size === 0 ? [] : [{ id: "output-belt-not-checked", scope: "build", title: "The output belt was not checked",
             what: "The simulator runs a stated output belt only where the output inserters drop onto turbo belts with stacks of 4. "
-                + "The clock was judged as if each output inserter dropped onto a belt of its own.",
+                + "The clock was judged without this output belt.",
             why: "", explanation: "A clock that is stable here can make less in the game. Check the output rate in the game." }];
     }
     let lanes;
