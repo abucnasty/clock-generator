@@ -7,9 +7,9 @@
 //                 swings with a part of one, so such an inserter counts by its hands
 //   verdict       whether the walk accepts the clock, and whether the simulator finds it stable
 // Both runs are of one copy. Where copies share a lane, the walk of all copies is laid against the simulator's run of all copies too, in every way in
-// which the lanes can lie. Compared are the tick and the item with which each inserter of each copy that takes from a shared lane puts its hand
-// down, and the items that leave each copy. These kinds of difference begin with "copies". That run does not say whether its state comes back,
-// so its second half is compared.
+// which the lanes can lie. Compared are the hands of each inserter of each copy that takes from a shared lane, with the tick of the first item, the
+// item and the ticks until the hand is empty, and the items that leave each copy. These kinds of difference begin with "copies". That run does not
+// say whether its state comes back, so its second half is compared.
 // A <build> is a job of the blast's record (config-COPPER_CABLE_FAST), a sample (COPPER_CABLE_FAST) or a config file; without one, every job of
 // the record runs, which takes about eight minutes. --json writes all that was found to a file. Run `npm run compile` first.
 //
@@ -36,7 +36,7 @@ const KINDS = {
     no_output: "no output inserter has planned hands, so the walk accepts without a look at the output",
     not_compared: "the walk does not come back to a state, so there is nothing to compare",
     sampled: "the simulator does not come back to a state, so its hands are compared over a part of its run",
-    copies_starts: "with all copies, hands from a shared lane are put down on other ticks",
+    copies_starts: "with all copies, hands from a shared lane start or are put down on other ticks",
     copies_shift: "with all copies, the inserters at the shared lanes agree only when each is shifted by window cycles of its own",
     copies_output: "with all copies, another number of items leaves a copy",
     copies_not_compared: "the walk of all copies does not come back to a state, so there is nothing to compare",
@@ -119,9 +119,9 @@ function comparedSpan(walk, simulator) {
     return { from, cycles: Math.floor((RUN_CYCLES - TAIL_CYCLES - from) / walk.repeat) * walk.repeat };
 }
 
-/** The hands that start within [from, from + ticks), with ticks counted from there and moved on by `shift`, in their order */
+/** The hands that start within [from, from + ticks), with ticks counted from there and moved on by `shift`, in their order. `ticks_held` is there where it is compared. */
 function handsWithin(hands, { from, ticks }, shift = 0) {
-    return hands.filter(({ tick }) => tick >= from && tick < from + ticks).map(({ tick, item }) => ({ tick: (tick - from + shift) % ticks, item }))
+    return hands.filter(({ tick }) => tick >= from && tick < from + ticks).map(hand => ({ ...hand, tick: (hand.tick - from + shift) % ticks }))
         .sort((a, b) => a.tick - b.tick);
 }
 
@@ -130,7 +130,7 @@ function handsWithin(hands, { from, ticks }, shift = 0) {
  * item and its tick in the span. `window_cycle_ticks` is the step of the shifts, of which `most_shifts` are tried.
  */
 function differencesOf(walked, simulated, span, window_cycle_ticks, most_shifts = span.ticks / window_cycle_ticks) {
-    const textOf = ({ tick, item }) => `${tick} ${item}`;
+    const textOf = ({ tick, item, ticks_held = "" }) => `${tick} ${item} ${ticks_held}`;
     const without = (hands, others) => {
         const known = new Set(others.map(textOf));
         return hands.filter(hand => !known.has(textOf(hand)));
@@ -185,25 +185,37 @@ function compareRuns({ config, model, clock_windows, window_cycle_ticks, hands, 
 
 // ---- one clock on all copies ----
 
-/** What the walk of all copies did in one way in which the lanes lie: by inserter the hands that it put down, and by copy the items that left it on each tick */
+/** What the walk of all copies did in one way in which the lanes lie: the hands of each inserter at a shared lane, and by copy the items that left it on each tick */
 function copiesInWalk(record, { copies, model }, takers, terminals, window_cycle_ticks) {
-    const put_down = new Map(), left = Array.from({ length: copies }, () => []);
+    const at_lanes = new Map(), left = Array.from({ length: copies }, () => []);
     for (const { id, original_id, copy, rotation_ticks, items } of model.inserters) {
-        const hands = record.flatMap((cycle, index) => (cycle.get(id) ?? []).map(({ end, item }) => ({ tick: index * window_cycle_ticks + end + 1 + rotation_ticks, item })));
-        if (takers.has(id)) put_down.set(id, hands);
-        if (terminals.has(original_id)) left[copy] = left[copy].concat(hands.map(({ tick, item }) => ({ tick, amount: items.find(it => it.key === item).hand })));
+        const hands = record.flatMap((cycle, index) => (cycle.get(id) ?? []).map(({ start, end, item }) => (
+            { tick: index * window_cycle_ticks + start, item, ticks_held: end + 1 + rotation_ticks - start })));
+        if (takers.has(id)) at_lanes.set(id, hands);
+        if (terminals.has(original_id)) left[copy] = left[copy].concat(hands.map(({ tick, item, ticks_held }) => ({ tick: tick + ticks_held, amount: items.find(it => it.key === item).hand })));
     }
-    return { put_down, left };
+    return { at_lanes, left };
 }
 
-/** The same of the simulator's run of all copies, which names the tick after the one on which a hand is empty */
-function copiesInSimulator({ taker_hands, made }, { copies, model }, terminals) {
+/** The same of the simulator's run of all copies, which names each pickup and put-down by the tick after the one on which the hand changes */
+function copiesInSimulator({ taker_hands, stops, made }, { copies, model }, terminals) {
     const { itemKey } = dist("crafting/backward-scheduling/build-model.js");
-    const idOf = new Map(model.inserters.map(({ id, original_id, copy }) => [`${copy}|${original_id}`, id]));
-    const put_down = new Map([...taker_hands].map(([key, hands]) => [idOf.get(key), hands.filter(({ item }) => item !== null).map(({ tick, item }) => ({ tick: tick - 1, item: itemKey(item) }))]));
+    const at_lanes = new Map(model.inserters.flatMap(({ id, original_id, copy, items }) => {
+        const put_down = taker_hands.get(`${copy}|${original_id}`), taken = stops.find(it => it.copy === copy && it.inserter_id === original_id)?.pickups;
+        if (put_down === undefined || taken === undefined) return [];
+        const pickups = items.flatMap(({ item }) => taken.get(item) ?? []).sort((a, b) => a - b), hands = [];
+        let next = 0;
+        for (const { tick, item } of put_down) {
+            // the first pickup since the last hand was put down
+            const first = pickups[next];
+            while (pickups[next] < tick) next++;
+            if (item !== null) hands.push({ tick: first - 1, item: itemKey(item), ticks_held: tick - first });
+        }
+        return [[id, hands]];
+    }));
     const left = Array.from({ length: copies }, () => []);
     for (const { copy, kind, id, counts } of made) if (kind === "output_inserter" && terminals.has(`inserter:${id}`)) left[copy] = left[copy].concat(counts);
-    return { put_down, left };
+    return { at_lanes, left };
 }
 
 /** Lays the walk of all copies against the simulator's run of all copies, null where the copies share no lane. Takes what `compareRuns` takes. */
@@ -237,7 +249,7 @@ function compareCopies({ config, model, clock_windows, window_cycle_ticks, hands
         const walked = copiesInWalk(whole, all, takers, terminals, window_cycle_ticks);
         const simulated = copiesInSimulator(runOnSharedLanes(under, windowMap(clock_windows), window_cycle_ticks, layout, COPIES_CYCLES, quiet, ends), all, terminals);
         const span = { from: from * window_cycle_ticks, ticks: cycles * window_cycle_ticks };
-        const different = differencesOf(walked.put_down, simulated.put_down, span, window_cycle_ticks, repeat);
+        const different = differencesOf(walked.at_lanes, simulated.at_lanes, span, window_cycle_ticks, repeat);
         for (const kind of different.kinds) kinds.add(`copies_${kind}`);
         const itemsOf = counts => counts.filter(({ tick }) => tick >= span.from && tick < span.from + span.ticks).reduce((sum, { amount }) => sum + amount, 0) / cycles;
         // a hand can be put down just before or after the end of the span
@@ -246,7 +258,7 @@ function compareCopies({ config, model, clock_windows, window_cycle_ticks, hands
             .filter(it => Math.abs(it.items_in_walk - it.items_in_simulator) > a_hand + 1e-6);
         if (copies.length > 0) kinds.add("copies_output");
         return { walk_repeats: repeat, cycles_compared: cycles, shift_cycles: different.shift / window_cycle_ticks, inserters: different.inserters, copies,
-            starts_compared: [...walked.put_down.values()].flat().filter(({ tick }) => tick >= span.from && tick < span.from + span.ticks).length };
+            starts_compared: [...walked.at_lanes.values()].flat().filter(({ tick }) => tick >= span.from && tick < span.from + span.ticks).length };
     });
     return { kinds: [...kinds], ways };
 }
@@ -401,7 +413,7 @@ function printClock(build, clock) {
         for (const { copy, items_in_walk: walked, items_in_simulator: simulated } of copies) {
             console.log(`    copy ${copy + 1} of all: ${+walked.toFixed(3)} items a window cycle in the walk, ${+simulated.toFixed(3)} in the simulator`);
         }
-        if (at_lanes.length > 0) console.log(`    with all copies, ${at_lanes.length} inserters at the shared lanes differ, such as ${at_lanes[0].id}: hands put down only in the walk `
+        if (at_lanes.length > 0) console.log(`    with all copies, ${at_lanes.length} inserters at the shared lanes differ, such as ${at_lanes[0].id}: only in the walk `
             + `${shortened(at_lanes[0].only_in_walk)}; only in the simulator ${shortened(at_lanes[0].only_in_simulator)}`);
     }
 }

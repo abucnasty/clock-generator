@@ -102,7 +102,7 @@
   },
   "starts_with_copies": {
    "status": "unexplained",
-   "text": "Some hands start a few ticks earlier or later than in the simulator, or in another window. None of the changes to the walk that were tried makes all starts agree. Not known."
+   "text": "Some hands start a few ticks earlier or later than in the simulator, or in another window. No change to the walk that was tried makes all starts agree, but for LOGISTIC_SCIENCE_240: there the order of the cause order_of_equal_requests does so alone, and not together with the starts of the cause reopened_machine. Not known."
   },
   "verdict_with_copies": {
    "status": "unexplained",

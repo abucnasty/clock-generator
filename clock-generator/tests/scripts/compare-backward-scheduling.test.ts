@@ -54,7 +54,7 @@ describe('the walk starts each hand on the tick of the simulator, and as many it
     });
 });
 
-it('puts the hands of all copies down on the ticks of the simulator, where 11 copies take from the same lanes', async () => {
+it('starts and puts down the hands of all copies on the ticks of the simulator, where 11 copies take from the same lanes', async () => {
     const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)), model = modelOf(config);
     const ids = model.inserters.map(({ id }) => id), clock_windows = Object.fromEntries(ids.map(id => [id, [{ start: 0, end: 11 }]]));
     expect(compareCopies({ config, model, clock_windows, window_cycle_ticks: CYCLE_TICKS, hands: new Map(ids.map(id => [id, 1])) }))
@@ -73,6 +73,13 @@ it('compares over whole repeats of both runs, so a longer repeat that begins lik
 it('names each hand that only one run has, with its item and from every window cycle', () => {
     const { inserters } = differencesOf(hands([10, 'a'], [110, 'a']), hands([10, 'b'], [30, 'a'], [110, 'a']), { from: 0, ticks: 200 }, 100);
     expect(inserters).toMatchObject([{ only_in_walk: [{ tick: 10, item: 'a' }], only_in_simulator: [{ tick: 10, item: 'b' }, { tick: 30, item: 'a' }] }]);
+});
+
+it('finds a hand that starts late and is put down on time', () => {
+    const held = (tick: number, ticks_held: number) => new Map([['inserter:1', [{ tick, item: 'a', ticks_held }]]]);
+    expect(differencesOf(held(10, 20), held(13, 17), { from: 0, ticks: 100 }, 100).inserters)
+        .toMatchObject([{ only_in_walk: [{ tick: 10, ticks_held: 20 }], only_in_simulator: [{ tick: 13, ticks_held: 17 }] }]);
+    expect(differencesOf(held(10, 20), held(10, 21), { from: 0, ticks: 100 }, 100).kinds).toEqual(['starts']);
 });
 
 it('fails on a difference that is not in the list of known ones', () => {
