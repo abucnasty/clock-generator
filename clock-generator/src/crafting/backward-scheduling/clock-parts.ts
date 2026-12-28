@@ -33,6 +33,39 @@ export function wrap(start: number, length: number, cycle_ticks: number): TickRa
     return last < cycle_ticks ? [[first, last]] : [[first, cycle_ticks - 1], [0, last - cycle_ticks]];
 }
 
+/** The first tick on which windows open or close, and all of these changes with the ticks to the next one, over the shortest span that repeats */
+function changesOf(windows: Readonly<Record<string, readonly TickRange[]>>, cycle_ticks: number): string {
+    const changes = new Map<number, string>();
+    const add = (tick: number, change: string) => changes.set(tick, (changes.get(tick) ?? "") + change);
+    for (const id of Object.keys(windows).sort()) {
+        const ranges = windows[id], goes_over = ranges.length > 0 && ranges[0][0] === 0 && ranges[ranges.length - 1][1] === cycle_ticks - 1;
+        ranges.forEach(([first, last], index) => {
+            if (!goes_over || index > 0) add(first, `+${id}`);
+            if (!goes_over || index < ranges.length - 1) add(last + 1 === cycle_ticks ? 0 : last + 1, `-${id}`);
+        });
+    }
+    const ticks = [...changes.keys()].sort((a, b) => a - b);
+    const all = ticks.map((tick, index) => `|${changes.get(tick)} ${(ticks[index + 1] ?? ticks[0] + cycle_ticks) - tick}`).join("");
+    return `${ticks[0]}${all.slice(0, (all + all).indexOf(all, 1))}`;
+}
+
+/**
+ * Clocks of a build that each give other signals. Two are the same when every window opens and closes on the same ticks, on and
+ * on, so a clock that repeats another over a longer window cycle is no other one. A clock whose windows are all moved by the same
+ * ticks is: it meets the build in another state when it starts, and the simulator can find only one of the two stable.
+ */
+export class DistinctClocks {
+    private readonly known = new Set<string>();
+
+    /** Whether the clock is another one than all before it, which it then joins */
+    add({ windows, window_cycle_ticks }: { readonly windows: Readonly<Record<string, readonly TickRange[]>>; readonly window_cycle_ticks: number }): boolean {
+        const changes = changesOf(windows, window_cycle_ticks);
+        if (this.known.has(changes)) return false;
+        this.known.add(changes);
+        return true;
+    }
+}
+
 const isConstantSupply = (node: PlannerNode) => node.kind === "container" && node.storage?.constant_supply === true;
 
 /**

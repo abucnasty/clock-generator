@@ -3,7 +3,7 @@ import {
     fillTicksOf, missesAMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited,
     type Candidate, type CopiesResult, type LimitedWalks, type PeriodPlan, type Place, type Windows,
 } from "./clock-checks";
-import { lossesOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, lossesOf, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
 import { lastHalfOf, laneUsesOf, pacedClocks, rangesOf, walkAlone } from "./lane-pace";
 import type { SupplyStop, WalkResult } from "./walk-state";
@@ -22,8 +22,7 @@ const CLOCKS_WIDENED = 8;
 const ROUNDS_WIDENED = 2;
 /** Chosen: the ticks of a wait that a window at a belt has room for as it is */
 const WAIT_IN_WINDOW = 5;
-/** Chosen: the clocks that are asked for with a check of the stops, and the most that are given */
-const MAX_CHECKED = 5;
+/** Chosen: the most clocks that are given */
 const MAX_CLOCKS = 6;
 /** What a count of hands may be short of the plan by rounding */
 const HANDS_EPS = 1e-6;
@@ -126,9 +125,9 @@ export class CopiesChecks {
             }
             misses = Math.max(misses, missesAMinute(run, last, window_cycle_ticks) / copies);
             const shortfall = this.shortfallOf(run, hands);
-            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, longest_pickup, recovers: null };
+            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, longest_pickup, holds_alone: null, recovers: null };
         }
-        return { holds: true, output_share: 1, misses, longest_pickup, recovers: null };
+        return { holds: true, output_share: 1, misses, longest_pickup, holds_alone: null, recovers: null };
     }
 
     private cyclesOf(window_cycle_ticks: number): number {
@@ -142,7 +141,8 @@ export class CopiesChecks {
 
     /** Whether every copy also keeps its output after each stop. No where the limit comes first. */
     private recovers(clock: Tried["candidate"]): boolean {
-        clock.on_copies.recovers ??= unlessLimited(() => this.holdsAlone(clock) && this.recoversFromStops(clock));
+        clock.on_copies.holds_alone ??= unlessLimited(() => this.holdsAlone(clock));
+        clock.on_copies.recovers ??= clock.on_copies.holds_alone && unlessLimited(() => this.recoversFromStops(clock));
         return clock.on_copies.recovers;
     }
 
@@ -163,18 +163,23 @@ export class CopiesChecks {
         });
     }
 
-    /** Whether a clock keeps the output of every copy, also after a stop. No where the limit comes first. */
-    accepts(candidate: Candidate): boolean {
-        return unlessLimited(() => {
+    /** The clock with what the walks of all copies find of it, after a stop too. Null where the limit comes first. */
+    asked(candidate: Candidate): Candidate | null {
+        try {
             const clock = this.walked(candidate);
-            return clock.on_copies.holds && this.recovers(clock);
-        });
+            if (clock.on_copies.holds) this.recovers(clock);
+            return clock;
+        } catch (error) {
+            if (error instanceof TickLimitError) return null;
+            throw error;
+        }
     }
 
     /**
      * Up to six clocks, the best first: those that keep the output of every copy, also after a stop, with the fewest wasted
-     * looks. `found` has the clocks that one copy accepts. Where none of them does without wasted looks, clocks at the pace of the
-     * lanes are tried too, and where still none holds, longer windows at the belts. At the limit it gives what it has found.
+     * looks. Each is given once, and each that holds was asked for the stops. `found` has the clocks that one copy accepts. Where
+     * none of them does without wasted looks, clocks at the pace of the lanes are tried too, and where still none holds, longer
+     * windows at the belts. At the limit it gives what it has found.
      */
     choose(found: readonly Candidate[]): Candidate[] {
         const tried: Tried[] = [];
@@ -183,15 +188,19 @@ export class CopiesChecks {
         } catch (error) {
             if (!(error instanceof TickLimitError)) throw error;
         }
-        const holding = this.holdingOf(tried), best: Tried[] = [], known = new Set<string>();
-        for (const it of holding) {
-            if (best.length >= MAX_CHECKED) break;
-            const { misses, longest_pickup } = it.candidate.on_copies, key = `${it.origin} ${Math.round(misses)} ${longest_pickup}`;
-            if (known.has(key) || !this.recovers(it.candidate)) continue;
-            known.add(key);
-            best.push(it);
+        const distinct = new DistinctClocks(), holding = this.holdingOf(tried).filter(it => distinct.add(it.candidate)), best: Tried[] = [], known = new Set<string>();
+        // first one of the clocks that were made alike, then the others
+        for (const with_alike of [false, true]) {
+            for (const it of holding) {
+                if (best.length >= MAX_CLOCKS) break;
+                const { misses, longest_pickup } = it.candidate.on_copies, key = `${it.origin} ${Math.round(misses)} ${longest_pickup}`;
+                if (best.includes(it) || !with_alike && known.has(key) || !this.recovers(it.candidate)) continue;
+                known.add(key);
+                best.push(it);
+            }
         }
-        const short = tried.filter(it => !it.candidate.on_copies.holds).sort((a, b) => b.candidate.on_copies.output_share - a.candidate.on_copies.output_share);
+        const short = tried.filter(it => !it.candidate.on_copies.holds).sort((a, b) => b.candidate.on_copies.output_share - a.candidate.on_copies.output_share)
+            .filter(it => distinct.add(it.candidate));
         return [...best, ...holding.filter(it => !best.includes(it)), ...short].slice(0, MAX_CLOCKS).map(it => it.candidate);
     }
 
