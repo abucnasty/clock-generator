@@ -493,6 +493,7 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
             get status() { return statusSeries(row.status, `${inserter_id}.status`); },
             get factorio_state() { return statusSeries(row.factorio_state, `${inserter_id}.factorio_state`); },
         };
+        if (row.decider_build_order !== undefined) inserter.decider_build_order = z.number().parse(row.decider_build_order);
         for (const key of ["at_pickup", "drop_room", "waits_for_room"] as const) {
             if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
         }

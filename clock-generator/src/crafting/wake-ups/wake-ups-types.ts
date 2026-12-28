@@ -75,6 +75,8 @@ export interface WatchingInserter {
      * from no container, and in a recording of the game: its state is read then
      */
     waits_for_room?: readonly boolean[];
+    /** The place of its decider in the order the deciders were built, 0 the first (see InserterHandSeries). Absent where it is not known */
+    decider_build_order?: number;
     /** The state the game shows for it after each tick (`defines.entity_status`) */
     states: readonly string[];
     /**
@@ -321,13 +323,13 @@ export interface KeptListsAlarms {
     /** Alarms of the machine's input list in the machine's part of the tick, 1 a tick: a craft start, a fuel item taken */
     readonly input: ReadonlyMap<string, Uint8Array>;
     /** Alarms of the machine's input list by an inserter's take from its output, the inserter that took it apart */
-    readonly taken: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
+    readonly taken: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; decider_build_order?: number }[]>;
     /** Alarms of the machine's output list in the machine's part of the tick, 1 a tick: a result placed (a finish or a payout) */
     readonly output: ReadonlyMap<string, Uint8Array>;
     /** Alarms of the machine's output list by an inserter putting fuel in */
     readonly fuel_put_in: ReadonlyMap<string, readonly boolean[]>;
     /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
-    readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
+    readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; decider_build_order?: number }[]>;
     /** The inserters that take from each container, and those that put into it */
     readonly container_takers: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[]>;
     readonly container_feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[]>;

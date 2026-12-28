@@ -92,6 +92,8 @@ struct Inserter<'a, const RUNS: bool> {
     sink_drill_drops: Option<Series<'a, RUNS>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     waits_for_room: Option<Series<'a, RUNS>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decider_build_order: Option<Number>,
 }
 
 #[derive(Serialize)]
@@ -148,6 +150,7 @@ impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
                 drill_drops: a.drill_drops.as_ref().map(|(_, v)| numbers(v)),
                 sink_drill_drops: a.sink_drill_drops.as_ref().map(|(_, v)| numbers(v)),
                 waits_for_room: a.waits_for_room.as_ref().map(|v| Series(Samples::Flags(v))),
+                decider_build_order: a.decider_build_order.map(Number::from),
             })
             .collect();
         Self {
@@ -431,6 +434,7 @@ enum Field<'a> {
     Text(&'a str),
     Inventory(Vec<ItemSeries<'a, Periodic<'a>>>),
     Series(Periodic<'a>),
+    Number(Number),
     Null,
 }
 
@@ -502,6 +506,9 @@ impl<'a> From<&'a crate::stock::Stock> for Periods<'a> {
             }
             if let Some(v) = &a.waits_for_room {
                 o.insert("waits_for_room", Series(Flags(v)));
+            }
+            if let Some(place) = a.decider_build_order {
+                o.insert("decider_build_order", Field::Number(place.into()));
             }
             inserters.push(o);
         }
@@ -667,6 +674,7 @@ mod tests {
                 drill_drops: None,
                 sink_drill_drops: None,
                 waits_for_room: None,
+                decider_build_order: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()], room_seen: vec![],
@@ -787,6 +795,7 @@ mod tests {
                 drill_drops: Some((vec![0], (0..40).map(|t| (t / 7) as f64).collect())),
                 sink_drill_drops: Some((vec![0], (0..40).map(|t| (t / 5) as f64).collect())),
                 waits_for_room: Some((0..40).map(|t| t % 9 > 4).collect()),
+                decider_build_order: Some(3.0),
                 held: held.into(),
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
@@ -836,6 +845,7 @@ mod tests {
                 drill_drops: None,
                 sink_drill_drops: None,
                 waits_for_room: None,
+                decider_build_order: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()], room_seen: vec![],

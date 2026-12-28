@@ -327,6 +327,8 @@ struct Hand<'a> {
     emptied: Vec<u32>,
     /// The hand it is full with, by the item's place in the recording's items
     full_at: Vec<f64>,
+    /// The place of its decider in the order the deciders were built (`InserterSeries`)
+    decider_build_order: Option<f64>,
     /// The machines at its ends, and the others that take from or put into them: places in the lists of the count
     source: Option<usize>,
     sink: Option<usize>,
@@ -532,7 +534,7 @@ impl<'a> Recorded<'a> {
             let placed_by = |ids: &[String]| any_of(ids.iter().filter_map(|id| machine_index.get(id.as_str())).map(|&machine| &alarms[machine].output), ticks);
             let wakes_all_at_sink = counted.sink_container_wakes_all && counted.sink_container_id.is_some();
             Some(Hand {
-                counted, held, grew, fell, emptied, full_at,
+                counted, held, grew, fell, emptied, full_at, decider_build_order: series.decider_build_order,
                 states: &series.factorio_state,
                 item: Steps::of(&series.held_item, |item| item),
                 shown: Steps::of(&series.factorio_state, shown_of),
@@ -865,17 +867,24 @@ impl<'r, 'a> Pass<'r, 'a> {
         self.hand.away(tick, self.seen)
     }
 
-    /// Whether an inserter is updated after this one: of two switched on in one tick the other first, of two woken in one part
-    /// of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
+    /// Whether an inserter is updated after this one, at a container and a belt: of two switched on in one tick the other first
+    /// (no recording shows the order at a container), of two woken in one part of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
     /// Each of them asks for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     fn updated_after(&self, other: usize, tick: usize) -> bool {
         let join = self.recorded.joins_of(other).at(tick - 1);
         join < self.last_join || join == self.last_join && self.last_join % JOIN_PARTS != JOIN_SWITCH_ON
     }
 
+    /// The same of another at the same machine: of two switched on in one tick the one whose decider was built last comes first, as
+    /// the World updates them (`finish_controls`). On one decider, or where a place is not known, the other first
+    fn updated_after_at_machine(&self, other: usize, tick: usize) -> bool {
+        self.updated_after(other, tick) || self.recorded.joins_of(other).at(tick - 1) == self.last_join
+            && self.hand.decider_build_order.zip(self.recorded.hands[other].decider_build_order).is_some_and(|(own, others)| own > others)
+    }
+
     fn taken_after(&self, tick: usize) -> bool {
         self.hand.taken_by.get(tick) && self.hand.sink_takers.iter()
-            .any(|&taker| self.recorded.hands[taker].grew.get(tick) && (!self.in_order || self.updated_after(taker, tick)))
+            .any(|&taker| self.recorded.hands[taker].grew.get(tick) && (!self.in_order || self.updated_after_at_machine(taker, tick)))
     }
 
     fn fuel_put_in(&self, tick: usize) -> bool {
@@ -884,7 +893,7 @@ impl<'r, 'a> Pass<'r, 'a> {
 
     fn fuel_put_in_after(&self, tick: usize) -> bool {
         self.fuel_put_in(tick) && self.hand.source_feeders.iter()
-            .any(|&feeder| self.recorded.hands[feeder].fell.get(tick) && (!self.in_order || self.updated_after(feeder, tick)))
+            .any(|&feeder| self.recorded.hands[feeder].fell.get(tick) && (!self.in_order || self.updated_after_at_machine(feeder, tick)))
     }
 
     /// A take of the tick by one of some inserters, updated after it
@@ -922,8 +931,9 @@ impl<'r, 'a> Pass<'r, 'a> {
 
     /// A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room
     fn room_came_before(&self, tick: usize) -> bool {
-        self.in_order && self.hand.sink_takers.iter().chain(&self.hand.room_makers)
-            .any(|&other| self.recorded.hands[other].grew.get(tick) && !self.updated_after(other, tick))
+        let took = |other: usize| self.recorded.hands[other].grew.get(tick);
+        self.in_order && (self.hand.sink_takers.iter().any(|&taker| took(taker) && !self.updated_after_at_machine(taker, tick))
+            || self.hand.room_makers.iter().any(|&taker| took(taker) && !self.updated_after(taker, tick)))
     }
 
     /// What the other takers of its source, updated before it, took in the tick
@@ -931,7 +941,7 @@ impl<'r, 'a> Pass<'r, 'a> {
         if !self.in_order {
             return 0.0;
         }
-        self.hand.source_takers.iter().filter(|&&taker| self.recorded.hands[taker].grew.get(tick) && !self.updated_after(taker, tick))
+        self.hand.source_takers.iter().filter(|&&taker| self.recorded.hands[taker].grew.get(tick) && !self.updated_after_at_machine(taker, tick))
             .fold(0.0, |items, &taker| items + self.recorded.hands[taker].taken(tick))
     }
 
@@ -1176,7 +1186,7 @@ mod tests {
     fn series(states: [u8; TICKS], held: [f64; TICKS]) -> InserterSeries {
         InserterSeries {
             held: held.to_vec().into(), held_item: held.iter().map(|&held| (held > 0.0).then_some(0)).collect(),
-            status: Runs::default(), factorio_state: states.to_vec().into(), at_pickup: vec![false; TICKS].into(), drop_room: None, drill_drops: None, sink_drill_drops: None, waits_for_room: None,
+            status: Runs::default(), factorio_state: states.to_vec().into(), at_pickup: vec![false; TICKS].into(), drop_room: None, drill_drops: None, sink_drill_drops: None, waits_for_room: None, decider_build_order: None,
         }
     }
 
@@ -1510,7 +1520,7 @@ mod tests {
         };
         let shown = |states: Vec<u8>, held: Vec<f64>| InserterSeries {
             held_item: held.iter().map(|&held| (held > 0.0).then_some(0)).collect(), held: held.into(),
-            status: Runs::default(), factorio_state: states.into(), at_pickup: vec![false; 6].into(), drop_room: None, drill_drops: None, sink_drill_drops: None, waits_for_room: None,
+            status: Runs::default(), factorio_state: states.into(), at_pickup: vec![false; 6].into(), drop_room: None, drill_drops: None, sink_drill_drops: None, waits_for_room: None, decider_build_order: None,
         };
         let woken_by = |starts: &[usize], takes: bool, placer: Option<&str>| {
             let mut inserters = vec![Counted { sink_machine_id: Some("machine:1".into()), source_placer_ids: placer.map(Into::into).into_iter().collect(), source_container_id: Some("chest:1".into()), ..named("1") }];

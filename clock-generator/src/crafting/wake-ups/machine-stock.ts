@@ -76,6 +76,12 @@ export interface InserterHandSeries {
      * for any other inserter, and where not recorded.
      */
     waits_for_room?: boolean[];
+    /**
+     * The place of its decider in the order the deciders were built, 0 the first, as the run had it (`decider_build_order` of its
+     * enable control): of two inserters switched on in one tick the one whose decider was built last is updated first. Absent for
+     * one without a decider, or where its place is not known, and where not recorded.
+     */
+    decider_build_order?: number;
 }
 
 /**

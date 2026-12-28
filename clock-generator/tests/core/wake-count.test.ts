@@ -15,13 +15,13 @@ import { currentRunBackend } from '../../src/crafting/plan/run-backend';
 import { runBuild } from '../../src/crafting/plan/unclocked-run-build';
 import { judgeSharedLanes } from '../../src/crafting/shared-lanes/shared-lane-verdict';
 import { wakeUpsOfStock } from '../../src/crafting/wake-ups/wake-ups';
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from '../../src/crafting/trial/trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, simulateClockOnly } from '../../src/crafting/trial/trial-long-run';
 import { longRunCounts, wakeCountOf, wakeCountOver, wakeCountRequestOf } from '../../src/crafting/wake-ups/wake-count';
 import { loadCore, openCoreJob } from '../../src/node';
 import { automationRow } from '../../src/test-data/automation-row';
 import { recordedClockOf } from '../configs/recorded-clock';
 import { twoRecyclers, type Recycler } from '../configs/two-recyclers';
-import { coreAddonFile } from './core-backend';
+import { askingMembers, coreAddonFile } from './core-backend';
 
 type Request = { config: string; options: string; copies?: string; members: Record<string, boolean> };
 
@@ -347,4 +347,45 @@ test('a recording the core does not count, or a span that is not the counted one
         expect(longRunCounts(other, config, long_run.wake_count))
             .toStrictEqual(countersOfStock(other.stock, countedInserters(config), other.from_tick, { copies: config.setpoint.copies ?? 1 }, other.to_tick));
     }
+});
+
+/** The first shows the fault: its feeder's decider is built last, so the game and the simulator update the feeder before the taker */
+test.each([
+    { name: 'of the feeder built last', feeder: 2, taker: 1 },
+    { name: 'of the taker built last', feeder: 1, taker: 2 },
+])('a feeder and a taker of one machine, switched on in one tick, are counted in the order of their deciders: the decider $name', ({ feeder, taker }) => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate');
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+            { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { id: feeder, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12 },
+            { id: taker, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
+        ],
+        belts: [],
+    });
+    // the machine stands at its output block long before both windows open
+    const windows = { [`inserter:${feeder}`]: [{ start: 0, end: 200 }], [`inserter:${taker}`]: [{ start: 0, end: 3 }] };
+    const inOrder = (woken: [number, string][]) => woken.sort(([a, one], [b, other]) => a - b || one.localeCompare(other));
+    // what the simulator's own update list woke, but for the switch-ons
+    const by_simulator: [number, string][] = [];
+    const stock = askingMembers({ wake_activations: true }, answer => {
+        for (const [tick, id, cause] of answer.stock === undefined ? [] : answer.wake_activations) {
+            if (cause !== 'control-finish-enable-edge') by_simulator.push([tick, id]);
+        }
+    }, () => simulateClockOnly(config, windows, 600, 4, quiet));
+    const counted: [number, string][] = [];
+    wakeUpsOfStock(stock, inserterEnds(config), 1, (id, tick) => counted.push([tick, id]));
+    expect(inOrder(counted)).toEqual(inOrder(by_simulator));
+    // only a feeder updated before the taker finds no room and goes to sleep, and the take wakes it in the same tick
+    expect(counted.some(([tick, id]) => id === `inserter:${feeder}` && tick === 1801)).toBe(feeder > taker);
+
+    const long_run = longRunOf({ config, windows: windowMap(windows), period: 600 }, 'wake-ups');
+    const span = long_run.rateObservation();
+    expect(wakeCountOver(long_run.wake_count?.count, span)).toBeDefined();
+    expect(longRunCounts(span, config, long_run.wake_count)).toStrictEqual(longRunCounts(span, config, undefined));
 });
