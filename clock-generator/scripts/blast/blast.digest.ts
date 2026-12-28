@@ -1,8 +1,12 @@
 // The results digest of a blast job: what the clock hash leaves out. clock_sha256 hashes the exported clock's identity; the
-// results digest hashes the rest of what an alternative shows a player (its label, description, insights, verdict, assessment
-// and strategy), what the simulation recorded (the transfer and state transition histories, the clock-only run, the fuel
-// view), both fluid verdicts and, for the job, why_not_stable, the selected index and the alternatives' ids. Each component is hashed on its own,
-// so that a difference names what moved; results_sha256 is the sha256 of all the component lines.
+// results digest hashes the rest of an alternative's results (its insights, verdict, assessment and strategy), what the
+// simulation recorded (the transfer and state transition histories, the clock-only run, the fuel view), both fluid verdicts
+// and, for the job, why_not_stable, the selected index and the alternatives' ids. Each component is hashed on its own, so that
+// a difference names what moved; results_sha256 is the sha256 of the component lines without `texts`.
+//
+// A change of wording alone leaves results_sha256 as it is: the texts that a player reads (TEXTS, the label and the description
+// of a clock, and the words in the table of an insight) are not in it. The component `texts` hashes them, so that compare.py
+// names a change of them.
 //
 // Values are walked in a canonical order (object keys sorted, Map and Set in entry order, members that are undefined left
 // out as JSON does) and fed to the hash in chunks, never built into one string (the histories of processing units are
@@ -33,7 +37,18 @@ export class Lazy {
     constructor(readonly length: number, readonly at: (index: number) => unknown) { }
 }
 
-function walk(value: unknown, sink: Sha, depth = 0): void {
+/**
+ * The members that hold words for a player. What they say is also in the result as numbers, ids or items (a loss in
+ * `trial_counts`, a machine's label in its `entity_id`). A text under any other name stays in the digest, such as the reason of
+ * a state change with its quantities, or why the shared lanes were not checked: nothing else says it.
+ */
+const TEXTS: ReadonlySet<string> = new Set(['label', 'title', 'what', 'why', 'explanation', 'text', 'message', 'own_windows_short',
+    'broken_by', 'not_tried', 'disturbance_trial_not_tried']);
+
+const isText = (value: unknown): boolean => typeof value === 'string' || (Array.isArray(value) && value.every(it => typeof it === 'string'));
+
+/** Walks a value into the hash. With `facts_only`, a text of TEXTS counts as present and a list of them by its length */
+function walk(value: unknown, sink: Sha, facts_only: boolean, depth = 0): void {
     switch (typeof value) {
         case 'undefined': sink.put('U'); return;
         case 'boolean': sink.put(value ? 'T' : 'F'); return;
@@ -47,34 +62,39 @@ function walk(value: unknown, sink: Sha, depth = 0): void {
     if (depth > 200) throw new Error('digest: value nests too deep (a cycle?)');
     if (value instanceof Lazy) {
         sink.put(`[${value.length}:`);
-        for (let index = 0; index < value.length; index++) walk(value.at(index), sink, depth + 1);
+        for (let index = 0; index < value.length; index++) walk(value.at(index), sink, facts_only, depth + 1);
         sink.put(']');
     } else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
         const list = value as ArrayLike<unknown>;
         sink.put(`[${list.length}:`);
-        for (let index = 0; index < list.length; index++) walk(list[index], sink, depth + 1);
+        for (let index = 0; index < list.length; index++) walk(list[index], sink, facts_only, depth + 1);
         sink.put(']');
     } else if (value instanceof Map) {
         sink.put(`M${value.size}:`);
-        for (const [k, v] of value) { walk(k, sink, depth + 1); walk(v, sink, depth + 1); }
+        for (const [k, v] of value) { walk(k, sink, facts_only, depth + 1); walk(v, sink, facts_only, depth + 1); }
         sink.put('}');
     } else if (value instanceof Set) {
         sink.put(`S${value.size}:`);
-        for (const v of value) walk(v, sink, depth + 1);
+        for (const v of value) walk(v, sink, facts_only, depth + 1);
         sink.put('}');
     } else {
         const object = value as Record<string, unknown>;
         const keys = Object.keys(object).filter(k => object[k] !== undefined).sort();
         sink.put(`{${keys.length}:`);
-        for (const k of keys) { sink.put(`k${k.length}:${k};`); walk(object[k], sink, depth + 1); }
+        for (const k of keys) {
+            const member = object[k];
+            sink.put(`k${k.length}:${k};`);
+            if (facts_only && TEXTS.has(k) && isText(member)) sink.put(Array.isArray(member) ? `t${member.length};` : 't;');
+            else walk(member, sink, facts_only, depth + 1);
+        }
         sink.put('}');
     }
 }
 
-/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote */
-export function shaOf(value: unknown): { sha: string; bytes: number } {
+/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote; `facts_only` leaves out the words of TEXTS */
+export function shaOf(value: unknown, facts_only = false): { sha: string; bytes: number } {
     const sink = new Sha();
-    walk(value, sink);
+    walk(value, sink, facts_only);
     return sink.done();
 }
 
@@ -94,7 +114,7 @@ export function expandedLazily(history: any, expand: ExpandHistory | undefined):
     };
 }
 
-/** A digest: the sha of every component, and the sha of them all */
+/** A digest: the sha of every component, and the sha of them all but `texts` */
 export interface ResultsDigest {
     results_sha256: string;
     results: Record<string, string>;
@@ -104,14 +124,27 @@ interface AlternativeDigest extends ResultsDigest {
     fluid_verdicts?: { native?: string; as_built?: string };
 }
 
-function digestOf(components: Record<string, unknown>): ResultsDigest {
+function digestOf(components: Record<string, unknown>, texts: unknown): ResultsDigest {
     const results: Record<string, string> = {};
     const whole = createHash('sha256');
     for (const name of Object.keys(components)) {
-        results[name] = shaOf(components[name]).sha;
+        results[name] = shaOf(components[name], true).sha;
         whole.update(`${name}\t${results[name]}\n`);
     }
+    results.texts = shaOf(texts).sha;
     return { results_sha256: whole.digest('hex'), results };
+}
+
+/** An insight without the words that TEXTS does not name: of its table only the cells that are figures ("88.5%", "125, 287") stay */
+function insightFacts(insight: any): unknown {
+    const { table, spare_time, ...rest } = insight;
+    const isFigure = (cell: string) => /\d/.test(cell) && !/\p{L}/u.test(cell);
+    return {
+        ...rest,
+        ...(table !== undefined && { table: table.rows.map((row: string[]) => row.filter(isFigure)) }),
+        // `machine` is the machine's name in a sentence
+        ...(spare_time !== undefined && { spare_time: { ...spare_time, machine: undefined } }),
+    };
 }
 
 /** The digest of one alternative of generateClockAlternatives' result */
@@ -123,9 +156,7 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
     // Optimizations can step fewer ticks for the same proof. The raw job keeps those costs for measurement.
     const { rerun_ticks: _rerun_ticks, fork_ticks: _fork_ticks, credited_ticks: _credited_ticks, ...proof } = priced_proof ?? {};
     const digest = digestOf({
-        label: alternative.label,
-        description: alternative.description,
-        insights: alternative.insights,
+        insights: alternative.insights?.map(insightFacts),
         verdict: alternative.verdict,
         assessment: proof_ledger === undefined && priced_proof === undefined ? alternative.assessment : assessment,
         ...(proof_ledger !== undefined && { proof_ledger }),
@@ -146,7 +177,7 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
         },
         ...(native !== undefined && { fluid_balance: native }),
         ...(as_built !== undefined && { as_built_fluid_balance: as_built }),
-    });
+    }, { label: alternative.label, description: alternative.description, insights: alternative.insights, assessment });
     return native === undefined && as_built === undefined ? digest : { ...digest, fluid_verdicts: { native, as_built } };
 }
 
@@ -156,5 +187,5 @@ export function digestJob(generated: any): ResultsDigest {
         why_not_stable: generated.why_not_stable,
         selected_index: generated.selected_index,
         ids: generated.alternatives.map((alternative: any) => alternative.id),
-    });
+    }, generated.why_not_stable);
 }

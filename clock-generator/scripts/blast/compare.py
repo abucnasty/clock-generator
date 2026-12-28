@@ -2,9 +2,10 @@
 """Compare two blast-radius runs: per job, the selected clock's hash, id, verdict, holds, rate and supply, and how many
 alternatives' exported clocks changed. The clock hash is of the clock's identity (no text); alternatives whose text alone
 changed (text_sha256, where both sides have it) are counted apart. The results digest (results_sha256, with the sha of
-each component beside it) covers what the clock hash leaves out (label, description, insights, verdict, assessment, the
-histories, the clock-only run, the fuel view, why_not_stable): a job whose digest differs is listed with the alternative
-and component that moved, whether or not its clock did. Fluid verdict changes name the judge and both verdicts. A side
+each component beside it) covers what the clock hash leaves out (insights, verdict, assessment, the histories, the clock-only
+run, the fuel view, why_not_stable), without the words a player reads: a job whose digest differs is listed with the
+alternative and component that moved, whether or not its clock did. The component `texts` is those words. It is not in the
+digest, so a job where only it moved is listed and counted apart. Fluid verdict changes name the judge and both verdicts. A side
 without the digest (a run from before it) is named.
 
 usage: compare.py [--map renames.txt] <before> <after> [--json out.json]   exit 1, naming the side, when a side has no jobs
@@ -222,9 +223,10 @@ hash_changed = [r for r in rows if r.get('selected_hash_changed')]
 verdict_only = [r for r in rows if r['status'] == 'ok' and not r['selected_hash_changed'] and r['selected_fields_changed']]
 alt_only = [r for r in rows if r['status'] == 'ok' and not r['selected_hash_changed'] and not r['selected_fields_changed'] and (r['alternatives_hash_changed'] or r['alternative_verdict_changes'])]
 text_only = sum(len(r.get('alternatives_text_only_changed', [])) for r in rows)
-results_changed = [r for r in rows if r['status'] == 'ok' and r['results_changed']]
+results_listed = [r for r in rows if r['status'] == 'ok' and r['results_changed']]
+results_changed = [r for r in results_listed if any(not m.endswith(':texts') for m in r['results_changed'])]
 undigested = [r['key'] for r in rows if r['status'] == 'ok' and r['results_changed'] is None]
-print(f"jobs {len(rows)}; selected clock hash changed: {len(hash_changed)}; selection fields changed without a hash change: {len(verdict_only)}; only other alternatives changed: {len(alt_only)}; alternatives whose text alone changed: {text_only}; results digest changed: {len(results_changed)}")
+print(f"jobs {len(rows)}; selected clock hash changed: {len(hash_changed)}; selection fields changed without a hash change: {len(verdict_only)}; only other alternatives changed: {len(alt_only)}; alternatives whose text alone changed: {text_only}; results digest changed: {len(results_changed)}; only texts of the results changed: {len(results_listed) - len(results_changed)}")
 for line in summary:
     print(line)
 for title, group in [('selected clock hash changed', hash_changed), ('selected verdict/holds changed, same clock', verdict_only), ('only other alternatives changed', alt_only)]:
@@ -232,7 +234,7 @@ for title, group in [('selected clock hash changed', hash_changed), ('selected v
     for r in group:
         print(f"- {r['key']}: {r['selected_fields_changed'] or ''} before {r['before']['id']} {r['before']['verdict']} holds={r['before']['holds']} {r['before']['clock_sha256'][:12]} -> after {r['after']['id']} {r['after']['verdict']} holds={r['after']['holds']} {r['after']['clock_sha256'][:12]}; wake-ups {r['wake_ups']}; alternatives changed {len(r['alternatives_hash_changed'])}; alt verdict changes {r['alternative_verdict_changes']}")
 print('\n## results digest changed')
-for r in results_changed:
+for r in results_listed:
     print(f"- {r['key']}: {', '.join(r['results_changed'])}")
 for r in rows:
     for change in r.get('fluid_verdict_changes', []):

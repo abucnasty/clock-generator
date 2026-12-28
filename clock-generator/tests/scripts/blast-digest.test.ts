@@ -77,18 +77,39 @@ describe('the digest of an alternative and of a job', () => {
 
     it('names the component that moved, and only it', () => {
         const base = digestAlternative(alternative(), expandStateTransitionHistory);
-        const moved = digestAlternative(alternative({ insights: [{ text: 'j' }] }), expandStateTransitionHistory);
+        const moved = digestAlternative(alternative({ insights: [{ id: 'other', text: 'i' }] }), expandStateTransitionHistory);
         const names = Object.keys(base.results).filter(name => base.results[name] !== moved.results[name]);
-        expect(names).toEqual(['insights']);
+        expect(names).toEqual(['insights', 'texts']);
         expect(moved.results_sha256).not.toBe(base.results_sha256);
         expect(digestAlternative(alternative(), expandStateTransitionHistory)).toEqual(base);
+    });
+
+    it('leaves a change of wording out, and takes a change of a result in', () => {
+        const clock = (words: string, change: { tightest?: number; first_cut?: number } = {}) => alternative({
+            label: `label ${words}`, description: `description ${words}`,
+            insights: [{ id: 'spare-time', scope: 'build', title: words, what: words, why: words, explanation: words,
+                table: { columns: [words], rows: [[`machine ${words}`, `${change.tightest ?? 30}`, '88.5%']] }, spare_time: { machine: words, spare_ticks: 30 } }],
+            assessment: { holds: true, shared_lane_losses: [{ copy: 4, text: words }],
+                disturbance_trial: { survives: false, broken_by: [words], trial_counts: [{ planned: 7, first_not_recovered: { cut_at: change.first_cut ?? 5 } }] } },
+        });
+        const digest = (...args: Parameters<typeof clock>) => digestAlternative(clock(...args), expandStateTransitionHistory);
+        const base = digest('of the window cycle');
+        const reworded = digest('of the period');
+        expect(reworded.results_sha256).toBe(base.results_sha256);
+        expect(reworded.results.texts).not.toBe(base.results.texts);
+        expect(digest('of the window cycle', { tightest: 29 }).results_sha256).not.toBe(base.results_sha256);
+        expect(digest('of the window cycle', { first_cut: 6 }).results_sha256).not.toBe(base.results_sha256);
+
+        const job = (cause: string, message: string) => digestJob({ why_not_stable: { cause, message }, selected_index: 0, alternatives: [{ id: 'a' }] });
+        expect(job('no recovery', 'other words').results_sha256).toBe(job('no recovery', 'words').results_sha256);
+        expect(job('nothing holds', 'words').results_sha256).not.toBe(job('no recovery', 'words').results_sha256);
     });
 
     it('attributes the record digest change to the proof ledger alone', () => {
         const baseline = digestAlternative(alternative(), expandStateTransitionHistory);
         const ledger = [{ part: 'long_run', status: 'sampled', window_cycles: 40 }];
         const extended = digestAlternative(alternative({ assessment: { holds: true, proof_ledger: ledger } }), expandStateTransitionHistory);
-        expect(extended.results).toEqual({ ...baseline.results, proof_ledger: shaOf(ledger).sha });
+        expect(extended.results).toEqual({ ...baseline.results, proof_ledger: shaOf(ledger, true).sha });
         expect(extended.results_sha256).not.toBe(baseline.results_sha256);
     });
 
@@ -122,7 +143,7 @@ describe('the digest of an alternative and of a job', () => {
 
     it('digests why_not_stable, the selected index and the ids for the job', () => {
         const job = digestJob({ why_not_stable: null, selected_index: 0, alternatives: [{ id: 'a' }, { id: 'b' }] });
-        expect(Object.keys(job.results)).toEqual(['why_not_stable', 'selected_index', 'ids']);
+        expect(Object.keys(job.results)).toEqual(['why_not_stable', 'selected_index', 'ids', 'texts']);
         expect(digestJob({ why_not_stable: null, selected_index: 1, alternatives: [{ id: 'a' }, { id: 'b' }] }).results_sha256).not.toBe(job.results_sha256);
     });
 

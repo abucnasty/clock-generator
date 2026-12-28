@@ -59,12 +59,13 @@ The simulated ticks: `check` also compares the ticks the jobs simulated with ci/
 shows both totals, the builds that gained the most and the builds in one side only. It warns above a limit (ticks.py), on stdout as
 GitHub reads a warning, and never fails: a file or a job file it cannot use is one line that says so.
 
-The format (clock-record-4) is documented in clock-generator/record/README.md. Field names are stable: a new field, or one less, is a new
+The format (clock-record-5) is documented in clock-generator/record/README.md. Field names are stable: a new field, or one less, is a new
 format number. `worse` still reads a base record in clock-record-1 (its alternatives name the window cycle time `period`) and in
 clock-record-2 (its alternatives hold `text_sha256`, the hash of a clock's text, which the record no longer holds), and in clock-record-3
-(its `clock_sha256` hashes the encoded blueprint string; the rule reads no hash). The job files of a
-blast still hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record leaves it out, so
-a change of a description moves no record file.
+(its `clock_sha256` hashes the encoded blueprint string) and in clock-record-4 (its results digests hold the words of the texts; the rule
+reads no hash). The job files of a
+blast still hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record leaves it out, and
+the results digests leave out the words a player reads (blast.digest.ts), so a change of wording moves no record file.
 """
 import glob, hashlib, json, os, re, sys
 
@@ -72,10 +73,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ticks
 
-FORMAT = 'clock-record-4'
+FORMAT = 'clock-record-5'
 # the formats a base record may be in: clock-record-1 named the window cycle time of an alternative `period`; clock-record-2 held the
-# hash of the clock's text (`text_sha256`), which clock-record-3 leaves out; up to clock-record-3 `clock_sha256` hashed the encoded blueprint string
-BASE_FORMATS = ('clock-record-1', 'clock-record-2', 'clock-record-3', FORMAT)
+# hash of the clock's text (`text_sha256`), which clock-record-3 leaves out; up to clock-record-3 `clock_sha256` hashed the encoded blueprint string;
+# up to clock-record-4 the results digests held the words of the texts
+BASE_FORMATS = ('clock-record-1', 'clock-record-2', 'clock-record-3', 'clock-record-4', FORMAT)
 # the fields of an alternative, in the order they are written
 ALTERNATIVE_FIELDS = ['id', 'verdict', 'holds', 'rate', 'supply', 'window_cycle_ticks', 'wake_ups', 'descriptions_cut', 'clock_sha256',
                       'windows_sha256', 'results_sha256']
