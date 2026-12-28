@@ -1,6 +1,6 @@
 import voiderSample from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json?raw';
 import directSample from 'clock-generator/resources/config-samples/science/logistic/logistic-240-direct-insert.json?raw';
-import unitSample from 'clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
+import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
 import { generate } from '@/test/coreGeneration';
@@ -12,9 +12,7 @@ import type { TaskCompletedResponse } from './types';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // The search of Coordinated Sources ends in one worker request and its clocks are shortened in another
-it.each([['another strategy', voiderSample], ['Coordinated Sources', directSample],
-    // its clock is made with the metered takers, which the first request has to hand on
-    ['Coordinated Sources with metered takers', unitSample]])(
+it.each([['another strategy', voiderSample], ['Coordinated Sources', directSample], ['Coordinated Sources on another build', militarySample]])(
     'the page and the command line select the same clock next to Coordinated Sources where %s had the selected one', async (_, sample) => {
         const config = ConfigSchema.parse(JSON.parse(sample));
         const { results: [messages], selections: [page], taken_neighbours: [taken] } = await generate(config, core_assets);
