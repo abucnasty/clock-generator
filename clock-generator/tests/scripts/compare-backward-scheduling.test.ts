@@ -15,8 +15,9 @@ interface DifferenceList {
     differences: { cause: string; kind: string; clocks: Record<string, number> }[];
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { compareRuns, comparedSpan, differencesOf, checkAgainstList } = require('../../scripts/compare-backward-scheduling') as {
+const { compareRuns, compareCopies, comparedSpan, differencesOf, checkAgainstList } = require('../../scripts/compare-backward-scheduling') as {
     compareRuns: (run: { config: Config; model: BuildModel; clock_windows: Windows; window_cycle_ticks: number; hands: Map<string, number> }) => Compared;
+    compareCopies: (run: Parameters<typeof compareRuns>[0]) => { kinds: string[]; ways: Compared[] } | null;
     comparedSpan: (walk: Repeat, simulator: Repeat | null) => { from: number; cycles: number };
     differencesOf: (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, span: { from: number; ticks: number }, window_cycle_ticks: number) => Compared;
     checkAgainstList: (found: Map<string, number>, list: DifferenceList, builds: Set<string>) => { by_status: Record<string, number>; problems: string[] };
@@ -51,6 +52,13 @@ describe('the walk starts each hand on the tick of the simulator, and as many it
     it('with machines whose output is taken away too slowly', async () => {
         expect(await compareOpen(config_paths.ACCUMULATOR_320, ['inserter:1', 'inserter:2'])).toMatchObject({ kinds: [], inserters: [], walk_repeats: 30, simulator_repeats: 30, starts_compared: 710 });
     });
+});
+
+it('puts the hands of all copies down on the ticks of the simulator, where 11 copies take from the same lanes', async () => {
+    const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)), model = modelOf(config);
+    const ids = model.inserters.map(({ id }) => id), clock_windows = Object.fromEntries(ids.map(id => [id, [{ start: 0, end: 11 }]]));
+    expect(compareCopies({ config, model, clock_windows, window_cycle_ticks: CYCLE_TICKS, hands: new Map(ids.map(id => [id, 1])) }))
+        .toMatchObject({ kinds: [], ways: [{ inserters: [], copies: [], walk_repeats: 3, starts_compared: 858 }] });
 });
 
 const hands = (...all: [tick: number, item: string][]) => new Map([['inserter:1', all.map(([tick, item]) => ({ tick, item }))]]);
