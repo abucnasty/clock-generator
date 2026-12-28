@@ -497,8 +497,9 @@ that goes onto another belt. It is a side load or the splitter. Where a config s
 copies moves the output stacks on it in each tick. The stacks go from each copy's side belt through the joins to the
 infinite end. When a copy's side belt is full at its join, the copy holds its hand. An output blockage shuts the infinite end: the
 belt lane is blocked from draining to the belt it joins, and every lane upstream backs up from there. The engine
-calculates each tick from the tiles ([simulator](docs/simulator.md#the-output-belt-of-the-copies)). A config without the
-section runs as before.
+calculates each tick from the tiles ([simulator](docs/simulator.md#the-output-belt-of-the-copies)). It does so only where the
+output inserters drop onto turbo belts with stacks of 4. Any other output belt is not checked, and the result says so. A
+config without the section runs as before.
 
 - `side_belt`: the belt that the output inserter of each copy drops on. All the copies that have a side belt have the
   same one. `lane` is the lane that the inserter drops on. `tiles` is the steps from the drop tile to the side load.

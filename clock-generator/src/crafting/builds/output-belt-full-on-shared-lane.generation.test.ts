@@ -67,6 +67,19 @@ describe("an output belt too full for the output inserters of copies that share 
         expect(run.map(clock => [clock.verdict, textsOf(clock)])).toEqual(run.map(() => ["stable", []]));
     });
 
+    it("checks the shared input lane with all copies where the simulator cannot run the output belt, and says that the belt was not checked", () => {
+        const build = gears(120, { flow_direction: 4 });
+        const express = { ...build, belts: build.belts.map(belt => belt.id === 2 ? { ...belt, type: "express-transport-belt" } : belt) } as Config;
+        const clock = generate(express).alternatives.find(it => it.assessment.holds)!;
+        const { line, rows } = clock.checked_lanes!;
+        expect([clock.verdict, textsOf(clock), line.output_belt]).toEqual(["stable", [], null]);
+        expect(line.sentence).toBe("Checked with all 2 copies on the lanes they share. Every copy gets its items.");
+        expect(rows.map(row => [row.belt_id, row.lane, row.provenance.run_kind, row.state])).toEqual([
+            [1, 1, "copies_lanes", { kind: "holds", not_the_cause: false, steady_run_only: false }],
+            ...[1, 2].map(lane => [2, lane, "none", { kind: "not_checked", reason: { code: "output_belt_not_modelled" } }]),
+        ]);
+    });
+
     // The planner refuses a lane this slow, so the clock is judged on it directly. With no flow direction stated the copies run
     // with the items moving each way, and the output belt is as full in both runs.
     it.each([true, false])("gives the losses at a lane too slow for the copies first, then the output belt's once (by rate: %s)", by_rate => {

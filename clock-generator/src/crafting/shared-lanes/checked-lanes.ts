@@ -1,6 +1,6 @@
 import { ItemSet, sameItem, type ItemRef } from '../../data/item-ref';
 import { endsOfDrops } from '../../config/output-lines-plan';
-import { outputLineDropKey, outputLineOf } from '../../entities/belt/join/output-line';
+import { outputBeltsNotRun, outputLineDropKey, outputLineOf } from '../../entities/belt/join/output-line';
 import type { OutputLinesEvidence } from '../plan/core-result';
 import type { Config } from '../../config/schema';
 import { default_logger, type Logger } from '../../common/logger';
@@ -76,6 +76,7 @@ function laneNotCheckedText(reason: LaneNotCheckedReason): string {
         case "check_stopped": return sharedLanesNotChecked(reason.data.message).text;
         case "missing_feature": return sharedLanesNotChecked(reason.data.message, "missing_feature").text;
         case "output_belt_not_run": return OUTPUT_BELT_NOT_RUN;
+        case "output_belt_not_modelled": return OUTPUT_BELT_NOT_MODELLED;
         case "lane_not_in_model": return NOT_IN_MODEL;
         case "taker_spacing_unknown": return SPACING_UNKNOWN;
     }
@@ -94,6 +95,8 @@ const NO_DROP_RATE = "The build's drop rate onto this lane is not known.";
 const NOT_IN_MODEL = "The check of the shared lanes does not run this lane.";
 
 const OUTPUT_BELT_NOT_RUN ="The output belt is run with the copies only together with a lane they take from, and no such lane is run.";
+
+const OUTPUT_BELT_NOT_MODELLED = "The output belt is not checked. The simulator runs only turbo belts with stacks of 4 here.";
 
 
 /** The terminal lanes of the output lines the check ran, by "belt/lane", each with the keys of the drops that reach it (`outputLineDropKey`) */
@@ -137,9 +140,11 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
         if (modelled.has(key)) selected.set(key, { ...lane, role: "output" });
     }
     const lanes = [...selected.values()];
-    // the output belt of the run: the config's hand section, or its output lines where a component of them installed
+    // the output belt of the run: the config's hand section where the simulator can run it, or its output lines where a component of them installed
     const lines_ran = judged !== null && !("stopped" in judged) && judged.output_lines?.statuses.some(it => it.status === "graph") === true;
-    const belt_ran = config.output_belt !== undefined || lines_ran;
+    const belts_not_run = outputBeltsNotRun(config);
+    const states_run_belt = config.output_belt !== undefined && belts_not_run.size === 0;
+    const belt_ran = states_run_belt || lines_ran;
     // the copies run on the output belt alone: a build that states its output belt and shares no lane the check runs
     const on_output_belt = judged !== null && !("stopped" in judged) && judged.simulated && judged.lanes.length === 0 && belt_ran;
     if (!(copies > 1) && lanes.length === 0 && !on_output_belt) return null;
@@ -156,7 +161,7 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     }
     const dropped = new Set(droppedOntoSharedLanes(config).map(it => `${it.belt_id}/${it.lane}`));
     const ends = outputEndsOf(config);
-    const stated_output_belt = config.output_belt !== undefined && ends.belts.size === 1 ? [...ends.belts][0] : undefined;
+    const stated_output_belt = states_run_belt && ends.belts.size === 1 ? [...ends.belts][0] : undefined;
     const judgement = judged !== null && !("stopped" in judged) ? judged : null;
     const stopped = judged !== null && "stopped" in judged ? judged.stopped : null;
     // a build of one copy is run with its inserters together only on a lane they share: a lane of unknown end that is not,
@@ -184,6 +189,7 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
             // a fact of the build, whatever the clock
             if (lane.role !== "output" && takerSpacingUnknown(config, lane.belt_id, lane.lane)) return { kind: "not_checked", reason: { code: "taker_spacing_unknown" } };
             if (!holds) return { kind: "not_run", reason: { code: "one_copy_does_not_hold" } };
+            if (lane.role === "output" && belts_not_run.has(lane.belt_id)) return { kind: "not_checked", reason: { code: "output_belt_not_modelled" } };
             if (!plain_output && dropped.has(key) && !modelled.has(key)) return { kind: "not_checked", reason: { code: "build_drops_onto_belt" } };
             if (stopped !== null) {
                 return { kind: "not_checked", reason: { code: stopped.code === "missing_feature" ? "missing_feature" : "check_stopped", data: { message: stopped.reason } } };

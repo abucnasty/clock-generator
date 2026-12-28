@@ -38,6 +38,8 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { LaneFeeders, type SharedLaneLayout, sharedLaneRunsOf } from "./shared-lane-layout";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
+import { withoutOutputBelt } from "./shared-lane-verdict-runs";
+import { outputBeltsNotRun } from "../../entities/belt/join/output-line";
 import { deciderBuildOrderOf } from "../trial/trial-core";
 import { plannedOutputLinesOf } from "../../config/output-lines-plan";
 
@@ -151,11 +153,13 @@ export function describeCopiesShort(loss: DisturbanceTrial, lanes: readonly stri
 
 /**
  * The trials of a clock on the copies that share a lane (see the module's description); null where the copies share no
- * lane, which makes no run. `config` is the config the shared-lane verdict judges the clock on, with its output swings.
+ * lane, which makes no run. `given` is the config the shared-lane verdict judges the clock on, with its output swings; a stated
+ * output belt that the simulator cannot run is left out, as there.
  * Made every time it is asked: the verdict with the copies (copies-verdict.ts) keeps it for a generation.
  */
-export function copiesDisturbanceTrial(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle,
+export function copiesDisturbanceTrial(given: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle,
     expected_output_items: number, logger: Logger, feeders?: LaneFeeders): CopiesTrialVerdict | null {
+    const config = outputBeltsNotRun(given).size === 0 ? given : withoutOutputBelt(given);
     const { lanes, readings } = sharedLaneRunsOf(config, undefined, feeders);
     if (!lanes.some(lane => lane.shared)) return null;
     return triedOnCopies(config, lanes, readings, clock_windows, window_cycle, expected_output_items, logger);
