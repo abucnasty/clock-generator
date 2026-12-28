@@ -3,8 +3,8 @@
 // of the simulator's rules, so a repair of one of them can leave the other behind. Every clock that the strategy offers for a build runs through
 // both. Compared are:
 //   starts        the tick and the item of each hand of each inserter, once both runs repeat
-//   output        the items that the output inserters move in a window cycle. The walk does not say how much is in the hand of an inserter that
-//                 swings with a part of one, so such an inserter counts by its hands
+//   output        the items that the output inserters move in a window cycle, or all inserters with planned hands where no output inserter has any.
+//                 The walk does not say how much is in the hand of an inserter that swings with a part of one, so such an inserter counts by its hands
 //   verdict       whether the walk accepts the clock, and whether the simulator finds it stable
 // Both runs are of one copy. Where copies share a lane, the walk of all copies is laid against the simulator's run of all copies too, in every way in
 // which the lanes can lie. Compared is the start of each hand of each inserter of each copy, with its item, and for a hand that goes into a machine
@@ -34,9 +34,8 @@ const STATUSES = ["agreed", "fault", "unexplained"];
 const KINDS = {
     starts: "hands start on other ticks",
     shift: "the inserters agree only when each is shifted by window cycles of its own",
-    output: "another number of items leaves the build",
+    output: "another number of items leaves the build, or is moved where no output inserter has planned hands",
     verdict: "the walk accepts what the simulator does not find stable, or the reverse",
-    no_output: "no output inserter has planned hands, so the walk accepts without a look at the output",
     not_compared: "the walk does not come back to a state, so there is nothing to compare",
     sampled: "the simulator does not come back to a state, so its hands are compared over a part of its run",
     copies_starts: "with all copies, hands start or are put down in a machine or a chest on other ticks",
@@ -173,10 +172,10 @@ function itemsMoved(hands, inserters, { from, ticks }, cycles) {
  * `planned_on` the config that its planning run was made on. Gives the kinds of difference, and what was compared.
  */
 function compareRuns({ config, model, clock_windows, window_cycle_ticks, hands, planned_on = config }) {
-    const { terminalsOf } = dist("crafting/backward-scheduling/clock-parts.js");
+    const { judgedOf } = dist("crafting/backward-scheduling/clock-parts.js");
     const walk = walkWindows(model, clock_windows, window_cycle_ticks, hands, WALK_CYCLES);
-    const terminals = terminalsOf(model, hands), no_output = terminals.length === 0 ? ["no_output"] : [];
-    const nothing = { kinds: ["not_compared", ...no_output], walk_repeats: walk.repeat, simulator_repeats: 0, cycles_compared: 0, starts_compared: 0, inserters: [] };
+    const judged = judgedOf(model, hands), ends = model.inserters.filter(({ id }) => judged.includes(id));
+    const nothing = { kinds: ["not_compared"], walk_repeats: walk.repeat, simulator_repeats: 0, cycles_compared: 0, starts_compared: 0, inserters: [] };
     if (walk.repeat === 0) return nothing;
 
     const run = simulate(planned_on, clock_windows, window_cycle_ticks, RUN_CYCLES, true), found = run.state_repeat;
@@ -191,9 +190,9 @@ function compareRuns({ config, model, clock_windows, window_cycle_ticks, hands, 
     const simulated = handsInSimulator(simulator === null ? run : simulate(planned_on, clock_windows, window_cycle_ticks, all, false));
     const { shift, kinds, inserters } = differencesOf(walked, simulated, span, window_cycle_ticks);
     const inSpan = ({ tick }) => tick >= span.from && tick < span.from + span.ticks;
-    const items_in_walk = itemsMoved(walked, terminals, span, cycles), items_in_simulator = itemsMoved(simulated, terminals, span, cycles);
+    const items_in_walk = itemsMoved(walked, ends, span, cycles), items_in_simulator = itemsMoved(simulated, ends, span, cycles);
     return {
-        kinds: [...kinds, ...(Math.abs(items_in_walk - items_in_simulator) > 1e-6 ? ["output"] : []), ...no_output, ...(simulator === null ? ["sampled"] : [])],
+        kinds: [...kinds, ...(Math.abs(items_in_walk - items_in_simulator) > 1e-6 ? ["output"] : []), ...(simulator === null ? ["sampled"] : [])],
         walk_repeats: walk.repeat, simulator_repeats: simulator?.repeat ?? 0, cycles_compared: cycles, shift_cycles: shift / window_cycle_ticks,
         starts_compared: [...walked.values()].flat().filter(inSpan).length, items_in_walk, items_in_simulator, inserters,
     };
@@ -248,14 +247,14 @@ function copiesInSimulator({ held, taker_hands }, inserters, first_tick) {
 /** Lays the walk of all copies against the simulator's run of all copies, null where the copies share no lane. Takes what `compareRuns` takes, and the simulator's run. */
 function compareCopies({ config, model, clock_windows, window_cycle_ticks, hands, planned_on = config }, simulated = simulateCopies) {
     const { copiesModelOf } = dist("crafting/backward-scheduling/copies-model.js");
-    const { terminalsOf } = dist("crafting/backward-scheduling/clock-parts.js");
+    const { judgedOf } = dist("crafting/backward-scheduling/clock-parts.js");
     const { walk } = dist("crafting/backward-scheduling/build-walk.js");
     const { sharedLaneRunsOf } = dist("crafting/shared-lanes/shared-lane-layout.js");
     const all = copiesModelOf(config, model);
     if (all === null) return null;
     const { inserters } = all.model, windows = openTicksOf(inserters, clock_windows, window_cycle_ticks);
     const own_hands = new Map(inserters.filter(it => hands.has(it.original_id)).map(it => [it.id, hands.get(it.original_id)]));
-    const terminals = new Set(terminalsOf(model, hands).map(({ id }) => id)), ends = inserters.filter(({ original_id }) => terminals.has(original_id));
+    const judged = judgedOf(model, hands), ends = inserters.filter(({ original_id }) => judged.includes(original_id));
     // the ways of the walk are the layouts of all readings in their order
     const layouts = sharedLaneRunsOf(planned_on).readings.flatMap(({ under, layouts }) => layouts.map(layout => ({ under, layout })));
     const kinds = new Set(), ways = all.ways.map((newLanes, way) => {
