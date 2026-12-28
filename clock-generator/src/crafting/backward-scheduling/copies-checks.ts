@@ -1,7 +1,7 @@
 import type { Config } from "../../config/schema";
 import {
     fillTicksOf, missesAMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited,
-    type Candidate, type CopiesResult, type LimitedWalks, type PeriodPlan, type Place, type Windows,
+    type Candidate, type ClockChecks, type CopiesResult, type LimitedWalks, type PeriodPlan, type Place, type WalkStart, type Windows,
 } from "./clock-checks";
 import { DistinctClocks, lossesOf, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
@@ -36,11 +36,11 @@ interface Tried {
     readonly held_ticks: number;
 }
 
-/** The windows at a belt with `ticks` more at their end. Each still closes before the next one opens. */
-function withLongerBeltWindows({ model }: PeriodPlan, windows: Windows, cycle_ticks: number, ticks: number): Windows {
+/** The windows at a belt with `ticks` more at their end, but not those that the config gives. Each still closes before the next one opens. */
+function withLongerBeltWindows({ model, own_windows }: PeriodPlan, windows: Windows, cycle_ticks: number, ticks: number): Windows {
     return Object.fromEntries(Object.entries(windows).map(([id, ranges]): [string, TickRange[]] => {
         const is_at_belt = model.inserters.find(it => it.id === id)?.source.kind === "lane";
-        if (!is_at_belt || !ranges.length || ranges[0][1] - ranges[0][0] >= cycle_ticks - 1) return [id, ranges];
+        if (!is_at_belt || own_windows[id] || !ranges.length || ranges[0][1] - ranges[0][0] >= cycle_ticks - 1) return [id, ranges];
         const end = ranges[ranges.length - 1];
         // a window that goes over the end of the window cycle is one
         const goes_over = ranges.length > 1 && ranges[0][0] === 0 && end[1] === cycle_ticks - 1;
@@ -68,15 +68,17 @@ export class CopiesChecks {
     private readonly plan: PeriodPlan;
     private readonly copies: CopiesModel;
     private readonly walks: LimitedWalks;
+    private readonly checks: ClockChecks;
     private readonly walk_ticks: number;
     private readonly stop_ticks: number;
     private readonly shares: readonly number[];
 
-    constructor(config: Config, plan: PeriodPlan, copies: CopiesModel, walks: LimitedWalks) {
+    constructor(config: Config, plan: PeriodPlan, copies: CopiesModel, walks: LimitedWalks, checks: ClockChecks) {
         this.config = config;
         this.plan = plan;
         this.copies = copies;
         this.walks = walks;
+        this.checks = checks;
         this.walk_ticks = Math.max(WALK_TICKS.least, Math.min(WALK_TICKS.most, WALK_TICKS.by_inserters / copies.model.inserters.length));
         this.stop_ticks = stopTicksOf(fillTicksOf(plan) + this.emptyTicksOf(copies.ways[0]()), plan.period_ticks);
         this.shares = Array.from({ length: copies.copies }, (_, copy) => shareOfCopy(copies, plan, copy));
@@ -139,27 +141,41 @@ export class CopiesChecks {
         return { ...candidate, on_copies: this.run(candidate, Math.max(LEAST_CYCLES, this.cyclesOf(candidate.window_cycle_ticks))) };
     }
 
-    /** Whether every copy also keeps its output after each stop. No where the limit comes first. */
-    private recovers(clock: Tried["candidate"]): boolean {
-        clock.on_copies.holds_alone ??= unlessLimited(() => this.holdsAlone(clock));
-        clock.on_copies.recovers ??= clock.on_copies.holds_alone && unlessLimited(() => this.recoversFromStops(clock));
-        return clock.on_copies.recovers;
+    /**
+     * Whether one copy also holds from every start and leaves no open kit standing, and every copy keeps its output after each stop.
+     * The stops are asked last, since a walk of all copies takes the most work. No where the limit comes first.
+     */
+    private isGood(clock: Tried["candidate"]): boolean {
+        const { on_copies } = clock;
+        on_copies.holds_alone ??= unlessLimited(() => this.holdsAlone(clock));
+        if (!on_copies.holds_alone) return false;
+        // a clock that was not made at the pace of the lanes was asked before
+        clock.closes_kits ??= unlessLimited(() => this.checks.closesKits(clock, from => this.holdsFrom(clock, from)));
+        if (!clock.closes_kits) return false;
+        on_copies.recovers ??= unlessLimited(() => this.recoversFromStops(clock));
+        return on_copies.recovers;
     }
 
     /** Whether one copy holds from every start. A clock that was not made at the pace of the lanes was asked before. */
-    private holdsAlone({ place, windows, window_cycle_ticks }: Candidate): boolean {
-        if (place.source !== "lane") return true;
-        const cycles = Math.max(LEAST_CYCLES, this.cyclesOf(window_cycle_ticks));
-        return Array.from({ length: STARTS }, (_, start) => Math.floor(start * window_cycle_ticks / STARTS))
-            .every(start => walkAlone(this.plan, this.walks, windows, window_cycle_ticks, cycles, start).holds);
+    private holdsAlone(clock: Candidate): boolean {
+        if (clock.place.source !== "lane") return true;
+        return Array.from({ length: STARTS }, (_, start) => Math.floor(start * clock.window_cycle_ticks / STARTS)).every(start => this.holdsFrom(clock, { start }));
+    }
+
+    private holdsFrom({ windows, window_cycle_ticks }: Candidate, from: WalkStart): boolean {
+        const cycles = from.stop ? this.cyclesWithStop(from.stop, window_cycle_ticks) : Math.max(LEAST_CYCLES, this.cyclesOf(window_cycle_ticks));
+        return walkAlone(this.plan, this.walks, windows, window_cycle_ticks, cycles, from).holds;
+    }
+
+    private cyclesWithStop({ to }: SupplyStop, window_cycle_ticks: number): number {
+        return Math.ceil(to / window_cycle_ticks) + Math.max(CYCLES_AFTER_STOP.least, Math.min(CYCLES_AFTER_STOP.most, this.cyclesOf(window_cycle_ticks)));
     }
 
     private recoversFromStops(clock: Candidate): boolean {
         const { window_cycle_ticks } = clock, { model } = this.copies;
-        const cycles = Math.max(CYCLES_AFTER_STOP.least, Math.min(CYCLES_AFTER_STOP.most, this.cyclesOf(window_cycle_ticks)));
         return lossesOf(this.plan.model, this.plan.judged, window_cycle_ticks, this.stop_ticks).every(stop => {
             const inserters = stop.inserters && new Set(model.inserters.filter(it => stop.inserters!.has(it.original_id)).map(it => it.id));
-            return this.run(clock, Math.ceil(stop.to / window_cycle_ticks) + cycles, { ...stop, inserters }).holds;
+            return this.run(clock, this.cyclesWithStop(stop, window_cycle_ticks), { ...stop, inserters }).holds;
         });
     }
 
@@ -167,7 +183,7 @@ export class CopiesChecks {
     asked(candidate: Candidate): Candidate | null {
         try {
             const clock = this.walked(candidate);
-            if (clock.on_copies.holds) this.recovers(clock);
+            if (clock.on_copies.holds) this.isGood(clock);
             return clock;
         } catch (error) {
             if (error instanceof TickLimitError) return null;
@@ -176,8 +192,8 @@ export class CopiesChecks {
     }
 
     /**
-     * Up to six clocks, the best first: those that keep the output of every copy, also after a stop, with the fewest wasted
-     * looks. Each is given once, and each that holds was asked for the stops. `found` has the clocks that one copy accepts. Where
+     * Up to six clocks, the best first: those that keep the output of every copy, also after a stop and with a part of an open kit, with
+     * the fewest wasted looks. Each is given once, and each that holds was asked for these. `found` has the clocks that one copy accepts. Where
      * none of them does without wasted looks, clocks at the pace of the lanes are tried too, and where still none holds, longer
      * windows at the belts. At the limit it gives what it has found.
      */
@@ -194,7 +210,7 @@ export class CopiesChecks {
             for (const it of holding) {
                 if (best.length >= MAX_CLOCKS) break;
                 const { misses, longest_pickup } = it.candidate.on_copies, key = `${it.origin} ${Math.round(misses)} ${longest_pickup}`;
-                if (best.includes(it) || !with_alike && known.has(key) || !this.recovers(it.candidate)) continue;
+                if (best.includes(it) || !with_alike && known.has(key) || !this.isGood(it.candidate)) continue;
                 known.add(key);
                 best.push(it);
             }
@@ -228,10 +244,10 @@ export class CopiesChecks {
             if (!places.includes(place)) places.push(place);
             add(candidate, `place ${places.indexOf(place)} ${spare.kind === "after_every_hand"}`, 0);
         }
-        if (!this.holdingOf(tried).some(it => it.candidate.on_copies.misses < FEW_MISSES && this.recovers(it.candidate))) {
+        if (!this.holdingOf(tried).some(it => it.candidate.on_copies.misses < FEW_MISSES && this.isGood(it.candidate))) {
             for (const { candidate, origin, held_ticks } of pacedClocks(this.config, this.plan, this.copies, this.walks)) add(candidate, origin, held_ticks);
         }
-        if (this.holdingOf(tried).some(it => this.recovers(it.candidate))) return;
+        if (this.holdingOf(tried).some(it => this.isGood(it.candidate))) return;
 
         // a hand waits while the gaps that the copies before it left pass by, so the windows stay open for the longest wait
         const hand_ticks = this.handTicks(), most_hands = Math.max(1, this.copies.copies - 1);

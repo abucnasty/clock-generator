@@ -1,7 +1,7 @@
 import type { Config } from "../../config/schema";
 import type { BeltLane } from "./belt-lane";
 import type { InserterItem } from "./build-model";
-import { missesAMinute, openTicksOf, type Candidate, type LimitedWalks, type PeriodPlan, type Windows } from "./clock-checks";
+import { missesAMinute, openTicksOf, type Candidate, type LimitedWalks, type PeriodPlan, type WalkStart, type Windows } from "./clock-checks";
 import { merged, mod, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
 import { handPlanOf, placeHandsByItem, type PlacedHand } from "./place-hands";
@@ -156,8 +156,8 @@ export function rangesOf(marks: Uint8Array): TickRange[] {
     return ranges;
 }
 
-/** The windows of the hands in one period, those of the inputs moved by `shift` ticks. Each opens on the tick of its hand. */
-function pacedWindows({ model, period_ticks, terminals }: PeriodPlan, hands: PlacedHands, shift: number, output_window: number, beltWindow: BeltWindow, spares: Spares): Windows {
+/** The windows of the hands in one period, those of the inputs moved by `shift` ticks. Each opens on the tick of its hand. The windows that the config gives stay as they are. */
+function pacedWindows({ model, period_ticks, terminals, own_windows }: PeriodPlan, hands: PlacedHands, shift: number, output_window: number, beltWindow: BeltWindow, spares: Spares): Windows {
     const windows: Windows = {};
     for (const { id, source, items: [item] } of model.inserters) {
         const own = hands.get(id);
@@ -178,7 +178,7 @@ function pacedWindows({ model, period_ticks, terminals }: PeriodPlan, hands: Pla
     for (const { placer, to } of model.placements) {
         if (placer.startsWith("drill") && model.nodes.get(to)?.kind !== "lane") windows[placer] = [[0, period_ticks - 1]];
     }
-    return windows;
+    return { ...windows, ...own_windows };
 }
 
 /** The windows of a period, repeated, with those of `last` in the last one */
@@ -187,12 +187,12 @@ function repeatedWindows(windows: Windows, last: Windows, periods: number, perio
         (period === periods - 1 ? last : windows)[id].map(([from, to]): TickRange => [from + period * period_ticks, to + period * period_ticks])).flat())]));
 }
 
-/** Whether one copy keeps its output from empty machines, with the clock `start` ticks on, and the looks a minute that found no hand */
+/** Whether one copy keeps its output from empty machines, after a stop too where there is one, and the looks a minute that found no hand */
 export function walkAlone({ hands: planned, period_ticks, judged }: PeriodPlan, walks: LimitedWalks, windows: Windows, window_cycle_ticks: number, cycles: number,
-    start = 0): { holds: boolean; misses: number } {
+    { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number } {
     const hands = new Map([...planned].map(([id, count]) => [id, count * window_cycle_ticks / period_ticks]));
     const run = walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-        { cold: true, windows: openTicksOf(windows, window_cycle_ticks, start), cycles });
+        { cold: true, windows: openTicksOf(windows, window_cycle_ticks, start), cycles, stop });
     const last = lastHalfOf(run), record = run.record.slice(-last);
     const made = record.reduce((sum, cycle) => sum + judged.reduce((of_cycle, id) => of_cycle + (cycle.get(id)?.length ?? 0), 0), 0);
     const wanted = judged.reduce((sum, id) => sum + hands.get(id)! * last, 0);
