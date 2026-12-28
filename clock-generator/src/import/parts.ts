@@ -259,10 +259,11 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const join = (a: string, b: string) => { if (nodes.has(a) && nodes.has(b)) parent.set(find(a), find(b)); };
     const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : node_at.get(i.source.entity_number), sink: i.sink === null ? undefined : node_at.get(i.sink.entity_number) }));
     for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
-    for (const d of flows.drills) {
+    // The links of a drill to what it mines into and of a recycler to what it places into, as in config/copies-validator.ts.
+    for (const { entity_number, target } of [...flows.drills, ...flows.recyclers]) {
         // The physical target is available even while the drill's ore (and its furnace's recipe) is pending.
-        const from = node_at.get(d.entity_number);
-        const to = node_at.get(d.target.entity_number);
+        const from = node_at.get(entity_number);
+        const to = target === null ? undefined : node_at.get(target.entity_number);
         if (from !== undefined && to !== undefined) join(from, to);
     }
     const groups = new Map<string, string[]>();

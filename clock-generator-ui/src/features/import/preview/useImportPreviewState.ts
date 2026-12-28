@@ -313,8 +313,9 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const paste_setpoint_items = [...new Set([...paste_item_names, ...fluid_products.map(item => item.name)])];
     // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
     const fluid_selected = displayed_setpoint !== undefined && displayed_setpoint.item !== null && FLUIDS.has(displayed_setpoint.item.name);
-    const modeled_fluid = displayed_setpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
-        ?? pasted?.fluid_topology).some(entry => sameItem(entry, displayed_setpoint.item));
+    // a chosen split without connections has none: the paste's do not stand in for them
+    const modeled_fluid = displayed_setpoint !== undefined && modeledFluidProducts((candidate ?? pasted)?.fluid_topology)
+        .some(entry => sameItem(entry, displayed_setpoint.item));
     const selected_inserters = candidate?.inserters ?? prospective_inserters;
     const selected_machines = candidate?.machines ?? prospective_machines;
     const unit_outline = planUnitOutline(plan_as, selected_plan, structure);
