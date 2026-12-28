@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: use the item's hand size and count the signals of every drill
+## fix: use the item's hand size, count drill signals, replace blacklists
 
 The signals a minute of a clock left out the drills that feed a machine or a belt. Now they count each time a window of these drills opens. The assessment of a clock holds this figure, so the clocks of five builds with such drills have a new `results_sha256`. No selected clock moved, and the clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same. The signals of the selected clock:
 
