@@ -55,6 +55,7 @@ interface SwingCount {
 
 const REFUSAL_SENTENCES: Record<ProposalRefusal["code"], string> = {
     no_whole_hand_period: "Backward Scheduling made no clock: no period gives whole hands for this build.",
+    no_planning_run: "Backward Scheduling made no clock: no planning run of this build can be made on the period of its clocks.",
     no_clock_proven: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
     walk_limit: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
 };
@@ -66,6 +67,7 @@ function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work
     const reason = (): MakerReason => {
         switch (refusal.code) {
             case "no_whole_hand_period": return reasonOf(refusal.code, { cause: refusal.inserter === null ? "calculation" : "own_control", inserter: refusal.inserter });
+            case "no_planning_run": return reasonOf(refusal.code, { period_ticks: refusal.period_ticks });
             case "no_clock_proven": return reasonOf(refusal.code, { clocks_tried: refusal.clocks_tried, walks, ticks });
             case "walk_limit": return reasonOf(refusal.code, { limit_ticks: refusal.limit_ticks, walks, ticks });
         }
@@ -201,7 +203,7 @@ export function backwardSchedulingClocks(config: Config, options: GenerateClockO
     return clocks.map(clock => {
         const { window_cycle_ticks, is_proven } = clock, period = periods.planOn(window_cycle_ticks);
         if (period === null) {
-            throw new CodedError(REFUSAL_SENTENCES.no_whole_hand_period, reasonOf("no_whole_hand_period", { cause: "planning_run", inserter: null }));
+            throw refusalError({ code: "no_planning_run", period_ticks: window_cycle_ticks }, proposal.work);
         }
         return { window_cycle_ticks, is_proven, ...(period.planned_on && { planned_on: period.planned_on }),
             run: () => madeClock(config, period, recordsOf(clock), logger) };
