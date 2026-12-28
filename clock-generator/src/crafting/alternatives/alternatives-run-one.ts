@@ -555,7 +555,7 @@ export function runAlternativeOfWithModel(
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),
             wake_ups_per_minute: row.result.output_witness?.feed_gates?.wake_ups_per_minute
                 ?? as_built?.wake_ups?.wake_ups_per_minute ?? null,
-            signals_per_minute: as_built?.wake_ups === undefined ? null : signalsPerMinuteOf(as_built.counters, row.result.blueprint, row.result.chest_drills, trial.clock_window_cycle),
+            signals_per_minute: as_built?.wake_ups === undefined ? null : signalsPerMinuteOf(as_built.counters, row.result.blueprint, trial.exact_window_cycle ?? trial.clock_window_cycle, row.result),
             start_dependence: trial.start_dependence, ...(shared_lane_losses.length > 0 && { shared_lane_losses: [...shared_lane_losses] }),
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
         const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});

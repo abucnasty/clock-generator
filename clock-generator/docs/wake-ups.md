@@ -193,7 +193,7 @@ Each clock carries the signals a minute its window deciders send (`assessment.si
 The rate uses the same run and ticks as the as-built wakeup count.
 A decider sends one signal each time one of its enable windows opens.
 Inserters that share a decider share its signals. The count uses the most switch-ons of any inserter wired to it.
-For a decider of chest drills, it counts the drill windows in a period.
+For a decider of drills, it counts how often a drill window opens in a period. A window that continues into the next period opens once.
 The signal rate is null where wakeups were uncounted.
 When wakeup rates tie, fewer signals come first. Next come fewer ticks from restore to recovery, a shorter period, and fewer windows.
 
