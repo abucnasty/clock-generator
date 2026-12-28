@@ -105,8 +105,8 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
         const unfilled = [[1, "chest:1", "chest:2"], [2, "chest:3", "chest:2"], [5, "chest:2", "machine:1"]] as const;
         const handsWith = (is_idle: boolean, ...arms: Parameters<typeof gearsThroughRing>[0]) =>
             Object.fromEntries(madeBalanceAt(gearsThroughRing(arms, undefined, is_idle), fraction(2)).balance.transfers.map(it => [it.entity, it.total.toDecimal()]));
-        // inserter 5 keeps its even share, though chest 11 gives nothing. Inserter 3 makes a ring of chests 2 and 3
-        expect(handsWith(true, ...idle)).toEqual({ "inserter:90": 2, "inserter:1": 2, "inserter:2": 4, "inserter:4": 4 });
+        // inserter 5 gets no share: chest 11 gives nothing. Inserter 3 makes a ring of chests 2 and 3
+        expect(handsWith(true, ...idle)).toEqual({ "inserter:90": 2, "inserter:1": 4, "inserter:2": 4, "inserter:4": 4 });
         expect(handsWith(true, ...idle, [3, "chest:3", "chest:2"])).toEqual(handsWith(true, ...idle));
         // chest 3 counts as supplied. Inserters 3 and 4 make a ring of chests 3 and 4 that nothing else fills
         expect(handsWith(false, ...unfilled)).toEqual({ "inserter:90": 2, "inserter:1": 2, "inserter:2": 2, "inserter:5": 4 });
@@ -176,7 +176,7 @@ describe("a loop of machines that uses up everything it makes", () => {
         const science = registry.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("agricultural-science-pack")))!;
         const takers = outputPathOf(science, registry).feeders.map(it => ({ entity: it.entity_id.id, hand: 16 }));
         const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
-            swings: fraction(1), hand: 16, idle_fillers: new Map() } as const;
+            swings: fraction(1), hand: 16 } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();
         expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(loopUsesAll("machine:4"));
     });
@@ -187,9 +187,8 @@ const rawOf = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
 
 /**
  * Inserters that carry nothing: no filter, and their sink takes none of what their source gives. They have no edge of the
- * graph, yet the plan has always counted them: a container's fillers share what is taken from it among all of them, and
- * an inserter with no filter that takes the target out of its machine is one of its output inserters, with its own hand.
- * The figures are the demand walk's, which the balance replaced.
+ * graph and no share of what a container passes on. An inserter with no filter that takes the target out of its machine
+ * is still one of its output inserters, with its own hand: those figures are the demand walk's, which the balance replaced.
  */
 describe("the balance with inserters that carry nothing", () => {
     const FIXTURES = {
@@ -241,18 +240,10 @@ describe("the balance with inserters that carry nothing", () => {
         expect(() => corePrepare(parsed, false)).toThrow("inserter:6: a belt pickup into neither a machine nor a buffer chest");
     });
 
-    it("an empty filler of a container counts among its fillers", async () => {
-        const plan = await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), false);
-        expect(plan).toMatchObject({
-            lcm: 18,
-            transfers: ["inserter:3 steel-plate 38/1", "inserter:2 steel-plate 38/1", "inserter:1 iron-plate 95/2",
-                "inserter:4 iron-plate 95/6", "inserter:5 iron-ore 95/9"],
-        });
-        expect((plan as { window_cycle_ticks: number }).window_cycle_ticks).toBeCloseTo(25255.384615384617, 6);
-        expect(await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), true)).toEqual({
-            refused: "Cannot satisfy fractional swing constraint: part 1 of the period requires 47 swings, but maximum allowed is 4 due to insertion limits. "
-                + "Total swings: 765 in 16 parts.",
-        });
+    it("an empty filler of a container changes nothing", async () => {
+        for (const fractional of [false, true]) {
+            expect(await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), fractional)).toEqual(await planOf(rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST), fractional));
+        }
     });
 });
 

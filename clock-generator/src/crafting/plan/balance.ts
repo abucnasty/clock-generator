@@ -96,17 +96,8 @@ export interface SeedInserter {
     readonly hand: number;
 }
 
-/**
- * What the graph does not hold and the rows read: the inserters that carry nothing (their source gives none of what
- * their sink takes, and no filter names an item), which have no edge. Each still counts among the inserters that drop
- * into a container, which share what is taken from it evenly, by the container's node key.
- */
-interface SeedBase {
-    readonly idle_fillers: ReadonlyMap<string, number>;
-}
-
 /** What the target's edges move a cycle, for a target that counts an item made */
-interface MadeSeed extends SeedBase {
+interface MadeSeed {
     readonly counts: "made";
     readonly item: ItemRef;
     /**
@@ -125,14 +116,14 @@ interface MadeSeed extends SeedBase {
     readonly cycle_ticks?: Fraction;
 }
 
-interface FluidSeed extends SeedBase {
+interface FluidSeed {
     readonly counts: "fluid";
     readonly outputs: readonly { readonly machine: string; readonly amount: Fraction }[];
     readonly cycle_ticks: Fraction;
 }
 
 /** What the target's edges move a cycle, for a target that counts an item destroyed */
-export interface DestroyedSeed extends SeedBase {
+export interface DestroyedSeed {
     readonly counts: "destroyed";
     readonly item: ItemRef;
     /** Hands of the item brought into each machine a cycle */
@@ -189,8 +180,6 @@ export const loopUsesAll = (machine: string): string =>
 
 interface BalanceView extends FillerView {
     readonly machines: readonly MachineNode[];
-    /** Inserters with no edge, by the container they drop into */
-    readonly idle_fillers: ReadonlyMap<string, number>;
     /** The machines of the target, whose own work the cycle sets */
     readonly targets: ReadonlySet<string>;
     /** Set while the export belts are filled: the target and its takers and feeders, which the seed has listed in full */
@@ -198,7 +187,7 @@ interface BalanceView extends FillerView {
 }
 
 function viewOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): BalanceView {
-    return { ...fillerViewOf(facts, graph), machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), idle_fillers: seed.idle_fillers,
+    return { ...fillerViewOf(facts, graph), machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"),
         targets: new Set((seed.counts === "destroyed" ? seed.machines : seed.outputs).map(it => it.machine)) };
 }
 
@@ -224,7 +213,7 @@ const carries = (view: BalanceView, entity: string, item: ItemRef): boolean =>
     (view.edges_of.get(entity) ?? []).some(edge => sameItem(edge.item, item));
 
 /** Whether the seed has already listed all that an inserter moves of an item: the target, on its way out of the build */
-const isListedOutput = ({ listed_output }: BalanceView, entity: string, item: ItemRef | undefined): boolean =>
+const isListedOutput = ({ listed_output }: BalanceView, entity: string, item: ItemRef): boolean =>
     listed_output !== undefined && sameItem(listed_output.item, item)
     && listed_output.outputs.some(({ takers, feeders }) => [...takers, ...feeders].some(it => it.entity === entity));
 
@@ -412,7 +401,7 @@ function fillersOf(
 
 /**
  * The machines that place their results into a container, one entry a result. None where a drill drops into it too: such a
- * container keeps the shares of one that only inserters fill.
+ * container shares an item among its inserters only.
  */
 function placersOf(view: BalanceView, container: string): { machine: MachineNode; item: ItemRef }[] {
     const placements = (view.into.get(container) ?? []).filter(edge => edge.via === "placement")
@@ -422,9 +411,8 @@ function placersOf(view: BalanceView, container: string): { machine: MachineNode
 }
 
 /**
- * A container passes on what is taken from it: each inserter that drops into it moves its share of every item taken, an
- * even share among all of them, in its own hands. Where machines place results into it, an even share of each item among the
- * machines and the inserters that supply the item; the machines of the target are asked for nothing more.
+ * A container passes on what is taken from it, item by item: an even share among the inserters that bring the item into it,
+ * each in its own hands, and the machines that place it there; the machines of the target are asked for nothing more.
  */
 function containerFillersOf(
     view: BalanceView,
@@ -439,11 +427,8 @@ function containerFillersOf(
     const fillers = entitiesOf((view.into.get(container) ?? []).filter(edge => edge.via === "inserter"));
     const placers = placersOf(view, container);
     const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => carries(view, it, item)), item, path)]));
-    // on the way to an export belt, an inserter that brings the target into the container of the output path fills no other item
-    const bringsTargetAlone = (filler: string, item: ItemRef) => isListedOutput(view, filler, view.listed_output?.item) && !carries(view, filler, item);
-    const sharing = (item: ItemRef) => (placers.length === 0 ? fillers.filter(it => !bringsTargetAlone(it, item)).length + (view.idle_fillers.get(container) ?? 0)
-        : placers.filter(it => sameItem(it.item, item)).length + fillers.filter(filler => carries(view, filler, item)).length)
-        - closers.get(item)!.length;
+    const sharing = (item: ItemRef) => placers.filter(it => sameItem(it.item, item)).length
+        + fillers.filter(filler => carries(view, filler, item)).length - closers.get(item)!.length;
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
