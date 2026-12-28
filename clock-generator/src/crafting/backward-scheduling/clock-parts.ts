@@ -37,13 +37,26 @@ const isConstantSupply = (node: PlannerNode) => node.kind === "container" && nod
 
 /**
  * The inserters whose hands are the target of the build: those that take the output out of it, or, where the build
- * destroys its target item, those that bring that item in from an endless supply. `hands` has the inserters that count.
+ * destroys its target item, those that bring that item in from an endless supply. `hands` has the inserters that count. One that
+ * puts the output on a belt or into a container is terminal also where others take something else from there.
  */
 export function terminalsOf(model: BuildModel, hands: ReadonlyMap<string, number>): ModelInserter[] {
-    const used_from = new Set(model.inserters.flatMap(it => it.items.flatMap(item => [item.from, ...item.from_lanes])));
+    const placeOf = (node: string, item: string) => `${node}/${item}`;
+    const taken = new Set(model.inserters.flatMap(it => it.items.flatMap(item => [item.from, ...item.from_lanes].map(node => placeOf(node, item.key)))));
     const destroyed = model.facts.target.counts === "destroyed";
     return model.inserters.filter(it => hands.has(it.id) && (destroyed ? isConstantSupply(it.source)
-        : it.sink.kind !== "machine" && (isConstantSupply(it.sink) || !it.items.some(item => used_from.has(item.to)))));
+        : it.sink.kind !== "machine" && (isConstantSupply(it.sink) || !it.items.some(item => taken.has(placeOf(item.to, item.key))))));
+}
+
+/**
+ * The inserters of `hands` whose hands show whether a clock keeps the target: the terminal ones. There are none where the output
+ * is a fluid, or where every output inserter has windows of its own or is always enabled. The output then has all its
+ * ingredients if each inserter of `hands` makes its hands, so all of them count. The walk knows no fluids, so it does not
+ * see a fluid that is taken away too slowly.
+ */
+export function judgedOf(model: BuildModel, hands: ReadonlyMap<string, number>): string[] {
+    const terminals = terminalsOf(model, hands);
+    return terminals.length > 0 ? terminals.map(it => it.id) : [...hands.keys()];
 }
 
 /**
@@ -162,12 +175,12 @@ export const CYCLES_BEFORE_STOP = 3;
 const STOP_PLACES = 2;
 
 /**
- * The stops of `stop_ticks` ticks after which a clock has to recover. First those of the terminal inserters at machines
- * (`terminals`), as when the output is full, and then one for each item that is not taken from a machine.
+ * The stops of `stop_ticks` ticks after which a clock has to recover. First those of the inserters at machines among the
+ * `judged` ones, as when the output is full, and then one for each item that is not taken from a machine.
  */
-export function lossesOf(model: Pick<BuildModel, "inserters">, terminals: readonly string[], cycle_ticks: number, stop_ticks: number): SupplyStop[] {
+export function lossesOf(model: Pick<BuildModel, "inserters">, judged: readonly string[], cycle_ticks: number, stop_ticks: number): SupplyStop[] {
     const items = new Set(model.inserters.flatMap(it => it.source.kind === "machine" ? [] : it.items.map(item => item.key)));
-    const at_machines = model.inserters.filter(it => terminals.includes(it.id) && it.source.kind === "machine").map(it => it.id);
+    const at_machines = model.inserters.filter(it => judged.includes(it.id) && it.source.kind === "machine").map(it => it.id);
     const kinds: Pick<SupplyStop, "item" | "inserters">[] = [
         ...(at_machines.length ? [{ inserters: new Set(at_machines) }] : []),
         ...[...items].map(item => ({ item })),

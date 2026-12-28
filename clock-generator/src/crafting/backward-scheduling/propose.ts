@@ -5,7 +5,7 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { duesOf, envelope, gcd, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
@@ -98,7 +98,10 @@ function planOf(config: Config): PeriodPlan {
         hands.delete(id);
     }
     const terminals = terminalsOf(model, hands);
-    return { model, period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), dues: duesOf(terminals, hands, period_ticks) };
+    return {
+        model, period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
+        dues: duesOf(terminals, hands, period_ticks),
+    };
 }
 
 const startsAt = (hands: ReadonlyMap<string, number[]>): Place["starts"] => new Map([...hands].map(([id, ticks]) => [id, { hands: ticks, parts: [] }]));
@@ -348,6 +351,8 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         const inserter = error instanceof OwnControlError ? error.inserter : null;
         return { refusal: { code: "no_whole_hand_period", inserter, error }, work: { walks: 0, ticks: 0 } };
     }
+    // without a planned hand there is nothing that a check could count
+    if (plan.judged.length === 0) return { refusal: { code: "no_clock_proven", clocks_tried: 0 }, work: { walks: 0, ticks: 0 } };
     const { period_ticks } = plan, walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
     const checks = new ClockChecks(plan, walks, size);
     try {

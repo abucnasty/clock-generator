@@ -47,6 +47,8 @@ export interface PeriodPlan {
     readonly flows: HandsByItem;
     readonly own_windows: Windows;
     readonly terminals: readonly string[];
+    /** The inserters that a clock is accepted by (`judgedOf`) */
+    readonly judged: readonly string[];
     readonly dues: ReadonlyMap<string, number>;
 }
 
@@ -175,20 +177,20 @@ export class ClockChecks {
         this.walks = walks;
         this.size = size;
         this.stop_ticks = stopTicksOf(fillTicksOf(plan), plan.period_ticks);
-        this.stops = lossesOf(plan.model, plan.terminals, plan.period_ticks, this.stop_ticks);
+        this.stops = lossesOf(plan.model, plan.judged, plan.period_ticks, this.stop_ticks);
         this.kits = openKits(plan);
     }
 
     /** Whether the output is kept over the last window cycles, from empty machines and with the clock `start` ticks on */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number,
         { start = 0, stop }: { start?: number; stop?: SupplyStop } = {}): { holds: boolean; misses: number } {
-        const { period_ticks, terminals } = this.plan, periods = window_cycle_ticks / period_ticks;
+        const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, windows: opened, cycles, stop });
         const last = lastCyclesOf(run), record = run.record.slice(-last);
         return {
-            holds: terminals.every(id => record.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * last),
+            holds: judged.every(id => record.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * last),
             misses: missesAMinute(run, last, window_cycle_ticks),
         };
     }
@@ -232,8 +234,8 @@ export class ClockChecks {
 
     /** Starts the clock just after each hand of the open kits, and ends a stop of the output and one of the item there */
     private closesKits(candidate: Candidate): boolean {
-        const { model, terminals } = this.plan, { windows, window_cycle_ticks } = candidate;
-        const from = CYCLES_BEFORE_STOP * window_cycle_ticks, earliest = from + this.stop_ticks, inserters = new Set(terminals), asked = new Set<number>();
+        const { model, judged } = this.plan, { windows, window_cycle_ticks } = candidate;
+        const from = CYCLES_BEFORE_STOP * window_cycle_ticks, earliest = from + this.stop_ticks, inserters = new Set(judged), asked = new Set<number>();
         return kitMoments(model, this.kits, windows, window_cycle_ticks, this.size.kit_moments).every(({ item, tick }) => {
             const stop = { from, to: earliest + mod(tick - earliest, window_cycle_ticks) };
             if (!asked.has(tick)) {

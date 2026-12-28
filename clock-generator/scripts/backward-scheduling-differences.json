@@ -2,11 +2,7 @@
  "causes": {
   "fluids": {
    "status": "fault",
-   "text": "The walk knows no fluids. A machine that takes a fluid has it from the first tick, where the simulator waits for it to be made, and a machine that makes a fluid is never full of it."
-  },
-  "fluid_target": {
-   "status": "fault",
-   "text": "The target is a fluid, so no output inserter has planned hands and the check of a clock has no output to look at: it accepts every clock."
+   "text": "The walk knows no fluids. A machine that takes a fluid has it from the first tick, where the simulator waits for it to be made, and a machine that makes a fluid is never full of it. So it accepts a clock also where the machine that takes the target fluid cannot take it fast enough."
   },
   "moving_belt": {
    "status": "fault",
@@ -63,10 +59,6 @@
   "order_of_equal_requests": {
    "status": "fault",
    "text": "Two inserters ask the same machine on the same tick. The walk serves the first one of the build and the simulator the last one. With that order, and with the starts of the cause reopened_machine, the starts agree."
-  },
-  "output_on_a_belt_with_takers": {
-   "status": "fault",
-   "text": "The output goes to a belt that another inserter of the build takes from, so the walk does not count it as the output and accepts every clock. The same build with a belt of its own for the output has this difference on no clock."
   },
   "room_on_a_filled_lane": {
    "status": "fault",
@@ -126,22 +118,14 @@
    }
   },
   {
-   "cause": "fluid_target",
-   "kind": "no_output",
+   "cause": "fluids",
+   "kind": "output",
    "clocks": {
-    "fluid-copper-fast-ore": 6,
-    "fluid-copper-recording": 6,
-    "fluid-iron-recording": 6,
-    "fluid-iron-sweep-001-plain": 6,
-    "fluid-iron-sweep-002-plain": 6,
-    "fluid-iron-sweep-066-fast-ore": 6,
-    "fluid-iron-sweep-110-standard-plate-arm": 6,
-    "fluid-iron-sweep-206-calcite": 6,
-    "fluid-iron-sweep-208-calcite": 6
+    "fluid-iron-sweep-110-standard-plate-arm": 6
    }
   },
   {
-   "cause": "fluid_target",
+   "cause": "fluids",
    "kind": "verdict",
    "clocks": {
     "fluid-iron-sweep-110-standard-plate-arm": 6
@@ -362,13 +346,6 @@
    "kind": "starts",
    "clocks": {
     "config-ELECTROMAGNETIC_SCIENCE_330": 3
-   }
-  },
-  {
-   "cause": "output_on_a_belt_with_takers",
-   "kind": "no_output",
-   "clocks": {
-    "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 6
    }
   },
   {

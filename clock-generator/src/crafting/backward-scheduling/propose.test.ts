@@ -40,6 +40,13 @@ const withOwnWindow = (config: Config, window_cycle_ticks: number): Config => ({
     }),
 });
 
+/** The config with its output inserters always enabled */
+const withOutputAlwaysOn = (config: Config, ...outputs: number[]): Config => ({
+    ...config,
+    inserters: config.inserters.map((inserter, index) => outputs.includes(inserter.id ?? index + 1)
+        ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: EnableControlMode.ALWAYS } } } : inserter),
+});
+
 /** The starts that each inserter makes with the windows of a clock, once the walk repeats, and the window cycles that repeat */
 function startsWith(config: Config, { windows, window_cycle_ticks: cycle_ticks }: ProposedClock) {
     const model = modelOf(config), flows = flowsOf(config);
@@ -174,6 +181,21 @@ describe("a build worked out by hand", () => {
         const config = await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), [first] = clocksOf(config);
         expect(first).toMatchObject({ window_cycle_ticks: 72, is_proven: true, windows: { "inserter:8": [[2, 65]], "inserter:9": [[0, 71]] } });
         expect(onAllCopies(config, first, "inserter:9")).toMatchObject({ copies: 3, output_hands: [6, 6, 6] });
+    });
+});
+
+describe("a build whose output inserter is always enabled", () => {
+    it("has only the clocks accepted that bring all its ingredients", async () => {
+        const clocks = clocksOf(withOutputAlwaysOn(await loadBuild(config_paths.LOGISTIC_SCIENCE_240), 2));
+        const acceptanceOf = (windows: ProposedClock["windows"]) => clocks.find(it => JSON.stringify(it.windows) === JSON.stringify(windows))?.is_proven;
+        expect(acceptanceOf({ "inserter:1": [[2, 10], [75, 83]] })).toBe(true);
+        // the simulator does not find this one stable
+        expect(acceptanceOf({ "inserter:1": [[13, 17], [67, 86]] })).toBe(false);
+    });
+
+    it("is refused where no other inserter has a hand to plan", async () => {
+        const config = withOutputAlwaysOn(await loadBuild(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT), 1);
+        expect(refusalOf(config)).toEqual({ code: "no_clock_proven", clocks_tried: 0, walks: 0 });
     });
 });
 
