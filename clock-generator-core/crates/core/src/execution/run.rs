@@ -202,10 +202,9 @@ fn planning_controls(build: &config::Build, world: &World, labels: &config::Labe
     planning::controls_of(world, labels, &build.plan_build(), plan, clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)
 }
 
-/// `prepare_only`, and the refusal of the controls that a planning run with no options makes on that preparation. A target
-/// that counts an item destroyed prepares nothing (`prepared_with`), so it gives no ticks and crafts. No refusal either
-/// where the plan or a clock of its own is refused. A window cycle over the budget hides none: a generation plans such a
-/// build again on a shorter one, with the same inserters.
+/// `prepare_only`, and why a planning run with no options refuses the build on that preparation: at its plan, its inserter
+/// clocks or its controls. A target that counts an item destroyed prepares nothing (`prepared_with`), so it gives no ticks
+/// and crafts. A window cycle over the budget is no refusal here: a generation plans such a build again on a shorter one.
 #[allow(clippy::type_complexity)]
 pub fn prepare_with_controls(config: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Res<(Option<(u64, Vec<(String, i64)>)>, Option<String>)> {
     let build = config::build_of(config, data)?;
@@ -218,16 +217,15 @@ pub fn prepare_with_controls(config: &Config, data: &config::FactorioGameData, r
         (Some((ticks, crafts_by_id(&world, &labels))), world, labels)
     };
     let b = build.plan_build();
-    let planned = || {
+    let controls = || {
         let counts: Vec<i64> = prepared.iter().flat_map(|(_, crafts)| crafts).map(|(_, crafts)| *crafts).collect();
         let plan = plan::plan_of(&b, &setpoint, &overrides, &counts, fractional_swings, &mut || crafts_with_backpressure(config, data, radius))?;
         let clocks = cold_inserter_clocks(&b, &plan)?;
         let period = plan.ticks_of_cycles(plan.recipe_lcm)?;
         let window_cycle = (period.to_decimal(), plan.exact.map(|_| period));
-        Res::Ok((plan, clocks, window_cycle))
+        planning_controls(&build, &world, &labels, &plan, &clocks, None, window_cycle, world.tick, false, false)
     };
-    let refused = planned().ok()
-        .and_then(|(plan, clocks, window_cycle)| planning_controls(&build, &world, &labels, &plan, &clocks, None, window_cycle, world.tick, false, false).err());
+    let refused = controls().err();
     Ok((prepared, refused))
 }
 

@@ -206,7 +206,7 @@ pub struct PrepareOptions {
     pub fractional_swings: Option<bool>,
     /// The core's own plan on the prepare's crafts, as `validateConfig` returns it (`plan_facts`)
     pub plan: Option<bool>,
-    /// Adds the refusal of a planning run's controls, where they are refused (`run::prepare_with_controls`)
+    /// Adds why a planning run is refused by its controls or before them, where it is (`run::prepare_with_controls`)
     pub controls: Option<bool>,
 }
 

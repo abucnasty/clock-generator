@@ -81,11 +81,26 @@ describe("what the controls of a generation refuse", () => {
             [{ ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }],
             [arm(1, chest(3), machine(1), "electronic-circuit"), arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")],
             "electronic-circuit", [{ id: 14, type: "car" }])],
+        ["one whose target is a fluid", () => beside({ item: itemRef("water"), items_per_second: 10 }, [maker(1, "ice-melting", "chemical-plant", 1)], [arm(1, chest(3), machine(1), "ice")], "ice")],
     ])("Check refuses in words for the user: %s", (_which, made) => {
         const config = made(), error = errorOf(() => validateConfig(config));
         expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
         expect((error?.cause as Error).message).toBe(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message);
     }, 60_000);
+
+    const alone = (setpoint: object, first: object, inserters: object[], supply: string, chests: object[] = []) => ConfigSchema.parse({ setpoint: { copies: 1, ...setpoint }, belts: [], machines: [first],
+        chests: [{ id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, { id: 3, type: "infinity-chest", item_filter: [{ item_name: itemRef(supply), request_count: 200 }] }, ...chests],
+        inserters: [arm(1, chest(3), machine(1), supply), ...inserters] });
+    it.each<[string, () => Config, string]>([
+        ["at its plan: a destroyed target at a rate that is a fraction", () => alone({ item: itemRef("electronic-circuit"), items_per_second: { numerator: 1, denominator: 2 }, counts: "destroyed" },
+            { ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }, [arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")], "electronic-circuit", [{ id: 14, type: "car" }]),
+            "A target that counts an item destroyed needs a decimal number as its rate, such as 0.5, not a fraction. The clock generator cannot clock that yet."],
+        ["for a window cycle over the limit, where no shorter one is planned", () => alone({ item: itemRef("water"), items_per_second: 1 / 30 }, maker(1, "ice-melting", "chemical-plant", 1), [], "ice"),
+            "Period of 576000 ticks exceeds maximum allowed 500000 ticks"],
+    ])("Check refuses %s", (_which, made, says) => {
+        expect(errorOf(() => validateConfig(made()))?.message).toBe(says);
+        expect(errorOf(() => generateClockAlternatives(made(), { logger: quiet }))?.message).toBe(says);
+    });
 });
 
 it.each([

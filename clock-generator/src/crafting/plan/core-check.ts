@@ -4,6 +4,7 @@ import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
 import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
+import { mirroredErrorOf } from "./core-result-stock";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { byProductWaitError } from "./by-product-wait";
@@ -29,7 +30,7 @@ function saysCannotClockYet(message: string): boolean {
 export interface CorePrepared {
     crafts: [string, number][];
     ticks: number;
-    /** Why a planning run refuses its controls, in the core's words; only where it was asked and they are refused */
+    /** Why a planning run refuses its plan, inserter clocks or controls, in the core's words; only where it was asked and does */
     controls_refused?: string;
 }
 
@@ -71,27 +72,30 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean, contro
     return preparedAnswer(config, every_lane_dead_end ? { every_lane_dead_end } : controls);
 }
 
-/** The core's refusal of a planning run's controls in words for the user, with the core's words as the cause */
-export function controlsRefusedError(refused: string): Error {
-    const [, kind, number] = /\b(inserter|drill):(\d+)/.exec(refused) ?? [];
-    return new Error(`The plan has no enable windows for ${kind === undefined ? "one of the inserters" : `${kind} ${number}`}. The clock generator cannot clock that yet.`, { cause: new Error(refused) });
+/**
+ * The core's refusal of a planning run in words for the user: the error that a generation shows where it has such words,
+ * else one that names the entity, with the core's words as the cause
+ */
+export function planningRefusedError(refused: string): Error {
+    const shown = mirroredErrorOf(refused) ?? (saysCannotClockYet(refused) ? new Error(refused) : undefined);
+    if (shown !== undefined) return shown;
+    const [, kind, number] = /\b(inserter|drill|machine):(\d+)/.exec(refused) ?? [];
+    const says = kind === undefined ? "There is no plan for this build"
+        : kind === "machine" ? `There is no plan for machine ${number}` : `The plan has no enable windows for ${kind} ${number}`;
+    return new Error(`${says}. The clock generator cannot clock that yet.`, { cause: new Error(refused) });
 }
 
 /**
  * Asks the simulator to plan a build whose target counts an item destroyed, as a generation does first, and throws its
- * refusal of the build or of the plan where that is in words for the user. The plan is arithmetic: nothing is prepared.
- * Returns why a planning run refuses its controls, if it does. Every other refusal is left to the generation.
+ * refusal where that is in words for the user. The plan is arithmetic: nothing is prepared. Returns any other refusal.
  */
 export function assertCanClock(config: Config): string | undefined {
-    const { answer, counts } = askPrepare(config, { plan: true, controls: true });
-    let refused = answer.refused;
-    if (answer.ok === true) {
-        if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
-        counts.answered++;
-        refused = "refused" in answer.plan ? answer.plan.refused : undefined;
-    }
-    if (typeof refused === "string" && saysCannotClockYet(refused)) throw new Error(refused);
-    return typeof answer.controls_refused === "string" ? answer.controls_refused : undefined;
+    const { answer, counts } = askPrepare(config, { controls: true });
+    if (answer.ok === true) counts.answered++;
+    const refused = answer.refused ?? answer.controls_refused;
+    if (typeof refused !== "string") return undefined;
+    if (saysCannotClockYet(refused)) throw new Error(refused);
+    return refused;
 }
 
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */

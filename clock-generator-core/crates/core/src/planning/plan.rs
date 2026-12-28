@@ -1827,7 +1827,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     // destroyedTargetBasisOf; under a rate pair it and exhaust.ts compose their periods exactly (exhaust.ts 52-87), not
     // ported
     if s.exact.is_some() {
-        return Err("a target that counts an item destroyed at a rate pair (destroyedTargetBasisOf's exact periods)".into());
+        return Err("A target that counts an item destroyed needs a decimal number as its rate, such as 0.5, not a fraction. The clock generator cannot clock that yet.".into());
     }
     let hand_of = |m: &PlanMachine| b.bringing_in(m, item)[0].hand_for(item);
     // one hand into each machine, each of its own size

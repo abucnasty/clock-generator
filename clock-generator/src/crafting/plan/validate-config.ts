@@ -10,7 +10,8 @@ import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../run-log/tick-ledger";
-import { assertCanClock, controlsRefusedError, coreFluidCheck, corePrepare } from "./core-check";
+import { assertCanClock, coreFluidCheck, corePrepare, planningRefusedError } from "./core-check";
+import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "./clock-window-cycle-limit";
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
@@ -56,6 +57,8 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     if (isFluidSetpoint(config)) {
         const plan = withTickPurpose("config_check", () => coreFluidCheck(config), { claim: true });
         assertLaneCapacity(config);
+        assertPlanningRun(config, false);
+        assertWithinLimit(plan);
         return { ...plan, ...notes };
     }
     const fractional = options.fractional_swings === true;
@@ -79,9 +82,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     }, { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
-    const clocked = withoutOutsideSupply(candidate);
-    const refused = clocked === config ? controls_refused : withTickPurpose("config_check", () => controlsRefusedOn(clocked, fractional), { claim: true });
-    if (refused !== undefined) throw controlsRefusedError(refused);
+    assertPlanningRun(candidate, fractional, withoutOutsideSupply(candidate) === config ? { refused: controls_refused } : undefined);
     const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
     const cycle_ticks = output_cycle_plan.total_duration.ticks;
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
@@ -89,7 +90,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     // clocks are named)
     const output_swings_per_cycle = outputSwingsPerCycleOf(output_cycle_plan, output_inserters[0], all_output_inserters);
     const even_output_swings = evenOutputSwings(config, output_cycle_plan);
-    return {
+    const validation: ConfigValidation = {
         ...notes,
         transfer_plan: serializable_transfer_plan,
         used_lcm: recipe_lcm,
@@ -99,12 +100,22 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         cycle_ticks,
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),
     };
+    // a generation answers a longer window cycle with fewer output swings only where it may choose their count
+    if (forced || fractional || validation.counts === "destroyed") assertWithinLimit(validation);
+    return validation;
+}
+
+/** Throws the refusal of the first planning run where the plan's window cycle is over the limit and stays the only one */
+function assertWithinLimit({ window_cycle_ticks, cycle_ticks, used_lcm, output_swings_per_cycle }: ConfigValidation): void {
+    if (window_cycle_ticks < SIMULATION_BUDGET_TICKS) return;
+    throw new ClockWindowCycleLimitError({ terminal_swing_count: output_swings_per_cycle, base_cycle_ticks: cycle_ticks, computed_lcm: used_lcm,
+        effective_lcm: used_lcm, window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS });
 }
 
 /**
  * A destroyed target is planned arithmetically, and the simulator only says whether it refuses the build that a
  * generation clocks, in words for the user. Every other build uses the simulator's prepare. `controls_refused` is of the
- * whole build at its first count of output swings: `controlsRefusedOn` answers for any other that a generation clocks.
+ * whole build at its first count of output swings: `assertPlanningRun` asks for any other that a generation clocks.
  */
 function preparedBuildOf(config: Config, fractional: boolean): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts; controls_refused?: string } {
     const entity_registry = createEntityRegistryFromConfig(config);
@@ -118,6 +129,13 @@ function preparedBuildOf(config: Config, fractional: boolean): { entity_registry
 
 const controlsAsked = (fractional: boolean): { controls: true; fractional_swings?: true } => fractional ? { controls: true, fractional_swings: true } : { controls: true };
 
-/** Why a planning run refuses its controls on `clocked`, the build as a generation clocks it, if it does */
-const controlsRefusedOn = (clocked: Config, fractional: boolean): string | undefined =>
-    clocked.setpoint.counts === "destroyed" ? assertCanClock(clocked) : corePrepare(clocked, false, controlsAsked(fractional)).controls_refused;
+/**
+ * Throws, in words for the user, where the first planning run of a generation refuses its plan, inserter clocks or
+ * controls. `known`: what the simulator already answered for this build.
+ */
+function assertPlanningRun(config: Config, fractional: boolean, known?: { refused?: string }): void {
+    const clocked = withoutOutsideSupply(config);
+    const { refused } = known ?? { refused: withTickPurpose("config_check", () => clocked.setpoint.counts === "destroyed"
+        ? assertCanClock(clocked) : corePrepare(clocked, false, controlsAsked(fractional)).controls_refused, { claim: true }) };
+    if (refused !== undefined) throw planningRefusedError(refused);
+}
