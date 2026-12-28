@@ -13,7 +13,8 @@ import type { Config } from "./schema";
 const allRemoved = (id: number) => ({ id, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] });
 const gives = (id: number, name: string) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(name), request_count: 100 }] });
 
-const uranium = (rates: Rates) => buildOf("uranium-238", 0.5, {
+/** Half a craft a second: at a target of 0.5 the window cycle is over the limit */
+const uranium = (rates: Rates) => buildOf("uranium-238", 0.4965, {
     machines: [machine(1, "uranium-processing", "centrifuge", 10)],
     belts: [supply(1, "uranium-ore"), belt(2, "uranium-238"), belt(3, "uranium-235", null, rates)],
     arms: [[on(1), at(1)], [at(1), on(2), "uranium-238"], [at(1), on(3), "uranium-235"]],
