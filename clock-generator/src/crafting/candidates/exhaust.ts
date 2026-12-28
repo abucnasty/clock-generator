@@ -414,7 +414,10 @@ function planKeyOf(input: ExhaustInput): string | null {
         return null;
     }
     const takers = registry.getAll().filter(Entity.isInserter).filter(inserter => inserter.source.entity_id.id === chest.entity_id.id)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems), inserter.metadata.stack_size, inserter.animation.total.ticks]);
+        .map(inserter => {
+            const items = Array.from(inserter.filtered_items).sort(compareItems);
+            return [inserter.entity_id.id, items, items.map(item => handSizeFor(inserter, item)), inserter.animation.total.ticks];
+        });
     const container = Chest.isRocketSilo(chest) ? ["silo", chest.prototype.lift_weight, chest.recipe_quality]
         : Chest.isSlotContainer(chest) ? ["slots", chest.slot_filters] : [chest.chest_type];
     return JSON.stringify([machine.entity_id.id, machine.metadata.recipe.ref, machine.metadata.productivity,

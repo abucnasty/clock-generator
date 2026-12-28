@@ -43,6 +43,8 @@ export interface WalkHand {
     pick?: "in-order" | "least-cover";
     /** Items in a hand */
     hand: number;
+    /** A filler's items in a hand of each item, where that is not `hand` for all of them */
+    hands?: ItemMap<number>;
     swing: WalkSwing;
     /** The ticks of the window cycle it is enabled in; absent: always, as far as `quota` lets it */
     windows?: readonly OpenRange[];
@@ -302,7 +304,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
                 const item = nextItem(arm);
                 if (item === null) return;
                 arm.item = item;
-                arm.amount = arm.spec.hand;
+                arm.amount = arm.spec.hands?.get(item) ?? arm.spec.hand;
                 arm.item_turn++;
                 arm.pickup_tick = position;
                 arm.pickup_at = now;
