@@ -97,6 +97,15 @@ describe("what the controls of a generation refuse", () => {
     const alone = (setpoint: object, first: object, inserters: object[], supply: string, chests: object[] = []) => ConfigSchema.parse({ setpoint: { copies: 1, ...setpoint }, belts: [], machines: [first],
         chests: [{ id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, { id: 3, type: "infinity-chest", item_filter: [{ item_name: itemRef(supply), request_count: 200 }] }, ...chests],
         inserters: [arm(1, chest(3), machine(1), supply), ...inserters] });
+    const sixTakers = (rate: number) => alone({ item: itemRef("iron-gear-wheel"), items_per_second: rate }, maker(1, "iron-gear-wheel", "assembling-machine-3", 1), [2, 3, 4, 5, 6, 7].map(id => arm(id, machine(1), chest(2), "iron-gear-wheel")), "iron-plate");
+    it("Check accepts a window cycle over the limit that fewer output swings shorten, where six inserters share the output", () => {
+        // 4 swings are planned, and the six shares add up to a little less
+        const config = sixTakers(0.002);
+        for (const it of config.inserters) Object.assign(it, { prototype: "bulk-inserter", stack_size: 2 });
+        expect(validateConfig(config).window_cycle_ticks).toBe(720_000);
+        expect(generateClockAlternatives(config, { logger: quiet }).alternatives.map(it => it.verdict)).toContain("stable");
+    }, 60_000);
+
     it.each<[string, () => Config, string]>([
         ["at its plan: a destroyed target at a rate that is a fraction", () => alone({ item: itemRef("electronic-circuit"), items_per_second: { numerator: 1, denominator: 2 }, counts: "destroyed" },
             { ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }, [arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")], "electronic-circuit", [{ id: 14, type: "car" }]),
@@ -105,6 +114,7 @@ describe("what the controls of a generation refuse", () => {
             "Period of 576000 ticks exceeds maximum allowed 500000 ticks"],
         ["for a window cycle over the limit at one output swing", () => alone({ item: itemRef("iron-gear-wheel"), items_per_second: 0.001 }, maker(1, "iron-gear-wheel", "assembling-machine-3", 1), [arm(2, machine(1), chest(2), "iron-gear-wheel")], "iron-plate"),
             "Period of 960000 ticks exceeds maximum allowed 500000 ticks"],
+        ["for a window cycle over the limit where six inserters share the output", () => sixTakers(0.001), "Period of 5760000 ticks exceeds maximum allowed 500000 ticks"],
         ["for a window cycle over the limit in a build with a pipe layout", () => { const piped = fluidRateHandConfig("iron"); return { ...piped, setpoint: { ...piped.setpoint, items_per_second: 0.01 } } as Config; },
             "Period of 18000000 ticks exceeds maximum allowed 500000 ticks"],
     ])("Check refuses %s", (_which, made, says) => {

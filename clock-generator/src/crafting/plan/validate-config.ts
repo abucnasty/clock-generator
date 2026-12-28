@@ -3,7 +3,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
-import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { evenOutputSwings } from "../sequence/cycle/target-ends";
 import { Logger } from "../../common/logger";
 import type { ReadableEntityRegistry } from "../../entities";
@@ -101,9 +101,10 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),
     };
     assertPlanningRun(candidate, fractional, withoutOutsideSupply(candidate) === config ? { refused: controls_refused } : undefined);
-    // a generation answers a longer window cycle with fewer output swings only where it may choose their count
-    const counts_free = !forced && !fractional && validation.counts !== "destroyed";
-    if (!counts_free || validation.window_cycle_ticks >= SIMULATION_BUDGET_TICKS && !hasShorterWindowCycle(withoutOutsideSupply(config), output_swings_per_cycle)) assertWithinLimit(validation);
+    // a generation answers a longer window cycle with fewer output swings only where it may choose their count. It starts
+    // below the count of the plan, which is not the sum of hands above where inserters share a machine's output
+    const planned_count = forced || fractional || validation.counts === "destroyed" ? undefined : plannedTerminalSwingCount(output_cycle_plan);
+    if (planned_count === undefined || validation.window_cycle_ticks >= SIMULATION_BUDGET_TICKS && !hasShorterWindowCycle(withoutOutsideSupply(config), planned_count)) assertWithinLimit(validation);
     return validation;
 }
 
