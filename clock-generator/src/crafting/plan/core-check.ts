@@ -77,8 +77,10 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean, contro
  * else one that names the entity, with the core's words as the cause
  */
 export function planningRefusedError(refused: string): Error {
-    const shown = mirroredErrorOf(refused) ?? (saysCannotClockYet(refused) ? new Error(refused) : undefined);
+    const shown = mirroredErrorOf(refused);
     if (shown !== undefined) return shown;
+    // a whole sentence that names no entity by its key is written for the user
+    if (/^[A-Z].*\.$/.test(refused) && !/\b[a-z]+:\d/.test(refused)) return new Error(refused);
     const [, kind, number] = /\b(inserter|drill|machine):(\d+)/.exec(refused) ?? [];
     const says = kind === undefined ? "There is no plan for this build"
         : kind === "machine" ? `There is no plan for machine ${number}` : `The plan has no enable windows for ${kind} ${number}`;

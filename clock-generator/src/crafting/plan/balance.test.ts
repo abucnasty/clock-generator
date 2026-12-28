@@ -93,8 +93,10 @@ describe("a ring of chests and belts that inserters pass an item around", () => 
             .transfer_plan.entities.map(it => [it.entity_number, it.item_transfers[0].numerator / it.item_transfers[0].denominator]));
         for (const pickups of [[first, second], [second, first]]) {
             expect(handsWithPlates(...pickups, ...ring, [4, "chest:3", "machine:1"], [8, "chest:1", "chest:3"])).toEqual({ 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 7: 2, 8: 2, 90: 2 });
-            // the plates of belt 2 are the only new ones, and the machine takes from belt 1 alone
-            expect(handsWithPlates(...pickups, ...ring)).toEqual({ 1: 4, 2: 4, 3: 4, 5: 4, 7: 4, 90: 2 });
+            // the plates of belt 2 are the only new ones, and the machine takes from belt 1 alone (Check refuses it, as a
+            // generation does: without inserter 5, which is outside supply, inserter 3 only passes plates around the ring)
+            expect(Object.fromEntries(madeBalanceAt(gearsThroughRing([...pickups, ...ring], { item: "iron-plate", request_count: 100 }), fraction(2)).balance.transfers
+                .map(it => [Number(it.entity.split(":")[1]), it.total.toDecimal()]))).toEqual({ 1: 4, 2: 4, 3: 4, 5: 4, 7: 4, 90: 2 });
         }
     });
 

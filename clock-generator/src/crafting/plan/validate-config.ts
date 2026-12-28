@@ -82,7 +82,6 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     }, { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
-    assertPlanningRun(candidate, fractional, withoutOutsideSupply(candidate) === config ? { refused: controls_refused } : undefined);
     const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
     const cycle_ticks = output_cycle_plan.total_duration.ticks;
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
@@ -100,6 +99,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         cycle_ticks,
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),
     };
+    assertPlanningRun(candidate, fractional, withoutOutsideSupply(candidate) === config ? { refused: controls_refused } : undefined);
     // a generation answers a longer window cycle with fewer output swings only where it may choose their count
     if (forced || fractional || validation.counts === "destroyed") assertWithinLimit(validation);
     return validation;
