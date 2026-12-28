@@ -221,6 +221,34 @@ function craftingMachineSubgroup(rawData, machine) {
     return [...subgroups.values()][0];
 }
 
+/** The fuel categories an energy source burns: none where it is no burner, "chemical" (the game's default) where it names none */
+function burnerFuelCategories(energy_source = {}) {
+    return energy_source.type !== "burner" ? []
+        : Array.isArray(energy_source.fuel_categories) ? energy_source.fuel_categories
+        : energy_source.fuel_category ? [energy_source.fuel_category] : ["chemical"];
+}
+
+/**
+ * The slots a car or a tank has beside its trunk: its fuel slots with the fuel categories they take, and one ammunition
+ * slot for each of its guns, in the prototype's order, with the ammunition categories that gun fires. Derived, not
+ * manifest properties: the counts lie within the energy source, and the categories in the guns' own prototypes.
+ */
+function vehicleSlots(rawData, vehicle) {
+    const guns = Array.isArray(vehicle.guns) ? vehicle.guns : [];
+    return {
+        fuel_slots: vehicle.energy_source?.type === "burner" ? vehicle.energy_source.fuel_inventory_size : 0,
+        burner_fuel_categories: burnerFuelCategories(vehicle.energy_source),
+        ammo_slots: guns.map(name => {
+            const attack = rawData.gun?.[name]?.attack_parameters;
+            const categories = attack?.ammo_categories ?? (attack?.ammo_category ? [attack.ammo_category] : []);
+            if (!Array.isArray(categories) || categories.length === 0) {
+                throw new Error(`The gun ${name} of ${vehicle.name} names no ammunition category`);
+            }
+            return categories;
+        }),
+    };
+}
+
 /** Every prototype of a raw section with only the manifest's properties of its class */
 function manifestSection(raw_section, class_name) {
     sectioned_classes.add(class_name);
@@ -357,7 +385,8 @@ function mapRawDataToFilteredFactorioData(rawData) {
 
     filtered["inserter_research"] = inserterResearch(rawData.technology ?? {});
 
-    // the vehicles and wagons an inserter can fill or empty, with the slots of their trunk or cargo inventory
+    // the vehicles and wagons an inserter can fill or empty, with the slots of their trunk or cargo inventory, and for a
+    // car or a tank its fuel and ammunition slots (vehicleSlots)
     filtered["container"] = {};
     for (const [category, class_name] of [["car", "CarPrototype"], ["cargo-wagon", "CargoWagonPrototype"]]) {
         for (const [name, container] of Object.entries(rawData[category] ?? {})) {
@@ -366,6 +395,7 @@ function mapRawDataToFilteredFactorioData(rawData) {
                 type: category,
                 inventory_size: container.inventory_size,
                 quality_affects_inventory_size: container.quality_affects_inventory_size ?? false,
+                ...(category === "car" && vehicleSlots(rawData, container)),
             }, container, class_name);
         }
     }
@@ -407,16 +437,12 @@ function mapRawDataToFilteredFactorioData(rawData) {
     filtered["crafting_machine"] = {};
     for (const [category, class_name] of [["assembling-machine", "AssemblingMachinePrototype"], ["furnace", "FurnacePrototype"]]) {
         for (const [name, machine] of Object.entries(rawData[category] ?? {})) {
-            const energy_source = machine.energy_source ?? {};
-            const fuel_categories = energy_source.type !== "burner" ? []
-                : Array.isArray(energy_source.fuel_categories) ? energy_source.fuel_categories
-                : energy_source.fuel_category ? [energy_source.fuel_category] : ["chemical"];
             filtered["crafting_machine"][name] = withManifestFields({
                 name: machine.name,
                 type: category,
                 subgroup: craftingMachineSubgroup(rawData, machine),
                 crafting_categories: machine.crafting_categories ?? [],
-                burner_fuel_categories: fuel_categories,
+                burner_fuel_categories: burnerFuelCategories(machine.energy_source),
                 crafting_speed: machine.crafting_speed ?? 1,
                 ...(Array.isArray(machine.vector_to_place_result) && { vector_to_place_result: machine.vector_to_place_result }),
                 ...tileSize(machine),
@@ -452,7 +478,7 @@ function mapRawDataToFilteredFactorioData(rawData) {
     for (const category of item_categories) {
         for (const [itemName, itemData] of Object.entries(rawData[category] ?? {})) {
             filtered["item"][itemName] = mapAsItem(itemData);
-            const fields = mapAsItemPrototype(itemData);
+            const fields = mapAsItemPrototype(itemData, category === "ammo" ? "AmmoItemPrototype" : "ItemPrototype");
             if (fields) {
                 filtered["item_prototype"][itemName] = fields;
             }
@@ -587,13 +613,13 @@ function mapAsItem(struct) {
 }
 
 /**
- * The manifest's other fields of an item (a fuel's value and categories, what it spoils into), beside its entry rather
+ * The manifest's other fields of an item (a fuel's value and categories, the category of ammunition, what it spoils into), beside its entry rather
  * than in it: a recipe's items travel whole in a generation's results, so an item entry keeps its shape. Not its name,
  * stack size and spoil ticks (the entry has them) and not its weight (every item's is `item_weight`, the running
  * game's); undefined for an item with none of them.
  */
-function mapAsItemPrototype(struct) {
-    const fields = withManifestFields({}, struct, "ItemPrototype", ["name", "type", "stack_size", "spoil_ticks", "weight"]);
+function mapAsItemPrototype(struct, class_name) {
+    const fields = withManifestFields({}, struct, class_name, ["name", "type", "stack_size", "spoil_ticks", "weight"]);
     return Object.keys(fields).length > 0 ? fields : undefined;
 }
 

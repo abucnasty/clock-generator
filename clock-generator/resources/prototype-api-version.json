@@ -84,6 +84,7 @@
     "ItemPrototype.spoil_ticks": "8db604e23d3d1c03",
     "ItemPrototype.spoil_result": "fee89a179e442dde",
     "ItemPrototype.quality_affects_spoil_ticks": "0b2aadc391b5c59d",
+    "AmmoItemPrototype.ammo_category": "2afe03c0df6d761c",
     "ModulePrototype.category": "89353382da2b0948",
     "ModulePrototype.tier": "d1ab2ca0328d0ccf",
     "ModulePrototype.effect": "12e74027a4d666be",
