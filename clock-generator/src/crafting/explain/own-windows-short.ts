@@ -391,7 +391,7 @@ function figuresOf({ movers, limit, need }: Shortage): { limit: string; need: st
 
 /**
  * What the `unstable` note says where the user's own enable windows are the cause (`shortagesOf`), naming the inserters
- * and drills that have them; undefined where they are not known to be. `cycle` is the clock's length in ticks as it is listed: a clock rounded down repeats sooner.
+ * and drills that have them; undefined where they are not known to be. `cycle` is the clock's period in ticks as it is listed: a clock rounded down repeats sooner.
  */
 export function ownWindowsShort(config: Config, cycle: number, build: BuildToName): OwnWindowsText | undefined {
     // the same inserters can fall short of one item and of several: said once, for the widest gap
@@ -409,7 +409,7 @@ export function ownWindowsShort(config: Config, cycle: number, build: BuildToNam
         const names = listedInText([...(inserters.length > 0 ? [insertersInSentence(inserters, build).text] : []), ...drills.map(id => theName(drillNameInText(id, build)))]);
         const others = movers.length > own.length ? ", together with what else moves the same items there," : "";
         const on_average = movers.some(it => it.mean) ? " on average" : "";
-        return `Your own enable windows give ${names} too little time in this clock. In the ${figure(cycle)} ticks of the clock, `
+        return `Your own enable windows give ${names} too little time in this clock. In one period of ${figure(cycle)} ticks, `
             + `${own.length > 1 ? "they" : "it"}${others} can move at most ${limit} item${limit === "1" ? "" : "s"}${on_average}, and the target needs ${need}.`;
     }).join(" ");
     const all = new Set([...by_names.values()].flatMap(it => it.own));

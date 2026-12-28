@@ -12,8 +12,8 @@ vi.mock('@/components/TransferPlanPanel', () => ({
 }));
 
 type Props = Parameters<typeof CheckPlanSection>[0];
-const config = {} as Config;
-const result = { output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } } as unknown as ConfigValidation;
+const config = { setpoint: { items_per_second: 120, copies: 2 } } as Config;
+const result = { output_swings_per_cycle: 2, even_output_swings: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } } as unknown as ConfigValidation;
 const valid = (): ValidationState => ({ status: 'valid', config, validation: result });
 let props: Props, rerender: ReturnType<typeof render>['rerender'];
 function show(changes: Partial<Props> = {}) {
@@ -36,15 +36,24 @@ describe('the swing plan of the last check', () => {
         expect(show({ check_status: 'out-of-date' })).toBe(true);
         expect(screen.getByText(CHECK_TEXT.planOutOfDate)).toBeDefined();
     });
-    it('says of a fluid only how long the cycles are, and of an item its swings', () => {
-        const said = (fields: Partial<ConfigValidation>) => {
-            show({ validation: { status: 'valid', config, validation: { ...result, ...fields } } });
+    it('says of a fluid its period and the amount made in it, and of an item its swings', () => {
+        const said = (fields: Partial<ConfigValidation>, copies = 2) => {
+            show({ validation: { status: 'valid', config: { setpoint: { ...config.setpoint, copies } } as Config, validation: { ...result, ...fields } } });
             return document.querySelector('.MuiAlert-message')!.textContent;
         };
         expect(said({ output_swings_per_cycle: 0, cycle_ticks: 1800, used_lcm: 4, window_cycle_ticks: 7200 }))
-            .toBe('The output is a fluid, so no output inserter swings. An output cycle has 1800 ticks, and the clock repeats every 7200 ticks (4 output cycles).');
-        expect(said({})).toBe('Each output machine has 2 output swings per 60-tick output cycle, shared equally across its output inserters, '
-            + 'and the window cycle time is 60 ticks (1 output cycle). Generating may still use fewer swings if this count does not hold the rate.');
+            .toBe('Period: 7200 ticks. The output is a fluid, so no output inserter swings. Each copy makes 7200 of it in a period.');
+        expect(said({ output_swings_per_cycle: 0, cycle_ticks: 1800, used_lcm: 4, window_cycle_ticks: 7200 }, 1))
+            .toContain('The build makes 14400 of it in a period.');
+        expect(said({})).toBe('Period: 60 ticks. Each output machine makes 2 output swings a period, 2 in a row, shared equally across its output inserters. '
+            + 'Generating may still use fewer swings in a row if this count does not hold the rate.');
+        expect(said({ output_swings_per_cycle: 1, even_output_swings: 1, cycle_ticks: 32, used_lcm: 4, window_cycle_ticks: 128 }))
+            .toContain('Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row, shared');
+        // no one count is true of every output machine: only the swing plan gives the swings
+        expect(said({ output_swings_per_cycle: 7, even_output_swings: undefined, cycle_ticks: 10_080, window_cycle_ticks: 10_080 }))
+            .toBe('Period: 10080 ticks. The swing plan gives the swings of each inserter. Generating may still use fewer swings if this plan does not hold the rate.');
+        expect(said({ counts: 'destroyed' }))
+            .toContain('Each machine that destroys the item gets 2 input swings a period, 2 in a row, shared equally across the inserters that bring the item in.');
     });
     it('is gone when the build is replaced, and when the check fails', () => {
         expect(show({ validation: { status: 'none' }, check_status: 'none' })).toBe(false);

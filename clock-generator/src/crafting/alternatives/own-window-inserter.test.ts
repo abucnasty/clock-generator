@@ -161,7 +161,7 @@ describe("an inserter with enable windows of its own, from a container that noth
 
     describe("whose windows can never open", () => {
         const closed = (inserter: number, cycle: string, last: number) => `Inserter ${inserter} has its own enable windows, but none of them can open in the `
-            + `window cycle of ${cycle} ticks: set a window within ticks 0 to ${last}, or remove the enable windows.`;
+            + `period of ${cycle} ticks: set a window within ticks 0 to ${last}, or remove the enable windows.`;
         /** The build with the control on one inserter: 1 fills the belt from the chest, 2 takes from it to the machine, 3 takes from the machine */
         const controlled = (inserter: number, control: EnableControlOverrideConfig, row = {}): Config => {
             const config = fed(infinity, inserter === 1 ? control : undefined, row);
@@ -239,7 +239,7 @@ describe("an inserter with enable windows of its own, from a container that noth
                 messageOf(() => generate(controlled(inserter, clocked([{ start, end: start + 9 }])), { logger: quiet })));
             expect(once(0)).toEqual([null, null]);
             for (const message of once(10000)) {
-                const cycle = Number(/window cycle of (\d+) ticks/.exec(message ?? "")?.[1]);
+                const cycle = Number(/period of (\d+) ticks/.exec(message ?? "")?.[1]);
                 expect(message).toBe(closed(inserter, String(cycle), cycle - 1));
             }
         });

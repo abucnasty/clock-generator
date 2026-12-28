@@ -67,7 +67,7 @@ export class ClockWindowCycleLimitError extends Error {
             || rejection.limit_ticks <= 0 || rejection.window_cycle_ticks < rejection.limit_ticks) {
             throw new RangeError('A window cycle time limit refusal needs a positive finite window cycle time at or above its limit.');
         }
-        super(`Window cycle time of ${rejection.window_cycle_ticks} ticks exceeds maximum allowed ${rejection.limit_ticks} ticks`);
+        super(`Period of ${rejection.window_cycle_ticks} ticks exceeds maximum allowed ${rejection.limit_ticks} ticks`);
         this.name = 'ClockPeriodLimitError';
         this.rejection = Object.freeze({ ...rejection });
         this.arithmetic = arithmetic === undefined ? undefined : Object.freeze({ ...arithmetic });

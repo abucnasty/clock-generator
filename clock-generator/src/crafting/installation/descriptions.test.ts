@@ -61,8 +61,8 @@ describe("the description of an enabling combinator", () => {
         expect(description.split("\n").slice(0, 4)).toEqual([
             "48 inserters · machines → Belt 4 and Belt 5 [item=jelly] (B)",
             "Wire this output to these inserters with green wire.",
-            "2 to 3 swings in 2 enable windows per 144-tick window cycle: open 27–39, 72–84",
-            "Group 2 of 676: takes its turn in ticks 27–39 of the 144-tick window cycle. Its combinators stand together, in the order of the turn.",
+            "2 to 3 swings in 2 enable windows per 144-tick period: open 27–39, 72–84",
+            "Group 2 of 676: takes its turn in ticks 27–39 of the 144-tick period. Its combinators stand together, in the order of the turn.",
         ]);
         expect(description).toMatch(/\nSee the wiring reference for the full inserter list\.$/);
         expect(wasCut(description)).toBe(true);
@@ -172,7 +172,7 @@ describe("the description of an enabling combinator", () => {
         expect(planned([EntityId.forInserter(4)])).toEqual([
             "1 inserter [item=jelly] (4)",
             "Inserter 4: [entity=cargo-wagon] → [item=jelly] → [entity=turbo-transport-belt]",
-            "2 swings in 2 enable windows per 144-tick window cycle: open 27–39, 72–84",
+            "2 swings in 2 enable windows per 144-tick period: open 27–39, 72–84",
         ]);
     });
 
@@ -191,7 +191,7 @@ describe("the description of an enabling combinator", () => {
         expect(planned([EntityId.forInserter(5), EntityId.forInserter(1)])).toEqual([
             "2 inserters [item=jelly] (1, 5)",
             "Inserters 1, 5: [entity=turbo-transport-belt] → [item=jelly] → machines 1, 3 [recipe=rocket-fuel-from-jelly]",
-            "2 swings each in 2 enable windows per 144-tick window cycle: open 27–39, 72–84",
+            "2 swings each in 2 enable windows per 144-tick period: open 27–39, 72–84",
         ]);
     });
 
@@ -208,14 +208,14 @@ describe("the description of an enabling combinator", () => {
     it("gives the range and each count by who moves it when the inserters of one combinator move different numbers", () => {
         const ids = [EntityId.forInserter(1), EntityId.forInserter(5), EntityId.forInserter(3)];
         expect(planned(ids, [fraction(2), fraction(3), fraction(2)])[3])
-            .toBe("2 to 3 swings (inserters 1, 3: 2; inserter 5: 3) in 2 enable windows per 144-tick window cycle: open 27–39, 72–84");
+            .toBe("2 to 3 swings (inserters 1, 3: 2; inserter 5: 3) in 2 enable windows per 144-tick period: open 27–39, 72–84");
         expect(planned([EntityId.forInserter(4), EntityId.forInserter(5)], [fraction(5, 4), fraction(2)])[3])
-            .toBe("1.25 to 2 swings (inserter 4: 1.25; inserter 5: 2) in 2 enable windows per 144-tick window cycle: open 27–39, 72–84");
+            .toBe("1.25 to 2 swings (inserter 4: 1.25; inserter 5: 2) in 2 enable windows per 144-tick period: open 27–39, 72–84");
     });
 
     it("gives the range and each count of the drills of one combinator that mine different amounts", () => {
         expect(planned([EntityId.forDrill(1), EntityId.forDrill(2), EntityId.forDrill(3)], [fraction(15), fraction(15), fraction(19)]).at(-1))
-            .toBe("Mines 240 to 304 (drills 1, 2: 240; drill 3: 304) in 2 enable windows per 144-tick window cycle: open 27–39, 72–84");
+            .toBe("Mines 240 to 304 (drills 1, 2: 240; drill 3: 304) in 2 enable windows per 144-tick period: open 27–39, 72–84");
     });
 
     it("gives each route a line under the header when the inserters of one combinator work with different machines", () => {
@@ -223,7 +223,7 @@ describe("the description of an enabling combinator", () => {
             "2 inserters [item=jelly] (1, 3)",
             "Inserter 1: [entity=turbo-transport-belt] → [item=jelly] → machine 1 [recipe=rocket-fuel-from-jelly]",
             "Inserter 3: [entity=turbo-transport-belt] → [item=jelly] → machine 2 [recipe=jellynut-processing]",
-            "2 swings each in 2 enable windows per 144-tick window cycle: open 27–39, 72–84",
+            "2 swings each in 2 enable windows per 144-tick period: open 27–39, 72–84",
         ]);
     });
 
@@ -256,7 +256,7 @@ describe("the description of an enabling combinator", () => {
             "Inserter 3: [entity=foundry] → [item=copper-cable] → [entity=steel-chest]",
             "Inserter 4: [entity=cryogenic-plant] → [item=plastic-bar] → [entity=steel-chest]",
             "Inserters 11, 12: [entity=foundry] → [item=iron-plate] [item=copper-cable] → [entity=electromagnetic-plant] [recipe=electronic-circuit]",
-            "1 swing each in 1 enable window per 72-tick window cycle: open 1–12",
+            "1 swing each in 1 enable window per 72-tick period: open 1–12",
         ]);
         expect(bytesOf(lines)).toBeLessThanOrEqual(500);
         // the counts of each inserter make the line of counts long: the lines start at the numbers, and then the header has no items
@@ -279,7 +279,7 @@ describe("the description of an enabling combinator", () => {
     it("puts the turn line after the counts, below the lines of the inserters", () => {
         const ids = [3, 1].map(id => EntityId.forInserter(id));
         const lines = plannedDescriptionLines(ids, registry, itemsOf("jelly"), swingsOf(ids), two_windows, "144", "Group 1 of 2: takes its turn.");
-        expect(lines.map(line => line.split(":")[0])).toEqual(["2 inserters [item=jelly] (1, 3)", "Inserter 1", "Inserter 3", "2 swings each in 2 enable windows per 144-tick window cycle", "Group 1 of 2"]);
+        expect(lines.map(line => line.split(":")[0])).toEqual(["2 inserters [item=jelly] (1, 3)", "Inserter 1", "Inserter 3", "2 swings each in 2 enable windows per 144-tick period", "Group 1 of 2"]);
     });
 
     it("gives a drill's items, not the plan's unit of 16, from the drill to the machine it fills", () => {
@@ -287,7 +287,7 @@ describe("the description of an enabling combinator", () => {
             "1 drill [item=jelly] (1)",
             "Drill 1: [entity=big-mining-drill] → [item=jelly] → machine 1 [recipe=rocket-fuel-from-jelly]",
         ]);
-        expect(planned([EntityId.forDrill(1)], fraction(15))[2]).toBe("Mines 240 in 2 enable windows per 144-tick window cycle: open 27–39, 72–84");
+        expect(planned([EntityId.forDrill(1)], fraction(15))[2]).toBe("Mines 240 in 2 enable windows per 144-tick period: open 27–39, 72–84");
     });
 
     it("gives a count that is not whole to 3 decimals, and one swing as one", () => {
@@ -297,7 +297,7 @@ describe("the description of an enabling combinator", () => {
 
     it("gives a window of one tick as its one value", () => {
         const one_tick = deciderWindows([OpenRange.from(27, 27), OpenRange.from(71, 83)], values);
-        expect(planned([EntityId.forInserter(4)], fraction(2), one_tick)[2]).toBe("2 swings in 2 enable windows per 144-tick window cycle: open 28, 72–84");
+        expect(planned([EntityId.forInserter(4)], fraction(2), one_tick)[2]).toBe("2 swings in 2 enable windows per 144-tick period: open 28, 72–84");
         const by_product: InserterClock = { inserter_id: EntityId.forInserter(2), kind: "by-product", modulus: 32, own_clock: false, window: OpenRange.from(6, 6) };
         expect(unplannedDescriptionLines([EntityId.forInserter(2)], registry, itemsOf("jellynut-seed"), by_product, OpenRange.from(7, 7), SignalId.clock)[2])
             .toBe("Clears it: open [virtual-signal=signal-clock] 7 of every 32 ticks; outside the main plan");
@@ -305,17 +305,17 @@ describe("the description of an enabling combinator", () => {
 
     it("lists no windows past three, nor repeating ones, and says what is unusual", () => {
         const four = deciderWindows([0, 10, 20, 30].map(at => OpenRange.from(at, at + 2)), values);
-        expect(planned([EntityId.forInserter(4)], fraction(4), four)[2]).toBe("4 swings in 4 enable windows per 144-tick window cycle");
+        expect(planned([EntityId.forInserter(4)], fraction(4), four)[2]).toBe("4 swings in 4 enable windows per 144-tick period");
         const repeating = deciderWindows([OpenRange.from(0, 2)], values, { modulus: 48, signal: SignalId.virtual("signal-A") });
         expect(planned([EntityId.forInserter(4)], fraction(3), repeating).slice(2)).toEqual([
-            "3 swings in 1 enable window per 144-tick window cycle",
+            "3 swings in 1 enable window per 144-tick period",
             "Enable windows repeat every 48 ticks: [virtual-signal=signal-A] = clock mod 48",
         ]);
         const subtick = deciderWindows([OpenRange.from(0, 2)], values, undefined, 13);
         // the unit of the windows is on their line, so the numbers are not read as ticks
-        expect(planned([EntityId.forInserter(4)], fraction(3), subtick).slice(2)).toEqual(["3 swings in 1 enable window per 144-tick window cycle: open 1–3 (in 1/13 ticks)"]);
+        expect(planned([EntityId.forInserter(4)], fraction(3), subtick).slice(2)).toEqual(["3 swings in 1 enable window per 144-tick period: open 1–3 (in 1/13 ticks)"]);
         const many_subtick = deciderWindows([0, 10, 20, 30].map(at => OpenRange.from(at, at + 2)), values, undefined, 13);
-        expect(planned([EntityId.forInserter(4)], fraction(4), many_subtick)[2]).toBe("4 swings in 4 enable windows per 144-tick window cycle; enable windows in 1/13 ticks");
+        expect(planned([EntityId.forInserter(4)], fraction(4), many_subtick)[2]).toBe("4 swings in 4 enable windows per 144-tick period; enable windows in 1/13 ticks");
     });
 
     it("says of a drill into a chest that it tops that chest up, named by its icon, else by its id", () => {
@@ -323,11 +323,11 @@ describe("the description of an enabling combinator", () => {
         expect(chestDrillDescriptionLines([EntityId.forDrill(2)], registry, itemsOf("iron-ore"), one, "72")).toEqual([
             "1 drill [item=iron-ore] (2)",
             "Drill 2: [entity=big-mining-drill] → [item=iron-ore] → [entity=cargo-wagon]",
-            "Tops the [entity=cargo-wagon] up just in time, 1 enable window per 72-tick window cycle: open 28",
+            "Tops the [entity=cargo-wagon] up just in time, 1 enable window per 72-tick period: open 28",
             "Not counted as swings: opens just before the inserters take from the [entity=cargo-wagon]",
         ]);
         expect(chestDrillDescriptionLines([EntityId.forDrill(3)], registry, itemsOf("iron-ore"), one, "72").slice(2)).toEqual([
-            "Tops chest 2 up just in time, 1 enable window per 72-tick window cycle: open 28",
+            "Tops chest 2 up just in time, 1 enable window per 72-tick period: open 28",
             "Not counted as swings: opens just before the inserters take from chest 2",
         ]);
         expect(chestDrillDescriptionLines([EntityId.forDrill(2), EntityId.forDrill(3)], registry, itemsOf("iron-ore"), one, "72").at(-1))

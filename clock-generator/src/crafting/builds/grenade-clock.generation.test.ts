@@ -64,7 +64,7 @@ test("grenade at 28.98/s: a clock of a fractional window cycle goes back to its 
     // the spare time is told per window cycle of 99.379 ticks, not of the 16000 ticks the subtick clock repeats in, and the build is
     // given the 3 bins of 161 window cycles its trials count
     const spare = clockInsights(made, true, config.machines).find(it => it.id === "spare-time")!;
-    expect(spare.what).toContain("of the 99.379 ticks in a window cycle");
+    expect(spare.what).toContain("of the 99.379 ticks in a period");
     expect(spare.spare_time!.working_ticks + spare.spare_time!.spare_ticks).toBeCloseTo(16000 / 161, 9);
     expect(spare.spare_time!.recovery_window_cycles).toBe(483);
     const report = disturbanceTrialOf(verificationPlanningConfigOf(config, made), made.clock_windows, window_cycle_ticks,

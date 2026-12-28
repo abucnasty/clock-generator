@@ -75,7 +75,7 @@ describe('simulator preparation in Check', () => {
 });
 
 describe('Check of a target that counts the items destroyed', () => {
-    const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.";
+    const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet.";
     /** A recycler destroys processing units and places its results into a car, with an inserter for each of them */
     const recycler = (items_per_second: number) => ConfigSchema.parse({
         setpoint: { item: itemRef('processing-unit'), items_per_second, copies: 1, counts: 'destroyed' },

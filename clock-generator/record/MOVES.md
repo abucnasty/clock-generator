@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: name the period of a clock and its output swings in a row (#1557)
+
+The names, the descriptions and the other texts of the clocks have new words. The results hash of a clock covers its texts. So all 106 jobs have a new `results_sha256` for each of their 524 clocks, and no selected clock moved. The clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same.
+
+- All 106 jobs: only `results_sha256`, by the new words.
+- fluid-iron-sweep-110-standard-plate-arm and variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: also `job_results_sha256`, since it covers the text that says why the build is not stable, and that text has the new words.
+
 ## fix: count the wakeups by results before those by craft starts
 
 Of the inserters that machines wake in one tick, the simulator updates those that a result woke before those that a craft start or a fuel item woke. The count of the wakeups took them as woken together, so it counted some wakeups that are none. 23 of the 524 listed clocks now have fewer wakeups a minute, and none has more. One job selects another clock; every other clock keeps its windows, and every list keeps its order.

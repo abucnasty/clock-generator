@@ -1136,7 +1136,7 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('views', async () => {
-            for (const name of ['Activity', 'Output cycles', 'Item swings', 'Flow replay', 'Enable windows']) {
+            for (const name of ['Activity', 'Period parts', 'Item swings', 'Flow replay', 'Enable windows']) {
                 const s = `view ${name}`;
                 await fingerTap(page, timeline(name));
                 await waitForView(name);
@@ -1151,7 +1151,7 @@ async function phoneResultsAt(browser, url, viewport) {
                     return out;
                 });
                 await F2(s); await A1(s); await A13(s); await A17reach(s);
-                if (name === 'Output cycles' || name === 'Flow replay') await A12(s);
+                if (name === 'Period parts' || name === 'Flow replay') await A12(s);
                 if (name === 'Flow replay') {
                     await check('A19', s, () => page.evaluate(canvasSelector => {
                         const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
@@ -1327,7 +1327,7 @@ async function timelineTransportAtWrap(page) {
     // At this viewport the toolbar is 996 px wide, where Group by and Compare wrapped at tick 101 but fit at 102.
     await page.setViewportSize({ width: 1786, height: 1080 });
     const toolbar = page.getByRole('toolbar', { name: 'Timeline controls' });
-    await toolbar.getByRole('button', { name: 'Output cycles', exact: true }).click();
+    await toolbar.getByRole('button', { name: 'Period parts', exact: true }).click();
     const tickField = toolbar.getByRole('spinbutton', { name: 'Tick' });
     const step = toolbar.getByRole('button', { name: 'Step forward one tick' });
     await tickField.fill('99');

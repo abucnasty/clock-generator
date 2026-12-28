@@ -71,7 +71,7 @@ const productivity_chain: JobCheck[] = [
         name: 'the shared clock has 6 deciders, shared windows, and says they share one enable window',
         run: ({ generated }) => {
             const shared = byMaker(generated, 'planned-belt-slack-shared');
-            expect(shared.label).toBe('Round-Robin Polling, shared enable windows: 1 output swing each output cycle');
+            expect(shared.label).toBe('Round-Robin Polling, shared enable windows: 1 output swing in a row');
             expect(shared.deciders).toBe(6);
             // rule F rounded the coal hand up on this chain: the clock says so (`harmonic_window_cycle`)
             expect(shared.result.round_robin_polling).toEqual({ shared_windows: true, harmonic_window_cycle: true });
@@ -84,15 +84,15 @@ const productivity_chain: JobCheck[] = [
             const descriptions = (id: string) => deciderDescriptions(byMaker(generated, id));
             expect(descriptions('planned-belt-slack')).toContainEqual([
                 '2 inserters [item=plastic-bar] [item=electronic-circuit] (6, 9) (F)',
-                '2.424 swings each in 1 enable window per 72-tick window cycle: open 35–60',
+                '2.424 swings each in 1 enable window per 72-tick period: open 35–60',
             ]);
             expect(descriptions('planned-belt-slack')).toContainEqual([
                 '2 inserters [item=advanced-circuit] [item=electronic-circuit] (8, 10) (H)',
-                '3.333 swings each in 1 enable window per 72-tick window cycle: open 3–28',
+                '3.333 swings each in 1 enable window per 72-tick period: open 3–28',
             ]);
             expect(descriptions('planned-belt-slack-shared')).toContainEqual([
                 '3 inserters [item=copper-cable] [item=plastic-bar] [item=electronic-circuit] (5, 6, 9) (D)',
-                '2.424 to 4.848 swings (inserters 6, 9: 2.424; inserter 5: 4.848) in 1 enable window per 72-tick window cycle: open 5–46',
+                '2.424 to 4.848 swings (inserters 6, 9: 2.424; inserter 5: 4.848) in 1 enable window per 72-tick period: open 5–46',
             ]);
         },
     },
@@ -109,7 +109,7 @@ const agricultural_science: JobCheck[] = [
     {
         // 25 cycles of 115.2 or 57.6 ticks: multiplied in floating point these came out as 2879.9999999999995 and 1439.9999999999998,
         // were taken for fractional window cycles and offered as subtick and "rounded to 2879" clocks
-        name: 'makes clocks of whole ticks for 6 and 3 output swings each output cycle: 2880 and 1440, none offered as subtick or rounded',
+        name: 'makes clocks of whole ticks for 6 and 3 output swings in a row: 2880 and 1440, none offered as subtick or rounded',
         run: ({ config, generated }) => {
             const windowCycle = (swings: number) => validateConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: swings } }).window_cycle_ticks;
             expect(windowCycle(6)).toBe(2880);
@@ -122,7 +122,7 @@ const agricultural_science: JobCheck[] = [
     {
         name: 'can be run on its clock alone for a few periods, with what every machine and inserter holds after each tick',
         run: ({ config, generated }) => {
-            const windows = byLabel(generated, 'Takt Batches: 1 output swing each output cycle').result.clock_windows;
+            const windows = byLabel(generated, 'Takt Batches: 1 output swing in a row').result.clock_windows;
             const stock = simulateClockOnly(config, windows, 480, 3, { log() { }, warn() { }, error() { }, debug() { } });
             expect(stock.ticks).toBeGreaterThanOrEqual(3 * 480);
             const science = stock.machines.find(it => it.recipe === 'agricultural-science-pack')!;
@@ -314,7 +314,7 @@ const utility320: JobCheck[] = [
             expect(generated.alternatives.filter(clock => observed(clock.maker))).toEqual([]);
             expect(generated.skipped_searches.filter(label => makers.some(maker => maker.label === label))).toEqual([]);
             expect(generated.not_made.filter(entry => observed(entry.id))).toEqual(makers.map(maker => ({
-                ...maker, reason: expect.stringMatching(/primary.+5,184.+cycle.+2,400.+limit/i),
+                ...maker, reason: expect.stringMatching(/primary.+5,184.+period.+2,400.+limit/i),
             })));
         },
     },
@@ -475,15 +475,15 @@ const grenade: JobCheck[] = [
             const lines = (entity: Entities[number]) => (entity.player_description ?? '').split('\n');
             const group_lines = blueprint.entities.flatMap(entity => lines(entity).filter(line => line.startsWith('Group ')).map(line => [entity, line] as const));
             expect(group_lines.map(([entity, line]) => [entity.tags?.clock_generator?.inserters, line])).toEqual([
-                [[1, 2], 'Group 1 of 2: takes its turn in ticks 1–44 of the 112-tick window cycle. Its combinators stand together, in the order of the turn.'],
-                [[7, 8], 'Group 2 of 2: takes its turn in ticks 57–100 of the 112-tick window cycle. Its combinators stand together, in the order of the turn.'],
+                [[1, 2], 'Group 1 of 2: takes its turn in ticks 1–44 of the 112-tick period. Its combinators stand together, in the order of the turn.'],
+                [[7, 8], 'Group 2 of 2: takes its turn in ticks 57–100 of the 112-tick period. Its combinators stand together, in the order of the turn.'],
             ]);
             // after the lines that say what the combinator switches on and when: the header, the line of each inserter, the counts
             for (const [entity] of group_lines) expect(lines(entity).filter(line => !ROUTE_LINE.test(line))[2]).toMatch(/^Group /);
             expect(lines(tagged(blueprint.entities, 'inserters', [1, 2])).slice(0, 3)).toEqual([
                 '2 inserters [item=grenade] (1, 2) (A)',
                 'Inserters 1, 2: [entity=assembling-machine-3] → [item=grenade] → [entity=turbo-transport-belt]',
-                '1 swing each in 1 enable window per 112-tick window cycle: open 1',
+                '1 swing each in 1 enable window per 112-tick period: open 1',
             ]);
         },
     },
@@ -573,7 +573,7 @@ const logistic: JobCheck[] = [
         name: 'makes batched swings for a backed-up belt',
         run: ({ generated }) => {
             const batched = byMaker(generated, 'planned-belt-slack');
-            expect(batched.label).toBe('Takt Batches: 4 output swings each output cycle');
+            expect(batched.label).toBe('Takt Batches: 4 output swings in a row');
             expect(batched.belt).toEqual({ kind: 'backed_up' });
             expect(batched.description).toContain('Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup.');
         },
@@ -629,7 +629,7 @@ const voider_exact: JobCheck[] = [
     {
         name: 'names each clock by the hands brought in a cycle',
         run: ({ generated }) => {
-            expect(generated.alternatives.map(it => it.label)).toEqual(['Takt Batches: 5 hands brought in each output cycle', 'Time-Division Windows: 5 hands brought in each output cycle']);
+            expect(generated.alternatives.map(it => it.label)).toEqual(['Takt Batches: 5 input swings in a row', 'Time-Division Windows: 5 input swings in a row']);
         },
     },
     {
@@ -853,10 +853,10 @@ const automation240: JobCheck[] = [
             // a full join: its code, with the missed output swings and the output swings of copies 4 and 8
             expect(cause.reason).toEqual({ code: "target_full", data: { missed: 326, swings: 2928 } });
             expect(cause.spacing).toBeNull();
-            expect(cause.where.text).toBe("The inserter of copy 4 that drops automation science pack misses 163 of its 1,464 swings in 244 window cycles, and so does that of copy 8. "
+            expect(cause.where.text).toBe("The inserter of copy 4 that drops automation science pack misses 163 of its 1,464 swings in 244 periods, and so does that of copy 8. "
                 + "325 of the 1,301 swings each one makes wait for room.");
             expect(cause.alone.text).toBe("The same inserter makes all 1,464 swings. The clock is right for one copy.");
-            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Coordinated Sources, window cycle 72 ticks.");
+            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Coordinated Sources, period 72 ticks.");
         },
     },
     {
@@ -1079,18 +1079,18 @@ const rocket_fuel: JobCheck[] = [always_on_reasons, {
 const LOOP_INSERTERS = ['inserter:7', 'inserter:8'];
 const iron_bacteria: JobCheck[] = [always_on_reasons, {
     // the observed windows give the loop's inserters windows too, so they wake fewest
-    name: 'the observed windows hold the target of 380 a second at 2 output swings each output cycle',
+    name: 'the observed windows hold the target of 380 a second at 2 output swings in a row',
     run: ({ generated }) => {
         const observed = byMaker(generated, 'derived-subtick');
-        expect(observed.label).toBe('Time-Study Windows: 2 output swings each output cycle, subtick clock');
+        expect(observed.label).toBe('Time-Study Windows: 2 output swings in a row, subtick clock');
         expect(observed.verdict).toBe('stable');
         expect(observed.assessment.items_per_second).toBeCloseTo(380, 6);
     },
 }, {
     name: 'does not call a clock stable whose swings do not come out whole for each output inserter',
     run: ({ generated }) => {
-        const odd = generated.alternatives.filter(a => /(: | )?[135] output swings? each output cycle/.test(a.label));
-        // with 3 output swings, with 1, and the smaller Time Study with 1
+        const odd = generated.alternatives.filter(a => [1, 3, 5].includes(a.result.used_terminal_swing_count));
+        // with 25/8 output swings on average, with 1, and the smaller Time Study with 1
         expect(odd.map(a => a.maker)).toEqual(['fractional-subtick', 'swings-1-subtick', 'time_study_smaller']);
         expect(odd.filter(a => a.verdict === 'stable').map(a => a.id)).toEqual([]);
     },

@@ -57,9 +57,9 @@ export function assertRecordableTicks(requested_ticks: number, clock_window_cycl
     const recorded = recordedTicks(requested_ticks, clock_window_cycle_ticks);
     if (recorded > MAX_RECORDED_TICKS) {
         const fits = Math.floor(MAX_RECORDED_TICKS / clock_window_cycle_ticks) * clock_window_cycle_ticks;
-        throw new Error(`A request for ${requested_ticks} ticks records ${recorded}: whole window cycles of the clock, which counts ${clock_window_cycle_ticks} ticks. `
+        throw new Error(`A request for ${requested_ticks} ticks records ${recorded}: whole periods of the clock, which counts ${clock_window_cycle_ticks} ticks. `
             + `That is over ${limit}. `
-            + (fits > 0 ? `The most that fits is ${fits} ticks (${fits / clock_window_cycle_ticks} window cycles).` : "Not one window cycle of this clock fits.")
+            + (fits > 0 ? `The most that fits is ${fits} ticks (${fits / clock_window_cycle_ticks} periods).` : "Not one period of this clock fits.")
             + " Warm-up and settle ticks do not count.");
     }
 }
@@ -442,7 +442,7 @@ export function assertClockPriming(trace: ClockReading[], clock_phase: number, w
             : `The main counter of the clock placed first read ${clock_phase} at tick ${trace[first].tick}, before its last reading`);
     }
     if (trace.length - 1 > 2 * window_cycle_ticks + 2) {
-        throw new Error(`The main counter of the clock placed first took ${trace.length - 1} ticks to read ${clock_phase}, over two window cycles of ${window_cycle_ticks} ticks and two`);
+        throw new Error(`The main counter of the clock placed first took ${trace.length - 1} ticks to read ${clock_phase}, over two periods of ${window_cycle_ticks} ticks and two`);
     }
 }
 

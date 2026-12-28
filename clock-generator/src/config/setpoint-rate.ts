@@ -81,7 +81,7 @@ export function exceedsRatePrecision(rate: SetpointRate, copies: number): boolea
 
 /** Narrow only the complete product needed by the caller. */
 export function exactPeriod(rate: Ratio, numerators: readonly number[], denominators: readonly number[], name: string): Fraction {
-    const message = `The ${name} period at ${rateText(rate)} items/s exceeds exact precision.`;
+    const message = `The length of ${name} at ${rateText(rate)} items/s exceeds exact precision.`;
     const product = (factors: readonly number[]) => factors.reduce((n, factor) => {
         if (!Number.isSafeInteger(factor) || factor <= 0) throw new AssertionError(message);
         return n * BigInt(factor);
@@ -90,7 +90,7 @@ export function exactPeriod(rate: Ratio, numerators: readonly number[], denomina
 }
 
 export function composedPeriod(base: Fraction, cycles: number, rate?: Ratio): Fraction {
-    return rate ? exactPeriod(rate, [base.get_numerator, cycles], [base.get_denominator], "window cycle") : base.multiply(cycles);
+    return rate ? exactPeriod(rate, [base.get_numerator, cycles], [base.get_denominator], "the period") : base.multiply(cycles);
 }
 
 export function periodAtLimit(period: Fraction, limit: number, exact: boolean): boolean {
@@ -98,7 +98,7 @@ export function periodAtLimit(period: Fraction, limit: number, exact: boolean): 
 }
 
 export function exactCycleLcm(a: number, b: number, rate: Ratio): number {
-    const message = `The cycle multiplier at ${rateText(rate)} items/s exceeds exact precision.`;
+    const message = `The number of parts of the period at ${rateText(rate)} items/s exceeds exact precision.`;
     if (![a, b].every(value => Number.isSafeInteger(value) && value > 0)) throw new AssertionError(message);
     const x = BigInt(a), y = BigInt(b);
     return checked(x / gcdBigSigned(x, y) * y, 1n, message).get_numerator;

@@ -210,7 +210,7 @@ describe('priced proof replies', () => {
         expect(allRequests('priced-proof')).toEqual([]);
         expect(allRequests('core-end')).toEqual(workers.map(() => ({ type: 'core-end' })));
         const selected = latest().alternatives[latest().selected_alternative_index];
-        expect(statusOf(selected).proof?.text).toBe('Held in 4 sampled window cycles. Not proved for longer.');
+        expect(statusOf(selected).proof?.text).toBe('Held in 4 sampled periods. Not proved for longer.');
     });
 
     it('publishes the sample, then merges only the selected ledger after Search deeper', async () => {
@@ -790,7 +790,7 @@ describe('tasks alongside the primary alternative', () => {
         expect(shownIds()).toEqual(['swings-1']);
         expect(latest().is_running).toBe(true);
         expect(latest().generation_assumptions?.complete).toBe(false);
-        expect(latest().pending_alternatives).toEqual(['Euclidean Swings', '2 output swings per output cycle']);
+        expect(latest().pending_alternatives).toEqual(['Euclidean Swings', '2 output swings in a row']);
         expect(worker.requests('task').at(-1)?.taskId).toBe('fractional');
 
         finishTask(run_id, 'fractional', { signature: 'fractional', alternatives: [selectionClock('fractional', 1)] });
@@ -852,10 +852,10 @@ describe('tasks alongside the primary alternative', () => {
         { ...uncounted('one-long'), judged_output_wait: 300, insights: [] },
     ] as unknown as ClockAlternativeView[];
     const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
-    const wake_less = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
+    const wake_less = task('swings-99', 'Takt Batches: 99 output swings in a row', { only_when_needed: true, fallback: true, wake_less_fallback: true });
     const first_batch = task('one', 'One');
-    const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
-    const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+    const deferred_one = task('swings-100', 'Takt Batches: 100 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
+    const deferred_two = task('swings-96', 'Takt Batches: 96 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
     const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
 
     // Drive the hook's real dispatch loop. Read requests in post order across all workers.
@@ -1429,9 +1429,9 @@ describe('tasks alongside the primary alternative', () => {
         it('resumes Search deeper with a skipped deferred lower count, reuses earlier slots, reruns dependent later slots and matches fresh deeper', async () => {
             cores(2);
             await initialize();
-            const early = task('swings-1', 'Takt Batches: 1 output swing each output cycle');
+            const early = task('swings-1', 'Takt Batches: 1 output swing in a row');
             const deferred = deferred_one;
-            const later = task('swings-2', 'Takt Batches: 2 output swings each output cycle');
+            const later = task('swings-2', 'Takt Batches: 2 output swings in a row');
             const context = { window_cycle_ticks: 1200 } as ClockAlternativeContext;
             const run = (id: string, wake_ups: number, deeper = false) => {
                 const clock = selectionClock(id, wake_ups);
@@ -2157,7 +2157,7 @@ describe('smaller Time Study slot placement', () => {
     it('places the smaller Time Study run after the last ordinary task and before composition', async () => {
         await startGeneration();
         const derived_task = task('derived', 'Time-Study Windows');
-        const later_ordinary = task('swings-2', 'Takt Batches: 2 output swings each output cycle');
+        const later_ordinary = task('swings-2', 'Takt Batches: 2 output swings in a row');
         const clock = (id: string, wake_ups: number, strategy_id: string): ClockAlternativeView => ({
             ...selectionClock(id, wake_ups),
             strategy: { id: strategy_id, tuning_method: null, settings: { window_cycle: [], output_count: 'auto', shared_windows: 'none', loops: 'none', drill_windows: 'none', belt_pickup: 'none' }, router: 'default' },

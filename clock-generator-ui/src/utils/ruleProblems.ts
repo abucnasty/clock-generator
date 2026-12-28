@@ -23,7 +23,7 @@ export const PROBLEM_TEXT = {
     enterTick: 'Enter a tick.',
     wholeTick: 'Enter a whole number, 0 or more.',
     endBeforeStart: (start: number) => `The end must not be before the start (${start}).`,
-    pastWindowCycle: (window_cycle_ticks: number) => `Past the end of the ${window_cycle_ticks}-tick window cycle: the last tick is ${window_cycle_ticks - 1}.`,
+    pastWindowCycle: (window_cycle_ticks: number) => `Past the end of the ${window_cycle_ticks}-tick period: the last tick is ${window_cycle_ticks - 1}.`,
     repeat: 'Enter a whole number of ticks, 1 or more, or leave it empty.',
     pickItem: 'Pick an item.',
     drillConditional: "Mining drills can't use a Conditional rule. Pick another mode.",

@@ -330,16 +330,16 @@ The `generateClockForConfig` function executes three distinct steps:
 #### 1. **Prepare Phase**
 - Simulates until all machines reach output-blocked state (a machine whose recipe takes no ingredient, until its output holds a whole stack)
 - Establishes steady-state inventory levels
-- Determines the crafting cycle baseline
+- Measures the ticks that each group of output swings in a row takes
 
 #### 2. **Warmup Phase**
-- Runs the simulation for multiple cycles with clock controls enabled
+- Runs the simulation for multiple periods with clock controls enabled
 - Ensures the system reaches a stable, repeating state
 - Validates that the timing windows are correct
 
 #### 3. **Simulate Phase**
 - Records the exact tick ranges when each inserter transfers items
-- Captures a complete production cycle
+- Captures a complete period
 - Generates timing data for the clock signals
 
 ### Output
@@ -584,7 +584,7 @@ The generator does not accept these output belts. Each message tells what to sta
 
 ### Enable Control Overrides
 
-You can override the automatic enable control logic for individual inserters and drills. This is useful when you want to manually specify when an entity should be enabled during the crafting cycle.
+You can override the automatic control of individual inserters and drills. This is useful when you want to manually specify when an entity should be enabled in its period.
 
 #### Available Modes
 
@@ -597,7 +597,7 @@ You can override the automatic enable control logic for individual inserters and
 
 #### Inserter Override Example
 
-Both overrides are optional; `window_cycle_ticks` defaults to the window cycle of each clock.
+Both overrides are optional; `window_cycle_ticks` defaults to the period of each clock.
 
 ```json
 {
@@ -642,10 +642,10 @@ Both overrides are optional; `window_cycle_ticks` defaults to the window cycle o
 
 **ALWAYS**: The entity is always enabled. Use this when you want the entity to operate freely without clock control. It gets no clock windows and no combinator in the blueprint, also when it only fills a fuel slot or takes a by-product away, and every clock is checked with it always enabled. An always-enabled inserter is woken at every craft of the machine it waits on, which shows in the wakeups of the clock.
 
-**CLOCKED**: The entity is enabled only during specified tick ranges within the window cycle. Each range has:
+**CLOCKED**: The entity is enabled only during specified tick ranges within the period. Each range has:
 - `start`: The tick when the entity becomes enabled (inclusive)
 - `end`: The tick when the entity becomes disabled (inclusive)
-- `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the window cycle of each clock.
+- `window_cycle_ticks` (optional): The period of these ranges, in ticks. If not specified, uses the period of each clock.
 
 Every clock enables the entity in exactly these windows, in its checks and in its blueprint, and no search changes them. A clock that
 does not hold with them is listed as unstable. A build with windows that can never open is refused.
@@ -658,7 +658,7 @@ timing; a dead end on each input lane (`lane_end`) selects supply with backpress
 
 ### Configuration Overrides
 
-- `terminal_swing_count`: force the output swings per cycle, instead of the count the plan works out
+- `terminal_swing_count`: force the output swings in a row, instead of the count the plan works out
 - `search_for_fewer_wake_ups`: run the four searches for every build (default false)
 - `check_start_dependence`: try every clock from other starts than the judged start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
 - `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see [docs/stability.md](docs/stability.md), "How a clock is started")
@@ -690,7 +690,7 @@ The belt a clock is made for does not change how it ranks. An input lane that st
 
 Four of the clocks are found by a search, which tries many clocks in the simulator: Time-Study Windows, Moved Output Swing, Phase-Shifted Batch and Pitch Pickups. Together they take most of the time of a generation. The other clocks are made without a search, such as Takt Batches, Euclidean Swings, Time-Division Windows and the other output swing counts.
 
-By default the searches only run when none of the clocks made without one can be selected as stable: one that holds the setpoint and goes back to it after a disturbance. Then a search is the only way left to a stable clock, and all four run. Where a clock made without a search is stable, two of them (Time-Study Windows and Phase-Shifted Batch) still run when that clock has wakeups and the primary clock's window cycle time is at most 480 ticks; the others are left out, and the generator says which. Moved Output Swing and Pitch Pickups found no clock with fewer wakeups past a stable one on any sample, with every search run on every sample as built and with backpressure (0.26.0).
+By default the searches only run when none of the clocks made without one can be selected as stable: one that holds the setpoint and goes back to it after a disturbance. Then a search is the only way left to a stable clock, and all four run. Where a clock made without a search is stable, two of them (Time-Study Windows and Phase-Shifted Batch) still run when that clock has wakeups and the primary clock's period is at most 480 ticks; the others are left out, and the generator says which. Moved Output Swing and Pitch Pickups found no clock with fewer wakeups past a stable one on any sample, with every search run on every sample as built and with backpressure (0.26.0).
 
 A search can still find a stable clock with fewer wakeups than the one selected. Set `search_for_fewer_wake_ups: true` ("Search for fewer wakeups" in the UI) to run the searches for every build and have the clock with the fewest wakeups selected among all of them. It also tries the clock of one group of machines on every repeated group, where the build has repeated groups.
 
@@ -823,8 +823,8 @@ npm run verify -- --config=config.json --recording=recording.json [--alternative
 
 - `--alternative` names the clock that was recorded, by its id, label or index in the list of clocks. Without it, the clock the generator selects is taken.
 - `--overrides` merges config overrides (JSON) into the config, e.g. the swing count of the clock that was built; `--items-tolerance` and `--state-agreement` set how close the two have to be. Run `npm run verify` without arguments for the defaults.
-- The report gives, game against simulator: the output of every window cycle, the wakeups a minute, what every inserter moved and every machine finished in a window cycle, and how much of the time each showed the same state at the same place in the window cycle. A build that takes several window cycles to repeat, or a loop of machines the clock does not hold to a place in the window cycle, shows other states at the same place without being any different, so that figure comes with how alike the two are wherever in the window cycle.
-- It exits with 1 when the two moved something else: a window cycle off the expected output, an inserter or a machine that moves another amount in a window cycle, or a recorded clock that is not the clock of the config. States that differ are listed and do not fail it.
+- The report gives, game against simulator: the output of every period, the wakeups a minute, what every inserter moved and every machine finished in a period, and how much of the time each showed the same state at the same place in the period. A build that takes several periods to repeat, or a loop of machines the clock does not hold to a place in the period, shows other states at the same place without being any different, so that figure comes with how alike the two are wherever in the period.
+- It exits with 1 when the two moved something else: a period off the expected output, an inserter or a machine that moves another amount in a period, or a recorded clock that is not the clock of the config. States that differ are listed and do not fail it.
 - A build with fuel is also checked for the fuel its machines burned against the energy consumption of the config, and its fuel inserters against their fuel clocks.
 
 `npm run test:game` makes the same comparison for every scaffold it records.

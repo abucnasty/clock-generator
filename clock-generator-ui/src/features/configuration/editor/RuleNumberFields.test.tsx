@@ -40,8 +40,8 @@ it.each(['inserter', 'drill'] as const)('says what a Clocked rule of an %s does 
         onSave={vi.fn()} onCancel={vi.fn()} /></RuleTimingContext>);
     const textOf = (selector: string) => document.querySelector(selector)?.textContent;
     const bars = () => document.querySelectorAll('[data-rule-strip-bar="rule"]').length;
-    expect(textOf('[data-rule-sentence]')).toBe('On at ticks 140–150 and 260–270 of every window cycle.');
-    expect(screen.getByText('Leave empty to repeat every window cycle of the clock.')).toBeTruthy();
+    expect(textOf('[data-rule-sentence]')).toBe('On at ticks 140–150 and 260–270 of every period.');
+    expect(screen.getByText('Leave empty to use the period of the clock.')).toBeTruthy();
     expect(textOf('[data-rule-blueprint]')).toBe(`The blueprint switches this ${noun} on in exactly these enable windows. The generator does not change them.`);
     // the second window is drawn as far as the cycle of the clock goes
     expect(bars()).toBe(2);

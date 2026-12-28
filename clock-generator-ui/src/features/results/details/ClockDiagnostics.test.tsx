@@ -127,7 +127,7 @@ describe('the tests of the clock, first on the tab', () => {
         const trial = pitch.assessment.disturbance_trial!;
         const counted = { ...pitch, assessment: { ...pitch.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
             loss: { kind: 'supply', items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14, first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false } }] } } } } as ClockAlternativeView;
-        const line = 'Recovers from 14 of 16 copper plate supply stops. Not from the stop at tick 0 of the window cycle, for 1371 ticks.';
+        const line = 'Recovers from 14 of 16 copper plate supply stops. Not from the stop at tick 0 of the period, for 1371 ticks.';
         const { container } = show(<ClockDiagnostics clock={counted} />, { names: game_names });
         const losses = container.querySelector('[data-test="losses"]')!;
         expect([...losses.querySelectorAll('[data-test-count]')].map(it => it.textContent)).toEqual([line]);
@@ -147,8 +147,8 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
         const { container } = show(<ClockDiagnostics clock={view} />, { names: game_names });
         const figure = container.querySelector<HTMLElement>('[data-oscillation]')!;
         expect(container.querySelector('[data-test-pipeline]')!.nextElementSibling).toBe(figure);
-        expect(figure.textContent).toContain('Output in each window cycle of the repeating run');
-        const chart = within(figure).getByRole('img', { name: '26 bars, 288 items expected in each. Window cycle 2: 432 items. Window cycle 18: 144 items.' });
+        expect(figure.textContent).toContain('Output in each period of the repeating run');
+        const chart = within(figure).getByRole('img', { name: '26 bars, 288 items expected in each. Period 2: 432 items. Period 18: 144 items.' });
         expect(chart.querySelectorAll('[data-bar]')).toHaveLength(26);
         expect([...chart.querySelectorAll('[data-off]')].map(bar => bar.getAttribute('data-bar'))).toEqual(['2', '18']);
         // the items of the bars off it stand above them, and the expected output is said beside its line: never the colour alone
@@ -176,7 +176,7 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
         why: 'A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points.',
         explanation: 'Use a clock marked Stable.',
     });
-    const MOVED = 'Driven only by its enable windows, the build moved 288 of 288 items a window cycle on average over a long run.';
+    const MOVED = 'Driven only by its enable windows, the build moved 288 of 288 items a period on average over a long run.';
     const oscillatingWith = (note: ClockInsight) => {
         const view = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
         return { ...view, insights: [...view.insights, note] };

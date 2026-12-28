@@ -24,17 +24,17 @@ describe("a clock that the check of the selected clock refused", () => {
         expect(refused.ranking).toEqual({ meets_target_rate: false, recovery_untried: false, holds_expected_output: false, rate_off_target: -0.8, wake_ups_per_minute: 10, window_count: 4 });
         expect(refused.insights.map(it => it.id)).toEqual(["unstable", "output-hand", "wake-ups"]);
         expect(refused.insights[0]).toMatchObject({ title: "This clock underproduces",
-            what: "Driven only by its enable windows, the build moved 15.84 of 16 items a window cycle on average over a long run. The run started with the build full and its output blocked." });
+            what: "Driven only by its enable windows, the build moved 15.84 of 16 items a period on average over a long run. The run started with the build full and its output blocked." });
     });
 
     it("says no more than what it moved where it fell short from the start it is judged from", () => {
         expect(withLongerRun(clock, { answer: "falls_short", loss: { ...loss, start: "judged" } }).insights[0].what)
-            .toBe("Driven only by its enable windows, the build moved 15.84 of 16 items a window cycle on average over a long run.");
+            .toBe("Driven only by its enable windows, the build moved 15.84 of 16 items a period on average over a long run.");
     });
 
     it("counts a fluid setpoint in fluid", () => {
         const fluid = withLongerRun({ ...clock, assessment: { ...clock.assessment, product_kind: "fluid" as const } }, { answer: "falls_short", loss: { ...loss, start: "judged" } });
-        expect(fluid.insights[0].what).toBe("Driven only by its enable windows, the build moved 15.84 of 16 fluid a window cycle on average over a long run.");
+        expect(fluid.insights[0].what).toBe("Driven only by its enable windows, the build moved 15.84 of 16 fluid a period on average over a long run.");
     });
 
     it("is the closest where no clock holds", () => {

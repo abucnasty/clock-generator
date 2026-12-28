@@ -275,9 +275,9 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
         ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, stock_detail: "hand-items", without_transitions: true, without_output_lines: true,
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }),
     }));
-    if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
+    if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} periods has a repeat`);
     if (!sameCyclesThrough(through.machine_stock!, stock, arms, k) || !matchesPrefix(through, k)) {
-        return refused(`the run of ${k + 1} window cycles parts from the recording before cycle ${k} ends`);
+        return refused(`the run of ${k + 1} periods differs from the recording before period ${k} ends`);
     }
     const shortfalls_of_exports = cycleExportShortfalls(plan, exported, k, through, before => before.stability_check.repeat_window_cycles === undefined
         && sameCyclesThrough(before.machine_stock!, stock, arms, k - 1) && matchesPrefix(before, k - 1));
@@ -375,7 +375,7 @@ function reportOutcome(plan: UnclockedRun, attempt: TaktStepAttempt, outcome: Ta
         ...((equal || outcome.code === "takt_output_hands" || outcome.code === "takt_output_trace") && { reason: outcome.reason }),
         ...(outcome.inserter !== undefined && { inserter: outcome.inserter }) }));
     plan.logger.log(`${TAKT_WINDOW_ROOM_LOG} ${attempt.call}${attempt.swings === undefined ? "" : ` ${attempt.swings} swings`}, count ${count ?? "none"}, `
-        + `steady window cycle ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${equal ? "equal shares, " : ""}${kept ? "kept" : "not kept"}: ${outcome.reason}`);
+        + `steady period ${outcome.steady_cycle ?? "none"}, transform ${transform}, ${equal ? "equal shares, " : ""}${kept ? "kept" : "not kept"}: ${outcome.reason}`);
     if (outcome.kept !== null && outcome.steady_cycle !== null) {
         noteTaktStep(outcome.kept.clock_windows, { attempt, count, steady_cycle: outcome.steady_cycle, transform, ...allocation });
     }
@@ -468,7 +468,7 @@ function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptio
         || keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T) !== null) return null;
     const recovery = disturbanceTrialVerdictOf(reference.config, result, reference.logger, options.onProgressDetail);
     if (recovery.disturbance_trial?.survives !== true) return null;
-    plan.logger.log(`Takt output hands: kept the settled planning reference at window cycle ${k} (${T} ticks)`);
+    plan.logger.log(`Takt output hands: kept the settled planning reference at period ${k} (${T} ticks)`);
     return result;
 }
 
@@ -529,9 +529,9 @@ export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: Ar
     const same = (a: ReadonlyMap<string, OpenRange[]>, b: ReadonlyMap<string, OpenRange[]>) =>
         a.size === b.size && Array.from(a).every(([id, ranges]) => JSON.stringify((b.get(id) ?? []).map(r => [r.start_inclusive, r.end_inclusive]))
             === JSON.stringify(ranges.map(r => [r.start_inclusive, r.end_inclusive])));
-    if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first window cycle has other windows than the plan", code: "other_windows" };
+    if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first period has other windows than the plan", code: "other_windows" };
     if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) {
-        return { refused: "the recording's first window cycle moves another output than the plan", code: "other_output" };
+        return { refused: "the recording's first period moves another output than the plan", code: "other_output" };
     }
     return { discovery, arms };
 }
@@ -554,16 +554,16 @@ function made(plan: UnclockedRun, options: GenerateClockOptions): TaktStepOutcom
         ({ kept: null, reason, code, steady_cycle, ...(inserter !== undefined && { inserter }) });
     if (!taktWindowRoomApplies(plan)) return none("not_applicable",
         "the plan clocks no target output inserter whose hand exceeds what its machine holds at the output block, "
-        + "or the plan uses a non-whole-tick window cycle, an exact period, or fractional swings");
+        + "or the plan uses a non-whole-tick period, an exact period, or fractional swings");
     const found = discoveryOf(plan);
     if (found.refused !== undefined) return none(found.code, found.refused);
     const { discovery, arms } = found;
     const T = arms.window_cycle;
     const k = steadyCycleOf(discovery.machine_stock!, arms);
-    if (k === null) return none("no_steady_cycle", "no steady window cycle in the recording");
+    if (k === null) return none("no_steady_cycle", "no steady period in the recording");
     const verdict = cycleVerdictOf(plan, discovery, arms, k);
     if (verdict.refused !== undefined) return none(verdict.code ?? "cycle_verdict_refused", verdict.refused, k);
-    if (!verdict.check.holds) return none("cycle_verdict_fails", `the planning verdict of window cycle ${k} does not hold`, k);
+    if (!verdict.check.holds) return none("cycle_verdict_fails", `the planning verdict of period ${k} does not hold`, k);
     // the plan the clock is checked on: a verdict object of its own, the steady cycle's, which the check writes its as-built verdict into
     const own: UnclockedRun = { ...plan, run: { ...plan.run, stability_check: { ...verdict.check } } as BuildRun };
     let result: BlueprintGenerationResult;

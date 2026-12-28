@@ -2,10 +2,13 @@ import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts, type Config } from "../../../config";
+import { isFluidSetpoint } from "../../../config/setpoint-check";
 import { withoutOutsideSupply } from "../../../config/outside-supply";
 import { ItemName } from "../../../data";
+import { fraction } from "../../../data-types/fraction";
 import { Entity, Inserter, Machine, ReadableEntityRegistry } from "../../../entities";
 import { createEntityRegistryFromConfig } from "../config-registry";
+import type { OutputCyclePlan } from "./output-cycle";
 import { buildOutputInsertersOf, insertersBringingIn, resultTakersOf } from "./swing-counts";
 
 /**
@@ -45,6 +48,26 @@ export function outputArmsOf(config: Config, registry: Registry = createEntityRe
     const target = targetItemOf(config.setpoint);
     return new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+}
+
+/**
+ * The output swings in a row, where this count is known to be true of every output machine. It is given only if every
+ * inserter the target is counted at takes from the output machine itself (nothing between, such as a chest), and every
+ * output machine makes the same whole number of swings in each part of the period. For a destroyed target, the same holds
+ * of the inserters that drop into each machine that destroys it. Undefined in every other case.
+ */
+export function evenOutputSwings(config: Config, cycle: Pick<OutputCyclePlan, "entity_transfer_map">): number | undefined {
+    if (isFluidSetpoint(config)) return undefined;
+    const registry = createEntityRegistryFromConfig(withoutOutsideSupply(config));
+    const target = targetItemOf(config.setpoint);
+    const planned = new Map(Array.from(cycle.entity_transfer_map.entries(), ([id, { total_transfer_count }]) => [id.id, total_transfer_count]));
+    const swings_of = targetMachinesOf(target, registry).map(machine => {
+        const inserters = targetInsertersOf(machine, target, registry);
+        const direct = inserters.every(it => (target.counts === "made" ? it.source : it.sink).entity_id.id === machine.entity_id.id);
+        return direct ? inserters.reduce((sum, it) => sum.add(planned.get(it.entity_id.id) ?? fraction(0)), fraction(0)).toDecimal() : 0;
+    });
+    const [first, ...others] = swings_of;
+    return first > 0 && Number.isInteger(first) && others.every(swings => swings === first) ? first : undefined;
 }
 
 /**

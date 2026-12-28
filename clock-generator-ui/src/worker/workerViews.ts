@@ -161,6 +161,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         });
         const tighten_input = clock_generator.tightenSelectedInputOf({ ...alternative, result });
         const finished = clock_generator.finishedClockOf(clock);
+        const even_output_swings = clock_generator.evenOutputSwings(config, result.output_cycle_plan);
         const view: ClockAlternativeView = {
             output_binding,
             id: alternative.id,
@@ -208,6 +209,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             asBuilt: result.stability_check.as_built ?? null,
             expectedOutputItems: result.stability_check.expected_output_items,
             terminalSwingCount: result.used_terminal_swing_count,
+            ...(even_output_swings !== undefined && { evenOutputSwings: even_output_swings }),
             outputInserterIds: output_inserter_ids,
             cycleTicks: result.output_cycle_plan.total_duration.ticks,
             blueprintString: clock_generator.encodeBlueprintFileBrowser(clock_generator.blueprintFileFor(result)),
@@ -258,7 +260,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
 
 /** The refusals of a fluid build in words for the user; the engine's own error of shared lanes is in such words already */
 export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'SharedLanes'>, string> = {
-    InvalidPeriod: 'The fluid rate needs a different window cycle.',
+    InvalidPeriod: 'The fluid rate needs a different period.',
     InvalidOpening: 'The starting fluid stock is outside the storage limits.',
     InvalidPort: 'Connect the foundry ports for the selected fluid.',
     StaleTopology: 'Paste the build again: its fluid connections no longer match the machines.',
@@ -269,7 +271,7 @@ export const FLUID_MODEL_MESSAGE: Record<Exclude<FluidModelError['code'], 'Share
     UnsupportedRecipe: 'This fluid path uses an unsupported recipe.',
     InfeasibleQuota: 'The foundries and inserters cannot sustain this fluid rate.',
     Precision: 'Use a fluid rate with fewer decimal places.',
-    Unsolved: 'Check could not balance fluid stock over the window cycle.',
+    Unsolved: 'Check could not balance fluid stock over the period.',
 };
 
 /** The engine's reason for a refused setpoint, where the issue carries one */

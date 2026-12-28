@@ -64,7 +64,7 @@ describe("the car paste at 80.78/s", () => {
         const five = forced.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(disturbanceTrialVerdictOf(paste_config, five.result, quiet)).toEqual({
             disturbance_trial: null,
-            disturbance_trial_not_tried: "A clock of 356.524 ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle",
+            disturbance_trial_not_tried: "A clock of 356.524 ticks does not repeat in whole ticks, so its output cannot be counted by the period",
         });
         expect(paste.map(alternative => [alternative.maker, alternative.verdict])).toEqual([["planned-belt-slack-subtick", "stable"], ["swings-2-subtick", "stable"], ["swings-1-subtick", "stable"]]);
         const selected = paste[combineClockAlternativeRuns([{signature: "", alternatives: paste}], it => it.ranking).selected_index];

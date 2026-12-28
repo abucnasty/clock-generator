@@ -36,7 +36,7 @@ describe("primitive primary integration and legacy sibling compatibility", () =>
         expect(plan.context).toMatchObject({ swings: 1, planned_swings: 1 });
         expect(plan.context.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 1 });
         expect(structuredClone(plan.context)).toEqual(JSON.parse(JSON.stringify(plan.context)));
-        expect(plan.primary?.alternatives[0].label).toContain("Round-Robin Polling, shorter window cycle");
+        expect(plan.primary?.alternatives[0].label).toContain("Round-Robin Polling, shorter period");
         expect(plan.primary?.alternatives[0].result.round_robin_polling).toEqual({ shared_windows: false });
         expect(plan.primary?.alternatives[0].assessment.disturbance_trial?.survives).toBe(true);
     });
@@ -56,7 +56,7 @@ describe("primitive primary integration and legacy sibling compatibility", () =>
         const plan = planClockAlternatives(config, options);
         expect(plan.context).not.toHaveProperty("secondary_planning");
         expect(plan.context).not.toHaveProperty("primitive_tried");
-        expect(plan.tasks.find(task => task.id === "primitive-grouped")).toEqual({ id: "primitive-grouped", label: "Round-Robin Polling, shorter window cycle", only_when_needed: true, fallback: true });
+        expect(plan.tasks.find(task => task.id === "primitive-grouped")).toEqual({ id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true });
     });
 
     it("does not offer Round-Robin Polling, shorter window cycle again where the primary tried it", () => {

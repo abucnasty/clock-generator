@@ -76,19 +76,19 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
     const typed = FluidModelError.fromRefusal(refused) ?? outputShareRefusal(refused) ?? filledSiloError(refused);
     if (typed !== undefined) return typed;
     const no_repeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
-    if (no_repeat) return new Error(`A clock of ${Number(Number(no_repeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
+    if (no_repeat) return new Error(`A clock of ${Number(Number(no_repeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the period`);
     const match = FRACTIONAL_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
     if (cycle_multiplier < 1 || denominator < 1 || numerator < 1) return undefined;
-    const tail = `but maximum allowed is ${swings_max} due to insertion limits. Total swings: ${total_swings}, cycle multiplier: ${cycle_multiplier}.`;
+    const tail = `but maximum allowed is ${swings_max} due to insertion limits. Total swings: ${total_swings} in ${cycle_multiplier} parts.`;
     const base_swings = Math.floor(total_swings / cycle_multiplier);
     const remainder = total_swings % cycle_multiplier;
     const refusal = (message: string, sub_cycle: number | null, swings_required: number) => new FractionalSwingsRefusedError(message,
         fraction(numerator, denominator), reasonOf("fractional_swings_over_limit", { sub_cycle, swings_required, swings_max, total_swings, cycle_multiplier }));
     if (remainder === 0) {
         if (base_swings !== most || base_swings <= swings_max) return undefined;
-        return refusal(`Cannot satisfy fractional swing constraint: each sub-cycle requires ${base_swings} swings, ${tail}`, null, base_swings);
+        return refusal(`Cannot satisfy fractional swing constraint: each part of the period requires ${base_swings} swings, ${tail}`, null, base_swings);
     }
     if (base_swings + 1 !== most) return undefined;
     let accumulator = 0;
@@ -97,7 +97,7 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
         const extra = accumulator >= cycle_multiplier ? 1 : 0;
         if (extra) accumulator -= cycle_multiplier;
         const swings = base_swings + extra;
-        if (swings > swings_max) return refusal(`Cannot satisfy fractional swing constraint: sub-cycle ${i} requires ${swings} swings, ${tail}`, i, swings);
+        if (swings > swings_max) return refusal(`Cannot satisfy fractional swing constraint: part ${i + 1} of the period requires ${swings} swings, ${tail}`, i, swings);
     }
     return undefined;
 }

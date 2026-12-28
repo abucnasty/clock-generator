@@ -8,7 +8,7 @@ import { NotMadeClock, whyNotStable, WhyNotStableBuild, WhyNotStableClock, whyNo
 /** A clock at the target that holds and recovers, changed by `overrides` */
 function clock(overrides: Partial<WhyNotStableClock> = {}): WhyNotStableClock {
     return {
-        label: "Takt Batches: 2 output swings each output cycle",
+        label: "Takt Batches: 2 output swings in a row",
         verdict: "stable",
         meets_target_rate: true,
         assessment: { holds: true, items_per_second: 7.5, disturbance_trial: { survives: true, broken_by: [] } },
@@ -44,16 +44,16 @@ describe("why the selected clock does not meet goal 1", () => {
 
     it("is the moving lane phases of a moving-belt clock that holds from the modeled start and not from another lane phase", () => {
         const unstable = clock({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false, moving_belt: true,
+            label: "Takt Batches: 1 output swing in a row", verdict: "unstable", meets_target_rate: false, moving_belt: true,
             assessment: { holds: false, items_per_second: 7.5, disturbance_trial: null },
             failed_pickup_phases: { "inserter:2": [3, 0] },
             as_built_output: { items: 176, repeat_window_cycles: 6, repeat_output_items: 880 },
         });
         expect(whyNotStable([unstable], 0, moving)).toEqual({
             cause: "moving lane phases",
-            message: "The recommended clock (Takt Batches: 1 output swing each output cycle) is made for a moving belt. It holds the setpoint from the "
+            message: "The recommended clock (Takt Batches: 1 output swing in a row) is made for a moving belt. It holds the setpoint from the "
                 + "modeled start, but not when the lanes reach inserter 2 in another phase: from such a start it moves 880 of 1056 "
-                + "items over 6 window cycles. In the game a belt's lanes reach the pickups in whatever phase they happen to have, so the "
+                + "items over 6 periods. In the game a belt's lanes reach the pickups in whatever phase they happen to have, so the "
                 + "build can fall short.",
         });
         // no advice about an answer for the belts of the whole build
@@ -61,19 +61,19 @@ describe("why the selected clock does not meet goal 1", () => {
         // without the as-built output the shortfall is left out; a failure of one window cycle is told per window cycle
         expect(whyNotStable([{ ...unstable, as_built_output: undefined }], 0, moving)?.message).toContain("in another phase. In the game");
         expect(whyNotStable([{ ...unstable, as_built_output: { items: 160 }, failed_pickup_phases: { "inserter:2": [1, 5], "inserter:4": [0, 0] } }], 0, moving)?.message)
-            .toContain("reach inserters 2 and 4 in another phase: from such a start it moves 160 of 176 items a window cycle.");
+            .toContain("reach inserters 2 and 4 in another phase: from such a start it moves 160 of 176 items a period.");
     });
 
     it("counts the shortfall of a fluid setpoint in fluid", () => {
         const fluid = clock({ verdict: "unstable", meets_target_rate: false, moving_belt: true, expected_output_items: 150, failed_pickup_phases: { "inserter:2": [3, 0] },
             assessment: { holds: false, items_per_second: 7.5, disturbance_trial: null, product_kind: "fluid" }, as_built_output: { items: 120 } });
-        expect(whyNotStable([fluid], 0, moving)?.message).toContain("it moves 120 of 150 fluid a window cycle.");
+        expect(whyNotStable([fluid], 0, moving)?.message).toContain("it moves 120 of 150 fluid a period.");
     });
 
     it("is no recovery for a clock that holds the target and does not get back after the losses it names", () => {
         expect(whyNotStable([noRecovery(["coal stops arriving"])], 0, moving)).toEqual({
             cause: "no recovery",
-            message: "The recommended clock (Takt Batches: 2 output swings each output cycle) holds the setpoint, but does not go back to "
+            message: "The recommended clock (Takt Batches: 2 output swings in a row) holds the setpoint, but does not go back to "
                 + "it by itself after coal stops arriving. A buffer, or a faster machine, lets it catch up.",
         });
         // a moving-belt clock that misses a loss is no recovery too: the loss trials run from the cold start only
@@ -85,7 +85,7 @@ describe("why the selected clock does not meet goal 1", () => {
             assessment: { holds: true, items_per_second: 7.5, disturbance_trial: { survives: false, broken_by: ["coal stops arriving"],
                 not_tried: ["iron plate stops arriving", "iron gear wheel is not taken away"] } },
         });
-        expect(whyNotStable([stopped], 0, moving)?.message).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) holds "
+        expect(whyNotStable([stopped], 0, moving)?.message).toBe("The recommended clock (Takt Batches: 2 output swings in a row) holds "
             + "the setpoint, but does not go back to it by itself after coal stops arriving. Not tried, since one failure is enough: "
             + "iron plate stops arriving, iron gear wheel is not taken away. A buffer, or a faster machine, lets it catch up.");
     });
@@ -101,10 +101,10 @@ describe("why the selected clock does not meet goal 1", () => {
         const spare = (spare_ticks: number, working_ticks: number) => whyNotStable(
             [noRecovery(["tungsten ore stops arriving"], { spare_time: { machine: "the foundry that makes metallurgic-science-pack", spare_ticks, working_ticks, recovery_window_cycles: 40 } })],
             0, moving)!.message;
-        expect(spare(1, 319)).toContain("after tungsten ore stops arriving. The foundry that makes metallurgic-science-pack crafts 319 ticks of a window cycle "
-            + "and has 1 tick to spare: making up one window cycle it lost takes it 319 window cycles, more than the 40 a build is given to go back to its rate. "
+        expect(spare(1, 319)).toContain("after tungsten ore stops arriving. The foundry that makes metallurgic-science-pack crafts 319 ticks of a period "
+            + "and has 1 tick to spare: making up one period it lost takes it 319 periods, more than the 40 a build is given to go back to its rate. "
             + "That is too little to make up what it lost. A buffer, or a faster machine, lets it catch up.");
-        expect(spare(0, 320)).toContain("making up one window cycle it lost takes it forever");
+        expect(spare(0, 320)).toContain("making up one period it lost takes it forever");
         // 146 ticks of crafting made up at 14 a window cycle take 11 window cycles: within the 40
         expect(spare(14, 146)).toMatch(/after tungsten ore stops arriving\.$/);
         expect(spare(8, 320)).toMatch(/after tungsten ore stops arriving\.$/);
@@ -125,7 +125,7 @@ describe("why the selected clock does not meet goal 1", () => {
     });
 
     it("says so of a clock off its expected output in the run the losses are tried on", () => {
-        expect(whyNotStable([noRecovery([])], 0, moving)?.message).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) holds "
+        expect(whyNotStable([noRecovery([])], 0, moving)?.message).toBe("The recommended clock (Takt Batches: 2 output swings in a row) holds "
             + "the setpoint, but was off its expected output in the run the loss trials are made on, so whether it goes back to it by itself "
             + "after a supply stop or an output blockage is not known.");
     });
@@ -135,18 +135,18 @@ describe("why the selected clock does not meet goal 1", () => {
             { id: "even-hands", label: "Time-Division Windows", reason: "only made where every inserter takes from a machine or a chest; inserter 6 takes from a belt" },
             { id: "shifted-swings", label: "Phase-Shifted Batch", reason: "no Phase-Shifted Batch passes the clock-only check" },
         ];
-        const short = clock({ label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false,
+        const short = clock({ label: "Takt Batches: 1 output swing in a row", verdict: "unstable", meets_target_rate: false,
             assessment: { holds: false, items_per_second: 30.363636, disturbance_trial: null } });
         expect(whyNotStable([clock({ verdict: "unstable", meets_target_rate: false, assessment: { holds: false, items_per_second: 20, disturbance_trial: null } }), short],
             1, { target_items_per_second: 40, not_made })).toEqual({
             cause: "nothing holds",
-            message: "No clock holds the setpoint of 40 a second. The closest, Takt Batches: 1 output swing each output cycle, moves 30.36 a second, 9.64 "
+            message: "No clock holds the setpoint of 40 a second. The closest, Takt Batches: 1 output swing in a row, moves 30.36 a second, 9.64 "
                 + "under the target. Not made: Time-Division Windows (only made where every inserter takes from a machine or a chest; "
                 + "inserter 6 takes from a belt); Phase-Shifted Batch (no Phase-Shifted Batch passes the clock-only check).",
         });
         const over = { ...short, assessment: { ...short.assessment, items_per_second: 126.09375 } };
         expect(whyNotStable([over], 0, { target_items_per_second: 120, not_made: [] })?.message)
-            .toBe("No clock holds the setpoint of 120 a second. The closest, Takt Batches: 1 output swing each output cycle, moves 126.09 a second, 6.09 over the target.");
+            .toBe("No clock holds the setpoint of 120 a second. The closest, Takt Batches: 1 output swing in a row, moves 126.09 a second, 6.09 over the target.");
     });
 
     it("adds to nothing holds that the user's own enable windows are the cause, where the note of the selected clock says so", () => {
@@ -170,7 +170,7 @@ describe("why the selected clock does not meet goal 1", () => {
         const start_dependent = clock({ verdict: "unstable", meets_target_rate: false, assessment: { holds: true, items_per_second: 7.5, disturbance_trial: null } });
         expect(whyNotStable([start_dependent], 0, moving)).toEqual({
             cause: "nothing holds",
-            message: "No clock holds the setpoint of 7.5 a second. The closest, Takt Batches: 2 output swings each output cycle, moves 7.5 a "
+            message: "No clock holds the setpoint of 7.5 a second. The closest, Takt Batches: 2 output swings in a row, moves 7.5 a "
                 + "second from the modeled start, and does not keep it up from every start.",
         });
         // a moving-belt clock that fails a clock offset, not a lane phase, is not told as the lane phases
@@ -186,11 +186,11 @@ describe("why the selected clock does not meet goal 1", () => {
 
     // Thaeln's cell 07: the stable observed windows clock over the target is selected before an unstable one under it
     it("is nothing holds for a stable clock over the target, selected before nearer ones, with how far over it runs", () => {
-        const over = clock({ label: "Time-Study Windows: 6 output swings each output cycle", meets_target_rate: false, stable_above_target: true,
+        const over = clock({ label: "Time-Study Windows: 6 output swings in a row", meets_target_rate: false, stable_above_target: true,
             assessment: { holds: true, items_per_second: 82.286, disturbance_trial: { survives: true, broken_by: [] } } });
         expect(whyNotStable([over], 0, { target_items_per_second: 80.41875, not_made: [] })).toEqual({
             cause: "nothing holds",
-            message: "No clock holds the setpoint of 80.42 a second. The recommended one, Time-Study Windows: 6 output swings each output cycle, is "
+            message: "No clock holds the setpoint of 80.42 a second. The recommended one, Time-Study Windows: 6 output swings in a row, is "
                 + "stable and moves 82.29 a second, 1.87 (2.32%) over the target: a stable clock over the target is picked before a clock "
                 + "nearer to it that is unstable or runs under it.",
         });
@@ -208,11 +208,11 @@ describe("why no clock is stable, where a clock with no enable windows is listed
     const NO_WINDOWS = { no_enable_windows: true as const, window_count: 0 };
 
     it("names the clock with enable windows that is selected as the closest of those, where a clock with none is nearer", () => {
-        const windowed = at("Takt Batches: 1 output swing each output cycle", 7.81);
+        const windowed = at("Takt Batches: 1 output swing in a row", 7.81);
         const nearer = at("Euclidean Swings", 11.66, NO_WINDOWS);
         expect(whyNotStable([nearer, windowed], 1, target)).toEqual({
             cause: "nothing holds",
-            message: "No clock holds the setpoint of 10 a second. The closest clock with enable windows, Takt Batches: 1 output swing each output cycle, "
+            message: "No clock holds the setpoint of 10 a second. The closest clock with enable windows, Takt Batches: 1 output swing in a row, "
                 + "moves 7.81 a second, 2.19 under the target.",
         });
     });
@@ -256,9 +256,9 @@ describe("why no clock is stable, where a clock with no enable windows is listed
 
     // control
     it("keeps today's text where the nearer clock has enable windows too", () => {
-        const windowed = at("Takt Batches: 1 output swing each output cycle", 7.81);
+        const windowed = at("Takt Batches: 1 output swing in a row", 7.81);
         expect(whyNotStable([at("Pitch Pickups", 11.66), windowed], 1, target)?.message).toBe("No clock holds the setpoint of 10 a second. The closest, "
-            + "Takt Batches: 1 output swing each output cycle, moves 7.81 a second, 2.19 under the target.");
+            + "Takt Batches: 1 output swing in a row, moves 7.81 a second, 2.19 under the target.");
     });
 });
 
@@ -274,8 +274,8 @@ describe("an output chest that fills up", () => {
         expect(whyNotStable([full([chest1])], 0, build)).toEqual({
             cause: "output chest full",
             message: "No clock holds the setpoint of 48 a second: Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, "
-                + "so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop. The closest, Takt Batches: 2 output swings each "
-                + "output cycle, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
+                + "so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop. The closest, Takt Batches: 2 output swings in "
+                + "a row, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
                 + "generate again. Not made: Time-Division Windows (not made).",
         });
     });
@@ -342,7 +342,7 @@ describe("an export belt that gets less than it is taken off at", () => {
     it("is told as the cause, with the belt, the item and both rates", () => {
         expect(whyNotStable([short([circuits])], 0, build)).toEqual({
             cause: "export belt short",
-            message: "The recommended clock (Takt Batches: 2 output swings each output cycle) moves 80 a second, but Belt 2 gets 73.4 a second of electronic circuit, "
+            message: "The recommended clock (Takt Batches: 2 output swings in a row) moves 80 a second, but Belt 2 gets 73.4 a second of electronic circuit, "
                 + "and 80 a second is taken off it (inserters 16 and 17 fill it).",
         });
     });
@@ -350,7 +350,7 @@ describe("an export belt that gets less than it is taken off at", () => {
     it("names the belt and the inserters by their items where the build's names are carried", () => {
         const entity_names = { "belt:2": "electronic circuit belt", "inserter:16": "inserter (inserter 16) that drops electronic circuit",
             "inserter:17": "inserter (inserter 17) that drops electronic circuit" };
-        expect(whyNotStable([short([circuits])], 0, { ...build, entity_names })?.message).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) "
+        expect(whyNotStable([short([circuits])], 0, { ...build, entity_names })?.message).toBe("The recommended clock (Takt Batches: 2 output swings in a row) "
             + "moves 80 a second, but the electronic circuit belt gets 73.4 a second of electronic circuit, and 80 a second is taken off it "
             + "(the inserters (16 and 17) that drop electronic circuit fill it).");
     });
@@ -380,14 +380,14 @@ describe("what the summary reads of a clock", () => {
         const assessment = { holds: false, items_per_second: 7.5, disturbance_trial: null };
         const ranking = { meets_target_rate: false, rate_off_target: 0, holds_expected_output: false, wake_ups_per_minute: null, window_count: 4 };
         expect(whyNotStableClockOf({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", ranking, assessment,
+            label: "Takt Batches: 1 output swing in a row", verdict: "unstable", ranking, assessment,
             belt: { kind: "moving" },
             as_built: { holds: false, actual_output_items: 176, start_phases_checked: 1, failed_start_offset: 0,
                 failed_pickup_phases: { "inserter:2": [3, 0] }, repeat_window_cycles: 6, repeat_output_items: 880 },
             expected_output_items: 176,
             insights: [{}, { spare_time: { machine: "the assembling-machine-3 that makes automation-science-pack", spare_ticks: 3, working_ticks: 160, recovery_window_cycles: 40 } }],
         })).toEqual({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false, ranking, assessment, moving_belt: true,
+            label: "Takt Batches: 1 output swing in a row", verdict: "unstable", meets_target_rate: false, ranking, assessment, moving_belt: true,
             failed_pickup_phases: { "inserter:2": [3, 0] }, expected_output_items: 176,
             as_built_output: { items: 176, repeat_window_cycles: 6, repeat_output_items: 880 },
             spare_time: { machine: "the assembling-machine-3 that makes automation-science-pack", spare_ticks: 3, working_ticks: 160, recovery_window_cycles: 40 },
@@ -408,7 +408,7 @@ describe("what the summary reads of a clock", () => {
 
 describe("results that are not all taken out of the container a machine places them into", () => {
     const build: WhyNotStableBuild = { target_items_per_second: 2, not_made: [] };
-    const taken = (overrides: Partial<WhyNotStableClock> = {}) => clock({ label: "Exhaust: 12 hands brought in each output cycle", verdict: "unstable",
+    const taken = (overrides: Partial<WhyNotStableClock> = {}) => clock({ label: "Exhaust: 12 input swings in a row", verdict: "unstable",
         meets_target_rate: false, assessment: { holds: false, items_per_second: 2, disturbance_trial: null },
         results_taken: [{ machine_id: "machine:1", machine_name: "recycler that makes scrap recycling", waiting_ticks: 240, takers: [
             { items: [{ name: "iron-gear-wheel", quality: "normal" }], inserter_ids: ["inserter:1"], expected_items: 2150.4, taken_items: 2144, short: false },
@@ -419,15 +419,15 @@ describe("results that are not all taken out of the container a machine places t
     it("is told as the cause, with the ticks the machine waited and the inserters that fell behind", () => {
         expect(whyNotStable([taken()], 0, build)).toEqual({
             cause: "results not taken out",
-            message: "The recommended clock (Exhaust: 12 hands brought in each output cycle) brings in 2 a second, but its results are not all taken out as "
+            message: "The recommended clock (Exhaust: 12 input swings in a row) brings in 2 a second, but its results are not all taken out as "
                 + "they come: The recycler that makes scrap recycling waited 240 ticks with a result its container had no room for. Inserter 10 took 52 of the 108 processing unit "
                 + "and holmium ore the crafts gave.",
         });
     });
 
     it("says that the clock makes its rate where the build counts what it makes, and brings it in where it counts what it destroys", () => {
-        expect(whyNotStable([taken()], 0, { ...build, counts: "made" })?.message).toContain("output cycle) makes 2 a second, but its results are not all taken out");
-        expect(whyNotStable([taken()], 0, { ...build, counts: "destroyed" })?.message).toContain("output cycle) brings in 2 a second, but its results are not all taken out");
+        expect(whyNotStable([taken()], 0, { ...build, counts: "made" })?.message).toContain("in a row) makes 2 a second, but its results are not all taken out");
+        expect(whyNotStable([taken()], 0, { ...build, counts: "destroyed" })?.message).toContain("in a row) brings in 2 a second, but its results are not all taken out");
     });
 
     it("names the machine by its number in a result made before its name was kept", () => {
@@ -444,7 +444,7 @@ describe("results that are not all taken out of the container a machine places t
 describe("why the selected clock does not meet goal 1 where a copy's side belt is full at its join", () => {
     it("names the full join, not a lane the copies share", () => {
         const text = "The side belt of copy 4 from the entry is full at its join onto the output belt. Its output inserter waits for room in "
-            + "80 of its 320 swings in 60 window cycles. It misses 40 of the 360 swings its target needs.";
+            + "80 of its 320 swings in 60 periods. It misses 40 of the 360 swings its target needs.";
         const loss = { belt_id: 1, lane: 1, lane_end: "dead_end" as const, run_as: "dead_end" as const, item: { name: "iron-gear-wheel", quality: "normal" as const }, copies: 9, copy: 4,
             inserter_id: 1, items: 2688, alone_items: 3024, swings: 168, alone_swings: 189, short_swings: 0, window_cycles: 60, flow: { x: 1, y: 0 },
             join_full: { held_hands: 80, hands: 320, target_swings: 360 }, text };
@@ -452,7 +452,7 @@ describe("why the selected clock does not meet goal 1 where a copy's side belt i
             assessment: { holds: true, items_per_second: 7.5, disturbance_trial: null, shared_lane_losses: [loss] } });
         expect(whyNotStable([unstable], 0, moving)).toEqual({
             cause: "join full",
-            message: `The recommended clock (Takt Batches: 2 output swings each output cycle) holds the setpoint on one copy, but not on its output belt. ${text} `
+            message: `The recommended clock (Takt Batches: 2 output swings in a row) holds the setpoint on one copy, but not on its output belt. ${text} `
                 + "A clock needs output swings that the side belt takes in time, or the side belt needs more room before its join.",
         });
     });
@@ -468,7 +468,7 @@ describe("a loss on a lane that the inserters of the build take from", () => {
     };
 
     it("speaks of no copies in a build of one copy", () => {
-        expect(messageOf(1)).toBe("The recommended clock (Takt Batches: 2 output swings each output cycle) holds the setpoint when each inserter has the belt "
+        expect(messageOf(1)).toBe("The recommended clock (Takt Batches: 2 output swings in a row) holds the setpoint when each inserter has the belt "
             + `to itself, but not when the inserters take from it together. ${text} A clock needs enable windows that give the lane more time, or the inserters need more lanes.`);
     });
 
@@ -484,10 +484,10 @@ describe("a clock not made because its planning run moved nothing", () => {
     const failing = (chests: FullOutputChest[]) => clock({ verdict: "unstable", meets_target_rate: false,
         assessment: { holds: false, items_per_second: 0, disturbance_trial: null }, full_output_chests: chests });
     const said = "No clock holds the setpoint of 48 a second: Chest 1 fills up. Nothing takes any electromagnetic science pack out of it, "
-        + "so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop. The closest, Takt Batches: 2 output swings each "
-        + "output cycle, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
+        + "so it holds 9,600 of 9,600 and inserters 1 and 2 have nowhere to drop. The closest, Takt Batches: 2 output swings in "
+        + "a row, moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
         + "generate again.";
-    const nothing_holds = "No clock holds the setpoint of 48 a second. The closest, Takt Batches: 2 output swings each output cycle, moves 0 a second, "
+    const nothing_holds = "No clock holds the setpoint of 48 a second. The closest, Takt Batches: 2 output swings in a row, moves 0 a second, "
         + "48 under the target.";
 
     it("is told with its reason where nothing holds, the reason's last full stop dropped", () => {

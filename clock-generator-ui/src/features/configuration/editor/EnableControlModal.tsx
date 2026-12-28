@@ -102,7 +102,7 @@ const OFFERED_MODES: EnableControlMode[] = [
     EnableControlMode.CLOCKED,
 ];
 
-const REPEAT_HELPER = 'Leave empty to repeat every window cycle of the clock.';
+const REPEAT_HELPER = 'Leave empty to use the period of the clock.';
 /** `every`: the repeat of an entity on a counter of its own; none where it is the window cycle of the clock */
 const plannedCaption = (label: string, ranges: { start: number; end: number }[], every: number | null) =>
     `In the clock on Results, ${label} is on at ${ranges.length === 1 && ranges[0].start === ranges[0].end ? 'tick' : 'ticks'} ${joinRanges(ranges)}${every === null ? '' : ` of every ${every} ticks`}.`;

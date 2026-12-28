@@ -43,7 +43,7 @@ export class TaktOutputHandsError extends CodedError {
 
     constructor({ stage, first_cycle: cycle, period: ticks, terminal_swing_count: count }:
         Pick<RecordedAllowance, "stage" | "first_cycle" | "period" | "terminal_swing_count">, message: string, details?: DropRefusal) {
-        super(`Takt output allowance, ${stage} cycle ${cycle} (${ticks} ticks): ${message}`,
+        super(`Takt output allowance, ${stage} period ${cycle} (${ticks} ticks): ${message}`,
             details === undefined
                 ? reasonOf("takt_output_trace", { stage, cycle, terminal_swing_count: count, window_cycle_ticks: ticks, cause: message })
                 : reasonOf("takt_output_hands", { stage, cycle, terminal_swing_count: count, window_cycle_ticks: ticks,

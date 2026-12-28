@@ -180,7 +180,7 @@ describe("Node's generation of a build whose searches start with no stable clock
 
     it("lists 1-swing and 2-swing subtick clocks that do not hold the expected output", () => {
         for (const swings of ["1 output swing", "2 output swings"]) {
-            const clock = generated.alternatives.find(it => it.label === `Takt Batches: ${swings} each output cycle, subtick clock`);
+            const clock = generated.alternatives.find(it => it.label === `Takt Batches: ${swings} in a row, subtick clock`);
             expect(clock?.ranking.holds_expected_output).toBe(false);
         }
     });

@@ -18,18 +18,36 @@ afterEach(() => { vi.restoreAllMocks(); });
 const transfer_plan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', entity_type: 'inserter', entity_number: 1,
     item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
 describe('Swing Plan', () => {
-    it('shows each swing and the calculated LCM, and offers no way to change them', () => {
-        show(<TransferPlanPanel transfer_plan={transfer_plan} />);
-        expect(screen.getByText('LCM: 2')).toBeDefined();
+    const swingsOf = (numerator: number, denominator: number, parts: number) => {
+        const [entity] = transfer_plan.entities;
+        const plan = { ...transfer_plan, entities: [{ ...entity, item_transfers: [{ ...entity.item_transfers[0], numerator, denominator }] }] };
+        const { unmount } = show(<TransferPlanPanel transfer_plan={plan} parts={parts} />);
+        const row = within(screen.getAllByRole('row').at(-1)!).getAllByRole('cell').map(cell => cell.textContent);
+        unmount();
+        return row;
+    };
+    it('shows the swings of a whole period: an inserter with 15/4 of a swing in each of 4 parts makes 15', () => {
+        expect(swingsOf(15, 4, 4)).toEqual(['InserterInserter 1', 'iron-plate', '15']);
+        expect(swingsOf(1, 1, 4).at(-1)).toBe('4');
+    });
+    it('shows a fraction in lowest terms where the swings do not come out whole each period', () => {
+        expect(swingsOf(3, 2, 1).at(-1)).toBe('3/2');
+        expect(swingsOf(15, 8, 4).at(-1)).toBe('15/2');
+    });
+    it('offers no way to change the swings, and does not name the LCM', () => {
+        show(<TransferPlanPanel transfer_plan={transfer_plan} parts={2} />);
         const rows = screen.getAllByRole('row').map(row => within(row).queryAllByRole('cell').map(cell => cell.textContent));
-        expect(rows.at(-1)).toEqual(['InserterInserter 1', 'iron-plate', '3/2']);
+        expect(rows.at(-1)).toEqual(['InserterInserter 1', 'iron-plate', '3']);
+        expect(screen.queryByText(/LCM/)).toBeNull();
         expect(screen.queryByText(/Exclude/)).toBeNull();
         expect(screen.queryByRole('button', { name: /LCM: iron-plate$/ })).toBeNull();
     });
 });
 
 it('lists the swing plan of the circuit export build, whose export inserters fill both lanes of a belt with circuits, with no key twice', () => {
-    const plan = validateConfig(ConfigSchema.parse(JSON.parse(circuitExport))).transfer_plan;
+    const { transfer_plan: plan, used_lcm } = validateConfig(ConfigSchema.parse(JSON.parse(circuitExport)));
+    // 2 swings in each of the 11 parts of the period
+    expect(used_lcm).toBe(11);
     const exports = plan.entities.filter(entity => ['inserter:16', 'inserter:17'].includes(entity.entity_id));
     expect(exports.map(entity => entity.item_transfers.map(transfer => transfer.item_name))).toEqual([
         [{ name: "electronic-circuit", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }],
@@ -37,14 +55,14 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
     ]);
     // React says in the console when two rows of a list have the same key
     const error = vi.spyOn(console, 'error');
-    show(<TransferPlanPanel transfer_plan={plan} />);
+    show(<TransferPlanPanel transfer_plan={plan} parts={used_lcm} />);
     expect(error).not.toHaveBeenCalled();
     // a row for each lane, the entity's type and name on its first
     const rows = screen.getAllByRole('row').map(row => within(row).queryAllByRole('cell').map(cell => cell.textContent));
     const first = rows.findIndex(([entity]) => entity === 'InserterInserter 16');
     expect(rows.slice(first, first + 4)).toEqual([
-        ['InserterInserter 16', 'electronic-circuit', '2'], ['', 'electronic-circuit', '2'],
-        ['InserterInserter 17', 'electronic-circuit', '2'], ['', 'electronic-circuit', '2'],
+        ['InserterInserter 16', 'electronic-circuit', '22'], ['', 'electronic-circuit', '22'],
+        ['InserterInserter 17', 'electronic-circuit', '22'], ['', 'electronic-circuit', '22'],
     ]);
 });
 
@@ -54,7 +72,7 @@ it('shows the quality of each swing with a pip and reads it with the item name',
     const qualified_plan = { ...transfer_plan, entities: [{
         ...entity, item_transfers: [{ ...entity.item_transfers[0], item_name: item }],
     }] };
-    show(<TransferPlanPanel transfer_plan={qualified_plan} />,
+    show(<TransferPlanPanel transfer_plan={qualified_plan} parts={2} />,
         { names: names({ 'iron-plate': 'Iron plate' }) });
     const cell = screen.getByRole('cell', { name: /Rare iron plate/i });
     expect(cell.querySelector('img[src$="/badge-rare.png"]')).not.toBeNull();

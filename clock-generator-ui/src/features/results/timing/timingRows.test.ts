@@ -119,7 +119,7 @@ describe('timing rows of an inserter that the blueprint gives no combinator', ()
 describe('an inserter that its combinator never switches on, or switches on by a clock of its own', () => {
     const build: Config = { ...config, inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 } }] };
     const install = (wiring: number[][]) => ({ book: false, wiring, drills: [], lines: {} });
-    /** What the chart, the count over one window cycle and the recording make of inserter 1 */
+    /** What the chart, the count over one period and the recording make of inserter 1 */
     const seen = (fields: Partial<typeof clock>) => {
         const saved = { ...clock, simulationDurationTicks: 120, roundedWindowCycleTicks: undefined, inserterClocks: {}, fuelView: null, ...fields };
         const [row] = rowsOf('windows', build, saved, new ItemMap(), null, itemLabel);
@@ -137,7 +137,7 @@ describe('an inserter that its combinator never switches on, or switches on by a
             .toEqual({ note: 'Never on', reason: undefined, bars: [], on_from: [], recorded: { windows: [], clock: off } });
     });
 
-    it('is never on where the rounded window cycle cuts all its windows away', () => {
+    it('is never on where the rounded period cuts all its windows away', () => {
         const cut = seen({ simulationDurationTicks: 76.769, roundedWindowCycleTicks: 76, clockWindows: { 'inserter:1': [{ start: 76, end: 76.7 }] }, install: install([[1]]) });
         expect(cut).toMatchObject({ note: 'Never on', bars: [], on_from: [], recorded: { windows: [], clock: { kind: 'off' } } });
     });

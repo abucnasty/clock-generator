@@ -175,24 +175,24 @@ const repeatOf = (pairs: [number, number][]) => {
 describe('Oscillates: a clock whose long run makes the expected output on average, with window cycles off it', () => {
     it('explains oscillation from the measured periods and output', () => {
         const cases: [string, OscillationFacts, number, string][] = [
-            ['one high and one low window cycle, the repeat proven', oscillation(repeatOf([[1, 432], [17, 144]])), 1,
-                'makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles'],
+            ['one high and one low period, the repeat proven', oscillation(repeatOf([[1, 432], [17, 144]])), 1,
+                'makes 432 then 144 items a period, 288 expected · repeats every 26 periods'],
             ['one low then one high, in the order they come', oscillation(repeatOf([[3, 144], [9, 432]])), 1,
-                'makes 144 then 432 items a window cycle, 288 expected · repeats every 26 window cycles'],
-            ['several window cycles off: the lowest and the highest', oscillation(repeatOf([[0, 320], [3, 352], [9, 240], [20, 240]])), 1,
-                'makes 240 to 352 items a window cycle, 288 expected · repeats every 26 window cycles'],
+                'makes 144 then 432 items a period, 288 expected · repeats every 26 periods'],
+            ['several periods off: the lowest and the highest', oscillation(repeatOf([[0, 320], [3, 352], [9, 240], [20, 240]])), 1,
+                'makes 240 to 352 items a period, 288 expected · repeats every 26 periods'],
             ['two off on the same side: the lowest and the highest', oscillation(repeatOf([[1, 320], [2, 320], [5, 272], [6, 272], [7, 272], [8, 272]])), 1,
-                'makes 272 to 320 items a window cycle, 288 expected · repeats every 26 window cycles'],
+                'makes 272 to 320 items a period, 288 expected · repeats every 26 periods'],
             ['a sampled run: no repeat said', oscillation(repeatOf([[1, 432], [17, 144]]), { proven: false, repeat_window_cycles: null }), 1,
-                'makes 432 then 144 items a window cycle, 288 expected'],
+                'makes 432 then 144 items a period, 288 expected'],
             ['a list the engine cut: its highest and lowest', oscillation(null, { cut: { highest: { at: 5, items: 432 }, lowest: { at: 84, items: 144 } } }), 1,
-                'makes 144 to 432 items a window cycle, 288 expected · repeats every 90 window cycles'],
-            ['bins of a fractional window cycle\'s repeat', oscillation(repeatOf([[1, 432], [17, 144]]), { window_cycles_per_bin: 19, repeat_window_cycles: 26 * 19 }), 1,
-                'makes 432 then 144 items each 19 window cycles, 288 expected · repeats every 494 window cycles'],
+                'makes 144 to 432 items a period, 288 expected · repeats every 90 periods'],
+            ['bins of a fractional period\'s repeat', oscillation(repeatOf([[1, 432], [17, 144]]), { window_cycles_per_bin: 19, repeat_window_cycles: 26 * 19 }), 1,
+                'makes 432 then 144 items each 19 periods, 288 expected · repeats every 494 periods'],
             ['a build of more copies: the items are of one copy', oscillation(repeatOf([[1, 432], [17, 144]])), 9,
-                'one copy makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles'],
+                'one copy makes 432 then 144 items a period, 288 expected · repeats every 26 periods'],
             ['a build of half a copy: the items are of one full copy', oscillation(repeatOf([[1, 432], [17, 144]])), 0.5,
-                'one copy makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles'],
+                'one copy makes 432 then 144 items a period, 288 expected · repeats every 26 periods'],
         ];
         for (const [, facts, copies, words] of cases) {
             expect(oscillationWords(facts, copies)).toBe(words);
@@ -215,7 +215,7 @@ describe('Oscillates: a clock whose long run makes the expected output on averag
 
     it('says Oscillates with the reason when available', () => {
         expect(statusOf(oscillating(oscillation(repeatOf([[1, 432], [17, 144]]))))).toEqual({ kind: 'oscillates', text: 'Oscillates',
-            detail: 'makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles' });
+            detail: 'makes 432 then 144 items a period, 288 expected · repeats every 26 periods' });
 
         const plain = { ...clock('a', { verdict: 'unstable' }), asBuilt: { holds: false, actual_output_items: 288, start_phases_checked: 1 }, expectedOutputItems: 288 };
         expect(statusOf(plain)).toEqual({ kind: 'underproduces', text: 'Underproduces' });

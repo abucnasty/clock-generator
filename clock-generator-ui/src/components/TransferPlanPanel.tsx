@@ -10,7 +10,6 @@ import {
     TableCell,
     TableHead,
     TableRow,
-    Tooltip,
     Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -25,6 +24,8 @@ import { keyedItems } from '../utils/keyedItems';
 
 interface TransferPlanPanelProps {
     transfer_plan: SerializableTransferPlan;
+    /** The equal parts of the period, one for each group of output swings in a row; the plan's swings are for one part */
+    parts: number;
 }
 
 /** "inserter" as "Inserter" */
@@ -32,18 +33,21 @@ function sentenceCase(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function formatFraction(numerator: number, denominator: number): string {
-    if (denominator === 1) return String(numerator);
-    return `${numerator}/${denominator}`;
+const divisorOf = (a: number, b: number): number => b === 0 ? a : divisorOf(b, a % b);
+
+/** The swings in a whole period, from the swings in one of its equal parts: 15/4 in each of 4 parts is 15; 3/2 in one part stays "3/2" */
+function swingsEachPeriod({ numerator, denominator }: { numerator: number; denominator: number }, parts: number): string {
+    const divisor = divisorOf(numerator * parts, denominator);
+    const whole = denominator / divisor === 1;
+    return `${numerator * parts / divisor}${whole ? '' : `/${denominator / divisor}`}`;
 }
 
-function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
+function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelProps) {
     const [expanded, setExpanded] = useBuildSection('transfer-plan', true);
-    const { entities, computed_lcm } = transfer_plan;
+    const { entities } = transfer_plan;
 
     const summary_id = useId();
     const region_ref = useRef<HTMLDivElement>(null);
-    const tooltip_slots = { popper: { container: () => region_ref.current } };
     return (
         <Accordion expanded={expanded} onChange={(_, open) => setExpanded(open)} slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': summary_id, ref: region_ref } }} sx={{ mt: 1 }}>
             <AccordionSummary id={summary_id} expandIcon={<ExpandMoreIcon />}>
@@ -52,18 +56,6 @@ function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
                 </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ p: 0 }}>
-                {/* here, not in the title: the title is a button, and a focusable chip in a button cannot be reached or named */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1 }}>
-                    <Tooltip title="LCM: the number of output cycles in one window cycle (the least common multiple of every inserter's swings each output cycle)." describeChild slotProps={tooltip_slots}>
-                        <Chip
-                            tabIndex={0}
-                            label={`LCM: ${computed_lcm}`}
-                            size="small"
-                            color="default"
-                            variant="outlined"
-                        />
-                    </Tooltip>
-                </Box>
                 <ScrollX label={SCROLL_REGION_NAMES.swingPlan}>
                 {/* from 600px up the columns keep their widths; below it they shrink to their content, with less padding, so that
                     the table stays on screen on a phone (the box scrolls, with an edge fade, only when it still cannot fit) */}
@@ -72,7 +64,7 @@ function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
                         <TableRow>
                             <TableCell sx={{ width: { sm: '30%' } }}>Entity</TableCell>
                             <TableCell>Item</TableCell>
-                            <TableCell align="right" sx={{ width: { sm: '120px' } }}>Swings / output cycle</TableCell>
+                            <TableCell align="right" sx={{ width: { sm: '120px' } }}>Swings / period</TableCell>
                         </TableRow>
                     </TableHead>
                     <TableBody>
@@ -114,7 +106,7 @@ function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
                                         </TableCell>
                                         <TableCell align="right">
                                             <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                                                {formatFraction(transfer.numerator, transfer.denominator)}
+                                                {swingsEachPeriod(transfer, parts)}
                                             </Typography>
                                         </TableCell>
                                     </TableRow>
@@ -124,12 +116,6 @@ function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
                     </TableBody>
                 </Table>
                 </ScrollX>
-                <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
-                    <Typography variant="caption" color="textSecondary">
-                        Swings each output cycle can be fractions. The window cycle is the number of output cycles (the LCM)
-                        after which they all come out whole.
-                    </Typography>
-                </Box>
             </AccordionDetails>
         </Accordion>
     );

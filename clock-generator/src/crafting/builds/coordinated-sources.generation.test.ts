@@ -184,7 +184,7 @@ describe("the per-branch clock made from given parts", () => {
         expect(not_made.map(it => it.id)).toEqual(["per-branch"]);
         const ticks = recommended.window_cycle_ticks;
         expect(not_made[0].reason).toContain("no source has another choice than the recommended clock's. Not taken: "
-            + `uneven (its window cycle of 7 ticks does not divide the shared one of ${ticks}); starved (its clock does not hold its first window cycle on ${ticks} ticks: `);
+            + `uneven (its period of 7 ticks does not divide the shared one of ${ticks}); starved (its clock does not hold its first period on ${ticks} ticks: `);
     });
 
     it("takes no source's windows from a part where the recommended clock with only those windows does not hold to the long run, and says so", () => {

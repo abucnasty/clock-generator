@@ -79,7 +79,7 @@ export const TEST_PIPELINE_COPY = {
     recoversFrom: (recovered: number, of: number, item: string, losses: string) =>
         `Recovers from ${formatNumberText(recovered)} of ${formatNumberText(of)} ${item} ${losses}.`,
     // the tick counts from 0 at the tick the clock counts 1, where the window cycle starts
-    notFrom: (first: string, cut_at: number, lasts: string) => `Not from the ${first} at tick ${formatNumberText(cut_at)} of the window cycle${lasts}.`,
+    notFrom: (first: string, cut_at: number, lasts: string) => `Not from the ${first} at tick ${formatNumberText(cut_at)} of the period${lasts}.`,
     forTicks: (ticks: number) => `, for ${formatNumberText(ticks)} ticks`,
     untilStopped: ', until the build stops',
 };

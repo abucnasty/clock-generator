@@ -132,7 +132,7 @@ function meteredEnableWindows(plan: UnclockedRun, takers: Taker[], hands: number
             // The existing turn placement: a source's takers divide the slot, then the sources divide a turn.
             const offset = Math.round(k * slot / of_source.length + source_index * slot / (of_source.length * sources.length));
             const ranges = Array.from({ length: count }, (_, j) => OpenRange.fromStartAndDuration(offset + j * slot, width));
-            if (ranges[count - 1].end_inclusive >= window_cycle_ticks) return unproved(taker, "cycle_edge", "the enable window crosses the end of the window cycle");
+            if (ranges[count - 1].end_inclusive >= window_cycle_ticks) return unproved(taker, "cycle_edge", "the enable window crosses the end of the period");
             enable_windows.set(taker.inserter.entity_id.id, ranges);
             turns.push(...ranges.map(range => ({ taker, range })));
         }
@@ -158,7 +158,7 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
     const forced = configuration.overrides?.terminal_swing_count;
     const lcm = planningPeriodOf(configuration) ?? 1;
     if (lcm !== 1 || (forced !== undefined && (!Number.isInteger(forced) || forced < 1 || forced > MAX_SWINGS))) {
-        throw new CodedError(`metered takers cannot use the requested output swing count ${forced ?? "AUTO"} and recipe LCM ${lcm}`,
+        throw new CodedError(`metered takers cannot use the requested swing count ${forced ?? "AUTO"} on a period of ${lcm} parts`,
             reasonOf("metered_plan_override", { terminal_swing_count: forced ?? null, lcm }));
     }
     const last = forced ?? MAX_SWINGS;
@@ -178,12 +178,12 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
         const enable_windows = meteredEnableWindows(plan, takers, hands, window_cycle_ticks);
         if (enable_windows instanceof CodedError) {
             first_unproved ??= enable_windows;
-            refused.push(`${swings} output swings (${window_cycle_ticks} ticks): ${enable_windows.message}`);
+            refused.push(`swing count ${swings} (${window_cycle_ticks} ticks): ${enable_windows.message}`);
             continue;
         }
         const serial = windowRecords(enable_windows);
         const result = clockFromWindows(planned_on, serial, window_cycle_ticks, logger);
-        const count = `${swings} output swing${swings === 1 ? "" : "s"} (${window_cycle_ticks} ticks)`;
+        const count = `swing count ${swings} (${window_cycle_ticks} ticks)`;
         if (!(result.stability_check.as_built?.holds ?? false)) {
             as_built_refusals++;
             refused.push(`${count}: the as-built check does not hold`);
@@ -201,7 +201,7 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
         return { ...withSecondaryPlanningProvenance(result), metered_takers: takers.map(taker => taker.inserter.entity_id.id) };
     }
     if (first_unproved !== undefined && as_built_refusals + margin_refusals === 0) throw first_unproved;
-    const request = forced === undefined ? "" : ` at ${forced} output swing${forced === 1 ? "" : "s"}`;
-    throw new CodedError(`no metered takers clock holds${request}${refused.length === 0 ? " (no output swing count gives whole hands and crafts)" : `: ${refused.join("; ")}`}`,
+    const request = forced === undefined ? "" : ` at swing count ${forced}`;
+    throw new CodedError(`no metered takers clock holds${request}${refused.length === 0 ? " (no swing count gives whole hands and crafts)" : `: ${refused.join("; ")}`}`,
         reasonOf("no_count_holds", { swings_max: last, whole_counts, as_built_refusals, margin_refusals }));
 }

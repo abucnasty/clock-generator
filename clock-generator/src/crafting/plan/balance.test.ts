@@ -248,8 +248,8 @@ describe("the balance with inserters that carry nothing", () => {
         });
         expect((plan as { window_cycle_ticks: number }).window_cycle_ticks).toBeCloseTo(25255.384615384617, 6);
         expect(await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), true)).toEqual({
-            refused: "Cannot satisfy fractional swing constraint: sub-cycle 0 requires 47 swings, but maximum allowed is 4 due to insertion limits. "
-                + "Total swings: 765, cycle multiplier: 16.",
+            refused: "Cannot satisfy fractional swing constraint: part 1 of the period requires 47 swings, but maximum allowed is 4 due to insertion limits. "
+                + "Total swings: 765 in 16 parts.",
         });
     });
 });

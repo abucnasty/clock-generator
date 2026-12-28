@@ -1,8 +1,8 @@
 {
   "id": "coordinated_sources_region",
   "maker": "region-layer",
-  "label": "Coordinated Sources: 6 output swings each output cycle: one group's clock on every repeated group",
-  "description": "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, each group's inserters with the enable windows of the matching inserters of that group. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 576 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+  "label": "Coordinated Sources: 6 output swings in a row: one group's clock on every repeated group",
+  "description": "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, each group's inserters with the enable windows of the matching inserters of that group. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 576 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
   "verdict": "stable",
   "strategy": {
     "id": null,

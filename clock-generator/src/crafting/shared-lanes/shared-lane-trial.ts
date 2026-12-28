@@ -130,7 +130,7 @@ export function describeCopiesShort(loss: DisturbanceTrial, lanes: readonly stri
     const shareOf = (copy: number) => partial.find(it => it.copy === copy)?.judged_at.expected_per_bin;
     const each = short.map(it => {
         const share = shareOf(it.copy);
-        const ends = `ends at ${listed(it.items_per_window_cycle.map(figure))} a window cycle`;
+        const ends = `ends at ${listed(it.items_per_window_cycle.map(figure))} a period`;
         return share === undefined ? `Copy ${it.copy} from the entry ${ends}` : `Copy ${it.copy} from the entry, the partial copy, ${ends}, where its share makes ${figure(share)}`;
     });
     // a partial copy is short of its share, not of one copy's output
@@ -336,7 +336,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
             if (!undisturbed.recovers) {
                 const short = (undisturbed.trials[0]?.copies ?? []).filter(it => !it.recovers).map(it => it.copy);
                 return rememberCopiesRecovery({ ...base, recovered_after_window_cycles: null,
-                    not_tried: `with nothing cut, copy ${listed(short)} from the entry is not at the expected output in every window cycle` }, rows);
+                    not_tried: `with nothing cut, copy ${listed(short)} from the entry is not at the expected output in every period` }, rows);
             }
             for (const loss of losses) {
                 const outcome = outcomeOf(loss);

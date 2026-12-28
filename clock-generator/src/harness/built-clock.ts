@@ -44,7 +44,7 @@ export function blueprintWithNamedClock(blueprint: string, built_clock: BuiltClo
         throw new Error(`Entity ${built_clock.counter} is a ${counter.name}: the counter of a clock is a decider combinator`);
     }
     if (!Number.isInteger(built_clock.window_cycle_ticks) || built_clock.window_cycle_ticks < 1) {
-        throw new Error(`The window cycle of the clock is ${built_clock.window_cycle_ticks}: it is a whole number of ticks`);
+        throw new Error(`The period of the clock is ${built_clock.window_cycle_ticks}: it is a whole number of ticks`);
     }
     const decider = counter.control_behavior?.decider_conditions;
     if (!(decider?.outputs ?? []).some(output => output.signal?.name === CLOCK_SIGNAL)) {
@@ -55,7 +55,7 @@ export function blueprintWithNamedClock(blueprint: string, built_clock: BuiltClo
         // it counts from first_value up to the constant, then starts over
         const counts = Math.trunc(counted.constant) + 1 - built_clock.first_value;
         if (counts !== built_clock.window_cycle_ticks) {
-            throw new Error(`Decider ${built_clock.counter} counts ${built_clock.first_value} to ${Math.trunc(counted.constant)}, a window cycle of ${counts} ticks, `
+            throw new Error(`Decider ${built_clock.counter} counts ${built_clock.first_value} to ${Math.trunc(counted.constant)}, a period of ${counts} ticks, `
                 + `not the ${built_clock.window_cycle_ticks} asked for`);
         }
     }

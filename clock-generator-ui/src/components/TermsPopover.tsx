@@ -10,7 +10,6 @@ const TERMS_COPY = {
     related: 'Related terms',
     all: 'All terms',
     provisional: '(provisional)',
-    expert: '(expert)',
 };
 
 function Entries({ entries }: { entries: GlossaryEntry[] }) {
@@ -21,7 +20,6 @@ function Entries({ entries }: { entries: GlossaryEntry[] }) {
                     <Typography component="dt" variant="body2" sx={{ fontWeight: 600 }}>
                         {entry.term}
                         {entry.provisional && ` ${TERMS_COPY.provisional}`}
-                        {entry.expert && ` ${TERMS_COPY.expert}`}
                     </Typography>
                     <Typography component="dd" variant="body2" color="textSecondary" sx={{ m: 0 }}>
                         {entry.definition}

@@ -31,8 +31,8 @@ export function withOtherClocks<T extends { id: string; label: string; verdict: 
         const name = other.label.split(":")[0];
         // a clock rounded down runs the whole ticks its combinator counts
         const window_cycle_ticks = other.rounded?.window_cycle_ticks ?? other.result.simulation_duration.ticks;
-        const text = cause.kind === "join" ? `Another clock of this build has no full join: ${name}, window cycle ${figure(window_cycle_ticks)} ticks.`
-            : `Another clock of this build holds with all ${figure(copies)}: ${name}, window cycle ${figure(window_cycle_ticks)} ticks.`;
+        const text = cause.kind === "join" ? `Another clock of this build has no full join: ${name}, period ${figure(window_cycle_ticks)} ticks.`
+            : `Another clock of this build holds with all ${figure(copies)}: ${name}, period ${figure(window_cycle_ticks)} ticks.`;
         const changes = { text, data: { fewer_copies: null, other_clock: { id: other.id, label: other.label, window_cycle_ticks } } };
         return { ...alternative, checked_lanes: { ...alternative.checked_lanes!, cause: { ...cause, changes } } };
     });

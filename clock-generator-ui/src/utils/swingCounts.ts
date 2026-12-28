@@ -2,10 +2,8 @@ import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText, TICK_DECIMALS } from './numberText';
 import { normalizeWindows, opensOncePerCycle, type WakeWindow } from './wakeWindows';
 
-type SwingUnit = 'swing' | 'output swing' | 'hand';
-type SwingSpan =
-    | { kind: 'output cycle'; ticks?: number }
-    | { kind: 'recording'; ticks: number; each?: boolean };
+type SwingUnit = 'swing' | 'output swing' | 'input swing';
+interface RecordingSpan { ticks: number; each?: boolean }
 
 const tickFigure = (ticks: number, max_decimals = TICK_DECIMALS) => formatNumberText(ticks, { max_decimals });
 
@@ -21,50 +19,57 @@ export function swingQuantityText(count: number, unit: SwingUnit = 'swing'): str
     return `${formatNumberText(count)} ${unit}${count === 1 ? '' : 's'}`;
 }
 
-function shortSpan(span: SwingSpan): string {
-    if (span.kind === 'recording') return `/${shortTicks(span.ticks)}`;
-    if (span.ticks === undefined) return 'per output cycle';
-    return `per ${ticksText(span.ticks)}`;
+/** Keep the count and the recording apart so a tile can emphasize the count. */
+export function shortSwingCount(count: number, span: RecordingSpan): { count: string; span: string } {
+    return { count: formatNumberText(count), span: `/${shortTicks(span.ticks)}` };
 }
 
-/** Keep the count and span separate so a tile can emphasize the count. */
-export function shortSwingCount(count: number, span: SwingSpan): { count: string; span: string } {
-    return { count: formatNumberText(count), span: shortSpan(span) };
+/** The full wording names the recording the swing count covers. */
+export function swingCountText(count: number, span: RecordingSpan): string {
+    const quantity = swingQuantityText(count);
+    return span.each
+        ? `${quantity} in each ${tickFigure(span.ticks)}-tick recording`
+        : `${quantity} recorded over ${ticksText(span.ticks)}`;
 }
 
-/** The full wording names the span the swing count covers. */
-export function swingCountText(count: number, span: SwingSpan, unit: SwingUnit = 'swing'): string {
-    const quantity = swingQuantityText(count, unit);
-    const action = unit === 'hand' ? `${quantity} brought in` : quantity;
-    if (span.kind === 'recording') {
-        return span.each
-            ? `${action} in each ${tickFigure(span.ticks)}-tick recording`
-            : `${action} recorded over ${ticksText(span.ticks)}`;
-    }
-    return `${action} per ${span.ticks === undefined ? '' : `${tickFigure(span.ticks)}-tick `}output cycle`;
+/** "3 output swings in a row": the swings a clock plans one after another for each output machine */
+export function swingsInARowText(count: number, unit: SwingUnit = 'output swing'): string {
+    return `${swingQuantityText(count, unit)} in a row`;
 }
 
-type OutputCount = Pick<ClockAlternativeView, 'counts' | 'terminalSwingCount' | 'cycleTicks'> & {
-    assessment: Pick<ClockAlternativeView['assessment'], 'product_kind'>;
-};
+type OutputCount = Pick<ClockAlternativeView, 'counts' | 'evenOutputSwings' | 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'>;
 
-export function outputSwingText(clock: OutputCount): string | null {
-    if (clock.assessment.product_kind === 'fluid') return null;
-    return swingQuantityText(clock.terminalSwingCount, clock.counts === 'destroyed' ? 'hand' : 'swing');
+/** The swings of a machine in one period: "Each output machine makes 18 output swings a period, 2 in a row" */
+export function machineSwingsText(in_a_row: number, parts: number, counts: ClockAlternativeView['counts']): string {
+    const destroyed = counts === 'destroyed';
+    return `${destroyed ? 'Each machine that destroys the item gets' : 'Each output machine makes'} `
+        + `${swingQuantityText(in_a_row * parts, destroyed ? 'input swing' : 'output swing')} a period, ${formatNumberText(in_a_row)} in a row`;
 }
 
-export function outputSwingSpanText(clock: Pick<OutputCount, 'cycleTicks'>): string {
-    return ` / ${shortTicks(clock.cycleTicks, 2)}`;
+/** The equal parts of the period, one for each group of output swings in a row */
+const partsOf = (clock: Pick<OutputCount, 'cycleTicks' | 'simulationDurationTicks'>) => Math.round(clock.simulationDurationTicks / clock.cycleTicks);
+
+/** "2 output swings in a row", beside a clock's name; none where no one count is true of every output machine, nor for a fluid */
+export function outputSwingText(clock: Pick<OutputCount, 'counts' | 'evenOutputSwings'>): string | null {
+    return clock.evenOutputSwings === undefined ? null : swingsInARowText(clock.evenOutputSwings, clock.counts === 'destroyed' ? 'input swing' : 'output swing');
+}
+
+/** The rail's short form, "2" and " in a row, every 108t", how often the swings come: its tooltip also gives the period */
+export function outputSwingRailText(clock: OutputCount): { count: string; span: string } | null {
+    return clock.evenOutputSwings === undefined ? null
+        : { count: formatNumberText(clock.evenOutputSwings), span: ` in a row, every ${shortTicks(windowCycleTicksOf(clock) / partsOf(clock), 2)}` };
+}
+
+/** The tile of the output swings: the swings in a row, and those of a whole period */
+export function outputSwingTile(clock: OutputCount): { count: string; span: string } | null {
+    return clock.evenOutputSwings === undefined ? null
+        : { count: formatNumberText(clock.evenOutputSwings), span: `in a row · ${formatNumberText(clock.evenOutputSwings * partsOf(clock))} a period` };
 }
 
 export function outputSwingDetail(clock: OutputCount & OutputWindows): string | undefined {
-    if (clock.assessment.product_kind === 'fluid') return undefined;
-    const span = { kind: 'output cycle', ticks: clock.cycleTicks } as const;
-    const count = clock.counts === 'destroyed'
-        ? `${swingCountText(clock.terminalSwingCount, span, 'hand')} per machine that destroys the item`
-        : `${swingCountText(clock.terminalSwingCount, span)} per output machine`;
-    const windows = outputEnableWindowsText(clock);
-    return windows ? `${count}. ${windows}.` : `${count}.`;
+    const swings = clock.evenOutputSwings === undefined ? null : machineSwingsText(clock.evenOutputSwings, partsOf(clock), clock.counts);
+    const lines = [swings, outputEnableWindowsText(clock)].filter(line => line !== null);
+    return lines.length === 0 ? undefined : [`Period: ${ticksText(windowCycleTicksOf(clock))}`, ...lines].map(line => `${line}.`).join(' ');
 }
 
 type OutputWindows = Pick<ClockAlternativeView,
@@ -73,15 +78,6 @@ type OutputWindows = Pick<ClockAlternativeView,
 /** The exported window cycle, or the original cycle if it needed no rounding. */
 export function windowCycleTicksOf(clock: Pick<OutputWindows, 'roundedWindowCycleTicks' | 'simulationDurationTicks'>): number {
     return clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
-}
-
-function openingCounts(windows: readonly WakeWindow[], output_cycles: number, window_cycle_ticks: number): number[] {
-    const counts = new Map<number, number>();
-    for (const window of windows) {
-        const cycle = Math.floor(window.start * output_cycles / window_cycle_ticks);
-        counts.set(cycle, (counts.get(cycle) ?? 0) + 1);
-    }
-    return counts.size < output_cycles ? [0, ...counts.values()] : [...counts.values()];
 }
 
 function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | null {
@@ -93,12 +89,10 @@ function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | nu
     }) ? spacing : null;
 }
 
-/** Count openings in each output cycle, including the opening of a wrapped window just once. None where a window does not open once in every window cycle, or on a counter of its own. */
+/** Count the openings in one period, including the opening of a wrapped window just once. None where a window does not open once in every period, or on a counter of its own. */
 export function outputEnableWindowsText(clock: OutputWindows): string | null {
-    if (!clock.outputInserterIds?.length || !(clock.cycleTicks > 0)) return null;
-    const output_cycles = Math.round(clock.simulationDurationTicks / clock.cycleTicks);
     const ticks = windowCycleTicksOf(clock);
-    if (!(output_cycles > 0) || !(ticks > 0)) return null;
+    if (!clock.outputInserterIds?.length || !(ticks > 0)) return null;
 
     const wired = new Set(clock.install.wiring.flat().map(id => `inserter:${id}`));
     const schedules = clock.outputInserterIds.filter(id => wired.has(id)).map(id =>
@@ -106,20 +100,14 @@ export function outputEnableWindowsText(clock: OutputWindows): string | null {
     if (!schedules.length || clock.outputInserterIds.some(id => wired.has(id) && clock.inserterClocks?.[id]?.own_clock)) return null;
     if (!schedules.every(windows => opensOncePerCycle(windows, ticks))) return null;
 
-    // The rounded export fits the same number of output cycles into its shorter window cycle.
-    let min = Infinity;
-    let max = 0;
-    for (const windows of schedules) {
-        for (const count of openingCounts(windows, output_cycles, ticks)) {
-            min = Math.min(min, count);
-            max = Math.max(max, count);
-        }
-    }
+    const counts = schedules.map(windows => windows.length);
+    const min = Math.min(...counts), max = Math.max(...counts);
     const count = min === max ? formatNumberText(max) : `${formatNumberText(min)}–${formatNumberText(max)}`;
-    const inserter = clock.counts === 'destroyed' ? 'inserter bringing the item in' : 'output inserter';
+    const inserter = clock.counts === 'destroyed' ? 'inserter that brings the item in' : 'output inserter';
     const scope = schedules.length === clock.outputInserterIds.length ? inserter : `clocked ${inserter}`;
     const spacing = evenSpacing(schedules[0], ticks);
-    const cadence = spacing !== null && schedules.every(windows => evenSpacing(windows, ticks) === spacing)
+    // one window a period is one every period: the spacing would say it twice
+    const cadence = max > 1 && spacing !== null && schedules.every(windows => evenSpacing(windows, ticks) === spacing)
         ? `, one every ${ticksText(spacing)}` : '';
-    return `${count} enable ${min === 1 && max === 1 ? 'window' : 'windows'} per ${scope} in each output cycle${cadence}`;
+    return `Each ${scope} has ${count} enable ${min === 1 && max === 1 ? 'window' : 'windows'} a period${cadence}`;
 }

@@ -241,7 +241,7 @@ function shiftedCycleWindows(
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     const candidates = shiftedCycleCandidates(planned_windows, cycle_ticks, window_cycle);
     const describe = (candidate: ShiftedCycleCandidate) =>
-        `output cycle ${candidate.cycle_index + 1} ${Math.abs(candidate.shift_ticks)} ticks ${candidate.shift_ticks < 0 ? "earlier" : "later"}`;
+        `part ${candidate.cycle_index + 1} of the period ${Math.abs(candidate.shift_ticks)} ticks ${candidate.shift_ticks < 0 ? "earlier" : "later"}`;
 
     const { picked, pick, tried } = search<ShiftedCycleCandidate, QuickTrial & { result: TrialRun; run: AsBuiltRun }, Confirmed>({
         candidates,

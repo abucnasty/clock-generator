@@ -6,7 +6,7 @@ import { copiesValueIssue } from "./copies-value";
 
 describe("exact cycle multipliers", () => {
     const rate = { numerator: 1, denominator: 1 };
-    const message = "The cycle multiplier at 1/1 items/s exceeds exact precision.";
+    const message = "The number of parts of the period at 1/1 items/s exceeds exact precision.";
 
     it("keeps a maximum safe multiplier and refuses an inexact product", () => {
         expect(exactCycleLcm(Number.MAX_SAFE_INTEGER, 1, rate)).toBe(Number.MAX_SAFE_INTEGER);

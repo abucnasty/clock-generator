@@ -183,7 +183,7 @@ it.each(["kept", "refused"] as const)("screens the Takt draft before lane room c
         expect([...new Set(events)]).toEqual(["two-bin replay"]);
         expect(primary).toBeNull();
         expect(not_made).toContainEqual(expect.objectContaining({ id: "planned-belt-slack",
-            reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
+            reason: expect.stringContaining("planning period 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
     }
 }, 60_000);
 
@@ -208,7 +208,7 @@ it.each([["swings-2", "kept"], ["swings-1", "refused"]] as const)("screens the T
         expect([...new Set(events)]).toEqual(["two-bin replay"]);
         expect(run).toBeNull();
         expect(not_made).toContainEqual(expect.objectContaining({ id,
-            reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
+            reason: expect.stringContaining("planning period 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
     }
 }, 60_000);
 
@@ -275,7 +275,7 @@ it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async (
     const not_made: NotMadeClock[] = [];
     const alternative = runClockAlternativeTask(config, context, "full-hand", { logger: quiet, onNotMade: reason => not_made.push(reason) });
     expect(alternative).toBeNull();
-    expect(not_made).toContainEqual(expect.objectContaining({ id: "full-hand", reason: expect.stringContaining("planning cycle 0") }));
+    expect(not_made).toContainEqual(expect.objectContaining({ id: "full-hand", reason: expect.stringContaining("planning period 0") }));
 }, 120_000);
 
 describe("the Takt allowance of a stocked output arm", () => {
@@ -352,7 +352,7 @@ describe("the Takt allowance of a stocked output arm", () => {
         expect(listing.primary).toBeNull();
         expect(listing.tasks.length).toBeGreaterThan(0);
         expect(not_made).toContainEqual(expect.objectContaining({
-            id: "planned-belt-slack", reason: expect.stringContaining("planning cycle 0"),
+            id: "planned-belt-slack", reason: expect.stringContaining("planning period 0"),
         }));
     });
 

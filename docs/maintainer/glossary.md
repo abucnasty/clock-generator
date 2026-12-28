@@ -6,7 +6,7 @@ id: glossary
 # Glossary
 
 The words of the clock generator, for its documentation, its site and its code. The clock generator plans circuit
-clocks for Factorio builds: when each inserter is enabled in a repeating window cycle, so that the build holds its setpoint
+clocks for Factorio builds: when each inserter is enabled, in a pattern that repeats each period, so that the build holds its setpoint
 with as few wakeups as possible.
 
 Each term is checked against three sources, in this order:
@@ -50,7 +50,7 @@ one of its outputs. Control theory: the setpoint (Janert p.21-22, who uses it fo
 the command variable (IEC 351-48-09): it comes from outside, and the control does not change it. IEC's reference
 variable (351-48-02) is the input of a comparing element in closed-loop control, so the open-loop clock has none. A
 setpoint at the maximum rate of the build leaves no time for recovery. The site's **Setpoint** panel.
-_Avoid_: target output, target rate, goal, control frequency (that is the window cycle time)
+_Avoid_: target output, target rate, goal, control frequency (that is the period)
 
 **Secondary setpoint**:
 The rate at which entities outside the configuration take items off an export lane, in items per second. The
@@ -273,7 +273,7 @@ to choose the next task, decide what to keep and decide when to stop.
 _Avoid_: strategy (for the whole search), planner (without context)
 
 **Window proposal**:
-The controls, enable window timings, window cycle time and routes for one build, ready for evaluation.
+The controls, enable window timings, period and routes for one build, ready for evaluation.
 _Avoid_: stable clock (before verification), strategy (for the windows it produces)
 
 **Verification plan**:
@@ -333,7 +333,7 @@ The rule above the strategies. It gives each inserter and mining drill of the cl
 The router that gives every inserter and mining drill of the clock the one chosen strategy. An entity the strategy does not control stays always enabled, with its reason.
 
 **Coordinated Sources**:
-The router that gives the inserters of each source the enable windows of another clock of the build. A source is a machine, belt or chest that inserters take from. All sources use one window cycle: that of the recommended clock, or of the next best-ranked stable clock on a shorter window cycle where the clock composed on it ranks first. The generator sets the sources one at a time, from the output upstream. It keeps the setting with the smallest number of wakeups for the full clock. It is a router, not a strategy.
+The router that gives the inserters of each source the enable windows of another clock of the build. A source is a machine, belt or chest that inserters take from. All sources use one period: that of the recommended clock, or of the next best-ranked stable clock on a shorter period where the clock composed on it ranks first. The generator sets the sources one at a time, from the output upstream. It keeps the setting with the smallest number of wakeups for the full clock. It is a router, not a strategy.
 
 **Initial clock**:
 The clock that a local choice of Coordinated Sources begins from. One clock maker makes it, for example `takt_swings_1`, `euclidean_swings` or `time_study_windows`. The recommended clock is always one. Each stable clock that ties its wakeups is another. The code's "stable part" is a stable clock of one maker. The two are not the same. A stable part is an initial clock only if it ties the recommended clock.
@@ -365,13 +365,13 @@ The result when the selected clock has no enable windows: its controls switch no
 _Avoid_: free run, runs free, overshoot (a control term for a transient, IEC 60050-351 351-45-38), noop
 
 **Primitive grouped**:
-Round-Robin Polling with a shorter window cycle: one output swing each output cycle, calculated straight from the numbers of the build. It is made when the usual window cycle is too long, or when no other clock holds. It tries the same versions and keeps the best one that holds.
+Round-Robin Polling with a shorter period: one output swing in a row, calculated straight from the numbers of the build. It is made when the usual period is too long, or when no other clock holds. It tries the same versions and keeps the best one that holds.
 
 ## Windows
 
 **Enable window**:
-The ticks of the window cycle during which the clock makes an inserter's **Enable if** condition true. A stretch that
-runs over the end of the window cycle is one enable window. **Enable if** is the game's name for the condition (2.1;
+The ticks of the period during which the clock makes an inserter's **Enable if** condition true. A stretch that
+runs over the end of the period is one enable window. **Enable if** is the game's name for the condition (2.1;
 2.0 called it **Enable/disable**). Control theory: the manipulated variable (IEC 351-48-07), an on/off signal for each
 inserter.
 _Avoid_: wake window, active window, window (bare), enable range
@@ -387,8 +387,8 @@ is on the lane. A technical noun: STE has no entry.
 _Avoid_: a count of items or of crafts for a loss
 
 **Missed swing**:
-A swing that an inserter of a copy makes in the run of one copy alone and does not make in the run of the copies. A window
-cycle in which the inserter makes fewer swings than alone has as many missed swings. A project technical noun (STE rule 1.6).
+A swing that an inserter of a copy makes in the run of one copy alone and does not make in the run of the copies. A period
+in which the inserter makes fewer swings than alone has as many missed swings. A project technical noun (STE rule 1.6).
 
 **Checked lane**:
 A lane that the copies share, as the result gives it for one clock: one row, with what the copies take or drop together
@@ -406,29 +406,44 @@ the generator planned. Without the room, the window closes on a hand that is not
 its near lane does not give. A project term, as the code says it (`laneHandRoomTicks`).
 _Avoid_: belt slack, belt pickup slack, pickup slack, slack (bare)
 
-**Window cycle**:
-One complete sequence of all enable windows of a clock, after which the sequence starts again. STE: CYCLE (n), approved.
-_Avoid_: periodicity, clock period, period (bare), cycle (bare)
+**Output machine**:
+A machine that makes the item of the setpoint. A build can have several output machines. A project technical noun (STE rule 1.6).
 
-**Output cycle**:
-Each output machine’s output inserters share a set number of swings in this time. A window cycle is a whole number of output cycles.
-_Avoid_: crafting cycle
+**Output swings**:
+The swings that take the item of the setpoint out of an output machine, counted for each output machine. When the
+setpoint is an item to destroy, the clock counts input swings: the swings that bring the item into the machine that
+destroys it. A project technical noun (STE rule 1.6).
+_Avoid_: hands brought in
+
+**Output swings in a row**:
+How many output swings the clock plans one after another for each output machine. The swings of one group can start in one enable window or in several.
+This is the plan. The code's `terminal_swing_count`. The page shows the count only where every output inserter takes from the output machine itself, and the count is the same whole number for every output machine.
+_Avoid_: output cycle, crafting cycle
+
+**Period**:
+The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row. If a machine needs a fraction of a swing in a part, some parts have one swing fewer than the others, or no swing.
+Example: "Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row." That period has 4 parts of 32
+ticks.
+_Avoid_: window cycle, window cycle time, periodicity, repeat interval, schedule length, LCM period, cycle (bare)
+
+**Repeat every**:
+The period of the enable windows of one inserter or mining drill. Empty: the period of the clock. The site's field in the
+**Clocked** override; the configuration's `window_cycle_ticks`.
+
+**Swings each period**:
+How many swings an inserter makes in one period of the clock. It can be a fraction: 3/2 is 3 swings in 2 periods.
+_Avoid_: swings each output cycle
 
 **Repeat certificate**:
 Evidence that a simulated clock's repeating state is safe for at least 10 hours at 60 UPS (2,160,000 ticks). Bit-equal state certifies at the first match. Only bonus bars on builds without modelled casting can differ, by at most `1e-10`, at most one tenth of the waiting bar's gap to payout. The signed drift readings across three repeats must span at most `2^-50`. With largest drift magnitude `d` and nearest payout threshold in its direction `m`, the bound is `max(0, (m - 1e-10) / d)` repeats. A drift without a steady sign uses the smaller margin. The certificate also records the two-sided bound and a rounding bound based on the last-place units of bonus additions. [Repeat certificate](repeat-certificate.md)
 
-**Window cycle time**:
-The time of one window cycle, in ticks: a whole number of output cycles, which can be a fraction of a tick. The
-number the site shows. STE: TIME (n), approved.
-_Avoid_: clock period, period (bare), repeat interval, schedule length, LCM period
-
 **Wraparound value**:
 The N in the condition of a clock's counter (`signal-clock < N`): the counter counts 1 to N, then starts again at 1. It
-is the window cycle time on a simple clock, and larger on a subtick clock or a clock with merged fuel clocks.
-_Avoid_: counter length, period
+is the period on a simple clock, and larger on a subtick clock or a clock with merged fuel clocks.
+_Avoid_: counter length, period (for this number)
 
 **Subtick clock**:
-A clock whose window cycle time is not a whole number of ticks. The project's word since factorio-scripts PR #68; also
+A clock whose period is not a whole number of ticks. The project's word since factorio-scripts PR #68; also
 used by abucnasty's community.
 _Avoid_: fractional clock
 
@@ -456,16 +471,15 @@ open-loop control: it reads nothing from the build. Control theory: IEC 351-47-0
 _Avoid_: feedforward (for the clock; Janert's meaning is wider than the IEC's), "the clock reacts", "the clock adjusts"
 
 **Pulse-width modulation** (**PWM**):
-The method of the clock. It switches each inserter fully on and off in a fixed pattern that repeats every window
-cycle. The average work of each inserter then meets the setpoint. Intended discrete control, set by the design loop.
+The method of the clock. It switches each inserter fully on and off in a fixed pattern that repeats every period. The average work of each inserter then meets the setpoint. Intended discrete control, set by the design loop.
 Control theory: pulse-width modulation (Wikipedia); Janert's split-time controller, p.110.
 
 **Duty cycle**:
-The share of the window cycle during which the clock enables an inserter: the sum of its enable windows, divided by the
-window cycle time. Not the utilization of a machine group.
+The share of the period during which the clock enables an inserter: the sum of its enable windows, divided by the
+period. Not the utilization of a machine group.
 
 **Full duty cycle**:
-An inserter or drill whose swings take the whole window cycle, or all of it but its window's offset. Its enable windows
+An inserter or drill whose swings take the whole period, or all of it but its window's offset. Its enable windows
 would have a duty cycle of 1, so the clock leaves it always enabled.
 _Avoid_: busy
 
@@ -529,25 +543,25 @@ The machine case of backpressure. When the inserter must pick up, the output slo
 pickup of less than a full hand is not backpressure.
 
 **Steady state**:
-The condition after the startup period. The build repeats the same pattern in each window cycle, or in each whole
-number of window cycles. For an on/off clock it is a periodic steady state: the output repeats, it is not
-constant. A build with a loop may never repeat exactly: the generator then judges it on a sample of window cycles, and
+The condition after the startup duration. The build repeats the same pattern in each period, or in each whole
+number of periods. For an on/off clock it is a periodic steady state: the output repeats, it is not
+constant. A build with a loop may never repeat exactly: the generator then judges it on a sample of periods, and
 does not prove the repeat. Control theory: Åström and Murray 5.3; Janert p.29, p.42.
 _Avoid_: warm, warm state, settled (the game's *warm* is a temperature)
 
-**Startup period**:
-The time from a start (cold start or backpressure start) until steady state. Control theory: the initial transient;
-Janert p.8, p.103.
-_Avoid_: startup (bare; the game's mod **Startup** settings), initial transient, transient phase
+**Startup duration**:
+The time from a start to steady state, in ticks or periods.
+The start is a cold start or a backpressure start. Control theory: the initial transient; Janert p.8, p.103.
+_Avoid_: startup period, startup (bare; the game's mod **Startup** settings), initial transient, transient phase
 
 **Settling time**:
-The length of a startup period, in ticks or window cycles. Also the time to recovery after a disturbance. Control
-theory: IEC 351-45-37; Janert p.93.
+The time from a disturbance to recovery, in ticks or periods. Control theory: IEC 351-45-37; Janert p.93.
+_Avoid_: settling time (for the startup duration)
 
 **Warm-up**:
-The window cycles that the simulator runs after a start and before it measures (`warmup_window_cycles`). It must be at least
-as long as the startup period.
-_Avoid_: warm-up (for the startup period of the build)
+The periods that the simulator runs after a start and before it measures (`warmup_window_cycles`). It must be at least
+as long as the startup duration.
+_Avoid_: warm-up (for the startup duration of the build)
 
 ## Wakeups
 
@@ -639,12 +653,12 @@ The status of a clock that makes more than its setpoint. The site gives the rate
 generator accepts some rounded clocks as at their setpoint. They run at most 0.1% fast and do not have this status. A project technical noun: the game and STE have no entry for it. Do not write overproduce as a verb.
 
 **Oscillates**:
-The status of a clock that makes its setpoint on average, but not in each window cycle. The output of one or more window
-cycles is off the expected output by more than the tolerance of one hand. The output is an **Oscillation**: it repeats
-with a period that the clock does not set. Next to the status, the site gives the window cycles that are off and the
-expected output, for example "makes 432 then 144 items a window cycle, 288 expected · repeats every 26 window cycles".
+The status of a clock that makes its setpoint on average, but not in each period. The output of one or more periods
+is off the expected output by more than the tolerance of one hand. The output is an **Oscillation**: it repeats
+with a period that the clock does not set. Next to the status, the site gives the periods that are off and the
+expected output, for example "makes 432 then 144 items a period, 288 expected · repeats every 26 periods".
 It gives the repeat only when the generator proves it. The boundary with **Steady state**: an output that repeats over
-a whole number of window cycles is a steady state, and it is not constant. While each window cycle is within one hand of
+a whole number of periods is a steady state, and it is not constant. While each period is within one hand of
 the expected output, the clock does not have this status. A project technical noun. Do not write oscillate as a verb
 for the clock.
 _Avoid_: Underproduces (as the status of a clock that makes its setpoint on average)

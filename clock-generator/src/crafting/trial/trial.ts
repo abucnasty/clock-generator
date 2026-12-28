@@ -248,7 +248,7 @@ export function withSettledOutput(
         const { silo_deadlock_risk, ...measured } = as_built;
         return reported({ ...measured, ...(silo_deadlock_risk !== undefined && long_run.keeps_up && { silo_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
     } catch (error) {
-        logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one window cycle measured: ${error instanceof Error ? error.message : String(error)}`);
+        logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one period measured: ${error instanceof Error ? error.message : String(error)}`);
         return reported(one_window_cycle);
     }
 }

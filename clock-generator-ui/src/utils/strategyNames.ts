@@ -1,9 +1,9 @@
 import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
 import type {
-    ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
+    ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
-import type { ClockModelAssumptions } from '../worker/resultTypes';
-import { outputSwingText, swingCountText } from './swingCounts';
+import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/resultTypes';
+import { outputSwingText, swingsInARowText } from './swingCounts';
 
 /**
  * The names of the ways to make a clock (the strategies), as the user reads them: each takes its name from a real
@@ -13,11 +13,10 @@ import { outputSwingText, swingCountText } from './swingCounts';
  */
 
 /** What a clock needs to be named */
-export interface NamedClock {
+export interface NamedClock extends Partial<Pick<ClockAlternativeView, 'evenOutputSwings'>> {
     id?: string;
     label: string;
     strategy?: ClockStrategy;
-    assessment?: Pick<ClockAssessment, 'product_kind'>;
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
     assumptions?: Pick<ClockModelAssumptions, 'entityNames'>;
 }
@@ -34,16 +33,16 @@ interface ClockChip {
 
 /** The line of each value of the clock settings, in the hover of its chip and in the (i); the words of the chips are the catalog's */
 const SETTING_LINES: Record<string, string> = {
-    'output_count:output_swings': 'This is the total for each output machine in one output cycle. The swings can start in separate enable windows.',
-    'output_count:hands_brought_in': 'This is the total brought into each machine in one output cycle. The hands can start in separate enable windows.',
+    'output_count:output_swings': 'The clock plans this many output swings one after another for each output machine. The swings can start in separate enable windows.',
+    'output_count:hands_brought_in': 'The clock plans this many input swings one after another for each machine that destroys the item. The swings can start in separate enable windows.',
     'shared_windows:shared_enable_windows': 'Inserters that open on the same tick share one enable window, the longest any needs. They share one decider.',
     'shared_windows:window_a_swing': 'The machine has room for more hands than the inserter needs. The inserter is enabled for one tick at each swing.',
     'shared_windows:metered_takers': 'A machine feeds two or more of the machines that make the target. Only the inserters that take from it are clocked, '
         + 'one hand each in turn. Every other inserter is always enabled.',
-    'window_cycle:shorter_window_cycle': 'Made from fewer swings each output cycle, so the whole window cycle is shorter.',
-    'window_cycle:subtick_clock': 'The clock counts the window cycle in fractions of a tick. The build then runs at exactly your rate. '
+    'window_cycle:shorter_window_cycle': 'Made from fewer output swings in a row, so the period is shorter.',
+    'window_cycle:subtick_clock': 'The clock counts the period in fractions of a tick. The build then runs at exactly your rate. '
         + 'Source: Wikipedia, "Direct digital synthesis" (the phase accumulator).',
-    'window_cycle:rounded_clock': 'The same clock on a window cycle of whole ticks. It runs fast by the percent shown.',
+    'window_cycle:rounded_clock': 'The same clock on a period of whole ticks. It runs fast by the percent shown.',
     'loops:loop_windows': 'The inserters in a loop of machines get enable windows. So do the inserters that take out of the loop. '
         + 'Kanban is a pull system: a card shows that a container needs more items. Source: Wikipedia, "Kanban". '
         + 'Its latch is hysteresis: the switch-on and switch-off levels differ. Source: P. K. Janert, Feedback Control for Computer Systems, pp. 41-42.',
@@ -51,8 +50,8 @@ const SETTING_LINES: Record<string, string> = {
     'drill_windows:a_tick_longer': 'The mining drills that fill a chest get enable windows a tick longer than planned.',
     'belt_pickups:room_for_a_hand_of_fuel': 'An inserter takes fuel off a belt. It has room in its enable window for one more hand.',
     'belt_pickups:counted_from_entry': 'Belt pickups are counted from the time the inserter reaches the belt.',
-    'window_cycle:harmonic_window_cycle': 'An inserter fills a machine. It needs a fraction of a hand each output cycle, such as 15/8. It plans the next whole number of hands. '
-        + 'The window cycle is cut so the output inserters move whole hands. Each swing rate is then a whole multiple of one base rate. '
+    'window_cycle:harmonic_window_cycle': 'An inserter fills a machine. It needs a fraction of a hand in each part of the period, such as 15/8. It plans the next whole number of hands. '
+        + 'The period is cut so the output inserters move whole hands. Each swing rate is then a whole multiple of one base rate. '
         + 'A harmonic is a whole multiple of a base frequency. Source: J. O. Smith III, Spectral Audio Signal Processing, "Periodic Signals" (https://ccrma.stanford.edu/~jos/sasp/Periodic_Signals.html).',
 };
 
@@ -89,13 +88,14 @@ const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {
     },
 };
 
-/** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog */
+/** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog; its output count only where it is true of every output machine */
 export function clockChipsOf(clock: NamedClock): ClockChip[] {
     const { strategy } = clock;
     if (!strategy) return [];
     const row = strategyRowOf(strategy);
-    const settings = settingChipsOf(strategy.settings)
-        .filter(chip => clock.assessment?.product_kind !== 'fluid' || chip.field !== 'output_count' || chip.value !== 'output_swings');
+    const count = clock.evenOutputSwings;
+    const settings = settingChipsOf({ ...strategy.settings, output_count: { ...strategy.settings.output_count, count: count ?? 0 } })
+        .filter(chip => chip.field !== 'output_count' || count !== undefined);
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
@@ -108,7 +108,7 @@ export const CHIP_SEPARATOR = ' · ';
 
 /**
  * The whole name in one string, for a radio's label, an announcement, the install dialog, the saved pick:
- * "Takt Batches · calculated · one version · 2 output swings each output cycle · shared enable windows"
+ * "Takt Batches · calculated · one version · 2 output swings in a row · shared enable windows"
  */
 export function fullClockName(clock: NamedClock): string {
     return [strategyNameOf(clock), ...clockChipsOf(clock).map(chip => chip.label)].join(CHIP_SEPARATOR);
@@ -157,5 +157,7 @@ export function pendingClockName(task: { id: string; label: string }): string {
     const known = names[task.id];
     if (known) return catalogRowOf(known).name;
     const swings = /^swings-(\d+)$/.exec(task.id);
-    return swings ? swingCountText(Number(swings[1]), { kind: 'output cycle' }, 'output swing') : task.label;
+    if (!swings) return task.label;
+    // the engine's label says so where the output machines do not all make the same count
+    return task.label.includes('swing count') ? `Swing count ${swings[1]}` : swingsInARowText(Number(swings[1]));
 }
