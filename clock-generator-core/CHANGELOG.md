@@ -172,6 +172,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - recording: correct the drill waiting state in the game timeline
 - recording: retain every stack on open belt lanes
 - planning: an inserter from an infinity chest into a container gets its control also when others take from that chest
+- planning: an inserter from a container that can run out into another gets its control also when others take from it
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock
 - simulation: align craft starts and refills for machines fed directly by drills
 - simulation: drill drops into machines use the configured stop margin and default to 64 items
