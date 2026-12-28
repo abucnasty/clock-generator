@@ -140,6 +140,7 @@ The `package.json` in the root folder names `clock-generator` and `clock-generat
   - `blast/record.py` (through `blast.sh record write|check`): the record in `clock-generator/record/`, one small JSON per blast job (the selected clock and every other clock it weighed), written from a blast run and checked against one in CI. See [`record/README.md`](clock-generator/record/README.md).
   - `replay/replay.sh`: the replay check of a change that must keep results identical: every blast job's selected clock run with no search (the as-built run, the planning run, a speed run and, with `--losses`, the supply losses), what every entity holds and shows hashed per window cycle, and laid against a base recorded once on the parent commit (`record`, `check`, `explain`).
   - `native/run-lane.sh`: one Factorio lane over a list of game test cases, at most four harness Factorio processes on the machine; `native/expected-from-blast.py` and `native/check.cjs` check a capture's clocks against the blast's.
+  - `compare-backward-scheduling.js`: lays the walk of the Backward Scheduling strategy against the simulator on every recorded build, for a change to either of them. `backward-scheduling-differences.json` holds the known differences with their causes, and the script fails on any other.
   - `docs/`: the documentation generators and checks (`npm run docs:fields`, `docs:game-labels`; see
     [docs/README.md](docs/README.md#checks)).
   - `changelog/`: `check.js` checks the Changelog slot of a pull request, and `entries.js` lists the entries since the last release.

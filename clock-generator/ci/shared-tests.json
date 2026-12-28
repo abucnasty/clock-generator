@@ -371,6 +371,7 @@
  "tests/recorder/describe-boundary.test.ts",
  "tests/scripts/blast-digest.test.ts",
  "tests/scripts/ci-median.test.ts",
+ "tests/scripts/compare-backward-scheduling.test.ts",
  "tests/scripts/record-properties.test.ts",
  "tests/scripts/release-workflow.test.ts",
  "tests/sidecar/lane-ends.test.ts"
