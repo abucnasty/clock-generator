@@ -925,11 +925,11 @@
   },
   "electromagnetic-science-240-recycler-belt-fed": {
    "recorded": {
-    "pr": 1531,
-    "commit": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "frozen_head": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
-    "clock_sha256": "f5150f601ea74e507fc19cd306bf219081f597f49e6d8e7d67f8afed11c806b5",
+    "pr": 0,
+    "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
+    "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. Set pr when the pull request opens.",
+    "clock_sha256": "96ff812836072166b4d5e57162c3db7796ee69fea2cbc51213799342934cdadc",
     "clock_basis": "capture"
    },
    "native": {
@@ -942,51 +942,51 @@
     "steady": 7200,
     "baseline": {
      "ticks": 3600,
-     "total": 14468,
+     "total": 14474,
      "expected": 14400,
-     "min": 14420,
-     "max": 14498,
+     "min": 14430,
+     "max": 14495,
      "held": true,
      "meets": true,
      "measured": {
       "ticks": 3600,
-      "items": 14468,
+      "items": 14474,
       "expected": 14400,
-      "stock_start": 69,
-      "stock_end": 68,
-      "net": 14469
+      "stock_start": 60,
+      "stock_end": 72,
+      "net": 14462
      }
     },
     "disturbances": [
      {
       "kind": "cut accumulator",
       "start": 10800,
-      "drop": 10889,
-      "release": 10889,
-      "recovered": 15033
+      "drop": 10905,
+      "release": 10905,
+      "recovered": 15061
      },
      {
       "kind": "block output",
-      "start": 15033,
-      "drop": 15034,
-      "release": 15034,
-      "recovered": 15035
+      "start": 15061,
+      "drop": 15062,
+      "release": 15062,
+      "recovered": 15063
      },
      {
       "kind": "cut superconductor",
-      "start": 15035,
-      "drop": 15036,
-      "release": 15036,
-      "recovered": 15037
+      "start": 15063,
+      "drop": 15064,
+      "release": 15064,
+      "recovered": 15065
      }
     ],
     "stock": {
-     "lowest": 24,
-     "end": 52,
+     "lowest": 15,
+     "end": 78,
      "holds": true
     },
     "result": "holds",
-    "ended": 15037
+    "ended": 15065
    },
    "generation": {
     "period": 40,
@@ -998,16 +998,16 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "f5150f601ea74e507fc19cd306bf219081f597f49e6d8e7d67f8afed11c806b5"
+    "clock_sha256": "96ff812836072166b4d5e57162c3db7796ee69fea2cbc51213799342934cdadc"
    }
   },
   "electromagnetic-science-240-recycler-belt-fed-block": {
    "recorded": {
-    "pr": 1531,
-    "commit": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "frozen_head": "968d5826122d41c2fa34b54f50cf71db3af8980f",
-    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
-    "clock_sha256": "f5150f601ea74e507fc19cd306bf219081f597f49e6d8e7d67f8afed11c806b5",
+    "pr": 0,
+    "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
+    "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
+    "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. Set pr when the pull request opens.",
+    "clock_sha256": "96ff812836072166b4d5e57162c3db7796ee69fea2cbc51213799342934cdadc",
     "clock_basis": "capture"
    },
    "native": {
@@ -1020,37 +1020,37 @@
     "steady": 7200,
     "baseline": {
      "ticks": 3600,
-     "total": 14468,
+     "total": 14474,
      "expected": 14400,
-     "min": 14420,
-     "max": 14498,
+     "min": 14430,
+     "max": 14495,
      "held": true,
      "meets": true,
      "measured": {
       "ticks": 3600,
-      "items": 14468,
+      "items": 14474,
       "expected": 14400,
-      "stock_start": 69,
-      "stock_end": 68,
-      "net": 14469
+      "stock_start": 60,
+      "stock_end": 72,
+      "net": 14462
      }
     },
     "disturbances": [
      {
       "kind": "block output",
       "start": 10800,
-      "drop": 19613,
-      "release": 19613,
-      "recovered": 23913
+      "drop": 15598,
+      "release": 15598,
+      "recovered": 15789
      }
     ],
     "stock": {
-     "lowest": 24,
-     "end": 91,
+     "lowest": 15,
+     "end": 70,
      "holds": true
     },
     "result": "holds",
-    "ended": 23913
+    "ended": 15789
    },
    "generation": {
     "period": 40,
@@ -1062,7 +1062,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "f5150f601ea74e507fc19cd306bf219081f597f49e6d8e7d67f8afed11c806b5"
+    "clock_sha256": "96ff812836072166b4d5e57162c3db7796ee69fea2cbc51213799342934cdadc"
    }
   },
   "electromagnetic-science-330": {

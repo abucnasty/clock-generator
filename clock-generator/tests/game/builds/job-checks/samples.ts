@@ -53,8 +53,8 @@ const productivity_chain: JobCheck[] = [
     {
         // the check of the selected clock refuses the first tightened clock (435.625), which loses a hand every hundred window cycles. The
         // clock before it (790) is then tightened again, and each step gets the same check
-        name: 'the selected clock is the one tightened again with each step checked: 508.75 wake-ups and 750 signals a minute',
-        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 508.75, signals_per_minute: 750 }); },
+        name: 'the selected clock is the one tightened again with each step checked: 506.25 wake-ups and 750 signals a minute',
+        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 506.25, signals_per_minute: 750 }); },
     },
     {
         name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
