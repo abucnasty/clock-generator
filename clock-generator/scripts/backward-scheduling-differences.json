@@ -1,1 +1,202 @@
-{"causes":{},"differences":[]}
+{
+ "causes": {
+  "fluids": {
+   "status": "fault",
+   "text": "The walk knows no fluids. A machine that takes a fluid has it from the first tick, where the simulator waits for it to be made, and a machine that makes a fluid is never full of it."
+  },
+  "fluid_target": {
+   "status": "fault",
+   "text": "The target is a fluid, so no output inserter has planned hands and the check of a clock has no output to look at: it accepts every clock."
+  },
+  "moving_belt": {
+   "status": "fault",
+   "text": "In the walk a hand takes each item from a moving belt at a fixed pace. In the simulator the items lie on the belt with gaps, so a hand can take longer. The walk with one tick more for each hand loses output on clocks on which the simulator loses it too."
+  },
+  "own_ingredient_from_store": {
+   "status": "fault",
+   "text": "A machine that makes an ingredient of its own craft begins the walk with some of it, also where a chest brings the first of it. In the simulator it begins with none."
+  },
+  "order_at_one_machine": {
+   "status": "fault",
+   "text": "Where several inserters wait for the same machine, the walk serves the one that has waited longest. The simulator goes by their order in the build."
+  },
+  "room_on_a_drilled_lane": {
+   "status": "fault",
+   "text": "The walk gives a lane that a drill fills endless room, so the items on it grow without end and the walk never comes back to a state. With room for 64 items it does, and agrees with the simulator."
+  },
+  "fuel": {
+   "status": "fault",
+   "text": "The walk burns fuel in fractions, so a hand of fuel lasts for no whole number of window cycles, and the walk does not come back to a state in 400 window cycles. Without fuel it does."
+  },
+  "few_stops_tried": {
+   "status": "fault",
+   "text": "The walk loses output too, but only after a stop of another length or place than the few that the check of a clock tries."
+  },
+  "never_repeats": {
+   "status": "fault",
+   "text": "One of the walks of the check ends before it comes back to a state, and the check then judges the last quarter of it, which here is not yet settled. A longer walk keeps the output."
+  },
+  "start_of_iron_ore": {
+   "status": "unexplained",
+   "text": "The clocks on which the starts still differ when the machine begins without iron ore. Not known."
+  },
+  "start_of_lds": {
+   "status": "unexplained",
+   "text": "The clock on which the starts still differ when the inserters of one machine go by their order in the build. Not known."
+  },
+  "belt_phase": {
+   "status": "unexplained",
+   "text": "The simulator loses the output from two of the places at which the items on the belt can begin. The walk has no such places. Why the output stops there is not known."
+  },
+  "nutrients_stop": {
+   "status": "unexplained",
+   "text": "After a stop of the nutrients one of the two biochambers does not start again in the simulator. The walk recovers from every stop that was tried. Not known."
+  }
+ },
+ "differences": [
+  {
+   "cause": "fluids",
+   "kind": "starts",
+   "clocks": {
+    "fluid-copper-fast-ore": 6,
+    "fluid-copper-recording": 6,
+    "fluid-iron-recording": 6,
+    "fluid-iron-sweep-001-plain": 6,
+    "fluid-iron-sweep-002-plain": 6,
+    "fluid-iron-sweep-066-fast-ore": 6,
+    "fluid-iron-sweep-110-standard-plate-arm": 6,
+    "fluid-iron-sweep-206-calcite": 6,
+    "fluid-iron-sweep-208-calcite": 6
+   }
+  },
+  {
+   "cause": "fluid_target",
+   "kind": "no_output",
+   "clocks": {
+    "fluid-copper-fast-ore": 6,
+    "fluid-copper-recording": 6,
+    "fluid-iron-recording": 6,
+    "fluid-iron-sweep-001-plain": 6,
+    "fluid-iron-sweep-002-plain": 6,
+    "fluid-iron-sweep-066-fast-ore": 6,
+    "fluid-iron-sweep-110-standard-plate-arm": 6,
+    "fluid-iron-sweep-206-calcite": 6,
+    "fluid-iron-sweep-208-calcite": 6
+   }
+  },
+  {
+   "cause": "fluid_target",
+   "kind": "verdict",
+   "clocks": {
+    "fluid-iron-sweep-110-standard-plate-arm": 6
+   }
+  },
+  {
+   "cause": "moving_belt",
+   "kind": "starts",
+   "clocks": {
+    "front-front-exit-turbo-mirrored-moving-config-different-items": 6,
+    "front-front-exit-turbo-unmirrored-moving-config-different-items": 6,
+    "pickup-electromagnetic-turbo-underground-entrance-moving": 6,
+    "pickup-electromagnetic-turbo-underground-exit-moving": 6,
+    "front-front-entrance-turbo-mirrored-moving-different-items": 4,
+    "front-front-entrance-turbo-unmirrored-moving-different-items": 4,
+    "overhood-over-hood-turbo-mirrored-moving-different-items": 4,
+    "overhood-over-hood-turbo-unmirrored-moving-different-items": 4
+   }
+  },
+  {
+   "cause": "moving_belt",
+   "kind": "output",
+   "clocks": {
+    "front-front-exit-turbo-mirrored-moving-config-different-items": 3,
+    "front-front-exit-turbo-unmirrored-moving-config-different-items": 3,
+    "pickup-electromagnetic-turbo-underground-entrance-moving": 3,
+    "pickup-electromagnetic-turbo-underground-exit-moving": 3
+   }
+  },
+  {
+   "cause": "moving_belt",
+   "kind": "verdict",
+   "clocks": {
+    "front-front-exit-turbo-mirrored-moving-config-different-items": 4,
+    "front-front-exit-turbo-unmirrored-moving-config-different-items": 4,
+    "pickup-electromagnetic-turbo-underground-entrance-moving": 4,
+    "pickup-electromagnetic-turbo-underground-exit-moving": 4
+   }
+  },
+  {
+   "cause": "own_ingredient_from_store",
+   "kind": "starts",
+   "clocks": {
+    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 1,
+    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
+   }
+  },
+  {
+   "cause": "order_at_one_machine",
+   "kind": "starts",
+   "clocks": {
+    "config-LDS_240": 1
+   }
+  },
+  {
+   "cause": "room_on_a_drilled_lane",
+   "kind": "not_compared",
+   "clocks": {
+    "config-STONE_BRICK_HALF_DRILL_BELT": 4
+   }
+  },
+  {
+   "cause": "fuel",
+   "kind": "not_compared",
+   "clocks": {
+    "config-IRON_BACTERIA_380_CULTIVATION": 6
+   }
+  },
+  {
+   "cause": "few_stops_tried",
+   "kind": "verdict",
+   "clocks": {
+    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1,
+    "config-IRON_BACTERIA_380_CULTIVATION": 1
+   }
+  },
+  {
+   "cause": "never_repeats",
+   "kind": "verdict",
+   "clocks": {
+    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1
+   }
+  },
+  {
+   "cause": "start_of_iron_ore",
+   "kind": "starts",
+   "clocks": {
+    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2,
+    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
+   }
+  },
+  {
+   "cause": "start_of_lds",
+   "kind": "starts",
+   "clocks": {
+    "config-LDS_240": 1
+   }
+  },
+  {
+   "cause": "belt_phase",
+   "kind": "verdict",
+   "clocks": {
+    "front-front-entrance-turbo-mirrored-moving-different-items": 1
+   }
+  },
+  {
+   "cause": "nutrients_stop",
+   "kind": "verdict",
+   "clocks": {
+    "config-IRON_BACTERIA_380_CULTIVATION": 3
+   }
+  }
+ ]
+}
