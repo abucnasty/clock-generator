@@ -3,10 +3,9 @@
   "cases": {
     "steel-wagon-belt-slack": {
       "recorded": {
-        "pr": 0,
         "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
         "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24",
         "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
         "clock_basis": "capture"
       },
@@ -81,10 +80,9 @@
     },
     "steel-wagon-belt-slack-fill-last": {
       "recorded": {
-        "pr": 0,
         "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
         "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24",
         "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
         "clock_basis": "capture"
       },
@@ -159,10 +157,9 @@
     },
     "steel-wagon-selected-staged": {
       "recorded": {
-        "pr": 917,
         "commit": "b27a5340",
         "frozen_head": "b27a5340",
-        "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24",
         "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443",
         "clock_basis": "capture"
       },
@@ -237,10 +234,9 @@
     },
     "steel-hub-selected-staged": {
       "recorded": {
-        "pr": 917,
         "commit": "b27a5340",
         "frozen_head": "b27a5340",
-        "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
+        "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24",
         "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443",
         "clock_basis": "capture"
       },

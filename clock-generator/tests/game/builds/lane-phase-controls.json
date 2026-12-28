@@ -1,7 +1,7 @@
 {
-  "meaning": "Lane-phase controls, each section one recording or one pinned finding: `recorded` is the PR that recorded or pinned it, the commit that added it and the frozen engine head (null where there is no native recording or the run was on an uncommitted tree).",
+  "meaning": "Lane-phase controls, each section one recording or one pinned finding: `recorded` is the commit that added it and the frozen engine head (null where there is no native recording or the run was on an uncommitted tree).",
   "over_hood_turbo_trace": {
-    "recorded": {"pr":254,"commit":"ff706f1c","frozen_head":"4f2d4e35"},
+    "recorded": {"commit":"ff706f1c","frozen_head":"4f2d4e35"},
     "factorio_version": "2.1.21",
     "engine": "4f2d4e35",
     "case": "over-hood-turbo-unmirrored-moving-different-items",

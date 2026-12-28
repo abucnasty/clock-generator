@@ -3,10 +3,9 @@
  "cases": {
   "generated-one-copy": {
    "recorded": {
-    "pr": 0,
     "commit": "038ed41a",
     "frozen_head": "038ed41a",
-    "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
+    "note": "recorded under the protocol in game ticks before the PR was opened",
     "clock_sha256": "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11",
     "clock_basis": "capture"
    },

@@ -3,10 +3,9 @@
   "cases": {
     "hand-made-clock-three-copies": {
       "recorded": {
-        "pr": 0,
         "commit": "be04cf2a",
         "frozen_head": "be04cf2a",
-        "note": "recorded under the protocol in game ticks on the engine of this head, on the scaffold whose ore lines end as the build's do; pr is set when the PR is opened",
+        "note": "recorded under the protocol in game ticks on the engine of this head, on the scaffold whose ore lines end as the build's do",
         "clock_sha256": "844e39cf2daea124b1911c7050a7b453f82ae18cac2aa352384c95f852885b32",
         "clock_basis": "built"
       },

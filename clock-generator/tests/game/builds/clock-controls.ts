@@ -14,8 +14,8 @@ export function configOfLanePhaseControl(config: LanePhaseConfig): Config {
 }
 
 /**
- * Where a control came from: the PR that recorded it in the game (or pinned it), the commit that added it, and the
- * frozen engine head its clock was generated and recorded on (null where there is no single committed recording head).
+ * Where a control came from: the commit that added it, or that the game ran it on, and the frozen
+ * engine head its clock was generated and recorded on (null where there is no single committed recording head).
  * Retained captures may instead name their separate control and harness sources below.
  */
 interface RecordingIdentity {
@@ -41,8 +41,8 @@ interface RecordingIdentity {
  * heads identify the actual recording, without claiming a future pin commit or publication PR.
  */
 export type Recorded = RecordingIdentity & (
-    {pr: number; commit: string; capture?: never}
-    | {pr?: never; commit?: never; capture: {validation_pr: number; control_head: string; harness_head: string; game_version: string}}
+    {commit: string; capture?: never}
+    | {commit?: never; capture: {validation_pr: number; control_head: string; harness_head: string; game_version: string}}
 );
 
 /** A native capture's summary, as pickup-clock-capture.ts writes and compares it */
@@ -220,16 +220,17 @@ export function readControls<T = ClockControls>(file: string): T {
 
 /**
  * The native summary a capture of `name` is compared with: the current one in the family file `controls` (a path), or
- * the one BELT_CLOCK_EXPECTATIONS names: a family file, or a history file and the PR of the recording, `<file>#<pr>`.
+ * the one BELT_CLOCK_EXPECTATIONS names: a family file, or a history file and the `recorded.commit` of the recordings
+ * as it stands there, `<file>#<commit>`.
  */
 export function expectedNativeSummary(controls: string, name: string): AnyNativeSummary | undefined {
-    const [file, pr] = (process.env.BELT_CLOCK_EXPECTATIONS ? path.resolve(process.env.BELT_CLOCK_EXPECTATIONS) : controls).split("#");
+    const [file, commit] = (process.env.BELT_CLOCK_EXPECTATIONS ? path.resolve(process.env.BELT_CLOCK_EXPECTATIONS) : controls).split("#");
     const read = JSON.parse(fs.readFileSync(file, "utf8")) as ClockControls<AnyNativeSummary> | ClockHistory;
     const entry = read.cases[name];
-    if (pr === undefined) {
+    if (commit === undefined) {
         return Array.isArray(entry) ? undefined : entry?.native;
     }
-    return (Array.isArray(entry) ? entry : [entry]).find(it => it?.recorded.pr === Number(pr))?.native;
+    return (Array.isArray(entry) ? entry : [entry]).find(it => it?.recorded.commit === commit)?.native;
 }
 
 /**
@@ -244,7 +245,7 @@ export function pinMismatches(cases: Record<string, ClockControl>, built: Record
         const {recorded, generation} = control;
         if (recorded.capture !== undefined) {
             const capture = recorded.capture;
-            if (recorded.pr !== undefined || recorded.commit !== undefined) found.push(`${name}: capture provenance must not claim pin publication identifiers`);
+            if (recorded.commit !== undefined) found.push(`${name}: capture provenance must not claim a pin commit`);
             if (!Number.isSafeInteger(capture.validation_pr) || capture.validation_pr <= 0) found.push(`${name}: capture.validation_pr must name the validation PR`);
             if (!/^[0-9a-f]{40}$/.test(capture.control_head) || !/^[0-9a-f]{40}$/.test(capture.harness_head)) found.push(`${name}: capture requires full control and harness commit identities`);
             if (!capture.game_version.trim()) found.push(`${name}: capture.game_version is missing`);

@@ -3,10 +3,9 @@
  "cases": {
   "accumulator-320": {
    "recorded": {
-    "pr": 0,
     "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
     "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "709b5f0bc93b407b259de3aa960964cdf7bb2ecd0e2a6bda850a843ec1375d33",
     "clock_basis": "capture"
    },
@@ -67,10 +66,9 @@
   },
   "advanced-circuit-230": {
    "recorded": {
-    "pr": 850,
     "commit": "214bd7ad",
     "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
     "clock_sha256": "4b6972d2b0e77f77b5e8d1e85a113d3e09d471595e83a806554010909275edda",
     "clock_basis": "capture"
    },
@@ -145,7 +143,6 @@
   },
   "advanced-circuit-240": {
    "recorded": {
-    "pr": 1077,
     "commit": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "frozen_head": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
@@ -223,7 +220,6 @@
   },
   "advanced-circuit-240-backed-up": {
    "recorded": {
-    "pr": 1077,
     "commit": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "frozen_head": "bbdaf87fc8609242e74b63c9864a81721c2b5548",
     "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
@@ -301,7 +297,6 @@
   },
   "agricultural-science-250": {
    "recorded": {
-    "pr": 0,
     "commit": "8d6ad661a",
     "frozen_head": "8d6ad661a",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
@@ -379,7 +374,6 @@
   },
   "agricultural-science-250-backed-up": {
    "recorded": {
-    "pr": 0,
     "commit": "8d6ad661a",
     "frozen_head": "8d6ad661a",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies. The build with backed-up belts is the same build and the same clock, so both cases hold this one run.",
@@ -457,10 +451,9 @@
   },
   "automation-science-120-foundries-feed-belt-to-assembler": {
    "recorded": {
-    "pr": 833,
     "commit": "a05422d7",
     "frozen_head": "a05422d7",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
     "clock_sha256": "9c4fd9cb3766bdea9c4bb6edfb341ac6f8d413db4ecc6a5e00e184128e59cf45",
     "clock_basis": "capture"
    },
@@ -535,10 +528,9 @@
   },
   "automation-science-240": {
    "recorded": {
-    "pr": 0,
     "commit": "5bc872b4",
     "frozen_head": "5bc872b4",
-    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds",
     "clock_sha256": "1c9d4d42849c3c891cbcd86314d4f685f04ebbfd74cf164fae31f0213bfcbee7",
     "clock_basis": "capture"
    },
@@ -613,10 +605,9 @@
   },
   "automation-science-240-one-output-swing": {
    "recorded": {
-    "pr": 0,
     "commit": "e66cb60f",
     "frozen_head": "e66cb60f",
-    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds",
     "clock_sha256": "226831de71361ff4262cb72aef186cb5359cb2a3f582b569eeed251e8bb9c020",
     "clock_basis": "capture"
    },
@@ -691,10 +682,9 @@
   },
   "chemical-science-240-shared-foundry": {
    "recorded": {
-    "pr": 924,
     "commit": "dde66446",
     "frozen_head": "dde66446",
-    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary; pr is set when the PR is opened",
+    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
     "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
     "clock_basis": "capture"
    },
@@ -769,10 +759,9 @@
   },
   "chemical-science-240-shared-foundry-backed-up": {
    "recorded": {
-    "pr": 924,
     "commit": "dde66446",
     "frozen_head": "dde66446",
-    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary; pr is set when the PR is opened",
+    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
     "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
     "clock_basis": "capture"
    },
@@ -847,10 +836,9 @@
   },
   "electric-furnace-20": {
    "recorded": {
-    "pr": 0,
     "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "a488607a388c43817e2995531bfb543cc73588144c92b0c26ccb198d6906e8ca",
     "clock_basis": "capture"
    },
@@ -925,7 +913,6 @@
   },
   "electromagnetic-science-240-recycler-belt-fed": {
    "recorded": {
-    "pr": 1568,
     "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
@@ -1003,7 +990,6 @@
   },
   "electromagnetic-science-240-recycler-belt-fed-block": {
    "recorded": {
-    "pr": 1568,
     "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
@@ -1067,10 +1053,9 @@
   },
   "electromagnetic-science-330": {
    "recorded": {
-    "pr": 0,
     "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
     "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "1aa86c32a7a49937ff48b41f7f6e235af8f1be7bd73be22f70b4f12e26191a16",
     "clock_basis": "capture"
    },
@@ -1145,10 +1130,9 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 0,
     "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
     "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
     "clock_sha256": "5b36ff37cc2f8288846dea0162c80f3810fe3f363d8593ce335e4e0e18be4c9f",
     "clock_basis": "capture"
    },
@@ -1223,10 +1207,9 @@
   },
   "flying-robot-frame-80": {
    "recorded": {
-    "pr": 0,
     "commit": "9bea9429",
     "frozen_head": "9bea9429",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "0d0f02def4f9ba22ef15af4e95bfceb41c3b5915114628bba25e3e6475221ab1",
     "clock_basis": "capture"
    },
@@ -1301,10 +1284,9 @@
   },
   "iron-bacteria-380": {
    "recorded": {
-    "pr": 0,
     "commit": "214bd7ad",
     "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds",
     "clock_sha256": "c537fd21c3a1af769cf1a5570a2c2bbcdd293e1be2b2e3c3a977b42b63fb0c1f",
     "clock_basis": "capture"
    },
@@ -1365,10 +1347,9 @@
   },
   "iron-bacteria-380-block": {
    "recorded": {
-    "pr": 0,
     "commit": "214bd7ad",
     "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds",
     "clock_sha256": "c537fd21c3a1af769cf1a5570a2c2bbcdd293e1be2b2e3c3a977b42b63fb0c1f",
     "clock_basis": "capture"
    },
@@ -1429,10 +1410,9 @@
   },
   "iron-bacteria-380-nutrients": {
    "recorded": {
-    "pr": 0,
     "commit": "214bd7ad",
     "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds",
     "clock_sha256": "c537fd21c3a1af769cf1a5570a2c2bbcdd293e1be2b2e3c3a977b42b63fb0c1f",
     "clock_basis": "capture"
    },
@@ -1493,10 +1473,9 @@
   },
   "lds-240": {
    "recorded": {
-    "pr": 0,
     "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
     "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
     "clock_sha256": "b321abac8893c0e8ea8eb259fdd842a3505d3ad9c30a42cd69d0bbdee59eae07",
     "clock_basis": "capture"
    },
@@ -1564,10 +1543,9 @@
   },
   "logistic-science-240": {
    "recorded": {
-    "pr": 0,
     "commit": "aa0eb4c8",
     "frozen_head": "aa0eb4c8",
-    "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start",
     "clock_sha256": "3c38bc11f34dba683fff469a8636193b742c09ff415c5caa9d9a61d66c5e1814",
     "clock_basis": "capture"
    },
@@ -1642,7 +1620,6 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies.",
@@ -1713,10 +1690,9 @@
   },
   "metallurgic-science-45": {
    "recorded": {
-    "pr": 0,
     "commit": "66306194e62c00b69196f122dfce9f66599d49cc",
     "frozen_head": "66306194e62c00b69196f122dfce9f66599d49cc",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "80f0629cd739ecc6cb86b0db70e90e3951925e237c1c64d5c45285f3b1e79abe",
     "clock_basis": "capture"
    },
@@ -1791,7 +1767,6 @@
   },
   "military-science-240": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
@@ -1869,10 +1844,9 @@
   },
   "processing-unit-15-chest-fed": {
    "recorded": {
-    "pr": 850,
     "commit": "214bd7ad",
     "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
     "clock_sha256": "434683ffeaf0025d2b3f73229e66204060bd9ad6d1f31e4d9974d8e54957404e",
     "clock_basis": "capture"
    },
@@ -1947,10 +1921,9 @@
   },
   "production-science-120-two-belts": {
    "recorded": {
-    "pr": 0,
     "commit": "9bea9429",
     "frozen_head": "9bea9429",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "7bcb1cc68b03acb20ac8a3cca821a6e95f6c13e229b22a6f8dc13cc8ca439c17",
     "clock_basis": "capture"
    },
@@ -2025,10 +1998,9 @@
   },
   "production-science-120-two-belts-shared-pickup": {
    "recorded": {
-    "pr": 0,
     "commit": "9bea9429",
     "frozen_head": "9bea9429",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "7bcb1cc68b03acb20ac8a3cca821a6e95f6c13e229b22a6f8dc13cc8ca439c17",
     "clock_basis": "capture"
    },
@@ -2103,7 +2075,6 @@
   },
   "productivity-module-80-chest-chain": {
    "recorded": {
-    "pr": 1533,
     "commit": "c164d3d3d6903f545f1c34927a012a7c48d4857a",
     "frozen_head": "c164d3d3d6903f545f1c34927a012a7c48d4857a",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on one of the six copies.",
@@ -2181,10 +2152,9 @@
   },
   "rocket-fuel-60": {
    "recorded": {
-    "pr": 0,
     "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "944fa204522fa050c0aac47d9de1b67b1cc0658ce65c64f7d50d4f8d96cf674b",
     "clock_basis": "capture"
    },
@@ -2259,7 +2229,6 @@
   },
   "rocket-fuel-60-jelly-hands-15-backed-up": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
@@ -2337,7 +2306,6 @@
   },
   "rocket-fuel-60-jelly-hands-15-backed-up-nutrients": {
    "recorded": {
-    "pr": 1550,
     "commit": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "frozen_head": "2859cfd34f549f4defa7bf79c5b018674b5703c3",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
@@ -2401,7 +2369,6 @@
   },
   "stone-brick-120-drill-direct-insert": {
    "recorded": {
-    "pr": 1054,
     "commit": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "frozen_head": "8b8d30c59c4a95c1c545c7e62565543bdc9cc4c1",
     "note": "recorded again headless on the one-copy clock from the harness's backpressure start in Factorio 2.1.24 after the drill refill order changed",
@@ -2565,10 +2532,9 @@
   },
   "utility-science-120": {
    "recorded": {
-    "pr": 0,
     "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
     "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
     "clock_sha256": "2377fd9a1327cc94c119ab719508d9ab53be60e334815edc00a1c9138a411fb2",
     "clock_basis": "capture"
    },
@@ -2643,10 +2609,9 @@
   },
   "utility-science-120-processing-unit-and-lds-on-one-belt": {
    "recorded": {
-    "pr": 0,
     "commit": "3c26c00f",
     "frozen_head": "3c26c00f",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "6b33b67b55fcb23336380f5928906bb26402287320096d1976b4ae83ec0e7e69",
     "clock_basis": "capture"
    },
@@ -2721,10 +2686,9 @@
   },
   "utility-science-120-processing-unit-and-lds-on-one-belt-frames": {
    "recorded": {
-    "pr": 0,
     "commit": "3c26c00f",
     "frozen_head": "3c26c00f",
-    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
+    "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24",
     "clock_sha256": "6b33b67b55fcb23336380f5928906bb26402287320096d1976b4ae83ec0e7e69",
     "clock_basis": "capture"
    },

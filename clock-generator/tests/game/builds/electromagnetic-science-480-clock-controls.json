@@ -3,7 +3,6 @@
  "cases": {
   "generated-one-copy": {
    "recorded": {
-    "pr": 0,
     "commit": "ea7079ea",
     "frozen_head": "ea7079eabb9be5600d27bc254b92721c94e8d570",
     "note": "Local capture in Factorio 2.1.24 on the frozen head.",
