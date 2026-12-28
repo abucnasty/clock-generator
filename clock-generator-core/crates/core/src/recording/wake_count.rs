@@ -1014,6 +1014,13 @@ impl<'r, 'a> Pass<'r, 'a> {
         if by_result { JOIN_MACHINE_OUTPUTS } else { JOIN_MACHINE_INPUTS }
     }
 
+    /// The end that an alarm of the machines at its sink is booked to, and the part of the tick. An inserter on the lists of
+    /// two machines, both alarmed in the tick, is woken with the results, so by the machine it takes from
+    fn sink_alarm(&self, on: u8, tick: usize) -> (End, i64) {
+        let part = self.machine_part(on, tick);
+        (if on & ON_SINK != 0 && part == JOIN_MACHINE_OUTPUTS { End::Source } else { End::Sink }, part)
+    }
+
     /// The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick
     fn alarmed_after(&mut self, slept: u8, tick: usize) -> Option<(End, i64)> {
         if slept & ON_SINK != 0 && self.taken_after(tick) || slept & ON_SINK_CONTAINER != 0 && self.sink_changed_after(tick) {
@@ -1027,7 +1034,7 @@ impl<'r, 'a> Pass<'r, 'a> {
         }
         if slept & ON_SINK != 0 && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick))
             || slept & ON_SINK_CONTAINER != 0 && within(&self.hand.placed_at_sink, tick) {
-            return Some((End::Sink, self.machine_part(slept, tick)));
+            return Some(self.sink_alarm(slept, tick));
         }
         self.dropped_by_drill(slept, tick)
     }
@@ -1076,7 +1083,7 @@ impl<'r, 'a> Pass<'r, 'a> {
             } else if at_source && self.fuel_put_in(tick) || items && within(&self.hand.source_changed, tick) {
                 Some((End::Source, JOIN_INSERTERS))
             } else if at_sink && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick)) || room && within(&self.hand.placed_at_sink, tick) {
-                Some((End::Sink, self.machine_part(self.lists, tick)))
+                Some(self.sink_alarm(self.lists, tick))
             } else if at_source && self.results().is_some_and(|results| results.get(tick)) {
                 Some((End::Source, JOIN_MACHINE_OUTPUTS))
             } else {
@@ -1565,5 +1572,29 @@ mod tests {
         let another = MachineSeries { outputs: vec![(1, vec![1.0; TICKS].into())], ..machine(&[], &[2]) };
         assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [another, machine(&[2], &[2]), idle()]), 2);
         assert_eq!(woken_beside(taker, GAME_WAITING_FOR_MORE_ITEMS, [idle(), machine(&[2], &[2]), idle()]), 1);
+    }
+
+    /// The same case as in wake-ups.test.ts
+    #[test]
+    fn a_hand_that_a_result_and_a_craft_start_alarm_in_one_tick_is_booked_to_the_machine_it_takes_from() {
+        let from_tick_2 = || (0..TICKS).map(|tick| f64::from(u8::from(tick >= 2))).collect::<Vec<_>>();
+        let woken_at = |first_take: usize, output: usize| {
+            let mut stock = stock_of(vec![("1", series(
+                std::array::from_fn(|tick| if tick < first_take { GAME_WORKING } else { GAME_WAITING_FOR_MORE_ITEMS }),
+                std::array::from_fn(|tick| f64::from(u8::from(tick >= first_take))),
+            ))]);
+            let idle = || MachineSeries { products_finished: vec![0.0; TICKS].into(), crafts_started: vec![0.0; TICKS].into(), results_placed: None, ..crafting(&[], &[]) };
+            stock.machine_names = ["machine:1", "machine:2"].map(|id| (id.into(), "gear".into())).into();
+            stock.machines = vec![
+                MachineSeries { results_placed: Some(from_tick_2().into()), outputs: vec![(output, vec![1.0; TICKS].into())], ..idle() },
+                MachineSeries { crafts_started: from_tick_2().into(), ..idle() },
+            ];
+            let between = Counted { source_machine_id: Some("machine:1".into()), sink_machine_id: Some("machine:2".into()), ..at("1", None, None) };
+            let tally = Recorded::of(&Request { inserters: vec![between] }, &stock, TICKS).tally(0, 1);
+            (tally.woken_at_sink, tally.woken_at_source)
+        };
+        assert_eq!(woken_at(1, 0), (0, 1));
+        // it goes to sleep in the tick of the alarms, and its hand does not wait for the item of the result
+        assert_eq!(woken_at(2, 1), (0, 1));
     }
 }
