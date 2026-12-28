@@ -340,6 +340,8 @@ export interface KeptListsAlarms {
      * the latest joined first, so a take by an inserter that joined before another is made after that one's update
      */
     joined?: ReadonlyMap<string, Int32Array>;
+    /** The keys of `joined` for a switch-on in a tick that also switches on an inserter whose decider's place is not known: the simulator sorts none of them */
+    unsorted?: ReadonlySet<number>;
     /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
     readonly hands: ReadonlyMap<string, TakerHand>;
     /**

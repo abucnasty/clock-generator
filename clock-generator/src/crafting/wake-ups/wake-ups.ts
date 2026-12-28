@@ -4,7 +4,6 @@ import { stockSeriesOf, type StockRecording } from './machine-stock';
 import { ON_BELT, ON_OTHER, ON_SINK, ON_SINK_CONTAINER, ON_SOURCE, ON_SOURCE_CONTAINER, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, TakerHand, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
-
 /** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
 function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {
     const kept = alarms.prepared.get(inserter);
@@ -222,7 +221,6 @@ function joinKey(tick: number, part: number): number {
     return tick * JOIN_PARTS + part;
 }
 
-
 /** `keptListsAlarms` with the ticks each inserter joined the update list, from a first pass that has every take after */
 function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
     const first_pass = keptListsAlarms(inserters, machines, to_tick);
@@ -231,9 +229,11 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
         countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
         return [inserter.inserter_id, joins] as const;
     }));
-    return { ...first_pass, joined };
+    // without a place for each inserter switched on in a tick the simulator sorts none of them
+    const unsorted = new Set(inserters.filter(it => it.decider_build_order === undefined)
+        .flatMap(it => Array.from(joined.get(it.inserter_id)!).filter((join, tick) => join === joinKey(tick, JOIN_SWITCH_ON))));
+    return { ...first_pass, joined, unsorted };
 }
-
 
 /**
  * The rule "kept-lists" for one inserter: the lists it is on, worked out tick by tick from the start of the run, from
@@ -331,9 +331,9 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const taker_joins = sink_takers.map(it => joined?.get(it.inserter_id));
     let last_join = -1;
     const updatedAfter = (join: number) => join < last_join || join === last_join && last_join % JOIN_PARTS !== JOIN_SWITCH_ON;
-    // at a machine the one whose decider was built last comes first, as in the simulator; on one decider, or if a place is not known, the other
+    // at a machine the one whose decider was built last comes first, as in the simulator; on one decider, or if a place in that tick is not known, the other
     const updatedAfterAtMachine = (join: number, other: Hands[number]) => updatedAfter(join)
-        || join === last_join && (inserter.decider_build_order ?? -1) > (other.decider_build_order ?? Infinity);
+        || join === last_join && !alarms.unsorted?.has(join) && (inserter.decider_build_order ?? -1) > (other.decider_build_order ?? Infinity);
     const takenAfter = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
         && (taker_joins[index] === undefined || updatedAfterAtMachine(taker_joins[index]![tick - 1], it)));
     const source_feeders = source === null ? [] : (alarms.feeders.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);

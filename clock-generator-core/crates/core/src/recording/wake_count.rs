@@ -464,6 +464,8 @@ struct Recorded<'a> {
     alarms: Vec<Alarms>,
     /// Per inserter, from a first pass of the rule in which every take comes after: made where one is read
     joins: Vec<OnceCell<Joins>>,
+    /// The ticks in which an inserter is switched on whose decider's place is not known: the World sorts none of that tick's
+    unsorted: Bits,
     to_tick: usize,
     ticks: usize,
 }
@@ -617,7 +619,13 @@ impl<'a> Recorded<'a> {
             hand.find_events(&alarms, to_tick);
         }
         let joins = hands.iter().map(|_| OnceCell::new()).collect();
-        Recorded { hands, emptied, alarms, joins, to_tick, ticks }
+        let mut unsorted = Bits::new(ticks);
+        for hand in hands.iter().filter(|hand| hand.decider_build_order.is_none()) {
+            for (tick, before, after) in hand.shown.changes() {
+                if before == Shown::Off && after != Shown::Off { unsorted.set(tick) }
+            }
+        }
+        Recorded { hands, emptied, alarms, joins, unsorted, to_tick, ticks }
     }
 
     /// The first pass of an inserter: every take, and all fuel put in, comes after its update
@@ -876,9 +884,11 @@ impl<'r, 'a> Pass<'r, 'a> {
     }
 
     /// The same of another at the same machine: of two switched on in one tick the one whose decider was built last comes first, as
-    /// the World updates them (`finish_controls`). On one decider, or where a place is not known, the other first
+    /// the World updates them (`finish_controls`). On one decider, or where the place of any switched on in that tick is not
+    /// known, the other first
     fn updated_after_at_machine(&self, other: usize, tick: usize) -> bool {
         self.updated_after(other, tick) || self.recorded.joins_of(other).at(tick - 1) == self.last_join
+            && !self.recorded.unsorted.get((self.last_join / JOIN_PARTS) as usize)
             && self.hand.decider_build_order.zip(self.recorded.hands[other].decider_build_order).is_some_and(|(own, others)| own > others)
     }
 
