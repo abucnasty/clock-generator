@@ -29,7 +29,7 @@ const listSha256 = (format: string, list: object[]) => createHash('sha256').upda
 const listFile = (names = Object.keys(SECONDS)) => {
     const file = fresh('jobs') + '.json';
     const jobs = names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') }));
-    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-3', jobs_sha256: listSha256('t1-blast-3', jobs), jobs }));
+    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-6', jobs_sha256: listSha256('t1-blast-6', jobs), jobs }));
     return file;
 };
 const durationsFile = (seconds: Record<string, number> = SECONDS) => {
@@ -112,10 +112,10 @@ describe('the committed split', () => {
 /** A job file as the blast writes it, with the record's fields; `rate` is what a test changes */
 const alternative = (rate = 640) => ({
     id: 'even-hands', verdict: 'stable', holds: true, rate, supply: null, window_cycle_ticks: 972, wake_ups: 889.07, clock_sha256: sha('a'), text_sha256: sha('2'),
-    descriptions_cut: 0, windows_sha256: sha('7'), windows: { 'inserter:1': [{ start: 0, end: 10 }] }, results_sha256: sha('3'), results: {},
+    descriptions_cut: 0, windows_sha256: sha('7'), windows: { 'inserter:1': [{ start: 0, end: 10 }] }, results_sha256: sha('3'), results: { texts: sha('1') },
 });
 const jobFile = (name: string, rate?: number) => ({
-    group: key(name).split('-')[0], name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: {} },
+    group: key(name).split('-')[0], name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { texts: sha('1') } },
     selected: alternative(rate), alternatives: [alternative(rate)], seconds: SECONDS[name],
     properties: { module_sha256: spawnSync('sha256sum', [path.resolve(__dirname, '../game/builds/record-properties.ts')], { encoding: 'utf8' }).stdout.split(' ')[0], seconds: 0.1, problems: [], checked: { 'entity-routes-total': 1 } },
     checks: { module_sha256: checksSha256(), seconds: 0.1, ran: [], failures: [] },
@@ -131,7 +131,7 @@ const runShards = (count: number, rate: (name: string) => number | undefined = (
         const names = select(jobs, durations, i + 1, count, path.join(dir, '_shard.json')).stdout.trim().split(',');
         for (const name of names) fs.writeFileSync(path.join(dir, `${key(name)}.json`), JSON.stringify(jobFile(name, rate(name))));
         fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({
-            format: 't1-blast-3', only: names, count: names.length, jobs: names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') })),
+            format: 't1-blast-6', only: names, count: names.length, jobs: names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') })),
         }));
         return dir;
     });

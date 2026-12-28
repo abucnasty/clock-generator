@@ -1,5 +1,5 @@
 {
-  "format": "clock-record-4",
+  "format": "clock-record-5",
   "job": "fluid-iron-sweep-001-plain",
   "group": "fluid",
   "name": "iron-sweep-001-plain",
@@ -12,6 +12,6 @@
     "inserter:1": "1-230,1876-2105,3751-3980,5626-5855"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 24, "supply": null, "window_cycle_ticks": 7500, "wake_ups": 72, "descriptions_cut": 0, "clock_sha256": "fee5a5ef7b364c4cae696df8b04a20d245a32af08d0e20bfd35a5759b98bead1", "windows_sha256": "a7697cfc4bdde72d0e8c02d81c54a0abeeba1e53e79a815e1dd69ee2515fda14", "results_sha256": "972e870fc3580eddd7c73447dd1d4c6f05538834aaf195a509e4e84296f8a86a"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 24, "supply": null, "window_cycle_ticks": 7500, "wake_ups": 72, "descriptions_cut": 0, "clock_sha256": "fee5a5ef7b364c4cae696df8b04a20d245a32af08d0e20bfd35a5759b98bead1", "windows_sha256": "a7697cfc4bdde72d0e8c02d81c54a0abeeba1e53e79a815e1dd69ee2515fda14", "results_sha256": "fcefeac938d6973ed48a21cfcedd9186bc67ec14c15b84622253b24c0c390a03"}
   ]
 }

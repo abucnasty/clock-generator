@@ -55,8 +55,9 @@ import type { MakerLogSink } from '../../../../src/crafting/run-log/maker-log';
 /** The job file format, which the hash of the job list holds. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
  * of what the clock hash leaves out, for each alternative and for the job. 5: clock_sha256 and text_sha256 hash the blueprint as JSON
- * (before, the encoded string, whose bytes depend on the compression library) */
-const FORMAT = 't1-blast-5';
+ * (before, the encoded string, whose bytes depend on the compression library). 6: the results digests leave out the words of
+ * the texts; record.py reads this format only (JOBS_FORMAT) */
+const FORMAT = 't1-blast-6';
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const OUT = process.env.BLAST_OUT;
 const CLAIMS = process.env.BLAST_CLAIMS || (OUT && path.join(OUT, '.claims'));

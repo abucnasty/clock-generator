@@ -1,5 +1,5 @@
 {
-  "format": "clock-record-4",
+  "format": "clock-record-5",
   "job": "config-IRON_ORE_VOIDER_400_EXACT_SPEED",
   "group": "config",
   "name": "IRON_ORE_VOIDER_400_EXACT_SPEED",
@@ -15,7 +15,7 @@
     "inserter:6": "0-6,10-16,19-25,29-35,38-44,48-54,58-64,67-73,77-83,86-92,96-102,106-112,115-121,125-131,134-140"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "no recovery", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 2450, "descriptions_cut": 0, "clock_sha256": "8d3be83f2b7adfa091b6a825d3ee8972c414fb04b599395d29e341f462cdd94f", "windows_sha256": "0d62a9ff2ee8eb1a181eb2dbe194109a127feb2c78be69d21a3d83ee002a6b33", "results_sha256": "77c333d5fb015acdaa8660cea94bce29f0e4c2bba4bd875a46b31191f63b5bcc"},
-    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 1050, "descriptions_cut": 0, "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "095340943c907116ca2cfc4b6ae37890011c45e3dfb9a76b7aba8c3cc0c11f9d"}
+    {"id": "takt_batches_observed", "verdict": "no recovery", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 2450, "descriptions_cut": 0, "clock_sha256": "8d3be83f2b7adfa091b6a825d3ee8972c414fb04b599395d29e341f462cdd94f", "windows_sha256": "0d62a9ff2ee8eb1a181eb2dbe194109a127feb2c78be69d21a3d83ee002a6b33", "results_sha256": "dc6c58c1742420ba02778e2f8545e32d7f1ce4ce4179acf41cf414dfe5268e73"},
+    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 1050, "descriptions_cut": 0, "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "2ad3f8f25b0e45c56c17bbc1f3ea81a5ee35fb1a6a8cf022ff8e8a29b00e5300"}
   ]
 }

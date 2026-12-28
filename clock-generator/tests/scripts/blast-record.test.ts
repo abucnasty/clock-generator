@@ -22,7 +22,7 @@ const alternative = (e: Edit = {}) => ({
     id: e.id ?? 'even-hands', ...(e.maker !== undefined && { maker: e.maker }), verdict: e.verdict ?? 'stable', holds: e.holds ?? true, rate: e.rate ?? 640, supply: null, window_cycle_ticks: e.window_cycle_ticks ?? 972,
     wake_ups: e.wake_ups ?? 889.0718254784936, clock_sha256: e.clock ?? sha('a'), text_sha256: e.text ?? sha('2'), descriptions_cut: 0,
     windows_sha256: sha('7'), windows: e.windows ?? { 'inserter:1': [{ start: 0, end: 10 }, { start: 54, end: 64 }], 'drill:1': [] },
-    results_sha256: sha('3'), results: { label: sha('1'), assessment: sha('9') },
+    results_sha256: sha('3'), results: { assessment: sha('9'), texts: sha('1') },
 });
 /** What the property module writes into a job file of a result it found nothing wrong with */
 const clean = () => ({
@@ -32,7 +32,7 @@ const clean = () => ({
 /** What the per-job checks module writes into a job file of a result it found nothing wrong with */
 const cleanChecks = () => ({ module_sha256: checksSha256(), seconds: 0.25, ran: ['says what it must', 'and the other'], failures: [] as { check: string; message: string; expected?: string; actual?: string }[] });
 const jobFile = (name: string, alternatives = [alternative(), alternative({ id: 'plain', verdict: 'unstable', clock: sha('b') })], group = 'config', properties: object | null = clean(), checks: object | null = cleanChecks()) => ({
-    group, name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { ids: sha('6') } },
+    group, name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { ids: sha('6'), texts: sha('8') } },
     selected: alternatives[0], alternatives, seconds: 12.5, ...(properties !== null && { properties }), ...(checks !== null && { checks }),
 });
 
@@ -43,7 +43,7 @@ const side = (jobs: Record<string, ReturnType<typeof jobFile>>, hashes: Record<s
     fs.mkdirSync(dir);
     for (const [name, job] of Object.entries(jobs)) fs.writeFileSync(path.join(dir, `${job.group}-${name}.json`), JSON.stringify(job));
     const list = Object.entries(jobs).map(([name, job]) => ({ key: `${job.group}-${name}`, group: job.group, name, config_sha256: hashes[name] ?? sha('c') }));
-    fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({ format: 't1-blast-3', count: list.length, jobs: list }));
+    fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({ format: 't1-blast-6', count: list.length, jobs: list }));
     return dir;
 };
 const folder = () => path.join(tmp, `record${count++}`);
@@ -80,7 +80,7 @@ describe('record.py write', () => {
         const dir = written({ A: jobFile('A') });
         const text = fs.readFileSync(path.join(dir, 'config-A.json'), 'utf8');
         const body = JSON.parse(text);
-        expect(body).toMatchObject({ format: 'clock-record-4', job: 'config-A', group: 'config', name: 'A', config_sha256: sha('c'), job_results_sha256: sha('5'), selected: 'even-hands' });
+        expect(body).toMatchObject({ format: 'clock-record-5', job: 'config-A', group: 'config', name: 'A', config_sha256: sha('c'), job_results_sha256: sha('5'), selected: 'even-hands' });
         expect(body.selected_windows).toEqual({ 'inserter:1': '0-10,54-64', 'drill:1': '' });
         expect(body.alternatives.map((a: any) => a.id)).toEqual(['even-hands', 'plain']);
         expect(Object.keys(body.alternatives[0])).toEqual(['id', 'verdict', 'holds', 'rate', 'supply', 'window_cycle_ticks', 'wake_ups', 'descriptions_cut', 'clock_sha256', 'windows_sha256', 'results_sha256']);
@@ -585,7 +585,7 @@ describe('record.py worse (the never-worse rule)', () => {
     };
     const asRecord1 = (dir: string) => asOld(dir, 'clock-record-1');
 
-    it('reads a base record in an older format: the same verdict as the base in clock-record-4, and no worse rows for an unmoved record', () => {
+    it('reads a base record in an older format: the same verdict as the base in clock-record-5, and no worse rows for an unmoved record', () => {
         const dir = base();
         for (const format of ['clock-record-1', 'clock-record-2', 'clock-record-3'] as const) {
             const old = asOld(dir, format);
@@ -634,7 +634,7 @@ describe('the committed record', () => {
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) {
             const body = JSON.parse(fs.readFileSync(path.join(record_dir, file), 'utf8'));
-            expect(body.format, file).toBe('clock-record-4');
+            expect(body.format, file).toBe('clock-record-5');
             expect(body.job, file).toBe(file.replace(/\.json$/, ''));
             expect(`${body.group}-${body.name}`, file).toBe(body.job);
             expect(body.config_sha256, file).toMatch(/^[0-9a-f]{64}$/);

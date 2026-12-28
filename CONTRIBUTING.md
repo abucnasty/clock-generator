@@ -64,7 +64,7 @@ The slots that carry a rule:
   with `ci: Rec summary` or with a zero-change blast of its own.
   - `ci: Rec summary` says that this check passed and that the pull request changes no file of
     [the record](#the-record-of-the-blast-jobs). It proves that every recorded build still gives the same clocks and results.
-  - It does not prove anything about a build that is not in the record, about the text in an exported blueprint, or about
+  - It does not prove anything about a build that is not in the record, about the texts that a user reads, or about
     the time that Generate takes. A blast of your own, compared with `blast.sh compare`, also counts the clocks whose
     text alone changed. The check generates nothing on a pull request that changes documentation only, and does not run on
     one into a branch other than `master` or `prod`.
@@ -428,7 +428,7 @@ the result is not what it states; `blast.blastrun.ts` runs a job's checks right 
 simulate again from it, a loss or a clock-only run, but never generates), and writes the names that ran and the failures into the job file as `checks`.
 `blast.sh record check` fails on any failure, naming the job, the check and the expected and actual values (in the job summary of "Rec summary" too), and on a job file with no `checks` or
 judged by another version of the module, as it does for the properties. A check never repeats what the record pins (selected id, verdict, holds, rate,
-period, wakeups, windows, clock hash, and the hashes of the label, description, insights and assessment): a moved value is a changed file in `record/`.
+period, wakeups, windows, clock hash, and the hashes of the insights and the assessment without their texts): a moved value is a changed file in `record/`.
 What a check holds is what the record cannot: the expected text of a label, a description or an insight, a decider's description, the
 always-on reasons, the fuel view, a field of the result that is not in the exported clock, or a relation between them. To add one: write it in the file
 of its group (`samples.ts` for a sample as it is, `variants.ts`, `fixtures.ts`) under the job's key, and run the job (`BLAST_ONLY=<name> BLAST_GROUPS=<group> blast.sh run .. <out> --no-store`, then `blast.sh record check <out>`). A check
@@ -579,7 +579,7 @@ release can start from any commit of it.
 4. Write the dated section of the version in the changelog. `node clock-generator/scripts/changelog/entries.js` lists the entries
    of the pull requests merged since the last release: merge them into the few themes a user notices. The lines that stand under
    `[Unreleased]` are taken along into the section.
-5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a clock's text, so the version bump moves
+5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a text, so the version bump moves
    no file in it. A record that differs from the chosen commit stops the pull request.
 6. When the test finds a fault, fix it on `master` first, then `git cherry-pick -x` only that commit to the release branch and write
    the entry of its description into the dated section. Preview the branch, at an address that only a new start of this command changes:
