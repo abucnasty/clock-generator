@@ -363,7 +363,7 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      * Forces the number of output swings per crafting cycle. Without it the generator picks the count and lowers it
      * until the output is stable.
      */
-    terminal_swing_count: z.number().int().positive().optional().describe("The number of output swings in a row of each output machine, or the average where output machines of unequal speed get unequal shares; for an item to destroy, the number of input swings in a row of each machine that destroys it; without it, the generator chooses the number."),
+    terminal_swing_count: z.number().int().positive().optional().describe("The number of output swings in a row of each output machine, or the average where output machines of unequal speed can get unequal shares; where a container stands between the machines and their output inserters, the machines can make another number; for an item to destroy, the number of input swings in a row of each machine that destroys it; without it, the generator chooses the number."),
     /**
      * Run every search that applies for every build: Time-Study Windows, Moved Output Swing, Phase-Shifted Batch, Pitch
      * Pickups and the search for repeated groups. They take most of the time of a generation.

@@ -30,6 +30,6 @@ export function ModelChecks({ selected, generation, assumptions, swing_backoff_r
         </Typography>)}
         <Typography variant="body2" sx={{ mt: 1 }}>{START_LIMITS}</Typography>
         {assumptions}
-        <SwingBackoffReportDisplay report={swing_backoff_report} shows="succeeded" />
+        <SwingBackoffReportDisplay report={swing_backoff_report} shows="succeeded" counts={selected.counts} />
     </Disclosure>;
 }

@@ -93,10 +93,10 @@ describe('the tuning method and selection chips', () => {
 describe('the chips of the settings', () => {
     it('labels the output count in swings or brought-in hands', () => {
         expect(labels(clock())).toContain(swingsChip());
-        expect(labels(clock({ strategy: strategy('takt_batches', 'calculated', plain(1)) }))).toContain(swingsChip(1));
+        expect(labels(clock({ evenOutputSwings: 1, strategy: strategy('takt_batches', 'calculated', plain(1)) }))).toContain(swingsChip(1));
 
         const settings: ClockSettings = { ...plain(), output_count: { kind: 'hands_brought_in', count: 3 } };
-        expect(labels(clock({ strategy: strategy('time_division_windows', 'calculated', settings) }))).toContain(swingsChip(3, 'hands_brought_in'));
+        expect(labels(clock({ evenOutputSwings: 3, strategy: strategy('time_division_windows', 'calculated', settings) }))).toContain(swingsChip(3, 'hands_brought_in'));
     });
 
     it('say the ticks a rounded clock is rounded to, and how fast it runs', () => {

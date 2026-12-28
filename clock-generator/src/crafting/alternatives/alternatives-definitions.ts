@@ -425,7 +425,6 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         }];
     }
-    const even_counts = lower_counts.length + higher_counts.length > 0 && isCountOfEachMachine(base_config, swings);
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
     const observedWindows = (options: GenerateClockOptions, mode: "ordinary" | "wider") =>
         generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => {
@@ -512,7 +511,7 @@ function alternativeDefinitionsFor(
         },
         ...higher_counts.map(higher => ({
             id: `swings-${higher}`,
-            label: outputCountLabel(higher, even_counts),
+            label: outputCountLabel(higher, isCountOfEachMachine(base_config, higher)),
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
             description: `${TAKT_BATCHES} with more output swings in a row, shared by the output `
@@ -523,7 +522,7 @@ function alternativeDefinitionsFor(
         })),
         ...lower_counts.map(lower => ({
             id: `swings-${lower}`,
-            label: outputCountLabel(lower, even_counts),
+            label: outputCountLabel(lower, isCountOfEachMachine(base_config, lower)),
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
             description: `${TAKT_BATCHES} with fewer output swings in a row, shared by the output `

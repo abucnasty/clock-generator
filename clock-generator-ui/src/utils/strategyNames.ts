@@ -93,8 +93,9 @@ export function clockChipsOf(clock: NamedClock): ClockChip[] {
     const { strategy } = clock;
     if (!strategy) return [];
     const row = strategyRowOf(strategy);
-    const settings = settingChipsOf(strategy.settings)
-        .filter(chip => chip.field !== 'output_count' || clock.evenOutputSwings !== undefined);
+    const count = clock.evenOutputSwings;
+    const settings = settingChipsOf({ ...strategy.settings, output_count: { ...strategy.settings.output_count, count: count ?? 0 } })
+        .filter(chip => chip.field !== 'output_count' || count !== undefined);
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },

@@ -51,21 +51,22 @@ export function outputArmsOf(config: Config, registry: Registry = createEntityRe
 }
 
 /**
- * The output swings in a row, where every output machine makes this same whole count in each part of the period. Undefined
- * where no one count is true of each machine: machines of unequal speed, a fraction of a swing, machines that give the target
- * through one container, a fluid. For a destroyed target, the swings that bring the item into each machine that destroys it.
+ * The output swings in a row, where this count is known to be true of every output machine. It is given only if every
+ * inserter the target is counted at takes from the output machine itself (nothing between, such as a chest), and every
+ * output machine makes the same whole number of swings in each part of the period. For a destroyed target, the same holds
+ * of the inserters that drop into each machine that destroys it. Undefined in every other case.
  */
 export function evenOutputSwings(config: Config, cycle: Pick<OutputCyclePlan, "entity_transfer_map">): number | undefined {
     if (isFluidSetpoint(config)) return undefined;
     const registry = createEntityRegistryFromConfig(withoutOutsideSupply(config));
     const target = targetItemOf(config.setpoint);
-    const arms_of = targetMachinesOf(target, registry)
-        .map(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id))
-        .filter(arms => arms.length > 0);
-    const arms = arms_of.flat();
-    if (arms.length === 0 || new Set(arms).size < arms.length) return undefined;
     const planned = new Map(Array.from(cycle.entity_transfer_map.entries(), ([id, { total_transfer_count }]) => [id.id, total_transfer_count]));
-    const [first, ...others] = arms_of.map(ids => ids.reduce((sum, id) => sum.add(planned.get(id) ?? fraction(0)), fraction(0)).toDecimal());
+    const swings_of = targetMachinesOf(target, registry).map(machine => {
+        const inserters = targetInsertersOf(machine, target, registry);
+        const direct = inserters.every(it => (target.counts === "made" ? it.source : it.sink).entity_id.id === machine.entity_id.id);
+        return direct ? inserters.reduce((sum, it) => sum.add(planned.get(it.entity_id.id) ?? fraction(0)), fraction(0)).toDecimal() : 0;
+    });
+    const [first, ...others] = swings_of;
     return first > 0 && Number.isInteger(first) && others.every(swings => swings === first) ? first : undefined;
 }
 

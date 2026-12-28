@@ -5,6 +5,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { validateConfig } from "./validate-config";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { belt, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
 import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/pickup-clock-speed-coverage";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -72,6 +73,16 @@ describe("output machines that fill one container", () => {
                 inserter(5, { type: "chest", id: 3 }, { type: "chest", id: 4 })],
         }), { logger: quiet });
         expect(one).not.toHaveProperty("even_output_swings");
+    });
+
+    // the machine's inserter takes 2 gears a swing and the one that empties the chest 4: 2 swings and 1 in the same time
+    it("give no count for one machine either, where the inserter that empties its container swings less often", () => {
+        const direct = gearSetpoint({ numerator: 1, denominator: 1 }, 2);
+        expect(validateConfig(direct, { logger: quiet }).even_output_swings).toBe(1);
+        const buffered = { ...direct,
+            inserters: [...direct.inserters, inserter(3, { type: "chest", id: 2 }, { type: "chest", id: 3 }, { stack_size: 4 })],
+            chests: [direct.chests![0], { ...direct.chests![1], storage_size: 48 }, infinityChest(3, ["iron-gear-wheel"])] } as Config;
+        expect(validateConfig(buffered, { logger: quiet })).not.toHaveProperty("even_output_swings");
     });
 
     it("give the count of each machine where each has a chest of its own", () => {

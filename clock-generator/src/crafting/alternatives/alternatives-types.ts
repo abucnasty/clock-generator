@@ -664,16 +664,18 @@ export function outputCountLabel(count: number, even: boolean): string {
  * The label of an alternative with the output swings in a row of every output machine (`evenOutputSwings`; without them
  * where the machines differ), e.g. "Takt Batches: 6 output swings in a row",
  * or, for a target that counts an item destroyed, the input swings in a row
- * ("Time-Division Windows: 5 input swings in a row"). The alternatives named after a swing count already say it.
+ * ("Time-Division Windows: 5 input swings in a row"). An alternative named after a swing count before it was made has the
+ * count of its result in place of that one, or "swing count 6" where the result has no such count.
  */
 export function withOutputSwings(definition: Pick<AlternativeDefinition, "label" | "strategy" | "offers_output_count">, strategy: ClockStrategy, swings: number | undefined, counts?: TargetCounts): string {
     // the name of the strategy the run made, in place of the one the label was written with (batched swings: Takt Batches or Round-Robin Polling)
     const label = withResolvedName(definition, definition.label, strategy);
-    if (definition.offers_output_count === true || swings === undefined) {
-        return label;
+    const in_a_row = swings === undefined ? undefined : `: ${swings} ${counts === "destroyed" ? "input" : "output"} swing${swings === 1 ? "" : "s"} in a row`;
+    if (definition.offers_output_count === true) {
+        return label.replace(/: (\d+) (?:in|out)put swings? in a row|, swing count (\d+)/,
+            (_, row?: string, count?: string) => in_a_row ?? `, swing count ${row ?? count}`);
     }
-    return counts === "destroyed" ? `${label}: ${swings} input swing${swings === 1 ? "" : "s"} in a row`
-        : `${label}: ${swings} output swing${swings === 1 ? "" : "s"} in a row`;
+    return `${label}${in_a_row ?? ""}`;
 }
 
 
