@@ -5,7 +5,7 @@ import { withoutOutsideSupply } from "../../../src/config/outside-supply";
 import { OpenRange } from "../../../src/data-types";
 import { copiesRequestOf } from "../../../src/crafting/plan/run-backend";
 import { copiesSpanSeamInput } from "../../../src/crafting/shared-lanes/shared-lane-model";
-import { sharedLaneRunsOf } from "../../../src/crafting/shared-lanes/shared-lane-verdict";
+import { sharedLaneRunsOf } from "../../../src/crafting/shared-lanes/shared-lane-layout";
 import { recordedCoreRun } from "../core-backend";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {}, info() {} };

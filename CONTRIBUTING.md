@@ -105,9 +105,8 @@ Changelogs and pull requests say "user", never "player".
   these rules.
 - `clock-generator-recorder/changelog.txt` is a developer log: one line per change, which may name recording fields.
   Recorder changes are `chore` or `test`.
-- In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add one concise `<area>: <change>` entry under the
-  appropriate category of the current version when a change matters to core maintainers or host integrators. Also give an
-  entry for the user changelog in the description when the change affects generator users.
+- The Rust engine has no changelog of its own: its commits and their pull requests tell what changed. Its
+  [old log](clock-generator-core/CHANGELOG.md) is not continued, so add no line to it.
 
 ## Installing
 

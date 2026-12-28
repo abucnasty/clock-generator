@@ -19,7 +19,8 @@ import { takenTogether } from './shared-lane-lanes';
 import type { CopiesTrialVerdict, JudgedKeyUnavailable } from './shared-lane-trial';
 import type { MissedInWindowCycle, MissedSwingStops, SharedLaneLoss, CopiesMade, RateJudgeOpenCase } from './shared-lane-verdict-types';
 import type { SharedLaneCheckRead } from '../assessment';
-import type { FlowDirection, LaneRowLayout } from './shared-lane-model';
+import type { LaneRowLayout } from './shared-lane-model';
+import type { FlowDirection } from './shared-lane-layout';
 import type { JudgedConfigHash } from './judged-config-hash';
 
 /**

@@ -14,7 +14,7 @@ import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { automationRow } from "../../test-data/automation-row";
 import { currentRunBackend } from "../plan/run-backend";
 import { finishedClockOf, startPlacesOf } from "../trial/selected-clock-check";
-import { laneFeedersOf } from "../shared-lanes/shared-lane-model";
+import { laneFeedersOf } from "../shared-lanes/shared-lane-layout";
 import { modelLanesOf } from "../shared-lanes/shared-lane-lanes";
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };

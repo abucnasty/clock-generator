@@ -81,7 +81,7 @@ const BeltLaneConfigSchema = z.object({
     /**
      * The supply length: the belt before copy 1's pickup, in tiles along the flow from the middle of the first tile where the
      * items come onto the lane (the most upstream feeder) to the middle of copy 1's pickup tile (the most upstream taker of
-     * the config's copy). The run of the copies starts the lane there (crafting/shared-lanes/shared-lane-model.ts `sharedLaneLayoutOf`),
+     * the config's copy). The run of the copies starts the lane there (crafting/shared-lanes/shared-lane-layout.ts `sharedLaneLayoutOf`),
      * full, so the stock on it is the game's, and a supply stop stops the items there. Without it the lane starts 1 tile
      * before copy 1's pickup.
      */

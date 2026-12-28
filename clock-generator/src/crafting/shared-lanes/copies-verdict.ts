@@ -21,7 +21,7 @@ import { windowCycleTicks } from "../../common/subtick-window-cycle";
 import { judgeSharedLanes } from "./shared-lane-verdict";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
 import { copiesFailureCause, holdsWithCopies, sharedLaneCheckRead, sharedLanesNotChecked, type ClockSharedLaneLoss, type SharedLaneCheck } from "../assessment";
-import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
+import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-layout";
 import { isMissingFeature } from "../plan/core-check";
 
 /**
