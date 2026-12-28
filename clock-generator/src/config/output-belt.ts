@@ -8,7 +8,8 @@ import { strictObject } from "./zod-issues";
  * The output belt of a build: the belts from the copies' output inserters to the infinite end, stated in tiles. A config states
  * it in `output_belt`; this file holds its schema, the checks that refuse what the generator does not model, and the
  * geometry derived from it. The run of the copies moves the output on it (crafting/shared-lanes/output-belt-run.ts), on the lines that
- * entities/belt/join/output-belt-join.ts makes from this geometry.
+ * entities/belt/join/output-belt-join.ts makes from this geometry. It leaves out an output belt that the simulator cannot run
+ * (`outputBeltsNotRun` in entities/belt/join/output-line.ts).
  *
  * The section, in its words:
  * - The **side belt** is the belt that a copy's output inserter drops on. It side-loads onto the output belt. Every output
