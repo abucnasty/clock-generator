@@ -95,12 +95,18 @@ const MODE_DESCRIPTIONS: Record<EnableControlMode, string> = {
     [EnableControlMode.CONDITIONAL]: 'On only while your conditions are true.',
 };
 
-/** The modes a rule can be given. Check and Generate refuse a Conditional rule, so only a stored one is shown. */
-const OFFERED_MODES: EnableControlMode[] = [
+const ALL_MODES: EnableControlMode[] = [
     EnableControlMode.AUTO,
     EnableControlMode.ALWAYS,
     EnableControlMode.CLOCKED,
+    EnableControlMode.CONDITIONAL,
 ];
+
+/** The modes a rule can be given: not those that Check and Generate refuse, which are Conditional and, for a drill that feeds a belt, Clocked */
+const offeredModes = (entity_type: 'inserter' | 'drill', sink_type: SourceSinkType): EnableControlMode[] =>
+    entity_type === 'drill' && sink_type === TargetType.BELT
+        ? [EnableControlMode.AUTO, EnableControlMode.ALWAYS]
+        : [EnableControlMode.AUTO, EnableControlMode.ALWAYS, EnableControlMode.CLOCKED];
 
 const REPEAT_HELPER = 'Leave empty to use the period of the clock.';
 /** `every`: the repeat of an entity on a counter of its own; none where it is the window cycle of the clock */
@@ -335,11 +341,11 @@ export function EnableControlFormContent({
     };
 
     const has_override = current_override && current_override.mode !== EnableControlMode.AUTO;
-    // a Conditional rule that is stored, or was when the form opened, stays pickable, so that the user sees what it is and
+    // a refused mode that is stored, or was when the form opened, stays pickable, so that the user sees what it is and
     // can go back to it
-    const has_conditional = [initial.mode, mode, current_override?.mode].includes(EnableControlMode.CONDITIONAL);
-    const shown_modes = has_conditional ? [...OFFERED_MODES, EnableControlMode.CONDITIONAL] : OFFERED_MODES;
-    const copy_from_options = other_rules.filter(({ override: other }) => OFFERED_MODES.includes(other.mode));
+    const offered_modes = offeredModes(entity_type, sink_type);
+    const shown_modes = ALL_MODES.filter(m => [...offered_modes, initial.mode, mode, current_override?.mode].includes(m));
+    const copy_from_options = other_rules.filter(({ override: other }) => offered_modes.includes(other.mode));
     const mode_problems: Partial<Record<EnableControlMode, RuleProblem>> = { [EnableControlMode.CONDITIONAL]: shown_problems.get(mode_id) };
 
     const rule_window_cycle = mode === EnableControlMode.CLOCKED ? ruleWindowCycleOf(draft, timing) : null;

@@ -445,7 +445,7 @@ describe('the window settings that have no field on the page', () => {
         file.drills!.configs[0].overrides = { extra_window_ticks: 3 };
         const back = throughForm(file);
         expect(back.drills!.configs[0].overrides).toStrictEqual({ extra_window_ticks: 3 });
-        expect(ConfigSchema.safeParse(back).error?.issues.map(issue => issue.message)).toEqual(['A drill that feeds a belt can only use ALWAYS control.']);
+        expect(ConfigSchema.safeParse(back).error?.issues.map(issue => issue.message)).toEqual(['A drill that feeds a belt can only use the Always on override.']);
     });
 });
 

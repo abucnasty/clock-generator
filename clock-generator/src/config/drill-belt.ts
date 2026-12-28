@@ -27,7 +27,7 @@ export function drillBeltProblems(config: Build): Problem[] {
         const overrides = drill.overrides;
         if (overrides && (overrides.extra_window_ticks !== undefined
             || (overrides.enable_control !== undefined && overrides.enable_control.mode !== "ALWAYS"))) {
-            report([...at, "overrides"], "A drill that feeds a belt can only use ALWAYS control.");
+            report([...at, "overrides"], "A drill that feeds a belt can only use the Always on override.");
         }
         if ((config.setpoint?.copies ?? 1) !== 1) report(["setpoint", "copies"], "A drill that feeds a belt requires one copy.");
         if (sources.has(target.id)) report([...at, "target"], "Only one drill can feed this belt.");

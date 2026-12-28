@@ -41,7 +41,7 @@ const refusals: [string, string, unknown, RegExp][] = [
     ["offset pickup", "inserters.0.position", { x: 3.5, y: -1.5 }, /position|tile/],
     ["pickup direction", "inserters.0.direction", 8, /north/],
     ["copies", "setpoint.copies", 2, /1|one/],
-    ["drill override", "drills.configs.0.overrides", { enable_control: { mode: "AUTO" } }, /ALWAYS/],
+    ["drill override", "drills.configs.0.overrides", { enable_control: { mode: "AUTO" } }, /Always on/],
     ["second drill", "drills.configs.1.target", { type: "belt", id: 1, drop: { kind: "side-straight", lane: 2, tile: 2, front_end_position: 6 } }, /one drill|second drill/],
     ["inserter feed", "inserters.1.sink", { type: "belt", id: 1 }, /drill|stone lane/],
     ["recycler", "machines.0.result_target.type", "belt", /recycler.*belt/i],
