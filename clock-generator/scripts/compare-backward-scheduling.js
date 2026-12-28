@@ -9,10 +9,11 @@
 // A <build> is a job of the blast's record (config-COPPER_CABLE_FAST), a sample (COPPER_CABLE_FAST) or a config file; without one, every job of
 // the record runs, which takes about three minutes. --json writes all that was found to a file. Run `npm run compile` first.
 //
-// The two runs begin with empty machines, and one can need a window cycle more than the other until it repeats. So one shift by whole
-// window cycles is allowed for the whole build. Where each inserter agrees by a shift of its own only, that is a difference (shift).
-// The walk notes a hand when it is full, so it does not know those still being filled when a run ends: the starts of the last window cycle of
-// a run (TAIL_CYCLES) are left out. A clock with fewer than ROUNDS whole repeats in either run is not equal but not compared.
+// Each run goes on until its state comes back, so what follows is known for good. The hands of the two are then compared over the
+// least span that is a whole number of repeats of both. Where the simulator's state does not come back in RUN_CYCLES window cycles, the hands
+// of the second half of that run are compared, and the clock counts as sampled. Where the walk's state does not come back, there is nothing to
+// compare. The two begin with empty machines, and one can need a window cycle more than the other until it repeats. So one shift by
+// whole window cycles is allowed for the whole build. Where each inserter agrees by a shift of its own only, that is a difference (shift).
 //
 // backward-scheduling-differences.json holds the known differences by cause, build and kind, with the number of clocks. The exit
 // code is 1 when a difference is not in it, and when one of it is gone or has another number of clocks.
@@ -29,14 +30,15 @@ const KINDS = {
     output: "another number of items leaves the build",
     verdict: "the walk accepts what the simulator does not find stable, or the reverse",
     no_output: "no output inserter has planned hands, so the walk accepts without a look at the output",
-    not_compared: "a run has too few whole repeats to compare",
+    not_compared: "the walk does not come back to a state, so there is nothing to compare",
+    sampled: "the simulator does not come back to a state, so its hands are compared over a part of its run",
 };
-/** The whole repeats that are compared, and the last window cycles that are left out */
-const ROUNDS = 2, TAIL_CYCLES = 1;
-/** The most window cycles that a walk gets to come back to a state */
+/** The most window cycles that a walk gets to come back to a state, and the most that are compared */
 const WALK_CYCLES = 400;
-/** The least window cycles of a run, tried in turn until the two agree: a run can take long to repeat from empty machines */
-const RUN_CYCLES = [12, 60, 240];
+/** The same for the simulator */
+const RUN_CYCLES = 240;
+/** Window cycles that both runs go on after what is compared: a hand is known with its item and size only once it is full */
+const TAIL_CYCLES = 1;
 
 // ---- the two runs of one clock ----
 
@@ -48,12 +50,18 @@ function handsInWalk({ record, repeat }, model, window_cycle_ticks, cycles) {
         { tick: cycle * window_cycle_ticks + hand.start, item: hand.item, amount: items.find(it => it.key === hand.item).hand })))]));
 }
 
-/** The same in the simulator, where a hand starts on the tick on which it is not empty any more */
-function handsInSimulator(config, clock_windows, window_cycle_ticks, cycles) {
-    const { simulateClockOnly } = dist("crafting/trial/trial-long-run.js");
+/** A run of the simulator on the windows of a clock, from empty machines */
+function simulate(config, clock_windows, window_cycle_ticks, cycles, detect_repeat) {
+    const { clockBuildRun } = dist("crafting/trial/trial-core.js");
+    const { windowMap } = dist("crafting/installation/index.js");
+    return clockBuildRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windowMap(clock_windows), window_cycle_ticks, quiet,
+        { cold_start: true, warmup_window_cycles: 0, simulate_window_cycles: cycles, machine_stock: true, factorio_states: false, detect_repeat });
+}
+
+/** The hands of each inserter in a run of the simulator, where a hand starts on the tick on which it is not empty any more */
+function handsInSimulator({ machine_stock }) {
     const { itemKey } = dist("crafting/backward-scheduling/build-model.js");
-    const stock = simulateClockOnly(config, clock_windows, window_cycle_ticks, cycles, quiet, { cold_start: true, warmup_window_cycles: 0 });
-    return new Map(stock.inserters.map(({ inserter_id, held, held_item }) => {
+    return new Map(machine_stock.inserters.map(({ inserter_id, held, held_item }) => {
         const hands = [];
         held.forEach((amount, tick) => {
             if (amount <= 0) return;
@@ -80,26 +88,49 @@ function walkWindows(model, clock_windows, window_cycle_ticks, hands, cycles) {
 
 // ---- one clock ----
 
-/** The hands that start within [from, from + ticks), with ticks counted from there and moved on by `shift`, in their order */
-function roundOf(hands, from, ticks, shift = 0) {
-    return hands.filter(({ tick }) => tick >= from && tick < from + ticks).map(({ tick, item }) => [(tick - from + shift) % ticks, item])
-        .sort((a, b) => a[0] - b[0]).join(" ");
+const leastCommonMultiple = (a, b) => {
+    const divisor = (x, y) => y === 0 ? x : divisor(y, x % y);
+    return a / divisor(a, b) * b;
+};
+
+/**
+ * The window cycles that are compared: from which on, and how many. Each run is given with the window cycles until its state came
+ * back and those that it then repeats; the simulator is null where its state did not.
+ */
+function comparedSpan(walk, simulator) {
+    if (simulator !== null) return { from: Math.max(walk.cycles, simulator.cycles), cycles: leastCommonMultiple(walk.repeat, simulator.repeat) };
+    const from = Math.max(walk.cycles, RUN_CYCLES / 2);
+    return { from, cycles: Math.floor((RUN_CYCLES - TAIL_CYCLES - from) / walk.repeat) * walk.repeat };
 }
 
-/** The hands of the two runs in their last whole repeats, by inserter: the text of each, and those that only one has */
-function differencesOf(walked, simulated, model, round_ticks, window_cycle_ticks, end) {
-    const froms = Array.from({ length: ROUNDS }, (_, round) => end - (round + 1) * round_ticks);
-    const agrees = (id, shift) => froms.every(from => roundOf(walked.get(id), from, round_ticks, shift) === roundOf(simulated.get(id) ?? [], from, round_ticks));
-    const ids = model.inserters.map(it => it.id), shifts = Array.from({ length: round_ticks / window_cycle_ticks }, (_, cycle) => cycle * window_cycle_ticks);
-    const counted = shifts.map(shift => ({ shift, different: ids.filter(id => !agrees(id, shift)) }));
-    const { shift, different } = counted.reduce((best, it) => it.different.length < best.different.length ? it : best);
-    if (different.length === 0) return { shift, kinds: [], inserters: [] };
-    const has_own_shift = different.every(id => shifts.some(own => agrees(id, own)));
-    return { shift, kinds: [has_own_shift ? "shift" : "starts"], inserters: different.map(id => {
-        const inRound = (hands, moved) => hands.filter(({ tick }) => tick >= froms[0] && tick < end).map(({ tick }) => (tick - froms[0] + moved) % round_ticks).sort((a, b) => a - b);
-        const walk = inRound(walked.get(id), shift), simulator = inRound(simulated.get(id) ?? [], 0);
-        return { id, hands_in_walk: walk.length, hands_in_simulator: simulator.length,
-            only_in_walk: walk.filter(it => !simulator.includes(it)), only_in_simulator: simulator.filter(it => !walk.includes(it)) };
+/** The hands that start within [from, from + ticks), with ticks counted from there and moved on by `shift`, in their order */
+function handsWithin(hands, { from, ticks }, shift = 0) {
+    return hands.filter(({ tick }) => tick >= from && tick < from + ticks).map(({ tick, item }) => ({ tick: (tick - from + shift) % ticks, item }))
+        .sort((a, b) => a.tick - b.tick);
+}
+
+/**
+ * The hands of the two runs, by inserter, over a span of ticks: the kind of difference, and each hand that only one of them has, with its
+ * item and its tick in the span. `window_cycle_ticks` is the step of the shifts.
+ */
+function differencesOf(walked, simulated, span, window_cycle_ticks) {
+    const textOf = ({ tick, item }) => `${tick} ${item}`;
+    const without = (hands, others) => {
+        const known = new Set(others.map(textOf));
+        return hands.filter(hand => !known.has(textOf(hand)));
+    };
+    const ids = [...walked.keys()], shifts = Array.from({ length: span.ticks / window_cycle_ticks }, (_, cycle) => cycle * window_cycle_ticks);
+    const expected = new Map(ids.map(id => [id, handsWithin(simulated.get(id) ?? [], span)])), texts = new Map(ids.map(id => [id, expected.get(id).map(textOf).join()]));
+    const agrees = (id, shift) => handsWithin(walked.get(id), span, shift).map(textOf).join() === texts.get(id);
+    let shift = 0, different = ids;
+    for (const it of shifts) {
+        const left = ids.filter(id => !agrees(id, it));
+        if (left.length < different.length) [shift, different] = [it, left];
+        if (left.length === 0) return { shift, kinds: [], inserters: [] };
+    }
+    return { shift, kinds: [different.every(id => shifts.some(own => agrees(id, own))) ? "shift" : "starts"], inserters: different.map(id => {
+        const walk = handsWithin(walked.get(id), span, shift), simulator = expected.get(id);
+        return { id, hands_in_walk: walk.length, hands_in_simulator: simulator.length, only_in_walk: without(walk, simulator), only_in_simulator: without(simulator, walk) };
     }) };
 }
 
@@ -111,23 +142,29 @@ function compareRuns({ config, model, clock_windows, window_cycle_ticks, hands, 
     const { terminalsOf } = dist("crafting/backward-scheduling/clock-parts.js");
     const walk = walkWindows(model, clock_windows, window_cycle_ticks, hands, WALK_CYCLES);
     const terminals = terminalsOf(model, hands), no_output = terminals.length === 0 ? ["no_output"] : [];
-    if (walk.repeat === 0) return { kinds: ["not_compared", ...no_output], repeat_cycles: 0, starts_compared: 0, inserters: [] };
+    const nothing = { kinds: ["not_compared", ...no_output], walk_repeats: walk.repeat, simulator_repeats: 0, cycles_compared: 0, starts_compared: 0, inserters: [] };
+    if (walk.repeat === 0) return nothing;
 
-    const round_ticks = walk.repeat * window_cycle_ticks;
-    let found;
-    for (const least of RUN_CYCLES) {
-        const cycles = Math.max(least, walk.cycles + ROUNDS * walk.repeat + TAIL_CYCLES), end = (cycles - TAIL_CYCLES) * window_cycle_ticks;
-        const walked = handsInWalk(walk, model, window_cycle_ticks, cycles), simulated = handsInSimulator(planned_on, clock_windows, window_cycle_ticks, cycles);
-        const { shift, kinds, inserters } = differencesOf(walked, simulated, model, round_ticks, window_cycle_ticks, end);
-        const inRounds = ({ tick }) => tick >= end - ROUNDS * round_ticks && tick < end;
-        const itemsOf = made => terminals.reduce((sum, { id, items, wait_for_full_hand }) => (made.get(id) ?? []).filter(inRounds)
-            .reduce((all, { item, amount }) => all + (wait_for_full_hand ? amount : items.find(it => it.key === item).hand), sum), 0) / (ROUNDS * walk.repeat);
-        const items_in_walk = itemsOf(walked), items_in_simulator = itemsOf(simulated);
-        found = { kinds: [...kinds, ...(Math.abs(items_in_walk - items_in_simulator) > 1e-6 ? ["output"] : []), ...no_output], repeat_cycles: walk.repeat, shift_cycles: shift / window_cycle_ticks,
-            starts_compared: [...walked.values()].flat().filter(inRounds).length, items_in_walk, items_in_simulator, inserters };
-        if (kinds.length === 0) break;
-    }
-    return found;
+    const run = simulate(planned_on, clock_windows, window_cycle_ticks, RUN_CYCLES, true), found = run.state_repeat;
+    const simulator = found === undefined ? null
+        : { cycles: (found.from_bin + found.cycle_bins) * found.window_cycles_per_bin, repeat: found.cycle_bins * found.window_cycles_per_bin };
+    const { from, cycles } = comparedSpan(walk, simulator);
+    if (cycles <= 0 || cycles > WALK_CYCLES) return { ...nothing, simulator_repeats: simulator?.repeat ?? 0 };
+
+    const all = from + cycles + TAIL_CYCLES, span = { from: from * window_cycle_ticks, ticks: cycles * window_cycle_ticks };
+    const walked = handsInWalk(walk, model, window_cycle_ticks, all);
+    // a run ends where its state comes back
+    const simulated = handsInSimulator(simulator === null ? run : simulate(planned_on, clock_windows, window_cycle_ticks, all, false));
+    const { shift, kinds, inserters } = differencesOf(walked, simulated, span, window_cycle_ticks);
+    const inSpan = ({ tick }) => tick >= span.from && tick < span.from + span.ticks;
+    const itemsOf = made => terminals.reduce((sum, { id, items, wait_for_full_hand }) => (made.get(id) ?? []).filter(inSpan)
+        .reduce((so_far, { item, amount }) => so_far + (wait_for_full_hand ? amount : items.find(it => it.key === item).hand), sum), 0) / cycles;
+    const items_in_walk = itemsOf(walked), items_in_simulator = itemsOf(simulated);
+    return {
+        kinds: [...kinds, ...(Math.abs(items_in_walk - items_in_simulator) > 1e-6 ? ["output"] : []), ...no_output, ...(simulator === null ? ["sampled"] : [])],
+        walk_repeats: walk.repeat, simulator_repeats: simulator?.repeat ?? 0, cycles_compared: cycles, shift_cycles: shift / window_cycle_ticks,
+        starts_compared: [...walked.values()].flat().filter(inSpan).length, items_in_walk, items_in_simulator, inserters,
+    };
 }
 
 // ---- the clocks of one build ----
@@ -191,7 +228,9 @@ function recordJobs() {
     Module._load = function (request, ...rest) {
         return request === "vitest" ? { test: { skipIf: () => () => undefined } } : load.call(this, request, ...rest);
     };
-    const groups = process.env.BLAST_GROUPS;
+    // every job, whatever a blast in the same shell is told to leave out
+    const environment = { ...process.env };
+    for (const name of Object.keys(environment)) if (name.startsWith("BLAST_")) delete process.env[name];
     process.env.BLAST_GROUPS = "config,pickup,overhood,front,blocked,containers,variants,fluid";
     try {
         const file = path.join(ROOT, "tests", "game", "builds", ".scratch", "blast.blastrun.ts"), module = new Module(file);
@@ -200,8 +239,8 @@ function recordJobs() {
         compile(module, file, fs.readFileSync(path.join(blast, "blast.blastrun.ts"), "utf8"));
         return module.exports.loadJobs().then(jobs => new Map(jobs.map(job => [module.exports.keyOf(job), job.config])));
     } finally {
-        if (groups === undefined) delete process.env.BLAST_GROUPS;
-        else process.env.BLAST_GROUPS = groups;
+        delete process.env.BLAST_GROUPS;
+        Object.assign(process.env, environment);
     }
 }
 
@@ -211,7 +250,12 @@ async function buildsOf(names) {
         return names.map(name => [path.basename(name, ".json"), () => loadSample(path.resolve(INVOKED_FROM, name))]);
     }
     const jobs = await recordJobs();
-    return names.length === 0 ? [...jobs] : names.map(name => {
+    if (names.length === 0) {
+        const missing = fs.readdirSync(path.join(ROOT, "record")).filter(file => file.endsWith(".json") && !jobs.has(path.basename(file, ".json")));
+        if (missing.length > 0) throw new Error(`No job for ${missing.join(", ")} of the record`);
+        return [...jobs];
+    }
+    return names.map(name => {
         const key = jobs.has(name) ? name : `config-${name}`;
         if (!jobs.has(key)) throw new Error(`No job ${name} in the record`);
         return [key, jobs.get(key)];
@@ -254,13 +298,18 @@ function checkAgainstList(found, { causes, differences }, builds) {
     return { by_status, problems };
 }
 
-const shortened = ticks => ticks.length > 4 ? `${ticks.slice(0, 4).join(", ")} and ${ticks.length - 4} more` : ticks.join(", ") || "none";
+const shortened = hands => {
+    const texts = hands.slice(0, 4).map(({ tick, item }) => `${tick} (${item.replace("|normal", "")})`);
+    return hands.length > 4 ? `${texts.join(", ")} and ${hands.length - 4} more` : texts.join(", ") || "none";
+};
 
-function printClock(build, { clock, window_cycle_ticks, is_accepted, verdict, kinds, repeat_cycles, starts_compared, items_in_walk, items_in_simulator, inserters }) {
-    console.log(`${build} clock ${clock}: ${kinds.join(", ")} (${starts_compared} starts compared, window cycle ${window_cycle_ticks}, repeats after ${repeat_cycles || "-"}, ${is_accepted ? "accepted" : "not accepted"}, ${verdict})`);
+function printClock(build, clock) {
+    const { kinds, inserters, items_in_walk, items_in_simulator } = clock;
+    console.log(`${build} clock ${clock.clock}: ${kinds.join(", ")} (window cycle ${clock.window_cycle_ticks}, the walk repeats after ${clock.walk_repeats || "-"} and the simulator after `
+        + `${clock.simulator_repeats || "-"}, ${clock.starts_compared} starts in ${clock.cycles_compared} window cycles compared, ${clock.is_accepted ? "accepted" : "not accepted"}, ${clock.verdict})`);
     if (kinds.includes("output")) console.log(`    items a window cycle: ${+items_in_walk.toFixed(3)} in the walk, ${+items_in_simulator.toFixed(3)} in the simulator`);
     for (const { id, hands_in_walk, hands_in_simulator, only_in_walk, only_in_simulator } of inserters) {
-        console.log(`    ${id}: ${hands_in_walk} hands in the walk, ${hands_in_simulator} in the simulator; only in the walk at ${shortened(only_in_walk)}; only in the simulator at ${shortened(only_in_simulator)}`);
+        console.log(`    ${id}: ${hands_in_walk} hands in the walk, ${hands_in_simulator} in the simulator; only in the walk ${shortened(only_in_walk)}; only in the simulator ${shortened(only_in_simulator)}`);
     }
 }
 
@@ -296,5 +345,5 @@ async function main(args) {
     if (problems.length > 0) process.exitCode = 1;
 }
 
-module.exports = { compareRuns, checkAgainstList, problemsOfList };
+module.exports = { compareRuns, comparedSpan, differencesOf, checkAgainstList, problemsOfList };
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error); process.exit(2); });

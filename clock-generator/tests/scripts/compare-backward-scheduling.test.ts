@@ -7,14 +7,18 @@ import { withoutOutsideSupply } from '../../src/config/outside-supply';
 import { modelOf, type BuildModel } from '../../src/crafting/backward-scheduling/build-model';
 
 type Windows = Record<string, { start: number; end: number }[]>;
-interface Compared { kinds: string[]; starts_compared: number; inserters: { id: string }[] }
+interface Hand { tick: number; item: string; amount?: number }
+interface Compared { kinds: string[]; starts_compared: number; inserters: { id: string; only_in_walk: Hand[]; only_in_simulator: Hand[] }[] }
+interface Repeat { cycles: number; repeat: number }
 interface DifferenceList {
     causes: Record<string, { status: string; text: string }>;
     differences: { cause: string; kind: string; clocks: Record<string, number> }[];
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { compareRuns, checkAgainstList, problemsOfList } = require('../../scripts/compare-backward-scheduling') as {
+const { compareRuns, comparedSpan, differencesOf, checkAgainstList, problemsOfList } = require('../../scripts/compare-backward-scheduling') as {
     compareRuns: (run: { config: Config; model: BuildModel; clock_windows: Windows; window_cycle_ticks: number; hands: Map<string, number> }) => Compared;
+    comparedSpan: (walk: Repeat, simulator: Repeat | null) => { from: number; cycles: number };
+    differencesOf: (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, span: { from: number; ticks: number }, window_cycle_ticks: number) => Compared & { shift: number };
     checkAgainstList: (found: Map<string, number>, list: DifferenceList, builds: Set<string>) => { by_status: Record<string, number>; problems: string[] };
     problemsOfList: (list: DifferenceList) => string[];
 };
@@ -44,11 +48,54 @@ async function compareOpen(path: string, short: string[] = []): Promise<Compared
  */
 describe('the walk starts each hand on the tick of the simulator, and as many items leave the build', () => {
     it('with inserters that may always swing', async () => {
-        expect(await compareOpen(config_paths.COPPER_CABLE_FAST)).toMatchObject({ kinds: [], inserters: [], starts_compared: 50 });
+        expect(await compareOpen(config_paths.COPPER_CABLE_FAST)).toMatchObject({ kinds: [], inserters: [], walk_repeats: 2, simulator_repeats: 2, starts_compared: 25 });
     });
 
     it('with machines whose output is taken away too slowly', async () => {
-        expect(await compareOpen(config_paths.ACCUMULATOR_320, ['inserter:1', 'inserter:2'])).toMatchObject({ kinds: [], inserters: [], starts_compared: 1420 });
+        expect(await compareOpen(config_paths.ACCUMULATOR_320, ['inserter:1', 'inserter:2'])).toMatchObject({ kinds: [], inserters: [], walk_repeats: 30, simulator_repeats: 30, starts_compared: 710 });
+    });
+});
+
+describe('the hands that are compared', () => {
+    const CYCLE = 100;
+    /** Hands of one inserter from tick 0, with an item each */
+    const hands = (...all: [tick: number, item: string][]) => new Map([['inserter:1', all.map(([tick, item]) => ({ tick, item }))]]);
+    const difference = (walked: Map<string, Hand[]>, simulated: Map<string, Hand[]>, cycles: number) => differencesOf(walked, simulated, { from: 0, ticks: cycles * CYCLE }, CYCLE);
+
+    it('cover a whole number of repeats of both runs, from where both repeat', () => {
+        expect(comparedSpan({ cycles: 3, repeat: 1 }, { cycles: 7, repeat: 6 })).toEqual({ from: 7, cycles: 6 });
+        expect(comparedSpan({ cycles: 9, repeat: 4 }, { cycles: 7, repeat: 6 })).toEqual({ from: 9, cycles: 12 });
+    });
+
+    it('cover the second half of a simulator run that does not repeat, in whole repeats of the walk', () => {
+        expect(comparedSpan({ cycles: 3, repeat: 5 }, null)).toEqual({ from: 120, cycles: 115 });
+    });
+
+    it('differ where a run of a longer repeat begins like the other', () => {
+        const walked = hands([10, 'a'], [110, 'a'], [210, 'a']), simulated = hands([10, 'a'], [110, 'a'], [220, 'a']);
+        expect(difference(walked, simulated, 2).kinds).toEqual([]);
+        expect(difference(walked, simulated, 3)).toMatchObject({
+            kinds: ['starts'], inserters: [{ only_in_walk: [{ tick: 210, item: 'a' }], only_in_simulator: [{ tick: 220, item: 'a' }] }],
+        });
+    });
+
+    it('name a hand of an earlier window cycle', () => {
+        expect(difference(hands([10, 'a'], [110, 'a']), hands([10, 'a'], [12, 'a'], [110, 'a']), 2)).toMatchObject({
+            kinds: ['starts'], inserters: [{ only_in_walk: [], only_in_simulator: [{ tick: 12, item: 'a' }] }],
+        });
+    });
+
+    it('name a hand with another item on the same tick', () => {
+        expect(difference(hands([10, 'a']), hands([10, 'b']), 1)).toMatchObject({
+            kinds: ['starts'], inserters: [{ only_in_walk: [{ tick: 10, item: 'a' }], only_in_simulator: [{ tick: 10, item: 'b' }] }],
+        });
+    });
+
+    it('may come whole window cycles later in the one run, but as many for every inserter', () => {
+        const walked = new Map([...hands([10, 'a']), ['inserter:2', [{ tick: 20, item: 'a' }]]]);
+        const later = (first: number, second: number) => new Map([['inserter:1', [{ tick: first, item: 'a' }]], ['inserter:2', [{ tick: second, item: 'a' }]]]);
+        expect(difference(walked, later(110, 120), 2)).toMatchObject({ kinds: [], shift: 100 });
+        expect(difference(walked, later(110, 20), 2).kinds).toEqual(['shift']);
     });
 });
 
