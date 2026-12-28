@@ -5,6 +5,7 @@ pub(crate) mod copies;
 mod belt_pickup_keys;
 mod controls;
 pub(crate) mod output_belt;
+mod own_slots;
 mod world;
 
 pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
@@ -264,9 +265,9 @@ struct SlotChest {
     /// The config's contents in its order: (slot from 1, item, count)
     contents: Vec<(usize, ItemRef, u32)>,
     put_in: Vec<ItemRef>,
-    /// A car's or tank's fuel slots, then its ammunition slots: the brought items that each takes. Empty where none takes one
+    /// The own slots of a car or a tank (own_slots.rs): the items that each takes. Empty where no slot takes any
     own: Vec<Vec<ItemRef>>,
-    /// Whether a drill fills the own slots too: recorded at a car
+    /// Whether a drill fills them too
     drills_fill_own: bool,
     /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (world/silo.rs)
     silo: Option<SiloParts>,
@@ -418,7 +419,7 @@ fn slot_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
         let count = SlotCell::count_of(count).ok_or_else(|| format!("{where_}: {count} of {} in slot {slot} exceeds u32", item_label_in_error(data, item)))?;
         contents.push((slot, item.clone(), count));
     }
-    Ok(SlotChest { filters, contents, put_in: vec![], own: vec![], drills_fill_own: c.kind == "car", silo: None })
+    Ok(SlotChest { filters, contents, put_in: vec![], own: vec![], drills_fill_own: false, silo: None })
 }
 
 fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
@@ -1117,55 +1118,15 @@ fn passed_on(data: &FactorioGameData, source: &ChestConfig, put_in: &[ItemRef]) 
     put_in.iter().filter(|item| chest.accepts(item) && !silo.is_some_and(|s| s.input_items.contains(item))).cloned().collect()
 }
 
-/// The own slots of a car or a tank, its fuel slots and then its ammunition slots: which of the items that hands (and at a
-/// car drills) bring each takes. Empty where no slot takes any
-fn own_slots_of(config: &Config, data: &FactorioGameData, vehicle: u64, drills_fill: bool, put_into: &[(u64, Vec<ItemRef>)],
-    outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) -> Vec<Vec<ItemRef>> {
-    let Some(entry) = config.chests.iter().flatten().find(|c| c.id == vehicle).and_then(|c| data.entry("container", &c.kind)) else { return vec![] };
-    let mut brought = Vec::new();
-    add_items_of_hands(config, data, vehicle, put_into, &mut brought, outputs_of);
-    if drills_fill {
-        add_items_of_drills(config, vehicle, &mut brought, mined_of);
-    }
-    let holds = |categories: &Value, category: &Value| categories.as_array().is_some_and(|all| all.contains(category));
-    let takes = |fits: &dyn Fn(&Value) -> bool| brought.iter().filter(|item| data.entry("item_prototype", &item.name).is_some_and(fits)).cloned().collect::<Vec<_>>();
-    let fuel = takes(&|item| item["fuel_categories"].as_array().is_some_and(|own| own.iter().any(|c| holds(&entry["burner_fuel_categories"], c))));
-    let mut own = vec![fuel; entry["fuel_slots"].as_u64().unwrap_or(0) as usize];
-    own.extend(entry["ammo_slots"].as_array().into_iter().flatten().map(|gun| takes(&|item| holds(gun, &item["ammo_category"]))));
-    if own.iter().all(Vec::is_empty) { vec![] } else { own }
-}
-
 /// Adds the items put into one chest to its list; `put_into` says what the slot chests before it get
 fn add_items_put_into(config: &Config, data: &FactorioGameData, chest: u64, put_into: &[(u64, Vec<ItemRef>)], items: &mut Vec<ItemRef>,
     outputs_of: &dyn Fn(u64) -> Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) {
-    add_items_of_hands(config, data, chest, put_into, items, outputs_of);
-    let target = |m: &&MachineConfig| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(chest));
-    for m in config.machines.iter().filter(target) {
-        outputs_of(m.id).iter().for_each(|i| add_once(items, i));
-    }
-    add_items_of_drills(config, chest, items, mined_of);
-}
-
-fn add_once(items: &mut Vec<ItemRef>, item: &ItemRef) {
-    if !items.contains(item) {
-        items.push(item.clone());
-    }
-}
-
-/// A drill that drops into the chest puts in what it mines
-fn add_items_of_drills(config: &Config, chest: u64, items: &mut Vec<ItemRef>, mined_of: &dyn Fn(&DrillConfig) -> Option<ItemRef>) {
-    for d in config.drills.iter().flat_map(|d| &d.configs).filter(|d| d.target.kind == "chest" && d.target.id == chest) {
-        if let Some(item) = mined_of(d) {
-            add_once(items, &item);
-        }
-    }
-}
-
-/// What the inserters put into the chest
-fn add_items_of_hands(config: &Config, data: &FactorioGameData, chest: u64, put_into: &[(u64, Vec<ItemRef>)], items: &mut Vec<ItemRef>,
-    outputs_of: &dyn Fn(u64) -> Vec<ItemRef>) {
     let silo = config.chests.iter().flatten().any(|c| c.id == chest && c.kind == "rocket-silo");
-    let mut add = |item: &ItemRef| add_once(items, item);
+    let mut add = |item: &ItemRef| {
+        if !items.iter().any(|i| i == item) {
+            items.push(item.clone());
+        }
+    };
     for a in config.inserters.iter().filter(|a| a.sink.kind == "chest" && a.sink.id == chest) {
         if (silo || a.filter_mode.as_deref() == Some("blacklist")) && a.source.kind == "belt" {
             let lanes = config.belts.iter().filter(|b| b.id == a.source.id).flat_map(|b| &b.lanes).filter_map(|l| l.ingredient.as_ref());
@@ -1204,6 +1165,16 @@ fn add_items_of_hands(config: &Config, data: &FactorioGameData, chest: u64, put_
                 }
             }
             _ => {}
+        }
+    }
+    let target = |m: &&MachineConfig| m.result_target.as_ref().is_some_and(|t| t.member("type") == "chest" && t.member("id").as_u64() == Some(chest));
+    for m in config.machines.iter().filter(target) {
+        outputs_of(m.id).iter().for_each(|i| add(i));
+    }
+    // a drill that drops into the chest puts in what it mines
+    for d in config.drills.iter().flat_map(|d| &d.configs).filter(|d| d.target.kind == "chest" && d.target.id == chest) {
+        if let Some(item) = mined_of(d) {
+            add(&item);
         }
     }
 }
@@ -1510,10 +1481,9 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         }
         put_into.push((*n, items_put_into(config, &data, *n, &outputs_of, &mined_of)));
     }
-    for (n, items) in &put_into {
-        let slots = chests.iter_mut().find(|(k, _)| k == n).and_then(|(_, c)| c.slots.as_mut()).expect("a slot chest");
-        slots.own = own_slots_of(config, &data, *n, slots.drills_fill_own, &put_into, &outputs_of, &mined_of);
-        slots.put_in = items.clone();
+    for (n, items) in put_into {
+        let slots = chests.iter_mut().find(|(k, _)| *k == n).and_then(|(_, c)| c.slots.as_mut()).expect("a slot chest");
+        slots.put_in = items;
     }
     // placeDrillInto: a chest by its own rules (a buffer chest of its item), a machine through its placement port
     for d in &drills {
@@ -1565,6 +1535,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         }
     }
     let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts, admit_belt_pickups)).collect::<Res<Vec<_>>>()?;
+    own_slots::give(config, &data, &mut chests, &listed, &drills);
     if admit_belt_pickups {
         assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
     }

@@ -803,7 +803,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let item = f.world.machines[smi].output_item.ok_or("no item product")?;
         let stack = a.hand_for(sm.main());
         let base = tree.push(Node::ChestRoomAndHeld { container: c, machine: smi, item, stack });
-        let release = tree.push(Node::ChestFullFor { container: c, item });
+        let release = tree.push(Node::ChestFullFor { container: c, item, trunk: false });
         return Ok(tree.push(Node::Latched { latched: false, base, release }));
     }
     if let (Some(_), true) = (f.machine(&a.source), a.sink.starts_with("belt:")) {
@@ -840,7 +840,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         // of the item, so a full slot of barrels is enough for a hand of 16
         let mut ways = vec![tree.push(Node::ChestHoldsInAll { container: c, at_least: every_hand })];
         for &item in f.labels.containers[c].1.iter().filter(|&&item| a.items.contains(&f.world.items[item])) {
-            let full = tree.push(Node::ChestFullFor { container: c, item });
+            let full = tree.push(Node::ChestFullFor { container: c, item, trunk: true });
             let hand = tree.push(Node::ChestHoldsInAll { container: c, at_least: a.hand_for(&f.world.items[item]) });
             ways.push(tree.all_or_any(true, vec![full, hand]));
         }

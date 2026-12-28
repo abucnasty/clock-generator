@@ -224,7 +224,8 @@ impl Container {
                 Some(item) => self.unblocked_item_room(item),
                 None => {
                     let fullness = if put_in.is_empty() { gives } else { put_in };
-                    fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, self.unblocked_item_room(item)))
+                    // the trunk's: what waits for a full vehicle takes from there, and nobody may be left who fills an own slot
+                    fullness.iter().fold(0.0, |most, &item| libm::fmaximum(most, self.unblocked_item_room(item) - self.own_room(item)))
                 }
             },
         }
@@ -264,6 +265,11 @@ impl Container {
     /// `isFull(item)`
     pub fn is_full_for(&self, item: Item) -> bool {
         self.room(Some(item)) <= 0.0
+    }
+
+    /// `isFull(item)` of the trunk alone, for one that waits to take from it
+    pub fn trunk_is_full_for(&self, item: Item) -> bool {
+        self.accepts_in_trunk(item, 1.0) <= 0.0
     }
 
     /// `acceptsHand(held, carried)`: a slot or weight storage by the held item, else by any carried item not full
