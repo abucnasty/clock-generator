@@ -84,7 +84,7 @@ export interface CopiesResult {
     readonly longest_pickup: number;
     /** Whether one copy alone keeps its output from every start, null while it was not asked */
     holds_alone: boolean | null;
-    /** Whether every copy also keeps its output after a stop, null while it was not asked. It is not where one copy alone fails. */
+    /** Whether every copy also keeps its output after a stop, null while it was not asked, so also where one copy alone fails. */
     recovers: boolean | null;
 }
 
