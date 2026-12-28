@@ -1935,7 +1935,7 @@ fn check_swing_distribution(b: &PlanBuild, t: &Transfer, cycle_multiplier: f64) 
                 },
             };
             let animation_total = a.pickup_ticks + a.drop_ticks.clone()? + 2.0 * a.swing_ticks;
-            max_swings_per_sub_cycle(limit, per_tick, a.stack_size, animation_total)
+            max_swings_per_sub_cycle(limit, per_tick, a.hand_for(item), animation_total)
         }
     };
     alternating_distribution_fits(total, cycle_multiplier, most_allowed).map_err(|e| format!("{}: {e}", t.entity))?;

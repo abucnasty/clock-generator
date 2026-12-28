@@ -4,6 +4,14 @@ import {
     createAlternatingDistribution,
     SwingCapacityConstraints
 } from './swing-distribution';
+import { ConfigSchema } from '../../../config/schema';
+import { itemRef } from '../../../data/item-ref';
+import { fraction } from '../../../data-types/fraction';
+import { TargetProductionRate } from '../../generate/target-production-rate';
+import { quiet } from '../../generate-blueprint-test-helpers';
+import { unclockedRun } from '../../plan/unclocked-run-build';
+import { createEntityRegistryFromConfig } from '../config-registry';
+import { OutputCyclePlan } from './output-cycle';
 
 describe('computeMaxSwingsPerSubCycle', () => {
     it.each<{ title: string, constraints: SwingCapacityConstraints, expected: number }>([
@@ -99,6 +107,31 @@ describe('alternating distribution properties', () => {
                 expect(result.reduce((a, b) => a + b, 0), context).toBe(total);
                 expect(Math.max(...result) - Math.min(...result), context).toBeLessThanOrEqual(1);
             }
+        }
+    });
+});
+
+describe('fractional swings of an item that stacks lower than the hand', () => {
+    it('fit under the insertion limit in the plan and in the simulator core: 40 single asteroid chunks a cycle', () => {
+        // promethium science takes 25 chunks a craft and holds 50; a chunk stacks to 1, so a hand of 16 brings one a swing.
+        // A cycle of one output hand is 1.6 crafts: 40 swings of chunks, and a tenth of a hand of quantum processors
+        const inputs = ['promethium-asteroid-chunk', 'quantum-processor', 'biter-egg'].map(name => itemRef(name));
+        const arm = { prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 };
+        const config = ConfigSchema.parse({
+            setpoint: { item: itemRef('promethium-science-pack'), items_per_second: 2, copies: 1 },
+            machines: [{ id: 1, recipe: itemRef('promethium-science-pack'), productivity: 0, crafting_speed: 2, prototype: 'assembling-machine-3' }],
+            belts: [],
+            chests: [...inputs.map((item_name, index) => ({ type: 'infinity-chest', id: index + 1, item_filter: [{ item_name, request_count: 100 }] })),
+                { type: 'infinity-chest', id: 4, item_filter: [], remove_unfiltered_items: true }],
+            inserters: [...inputs.map((item, index) => ({ ...arm, id: index + 1, source: { type: 'chest', id: index + 1 }, sink: { type: 'machine', id: 1 }, filters: [item] })),
+                { ...arm, id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 4 } }],
+            overrides: { terminal_swing_count: 1 },
+        });
+        const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config,
+            fraction(1), config.overrides, undefined, true);
+        const core_plan = unclockedRun(config, { logger: quiet, fractional_swings: true }).run.output_cycle_plan;
+        for (const { swing_distribution } of [plan, core_plan]) {
+            expect(swing_distribution?.get('inserter:1')?.swings_per_subcycle).toEqual(Array(10).fill(40));
         }
     });
 });

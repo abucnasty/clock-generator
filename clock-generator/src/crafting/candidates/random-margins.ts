@@ -1,5 +1,5 @@
 import { type ItemRef } from "../../data/item-ref";
-import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../../entities";
+import { amountVariance, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../../entities";
 import type { ExcessLoss } from "../trial/disturbance-trial";
 import type { Ingredient } from "../../data";
 import { ItemMap } from "../../data/item-ref";
@@ -334,11 +334,16 @@ export function randomAmountMargins(
             }
             const sigma = Math.sqrt(variance);
             const needed = excessAtLevel(output.ingredient, rolls, level);
-            // an inserter that takes other results that come by chance too needs whole hands of its room for their excess
-            const hand = takers[0].metadata.stack_size;
+            // an inserter that takes other results that come by chance too needs whole hands of its room for their excess:
+            // a hand of another result takes the place of one hand of this one, whatever either holds
+            const hand = handSizeFor(takers[0], output.item_name);
             const for_others = machine.outputs
-                .filter(other => other !== output && takers.some(taker => taker.filtered_items.has(other.item_name)))
-                .reduce((sum, other) => sum + Math.ceil(excessAtLevel(other.ingredient, rolls, level) / hand) * hand, 0);
+                .filter(other => other !== output)
+                .reduce((sum, other) => {
+                    const taker = takers.find(it => it.filtered_items.has(other.item_name));
+                    return taker === undefined ? sum
+                        : sum + Math.ceil(excessAtLevel(other.ingredient, rolls, level) / handSizeFor(taker, other.item_name)) * hand;
+                }, 0);
             const before = roomOf(takers, output.item_name, windows, plan, cycles) - for_others;
             // the hands that are missing, shared by the takers: a swing more on that many of each one's windows
             const added = before < needed ? Math.ceil((needed - before) / hand / takers.length) : 0;
@@ -402,7 +407,7 @@ function roomOf(takers: Inserter[], item: ItemRef, windows: ReadonlyMap<string, 
         const ranges = windows.get(taker.entity_id.id);
         // a taker without windows is always enabled: it takes whatever comes
         const fit = ranges === undefined ? Infinity : ranges.reduce((sum, range) => sum + handsThatFit(range, taker.animation.total.ticks), 0);
-        room += (fit - planned_hands) * taker.metadata.stack_size;
+        room += (fit - planned_hands) * handSizeFor(taker, item);
     }
     return room;
 }
