@@ -1,6 +1,7 @@
 # Rust engine changelog
 
 This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
+It is not continued. `git log -- clock-generator-core`, run in the root folder, lists all changes, the later ones included.
 
 ## [0.3.0]
 
