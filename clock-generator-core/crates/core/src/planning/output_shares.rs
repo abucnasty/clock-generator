@@ -333,7 +333,7 @@ pub(super) fn allocate_output_transfers<'a>(
     let why = match forced {
         None => {
             let whole_count = if !fractional_swings {
-                format!(" Planned at {} whole output swings.", swings.numerator())
+                format!(" Planned at swing count {}.", swings.numerator())
             } else {
                 String::new()
             };

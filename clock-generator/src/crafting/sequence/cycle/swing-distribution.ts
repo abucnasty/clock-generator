@@ -26,12 +26,11 @@ export class FractionalSwingsRefusedError extends Error {
 
 /**
  * Why a run that asked for fractional swings makes no clock where they are refused (FractionalSwingsRefusedError) and the
- * whole count below them the cycle plan accepts has every inserter's swings whole: that is the clock of `count` output swings.
+ * whole count below them the cycle plan accepts has every inserter's swings whole: that is the clock of swing count `count`.
  */
 export function fractionalSwingsWholeAt(refusal: FractionalSwingsRefusedError, count: number): Error {
-    const swings = `${count} output swing${count === 1 ? "" : "s"}`;
-    return new CodedError(`${refusal.message} At ${swings} in a row, the most the insertion limits allow, every inserter makes a whole `
-        + `number of swings for each group of them: the clock of ${swings}.`, refusal.reason ?? reasonOf("other"));
+    return new CodedError(`${refusal.message} At swing count ${count}, the most the insertion limits allow, every inserter makes a whole `
+        + `number of swings in each part of the period: the clock of swing count ${count}.`, refusal.reason ?? reasonOf("other"));
 }
 
 /**

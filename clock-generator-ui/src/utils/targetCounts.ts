@@ -61,8 +61,8 @@ export const FORCE_TEXT = {
             'Leave empty to let the generator pick the count, lower it until the output holds the rate, and offer other counts as clocks.'],
         field: 'Output swings in a row',
         /** What the counts of the backoff report mean */
-        swing_count: 'The swing count is the output swings in a row that the clock plans for each output machine. It is an average if the machines have unequal speeds. '
-            + 'If a container stands between the machines and their output inserters, the machines can make another number of swings.',
+        swing_count: 'The swing count is a number of the plan. It can differ from the output swings in a row of an output machine: if the machines have unequal speeds, '
+            + 'if a container stands at the output, or if the plan has a fraction of a swing.',
         note: 'Note: Each output machine’s total output swings are divided equally among its output inserters; per-inserter counts may be fractional.',
     },
     destroyed: {
@@ -72,7 +72,8 @@ export const FORCE_TEXT = {
             'The total is divided equally among the inserters that bring it in; each inserter\'s count may be fractional.',
             'Leave empty to let the generator pick the count and lower it until the clock holds the rate.'],
         field: 'Input swings in a row for each machine that destroys the item',
-        swing_count: 'The swing count is the input swings in a row that the clock plans for each machine that destroys the item.',
+        swing_count: 'The swing count is a number of the plan. It can differ from the input swings in a row of a machine that destroys the item: if the machines have unequal speeds, '
+            + 'or if the plan has a fraction of a swing.',
         note: 'Note: Each machine’s input swings are divided equally among the inserters that bring the item in; per-inserter counts may be fractional.',
     },
 } as const;

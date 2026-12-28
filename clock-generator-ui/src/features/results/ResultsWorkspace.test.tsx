@@ -631,14 +631,14 @@ describe('model details in diagnostics', () => {
         const { user } = results(views, index, index, report satisfies Simulation['swing_backoff_report']);
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
-        expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
+        expect(backoff.textContent).toContain('Swing Backoff Triggered');
         expect(backoff.textContent).toContain('The rate holds at swing count 3, down from 4.');
         expect(backoff.closest('.MuiAlert-root')).toBeNull();
         expect(document.querySelectorAll('[data-swing-backoff]')).toHaveLength(1);
         expect(fold.open).toBe(false);
         fold.open = true;
         await user.click(within(backoff as HTMLElement).getByRole('button', { name: 'View Details' }));
-        expect(await screen.findByRole('dialog', { name: 'Output Swing Backoff Report' })).toBeTruthy();
+        expect(await screen.findByRole('dialog', { name: 'Swing Backoff Report' })).toBeTruthy();
     });
 });
 
@@ -768,10 +768,10 @@ describe('timing and diagnostics with saved build data', () => {
         expect(diag_button.getAttribute('aria-description')).toBe('Additional findings');
         expect(diag_button.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
         const dialog = await diagnostics(user);
-        expect(within(dialog).getByText('Output Swing Backoff Failed')).toBeTruthy();
+        expect(within(dialog).getByText('Swing Backoff Failed')).toBeTruthy();
         expect(dialog.querySelector('[data-oscillation]')).toBeTruthy();
-        await user.click(within(within(dialog).getByText('Output Swing Backoff Failed').closest<HTMLElement>('.MuiAlert-root')!).getByRole('button', { name: 'View Details' }));
-        expect((await screen.findByRole('dialog', { name: 'Output Swing Backoff Failed' })).textContent)
+        await user.click(within(within(dialog).getByText('Swing Backoff Failed').closest<HTMLElement>('.MuiAlert-root')!).getByRole('button', { name: 'View Details' }));
+        expect((await screen.findByRole('dialog', { name: 'Swing Backoff Failed' })).textContent)
             .toContain(`Lower the setpoint, adjust your build, or set ${forced} in Advanced.`);
     });
 

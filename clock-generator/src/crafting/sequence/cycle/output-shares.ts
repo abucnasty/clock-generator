@@ -125,7 +125,7 @@ export function outputShareRefusal(message: string): CodedError | undefined {
     const reason = reasonOf("output_share_limit", {
         hands_required: match[1], window_cycle_ticks: Number(match[2]),
     });
-    const planned = / Planned at (\d+) whole output swings\.$/.exec(message);
+    const planned = / Planned at swing count (\d+)\.$/.exec(message);
     return planned === null ? new CodedError(message, reason) : new OutputShareAllocationError(message, reason, Number(planned[1]));
 }
 
@@ -236,7 +236,7 @@ export function allocateOutputTransfers(
     const group = groups[0];
     const attempted = last ?? { demand: swings.multiply(group.machines.length).multiply(first), period,
         limits: group.machines.map(machine => limitOf(machine, period, hand)) };
-    const whole_count = fractional_swings ? "" : ` Planned at ${swings.get_numerator} whole output swings.`;
+    const whole_count = fractional_swings ? "" : ` Planned at swing count ${swings.get_numerator}.`;
     throw refusal(attempted.demand, attempted.period, attempted.limits, forced === undefined
         ? `No balanced whole-hand repeat fits below the ${SIMULATION_BUDGET_TICKS}-tick period and counter limit.${whole_count}`
         : `The forced repeat of ${forced} cycles must also fit the balanced transfers and the ${SIMULATION_BUDGET_TICKS}-tick limit.`);

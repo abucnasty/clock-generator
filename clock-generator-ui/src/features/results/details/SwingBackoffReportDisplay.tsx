@@ -45,7 +45,7 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
         <>
             {is_success ? (
                 <Box sx={{ mt: 1 }} data-swing-backoff="">
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Output Swing Backoff Triggered</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Swing Backoff Triggered</Typography>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                         <Typography variant="body2">{summary_text}</Typography>
                         {details}
@@ -53,13 +53,13 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
                 </Box>
             ) : (
                 <Alert severity="error" sx={{ mt: 2 }} action={details}>
-                    <AlertTitle>Output Swing Backoff Failed</AlertTitle>
+                    <AlertTitle>Swing Backoff Failed</AlertTitle>
                     <Typography variant="body2">{summary_text}</Typography>
                 </Alert>
             )}
 
             <AppDialog open={open} onClose={() => setOpen(false)} close_button dividers
-                title={is_success ? 'Output Swing Backoff Report' : 'Output Swing Backoff Failed'}>
+                title={is_success ? 'Swing Backoff Report' : 'Swing Backoff Failed'}>
                 <Typography variant="body2" sx={{ mb: 2 }}>
                     {is_success ? (
                         <>

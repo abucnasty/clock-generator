@@ -39,7 +39,7 @@
         {"swings":3,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":72,"denominator":1},"cycles":1,"window_cycle_ticks":72,"kept":true},
         {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":48,"denominator":1},"cycles":3,"window_cycle_ticks":144,"kept":true},
         {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":24,"denominator":1},"cycles":3,"window_cycle_ticks":72,"kept":true},
-        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: part 1 of the period requires 4 swings, but maximum allowed is 3 due to insertion limits. Total swings: 34 in 8 parts. At 6 output swings in a row, the most the insertion limits allow, every inserter makes a whole number of swings for each group of them: the clock of 6 output swings."}}}
+        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: part 1 of the period requires 4 swings, but maximum allowed is 3 due to insertion limits. Total swings: 34 in 8 parts. At swing count 6, the most the insertion limits allow, every inserter makes a whole number of swings in each part of the period: the clock of swing count 6."}}}
       ],
       "utilization": [
         {

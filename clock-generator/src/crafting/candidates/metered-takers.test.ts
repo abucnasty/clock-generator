@@ -82,7 +82,7 @@ describe("the metered fallback task with an explicit planning override", () => {
         secondary_planning: { source: "primitive-primary" as const, terminal_swing_count: 6 } };
 
     it.each([
-        { overrides: { terminal_swing_count: 1 }, reason: /1 output swing/ },
+        { overrides: { terminal_swing_count: 1 }, reason: /at swing count 1\b/ },
         { overrides: { lcm: 2 }, reason: /period of 2 parts/i },
     ])("keeps the caller's $overrides when the worker attempts the fallback", async ({ overrides, reason }) => {
         const configuration = await utility();

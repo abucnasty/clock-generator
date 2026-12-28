@@ -28,7 +28,7 @@ describe("why the selected clock does not meet goal 1, as a generation says it",
                 + "generate again. Not made: Time-Study Windows (The primary clock's 9,680-tick period exceeds the 2,400-tick limit); "
                 + "Moved Output Swing (The primary clock's 9,680-tick period exceeds the 2,400-tick limit); Time-Division Windows (only "
                 + "made where every inserter takes from a machine or a chest; inserter 5 takes from a belt); Phase-Shifted Batch (no Phase-Shifted Batch passes the clock-only check); "
-                + "Round-Robin Polling, metered takers (metered takers cannot use the requested output swing count AUTO on a period of 121 parts); "
+                + "Round-Robin Polling, metered takers (metered takers cannot use the requested swing count AUTO on a period of 121 parts); "
                 + "Coordinated Sources (no source has another choice than the recommended clock's); "
                 + "Takt Batches with timed outputs (A target output inserter is set to Always on).",
         });
