@@ -36,13 +36,25 @@
    "status": "fault",
    "text": "One of the walks of the check ends before it comes back to a state, and the check then judges the last quarter of it, which here is not yet settled. A longer walk keeps the output."
   },
+  "long_handed_return": {
+   "status": "fault",
+   "text": "In the walk a long-handed inserter is back a tick sooner than in the simulator. It shows only where several hands start in one window. With one tick more the starts agree."
+  },
+  "same_tick_store": {
+   "status": "fault",
+   "text": "In the walk an inserter takes from a store what another one puts there on the same tick. In the simulator it takes it on the next one."
+  },
+  "reopened_machine": {
+   "status": "fault",
+   "text": "A machine that was full of its product opens again within a tick. The walk lets an inserter with several items bring the later ones on that tick and the first one only on the next. When it waits for all of them, the starts agree with the simulator."
+  },
+  "kits_not_asked": {
+   "status": "fault",
+   "text": "The walk finds nothing against the clock. It is offered as one with another length of its windows, and the check was not asked about open kits, since six clocks were proven before. When it is asked, it accepts the clock."
+  },
   "start_of_iron_ore": {
    "status": "unexplained",
    "text": "The clocks on which the starts still differ when the machine begins without iron ore. Not known."
-  },
-  "start_of_lds": {
-   "status": "unexplained",
-   "text": "The clock on which the starts still differ when the inserters of one machine go by their order in the build. Not known."
   },
   "belt_phase": {
    "status": "unexplained",
@@ -55,6 +67,18 @@
   "state_with_a_drill": {
    "status": "unexplained",
    "text": "No difference was found, but over a part of the run only. Each of the builds has a drill, and what their machines and inserters hold does come back in the simulator. Which part of the state does not is not known."
+  },
+  "starts_of_circuits": {
+   "status": "unexplained",
+   "text": "Some hands start a few ticks earlier or later than in the simulator, or bring two items in another order. Not known."
+  },
+  "verdict_of_supercapacitors": {
+   "status": "unexplained",
+   "text": "The walk keeps the output. In the simulator one clock is short of it, and one does not recover from a stop of the batteries, from which the walk recovers wherever it was tried. Not known."
+  },
+  "verdict_of_rocket_fuel": {
+   "status": "unexplained",
+   "text": "In the simulator one clock does not recover from a stop of the jellynuts, and one is short of the output. The walk accepts both. Not known."
   }
  },
  "differences": [
@@ -134,7 +158,7 @@
    "kind": "starts",
    "clocks": {
     "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 1,
-    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
+    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 2
    }
   },
   {
@@ -155,7 +179,9 @@
    "cause": "fuel",
    "kind": "not_compared",
    "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 6
+    "config-IRON_BACTERIA_380_CULTIVATION": 6,
+    "config-ROCKET_FUEL_60": 6,
+    "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 6
    }
   },
   {
@@ -163,7 +189,9 @@
    "kind": "verdict",
    "clocks": {
     "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1,
-    "config-IRON_BACTERIA_380_CULTIVATION": 1
+    "config-IRON_BACTERIA_380_CULTIVATION": 1,
+    "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY": 1,
+    "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 1
    }
   },
   {
@@ -177,15 +205,7 @@
    "cause": "start_of_iron_ore",
    "kind": "starts",
    "clocks": {
-    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2,
     "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
-   }
-  },
-  {
-   "cause": "start_of_lds",
-   "kind": "starts",
-   "clocks": {
-    "config-LDS_240": 1
    }
   },
   {
@@ -206,10 +226,65 @@
    "cause": "state_with_a_drill",
    "kind": "sampled",
    "clocks": {
-    "config-IRON_PLATE_80_CAR_CHEST": 4,
-    "config-STEEL_PLATE_26_WAGON_CHEST": 4,
+    "config-IRON_PLATE_80_CAR_CHEST": 6,
+    "config-STEEL_PLATE_26_WAGON_CHEST": 6,
     "config-STONE_BRICK_120_DRILL_DIRECT_INSERT": 4,
-    "variants-STEEL_HUB_26_CONTAINER_OUTPUT": 4
+    "variants-STEEL_HUB_26_CONTAINER_OUTPUT": 6,
+    "config-GRENADE_240_FILLS_BELT_EXACTLY": 6
+   }
+  },
+  {
+   "cause": "long_handed_return",
+   "kind": "starts",
+   "clocks": {
+    "config-ELECTRONIC_CIRCUIT_LONG_HANDED": 4
+   }
+  },
+  {
+   "cause": "same_tick_store",
+   "kind": "starts",
+   "clocks": {
+    "containers-container-car-mixed": 2,
+    "containers-container-tank-mixed": 2,
+    "containers-container-wagon-legendary-mixed": 2
+   }
+  },
+  {
+   "cause": "reopened_machine",
+   "kind": "starts",
+   "clocks": {
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 1
+   }
+  },
+  {
+   "cause": "kits_not_asked",
+   "kind": "verdict",
+   "clocks": {
+    "config-LDS_240": 1
+   }
+  },
+  {
+   "cause": "starts_of_circuits",
+   "kind": "starts",
+   "clocks": {
+    "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 6,
+    "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 6,
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 4
+   }
+  },
+  {
+   "cause": "verdict_of_supercapacitors",
+   "kind": "verdict",
+   "clocks": {
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 2
+   }
+  },
+  {
+   "cause": "verdict_of_rocket_fuel",
+   "kind": "verdict",
+   "clocks": {
+    "config-ROCKET_FUEL_60": 1,
+    "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 1
    }
   }
  ]
