@@ -37,7 +37,7 @@ const ResearchBaseSchema = z.object({
     })).describe("The rocket silos that research gives productivity."),
     inserters: z.array(z.object({
         id: entity_id.describe("The number of the inserter."),
-        stack_size: z.number().int().positive().optional().describe("The hand that the blueprint sets for the inserter. Research does not change it."),
+        stack_size: z.number().int().positive().optional().describe("The stack size that the blueprint sets for the inserter. The hand is never larger than research allows."),
     })).describe("The inserters that research gives a hand."),
     belts: z.array(z.object({
         id: entity_id.describe("The number of the belt."),

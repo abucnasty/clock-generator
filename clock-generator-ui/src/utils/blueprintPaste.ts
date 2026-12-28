@@ -305,7 +305,7 @@ const FIELD_WORDS: Record<string, string> = {
     'lane-item': 'what the lane holds',
 };
 
-const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed'>, string> = {
+const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed' | 'inserter:hand-capped'>, string> = {
     'world:unknown-name': 'not read: the site has no data for it.',
     'world:bad-entity': 'not read: the blueprint gives it no place or direction the site can use.',
     'world:duplicate-number': 'not read: another entity of the blueprint has its number.',
@@ -513,6 +513,9 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     }
     if (note.code === 'drop:side-loaded') {
         return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
+    }
+    if (note.code === 'inserter:hand-capped') {
+        return `it gets stack size ${note.value ?? '?'}, the most the research profile allows. The blueprint sets a higher one.`;
     }
     if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);

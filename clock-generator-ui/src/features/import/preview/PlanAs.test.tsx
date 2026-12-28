@@ -126,7 +126,7 @@ it('preserves distinct research values through real contiguous composite maps an
     const later = applyResearch(plan.candidate, mapped.base, { profile: 'Later', template: null, bonuses }, JSON.parse(factorioData));
     expect(later.build.machines.map(row => row.productivity)).toEqual([25, 35, 65]);
     expect(later.build.drills!.configs.map(row => row.productivity)).toEqual([30, 40, 70]);
-    expect(later.build.inserters.map(row => row.stack_size)).toEqual([1, 2, 3, 4, 5, 6, 13, 14, 15]);
+    expect(later.build.inserters.map(row => row.stack_size)).toEqual([1, 2, 3, 4, 5, 6, 8, 8, 8]);
     expect(later.build.belts[0].lanes[0].stack_size).toBe(2);
     expect(block.base.machines).toHaveLength(6);
 });

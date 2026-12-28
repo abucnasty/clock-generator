@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.12.4
+Date: 2026-12-28
+  Changes:
+    - The export writes the hand an inserter really uses as its stack_size: a stack size override above what research allows no longer counts
+---------------------------------------------------------------------------------------------------
 Version: 0.12.3
 Date: 2026-12-15
   Changes:
