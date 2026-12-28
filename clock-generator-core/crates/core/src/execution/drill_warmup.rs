@@ -24,6 +24,9 @@ fn counters(world: &mut World, mut visit: impl FnMut(f64) -> Option<f64>) {
     for arm in &mut world.inserters {
         update(&mut arm.items_picked_up);
         update(&mut arm.items_dropped);
+        if let Some((_, dropped)) = &mut arm.target_dropped {
+            update(dropped);
+        }
     }
     for machine in &mut world.machines {
         update(&mut machine.total_crafted);

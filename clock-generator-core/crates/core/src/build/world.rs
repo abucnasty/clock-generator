@@ -882,6 +882,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             held: None,
             items_picked_up: 0.0,
             items_dropped: 0.0,
+            target_dropped: None,
             status: InserterPhase::Idle,
             waits_for_sink: false,
             enabled: true,

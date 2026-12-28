@@ -198,3 +198,4 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many equal parts the planner gives the period
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`
+- simulation: the output of a made target counts only that item where an output inserter carries others too; the stock detail "hands" gives that inserter's held items

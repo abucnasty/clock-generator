@@ -23,7 +23,7 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
         let words = crate::keys::observed_words(&mut world, false)?;
         let mut key = format!("{}:", (request.circuit_latency - world.tick).max(0));
         for word in &words { write!(key, "{word:x},").expect("write to String"); }
-        let sum = |ids: &[usize]| ids.iter().map(|&id| world.inserters[id].items_dropped).sum::<f64>();
+        let sum = |ids: &[usize]| ids.iter().map(|&id| world.inserters[id].output_dropped()).sum::<f64>();
         let done = request.known.contains(&key) || !own.insert(key.clone());
         rows.push(json!({"key":key,"tick":world.tick,"dropped":sum(&outputs),"exports":exports.iter().map(|ids| sum(ids)).collect::<Vec<_>>()}));
         if done { break; }

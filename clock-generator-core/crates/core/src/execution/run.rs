@@ -705,6 +705,12 @@ fn run_clock(
                 .iter()
                 .map(|id| labels.inserters.iter().position(|(l, _)| l == id).ok_or(format!("output inserter {id} not in the build")))
                 .collect::<Res<_>>()?;
+            // an output inserter that carries other items too, of every copy, counts what it drops of the target
+            if let Some(target) = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item)) {
+                for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
+                    arm.target_dropped = plan.all_output_inserters.contains(&crate::copies::twin_of(id)).then_some((target, 0.0));
+                }
+            }
             let fluid_outputs: Vec<usize> = if plan.fluid_per_cycle.is_some() {
                 plan.output_machines.iter().map(|id|
                     labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build")))
@@ -887,7 +893,7 @@ fn run_clock(
             let mut next_cycle_end = shadow.as_ref().and_then(|s| s.first_cycle_end(start));
             // `outputDropsOf`, in a planning run with late output hands: what the output inserters had dropped at the warm-up's start and where
             // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
-            let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
+            let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>();
             let count_late = fill_late || !late_output_hands.is_empty();
             let mut at_cycle_starts = if count_late { vec![dropped_now(&world)] } else { Vec::new() };
             let mut next_late_end = (count_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
@@ -975,6 +981,7 @@ fn run_clock(
     transfers.log = (input.members.transfers || input.members.final_history || (recording_histories && !exported.is_empty())).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
     transfers.recording = recording_histories;
+    transfers.output_item = outputs.iter().find_map(|&k| world.inserters[k].target_dropped).map(|(target, _)| target);
     transfers.set_output_counts(
         (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
     );
@@ -1003,7 +1010,7 @@ fn run_clock(
     if !(recorded.is_finite() && recorded >= 0.0) {
         return Err(format!("a recorded span of {recorded} ticks"));
     }
-    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>() + produced(world);
+    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>() + produced(world);
     let dropped_before = dropped(&world);
     let mut orbit_output = Vec::new();
     let mut previous_bin_output = dropped_before;

@@ -73,6 +73,8 @@ pub struct Inserter {
     pub held: Option<(Item, f64)>,
     pub items_picked_up: f64,
     pub items_dropped: f64,
+    /// On an output inserter that carries other items beside a target counted as made: the target, and what it dropped of it
+    pub target_dropped: Option<(Item, f64)>,
     pub status: InserterPhase,
     pub waits_for_sink: bool,
     pub enabled: bool,
@@ -109,6 +111,11 @@ pub struct Inserter {
 }
 
 impl Inserter {
+    /// What an output inserter has dropped of the target
+    pub fn output_dropped(&self) -> f64 {
+        self.target_dropped.map_or(self.items_dropped, |(_, dropped)| dropped)
+    }
+
     #[inline]
     fn index_of(&self, item: Item) -> isize {
         self.items.iter().position(|&i| i == item).map(|p| p as isize).unwrap_or(-1)
@@ -173,6 +180,9 @@ fn drop_from_hand(ins: &mut Inserter, env: &mut Env, amount: f64) {
     ins.inventory.remove(item, actual);
     let left = quantity - actual;
     ins.items_dropped += actual;
+    if let Some((_, dropped)) = ins.target_dropped.as_mut().filter(|(target, _)| *target == item) {
+        *dropped += actual;
+    }
     assert!(left >= 0.0, "Held item quantity went below 0");
     ins.held = if left == 0.0 { None } else { Some((item, left)) };
     if actual > 0.0 {

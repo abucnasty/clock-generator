@@ -219,6 +219,8 @@ pub struct Transfers {
     output_counts: Option<OutputTransferCounts>,
     /// Export-filler-only transfer log kept when `recording` is false for export shortfall checks
     export_transfers: Option<ExportTransferLog>,
+    /// The one item `output_total` counts, where an output inserter carries others too
+    pub output_item: Option<Item>,
     /// Per inserter: the relative tick of its last entry into PICKUP as the tracker wrote it (less the pickup lead)
     entered_pickup_at: Vec<i64>,
     /// Per inserter: the item its hand last left PICKUP with
@@ -264,7 +266,7 @@ impl Transfers {
             })
             .collect();
         Transfers { entered_pickup: vec![false; n], left_pickup_with: vec![None; n], recording: false, recorded: vec![0.0; n],
-            first_recorded: Vec::new(), from_an_empty_pickup: vec![false; n], output_counts: None, export_transfers: None, entered_pickup_at: vec![0; n],
+            first_recorded: Vec::new(), from_an_empty_pickup: vec![false; n], output_counts: None, export_transfers: None, output_item: None, entered_pickup_at: vec![0; n],
             left_pickup_item: vec![None; n], origin: 0, ticks_before_run: 0, log: None,
             drill_stop, drill_enabled_at: vec![None; world.drills.len()], drill_threw: false }
     }
@@ -351,7 +353,7 @@ impl Transfers {
             .map(|ids| OutputTransferCounts::new(self.entered_pickup.len(), ids));
     }
 
-    /// Total recorded transfer amount across `outputs`, in first-recorded order.
+    /// Total recorded transfer amount of the target across `outputs`, in first-recorded order.
     pub fn output_total(&self, outputs: &[usize]) -> f64 {
         match &self.output_counts {
             Some(counts) => counts.total(),
@@ -431,7 +433,9 @@ impl Transfers {
         }
         if !self.recording {
             if let Some(counts) = &mut self.output_counts {
-                counts.record(inserter, self.left_pickup_with[inserter], self.left_pickup_item[inserter]);
+                let of_target = |item| self.output_item.is_none_or(|target| target == item);
+                let amount = self.left_pickup_with[inserter].map(|n| if self.left_pickup_item[inserter].is_none_or(of_target) { n } else { 0.0 });
+                counts.record(inserter, amount, self.left_pickup_item[inserter]);
             }
             if let Some(exports) = &mut self.export_transfers {
                 exports.record(
@@ -450,7 +454,9 @@ impl Transfers {
                 if !self.first_recorded.contains(&inserter) {
                     self.first_recorded.push(inserter);
                 }
-                self.recorded[inserter] += amount;
+                if self.output_item.is_none_or(|target| target == item) {
+                    self.recorded[inserter] += amount;
+                }
                 if let Some(log) = &mut self.log {
                     // a pickup in the warm-up, whose relative ticks are larger, counts from the run's first tick
                     let before = last_pickup_tick > now;

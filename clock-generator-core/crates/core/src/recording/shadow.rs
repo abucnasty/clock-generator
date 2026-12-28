@@ -58,7 +58,7 @@ impl Shadow {
     }
 
     fn read(&self, world: &World) -> Vec<f64> {
-        self.outputs.iter().map(|&k| world.inserters[k].items_dropped).collect()
+        self.outputs.iter().map(|&k| world.inserters[k].output_dropped()).collect()
     }
 
     /// The tick a warm-up window cycle ends at, after `start`'s, where the cycles are counted
