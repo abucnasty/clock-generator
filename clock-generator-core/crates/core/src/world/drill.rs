@@ -115,7 +115,7 @@ impl Drill {
         } else {
             0.0
         };
-        if let Target::Container { container } = self.target {
+        if let Target::Container { container, .. } = self.target {
             if inventory_offer > 0.0 {
                 containers[container].check_insert(item, inventory_offer)?;
             }

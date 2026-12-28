@@ -80,20 +80,13 @@ seven yellow tiles in a turbo belt gave a tank 15 drops, as a whole yellow belt 
 
 ## Against the simulator
 
-23 builds with a standing wagon or vehicle and inserters were given to the simulator, from the tick in which the contents are
-put in.
+27 builds with a standing wagon or vehicle and inserters were given to the simulator, from the tick in which the contents are
+put in. In two of them a drill fills a car too.
 
-- **Equal** in every hand and slot of every tick: 13 builds. Six have a wagon with the red bar: the slots behind it are
-  blocked slots in the config, and for the two builds that only empty the wagon the bar is left out. Seven have a vehicle whose
-  fuel and ammunition slots take nothing.
-- **The simulator has no fuel or ammunition slot.** In six builds every hand is equal, and its trunk holds more from the first
-  drop on (tick 25): 50 coal for a car, 100 for a tank, 10 where the slot held 40, and 100 magazines or shells.
-- `coal-through-car`: the simulator's emptying inserter has coal in tick 25, the game's in tick 50.
-- `coal-into-full-trunk`: the simulator's inserter takes no coal. The game's brings 50 and keeps 14 in its hand.
-- **Three builds of `own-slots`**, two of them with a drill: every hand and every state of the inserters is equal, the wakes
-  included. The trunk is not, for the same missing slot. It holds more from the first drop on: at tick 100 it is 50 coal
-  where an inserter fills it (from tick 25), and 12 and 4 where a drill does (from tick 10). A test names these
-  rows, and it fails when the simulator gets the slot.
+- **Equal** in every hand, every state of the inserters and every slot of every tick: 25 builds. Six have a wagon with the red
+  bar: the slots behind it are blocked slots in the config, and for the two builds that only empty the wagon the bar is left out.
+- **The fuel and ammunition slots** are equal too, in the 16 builds in which something is brought that fits one, or would fit if
+  the slot did not hold another item. A config cannot state what these slots hold at the start, so the test sets that.
 - **Refused:** `bar-room-behind` and `bar-fill-and-empty`. A config cannot state items behind the bar.
 
 `coal-through-car` in `own-slots` repeats the first 100 ticks of the build in `wagon-and-fuel`, and every value is the same.

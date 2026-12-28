@@ -110,7 +110,8 @@ pub enum Node {
     /// machine holds `stack` of it (its `inventoryState`)
     ChestRoomAndHeld { container: usize, machine: usize, item: Item, stack: f64 },
     /// `fromMachineToChest`'s release: the chest is full for the item (`isFull(item)`)
-    ChestFullFor { container: usize, item: Item },
+    /// `trunk`: asked for one that takes from it, so the own slots of a car or a tank do not count
+    ChestFullFor { container: usize, item: Item, trunk: bool },
     /// `fromBeltToMachine`'s count shared by an inserter's refills (`countDroppedHands`): the item it last saw in the hand
     /// and the hands of each item dropped so far, counted when the hand's item changes from it. In the tree, no node's child.
     HandsDropped { held: Option<Item>, counts: Vec<(Item, f64)> },
@@ -235,7 +236,8 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
         &mut Node::ChestRoomAndHeld { container, machine, item, stack } => {
             containers[container].space_for(item) >= stack && machines[machine].inventory.get(item) >= stack
         }
-        &mut Node::ChestFullFor { container, item } => containers[container].is_full_for(item),
+        &mut Node::ChestFullFor { container, item, trunk: false } => containers[container].is_full_for(item),
+        &mut Node::ChestFullFor { container, item, trunk: true } => containers[container].trunk_is_full_for(item),
         // no node's child: never asked (its refills count through it)
         Node::HandsDropped { .. } => true,
         &mut Node::BeltRefill { counter, machine, input, item, limit, minus, below, planned, refilling, before } => {
@@ -328,7 +330,7 @@ impl Control {
                 Base::OutputFull(m) => machines[*m].output_is_full(),
                 Base::Full(c) => containers[*c].is_full(),
                 Base::FullOf { container, items } if items.is_empty() => containers[*container].is_full(),
-                Base::FullOf { container, items } => items.iter().all(|&item| containers[*container].is_full_for(item)),
+                Base::FullOf { container, items } => items.iter().all(|&item| containers[*container].trunk_is_full_for(item)),
             };
             if holds {
                 *latched = true;

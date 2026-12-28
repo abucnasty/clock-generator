@@ -73,7 +73,8 @@ pub(super) fn placer_accepts(target: &Target, k: usize, item: Item, waiting: f64
             Some((kind, stop)) => libm::fminimum(waiting, libm::fmaximum(0.0, stop - machines[*machine].inv(kind).get(item))),
         },
         // a slot storage by the room its slots have for the item
-        Target::Container { container } => containers[*container].accepts_item(item, waiting),
+        Target::Container { container, trunk_only: true } => containers[*container].accepts_in_trunk(item, waiting),
+        Target::Container { container, trunk_only: false } => containers[*container].accepts_item(item, waiting),
         Target::Belt { .. } => unreachable!("a belt offer uses the drill's lane"),
     }
 }
@@ -89,7 +90,8 @@ pub(super) fn placer_insert(target: &Target, k: usize, item: Item, amount: f64, 
                 timeline.deliver(*machine);
             }
         }
-        Target::Container { container } => containers[*container].insert(item, amount)?,
+        Target::Container { container, trunk_only: true } => containers[*container].insert_in_trunk(item, amount)?,
+        Target::Container { container, trunk_only: false } => containers[*container].insert(item, amount)?,
         Target::Belt { .. } => unreachable!("a belt offer uses the drill's lane"),
     }
     Ok(())
@@ -127,7 +129,7 @@ impl World {
         let a = &self.machines[m];
         let target = match &a.target {
             Some(Target::Machine { machine, .. }) => [self.machines[*machine].inventory.writes, self.machines[*machine].self_inventory.writes],
-            Some(Target::Container { container }) => [self.containers[*container].inventory.writes, 0],
+            Some(Target::Container { container, .. }) => [self.containers[*container].inventory.writes, 0],
             Some(Target::Belt { .. }) | None => [0, 0],
         };
         MachineSeal { own: [a.inventory.writes, a.self_inventory.writes, a.fuel_inventory.writes], target }
@@ -697,7 +699,7 @@ impl World {
         let machine = Machine { bonus_margin: None, ..self.machines[m].clone() };
         match &machine.target {
             Some(Target::Machine { machine: t, .. }) => (machine.clone(), Some(self.machines[*t].clone()), None),
-            Some(Target::Container { container }) => (machine.clone(), None, Some(self.containers[*container].clone())),
+            Some(Target::Container { container, .. }) => (machine.clone(), None, Some(self.containers[*container].clone())),
             Some(Target::Belt { .. }) | None => (machine, None, None),
         }
     }
@@ -717,7 +719,7 @@ impl World {
             if let Some(states) = self.states.as_mut().filter(|s| s.recording) {
                 let target = match &self.machines[m].target {
                     Some(Target::Machine { machine, .. }) => Some((true, *machine)),
-                    Some(Target::Container { container }) => Some((false, *container)),
+                    Some(Target::Container { container, .. }) => Some((false, *container)),
                     Some(Target::Belt { .. }) | None => None,
                 };
                 states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
@@ -753,7 +755,7 @@ impl World {
         if let Some((from, to)) = changed {
             self.drill_changed(d, from, to);
         }
-        if let Target::Container { container } = self.drills[d].target {
+        if let Target::Container { container, .. } = self.drills[d].target {
             if self.drills[d].results_placed > placed { self.sched.items_came(container); }
             if enabled && self.drills[d].last_update_blocked { self.sched.drill_waits_for_room(d, container); }
         }
@@ -782,7 +784,7 @@ impl World {
         let blocked = match drill.target {
             Target::Belt { .. } => drill.status == DRILL_WAITING_FOR_SPACE,
             Target::Machine { .. } => drill.last_update_blocked || waiting_for_first_drop,
-            Target::Container { container } => {
+            Target::Container { container, .. } => {
                 let chest = &self.containers[container];
                 drill.last_update_blocked || waiting_for_first_drop ||
                     (holding_ore && drill.reports_chest_refusal && matches!(chest.kind, ContainerKind::Single { .. })
@@ -807,13 +809,13 @@ impl World {
             let target = self.machines[m].target.as_ref().unwrap();
             let amount = placer_accepts(target, k, item, waiting, &self.machines, &self.containers);
             if amount > 0.0 {
-                if let Target::Container { container } = target {
+                if let Target::Container { container, .. } = target {
                     self.containers[*container].check_insert(item, amount)?;
                 }
                 let target = self.machines[m].target.take().unwrap();
                 self.machines[m].take_output(item, amount, &mut self.sched);
                 let put = placer_insert(&target, k, item, amount, &mut self.machines, &mut self.containers, self.sched.fluid_timeline.as_deref_mut());
-                let container = if let Target::Container { container } = target { Some(container) } else { None };
+                let container = if let Target::Container { container, .. } = target { Some(container) } else { None };
                 self.machines[m].target = Some(target);
                 put?;
                 if let Some(container) = container { self.sched.items_came(container); }

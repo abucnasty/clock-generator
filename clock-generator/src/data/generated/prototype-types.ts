@@ -232,6 +232,11 @@ export interface ItemPrototype extends Prototype {
     quality_affects_spoil_ticks?: boolean;
 }
 
+/** type "ammo" */
+export interface AmmoItemPrototype extends ItemPrototype {
+    ammo_category: string;
+}
+
 /** type "module" */
 export interface ModulePrototype extends ItemPrototype {
     category: string;
@@ -439,6 +444,7 @@ export const GENERATED_FIELDS = {
     CargoWagonPrototype: ["inventory_size", "quality_affects_inventory_size"],
     ResourceEntityPrototype: [],
     ItemPrototype: ["stack_size", "weight", "fuel_value", "fuel_categories", "spoil_ticks", "spoil_result", "quality_affects_spoil_ticks"],
+    AmmoItemPrototype: ["ammo_category"],
     ModulePrototype: ["category", "tier", "effect", "consumption_quality_multiplier", "speed_quality_multiplier", "productivity_quality_multiplier", "pollution_quality_multiplier", "quality_quality_multiplier"],
     RecipePrototype: ["ingredients", "results", "energy_required", "categories", "allow_productivity", "maximum_productivity", "main_product", "overload_multiplier", "allow_inserter_overload"],
     QualityPrototype: ["level", "cargo_wagon_inventory_size_multiplier", "inventory_size_multiplier", "default_multiplier", "crafting_machine_speed_multiplier", "crafting_machine_energy_usage_multiplier", "crafting_machine_module_slots_bonus", "mining_drill_module_slots_bonus", "mining_drill_resource_drain_multiplier", "inserter_speed_multiplier", "spoil_ticks_multiplier", "beacon_module_slots_bonus", "beacon_power_usage_multiplier", "beacon_supply_area_distance_bonus", "module_consumption_multiplier", "module_speed_multiplier", "module_productivity_multiplier", "module_pollution_multiplier", "module_quality_multiplier"],
@@ -470,6 +476,7 @@ export const GENERATED_FIELDS = {
     CargoWagonPrototype: readonly OwnKeys<CargoWagonPrototype>[];
     ResourceEntityPrototype: readonly OwnKeys<ResourceEntityPrototype>[];
     ItemPrototype: readonly OwnKeys<ItemPrototype>[];
+    AmmoItemPrototype: readonly OwnKeys<AmmoItemPrototype>[];
     ModulePrototype: readonly OwnKeys<ModulePrototype>[];
     RecipePrototype: readonly OwnKeys<RecipePrototype>[];
     QualityPrototype: readonly OwnKeys<QualityPrototype>[];

@@ -91,7 +91,7 @@ fn fixed_slots(world: &World) -> Option<usize> {
     }
     for c in &world.containers {
         if let ContainerKind::Slots { slots: cells, .. } = &c.kind {
-            add_slots(&mut slots, cells.len(), 2)?;
+            add_slots(&mut slots, cells.len() + c.own_slots().len(), 2)?;
         }
         if let ContainerKind::Weight(w) = &c.kind {
             slots = slots.checked_add(2)?;
@@ -280,7 +280,7 @@ fn write_row(world: &World, cap: usize, out: &mut Vec<f64>) {
     // slot storages' slots, drills, the output belt run: raw, never advanced
     for c in &world.containers {
         if let ContainerKind::Slots { slots, .. } = &c.kind {
-            for s in slots {
+            for s in slots.iter().chain(c.own_slots().iter().map(|own| &own.cell)) {
                 out.push(s.item.map(|i| i as f64).unwrap_or(-1.0));
                 out.push(f64::from(s.count));
             }

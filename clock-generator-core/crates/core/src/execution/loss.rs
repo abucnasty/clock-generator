@@ -1135,7 +1135,7 @@ pub(super) fn loss_trials_with_jump(
         .iter()
         .enumerate()
         .filter_map(|(d, drill)| match drill.target {
-            crate::world::Target::Container { container } => Some((d, container)),
+            crate::world::Target::Container { container, .. } => Some((d, container)),
             _ => None,
         })
         .collect();
@@ -1362,9 +1362,10 @@ pub(super) fn loss_trials_with_jump(
             }
         }
         for &(d, container) in &chest_drills {
-            // the drill's held total, then the chest's getCurrentQuantity()
+            // the drill's held total, then the chest's getCurrentQuantity() with what its own slots hold
             current.push(world.drills[d].held.records.iter().fold(0.0, |sum, r| sum + r.1));
-            current.push(world.containers[container].current_total());
+            let chest = &world.containers[container];
+            current.push(chest.current_total() + chest.own_slots().iter().map(|s| f64::from(s.cell.count)).sum::<f64>());
         }
         let changed = !seen_before || current.iter().zip(&last_seen).any(|(a, b)| a != b);
         seen_before = true;
@@ -1588,10 +1589,10 @@ pub(super) fn loss_trials_with_jump(
             // placeExcess (disturbance-trial.ts 771-789)
             for &(m, item, count) in excess.iter().filter(|e| !(e.2 <= 0.0)) {
                 match world.machines[m].target {
-                    Some(Target::Container { container }) => {
-                        let room = world.containers[container].accepts_item(item, count);
+                    Some(Target::Container { container, .. }) => {
+                        let room = world.containers[container].accepts_in_trunk(item, count);
                         if room > 0.0 {
-                            world.containers[container].insert(item, room)?;
+                            world.containers[container].insert_in_trunk(item, room)?;
                             world.container_changed(container);
                         }
                     }

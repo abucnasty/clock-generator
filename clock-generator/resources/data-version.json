@@ -1,7 +1,7 @@
 {
   "factorio_version": "2.1.24",
   "build": 87808,
-  "version_line": "Version: 2.1.24 (build 87808, linux64, full)",
-  "dumped_on": "2026-11-27",
+  "version_line": "Version: 2.1.24 (build 87808, linux64, headless)",
+  "dumped_on": "2026-12-28",
   "recipes": 662
 }
