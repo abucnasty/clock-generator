@@ -45,10 +45,10 @@ fn number_of(key: &str) -> f64 {
     key.rsplit(':').next().and_then(|n| n.parse().ok()).unwrap_or(f64::NAN)
 }
 
-/// `exportedItemsOf(registry, output_inserter_ids)`: per belt in the config's order, per item in the order its lanes
-/// first carry it (`if (lane.consumption_per_second)`: none or 0 is no consumption); a belt item none fills, or that an
-/// output inserter fills, is left out
-pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
+/// `exportedItemsOf(registry, output_inserter_ids, target)`: per belt in the config's order, per item in the order its lanes
+/// first carry it (`if (lane.consumption_per_second)`: none or 0 is no consumption); a belt item none fills is left
+/// out, and so is the target that an output inserter puts there
+pub fn exported_items(b: &PlanBuild, output_ids: &[String], target: Option<&ItemRef>) -> Vec<Exported> {
     let mut out = Vec::new();
     for (belt, lanes) in &b.belt_lane_exports {
         let mut rates: Vec<(ItemRef, f64)> = Vec::new();
@@ -61,7 +61,7 @@ pub fn exported_items(b: &PlanBuild, output_ids: &[String]) -> Vec<Exported> {
         }
         for (item, items_per_second) in rates {
             let fillers: Vec<&crate::plan::PlanInserter> = b.inserters.iter().filter(|a| a.sink == *belt && a.items.contains(&item)).collect();
-            if fillers.is_empty() || fillers.iter().any(|a| output_ids.contains(&a.key)) {
+            if fillers.is_empty() || target == Some(&item) && fillers.iter().any(|a| output_ids.contains(&a.key)) {
                 continue;
             }
             out.push(Exported {
@@ -119,21 +119,24 @@ pub struct Watched {
     pub exported: Exported,
     pub label: String,
     pub fillers: Vec<usize>,
+    /// The item's place in the World's items
+    item: usize,
 }
 
 impl Watched {
-    /// What its fillers have dropped so far
+    /// What its fillers have dropped of the item so far
     pub(super) fn dropped(&self, world: &World) -> f64 {
-        self.fillers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].items_dropped)
+        self.fillers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].dropped_of(self.item))
     }
 }
 
-pub fn watched(data: &Value, exported: Vec<Exported>, labels: &crate::config::Labels) -> Vec<Watched> {
+pub fn watched(data: &Value, exported: Vec<Exported>, labels: &crate::config::Labels, items: &[ItemRef]) -> Vec<Watched> {
     exported
         .into_iter()
         .map(|e| Watched {
             label: item_label(data, &e.item),
             fillers: e.fillers.iter().filter_map(|id| labels.inserters.iter().position(|(l, _)| l == id)).collect(),
+            item: items.iter().position(|i| *i == e.item).expect("an item an inserter of the build carries"),
             exported: e,
         })
         .collect()

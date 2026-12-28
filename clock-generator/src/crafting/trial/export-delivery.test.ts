@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { itemRef } from "../../data/item-ref";
 import { exportShortfallOfBins, exportShortfallsOfWindowCycle, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
 import { OpenRange } from "../../data-types";
 import { buildAsBuiltConfig } from "./trial-core";
@@ -53,8 +54,10 @@ describe("what a belt with a consumption rate receives", () => {
             expect(exported[0]).toMatchObject({ belt_number: 2, item: { name: "copper-cable", quality: "normal" }, items_per_second: 6, filler_numbers: [4, 5], hand: 16 });
         });
 
-        it("leaves out a belt that the output inserters fill: its items are the build's output", () => {
-            expect(exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:4", "inserter:5"]))).toEqual([]);
+        it("leaves out the target that the output inserters put on a belt, and no other item", () => {
+            const exportedBeside = (target: string) => exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:4", "inserter:5"]), itemRef(target));
+            expect(exportedBeside("copper-cable")).toEqual([]);
+            expect(exportedBeside("iron-gear-wheel")).toMatchObject([{ belt_number: 2, items_per_second: 6, filler_numbers: [4, 5] }]);
         });
     });
 

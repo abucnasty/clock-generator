@@ -14,7 +14,10 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
         labels.inserters.iter().position(|(name, _)| name == id).ok_or_else(|| format!("start phase proof: no inserter {id}"))
     ).collect::<Result<Vec<_>, String>>();
     let outputs = indices(&request.output_ids)?;
-    let exports = request.exports.iter().map(|ids| indices(ids)).collect::<Result<Vec<_>, _>>()?;
+    let exports = request.exports.iter().map(|export| {
+        let item = world.items.iter().position(|item| *item == export.item).ok_or("start phase proof: an exported item is not in the build")?;
+        Ok((indices(&export.filler_ids)?, item))
+    }).collect::<Result<Vec<_>, String>>()?;
     let mut rows = vec![];
     let mut own = HashSet::new();
     let mut until = request.offset;
@@ -23,9 +26,10 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
         let words = crate::keys::observed_words(&mut world, false)?;
         let mut key = format!("{}:", (request.circuit_latency - world.tick).max(0));
         for word in &words { write!(key, "{word:x},").expect("write to String"); }
-        let sum = |ids: &[usize]| ids.iter().map(|&id| world.inserters[id].items_dropped).sum::<f64>();
+        let dropped = outputs.iter().map(|&id| world.inserters[id].output_dropped()).sum::<f64>();
+        let exported = exports.iter().map(|(ids, item)| ids.iter().map(|&id| world.inserters[id].dropped_of(*item)).sum::<f64>()).collect::<Vec<_>>();
         let done = request.known.contains(&key) || !own.insert(key.clone());
-        rows.push(json!({"key":key,"tick":world.tick,"dropped":sum(&outputs),"exports":exports.iter().map(|ids| sum(ids)).collect::<Vec<_>>()}));
+        rows.push(json!({"key":key,"tick":world.tick,"dropped":dropped,"exports":exported}));
         if done { break; }
         until = until.checked_add(request.bin_ticks).ok_or("start phase proof: bin exceeds the tick range")?;
     }

@@ -1,4 +1,4 @@
-import { ItemMap } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
 import { ItemName } from "../../data";
 import { Entity, ReadableEntityRegistry } from "../../entities";
 import { textWords } from "../names/entity-name";
@@ -19,6 +19,8 @@ export interface ExportedItem {
     filler_ids: string[];
     /** The inserters' numbers, for telling the user */
     filler_numbers: number[];
+    /** Those of the inserters that carry other items too: of what they drop, this item alone counts */
+    mixed_filler_ids: ReadonlySet<string>;
     /** The largest hand of those inserters */
     hand: number;
 }
@@ -42,10 +44,10 @@ export interface ExportShortfall {
 }
 
 /**
- * The belt lanes of the build that have a consumption rate, by belt and item, with the inserters that fill them. A belt
- * that the output inserters fill is left out: what it receives is the build's output, which every check already judges.
+ * The belt lanes of the build that have a consumption rate, by belt and item, with the inserters that fill them. The
+ * target on a belt that an output inserter puts it on is left out: that is the build's output, which every check already judges.
  */
-export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserter_ids: ReadonlySet<string>): ExportedItem[] {
+export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserter_ids: ReadonlySet<string>, target?: ItemName): ExportedItem[] {
     const inserters = registry.getAll().filter(Entity.isInserter);
     const result: ExportedItem[] = [];
     for (const belt of registry.getAll().filter(Entity.isBelt)) {
@@ -57,7 +59,7 @@ export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserte
         }
         for (const [item, items_per_second] of rates) {
             const fillers = inserters.filter(it => it.sink.entity_id.id === belt.entity_id.id && it.filtered_items.has(item));
-            if (fillers.length === 0 || fillers.some(it => output_inserter_ids.has(it.entity_id.id))) {
+            if (fillers.length === 0 || target !== undefined && sameItem(item, target) && fillers.some(it => output_inserter_ids.has(it.entity_id.id))) {
                 continue;
             }
             result.push({
@@ -67,6 +69,7 @@ export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserte
                 items_per_second,
                 filler_ids: fillers.map(it => it.entity_id.id),
                 filler_numbers: fillers.map(it => it.entity_id.number),
+                mixed_filler_ids: new Set(fillers.filter(it => it.filtered_items.size > 1).map(it => it.entity_id.id)),
                 hand: Math.max(1, ...fillers.map(it => it.metadata.stack_size)),
             });
         }
@@ -143,7 +146,7 @@ export interface JudgedBins {
 }
 
 /**
- * The exports that fell short over the judged part of a long run, from what each inserter held after each tick (a fall
+ * The exports that fell short over the judged part of a long run, from what each inserter held of the item after each tick (a fall
  * from one tick to the next is a drop). Judged as the output is, in the same bins (see exportShortfallOfBins): a drop on
  * the edge of a bin falls on either side of it from one window cycle to the next, so a bin may be a hand short.
  */

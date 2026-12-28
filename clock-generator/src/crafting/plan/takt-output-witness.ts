@@ -6,17 +6,17 @@ import type { SerializableMachineFacts } from '../../data-types/machine-facts';
 import type { PlannerGraph } from '../../data-types/planner-graph';
 import { Entity, handSizeFor } from '../../entities';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
-import { exportedItemsOf, exportShortfallsOfRun } from '../trial/export-delivery';
+import { exportedItemsOf } from '../trial/export-delivery';
 import { graphOf } from './feasibility/assert-feasible';
 import { CodedError } from '../run-log/maker-log';
 import { stockSeriesOf, type InserterHandSeries, type MachineStockSeries, type StockRecording } from '../wake-ups/machine-stock';
 import { inserterEnds } from '../wake-ups/inserter-counters';
 import { wakeUpsOfStock } from '../wake-ups/wake-ups';
 import { coverWitnessMasks, directWitnessMask, encodeWitnessGate, expandWitnessFlags, mixedWitnessMask, mixedWitnessWidth, nextWitnessWidth, phaseOf, producerWitnessBus, terminalWitnessBus, widenDirectWitnessMask, witnessWindows, type DirectWitnessMask, type WitnessBus } from './witness-feed-gates';
-import { outputArmsOf } from '../sequence/cycle/target-ends';
+import { outputArmsOf, targetItemOf } from '../sequence/cycle/target-ends';
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { AS_BUILT_START_PHASES, runClockOnBuild, withExportedWiring, type ClockTrialOptions } from '../trial/trial-core';
+import { AS_BUILT_START_PHASES, exportShortfallsOfStock, runClockOnBuild, withExportedWiring, type ClockTrialOptions } from '../trial/trial-core';
 import { startShiftsOf } from '../trial/trial-start-phases';
 import { checkTaktWitnessLedger } from './takt-output-hands';
 import { checkedClock, clockBeltOf } from './unclocked-run';
@@ -47,7 +47,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     const upstream = upstreamItems(graph.graph.edges, machines);
     const auxiliary = new Set([...fuelOnlyInserters(registry), ...byProductOnlyInserters(registry), ...alwaysEnabledInserters(registry)]
         .map(arm => arm.entity_id.id));
-    const exported = exportedItemsOf(registry, outputs);
+    const exported = exportedItemsOf(registry, outputs, targetItemOf(config.setpoint).item);
     if (exported.some(item => item.filler_ids.some(id => !outputs.has(id) && !auxiliary.has(id)))) {
         return witnessRefusal("The build exports an item outside the verified output routes.");
     }
@@ -75,8 +75,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     }
     const { feeds, settled_boundaries, recorded_ticks } = (() => {
         const stock = audit("planning", reference, windows, 1, 2);
-        const held = new Map(stock.inserters.map(arm => [arm.inserter_id, arm.held]));
-        if (reference.stability_check.full_output_chests?.length || exportShortfallsOfRun(exported, held,
+        if (reference.stability_check.full_output_chests?.length || exportShortfallsOfStock(exported, stock,
             { first_tick: period, bin_ticks: period, ticks: stock.ticks, count: 2, proven: false }).length > 0) {
             return witnessRefusal("The settled output did not reach the build's exports.");
         }
