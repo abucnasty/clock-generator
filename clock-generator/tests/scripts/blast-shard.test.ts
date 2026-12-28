@@ -29,7 +29,7 @@ const listSha256 = (format: string, list: object[]) => createHash('sha256').upda
 const listFile = (names = Object.keys(SECONDS)) => {
     const file = fresh('jobs') + '.json';
     const jobs = names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') }));
-    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-3', jobs_sha256: listSha256('t1-blast-3', jobs), jobs }));
+    fs.writeFileSync(file, JSON.stringify({ format: 't1-blast-6', jobs_sha256: listSha256('t1-blast-6', jobs), jobs }));
     return file;
 };
 const durationsFile = (seconds: Record<string, number> = SECONDS) => {
@@ -131,7 +131,7 @@ const runShards = (count: number, rate: (name: string) => number | undefined = (
         const names = select(jobs, durations, i + 1, count, path.join(dir, '_shard.json')).stdout.trim().split(',');
         for (const name of names) fs.writeFileSync(path.join(dir, `${key(name)}.json`), JSON.stringify(jobFile(name, rate(name))));
         fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({
-            format: 't1-blast-3', only: names, count: names.length, jobs: names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') })),
+            format: 't1-blast-6', only: names, count: names.length, jobs: names.map(name => ({ key: key(name), group: key(name).split('-')[0], name, config_sha256: sha('c') })),
         }));
         return dir;
     });

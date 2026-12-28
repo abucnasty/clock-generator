@@ -74,6 +74,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ticks
 
 FORMAT = 'clock-record-5'
+# the format of the job files that give such a record (FORMAT of blast.blastrun.ts): the digests of an older run cover other parts
+JOBS_FORMAT = 't1-blast-6'
 # the formats a base record may be in: clock-record-1 named the window cycle time of an alternative `period`; clock-record-2 held the
 # hash of the clock's text (`text_sha256`), which clock-record-3 leaves out; up to clock-record-3 `clock_sha256` hashed the encoded blueprint string;
 # up to clock-record-4 the results digests held the words of the texts
@@ -130,7 +132,10 @@ def load_jobs(path):
     listing = os.path.join(path, '_jobs.json')
     if not os.path.exists(listing):
         die(f'{path} has no _jobs.json: the record holds each job\'s config hash')
-    hashes = {e['key']: e.get('config_sha256') for e in json.load(open(listing)).get('jobs', [])}
+    listed_jobs = json.load(open(listing))
+    if listed_jobs.get('format') != JOBS_FORMAT:
+        die(f"{path} is a run in format {listed_jobs.get('format')!r}, and the record is made from {JOBS_FORMAT!r}: run the blast again")
+    hashes = {e['key']: e.get('config_sha256') for e in listed_jobs.get('jobs', [])}
     listed = sorted(k for k in hashes if not os.path.exists(os.path.join(path, k + '.json')))
     if listed:
         die(f'{path} is an incomplete run: {len(listed)} listed jobs have no result ({", ".join(listed[:5])}{", ..." if len(listed) > 5 else ""})')

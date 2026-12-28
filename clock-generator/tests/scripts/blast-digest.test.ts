@@ -85,12 +85,12 @@ describe('the digest of an alternative and of a job', () => {
     });
 
     it('leaves a change of wording out, and takes a change of a result in', () => {
-        const clock = (words: string, change: { tightest?: number; first_cut?: number } = {}) => alternative({
+        const clock = (words: string, change: { tightest?: number; first_cut?: number; skipped?: string; pair?: string } = {}) => alternative({
             label: `label ${words}`, description: `description ${words}`,
             insights: [{ id: 'spare-time', scope: 'build', title: words, what: words, why: words, explanation: words,
-                table: { columns: [words], rows: [[`machine ${words}`, `${change.tightest ?? 30}`, '88.5%']] }, spare_time: { machine: words, spare_ticks: 30 } }],
+                table: { columns: [words], rows: [[`machine ${words}`, `${change.tightest ?? 30}`, change.pair ?? '2 and 3']] }, spare_time: { machine: words, spare_ticks: 30 } }],
             assessment: { holds: true, shared_lane_losses: [{ copy: 4, text: words }],
-                disturbance_trial: { survives: false, broken_by: [words], trial_counts: [{ planned: 7, first_not_recovered: { cut_at: change.first_cut ?? 5 } }] } },
+                disturbance_trial: { survives: false, broken_by: [words], not_tried: [change.skipped ?? 'iron plate stops arriving'], trial_counts: [{ planned: 7, first_not_recovered: { cut_at: change.first_cut ?? 5 } }] } },
         });
         const digest = (...args: Parameters<typeof clock>) => digestAlternative(clock(...args), expandStateTransitionHistory);
         const base = digest('of the window cycle');
@@ -99,6 +99,9 @@ describe('the digest of an alternative and of a job', () => {
         expect(reworded.results.texts).not.toBe(base.results.texts);
         expect(digest('of the window cycle', { tightest: 29 }).results_sha256).not.toBe(base.results_sha256);
         expect(digest('of the window cycle', { first_cut: 6 }).results_sha256).not.toBe(base.results_sha256);
+        expect(digest('of the window cycle', { pair: '2, 3' }).results_sha256).toBe(base.results_sha256);
+        expect(digest('of the window cycle', { pair: '2 and 4' }).results_sha256).not.toBe(base.results_sha256);
+        expect(digest('of the window cycle', { skipped: 'copper plate stops arriving' }).results_sha256).not.toBe(base.results_sha256);
 
         const job = (cause: string, message: string) => digestJob({ why_not_stable: { cause, message }, selected_index: 0, alternatives: [{ id: 'a' }] });
         expect(job('no recovery', 'other words').results_sha256).toBe(job('no recovery', 'words').results_sha256);

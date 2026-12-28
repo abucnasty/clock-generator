@@ -9,7 +9,7 @@ It holds what `blast.sh` computes for the job and nothing else: no seconds, no p
 
 ## Fields (format `clock-record-5`)
 
-A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-6`) and rewrites every file. `clock-record-1` named the period `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text; in `clock-record-4` the `clock_sha256` hashes the blueprint as JSON, where the formats before hashed the encoded blueprint string, whose bytes depend on the compression library; in `clock-record-5` the results digests leave out the words a user reads, which the formats before held. A `clock_sha256` of an older format names no clock of this one: compare such clocks by `windows_sha256`. The results digests of an older format match none of this one. `record.py worse` still reads a base record in each older format.
+A field's name and meaning do not change; a new field, a field less or a changed meaning is a new format number (`clock-record-6`) and rewrites every file. `clock-record-1` named the period `period`; `clock-record-2` names it `window_cycle_ticks`; `clock-record-3` leaves out `text_sha256`, the hash of the exported blueprint with its text; in `clock-record-4` the `clock_sha256` hashes the blueprint as JSON, where the formats before hashed the encoded blueprint string, whose bytes depend on the compression library; in `clock-record-5` the results digests leave out the words a user reads, which the formats before held. A `clock_sha256` of a format before `clock-record-4` names no clock of this one: compare such clocks by `windows_sha256`. Do not compare the results digests with those of an older format. `record.py worse` still reads a base record in each older format.
 
 | Field | Meaning |
 | --- | --- |
@@ -43,17 +43,17 @@ A clock in `alternatives`:
 The results digests (`results_sha256`, `job_results_sha256`) leave out the words that a user reads. A change of them moves no record file:
 
 - the label and the description of a clock;
-- of an insight its title, its sentences, and the words in its table. Its id, its scope, its inserters and the figures of its table stay;
-- in the assessment the sentences on a loss and the names of the losses. How many losses there are, the items and the trials of those that break the clock, and all figures stay;
+- of an insight its title, its sentences, and the words in its table. Its id, its scope, its inserters and the numbers in its table stay;
+- in the assessment the sentences on a loss and the names of the losses that break the clock. How many there are, their items, their trials and all figures stay;
 - the message of why the build is not stable. Its cause stays;
 - the labels of the entities in the histories. Their ids stay.
 
 These texts are in the record, because nothing else in it says the same: the reason of a state change in the histories, with its
-quantities; why the lanes that the copies share were not checked or the losses not tried; the `error` of a config that failed to generate. A new
+quantities; the names of the losses that were not tried; why the lanes that the copies share were not checked or the losses not tried; the `error` of a config that failed to generate. A new
 wording that no longer fits in Factorio's 500 bytes moves `descriptions_cut`, because the game then cuts it.
 
-The job files of a blast hold a hash of the texts beside the digest (`texts` in `results`), and `blast.sh compare` lists the clocks
-whose texts changed.
+The job files of a blast hold a hash of these texts beside the digest (`texts` in `results`), without the labels of the entities in
+the histories, and `blast.sh compare` lists the clocks whose texts changed.
 
 ## Clock ids
 

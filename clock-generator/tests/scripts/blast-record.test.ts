@@ -43,7 +43,7 @@ const side = (jobs: Record<string, ReturnType<typeof jobFile>>, hashes: Record<s
     fs.mkdirSync(dir);
     for (const [name, job] of Object.entries(jobs)) fs.writeFileSync(path.join(dir, `${job.group}-${name}.json`), JSON.stringify(job));
     const list = Object.entries(jobs).map(([name, job]) => ({ key: `${job.group}-${name}`, group: job.group, name, config_sha256: hashes[name] ?? sha('c') }));
-    fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({ format: 't1-blast-3', count: list.length, jobs: list }));
+    fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({ format: 't1-blast-6', count: list.length, jobs: list }));
     return dir;
 };
 const folder = () => path.join(tmp, `record${count++}`);

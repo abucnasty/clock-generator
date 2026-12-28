@@ -5,8 +5,8 @@
 // a difference names what moved; results_sha256 is the sha256 of the component lines without `texts`.
 //
 // A change of wording alone leaves results_sha256 as it is: the texts that a user reads (TEXTS, the label and the description
-// of a clock, and the words in the table of an insight) are not in it. The component `texts` hashes them, so that compare.py
-// names a change of them.
+// of a clock, and the words in the table of an insight) are not in it. The component `texts` hashes the label, the description,
+// the insights and the assessment with their words, and for the job why_not_stable, so that compare.py names a change of them.
 //
 // Values are walked in a canonical order (object keys sorted, Map and Set in entry order, members that are undefined left
 // out as JSON does) and fed to the hash in chunks, never built into one string (the histories of processing units are
@@ -40,13 +40,12 @@ export class Lazy {
 /**
  * The members that hold words for a user: what they say follows from numbers, ids or items that are in the result too (the
  * loss that breaks a clock is in `trial_counts`, a machine's label in its `entity_id`). A text under any other name stays in
- * the digest, such as the reason of a state change with its quantities: nothing else says it.
+ * the digest, such as the reason of a state change with its quantities or the losses not tried: nothing else says it.
  */
 const TEXTS: ReadonlySet<string> = new Set(['label', 'title', 'what', 'why', 'explanation', 'text', 'message', 'own_windows_short', 'broken_by']);
 
-/** Whether a member is words only: a text of TEXTS, or a list of the names of losses. A `not_tried` that is one string says why no trial was made, and stays */
-const isWords = (key: string, value: unknown): value is string | string[] =>
-    (TEXTS.has(key) && typeof value === 'string') || ((key === 'broken_by' || key === 'not_tried') && Array.isArray(value));
+const isWords = (key: string, value: unknown): value is string | string[] => TEXTS.has(key)
+    && (typeof value === 'string' || (Array.isArray(value) && value.every(it => typeof it === 'string')));
 
 /** Walks a value into the hash. With `facts_only`, words (`isWords`) count as present and a list of them by its length */
 function walk(value: unknown, sink: Sha, facts_only: boolean, depth = 0): void {
@@ -136,13 +135,17 @@ function digestOf(components: Record<string, unknown>, texts: unknown): ResultsD
     return { results_sha256: whole.digest('hex'), results };
 }
 
-/** An insight without the words that TEXTS does not name: of its table only the cells that are figures ("88.5%", "125, 287") stay */
+/** The numbers in a text, in order: its figures and the numbers of the entities it names ("2 and 3", "Inserter 11", "88.5%") */
+const numbersIn = (text: string): string[] => text.match(/\d+(?:\.\d+)?/g) ?? [];
+
+/** An insight without the words that TEXTS does not name. The cells of its table and the names in its swing comparison keep their numbers */
 function insightFacts(insight: any): unknown {
-    const { table, spare_time, ...rest } = insight;
-    const isFigure = (cell: string) => /\d/.test(cell) && !/\p{L}/u.test(cell);
+    const { table, spare_time, swing_comparison, ...rest } = insight;
     return {
         ...rest,
-        ...(table !== undefined && { table: table.rows.map((row: string[]) => row.filter(isFigure)) }),
+        ...(table !== undefined && { table: table.rows.map((row: string[]) => row.map(numbersIn)) }),
+        ...(swing_comparison !== undefined && { swing_comparison: { ...swing_comparison,
+            inserters: swing_comparison.inserters.map(({ label, ...ticks }: any) => ({ ...ticks, numbers: numbersIn(label) })) } }),
         // `machine` is the machine's name in a sentence
         ...(spare_time !== undefined && { spare_time: { ...spare_time, machine: undefined } }),
     };
