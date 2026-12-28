@@ -44,12 +44,12 @@ The results digests (`results_sha256`, `job_results_sha256`) leave out the words
 
 - the label and the description of a clock;
 - of an insight its title, its sentences, and the words in its table. Its id, its scope, its inserters and the figures of its table stay;
-- in the assessment the sentences on a loss and the names of the losses. How many losses there are, their items, their trials and all figures stay;
+- in the assessment the sentences on a loss and the names of the losses. How many losses there are, the items and the trials of those that break the clock, and all figures stay;
 - the message of why the build is not stable. Its cause stays;
 - the labels of the entities in the histories. Their ids stay.
 
 These texts are in the record, because nothing else in it says the same: the reason of a state change in the histories, with its
-quantities; why the lanes that the copies share could not be checked; the `error` of a config that failed to generate. A new
+quantities; why the lanes that the copies share were not checked or the losses not tried; the `error` of a config that failed to generate. A new
 wording that no longer fits in Factorio's 500 bytes moves `descriptions_cut`, because the game then cuts it.
 
 The job files of a blast hold a hash of the texts beside the digest (`texts` in `results`), and `blast.sh compare` lists the clocks

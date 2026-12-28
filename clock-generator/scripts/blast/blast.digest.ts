@@ -38,16 +38,17 @@ export class Lazy {
 }
 
 /**
- * The members that hold words for a player. What they say is also in the result as numbers, ids or items (a loss in
- * `trial_counts`, a machine's label in its `entity_id`). A text under any other name stays in the digest, such as the reason of
- * a state change with its quantities, or why the shared lanes were not checked: nothing else says it.
+ * The members that hold words for a player: what they say follows from numbers, ids or items that are in the result too (the
+ * loss that breaks a clock is in `trial_counts`, a machine's label in its `entity_id`). A text under any other name stays in
+ * the digest, such as the reason of a state change with its quantities: nothing else says it.
  */
-const TEXTS: ReadonlySet<string> = new Set(['label', 'title', 'what', 'why', 'explanation', 'text', 'message', 'own_windows_short',
-    'broken_by', 'not_tried', 'disturbance_trial_not_tried']);
+const TEXTS: ReadonlySet<string> = new Set(['label', 'title', 'what', 'why', 'explanation', 'text', 'message', 'own_windows_short', 'broken_by']);
 
-const isText = (value: unknown): boolean => typeof value === 'string' || (Array.isArray(value) && value.every(it => typeof it === 'string'));
+/** Whether a member is words only: a text of TEXTS, or a list of the names of losses. A `not_tried` that is one string says why no trial was made, and stays */
+const isWords = (key: string, value: unknown): value is string | string[] =>
+    (TEXTS.has(key) && typeof value === 'string') || ((key === 'broken_by' || key === 'not_tried') && Array.isArray(value));
 
-/** Walks a value into the hash. With `facts_only`, a text of TEXTS counts as present and a list of them by its length */
+/** Walks a value into the hash. With `facts_only`, words (`isWords`) count as present and a list of them by its length */
 function walk(value: unknown, sink: Sha, facts_only: boolean, depth = 0): void {
     switch (typeof value) {
         case 'undefined': sink.put('U'); return;
@@ -84,14 +85,14 @@ function walk(value: unknown, sink: Sha, facts_only: boolean, depth = 0): void {
         for (const k of keys) {
             const member = object[k];
             sink.put(`k${k.length}:${k};`);
-            if (facts_only && TEXTS.has(k) && isText(member)) sink.put(Array.isArray(member) ? `t${member.length};` : 't;');
+            if (facts_only && isWords(k, member)) sink.put(Array.isArray(member) ? `t${member.length};` : 't;');
             else walk(member, sink, facts_only, depth + 1);
         }
         sink.put('}');
     }
 }
 
-/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote; `facts_only` leaves out the words of TEXTS */
+/** The sha256 of a value in the canonical walk, and how many bytes the walk wrote; `facts_only` leaves out the words a player reads */
 export function shaOf(value: unknown, facts_only = false): { sha: string; bytes: number } {
     const sink = new Sha();
     walk(value, sink, facts_only);
