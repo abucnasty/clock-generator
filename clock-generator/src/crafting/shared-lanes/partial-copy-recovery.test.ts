@@ -6,7 +6,7 @@ import { findClauseWithCopies, quiet } from "../generate-blueprint-test-helpers"
 import { copiesLossRun } from "../plan/run-backend";
 import { copiesLossSeamInput, copyMembershipAssumed } from "./shared-lane-model";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { sharedLaneRunsOf } from "./shared-lane-layout";
 
 /**
  * FIO-6: a partial copy is judged at its share of the output. Three automation science assemblers a copy at 1.5

@@ -7,7 +7,7 @@ import { FlowDirection, LaneEnd } from "../../entities/traits/lane-facts";
 
 /**
  * The lanes the check of the shared lanes runs (shared-lane-verdict.ts), and how far along a lane's flow a place on the
- * map is (shared-lane-model.ts). Apart from the check, so that the config can be refused on the same lanes and the same
+ * map is (shared-lane-layout.ts). Apart from the check, so that the config can be refused on the same lanes and the same
  * distances before any run.
  */
 
@@ -73,7 +73,7 @@ export function takenLanesOf(config: Config): { belt_id: number; lane: 1 | 2 }[]
  * from and at least one of them has no position. The model does not run such a lane with its takers together
  * (`modelLanesOf`), and its row says why (`taker_spacing_unknown`, checked-lanes.ts). With more than one copy the copies
  * stand apart by `copy_offset` or the width of a copy, and the takers of a copy without positions a tile apart
- * (shared-lane-model.ts).
+ * (shared-lane-layout.ts).
  */
 export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2, takers: Takers = takersOf(config, belt_id, lane)): boolean {
     return !(config.setpoint.copies > 1) && takers.length >= 2 && takers.some(({ inserter }) => inserter.position === undefined)
@@ -84,7 +84,7 @@ export function takerSpacingUnknown(config: Config, belt_id: number, lane: 1 | 2
  * Whether the takers of a lane the copies share take from it together: two or more of them, counting the takers of every
  * copy on the lane (those of the config, each standing where its position puts it, times the copies, a part copy counted
  * as one). Then the check runs the lane with every one of them on it: the copies `copy_offset` apart, the takers of a copy
- * where their positions put them (shared-lane-model.ts). A build of one copy with one taker of the lane has none.
+ * where their positions put them (shared-lane-layout.ts). A build of one copy with one taker of the lane has none.
  */
 export function takenTogether(config: Config, belt_id: number, lane: 1 | 2, takers: Takers = takersOf(config, belt_id, lane)): boolean {
     return takers.length * Math.ceil(config.setpoint.copies) >= 2;

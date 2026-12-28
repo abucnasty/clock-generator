@@ -5,9 +5,8 @@ import { buildFeeders, type CopiesChecks, verdictWithCopies, withBuildFeeders } 
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
-import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
+import { type LaneFeeders, laneFeedersOfConfig, sharedLaneRunsOf } from "./shared-lane-layout";
 import { copiesCheckKeys } from "./shared-lane-trial";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { withRunMemo } from "../plan/run-memo";
 import { currentRunMemo } from "../plan/run-backend";
 import { SecondaryPlanningInvariantError } from "../candidates/round-robin-polling-primitive-policy";

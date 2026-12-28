@@ -7,7 +7,7 @@ import { deciderBuildOrderOf } from "../trial/trial-core";
 import { OpenRange } from "../../data-types";
 import type { SkippedTrial } from "../trial/disturbance-trial";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { sharedLaneRunsOf } from "./shared-lane-layout";
 
 // nine automation science machines of one copy, 9 tiles apart on one belt; the clock of 72 ticks that the generator calls
 // pitch_pickups for this build (its windows as it gives them, one output swing a window cycle): on the lanes the nine

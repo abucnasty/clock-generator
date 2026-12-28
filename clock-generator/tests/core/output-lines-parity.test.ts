@@ -16,11 +16,11 @@ import type { SerializableClockWindows } from '../../src/crafting/clock/clock';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { checkedLanesOf } from '../../src/crafting/shared-lanes/checked-lanes';
-import { judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from '../../src/crafting/shared-lanes/shared-lane-verdict';
+import { judgeSharedLanes, ladderInputsOf } from '../../src/crafting/shared-lanes/shared-lane-verdict';
+import { sharedLaneRunsOf, type SharedLaneLayout } from '../../src/crafting/shared-lanes/shared-lane-layout';
 import { copyLaneTakes } from '../../src/crafting/shared-lanes/shared-lane-verdict-types';
 import { currentRunBackend, installRunBackend, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { runBuild } from '../../src/crafting/plan/unclocked-run-build';
-import type { SharedLaneLayout } from '../../src/crafting/shared-lanes/shared-lane-model';
 import { coreAddonFile, coreMissing } from './core-backend';
 import { firstDifference } from './first-difference';
 
