@@ -308,7 +308,7 @@ def main(commit, out_path):
             start="staged" if staged else "free warm-up", start_evidence=["scaffold-recordings.game.test.ts"],
             version=(versions_of(text) or [None])[-1] if len(versions_of(text)) == 1 else None,
             file_versions=pin_versions, copies=float(copies_match.group(1)) if copies_match else 1.0, losses=[],
-            holds=None, result="asserted by the test in every window cycle (no stored result)", stem=None,
+            holds=None, result="asserted by the test in every period (no stored result)", stem=None,
             config=pin["config"], ties={})
 
     # ------------------------------------------------------------------ per job
@@ -415,7 +415,7 @@ def main(commit, out_path):
       "A recording counts when a file pins the job's selected clock hash. It is 'holds from the backpressure start' when one such recording starts from it, "
       "builds at least the job's copies (so every copy is judged), ran at least one loss, and holds (`runHolds` over the stored run, a stock-guard waiver honoured). "
       "'recorded but not ...' is every other controls-file recording at the hash: the reason column names what is missing. "
-      "'only a scaffold pin': the job's only recordings at the hash are scaffold pins, which store no result (the test asserts the pin in every window cycle), so none can count as held. "
+      "'only a scaffold pin': the job's only recordings at the hash are scaffold pins, which store no result (the test asserts the pin in every period), so none can count as held. "
       "'recorded at another clock': a file names the job's build but no file pins the selected hash. 'none': no file names the job. "
       "'start not known': the start of the only recordings cannot be read. "
       "The start is read per case: the missing-recordings fixtures say `start: \"backpressure\"` or not; in the other fixtures `staged: true, backpressure: true` is the backpressure start, `staged: true` alone a plain staged start and the rest a free warm-up.")

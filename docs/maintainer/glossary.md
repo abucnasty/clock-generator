@@ -417,8 +417,15 @@ _Avoid_: hands brought in
 
 **Output swings in a row**:
 How many output swings the clock plans one after another for each output machine. The swings of one group can start in one enable window or in several.
-This is the plan. The code's `terminal_swing_count`. The page shows the count only where every output inserter takes from the output machine itself, and the count is the same whole number for every output machine.
+This is the plan. The page shows the count only where every output inserter takes from the output machine itself, and the count is the same whole number for every output machine.
 _Avoid_: output cycle, crafting cycle
+
+**Swing count**:
+The number of swings that an inserter makes one after another. It can be the count of any inserter. A project technical noun (STE rule 1.6).
+
+**Setpoint swing count**:
+The number of output swings in a row that the plan of a clock uses. It is one number for the whole build. The output swings in a row of an output machine can differ from it: if the output machines have unequal speeds, if a container stands at the output, or if the plan has a fraction of a swing. For a setpoint that is an item to destroy, it is the input swings in a row of each machine that destroys the item. If the rate does not hold, the generator tries lower counts. **Force Output Swings** or **Force Input Swings** sets it. Where the page shows the results of a whole clock, "swing count" alone means this count. The code's `terminal_swing_count`. A project technical noun (STE rule 1.6).
+_Avoid_: terminal swing count
 
 **Period**:
 The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row. If a machine needs a fraction of a swing in a part, some parts have one swing fewer than the others, or no swing.

@@ -100,7 +100,7 @@ A row of `failed` is a loss: `loss` (`supply`, `output` or `excess`), `items`, `
 
 ### `windows`: one for each listed clock
 
-The enable windows of each inserter and drill, as `[opening edge, closing edge]` in ticks of the window cycle.
+The enable windows of each inserter and drill, as `[opening edge, closing edge]` in ticks of the period.
 For a Coordinated Sources clock, `source_clocks` gives, for each source, the part its windows were taken from.
 
 ```json
@@ -116,7 +116,7 @@ The facts of the lanes, read from the runs the check of the shared lanes made fo
 | Field | Meaning |
 | --- | --- |
 | `readings` | for each reading of the lanes of unknown end (`reading` 0: a dead end, 1: an infinite end), from the run of one copy alone, for each item of each belt: |
-| `readings[].lane_load` | the lane load of the clock: `copies` times `items_per_window_cycle` (what one copy took in a window cycle, over `window_cycles` of the judged span), over `supply_per_window_cycle`, and `against_one` |
+| `readings[].lane_load` | the lane load of the clock: `copies` times `items_per_window_cycle` (what one copy took in a period, over `window_cycles` of the judged span), over `supply_per_window_cycle`, and `against_one` |
 | `readings[].fill` | for each window of the takers (`opens`, `gap_ticks` to the next window opening): its `openings` with a take, the `longest_fill_ticks` the supply takes to bring back what every copy took in one, and the `openings_not_filled` before the next. `fills_in_time` is the check's refill arithmetic |
 | `errors` | the errors of the parts of the facts that could not be read, which are left out; empty where none. The check's verdict never depends on them |
 | `runs` | each run of the copies the check judged by: its `reading`, the `flow` of its first row, its `window_cycles`, its judged span from `first_cycle` up to `end_cycle`, and its `losses` |
@@ -129,7 +129,7 @@ The facts of the lanes, read from the runs the check of the shared lanes made fo
 The example is shortened: one item, one window, one copy.
 
 ### `timetable`: one for each listed clock
-One timetable per listed clock. The one-copy long run records each inserter over the ticks used to count its wake-ups. A timetable requires a whole-tick window cycle.
+One timetable per listed clock. The one-copy long run records each inserter over the ticks used to count its wake-ups. A timetable requires a whole-tick period.
 
 `reason` is null, or `no_run_of_one_copy` with its `cause`: `no_long_run` (the clock-only check made no long run: the clock does not
 hold), `not_noted` or `not_read` (`errors` says why). Then `one_copy` is null. `windows_hash` joins it to the `windows` event.
@@ -141,7 +141,7 @@ Each row is an inserter: the `copies` read (1 is the config's own), its `windows
 
 | Field | Meaning |
 | --- | --- |
-| `start`, `ticks` | the window as the clock gives it: its first tick of the window cycle and its length. Ranges that meet are one window. The range at the end of the window cycle and the range at its start are one window too |
+| `start`, `ticks` | the window as the clock gives it: its first tick of the period and its length. Ranges that meet are one window. The range at the period's end and the range at its start are one window too |
 | `openings`, `open_ticks` | its openings and open ticks in the span, over all the copies read |
 | `needed`, `needed_ticks` | the first and the last needed tick, counted from `start` (null where none), and the count. In a needed tick the inserter's phase rule read its enable condition and the read let it go on. After the update its hand is at its pickup |
 | `needed_by` | the needed ticks by kind: `start` (a hand starts), `fill` (a hand fills on), `wait` (a part hand waits for its machine) |
@@ -180,7 +180,7 @@ The example is shortened: one inserter.
 
 ### `repeat_check`: one for each listed clock, only with `--repeat-check`
 
-The clock runs from the cold start as its long run is made, for all the window cycles of the long run. Each window is narrowed to its
+The clock runs from the cold start as its long run is made, for all the periods of the long run. Each window is narrowed to its
 `needed_from_start` in that run, with no margin. A window with no needed tick stays as it is. A window that its needed ticks fill
 stays as it is too. The narrowed clock runs again from the same start. Each hand of each inserter is compared tick for tick with the
 first run. Where a hand is not the same, each narrowed window opens 1, 2 or more ticks earlier, until the run repeats. A window never
@@ -212,7 +212,7 @@ opens before its own opening. Nothing the check makes is listed, ranked or kept.
 | `outcome` | `taken` (the local choice took it), `untried` (it holds, and its loss trial on one copy could not be run), `dropped`, or `listed` |
 | `final` | true for the clock the maker made at the end, and for the last composition the margin check refused |
 | `parts` | for each source, the part its windows are from; null for a clock the maker made again |
-| `window_cycle_ticks`, `wake_ups` | the shared window cycle, and the wakeups a minute on one copy (null where the composition did not hold to the long run) |
+| `window_cycle_ticks`, `wake_ups` | the shared period, and the wakeups a minute on one copy (null where the composition did not hold to the long run) |
 | `reason` | null, or the code it was dropped for |
 | `verdict`, `holds`, `shared_lane_losses`, `loss_trials`, and so on | on the `final` event only: what the checks found of the clock, as a `clock` event has it. A final composition with the reason `not_stable` is the clock the copies drop |
 
@@ -268,7 +268,7 @@ whole build. There is one event for each proposal, in the order of the belts and
 | Field | Meaning |
 | --- | --- |
 | `region` | the group the clocks were made for (`machine:4/region:1`) |
-| `window_cycle_ticks`, `belt` | the window cycle of the composition, and the belt whose takers share the window |
+| `window_cycle_ticks`, `belt` | the period of the composition, and the belt whose takers share the window |
 | `reference` | the arm whose turn the shared window is moved from (`inserter:2`); `cluster:<arm>` where the window is that arm's own observed cluster |
 | `wake_ups` | the wakeups a minute on one copy of the whole build, to a thousandth, where the proposal holds to the long run; else null |
 | `outcome` | `taken`, `retained`, or `not_reached` (a proposal of a higher cost than the one taken, or none was refused before it) |
@@ -288,25 +288,25 @@ whole build. There is one event for each proposal, in the order of the belts and
 ### `takt_step`: one per Takt Batches window room attempt
 
 The step runs where the planned clock and its fallbacks do not hold as built. It makes the clock again from the planning run's
-first steady window cycle, with room after each output window for the rest of a hand that its machine fills only after the window.
+first steady period, with room after each output window for the rest of a hand that its machine fills only after the window.
 If the weighted clock fails the step's checks, machines of one recipe with different rates can try a feasible equal split.
 This event says what the step did. It does not say that its clock was listed: a later remake or fallback can replace it (`takt_listed`).
 
 | Field | Meaning |
 | --- | --- |
 | `attempt` | the call: `{"call":"primary"}`, or `{"call":"higher_swings"}` or `{"call":"lower_swings"}` with `swings`, the output swings of that call |
-| `count` | the output swings each output cycle the plan was made at, where the config sets them; else `null` |
-| `steady_cycle` | the window cycle the windows are read off; `null` where the step stopped before it found one |
+| `count` | the output swings in a row that the plan was made at, where the config sets them; else `null` |
+| `steady_cycle` | the period the windows are read off; `null` where the step stopped before it found one |
 | `transform` | the room added: `hand_rest` |
 | `kept` | whether the step's clock replaced the fallback's |
 | `output_shares` | `equal` for an attempt with equal shares, absent on the ordinary attempt |
 | `reason` | result of an equal-share attempt or output-hand refusal, in words |
-| `outcome` | what came of it, as a code: `kept`, `not_applicable` (the plan clocks no output inserter for the setpoint item whose hand exceeds what its machine holds at the output block, or the plan uses a non-whole-tick window cycle, an exact window cycle (`exact_ticks` is present), or fractional swings), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first window cycle is not the plan's), `no_steady_cycle`, `exports_with_always_enabled` (the build exports and has an inserter always enabled, so no window cycle's export amounts can be measured), `cycle_verdict_refused` (the steady cycle's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the window cycle), `not_held_as_built`, `final_history_refused` (the core refused a final history of one of the step's runs) |
+| `outcome` | what came of it, as a code: `kept`, `not_applicable` (the plan clocks no output inserter for the setpoint item whose hand exceeds what its machine holds at the output block, or the plan uses a non-whole-tick period, an exact period (`exact_ticks` is present), or fractional swings), `no_planning_inputs`, `other_arms`, `other_windows` and `other_output` (the recording's first period is not the plan's), `no_steady_cycle`, `exports_with_always_enabled` (the build exports and has an inserter always enabled, so no period's export amounts can be measured), `cycle_verdict_refused` (the steady period's verdict cannot be measured), `cycle_verdict_fails`, `empty_windows`, `no_windows`, `always_enabled` and `over_ceiling` (with a field `inserter`: the clock leaves an arm ungated, or an output inserter enabled over half the period), `not_held_as_built`, `final_history_refused` (the core refused a final history of one of the step's runs) |
 
 The equal-share attempt can also return `equal_plan_refused` if the balance cannot fit, or `recovery_failed` if the clock
 could not demonstrate recovery.
 
-The step returns `takt_output_hands` for physical drops above the item target in the retained planning cycle or final
+The step returns `takt_output_hands` for physical drops above the item target in the retained planning period or final
 replay, and `takt_output_trace` when the ledger, observation or rollover carry cannot establish the allowance.
 
 ```json
@@ -331,7 +331,7 @@ clock. A clock with no note has `note: null` and `cause: "not_noted"`.
 ### `find_examined`: each listed clock the Find gate judged, only with `CLOCK_FIND_PREVIEW` set to `0` or `1`
 
 `qualifies`: whether the clock passes the Find gate. `failed_clause`: the clause it fails, where it does not. `copies_not_judged`: the
-part copies whose output was not judged. `windows`: the clock's windows and window cycle, as `find_confirmed` names the clock that
+partial copies whose output was not judged. `windows`: the clock's windows and period, as `find_confirmed` names the clock that
 passed: the two join on `windows`.
 
 ```json
@@ -398,20 +398,20 @@ region clock as `<id>_region`, and the pool holds it as it was made).
 
 ### `shadow`: one a job
 
-Each run warms up before the cycle that is judged. The shadow reads that warm-up against the judged cycle: the first window cycle of the recorded run.
-For each window cycle of the warm-up, and for the judged cycle, it counts the items that each output inserter dropped in it. The two are equal when every output gave the same count.
-The warm-up is not changed, and no window cycle of it is skipped. The shadow gives the window cycle in which the warm-up first gave the judged cycle's output.
+Each run warms up before the period that is judged. The shadow reads that warm-up against the judged period: the first period of the recorded run.
+For each period of the warm-up, and for the judged period, it counts the items that each output inserter dropped in it. The two are equal when every output gave the same count.
+The warm-up is not changed, and no period of it is skipped. The shadow gives the period in which the warm-up first gave the judged period's output.
 The runs are those of the whole job, as in `ticks`. A run whose histories are read after it was asked is asked again whole, and steps its warm-up again: that is a second run in both. A row is a count of warm-up runs, not a line for a run. The rows are in the order of `maker` (null first, then by name), `purpose`, `outcome` and `cycle`.
 The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `warmup_step` rows in `ticks`.
 
 | Field | Meaning |
 | --- | --- |
 | `maker`, `purpose` | as in `ticks` |
-| `outcome` | `found`: a window cycle of the warm-up gave the judged cycle's output. `none`: no window cycle the warm-up ran did. `no_warm_up`: the warm-up was asked for no whole window cycle. `not_judged`: the run gave no judged cycle (it was shorter than a window cycle, or an error ended it). `not_whole`: the window cycle is not a whole number of ticks. `no_output`: the build has no output inserter |
-| `cycle` | the first window cycle of the warm-up that gave the judged cycle's output, counted from 1; null unless `outcome` is `found` |
-| `stays` | true when every later window cycle that the warm-up ran gave that output too; false unless `outcome` is `found` |
-| `ran` | the whole window cycles the warm-up ran. A warm-up that stops at its repeat runs fewer than it was asked for |
-| `asked` | the whole window cycles the warm-up was asked for |
+| `outcome` | `found`: a period of the warm-up gave the judged period's output. `none`: no period the warm-up ran did. `no_warm_up`: the warm-up was asked for no whole period. `not_judged`: the run gave no judged period (it was shorter than a period, or an error ended it). `not_whole`: the period is not a whole number of ticks. `no_output`: the build has no output inserter |
+| `cycle` | the first period of the warm-up that gave the judged period's output, counted from 1; null unless `outcome` is `found` |
+| `stays` | true when every later period that the warm-up ran gave that output too; false unless `outcome` is `found` |
+| `ran` | the whole periods the warm-up ran. A warm-up that stops at its repeat runs fewer than it was asked for |
+| `asked` | the whole periods the warm-up was asked for |
 | `runs` | the warm-up runs with these values |
 
 ```json
@@ -446,11 +446,11 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | --- | --- | --- |
 | `takes_from_belt` | `inserter`, `source_kind` | `not_made`: Time-Division Windows need every inserter to take from a machine or a chest |
 | `has_drills` | none | `not_made`: Time-Division Windows are not made for a build with drills |
-| `no_search_pick` | `search` | `not_made`: the search for a moved output swing (`moved_output_swing`) or a shifted cycle (`phase_shifted_batch`) found none that passes the clock-only check |
+| `no_search_pick` | `search` | `not_made`: the search for a moved output swing (`moved_output_swing`) or a shifted round of swings (`phase_shifted_batch`) found none that passes the clock-only check |
 | `fractional_swings_over_limit` | `sub_cycle` (null where the swings divide evenly), `swings_required`, `swings_max`, `total_swings`, `cycle_multiplier` | `not_made`: the insertion limits do not allow the fractional swings |
 | `output_share_limit` | `hands_required` (exact text), `window_cycle_ticks` | `not_made`: the named machines or their output paths cannot fit the required whole hands in a balanced repeat |
-| `primitive_grouped_hand_limit` | `inserter` (inserter ID), `machine` (destination machine ID), `hands_required` (required consecutive hands), `hands_fit` (maximum consecutive hands under the machine's input limit) | `not_made`: every separate-window construction for Round-Robin Polling with a shorter window cycle hit the same consecutive hand limit |
-| `observed_window_cycle_limit` | `window_cycle_ticks` (the primary clock's window cycle), `limit_ticks` (the largest primary window cycle admitted) | `not_made`: Time-Study Windows and Moved Output Swing are left out when the primary window cycle exceeds the limit |
+| `primitive_grouped_hand_limit` | `inserter` (inserter ID), `machine` (destination machine ID), `hands_required` (required consecutive hands), `hands_fit` (maximum consecutive hands under the machine's input limit) | `not_made`: every separate-window construction for Round-Robin Polling with a shorter period hit the same consecutive hand limit |
+| `observed_window_cycle_limit` | `window_cycle_ticks` (the primary clock's period), `limit_ticks` (the largest primary period admitted) | `not_made`: Time-Study Windows and Moved Output Swing are left out when the primary period exceeds the limit |
 | `time_study_missing_window` | `inserter`, `lcm`, `window_cycle_ticks` | `not_made`: Time Study observed no window for an inserter that needs one |
 | `time_study_smaller_refused` | `terminal_swing_count`, `lcm`, `cause` | `not_made`: the smaller Time Study trial could not be made, verified, or listed |
 | `takt_output_hands` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `inserter`, `item`, `allowed_hands`, `allowed_items`, `started`, `picked`, `dropped`, `first_excess_tick` | `not_made`: Takt physical output exceeded the item target. The tick and inserter identify the drop that crossed the target. The remaining counts describe that arm and its planner allocation for diagnosis. Also used for Pitch Pickups reusing that schedule and for grouped Takt |
@@ -460,21 +460,21 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |
 | `metered_plan_override` | `terminal_swing_count` (null for AUTO), `lcm` | `not_made`: an explicit planning setting lies outside the metered maker’s supported count or LCM |
 | `no_count_holds` | `swings_max` (the most output swings tried), `whole_counts` (the counts on which every taker moves whole hands and crafts), `as_built_refusals`, `margin_refusals` (the counts whose windows failed the as-built check, or the margin of a tick) | `not_made`: Round-Robin Polling with metered takers found no output swing count whose windows hold |
-| `no_whole_hand_period` | `cause` (`own_control`: the windows or the setting that the user gives an inserter do not fit; `calculation`: the plan cannot be calculated; `planning_run`: no planning run can be made on the window cycle), `inserter` (the one with that setting, else null) | `not_made`: Backward Scheduling found no clock in which every inserter moves whole hands. The log text of the generation has the error |
+| `no_whole_hand_period` | `cause` (`own_control`: the windows or the setting that the user gives an inserter do not fit; `calculation`: the plan cannot be calculated; `planning_run`: no planning run can be made on the period), `inserter` (the one with that setting, else null) | `not_made`: Backward Scheduling found no clock in which every inserter moves whole hands. The log text of the generation has the error |
 | `copies_share_a_lane` | `copies`, `inserter` (one that takes from a lane) | `not_made`: Backward Scheduling makes no clock where the copies take from the same belt lane |
 | `open_kit` | `machine`, `item` (the ingredient, as name and quality), `inserter` (one that brings it) | `not_made`: a machine can stop with only a part of its ingredients while its output is less than a full hand |
 | `no_clock_proven` | `clocks_tried`, `walks`, `ticks` (of all walks through the build) | `not_made`: the calculation of Backward Scheduling accepted no clock |
 | `walk_limit` | `limit_ticks`, `walks`, `ticks` | `not_made`: the walks reached their limit of ticks before the calculation accepted a clock |
 | `proven_not_stable` | `window_cycle_ticks`, `verdict` | `not_made`: a clock that the calculation of Backward Scheduling accepted is listed, and its verdict is not `stable`. The event has the id of that clock's maker |
-| `planning_run_moved_nothing` | `window_cycle_ticks` (the ticks of the planning run's window cycle), `expected_items` (the output it was to move) | `not_made`: the planning run moved no item, so the clock exports no control |
-| `own_windows_closed` | `window_cycle_ticks` (the clock's window cycle) | `not_made`: no enable window that the user gives an inserter opens in the clock's window cycle |
+| `planning_run_moved_nothing` | `window_cycle_ticks` (the ticks of the planning run's period), `expected_items` (the output it was to move) | `not_made`: the planning run moved no item, so the clock exports no control |
+| `own_windows_closed` | `window_cycle_ticks` (the clock's period) | `not_made`: no enable window that the user gives an inserter opens in the clock's period |
 | `same_as_listed_clock` | none | `not_made`, `composition`: the clock made is one that is listed already |
 | `not_stable` | `verdict` | `part`: a clock that is not stable and does not hold on one copy gives no windows. `composition`, `not_made`: the clock made is not stable |
 | `margin_check` | `check` (`as_placed`, or `shifted` for a group moved a tick), `shift_ticks`, `group_size` (the inserters in the group) | `composition`, `part`: the windows do not hold with their margin |
 | `does_not_hold` | `stage` (`long_run`, or `whole_check`) | `composition`: the clock does not hold |
 | `loss_trial_one_copy` | `tried` (false where the trials could not be run) | `composition`, `part`: the clock does not recover from a loss on one copy |
 | `does_not_hold_with_copies` | `check` (`shared_lanes` where a taker of a copy loses swings on a shared lane, else `loss_trials` where a copy is not back after a trial on the copies) | `composition`: Coordinated Sources does not take the composition, or ends no local choice on it, because it does not hold with the copies. Where the local choice on one copy ends on such a composition, that composition is logged with this reason too. Then the local choice runs again with the copies |
-| `cycle_does_not_divide` | `part_window_cycle_ticks`, `shared_window_cycle_ticks` | `part`: its window cycle does not divide the shared one |
+| `cycle_does_not_divide` | `part_window_cycle_ticks`, `shared_window_cycle_ticks` | `part`: its period does not divide the shared one |
 | `not_counted` | none | `part`: the long run of its own clock was not counted |
 | `does_not_hold_alone` | `source` (null for its own clock), `check` (`first_window_cycle`, `pickup_phase`, `long_run`, `not_checked`), `items`, `expected_items` | `part`: its clock, or the recommended clock with its windows for one source, does not hold |
 | `same_windows_as_part` | `part` | `part`: another part has the same windows |
@@ -486,8 +486,8 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 ## What the log does not hold
 
 - Clocks that a maker drops inside its own search, such as the grouped hands rule's ways that fail the loss trial in `generate-clock.ts`, are not logged. The log has the ways of the grouped hands rule that the margin check and the loss trial drop (`part`).
-- Coordinated Sources is made on the window cycles of two clocks, each around its own clock (`recommended` names it). The log
-  has every event of the window cycle whose clock is listed, or of the recommended clock's where none is. Of the other window cycles
+- Coordinated Sources is made on the periods of two clocks, each around its own clock (`recommended` names it). The log
+  has every event of the period whose clock is listed, or of the recommended clock's where none is. Of the other periods
   it has only the compositions judged before the end (`final` false), each with its own `window_cycle_ticks`; their parts, their
   `final` compositions and their `not_made` are not logged.
 - A `not_made` reason that a maker raises without a code is `other`. The makers of the grouped hands rule give many such reasons. The 86 jobs of the record have none.

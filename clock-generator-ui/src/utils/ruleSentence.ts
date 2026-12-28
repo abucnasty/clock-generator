@@ -43,7 +43,7 @@ export const RULE_COPY = {
         [EnableControlMode.CLOCKED]: (entity: string) =>
             `The blueprint switches this ${entity} on in exactly these enable windows. The generator does not change them.`,
         [EnableControlMode.CONDITIONAL]: (entity: string) =>
-            `The blueprint holds no circuit condition from this rule. The simulator follows the rule while it plans the clock; the blueprint then switches the ${entity} on in the ticks it moved items.`,
+            `No blueprint: Conditional rules are not supported. Check only and Generate refuse the build. Choose another mode for this ${entity}.`,
     },
     windowCycleUnknown: 'Run Check only or Generate to see the period.',
     fromResults: ' From the clock on Results.',

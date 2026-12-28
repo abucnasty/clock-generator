@@ -147,7 +147,7 @@ export function beltNote(config: Config, result: BlueprintGenerationResult): str
     }
     const made_for = belt.kind === "moving"
         ? " Made for a moving belt. The pickup geometry times each pickup from the belt (a straight belt by default)."
-        : " Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. "
+        : " Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. "
             + "On a moving belt, an inserter can be switched off with a partial hand.";
     const room = Object.entries(result.fuel_hand_room_ticks);
     const config_ids = config.inserters.map((inserter, index) => inserter.id ?? index + 1);
