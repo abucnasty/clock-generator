@@ -125,9 +125,9 @@ export class CopiesChecks {
             }
             misses = Math.max(misses, missesAMinute(run, last, window_cycle_ticks) / copies);
             const shortfall = this.shortfallOf(run, hands);
-            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, longest_pickup, recovers: null };
+            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, longest_pickup, holds_alone: null, recovers: null };
         }
-        return { holds: true, output_share: 1, misses, longest_pickup, recovers: null };
+        return { holds: true, output_share: 1, misses, longest_pickup, holds_alone: null, recovers: null };
     }
 
     private cyclesOf(window_cycle_ticks: number): number {
@@ -141,7 +141,8 @@ export class CopiesChecks {
 
     /** Whether every copy also keeps its output after each stop. No where the limit comes first. */
     private recovers(clock: Tried["candidate"]): boolean {
-        clock.on_copies.recovers ??= unlessLimited(() => this.holdsAlone(clock) && this.recoversFromStops(clock));
+        clock.on_copies.holds_alone ??= unlessLimited(() => this.holdsAlone(clock));
+        clock.on_copies.recovers ??= clock.on_copies.holds_alone && unlessLimited(() => this.recoversFromStops(clock));
         return clock.on_copies.recovers;
     }
 

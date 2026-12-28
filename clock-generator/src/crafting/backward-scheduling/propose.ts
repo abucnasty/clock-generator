@@ -300,7 +300,7 @@ function provenOf(checks: ClockChecks): Candidate[] {
 /** Whether the walk of all copies found nothing against a clock, or none was made */
 const isKeptOnCopies = ({ on_copies }: Candidate) => !on_copies || on_copies.holds && on_copies.recovers === true;
 
-/** What the walks found against a clock, null where they found nothing. A clock at the pace of the lanes is walked on all copies only. */
+/** What the walks found against a clock, null where they found nothing. A clock at the pace of the lanes says it in `on_copies` only. */
 function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate): ClockFault | null {
     if (place.source !== "lane") {
         if (!holds) return "output";
@@ -308,7 +308,7 @@ function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate):
         if (!closes_kits) return "open_kit";
     }
     if (!on_copies || on_copies.holds && on_copies.recovers) return null;
-    return on_copies.holds ? "stop" : "output";
+    return on_copies.holds && on_copies.holds_alone ? "stop" : "output";
 }
 
 /**

@@ -111,6 +111,11 @@ describe("the clocks of a build", () => {
         expect(not_asked).toMatchObject({ is_proven: true, refused_for: null });
     });
 
+    it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
+        const clocks = clocksOf(await loadBuild(config_paths.AUTOMATION_SCIENCE_240));
+        expect(clocks.map(it => it.refused_for)).toEqual([null, null, null, null, null, "output"]);
+    });
+
     it("are repeated until a planning run can be made on them", () => {
         const [once] = clocksOf(from_belt), ticks = once.window_cycle_ticks;
         const [three_times] = clocksOf(from_belt, asked => asked >= 3 * ticks);
