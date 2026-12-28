@@ -82,7 +82,9 @@ export interface CopiesResult {
     readonly misses: number;
     /** The most ticks that an inserter took for a hand from a belt */
     readonly longest_pickup: number;
-    /** Whether every copy also keeps its output after a stop, null while it was not asked */
+    /** Whether one copy alone keeps its output from every start, null while it was not asked */
+    holds_alone: boolean | null;
+    /** Whether every copy also keeps its output after a stop, null while it was not asked. No where one copy alone falls short. */
     recovers: boolean | null;
 }
 
