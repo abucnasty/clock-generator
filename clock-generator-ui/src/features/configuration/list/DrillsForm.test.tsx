@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import drillBeltSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
-import { FactorioDataService, type FactorioData } from 'clock-generator/browser';
+import { FactorioDataService, type Config, type FactorioData } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { build, drill, infinityChest, inserter, machine, show } from '@/test/fixtures';
 import { configurationActions, configured } from '@/test/configured';
+import { configToFormData } from '@/utils/configForm/configMapping';
+import type { DrillFormData } from '@/utils/configForm/formData';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { DrillsForm } from './DrillsForm';
 import { EntityEditDialog } from '../editor/EntityEditDialog';
@@ -127,4 +130,22 @@ it.each(['drill', 'inserter'] as const)('keeps the captured settings of the wind
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const other = { ...windows, ranges: [{ start: 2, end: 10 }] };
     expect(update.mock.calls).toStrictEqual([[0, { overrides: { enable_control: other, ...(kind === 'drill' && { extra_window_ticks: 3 }) } }]]);
+});
+
+it('offers a drill that feeds a belt only Auto and Always on, and lets a stored Clocked rule be corrected', async () => {
+    const actions = configurationActions();
+    const form = configToFormData(drillBeltSample as unknown as Config);
+    const drillsOf = (overrides?: DrillFormData['overrides']) => configured(<DrillsForm drills={form.drills!.configs.map(row => ({ ...row, overrides }))}
+        mined_item_names={mined_item_names} machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters} />, { config: form, actions });
+    const modes = () => screen.getAllByRole<HTMLInputElement>('radio').map(radio => radio.value);
+    const { user, rerender } = show(drillsOf(), { names: game.names });
+    await user.click(screen.getByRole('button', { name: 'Entity details for Drill 1' }));
+    expect(modes()).toEqual(['AUTO', 'ALWAYS']);
+
+    rerender(drillsOf({ enable_control: { mode: 'CLOCKED', ranges: [{ start: 1, end: 10 }] } }));
+    expect(modes()).toEqual(['AUTO', 'ALWAYS', 'CLOCKED']);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Clocked/ }).checked).toBe(true);
+    await user.click(screen.getByRole('radio', { name: /^Always on/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(actions.updateDrill).toHaveBeenCalledExactlyOnceWith(0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
 });

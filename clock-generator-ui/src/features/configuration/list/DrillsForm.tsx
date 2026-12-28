@@ -2,7 +2,7 @@ import { DrillSpeedField } from '../fields/DrillSpeedField';
 import { ProductivityField } from '@/controls/CraftingNumberFields';
 import { Box, Button, Typography } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
-import { TargetType, entityLabel } from 'clock-generator/light';
+import { entityLabel } from 'clock-generator/light';
 import { useState, memo, useMemo } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
@@ -104,7 +104,7 @@ function DrillRow({ drill, index, count, mined_item_names, build, getRecipeInfo,
                 </Box>
                 <PanelSection level={4} title="Enable control override" sx={{ mt: 2 }}><EnableControlFormContent
                     key={rule_revision + JSON.stringify(drill.overrides?.enable_control)} entity_type="drill" entity_id={drill.id}
-                    current_override={drill.overrides?.enable_control} sink_type={drill.target.type === 'chest' ? TargetType.CHEST : TargetType.MACHINE} available_items={drill.mined_item_name ? [drill.mined_item_name] : []}
+                    current_override={drill.overrides?.enable_control} sink_type={drill.target.type} available_items={drill.mined_item_name ? [drill.mined_item_name] : []}
                     onCancel={() => setRuleRevision(previous => previous + 1)}
                     onSave={override => {
                         if (enableControlOverrideChanged(override, drill.overrides?.enable_control)) onUpdate(index, { overrides: { ...drill.overrides, enable_control: override } });
