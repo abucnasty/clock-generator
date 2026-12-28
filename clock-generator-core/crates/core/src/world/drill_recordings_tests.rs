@@ -74,6 +74,7 @@ fn first_difference(build: &Build) -> Option<String> {
             drill.held.add(drill.item, 1.0);
             drill.results_placed -= 1.0;
         }
+        drill.started = !build.mined.is_empty();
         drill.reports_chest_refusal = facts.electric || facts.burner;
         (drill.step, drill.bonus_step, drill.mining_time) = (facts.step, facts.bonus_step, facts.mining_time);
         if let Target::Belt { spot, stack, .. } = &mut drill.target {
@@ -98,7 +99,8 @@ fn first_difference(build: &Build) -> Option<String> {
         }
         lane.settled = SettledHead(0);
         for (drill, &on) in world.drills.iter_mut().zip(on) {
-            drill.control = if on { Control::always() } else { Control::never() };
+            // The game has the drill on in its first update too, in which it moves no bar
+            drill.control = if on || !drill.started { Control::always() } else { Control::never() };
         }
         world.controls_changed();
         world.run_tick().unwrap();

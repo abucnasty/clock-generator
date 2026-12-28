@@ -37,6 +37,8 @@ pub struct Drill {
     pub energy: Option<SuppliedBurner>,
     /// The game timeline shows a wait while the first ore is held before the drill tries to drop it.
     pub attempted_drop: bool,
+    /// It has had an enabled update: in the first one a drill moves no bar. A burner drill fills its buffer in it.
+    pub started: bool,
     /// The last enabled update left ore in the hold after trying to drop it into its receiver.
     pub last_update_blocked: bool,
     /// Burner and electric drills, not a big one. In the chest recordings they show a wait as soon as the chest refuses held
@@ -156,6 +158,9 @@ impl Drill {
                 }
             }
             _ => {}
+        }
+        if !std::mem::replace(&mut self.started, true) && self.energy.is_none() {
+            return Ok(changed);
         }
         // poweredShare: ElectricEnergy's 1, SuppliedBurnerEnergy's min(1, buffer / a tick's energy)
         let share = match &self.energy {

@@ -4,7 +4,6 @@ import { type ItemRef } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { FactorioDataService } from "../../data";
 import { Chest, type MiningDrill } from "../../entities";
-import { burnerEnergyPerTick, drillEnergy } from "../../entities/traits/energy";
 import { weightUnits, weightUnitsOf } from "../../common/item-weight";
 import { moveBonusBar, moveMiningBar, type ProgressBar } from "./drill-bonus-bar";
 
@@ -61,7 +60,7 @@ export class ChestDrillPrediction {
     private held = 0;
     private readonly mining: ProgressBar = { bar: 0 };
     private readonly bonus: ProgressBar = { bar: 0 };
-    private powered: boolean;
+    private started = false;
     private readonly mining_time: number;
     private readonly step: number;
     private readonly bonus_step: number;
@@ -74,11 +73,10 @@ export class ChestDrillPrediction {
         this.mining_time = drill.resource.minable.mining_time;
         this.step = drill.mining_step;
         this.bonus_step = drill.bonus_step;
-        this.powered = burnerEnergyPerTick(drillEnergy(FactorioDataService.getMiningDrillSpec(drill.meta.type))) === null;
     }
 
     key(): string {
-        return `${this.held};${this.mining.bar};${this.bonus.bar};${this.powered}`;
+        return `${this.held};${this.mining.bar};${this.bonus.bar};${this.started}`;
     }
 
     work(chest: DrillStock): void {
@@ -86,9 +84,9 @@ export class ChestDrillPrediction {
         chest.put(placed);
         this.held -= placed;
         if (this.held > 0) return;
-        // A supplied burner spends its first working tick filling its energy buffer.
-        if (!this.powered) {
-            this.powered = true;
+        // A drill moves no bar in its first enabled tick: a supplied burner fills its energy buffer in it.
+        if (!this.started) {
+            this.started = true;
             return;
         }
         this.held += moveMiningBar(this.mining, this.step, this.mining_time);

@@ -116,6 +116,7 @@ struct DrillKey {
     bonus: u64,
     buffer: Option<u64>,
     attempted_drop: bool,
+    started: bool,
     last_update_blocked: bool,
 }
 
@@ -404,6 +405,7 @@ fn project_advanced(
         bonus: word(d.bonus),
         buffer: d.energy.as_ref().map(|e| word(e.buffer)),
         attempted_drop: d.attempted_drop,
+        started: d.started,
         last_update_blocked: d.last_update_blocked,
     }));
     if let Some(tpl) = template {
@@ -751,7 +753,7 @@ impl StateKey {
             records(&mut row, &d.held);
             row.extend([d.status as u64, d.progress, d.bonus]);
             row.extend(d.buffer);
-            row.extend([u64::from(d.attempted_drop), u64::from(d.last_update_blocked)]);
+            row.extend([u64::from(d.attempted_drop), u64::from(d.started), u64::from(d.last_update_blocked)]);
             emit(&row);
         }
         row.clear();
@@ -954,7 +956,7 @@ mod drill_tests {
             target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
             control: Control::always(),
             energy: None,
-            attempted_drop: false,
+            attempted_drop: false, started: true,
             last_update_blocked: false,
             reports_chest_refusal: false,
         });
@@ -1030,7 +1032,7 @@ mod drill_tests {
             target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
             control: Control::always(),
             energy: None,
-            attempted_drop: false,
+            attempted_drop: false, started: true,
             last_update_blocked: false,
             reports_chest_refusal: false,
         };
@@ -1059,7 +1061,7 @@ mod drill_tests {
             target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
             control: Control::always(),
             energy: None,
-            attempted_drop: false,
+            attempted_drop: false, started: true,
             last_update_blocked: false,
             reports_chest_refusal: false,
         });
@@ -1091,7 +1093,7 @@ mod drill_tests {
             progress: 0.0, bonus: 0.0,
             mining_time: 1.0, step: 0.25, bonus_step: 0.0, results_placed: 0.0,
             target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
-            control: Control::always(), energy: None, attempted_drop: false,
+            control: Control::always(), energy: None, attempted_drop: false, started: true,
             last_update_blocked: false, reports_chest_refusal: false,
         });
         let read = |world: &mut World| {
@@ -1564,7 +1566,7 @@ mod proof_ledger_tests {
                     target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
                     control: Control::always(),
                     energy: None,
-                    attempted_drop: true,
+                    attempted_drop: true, started: true,
                     last_update_blocked: false,
                     reports_chest_refusal: false,
                 },
@@ -1581,7 +1583,7 @@ mod proof_ledger_tests {
                     target: Target::Container { container: 0 },
                     control: Control::always(),
                     energy: Some(SuppliedBurner { per_tick: 0.05, buffer: 0.04 }),
-                    attempted_drop: false,
+                    attempted_drop: false, started: true,
                     last_update_blocked: true,
                     reports_chest_refusal: true,
                 },

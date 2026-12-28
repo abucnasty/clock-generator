@@ -950,6 +950,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
             attempted_drop: false,
+            started: false,
             last_update_blocked: false,
             reports_chest_refusal: d.reports_chest_refusal,
         });

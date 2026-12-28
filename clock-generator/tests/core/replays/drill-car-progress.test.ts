@@ -9,13 +9,14 @@ function carRows(productivity: number, speed_bonus: number, filtered: number, ti
         drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus, productivity, target: { type: "chest", id: 1 } }] },
         chests: [{ type: "car", id: 1, slot_filters: Array.from({ length: filtered }, (_, index) => ({ slot: index + 1, item: { name: "copper-plate", quality: "normal" } })) }],
     };
-    const steps: PartStep[] = [];
+    // the drill moves no bar in its first tick, the row before the recorded first
+    const steps: PartStep[] = [{ drill_tick: { drill: "drill:1", enabled: true, tick: 1, bonus_progress: true } }];
     const offsets: number[] = [];
     for (let tick = 1; tick <= ticks; tick++) {
         const quantity = take(tick);
         if (quantity > 0) steps.push({ container_take: { container: "chest:1", item: { name: "iron-ore", quality: "normal" }, quantity } });
         offsets.push(steps.length);
-        steps.push({ drill_tick: { drill: "drill:1", enabled: true, tick, bonus_progress: true } },
+        steps.push({ drill_tick: { drill: "drill:1", enabled: true, tick: tick + 1, bonus_progress: true } },
             { container: { container: "chest:1", item: { name: "iron-ore", quality: "normal" } } });
     }
     const { answers } = askCorePart(config, steps);

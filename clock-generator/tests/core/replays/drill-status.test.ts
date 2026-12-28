@@ -68,22 +68,16 @@ function simulate(entity: string, room: number | null, ticks: number, enabled: (
 }
 
 const TYPE = { burner: "burner-mining-drill", electric: "electric-mining-drill", big: "big-mining-drill" };
-/**
- * Core tick j is the recording's row j + LEAD: an electric drill moves its bar in its first tick, the game's first update
- * does not, so its tick j is row j + 1; a burner drill's first tick of mining fills its empty buffer and moves no bar, as
- * that row of the game does, so its tick j is row j (recordings.test.ts)
- */
-const LEADS = { burner: 0, electric: 1, big: 1 };
+// Core tick j is the recording's row j: no drill moves its bar in its first update (recordings.test.ts)
 const FIRST_ROW = 5;
 
 describe.each(["burner", "electric", "big"] as const)("the state the core records for a %s mining drill", drill => {
-    const LEAD = LEADS[drill];
     test("switched off by a circuit condition it is disabled_by_control_behavior in the game's ticks, and mines as the bar of the game does", () => {
         const rows = rowsOf(stops, `${drill}-circuit`);
-        const ticks = 601 - LEAD;
-        const run = simulate(TYPE[drill], null, ticks, tick => tick >= 2 && !inside(tick + LEAD - 3, WINDOWS));
-        for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
-            const row = rows[tick + LEAD];
+        const ticks = 601;
+        const run = simulate(TYPE[drill], null, ticks, tick => tick >= 2 && !inside(tick - 3, WINDOWS));
+        for (let tick = FIRST_ROW; tick <= ticks - 2; tick++) {
+            const row = rows[tick];
             expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
             expect(run.progress[tick - 1], `bar at tick ${tick}`).toBeCloseTo(row.progress, 5);
         }
@@ -91,10 +85,10 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
 
     test("a drill disabled in the same ticks shows the state the game shows for a circuit, where the game's script shows disabled_by_script", () => {
         const rows = rowsOf(stops, `${drill}-script`);
-        const ticks = 601 - LEAD;
-        const run = simulate(TYPE[drill], null, ticks, tick => !inside(tick + LEAD - 1, WINDOWS));
-        for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
-            const row = rows[tick + LEAD];
+        const ticks = 601;
+        const run = simulate(TYPE[drill], null, ticks, tick => !inside(tick - 1, WINDOWS));
+        for (let tick = FIRST_ROW; tick <= ticks - 2; tick++) {
+            const row = rows[tick];
             const shown = statusName(stops, row);
             expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(shown === "disabled_by_script" ? "disabled_by_control_behavior" : shown);
             expect(run.progress[tick - 1], `bar at tick ${tick}`).toBeCloseTo(row.progress, 5);
@@ -103,10 +97,10 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
 
     test("with room for two ore it shows waiting_for_space_in_destination from the third ore, which it holds without room to drop it", () => {
         const rows = rowsOf(stops, `${drill}-chest-room`);
-        const ticks = 1501 - LEAD;
+        const ticks = 1501;
         const run = simulate(TYPE[drill], 2, ticks, () => true);
-        for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
-            const row = rows[tick + LEAD];
+        for (let tick = FIRST_ROW; tick <= ticks - 2; tick++) {
+            const row = rows[tick];
             expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
             expect(run.out[tick - 1], `ore at tick ${tick}`).toBe(row.out);
         }
@@ -115,17 +109,17 @@ describe.each(["burner", "electric", "big"] as const)("the state the core record
 
     test("into a chest that is filled and emptied of 100 ore it shows waiting from the ore it cannot drop until room is made", () => {
         const rows = rowsOf(stops, `${drill}-chest-full`);
-        const ticks = 1501 - LEAD;
+        const ticks = 1501;
         // the probe fills the chest after row 300 and takes 100 ore after row 800: the fill is what the chest lacks then,
         // read from the core's chest by a run to the tick before
-        const before = simulate(TYPE[drill], null, 300 - LEAD, () => true).out.at(-1)!;
+        const before = simulate(TYPE[drill], null, 300, () => true).out.at(-1)!;
         const run = simulate(TYPE[drill], null, ticks, () => true, tick => {
-            if (tick + LEAD === 301) return [{ container_add: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: CHEST_ORE - before } }];
-            if (tick + LEAD === 801) return [{ container_take: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: 100 } }];
+            if (tick === 301) return [{ container_add: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: CHEST_ORE - before } }];
+            if (tick === 801) return [{ container_take: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: 100 } }];
             return [];
         });
-        for (let tick = FIRST_ROW - LEAD; tick <= ticks - 2; tick++) {
-            const row = rows[tick + LEAD];
+        for (let tick = FIRST_ROW; tick <= ticks - 2; tick++) {
+            const row = rows[tick];
             // The probe takes ore before reading this row. The replay observes before the take.
             if (row.t === 800) continue;
             expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(stops, row));
@@ -138,8 +132,8 @@ test("into a furnace that cannot craft a big drill stops at 114 ore and shows wa
     const rows = rowsOf(machine, "big-machine");
     const ticks = 3000;
     const run = simulate(TYPE.big, null, ticks, () => true, () => [], "machine");
-    for (let tick = FIRST_ROW - LEADS.big; tick <= ticks - 2; tick++) {
-        const row = rows[tick + LEADS.big];
+    for (let tick = FIRST_ROW; tick <= ticks - 2; tick++) {
+        const row = rows[tick];
         expect(run.out[tick - 1], `ore at tick ${tick}`).toBe(row.out);
         expect.soft(run.states[tick - 1], `row ${row.t}`).toBe(statusName(machine, row));
     }

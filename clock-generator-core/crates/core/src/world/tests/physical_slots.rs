@@ -70,7 +70,7 @@ fn physical_slot_transfers_refuse_before_hand_machine_drill_or_storage_writes() 
             held: Inventory { records: vec![(item, 0.5)], constant: false, writes: 1 },
             progress: 0.25, bonus: 0.125, mining_time: 4.0, step: 0.5, bonus_step: 0.125,
             results_placed: 0.0, target: Target::Container { container: 0 }, control: Control::always(), energy: None,
-            attempted_drop: false, last_update_blocked: false, reports_chest_refusal: false });
+            attempted_drop: false, started: true, last_update_blocked: false, reports_chest_refusal: false });
         let before = transfer_snapshot(&w);
         assert!(w.run_drill(0).unwrap_err().contains("slot add"));
         assert_eq!(transfer_snapshot(&w), before);

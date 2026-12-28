@@ -56,6 +56,7 @@ fn an_electric_drill_finishes_its_items_in_the_games_ticks() {
     world.drills[0].control = Control::always();
     let coal = world.drills[0].item;
     let (mut bar, mut finished, mut expected) = (0.0, Vec::new(), Vec::new());
+    world.run_tick().unwrap(); // the drill moves no bar in its first update
     for tick in 1..=20_000 {
         world.run_tick().unwrap();
         if world.drills[0].held.get(coal) > 0.0 {

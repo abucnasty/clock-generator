@@ -227,9 +227,8 @@ fn b5_replays_recorded_drain_schedule() {
     let mut world = world();
     world.inserters.iter_mut().find(|arm| arm.from_belt).unwrap().control = Control::never();
     world.controls_changed();
-    world.drills[0].control = Control::never();
-    world.run_tick().unwrap(); // Update 1 powers the recorded drill. Mining starts on update 2.
     world.drills[0].control = Control::always();
+    world.run_tick().unwrap(); // The drill moves no bar in its first update.
     let mut placements = Vec::new();
     let mut drained = 0.0;
     let mut phase_counts = [0.0; 3];

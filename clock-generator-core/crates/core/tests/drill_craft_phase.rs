@@ -31,8 +31,9 @@ fn landfill_rows(productivity: f64, margin: Option<i64>, expected: &[(i64, Craft
             "speed_bonus": 5, "productivity": productivity, "target": target
         }]}
     }));
-    world.tick = 3;
+    world.tick = 2;
     world.drills[0].control = Control::always();
+    world.run_tick().unwrap(); // the drill moves no bar in its first update
     let stone = world.drills[0].item;
     let mut actual = Vec::new();
     for row in 4..=expected.last().unwrap().0 {

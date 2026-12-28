@@ -251,12 +251,15 @@ interface ReplayOutcome {
 /** Ticks a replay runs at most: it is one of many a generation makes */
 const REPLAY_MAX_TICKS = 200_000;
 
+/** Window cycles at the start of a replay whose takes may come up short. Every replay runs at least one more. */
+const START_WINDOW_CYCLES = 2;
+
 /**
  * Runs the drill on `drill_windows` against its chest, tick by tick as the engine's own drill does
  * (its Placement into the chest and its `Mining`: drop what it holds as far as the chest has room, then mine while it holds nothing), and
  * the takers as the hardest case: each window takes all the hands planned for it in its first tick, before the drill
- * in that tick (inserters act first). It starts with the chest and the drill's hold empty, so the first window cycle's takes
- * may come up short; every take after it has to find its hands. With nothing in the chest to start from, a drill that
+ * in that tick (inserters act first). It starts with the chest and the drill's hold empty, and the drill moves no bar in its
+ * first enabled tick, so the takes of the first two window cycles may come up short; every take after them has to find its hands. With nothing in the chest to start from, a drill that
  * brings less than is taken comes up short within the window cycles its first hold lasts. The replay ends when the state at
  * a window cycle's start repeats (the steady state the clock repeats: the chest, the hold and the bars), or after
  * `min_window_cycles` window cycles and as many more as the chest takes to fill and the drill to mine a few times at its top (a
@@ -276,8 +279,8 @@ function replay(plan: ChestDrillPlan, takers: readonly Taker[], drill_windows: r
         const index = Math.floor(tick / window_cycle_ticks + 1e-9);
         if (index !== window_cycle_index) {
             window_cycle_index = index;
-            // the first window cycle's takes may come up short, so a cycle that holds is one of the window cycles after it
-            if (index >= 1) {
+            // the takes of the first START_WINDOW_CYCLES may come up short, so a cycle that holds is one of those after them
+            if (index >= START_WINDOW_CYCLES) {
                 const key = `${position};${chest.available()};${drill.key()}`;
                 if (seen.has(key)) {
                     return { passes: true, proven: true };
@@ -293,7 +296,7 @@ function replay(plan: ChestDrillPlan, takers: readonly Taker[], drill_windows: r
                 if (got > 0) {
                     chest.take(got);
                 }
-                if (got < window.items && tick >= window_cycle_ticks) {
+                if (got < window.items && tick >= START_WINDOW_CYCLES * window_cycle_ticks) {
                     return { passes: false, proven: false };
                 }
             }
