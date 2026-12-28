@@ -48,6 +48,8 @@ export function sourceItemsOf(
     inserters: InserterFormData[] = [],
     /** The drills: a container holds what the ones that drop into it mine */
     drills: readonly DrillFormData[] = [],
+    /** Leave out the items that only a container's slot filters name: a filter lets an item in and brings none */
+    without_slot_filters = false,
 ): ItemRef[] {
     if (source.type === 'machine') {
         const m = machines.find(m => m.id === source.id);
@@ -66,7 +68,8 @@ export function sourceItemsOf(
             }
             if (!isContainer(c)) return [];
             // Match the engine's container supply: configured items plus what incoming inserters, drills and machines can bring.
-            const items = [...new ItemSet([...containerItems(c).filter(isItemRef), ...itemsPutInto(c, { machines, belts, chests, getRecipeInfo, inserters, drills })])];
+            const own_items = without_slot_filters ? (c.contents ?? []).map(content => content.item) : containerItems(c);
+            const items = [...new ItemSet([...own_items.filter(isItemRef), ...itemsPutInto(c, { machines, belts, chests, getRecipeInfo, inserters, drills })])];
             return leavesSilo(items, c, getRecipeInfo);
         }
     }
@@ -229,7 +232,7 @@ export function inferInserterItems(
     if (held) return [...new ItemSet(source_items.filter(item => sameItem(item, held)))];
     if (chest && isInfinityChest(chest) && !chest.remove_unfiltered_items && !chest.item_filter.some(filter => filter.item_name)) return [];
     const sink_needs = getSinkNeeds(inserter.sink, source_items, machines, chests, getRecipeInfo,
-        machine => machineFuelOf(machine, crafting_machines, withEdited(inserters, inserter), source => sourceItemsOf(source, machines, belts, chests, getRecipeInfo, inserters, drills)));
+        machine => machineFuelOf(machine, crafting_machines, withEdited(inserters, inserter), source => sourceItemsOf(source, machines, belts, chests, getRecipeInfo, inserters, drills, true)));
 
     return sink_needs ? source_items.filter(item => sink_needs.some(need => sameItem(need, item))) : source_items;
 }
@@ -243,7 +246,7 @@ export function itemsAround(inserter: InserterFormData, machines: MachineFormDat
         if (ref.type === 'machine') {
             const machine = machines.find(m => m.id === ref.id);
             if (machine?.recipe) getRecipeInfo?.(machine.recipe)?.ingredients.forEach(item => items.add(item));
-            const fuel = machine && machineFuelOf(machine, crafting_machines, withEdited(inserters, inserter), source => sourceItemsOf(source, machines, belts, chests, getRecipeInfo, inserters, drills));
+            const fuel = machine && machineFuelOf(machine, crafting_machines, withEdited(inserters, inserter), source => sourceItemsOf(source, machines, belts, chests, getRecipeInfo, inserters, drills, true));
             if (fuel) items.add(fuel);
         }
     }
