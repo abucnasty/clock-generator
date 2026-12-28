@@ -49,8 +49,8 @@ const RUN_CYCLES = 240;
 const TAIL_CYCLES = 1;
 /** The window cycles of both runs of all copies. The second half is compared, less what is over a whole number of repeats of the walk. */
 const COPIES_CYCLES = 240;
-/** The most hands times ticks that one run of all copies records. With more, the run is made again for the next inserters. */
-const MOST_RECORDED = 2_000_000;
+/** The most ticks, and the most hands times ticks, that one run of all copies records. With more, the run is made again for the rest. */
+const MOST_ROWS = 500_000, MOST_RECORDED = 2_000_000;
 
 // ---- the two runs of one clock ----
 
@@ -205,15 +205,16 @@ function simulateCopies({ under, layout }, inserters, clock_windows, window_cycl
     const { copyNumberOf } = dist("crafting/sequence/build-copies.js");
     const { windowMap } = dist("crafting/installation/index.js");
     const input = copiesSpanSeamInput(under, windowMap(clock_windows), window_cycle_ticks, layout, COPIES_CYCLES, quiet);
-    const held = new Map(), at_once = Math.max(1, Math.floor(MOST_RECORDED / span.ticks));
+    const held = new Map(inserters.map(({ id }) => [id, new Float32Array(span.ticks)]));
+    const most_rows = Math.min(MOST_ROWS, span.ticks), at_once = Math.floor(MOST_RECORDED / most_rows);
     let taker_hands;
-    for (let first = 0; first < inserters.length; first += at_once) {
-        const some = inserters.slice(first, first + at_once);
+    for (let first_row = 0; first_row < span.ticks; first_row += most_rows) for (let first = 0; first < inserters.length; first += at_once) {
+        const some = inserters.slice(first, first + at_once), rows = Math.min(most_rows, span.ticks - first_row);
         const columns = some.map(({ original_id, copy }) => ({ hand: `inserter:${copyNumberOf(copy, Number(original_id.slice("inserter:".length)))}` }));
-        const trace = { start: { phase: "after_inserters", first_tick: span.from + 1 }, rows: span.ticks, columns };
+        const trace = { start: { phase: "after_inserters", first_tick: span.from + first_row + 1 }, rows, columns };
         const answer = JSON.parse(currentRunBackend().core.run(copiesRequestOf({ ...input, layout: { ...input.layout, trace } }, { copies: true }).text));
         if (answer.ok !== true) throw new Error(`the simulator refused the run of all copies: ${answer.refused}`);
-        some.forEach(({ id }, column) => held.set(id, Float32Array.from(answer.copies.trace.rows, ([amounts]) => amounts[column])));
+        answer.copies.trace.rows.forEach(([amounts], row) => some.forEach(({ id }, column) => { held.get(id)[first_row + row] = amounts[column]; }));
         taker_hands ??= copiesTakesOf(answer.copies).taker_hands;
     }
     return { held, taker_hands };
