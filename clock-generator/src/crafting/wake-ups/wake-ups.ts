@@ -1,6 +1,7 @@
 import { ItemMap, sameItem, type ItemRef } from '../../data/item-ref';
 import { FactorioInserterState } from '../../state/factorio-state-names';
 import { stockSeriesOf, type StockRecording } from './machine-stock';
+import { leavesUnsorted, switchedOnFirst, switchOnPlacesOf } from './switch-on-order';
 import { ON_BELT, ON_OTHER, ON_SINK, ON_SINK_CONTAINER, ON_SOURCE, ON_SOURCE_CONTAINER, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, TakerHand, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
@@ -140,7 +141,7 @@ function lineMovingOf(line: BeltLineTakers, emptied: readonly Uint8Array[], to_t
     return moving;
 }
 
-type Hands = readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[]; decider_build_order?: number }[];
+type Hands = readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[]; decider_build_order?: number; scheduler_place?: number }[];
 
 /** The inserters with a recorded hand by what stands at one of their ends */
 function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: WatchingInserter) => string | null | undefined): Map<string, Hands> {
@@ -149,7 +150,7 @@ function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: Watch
         const end = endOf(inserter);
         if (!end || inserter.held === undefined) continue;
         const list = hands.get(end) ?? [];
-        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item, decider_build_order: inserter.decider_build_order });
+        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item, ...switchOnPlacesOf(inserter) });
         hands.set(end, list);
     }
     return hands;
@@ -229,8 +230,8 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
         countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
         return [inserter.inserter_id, joins] as const;
     }));
-    // without a place for each inserter switched on in a tick the simulator sorts none of them
-    const unsorted = new Set(inserters.filter(it => it.decider_build_order === undefined)
+    // without a place for each inserter switched on in a tick the simulator sorts none of them by their deciders
+    const unsorted = new Set(inserters.filter(leavesUnsorted)
         .flatMap(it => Array.from(joined.get(it.inserter_id)!).filter((join, tick) => join === joinKey(tick, JOIN_SWITCH_ON))));
     return { ...first_pass, joined, unsorted };
 }
@@ -331,9 +332,8 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const taker_joins = sink_takers.map(it => joined?.get(it.inserter_id));
     let last_join = -1;
     const updatedAfter = (join: number) => join < last_join || join === last_join && last_join % JOIN_PARTS !== JOIN_SWITCH_ON;
-    // at a machine the one whose decider was built last comes first, as in the simulator; on one decider, or if a place in that tick is not known, the other
     const updatedAfterAtMachine = (join: number, other: Hands[number]) => updatedAfter(join)
-        || join === last_join && !alarms.unsorted?.has(join) && (inserter.decider_build_order ?? -1) > (other.decider_build_order ?? Infinity);
+        || join === last_join && switchedOnFirst(inserter, other, alarms.unsorted?.has(join) ?? false);
     const takenAfter = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
         && (taker_joins[index] === undefined || updatedAfterAtMachine(taker_joins[index]![tick - 1], it)));
     const source_feeders = source === null ? [] : (alarms.feeders.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
@@ -727,7 +727,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
             ...(series.drill_drops !== undefined && { drill_drops: series.drill_drops }),
             ...(series.sink_drill_drops !== undefined && { sink_drill_drops: series.sink_drill_drops }),
             ...(series.waits_for_room !== undefined && { waits_for_room: series.waits_for_room }),
-            ...(series.decider_build_order !== undefined && { decider_build_order: series.decider_build_order }),
+            ...switchOnPlacesOf(series),
         }];
     });
     const machines: WatchedMachine[] = stock.machines.map(machine => ({

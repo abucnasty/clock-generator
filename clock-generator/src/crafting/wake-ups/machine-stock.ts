@@ -82,6 +82,11 @@ export interface InserterHandSeries {
      * one without a decider, or where its place is not known, and where not recorded.
      */
     decider_build_order?: number;
+    /**
+     * Its place among the members of the simulator's update list, for one that a clock switches on: where the simulator does not sort the
+     * switch-ons of a tick by their deciders, it updates the one with the later place first. Absent where not recorded.
+     */
+    scheduler_place?: number;
 }
 
 /**

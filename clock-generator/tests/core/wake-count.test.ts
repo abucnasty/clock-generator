@@ -352,12 +352,14 @@ test('a recording the core does not count, or a span that is not the counted one
 
 /**
  * The first shows the fault: its feeder's decider is built last, so the game and the simulator update the feeder before the taker.
- * In the last another inserter opens in the same ticks on a clock with no place in the order, and the simulator then sorts none of them
+ * In the last two another inserter opens in the same ticks on a clock with no place in the order. The simulator then sorts none of them by
+ * their deciders, and the one with the lower number comes first
  */
 test.each([
     { name: 'of the feeder built last', feeder: 2, taker: 1, unplaced: false },
     { name: 'of the taker built last', feeder: 1, taker: 2, unplaced: false },
     { name: 'of the feeder built last, beside one with no place', feeder: 2, taker: 1, unplaced: true },
+    { name: 'of the taker built last, beside one with no place', feeder: 1, taker: 2, unplaced: true },
 ])('a feeder and a taker of one machine, switched on in one tick, are counted in the order of their deciders: the decider $name', ({ feeder, taker, unplaced }) => {
     const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate');
     const config = ConfigSchema.parse({
@@ -394,7 +396,7 @@ test.each([
     wakeUpsOfStock(stock, inserterEnds(config), 1, (id, tick) => counted.push([tick, id]));
     expect(inOrder(counted)).toEqual(inOrder(by_simulator));
     // only a feeder updated before the taker finds no room and goes to sleep, and the take wakes it in the same tick
-    expect(counted.some(([tick, id]) => id === `inserter:${feeder}` && tick === 1801)).toBe(feeder > taker && !unplaced);
+    expect(counted.some(([tick, id]) => id === `inserter:${feeder}` && tick === 1801)).toBe(feeder > taker !== unplaced);
 
     const wake_count = wakeCountRequestOf(countedInserters(config));
     const [answer] = answersTo(requestsOf(() => runBuild(built, { ...options, wake_count })));
