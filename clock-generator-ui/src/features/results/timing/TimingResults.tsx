@@ -50,7 +50,7 @@ import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './Ti
 import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
 import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
-import { outputSwingDetail, outputSwingText, shortSwingCount, windowCycleTicksOf } from '@/utils/swingCounts';
+import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
 import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
@@ -100,10 +100,10 @@ function factValues(clock: ClockAlternativeView) {
     const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = windowCycleTicksOf(clock);
-    const swings = shortSwingCount(clock.terminalSwingCount, { kind: 'output cycle', ticks: clock.cycleTicks });
+    const swings = outputSwingTile(clock);
     return {
         verdict: <><ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
-        swings: clock.assessment.product_kind === 'fluid' ? null : <>{swings.count}{' '}
+        swings: swings && <>{swings.count}{' '}
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
         rate: makesText(clock, clock.copies).value,
@@ -115,7 +115,7 @@ function factValues(clock: ClockAlternativeView) {
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
-    ['rate', 'all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
+    ['rate', 'all copies'], ['period', 'Period'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
 const STATUS_PILL = {
@@ -292,7 +292,7 @@ export function TimingResults(props: TimingResultsProps) {
         : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
     const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
-    // a rounded clock fits the same number of output cycles into its shorter window cycle
+    // a rounded clock has the same number of parts in its shorter period
     const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks * (windowCycleTicksOf(A) / A.simulationDurationTicks) : WA;
     const cycle_index = view === 'cycles' ? Math.floor(Math.min(tick, end - 1) / cycle) : 0;
     const start = cycle_index * cycle;
@@ -442,8 +442,8 @@ export function TimingResults(props: TimingResultsProps) {
                         <b style={{ color: 'var(--studio-detail)' }}>Window</b>{split ? ': solid swing, striped idle' : ''} (repeats)
                     </Typography>
                 </Box>}
-                {view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop across one window cycle">
-                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (1 window cycle)</Typography>
+                {view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop across one period">
+                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (1 period)</Typography>
                 </Box>}
                 {rows_a.some(row => row.note === 'Always on') && sample && item('always', { ...sample, pattern: 'diagonal' }, 'Always on')}
             </>}
@@ -469,7 +469,7 @@ export function TimingResults(props: TimingResultsProps) {
         return <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', border: tag ? `2px solid ${color}` : undefined, borderRadius: '4px', p: tag ? 0.75 : 0 }} data-flow-clock={tag ?? 'A'}>
             {tag && <Typography variant="subtitle2" sx={{ fontWeight: 700, color, mb: 0.5 }}>{tag}: {strategyNameOf(clock)}</Typography>}
             {past && recording && <Typography variant="body2" role="status" data-flow-unrecorded="" sx={{ mb: 0.5, px: 1, py: 0.25, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)' }}>
-                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one window cycle of {recordedTicksOf(clock, mode)} ticks); it shows its last recorded tick.
+                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one period of {recordedTicksOf(clock, mode)} ticks); it shows its last recorded tick.
             </Typography>}
             {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks * (recordedTicksOf(clock, mode) / clock.simulationDurationTicks)}
                 onTick={seek} onChange={patchFlow} highlight={flow_highlight} />
@@ -561,7 +561,7 @@ export function TimingResults(props: TimingResultsProps) {
         <b style={{ color: 'var(--studio-title)' }}>{on_now.length ? enabledText(on_now) : 'none'}</b>
         {always_on.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }}> ({enabledNumbers(always_on, drills).toLowerCase()} always on)</Box>}
         {B && tags && <Box component="span" sx={{ color: OTHER, fontWeight: 600 }}> · {tags.b}: {on_now_b.length ? enabledText(on_now_b) : 'none'}</Box>}
-        {view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Cycle {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
+        {view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Part {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
     </Typography>;
 
     const chart = <TimingChart overview={overview} inserters={config?.inserters} view={view} groups={groups} other={view === 'flow' ? null : rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}

@@ -117,7 +117,7 @@ describe("generateClockForConfig", () => {
             it("says how much time the machine has to spare", () => {
                 expect(insight("planned-belt-slack", "spare-time")).toMatchObject({
                     scope: "build",
-                    title: "The assembling machine 3 that makes flying robot frame has 9 ticks to spare each window cycle",
+                    title: "The assembling machine 3 that makes flying robot frame has 9 ticks to spare each period",
                     table: { rows: [["assembling machine 3 that makes flying robot frame", "279", "9", "17.4"]] },
                 });
             });
@@ -151,7 +151,7 @@ describe("generateClockForConfig", () => {
                 expect(ids).toContain("unstable");
                 expect(ids).not.toContain("spare-time");
                 expect(insight("swings-2", "unstable")?.title).toBe("This clock underproduces");
-                expect(insight("swings-2", "unstable")?.what).toContain("moved 16 of 32 items in a window cycle");
+                expect(insight("swings-2", "unstable")?.what).toContain("moved 16 of 32 items in a period");
                 expect(insight("swings-2", "unstable")?.why).toMatch(/it cannot catch up\.$/);
                 expect(insight("swings-2", "unstable")?.explanation).toMatch(/^Use a clock marked Stable\. If none is, lower the setpoint/);
                 expect(insight("swings-2", "insertion-limits")?.table?.rows).toHaveLength(4);

@@ -4,6 +4,7 @@ import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { evenOutputSwings } from "../sequence/cycle/target-ends";
 import { Logger } from "../../common/logger";
 import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
@@ -26,6 +27,8 @@ export interface ConfigValidation {
      * counts an item destroyed, the hands brought into the machine that destroys it
      */
     output_swings_per_cycle: number;
+    /** `output_swings_per_cycle`, where every output machine makes this same whole count (`evenOutputSwings`) */
+    even_output_swings?: number;
     /** What the target's rate counts: the item made and taken out, or the item brought in and destroyed */
     counts: TargetCounts;
     cycle_ticks: number;
@@ -82,11 +85,13 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     // item destroyed, the hands brought into one machine that destroys it, over all the inserters that bring them (as the
     // clocks are named)
     const output_swings_per_cycle = outputSwingsPerCycleOf(output_cycle_plan, output_inserters[0], all_output_inserters);
+    const even_output_swings = evenOutputSwings(config, output_cycle_plan);
     return {
         ...notes,
         transfer_plan: serializable_transfer_plan,
         used_lcm: recipe_lcm,
         output_swings_per_cycle,
+        ...(even_output_swings !== undefined && { even_output_swings }),
         counts: config.setpoint.counts ?? "made",
         cycle_ticks,
         window_cycle_ticks: OutputCyclePlan.ticksOfCycles(output_cycle_plan, recipe_lcm),

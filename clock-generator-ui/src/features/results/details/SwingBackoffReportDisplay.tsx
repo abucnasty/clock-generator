@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material';
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
 import { attemptResultOf } from '@/utils/clockSummary';
-import { swingCountText } from '@/utils/swingCounts';
 import { FORCE_TEXT, type TargetCounts } from '@/utils/targetCounts';
 import { AppDialog } from '@/controls/AppDialog';
 import { DataTable } from '@/components/DataTable';
@@ -32,12 +31,9 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
     }
     const all_attempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
 
-    const output_cycle = { kind: 'output cycle' } as const;
-    const initial = swingCountText(report.initial_terminal_swing_count, output_cycle, 'output swing');
-    const stable = stable_count === null ? null : swingCountText(stable_count, output_cycle, 'output swing');
-    const summary_text = stable
-        ? `The rate holds at ${stable}, down from ${report.initial_terminal_swing_count}.`
-        : `No swing count held the rate. The clock uses its initial ${initial}.`;
+    const summary_text = is_success
+        ? `The rate holds at swing count ${stable_count}, down from ${report.initial_terminal_swing_count}.`
+        : `No swing count held the rate. The clock uses its initial swing count of ${report.initial_terminal_swing_count}.`;
 
     const details = (
         <Button color="inherit" size="small" onClick={() => setOpen(true)}>
@@ -49,7 +45,7 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
         <>
             {is_success ? (
                 <Box sx={{ mt: 1 }} data-swing-backoff="">
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Output Swing Backoff Triggered</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Swing Backoff Triggered</Typography>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                         <Typography variant="body2">{summary_text}</Typography>
                         {details}
@@ -57,30 +53,31 @@ export function SwingBackoffReportDisplay({ report, shows, counts = 'made' }: Sw
                 </Box>
             ) : (
                 <Alert severity="error" sx={{ mt: 2 }} action={details}>
-                    <AlertTitle>Output Swing Backoff Failed</AlertTitle>
+                    <AlertTitle>Swing Backoff Failed</AlertTitle>
                     <Typography variant="body2">{summary_text}</Typography>
                 </Alert>
             )}
 
             <AppDialog open={open} onClose={() => setOpen(false)} close_button dividers
-                title={is_success ? 'Output Swing Backoff Report' : 'Output Swing Backoff Failed'}>
+                title={is_success ? 'Swing Backoff Report' : 'Swing Backoff Failed'}>
                 <Typography variant="body2" sx={{ mb: 2 }}>
                     {is_success ? (
                         <>
-                            The clock started with <strong>{initial}</strong>.
-                            {' '}It holds the rate at <strong>{stable}</strong>.
+                            The clock started with swing count <strong>{report.initial_terminal_swing_count}</strong>.
+                            {' '}It holds the rate at swing count <strong>{stable_count}</strong>.
                         </>
                     ) : (
                         <>
-                            The clock still uses the initial <strong>{initial}</strong>.
+                            The clock still uses the initial swing count <strong>{report.initial_terminal_swing_count}</strong>.
                             {' '}None of the counts tried held the rate.
                             Lower the setpoint, adjust your build, or set {FORCE_TEXT[counts].label} in Advanced.
                         </>
                     )}
+                    {' '}{FORCE_TEXT[counts].swing_count}
                 </Typography>
                 <DataTable label="Swing counts tried" rows={all_attempts} rowKey={attempt => attempt.terminal_swing_count}
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
-                        { header: <span title="Swings per output cycle">Output swings</span>, cell: (attempt, index) => <>
+                        { header: 'Swing count', cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}
                             {index === 0 && <Typography component="span" variant="caption" color="textSecondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
                         </> },

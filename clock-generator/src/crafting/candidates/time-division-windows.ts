@@ -59,7 +59,7 @@ export function timeDivisionWindows(
     /** Where the turn rule reports what the takers into other recipes take (`turnOffsets`); not reported without it */
     log?: (line: string) => void,
 ): Map<string, OpenRange[]> {
-    assert(Number.isInteger(window_cycle_ticks), `Time-Division Windows need a window cycle time of whole ticks, not ${window_cycle_ticks}`);
+    assert(Number.isInteger(window_cycle_ticks), `Time-Division Windows need a period of whole ticks, not ${window_cycle_ticks}`);
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
     assertNoDrills(entity_registry);
     const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
@@ -70,7 +70,7 @@ export function timeDivisionWindows(
         assert(transfer !== undefined, `${inserter.entity_id.id} is not in the plan's hand counts`);
         const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
         const hands = Math.round(exact);
-        assert(hands > 0 && Math.abs(exact - hands) < 1e-9, `${inserter.entity_id.id} moves ${exact} hands each window cycle, not a whole number`);
+        assert(hands > 0 && Math.abs(exact - hands) < 1e-9, `${inserter.entity_id.id} moves ${exact} hands each period, not a whole number`);
         assert(inserter.animation.total.ticks >= 2 && hands * inserter.animation.total.ticks <= window_cycle_ticks, `${hands} hands of ${inserter.entity_id.id} do not fit in ${window_cycle_ticks} ticks`);
         windows.set(inserter.entity_id.id, evenWindows(hands, inserter.animation.total.ticks, window_cycle_ticks, evenTurnOffset(entity_registry, inserter, hands, transfers, recipe_lcm, window_cycle_ticks, log)));
     }
@@ -140,7 +140,7 @@ export function timeDivisionWindowsClock(config: Config, options: GenerateClockO
     for (const inserter of registry.getAll().filter(Entity.isInserter)) assertTimeDivisionWindowsSource(inserter);
     const plan = unclockedRun(config, options);
     const { entity_registry, swing_counts, recipe_lcm, duration, always_enabled_by_config, inserter_clocks } = plan.run;
-    assert(!duration.exact_ticks || duration.exact_ticks.denominator === 1, `Time-Division Windows need a window cycle time of whole ticks, not ${duration.ticks}`);
+    assert(!duration.exact_ticks || duration.exact_ticks.denominator === 1, `Time-Division Windows need a period of whole ticks, not ${duration.ticks}`);
     assert(always_enabled_by_config.size === 0 && inserter_clocks.size === 0 && alwaysEnabledInserters(entity_registry).length === 0,
         "Time-Division Windows are not made for a build with inserters outside the plan");
     // a window that carries a result that comes by chance gets room for its spread, as the plan's do

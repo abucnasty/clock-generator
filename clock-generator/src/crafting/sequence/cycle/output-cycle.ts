@@ -221,7 +221,7 @@ function createFluidPlan(target: TargetProductionRate, machines: readonly Machin
     const exact = target.exact_setpoint;
     const ticks = exact
         ? exactPeriod(exact, [fluid_per_cycle.get_numerator, tick_rate.get_denominator],
-            [fluid_per_cycle.get_denominator, tick_rate.get_numerator], "base cycle")
+            [fluid_per_cycle.get_denominator, tick_rate.get_numerator], "a part of the period")
         : fluid_per_cycle.divide(tick_rate);
     const total_duration = Duration.ofTicks(ticks.toDecimal(), exact && ratioOf(ticks));
     return {
@@ -331,7 +331,7 @@ function createMadePlan(
     const exact = target_production_rate.exact_setpoint;
     const final_window_cycle_ticks = exact
         ? exactPeriod(exact, [output_stack_size, num_output_machines, tick_rate.get_denominator, swings_per_cycle.get_numerator],
-            [tick_rate.get_numerator, swings_per_cycle.get_denominator], "base cycle")
+            [tick_rate.get_numerator, swings_per_cycle.get_denominator], "a part of the period")
         : fraction(output_stack_size).divide(tick_rate.divide(num_output_machines)).multiply(swings_per_cycle);
     const final_window_cycle_duration = Duration.ofTicks(final_window_cycle_ticks.toDecimal(), exact && ratioOf(final_window_cycle_ticks))
 

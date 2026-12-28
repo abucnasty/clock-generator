@@ -157,7 +157,7 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
     const [long, short] = screen.getAllByRole('region', { name: 'Flow replay' });
     const ruler = screen.getByRole('slider', { name: 'Playhead tick scrubber' });
     expect(ruler.getAttribute('aria-valuemax')).toBe('39');
-    fireEvent.click(within(long).getByRole('button', { name: 'Next output cycle' }));
+    fireEvent.click(within(long).getByRole('button', { name: 'Next part' }));
     expect(ruler.getAttribute('aria-valuenow')).toBe('20');
     expect(screen.getByText('Not recorded at tick 20.').parentElement?.textContent).toContain('ends at tick 19');
     // Programmed windows repeat even when the shorter recording has ended.
@@ -189,9 +189,9 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
     if (mode === 'plan') fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
     const short = screen.getAllByRole('region', { name: 'Flow replay' })[1];
-    expect(short.textContent).toContain(`Output cycle 1 of 2 · ${cycle}`);
+    expect(short.textContent).toContain(`Part 1 of 2 of the period · ${cycle}`);
     fireEvent.change(screen.getByLabelText('Tick'), { target: { value: '100' } });
-    expect(screen.getByText('Not recorded at tick 100.').parentElement?.textContent).toContain(`ends at tick ${ends} (one window cycle of ${until})`);
+    expect(screen.getByText('Not recorded at tick 100.').parentElement?.textContent).toContain(`ends at tick ${ends} (one period of ${until})`);
 });
 
 it('leaves transport to the surrounding pane and opens and closes the flow legend', async () => {

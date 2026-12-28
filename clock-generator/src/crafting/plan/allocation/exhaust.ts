@@ -56,7 +56,7 @@ export function destroyedTargetBasisOf(
     const rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
     const ticks_per_hand = exact
-        ? exactPeriod(exact, [items_per_hand, rate.get_denominator], [rate.get_numerator], "destroyed hand")
+        ? exactPeriod(exact, [items_per_hand, rate.get_denominator], [rate.get_numerator], "a destroyed hand")
         : fraction(items_per_hand).divide(rate);
     let base_hands = exact ? Math.min(ticks_per_hand.get_denominator, MAX_DESTROYED_CYCLE_HANDS) : 1;
     while (!exact && base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.multiply(base_hands).get_denominator !== 1) {
@@ -120,7 +120,7 @@ export function exhaustDecisionOf(
     }
     // the results come too rarely: one window a window cycle for each, on the longest window cycle the containers hold
     assert(forced === undefined || forced % base_hands === 0,
-        `${forced} hands of ${itemLabel(item)} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
+        `${forced} hands of ${itemLabel(item)} in a row do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
     const cycles = forced !== undefined ? forced / base_hands : Math.min(...machines.map(machine =>
         exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: craftsPerCycle(machine), kind: "staggered" }).cycles));
     const plans = machines.map(machine =>

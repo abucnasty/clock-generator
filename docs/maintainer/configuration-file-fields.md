@@ -90,10 +90,10 @@ The engine supplies the value of an omitted field with a default.
 | `drills.configs[].target{type=belt}.stop_margin` | not allowed | no | Machine targets only. |
 | `drills.configs[].overrides` | object | no | Settings that replace what the generator chooses for this drill. |
 | `drills.configs[].overrides.enable_control` | one of 4 objects, by `mode`: `AUTO`, `ALWAYS`, `CLOCKED`, `CONDITIONAL` | no | The Enable Control Strategy override of the drill. |
-| `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |
-| `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the window cycle, counting from 0. |
+| `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the period. |
+| `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the period, counting from 0. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
-| `drills.configs[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the window cycle time of each clock. |
+| `drills.configs[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The period of these enable windows, in ticks; the default is the period of each clock. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | object | yes | The rule set that enables the entity when it is true. |
@@ -215,10 +215,10 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].overrides.animation` | object | no | Settings that replace the movement times of the inserter. |
 | `inserters[].overrides.animation.pickup_duration_ticks` | integer > 0 | no | The number of ticks that the inserter takes to pick up items. |
 | `inserters[].overrides.enable_control` | one of 4 objects, by `mode`: `AUTO`, `ALWAYS`, `CLOCKED`, `CONDITIONAL` | no | The Enable Control Strategy override of the inserter. |
-| `inserters[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the window cycle. |
-| `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the window cycle, counting from 0. |
+| `inserters[].overrides.enable_control{mode=CLOCKED}.ranges` | array (at least 1) of objects | yes | The enable windows of the entity, as tick ranges of the period. |
+| `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the period, counting from 0. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
-| `inserters[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The window cycle time of these enable windows, in ticks; the default is the window cycle time of each clock. |
+| `inserters[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The period of these enable windows, in ticks; the default is the period of each clock. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that enables the entity when it is true. |
@@ -398,7 +398,7 @@ The engine supplies the value of an omitted field with a default.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `overrides` | object | no | Settings that replace what the generator chooses for the configuration. |
-| `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in each output cycle; without it, the generator chooses the number. |
+| `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in a row of each output machine, or the average where output machines of unequal speed can get unequal shares; where a container stands between the machines and their output inserters, the machines can make another number; for an item to destroy, the number of input swings in a row of each machine that destroys it; without it, the generator chooses the number. |
 | `overrides.search_for_fewer_wake_ups` | boolean | no | Whether the generator always tries all searches that apply, the search for repeated groups included, to find a clock with fewer wakeups. |
 | `overrides.check_start_dependence` | boolean | no | Whether the generator tests each clock from more starts than the one it is judged from (judged_start). |
 | `overrides.judged_start` | one of `cold`, `backpressure` | no | The start every clock is judged from: the backpressure start (the default: the unclocked part of the build filled until it settles, then the clock), or the cold start. |

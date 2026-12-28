@@ -438,7 +438,7 @@ function windowsText(windows: DeciderWindows, window_cycle_text: string): string
     const listed = windows.count === 0 ? "" : windows.listed === null
         ? unit === null ? "" : `; enable windows ${unit}`
         : `: open ${windows.listed.map(rangeText).join(", ")}${unit === null ? "" : ` (${unit})`}`;
-    return `${windows.count} ${plural(windows.count, "enable window")} per ${window_cycle_text}-tick window cycle${listed}`;
+    return `${windows.count} ${plural(windows.count, "enable window")} per ${window_cycle_text}-tick period${listed}`;
 }
 
 /** What a decider's windows say beyond when they open: a repeat on a modulo of the clock */
@@ -526,7 +526,7 @@ export function unplannedDescriptionLines(
  * "Group 2 of 2: takes its turn in ticks 57–100 of the 112-tick window cycle. Its combinators stand together, in the order of the turn."
  */
 export function turnLine(group: number, groups: number, turn: OpenRange[], window_cycle_text: string): string {
-    return `Group ${group} of ${groups}: takes its turn in ticks ${turn.map(rangeText).join(" and ")} of the ${window_cycle_text}-tick window cycle. `
+    return `Group ${group} of ${groups}: takes its turn in ticks ${turn.map(rangeText).join(" and ")} of the ${window_cycle_text}-tick period. `
         + "Its combinators stand together, in the order of the turn.";
 }
 

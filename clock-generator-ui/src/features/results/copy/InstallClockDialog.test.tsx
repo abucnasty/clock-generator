@@ -23,11 +23,11 @@ describe('the install dialog\'s line', () => {
 
     it('says swings and wakeups of a clock made for a belt, and no belt word', () => {
         expect(clock.beltLabel).toBe('backed-up');
-        expect(lineOf({ ...clock, cycleTicks: 120 })).toBe('2 swings · 634 wakeups/min');
+        expect(lineOf({ ...clock, cycleTicks: 120 })).toBe('2 output swings in a row · 634 wakeups/min');
     });
 
     it('says the same of a clock where no clocked inserter picks up from a belt', () => {
-        expect(lineOf({ ...clock, cycleTicks: 120, beltLabel: '', belt: undefined })).toBe('2 swings · 634 wakeups/min');
+        expect(lineOf({ ...clock, cycleTicks: 120, beltLabel: '', belt: undefined })).toBe('2 output swings in a row · 634 wakeups/min');
     });
 
     it('describes distinct enable windows in the swing count tooltip', () => {
@@ -42,13 +42,20 @@ describe('the install dialog\'s line', () => {
                 'inserter:2': [{ start: 10, end: 14 }],
             },
         });
-        expect(screen.getByText('2 swings', { exact: true }).getAttribute('title'))
-            .toContain('2 enable windows per output inserter in each output cycle');
-        expect(screen.getByRole('dialog').textContent).not.toContain('2 enable windows per output inserter');
+        expect(screen.getByText('2 output swings in a row', { exact: true }).getAttribute('title'))
+            .toContain('Each output inserter has 2 enable windows a period');
+        expect(screen.getByRole('dialog').textContent).not.toContain('2 enable windows');
     });
 });
 
 describe('the install dialog\'s caption and warning', () => {
+    it('gives the output count in the line and in the name, or in neither', () => {
+        const { unmount } = open({ ...clock, evenOutputSwings: 2 });
+        expect(document.body.textContent!.match(/\d+ output swings in a row/g)).toEqual(Array(2).fill('2 output swings in a row'));
+        unmount();
+        open({ ...clock, evenOutputSwings: undefined });
+        expect(document.body.textContent).not.toMatch(/output swings? in a row/);
+    });
 
     it('names the clock in full with its chips, and leaves the Factorio version to the import step', () => {
         open(clock);

@@ -23,7 +23,7 @@ describe('the chart of a clock whose status is Oscillates', () => {
     it('names the window cycles a bin of a fractional window cycle stands for', () => {
         const chart = outputChartOf({ ...UNEVEN_REPEAT, window_cycles_per_bin: 19 });
         expect(chart.kind === 'bars' && chart.bars[1].window_cycles).toBe('20–38');
-        expect(OUTPUT_CHART_COPY.title(true, 19)).toBe('Output in each 19 window cycles of the repeating run');
+        expect(OUTPUT_CHART_COPY.title(true, 19)).toBe('Output in each 19 periods of the repeating run');
     });
 
     it('keeps the highest and the lowest of a list the engine cut, with their window cycles', () => {
@@ -36,6 +36,6 @@ describe('the chart of a clock whose status is Oscillates', () => {
     it('says the window cycles off the expected output to a screen reader', () => {
         const chart = outputChartOf(UNEVEN_REPEAT);
         const off = chart.kind === 'bars' ? chart.bars.filter(bar => bar.off) : [];
-        expect(OUTPUT_CHART_COPY.label(26, 288, off)).toBe('26 bars, 288 items expected in each. Window cycle 2: 432 items. Window cycle 18: 144 items.');
+        expect(OUTPUT_CHART_COPY.label(26, 288, off)).toBe('26 bars, 288 items expected in each. Period 2: 432 items. Period 18: 144 items.');
     });
 });

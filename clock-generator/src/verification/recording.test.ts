@@ -21,7 +21,7 @@ describe("the recorded clock", () => {
     });
 
     it("is rejected when it reads 0, which a clock counting from 1 never does", () => {
-        expect(() => parseRecording(recording([0, 1, 2, 3]))).toThrow(/counts 1 to its window cycle/);
+        expect(() => parseRecording(recording([0, 1, 2, 3]))).toThrow(/counts 1 to its period/);
     });
 });
 
@@ -43,7 +43,7 @@ describe("the recorded clock of a build's own clock", () => {
     });
 
     it("needs its window cycle when it counts from 0", () => {
-        expect(() => parseRecording(stamped([0, 1, 2, 3], { first_value: 0 }))).toThrow(/needs its window cycle/);
+        expect(() => parseRecording(stamped([0, 1, 2, 3], { first_value: 0 }))).toThrow(/needs its period/);
     });
 
     it("is refused when the clock signal was absent (always 0)", () => {
@@ -58,11 +58,11 @@ describe("the recorded clock of a build's own clock", () => {
 
     it("is refused when the window cycle is not the one named, or the recording holds part of a window cycle", () => {
         expect(() => parseRecording(stamped([0, 1, 2, 3, 4, 5], { first_value: 0, window_cycle_ticks: 4 }))).toThrow(/shows 0/);
-        expect(() => parseRecording(stamped([0, 1, 2, 3, 0, 1], { first_value: 0, window_cycle_ticks: 4 }))).toThrow(/not whole window cycles/);
+        expect(() => parseRecording(stamped([0, 1, 2, 3, 0, 1], { first_value: 0, window_cycle_ticks: 4 }))).toThrow(/not whole periods/);
     });
 
     it("leaves a generated clock as it was: no stamp, a 0 is refused", () => {
-        expect(() => parseRecording(stamped([1, 2, 0, 1], {}))).toThrow(/counts 1 to its window cycle/);
+        expect(() => parseRecording(stamped([1, 2, 0, 1], {}))).toThrow(/counts 1 to its period/);
     });
 });
 

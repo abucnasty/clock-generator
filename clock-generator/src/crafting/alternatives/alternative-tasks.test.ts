@@ -125,6 +125,17 @@ describe("output swing counts above the planned one", () => {
         expect(planned1.context.planned_swings).toBe(1);
         expect(swingIds(planned1)).toEqual(["swings-2"]);
     }, 120_000);
+
+    // machines of speeds 5/4 and 3/4 make 1 swing each on count 1, and 3 and 1 on count 2: what is true of the planned
+    // count is not true of the other
+    it("are named by their own swings, not by those of the planned count", () => {
+        const config: Config = {...weightedShares(), setpoint: {...weightedShares().setpoint, items_per_second: 1}};
+        const plan = planClockAlternatives(config, options);
+        expect(plan.context.planned_swings).toBe(1);
+        expect(swingTasks(plan).map(task => task.label)).toEqual(["Takt Batches, swing count 2"]);
+        const made = runClockAlternativeTask(config, plan.context, "swings-2", options)!;
+        expect(made.alternatives.map(clock => clock.label)).toEqual([expect.stringMatching(/, swing count 2$/)]);
+    }, 120_000);
 });
 
 describe("the fractional swings task", () => {
@@ -191,7 +202,7 @@ describe("the primary window cycle limit for observed windows", () => {
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
         expect(notMade).toEqual(makers.map(maker => ({
-            ...maker, reason: expect.stringMatching(/primary.+2,401.+cycle.+2,400.+limit/i),
+            ...maker, reason: expect.stringMatching(/primary.+2,401.+period.+2,400.+limit/i),
         })));
     });
 
@@ -416,7 +427,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
             const config = await stone();
             expect(isWakeLessSwingsCandidate(config, 99)).toBe(true);
             vi.spyOn(setpointRate, "composedPeriod").mockImplementation(() => {
-                throw new AssertionError("The window cycle period at 1 items/s exceeds exact precision.");
+                throw new AssertionError("The length of the period at 1 items/s exceeds exact precision.");
             });
             expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
         });

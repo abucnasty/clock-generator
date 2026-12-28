@@ -116,7 +116,7 @@ export function ownWindowsOf(config: Pick<Config, 'inserters' | 'drills'>): { ty
 }
 
 const closedWindowsText = ({ type, number }: { type: 'inserter' | 'drill'; number: number }, window_cycle_ticks: number): string =>
-    `${type === 'drill' ? 'Drill' : 'Inserter'} ${number} has its own enable windows, but none of them can open in the window cycle of ${formatRate(window_cycle_ticks)} ticks: `
+    `${type === 'drill' ? 'Drill' : 'Inserter'} ${number} has its own enable windows, but none of them can open in the period of ${formatRate(window_cycle_ticks)} ticks: `
     + `set a window within ticks 0 to ${Math.ceil(window_cycle_ticks) - 1}, or remove the enable windows.`;
 
 /** Marks the off form of a control that a clock makes for an inserter or drill of an unused machine: the clock keeps it off, the user did not give it */

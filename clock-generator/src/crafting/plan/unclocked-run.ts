@@ -199,7 +199,7 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
     const added = margins.margins.filter(it => it.added_hands > 0);
     for (const margin of added) {
         logger.log(`Machine ${margin.machine_id}: the enable windows of ${margin.inserter_ids.join(", ")} get ${margin.added_hands} hand(s) `
-            + `of room each for ${itemLabel(margin.item)}: ${margin.room_items} over the ${margin.expected_items} a window cycle brings on average, `
+            + `of room each for ${itemLabel(margin.item)}: ${margin.room_items} over the ${margin.expected_items} a period brings on average, `
             + `against ${margin.needed_items.toFixed(1)} needed`);
     }
     return { windows: added.length === 0 ? windows : margins.windows, random_margins: { windows: margins.margins, crafting: margins.crafting } };
@@ -461,7 +461,7 @@ function fuelConsumptionView(
         const swung = run.serializable_transfer_history.entities
             .some(entity => fuel_inserter_ids.includes(entity.entity_id) && entity.transfers.length > 0);
         if (swung || window_cycles >= max_window_cycles) {
-            logger.log(`Fuel consumption view: ${window_cycles} window cycles, fuel inserters ${swung ? "swing" : "did not swing"}`);
+            logger.log(`Fuel consumption view: ${window_cycles} periods, fuel inserters ${swung ? "swing" : "did not swing"}`);
             return {
                 window_cycles,
                 duration_ticks: window_cycles * window_cycle_ticks,

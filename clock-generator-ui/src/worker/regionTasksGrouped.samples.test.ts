@@ -15,7 +15,7 @@ describe('generation through the WebAssembly simulator', () => {
         const staged = { name: 'staged', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 6, end: 18 }] }) };
         const compact = { name: 'compact', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 32, end: 44 }] }) };
         expect(step).toMatchObject({ type: 'task-completed', run: null,
-            notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1', reason: expect.stringContaining('planning cycle 0 (1344 ticks)') })]),
+            notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1', reason: expect.stringContaining('planning period 0 (1344 ticks)') })]),
             compositionParts: [staged, compact, { name: 'compact with the surplus guard', window_cycle_ticks: 56 }],
         });
         const request = requests.find(it => it.coordinatedSources !== undefined);

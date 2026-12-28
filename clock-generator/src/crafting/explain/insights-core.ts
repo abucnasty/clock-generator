@@ -155,14 +155,14 @@ export function spareTimeInsight(result: BlueprintGenerationResult, run: Compact
     return {
         id: "spare-time",
         scope: "build",
-        title: `${capitalized(name)} has ${round(tightest.spare)} ticks to spare each window cycle`,
-        what: `${capitalized(name)} crafts for ${round(tightest.working)} of the ${round(window_cycle_ticks, 3)} ticks in a window cycle`
+        title: `${capitalized(name)} has ${round(tightest.spare)} ticks to spare each period`,
+        what: `${capitalized(name)} crafts for ${round(tightest.working)} of the ${round(window_cycle_ticks, 3)} ticks in a period`
             + (crafts !== null && tightest.facts ? ` (${crafts} crafts of ${round(tightest.facts.ticks_per_craft)} ticks)` : "")
             + ` and is stopped for the other ${round(tightest.spare)}.`
             + (machines.length > 1 ? " It is the machine with the least time to spare." : ""),
         why: "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: "
             + "every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-        explanation: `The swings can make ${name} wait up to ${round(tightest.spare)} ticks each window cycle. `
+        explanation: `The swings can make ${name} wait up to ${round(tightest.spare)} ticks each period. `
             + "Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room "
             + "there is to move swings around and the less a late belt pickup is forgiven.",
         table: {
@@ -214,16 +214,16 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
         scope: "build",
         title: "Each machine only takes an ingredient while it is below its insertion limit",
         what: `${capitalized(example.machine.in_sentence)} takes ${itemInText(example.item)} only while it holds fewer than ${example.limit}. `
-            + `${capitalized(example.inserter.in_sentence)} brings ${example.hand} at a time and the window cycle needs ${round(example.hands, 2)} `
+            + `${capitalized(example.inserter.in_sentence)} brings ${example.hand} at a time and the period needs ${round(example.hands, 2)} `
             + `hand${round(example.hands, 2) === 1 ? "" : "s"} of it.`,
         why: "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount "
             + "for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes "
             + "in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
         explanation: "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until "
-            + "enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle "
+            + "enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period "
             + "cannot have them back to back once the machine holds the limit or more.",
         table: {
-            columns: ["Machine", "Ingredient", "Per craft", "Insertion limit", "Brought by", "Per hand", "Hands each window cycle"],
+            columns: ["Machine", "Ingredient", "Per craft", "Insertion limit", "Brought by", "Per hand", "Hands each period"],
             rows: rows.map(it => [it.machine.cell, itemInText(it.item), `${it.per_craft}`, `${it.limit}`, it.inserter.cell, `${it.hand}`, `${round(it.hands, 2)}`]),
         },
     };
@@ -339,7 +339,7 @@ export function planVersusClockInsight(result: BlueprintGenerationResult, nameOf
         why: "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and "
             + "off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start "
             + "another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-        explanation: "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing "
+        explanation: "The same number of items moves each period either way, but the swings can bunch together instead of landing "
             + "one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows.",
         table: {
             columns: ["Inserter", "Plan drops at", "Blueprint clock drops at"],

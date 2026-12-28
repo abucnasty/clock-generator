@@ -100,8 +100,8 @@ function clockWarningOf(
         // no rate sentence
     } else if (runs_fast !== undefined) {
         const rounding = no_clock_card
-            ? 'The modeled cycle time is rounded down to whole ticks, so the unclocked run is'
-            : 'This clock’s window cycle time is rounded down to whole ticks, so it runs';
+            ? 'The modeled period is rounded down to whole ticks, so the unclocked run is'
+            : 'This clock’s period is rounded down to whole ticks, so it runs';
         warnings.push(`${rounding} ${sentencePercent(runs_fast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
             + `${formatRateText(items_per_second, { product_kind, max_decimals: 3 })} for the ${formatRateText(target, { product_kind, max_decimals: 3 })} requested, `
@@ -122,7 +122,7 @@ function clockWarningOf(
         const oscillates = alternative.asBuilt?.output_reason?.code === 'oscillation' && Math.abs(rate_off_target) < MIN_SHORTFALL
             && (alternative.assessment.shared_lane_losses?.length ?? 0) === 0;
         const checks = no_clock_card ? 'the simulator' : 'the modeled clock checks';
-        const period = no_clock_card ? 'period measured by the simulator' : 'window cycle';
+        const period = no_clock_card ? 'period measured by the simulator' : 'period';
         warnings.push(siloDeadlockRiskOf(alternative) ?? (oscillates
             ? `${run} makes the setpoint on average, but not in every ${period}.`
             : `${run} does not hold its expected output in ${checks}.`));

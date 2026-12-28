@@ -92,7 +92,7 @@ describe('sentence numbers in warning and Copy text', () => {
         for (const [share, percent] of cases) {
             const result = clock(9.972299, 0.002299, true);
             result.ranking.runs_fast = share;
-            expect(rateWarningOf(result)).toBe(`This clock’s window cycle time is rounded down to whole ticks, so it runs ${percent} fast: 9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.`);
+            expect(rateWarningOf(result)).toBe(`This clock’s period is rounded down to whole ticks, so it runs ${percent} fast: 9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.`);
         }
     });
 
@@ -141,7 +141,7 @@ describe('a clock rounded down to whole ticks that meets the target rate', () =>
         const rounded = clock(9.972299, 0.002299, true);
         rounded.assessment.holds = true;
         rounded.ranking.runs_fast = 0.0002306;
-        expect(rateWarningOf(rounded)).toBe('This clock’s window cycle time is rounded down to whole ticks, so it runs 0.02% fast: '
+        expect(rateWarningOf(rounded)).toBe('This clock’s period is rounded down to whole ticks, so it runs 0.02% fast: '
             + '9.972/s for the 9.97/s requested, within the 0.1% a rounded clock may run and what the machines can make.');
         expect(copyBlueprintLabelOf(rounded, false)).toBe('Copy blueprint');
     });
@@ -200,7 +200,7 @@ describe('the deadlock risk on the card and in the install dialog', () => {
 describe('the line at the top of a clock whose status is Oscillates', () => {
     it('gives the hold warning for off-target clocks and explains actual oscillation', () => {
         const oscillating = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
-        expect(rateWarningOf(oscillating)).toBe('This clock makes the setpoint on average, but not in every window cycle.');
+        expect(rateWarningOf(oscillating)).toBe('This clock makes the setpoint on average, but not in every period.');
         const off = { ...oscillating, ranking: { ...oscillating.ranking, rate_off_target: -48 }, assessment: { ...oscillating.assessment, items_per_second: 192 } };
         expect(rateWarningOf(off)).toContain('does not hold its expected output');
     });
@@ -264,7 +264,7 @@ describe('warnings on a selected No clock card', () => {
     });
 
     it('keeps the more specific oscillation warning in terms of the measured periods', () => {
-        expect(cardWarningOf(windowed)).toBe('This clock makes the setpoint on average, but not in every window cycle.');
+        expect(cardWarningOf(windowed)).toBe('This clock makes the setpoint on average, but not in every period.');
         expect(cardWarningOf(withNoWindows(windowed))).toBe('The unclocked run makes the setpoint on average, but not in every period measured by the simulator.');
     });
 
@@ -291,7 +291,7 @@ describe('warnings on a selected No clock card', () => {
     it('keeps the windowed rounding warning', () => {
         const view = { ...windowed, assessment: { ...windowed.assessment, holds: true, items_per_second: 10.003 },
             ranking: { ...windowed.ranking, rate_off_target: 0.003, runs_fast: 0.0003 } };
-        expect(cardWarningOf(view)).toBe('This clock’s window cycle time is rounded down to whole ticks, so it runs 0.03% fast: '
+        expect(cardWarningOf(view)).toBe('This clock’s period is rounded down to whole ticks, so it runs 0.03% fast: '
             + '10.003/s for the 10/s requested, within the 0.1% a rounded clock may run and what the machines can make.');
     });
 });

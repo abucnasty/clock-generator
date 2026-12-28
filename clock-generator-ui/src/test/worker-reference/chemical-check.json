@@ -390,6 +390,7 @@
   },
   "used_lcm": 2,
   "output_swings_per_cycle": 2,
+  "even_output_swings": 2,
   "counts": "made",
   "cycle_ticks": 176,
   "window_cycle_ticks": 352

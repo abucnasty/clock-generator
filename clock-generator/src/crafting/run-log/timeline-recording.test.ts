@@ -48,7 +48,7 @@ describe('optional timeline observer', () => {
         // Below the absolute ceiling but past the one whole window cycle the existing budget permits.
         expect(() => recordSimulationTimeline({config, mode: 'clock', window_cycle_ticks,
             terminal_swing_count: 2, windows: {}, settle_ticks: window_cycle_ticks + 1}))
-            .toThrow('This window cycle time cannot be recorded safely.');
+            .toThrow('This period cannot be recorded safely.');
     });
     it('does not change the normal run or its histories and records the requested period on demand', () => {
         const plain = runBuild(config, { logger: quiet });

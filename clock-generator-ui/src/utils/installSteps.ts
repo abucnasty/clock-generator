@@ -98,7 +98,7 @@ export const INSTALL_COPY = {
         title: 'Know the lock.',
         detail: 'The small constant combinator under the clock is the lock. It is off: leave it off. Switch it on to '
             + 'stop the clock; no inserter is switched on while it is on. Switch it off and the clock starts again from '
-            + 'its beginning, and the first window cycle after may be a tick off.',
+            + 'its beginning, and the first period after may be a tick off.',
     },
 } as const;
 

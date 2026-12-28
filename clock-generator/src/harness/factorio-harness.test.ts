@@ -299,13 +299,13 @@ describe("the most ticks one run in Factorio records", () => {
     it("refuses a request whose whole window cycles pass the limit, and names the most that fits", () => {
         // 72,000 ticks on a clock of 1728 would record 42 window cycles, 72,576 ticks
         expect(() => assertRecordableTicks(72_000, 1728)).toThrow(
-            "A request for 72000 ticks records 72576: whole window cycles of the clock, which counts 1728 ticks. "
-            + "That is over the limit of 72000 ticks (20 minutes of game time) for one run in Factorio. The most that fits is 70848 ticks (41 window cycles).");
+            "A request for 72000 ticks records 72576: whole periods of the clock, which counts 1728 ticks. "
+            + "That is over the limit of 72000 ticks (20 minutes of game time) for one run in Factorio. The most that fits is 70848 ticks (41 periods).");
         expect(() => assertRecordableTicks(70_848, 1728)).not.toThrow();
         expect(() => assertRecordableTicks(70_849, 1728)).toThrow("records 72576");
         // a clock longer than the limit records one window cycle however little is asked for
         expect(() => assertRecordableTicks(600, 100_000)).toThrow("A request for 600 ticks records 100000");
-        expect(() => assertRecordableTicks(600, 100_000)).toThrow("Not one window cycle of this clock fits.");
+        expect(() => assertRecordableTicks(600, 100_000)).toThrow("Not one period of this clock fits.");
         // without a clock the request is what is recorded
         expect(() => assertRecordableTicks(72_000, null)).not.toThrow();
         expect(() => assertRecordableTicks(72_001, null)).toThrow("A recording of 72001 ticks is over the limit of 72000 ticks (20 minutes of game time)");
@@ -687,7 +687,7 @@ describe("a clock placed first in a staged start", () => {
         expect(() => assertClockPriming(readings(500, [0, 1, 2, 3]), 2, 40)).toThrow("read 2 at tick 502, before its last reading");
         expect(() => assertClockPriming(readings(500, [0, 1, 1, 1]), 7, 40)).toThrow("never read 7: it read 0, 1, 1, 1");
         const slow = readings(500, [...Array.from({ length: 83 }, () => 1), 5]);
-        expect(() => assertClockPriming(slow, 5, 40)).toThrow("took 83 ticks to read 5, over two window cycles of 40 ticks and two");
+        expect(() => assertClockPriming(slow, 5, 40)).toThrow("took 83 ticks to read 5, over two periods of 40 ticks and two");
     });
 
     const placed = { tick: 500, counter: 0, main_unit: 900, combinators: [900, 901, 902], cell_ghosts: 20,
@@ -722,7 +722,7 @@ describe("a clock placed first in a staged start", () => {
         await expect(run({ config: {}, staged_start: { build_order: "descending", clock_phase: 13 } })).rejects.toThrow("only with a generated clock");
         await expect(run({ clock: swapped, config: {}, unclocked: true, staged_start: { clock_phase: 13 } })).rejects.toThrow("only with a generated clock");
         for (const phase of [-1, 41, 1.5]) {
-            await expect(run({ clock: swapped, config: {}, staged_start: { clock_phase: phase } })).rejects.toThrow(`from 0 to its window cycle of 40 ticks, not ${phase}`);
+            await expect(run({ clock: swapped, config: {}, staged_start: { clock_phase: phase } })).rejects.toThrow(`from 0 to its period of 40 ticks, not ${phase}`);
         }
         await expect(run({ clock: swapped, config: {}, copies: 2, staged_start: { build_order: "descending", clock_phase: 13 } })).rejects.toThrow("Factorio not found");
         await expect(run({ clock: swapped, config: {}, staged_start: { clock_phase: 0 } })).rejects.toThrow("Factorio not found");

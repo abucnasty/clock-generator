@@ -121,9 +121,9 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
             base_cycle_ticks: cycle.total_duration_ticks.toDecimal(), computed_lcm: EntityTransferCountMap.lcm(cycle.entity_transfer_map, undefined, target.exact_setpoint),
             effective_lcm: grouped_cycles, window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS });
     }
-    assert(Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0, `Window cycle time must be positive and finite, got ${window_cycle_ticks}`);
+    assert(Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0, `Period must be positive and finite, got ${window_cycle_ticks}`);
     // the turns are planned in whole ticks of the window cycle, as roundRobinPollingPlan refuses any other
-    if (period ? period.get_denominator !== 1 : !Number.isInteger(window_cycle_ticks)) throw new RoundRobinPollingNotApplicable(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
+    if (period ? period.get_denominator !== 1 : !Number.isInteger(window_cycle_ticks)) throw new RoundRobinPollingNotApplicable(`not offered on a fractional period (${window_cycle_ticks} ticks)`);
     const clocks = unplannedInserterClocks(registry, window_cycle_ticks);
     if ([...clocks.values()].some(clock => clock.kind !== "by-product")) throw new RoundRobinPollingNotApplicable("primitive grouped construction retains by-product clocks only");
     const composition: RoundRobinPollingComposition = { ...route_facts, retained_clocks: clocks };
@@ -163,7 +163,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
             const dispositions = inserters.map((inserter): Extract<PrimitiveRoundRobinPollingAttempt["result"], { kind: "constructed" }>["dispositions"][number] => {
                 const id = inserter.id;
                 if (clocks.has(id)) return { inserter_id: id, control: "clocked", basis: "computed-by-product", reason: "Existing computed by-product control retained; not verified by construction." };
-                if (plan.busy.includes(id)) return { inserter_id: id, control: "always", basis: "grouped-busy", reason: "The grouped opportunity occupies this window cycle; this is a construction consequence, not proof that Always is necessary." };
+                if (plan.busy.includes(id)) return { inserter_id: id, control: "always", basis: "grouped-busy", reason: "The grouped opportunity occupies this period; this is a construction consequence, not proof that Always is necessary." };
                 if (planned_windows[id]?.length) return { inserter_id: id, control: "clocked", basis: "grouped-window", reason: "Candidate grouped enable windows; stock, throughput and recovery are not verified." };
                 throw new RoundRobinPollingNotApplicable(`${id} has no construction control disposition`);
             });

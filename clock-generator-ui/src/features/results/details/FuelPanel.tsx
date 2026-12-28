@@ -45,11 +45,11 @@ function exportedClockText(fuel: FuelViewData): string {
     const fuel_clocks = `${moduli.length === 1 ? 'a fuel clock' : 'fuel clocks'} of ${moduli.join(' and ')} ticks`;
     if (plan.merged_clock_ticks !== null) {
         return `One clock counts ${plan.merged_clock_ticks.toLocaleString()} ticks, the least common multiple of the `
-            + `${plan.window_cycle_ticks} tick window cycle and ${fuel_clocks}. Modulo combinators give the window cycle and each fuel clock from it.`;
+            + `${plan.window_cycle_ticks} tick period and ${fuel_clocks}. Modulo combinators give the period and each fuel clock from it.`;
     }
     return `The blueprint has ${fuel_clocks} next to the main clock, each with a counter of its own, because `
         + (plan.separate_clocks_reason === 'fractional_period'
-            ? `the window cycle time, ${formatNumberText(plan.window_cycle_ticks, { max_decimals: 3 })} ticks, is not a whole number of ticks.`
+            ? `the period, ${formatNumberText(plan.window_cycle_ticks, { max_decimals: 3 })} ticks, is not a whole number of ticks.`
             : 'one clock for all of them would count further than a signal can hold.');
 }
 
@@ -61,7 +61,7 @@ function useMachineInSentence(fuel: FuelViewData): (machine_number: number) => s
 
 function RanOutAlert({ fuel, run }: { fuel: FuelViewData; run: FuelRunView }) {
     const machineNamed = useMachineInSentence(fuel);
-    const span = `${run.durationTicks} ticks (${run.window_cycles} window cycles)`;
+    const span = `${run.durationTicks} ticks (${run.window_cycles} periods)`;
     const empty = run.levels.filter(levels => levels.empty_ticks > 0);
     if (empty.length > 0) {
         return (
@@ -99,7 +99,7 @@ function MachineTable({ machines, run }: { machines: FuelMachinePlan[]; run: Fue
         { header: 'Burn while crafting', align: 'right', cell: machine => formatRateText(machine.burn_rate_per_second, { max_decimals: 3 }) },
         { header: 'Crafts', align: 'right', cell: machine => percent(machine.crafting_share) },
         { header: 'Effective burn', align: 'right', cell: machine => formatRateText(machine.effective_burn_rate_per_second, { max_decimals: 3 }) },
-        { header: 'Per window cycle', align: 'right', cell: machine => formatNumberText(machine.burned_per_window_cycle) },
+        { header: 'Per period', align: 'right', cell: machine => formatNumberText(machine.burned_per_window_cycle) },
         { header: 'Limit lasts', align: 'right', cell: machine => `${machine.insertion_limit} ${machine.insertion_limit === 1 ? 'item' : 'items'}, `
             + (machine.insertion_limit_lasted_at_least_ticks === undefined
                 ? ticksAndSeconds(machine.insertion_limit_lasts_ticks)
@@ -289,7 +289,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                 <Typography key={inserter.inserter_id} id={`${summary_id}-inserter-${inserter.inserter_number}`} variant="body2" sx={{ mb: 1.5 }}>
                     {sentenceStart(entityInSentence('inserter', inserter.inserter_number, fuel.entityNames))} feeds {machineNamed(inserter.machine_number)}. Its fuel clock switches it on every {inserter.modulus} ticks,
                     from tick {inserter.window.start} to {inserter.window.end} of that clock.
-                    {' '}{swingCountText((run.swings[inserter.inserter_id] ?? []).length, { kind: 'recording', ticks: durationTicks })}.
+                    {' '}{swingCountText((run.swings[inserter.inserter_id] ?? []).length, { ticks: durationTicks })}.
                     {' '}Fuel events lists their start, end and items.
                 </Typography>
             ))}
@@ -386,7 +386,7 @@ function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
             {/* inside Results' Details, under its Fuel tab: the cards are a level below the section */}
             <Panel title="Fuel consumption" level={3}>
                 <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
-                    A machine burns fuel only while it crafts, so it burns its crafting share of the rate over a window cycle.
+                    A machine burns fuel only while it crafts, so it burns its crafting share of the rate over a period.
                 </Typography>
                 <MachineTable machines={plan.machines} run={run} />
             </Panel>
@@ -394,7 +394,7 @@ function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
             <Panel title="Fuel clocks" level={3}>
                 <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
                     A fuel clock switches its inserter on for a few ticks (an enable window) as often as the fuel slot's limit
-                    lasts, whatever the window cycle time is. The inserter only swings when the slot is below the limit, so most
+                    lasts, whatever the period is. The inserter only swings when the slot is below the limit, so most
                     enable windows pass without a swing. {exportedClockText(fuel)}
                 </Typography>
                 <InserterTable inserters={plan.inserters} run={run} />
@@ -403,7 +403,7 @@ function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
             {run && (
                 <Panel title="Fuel timeline" level={3} sx={{ mb: 0 }}>
                     <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
-                        The blueprint clock run for {run.window_cycles} window cycles: {durationText(run.durationTicks)}.
+                        The blueprint clock run for {run.window_cycles} periods: {durationText(run.durationTicks)}.
                         The dashed line is the fuel slot's limit.
                     </Typography>
                     <FuelTimeline fuel={fuel} run={run} inserters={inserters} />

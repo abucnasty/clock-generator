@@ -210,7 +210,7 @@ pub(super) fn check_equal_transfers(
         None => lcm_of(&balance.transfers, exact)?,
     };
     let period = match exact {
-        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle")?,
+        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "the period")?,
         None => ticks.mul(&parse(cycles)?)?,
     };
     let hands = swings.mul(&parse(cycles)?)?;
@@ -270,7 +270,7 @@ pub(super) fn allocate_output_transfers<'a>(
     let forced = overrides.lcm;
     let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy.transfers, exact)? };
     let period_of = |cycles| match exact {
-        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle"),
+        Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "the period"),
         None => ticks.mul(&parse(cycles)?),
     };
     let mut cycles = first;
@@ -333,7 +333,7 @@ pub(super) fn allocate_output_transfers<'a>(
     let why = match forced {
         None => {
             let whole_count = if !fractional_swings {
-                format!(" Planned at {} whole output swings.", swings.numerator())
+                format!(" Planned at swing count {}.", swings.numerator())
             } else {
                 String::new()
             };

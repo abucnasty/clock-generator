@@ -116,7 +116,7 @@ it("keeps period backoff available when the primitive grouped count is inapplica
     const result = generateClockWithSwingBackoff(config, { logger: quiet, verify_as_built: true });
     expect(result.swing_backoff_report).toMatchObject({
         initial_terminal_swing_count: 9,
-        primitive_grouped_attempt: { outcome: "inapplicable", reason: expect.stringMatching(/moves 3 hands each window cycle, not one/) },
+        primitive_grouped_attempt: { outcome: "inapplicable", reason: expect.stringMatching(/moves 3 hands each period, not one/) },
     });
     expect([result.used_terminal_swing_count, result.simulation_duration.ticks]).toEqual([9, 147_000]);
 }, 120_000);

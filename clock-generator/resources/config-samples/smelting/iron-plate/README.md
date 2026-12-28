@@ -2,7 +2,7 @@
 
 | Build | Credit | Source | Issues | Recorded in the game |
 |---|---|---|---|---|
-| `iron-plate-80-car-chest` | abucnasty | blueprint given on 2026-10-22 | #587 | Scaffold: yes (a blueprint given 2026-10-22). A big mining drill drops iron ore into a car taken as a chest and two furnaces empty it, all legendary, 80 plates a second; the harness puts the ore under the drill. The clock with 1 output swing (72 ticks) recorded 96 in every window cycle and got back to it after the drill was stopped until the car ran dry, twice, and the output blocked. Known differences (#587): over the minute-long recording the furnaces finish 193.17 crafts and productivity bars a window cycle in the game and 194.00 in the simulator (the build moves 96 in every window cycle); and after a final drill stop, the output stock in the runs of the car clock falls below the lowest output stock of their baseline. Note: in `test:game`. |
+| `iron-plate-80-car-chest` | abucnasty | blueprint given on 2026-10-22 | #587 | Scaffold: yes (a blueprint given 2026-10-22). A big mining drill drops iron ore into a car taken as a chest and two furnaces empty it, all legendary, 80 plates a second; the harness puts the ore under the drill. The clock with 1 output swing (72 ticks) recorded 96 in every period and got back to it after the drill was stopped until the car ran dry, twice, and the output blocked. Known differences (#587): over the minute-long recording the furnaces finish 193.17 crafts and productivity bars a period in the game and 194.00 in the simulator (the build moves 96 in every period); and after a final drill stop, the output stock in the runs of the car clock falls below the lowest output stock of their baseline. Note: in `test:game`. |
 
 The build: a big mining drill with 4 legendary speed modules 3 mines iron ore and drops it into a car, which is
 used as a chest. Two legendary stack inserters take the ore from the car into two legendary electric furnaces, each with
@@ -27,7 +27,7 @@ full while the drill runs.
 
 ## In the game
 
-The clock with 1 output swing (72 ticks) moves 96 plates in each of 63 window cycles in
-the game, and goes back to it after the drill is stopped until the car has run dry (71 window cycles), the output is blocked for
+The clock with 1 output swing (72 ticks) moves 96 plates in each of 63 periods in
+the game, and goes back to it after the drill is stopped until the car has run dry (71 periods), the output is blocked for
 4 and the drill is stopped again (`tests/game/builds/iron-plate-80-car-chest-clock-controls.json`). Building the two inserters that take from
-the car after the output inserters changed nothing in any window cycle.
+the car after the output inserters changed nothing in any period.

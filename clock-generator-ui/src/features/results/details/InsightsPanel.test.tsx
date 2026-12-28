@@ -92,7 +92,7 @@ describe('an insight with no reason', () => {
     // the insight of a clock above the expected output, as the engine gives it; Diagnostics shows it as a card
     const overproduces = {
         id: 'unstable', scope: 'clock' as const, title: 'This clock overproduces',
-        what: 'Driven only by its enable windows, the build moved 352 of 336 items in a window cycle.', why: '', explanation: 'Use a clock marked Stable.',
+        what: 'Driven only by its enable windows, the build moved 352 of 336 items in a period.', why: '', explanation: 'Use a clock marked Stable.',
     };
 
     it('shows what was measured and, under it, what to do: no "Why?" button and no Why part', () => {
@@ -110,7 +110,7 @@ describe('an insight with no reason', () => {
 describe('an insight with a reason', () => {
     const underproduces = {
         id: 'unstable', scope: 'clock' as const, title: 'This clock underproduces',
-        what: 'Driven only by its enable windows, the build moved 320 of 336 items in a window cycle.',
+        what: 'Driven only by its enable windows, the build moved 320 of 336 items in a period.',
         why: 'A clock has to work from wherever the machines happen to be when it starts.', explanation: 'Use a clock marked Stable.',
     };
 
@@ -145,35 +145,35 @@ const NOTES = {
     },
     backpressureLoss: {
         id: 'backpressure-loss', scope: 'clock', title: 'This clock does not go back to its rate by itself after a supply stop or an output blockage',
-        what: 'This clock moves its 12 items every window cycle for as long as nothing runs out and nothing backs up.',
+        what: 'This clock moves its 12 items every period for as long as nothing runs out and nothing backs up.',
         why: 'When an item stops arriving, or the output is not taken away, the machines run dry or fill up.',
         explanation: 'Such a build has to be restarted by hand after an input ran out or the output backed up. Use a clock marked Stable.',
     },
     startDependence: {
         id: 'start-dependence', scope: 'clock', title: 'This clock depends on how it is started',
-        what: 'start-dependent: reaches 4/s from cold; settles at 30 a window cycle (3.5/s) from phase-90.',
+        what: 'start-dependent: reaches 4/s from cold; settles at 30 a period (3.5/s) from phase-90.',
         why: 'The simulator tried empty machines with initial clock phases and competing-taker orders: cold; phase-90.',
         explanation: 'The sampled outcomes above show which starts reached the target.',
     },
     dropsLand: {
         id: 'drop-spacing', scope: 'clock', title: 'Drops onto the automation science pack belt (belt 2) land on each other',
-        what: 'In every window cycle of 72 ticks, the inserters (10 and 14) that drop automation science pack drop 4 hands onto the automation science pack belt (belt 2).',
+        what: 'In every period of 72 ticks, the inserters (10 and 14) that drop automation science pack drop 4 hands onto the automation science pack belt (belt 2).',
         why: 'A hand dropped where items already lie waits until they have moved on.',
         explanation: 'The simulator does not count this wait.',
-        table: { columns: ['Inserters', 'Hands each window cycle', 'Tiles between copies', 'Belt tiles in a window cycle', 'Pairs landing on each other', 'Longest wait (ticks)'],
+        table: { columns: ['Inserters', 'Hands each period', 'Tiles between copies', 'Belt tiles in a period', 'Pairs landing on each other', 'Longest wait (ticks)'],
             rows: [['10 and 14', '4', '-', '9', '2', '16'], ['18', '2', '-', '9', '0', '0']] },
     },
     dropsFit: {
         id: 'drop-spacing', scope: 'clock', title: 'Drops onto the automation science pack belt (belt 2) fit between each other',
-        what: 'In every window cycle of 72 ticks, the inserters (1, 2 and 3) that drop automation science pack drop 3 hands onto the automation science pack belt (belt 2), and each hand lands on a stretch of belt of its own, so none waits.',
+        what: 'In every period of 72 ticks, the inserters (1, 2 and 3) that drop automation science pack drop 3 hands onto the automation science pack belt (belt 2), and each hand lands on a stretch of belt of its own, so none waits.',
         why: 'A hand dropped where items already lie waits until they have moved on.',
         explanation: 'This holds for this spacing and these start ticks.',
-        table: { columns: ['Inserters', 'Hands each window cycle', 'Tiles between copies', 'Belt tiles in a window cycle', 'Pairs landing on each other', 'Longest wait (ticks)'],
+        table: { columns: ['Inserters', 'Hands each period', 'Tiles between copies', 'Belt tiles in a period', 'Pairs landing on each other', 'Longest wait (ticks)'],
             rows: [['1, 2 and 3', '3', '12', '14', '0', '0']] },
     },
     drillsJustInTime: {
         id: 'chest-drill-windows', scope: 'clock', title: 'The drills into containers are enabled just in time',
-        what: 'Drill 1 drops iron ore into iron chest 2 and is enabled 30 ticks of the 120-tick window cycle, in 2 enable windows.',
+        what: 'Drill 1 drops iron ore into iron chest 2 and is enabled 30 ticks of the 120-tick period, in 2 enable windows.',
         why: 'A drill mines into a hold of its own.', explanation: 'Each enable window ends the tick before an inserter takes from the chest.',
     },
     drillsAlwaysEnabled: {
@@ -183,7 +183,7 @@ const NOTES = {
     },
     someDrillsAlwaysEnabled: {
         id: 'chest-drill-windows', scope: 'clock', title: 'Some drills into containers are always enabled',
-        what: 'Drill 1 drops iron ore into iron chest 2 and is always enabled: nothing times it. Drill 3 drops coal into iron chest 4 and is enabled 10 ticks of the 120-tick window cycle, in 1 enable window.',
+        what: 'Drill 1 drops iron ore into iron chest 2 and is always enabled: nothing times it. Drill 3 drops coal into iron chest 4 and is enabled 10 ticks of the 120-tick period, in 1 enable window.',
         why: 'A drill mines into a hold of its own.', explanation: 'A drill stays always enabled where nothing times it.',
     },
 } satisfies Record<string, ClockInsight>;

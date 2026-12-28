@@ -6,10 +6,10 @@ import { formatNumberText } from '@/utils/numberText';
  * engine judged, against the expected output. Every string of it, in one place.
  */
 export const OUTPUT_CHART_COPY = {
-    title: (proven: boolean, per_bin: number) => `Output in each ${per_bin === 1 ? 'window cycle' : `${formatNumberText(per_bin)} window cycles`} of the ${proven ? 'repeating' : 'sampled'} run`,
+    title: (proven: boolean, per_bin: number) => `Output in each ${per_bin === 1 ? 'period' : `${formatNumberText(per_bin)} periods`} of the ${proven ? 'repeating' : 'sampled'} run`,
     expected: (items: number) => `${formatNumberText(items)} expected`,
-    windowCycle: 'Window cycle',
-    barTip: (bar: OutputBar) => `Window cycle ${bar.window_cycles}: ${formatNumberText(bar.items)} items`,
+    windowCycle: 'Period',
+    barTip: (bar: OutputBar) => `Period ${bar.window_cycles}: ${formatNumberText(bar.items)} items`,
     items: 'Items',
     offBy: 'Off by',
     caption: (tolerance: number) => `Red bars, with their items above them, are more than ${formatNumberText(tolerance)} items off the expected output.`,
@@ -17,11 +17,11 @@ export const OUTPUT_CHART_COPY = {
     readAsText: 'Read this as text',
     /** The text alternative of the chart, for a screen reader */
     label: (bars: number, expected: number, off: readonly OutputBar[]) => `${formatNumberText(bars)} bars, ${formatNumberText(expected)} items expected in each. `
-        + off.map(bar => `Window cycle ${bar.window_cycles}: ${formatNumberText(bar.items)} items.`).join(' '),
+        + off.map(bar => `Period ${bar.window_cycles}: ${formatNumberText(bar.items)} items.`).join(' '),
     /** A run too long for the engine to keep every window cycle */
     cut: (window_cycles: number, highest: OutputBar, lowest: OutputBar) =>
-        `The run has ${formatNumberText(window_cycles)} window cycles, too many to draw. The highest output is ${formatNumberText(highest.items)} items `
-        + `(window cycle ${highest.window_cycles}), the lowest ${formatNumberText(lowest.items)} (window cycle ${lowest.window_cycles}).`,
+        `The run has ${formatNumberText(window_cycles)} periods, too many to draw. The highest output is ${formatNumberText(highest.items)} items `
+        + `(period ${highest.window_cycles}), the lowest ${formatNumberText(lowest.items)} (period ${lowest.window_cycles}).`,
 };
 
 /**

@@ -98,7 +98,7 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
         return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => finalAmountOf(first, filler, item), T, LCM_STABILITY_TOLERANCE) };
     }
     const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, stock_detail: "hand-items", raw_transfers: true, without_transitions: true, without_output_lines: true });
-    if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} window cycles parts from the recording` };
+    if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} periods differs from the recording` };
     const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };
     const shorter = span(before, k), longer = span(through, k + 1);
     if (shorter === null || longer === null) return { shortfalls: [], refused: "the core gave no raw transfer records" };
@@ -106,7 +106,7 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
     const measured = cycleAmountsOf(shorter, longer, T, pairs);
     if (measured.lost !== undefined) {
         const { filler, item, window_cycles, amount, why } = measured.lost;
-        return { shortfalls: [], refused: `the export amounts of ${filler} (${itemLabel(item)}) are not additive over ${window_cycles} window cycles: ${amount} ${why === "trimmed" ? "lost to the trim" : "outside the prefix"}` };
+        return { shortfalls: [], refused: `the export amounts of ${filler} (${itemLabel(item)}) are not additive over ${window_cycles} periods: ${amount} ${why === "trimmed" ? "lost to the trim" : "outside the prefix"}` };
     }
     return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => measured.amounts.get(filler)?.get(item) ?? 0, T, LCM_STABILITY_TOLERANCE) };
 }

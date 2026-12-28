@@ -26,10 +26,10 @@ export function ModelChecks({ selected, generation, assumptions, swing_backoff_r
         <Typography variant="body2" sx={{ mt: 1 }}>{phaseChecksText(selected.asBuilt?.start_phases_checked)}</Typography>
         {selected.assessment.longer_run?.answer === 'none' && <Typography variant="body2" sx={{ mt: 1 }}>{LONGER_RUN_WITHOUT_ANSWER}</Typography>}
         {selected.assessment.start_dependence?.starts.map(start => <Typography key={start.id} variant="body2" sx={{ mt: 0.5 }}>
-            {start.label}: {start.reaches_target ? 'reaches target' : 'does not reach target'}{start.output_items_per_window_cycle === null ? '; steady-state rate unavailable' : `; ${formatNumberText(start.output_items_per_window_cycle)} items per window cycle`}.
+            {start.label}: {start.reaches_target ? 'reaches target' : 'does not reach target'}{start.output_items_per_window_cycle === null ? '; steady-state rate unavailable' : `; ${formatNumberText(start.output_items_per_window_cycle)} items per period`}.
         </Typography>)}
         <Typography variant="body2" sx={{ mt: 1 }}>{START_LIMITS}</Typography>
         {assumptions}
-        <SwingBackoffReportDisplay report={swing_backoff_report} shows="succeeded" />
+        <SwingBackoffReportDisplay report={swing_backoff_report} shows="succeeded" counts={selected.counts} />
     </Disclosure>;
 }

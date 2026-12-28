@@ -35,7 +35,7 @@ export function blueprintFileFor(result: BlueprintGenerationResult): FactorioBlu
     return {
         blueprint_book: {
             ...book,
-            description: "Same enable windows, two ways: the modulo clock checks enable windows that repeat every few cycles "
+            description: "Same enable windows, two ways: the modulo clock checks enable windows that repeat several times in the period "
                 + "against the clock modulo that length (far fewer decider conditions); the other lists every enable window on the raw clock.",
         },
     };

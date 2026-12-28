@@ -105,8 +105,8 @@ describe("the rows of a clock", () => {
         const two = gears({ inserters: [take(1, 1), take(3, 1), put(2, 2)] });
         const lanes = checked({ config: two, judged: judged([lossOf(2, 3, 65), lossOf(2, 2, 60, { inserter_id: 3 })]) });
         expect(lanes.rows[0].state).toEqual({ kind: "short", copies: [{ copy: 2, missed: 5, swings: 125 }] });
-        expect(lanes.cause!.where.text).toBe("The inserter (inserter 1) of copy 2 that takes iron plate misses 3 of its 65 swings in 65 window cycles. Each swing is a hand of 4. "
-            + "The inserter (inserter 3) of copy 2 that takes iron plate misses 2 of its 60 swings in 60 window cycles. Each swing is a hand of 4.");
+        expect(lanes.cause!.where.text).toBe("The inserter (inserter 1) of copy 2 that takes iron plate misses 3 of its 65 swings in 65 periods. Each swing is a hand of 4. "
+            + "The inserter (inserter 3) of copy 2 that takes iron plate misses 2 of its 60 swings in 60 periods. Each swing is a hand of 4.");
     });
 
     it("hold in the steady run where the copies do not get back after a trial and lose no swings", () => {
@@ -371,7 +371,7 @@ describe("the parts of the cause", () => {
         const lanes = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)], { loss_facts: [{ ...facts, stops }] }) });
         expect(lanes.cause!.cause!.text).toBe("In 3 of the 6 missed swings, the gap that copy 1 leaves on the iron plate lane reaches copy 2 when its inserter must pick up. "
             + "In 5 of the 6 missed swings, the machine of copy 2 that makes iron gear wheel has its output full and takes no more items. 2 of the 6 show both.");
-        expect(lanes.cause!.spacing!.text).toMatch(/^The copies stand 4 tiles apart\. It takes 32 ticks for items to travel between copies, and the window cycle is 60 ticks\./);
+        expect(lanes.cause!.spacing!.text).toMatch(/^The copies stand 4 tiles apart\. It takes 32 ticks for items to travel between copies, and the period is 60 ticks\./);
         // no record of the stops, or a count that does not add up to the swings missed: no cause and no reason from the spacing
         const unknown = checked({ config: gears(), judged: judged([lossOf(2, 6, 130)]) });
         expect(unknown.cause!.cause).toBeNull();
@@ -402,15 +402,15 @@ describe("the parts of the cause", () => {
         const short = checked({ config: gears(), judged: judged([lossOf(2, 3, 65)]) });
         const holding = checked({ config: gears() });
         const clocks = [
-            { id: "a", label: "Euclidean Swings: 1 output swing each output cycle", verdict: "unstable", checked_lanes: short, result: { simulation_duration: { ticks: 72 } } },
-            { id: "b", label: "Time-Study Windows: 3 output swings each output cycle", verdict: "stable", checked_lanes: holding, result: { simulation_duration: { ticks: 216 } } },
+            { id: "a", label: "Euclidean Swings: 1 output swing in a row", verdict: "unstable", checked_lanes: short, result: { simulation_duration: { ticks: 72 } } },
+            { id: "b", label: "Time-Study Windows: 3 output swings in a row", verdict: "stable", checked_lanes: holding, result: { simulation_duration: { ticks: 216 } } },
         ];
         // a clock rounded down runs the whole ticks its combinator counts
         const rounded = [clocks[0], { ...clocks[1], result: { simulation_duration: { ticks: 356.524 } }, rounded: { window_cycle_ticks: 356 } }];
-        expect(withOtherClocks(rounded, 1, 3)[0].checked_lanes!.cause!.changes).toMatchObject({ text: "Another clock of this build holds with all 3: Time-Study Windows, window cycle 356 ticks.",
+        expect(withOtherClocks(rounded, 1, 3)[0].checked_lanes!.cause!.changes).toMatchObject({ text: "Another clock of this build holds with all 3: Time-Study Windows, period 356 ticks.",
             data: { other_clock: { window_cycle_ticks: 356 } } });
         const [first] = withOtherClocks(clocks, 1, 3);
-        expect(first.checked_lanes!.cause!.changes).toEqual({ text: "Another clock of this build holds with all 3: Time-Study Windows, window cycle 216 ticks.",
-            data: { fewer_copies: null, other_clock: { id: "b", label: "Time-Study Windows: 3 output swings each output cycle", window_cycle_ticks: 216 } } });
+        expect(first.checked_lanes!.cause!.changes).toEqual({ text: "Another clock of this build holds with all 3: Time-Study Windows, period 216 ticks.",
+            data: { fewer_copies: null, other_clock: { id: "b", label: "Time-Study Windows: 3 output swings in a row", window_cycle_ticks: 216 } } });
     });
 });

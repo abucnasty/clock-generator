@@ -32,11 +32,11 @@
  "clocks": [
   {
    "id": "takt_batches_observed",
-   "label": "Takt Batches: 3 output swings each output cycle",
+   "label": "Takt Batches: 3 output swings in a row",
    "verdict": "stable",
    "window_cycle_ticks": 2112,
    "copies": 11,
-   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches that match the output cycle. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
+   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
    "belt": {
     "kind": "backed_up"
    },
@@ -97,18 +97,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The electromagnetic plant that makes electromagnetic science pack has 6 ticks to spare each window cycle",
-     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 2106 of the 2112 ticks in a window cycle (384 crafts of 5.5 ticks) and is stopped for the other 6.",
+     "title": "The electromagnetic plant that makes electromagnetic science pack has 6 ticks to spare each period",
+     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 2106 of the 2112 ticks in a period (384 crafts of 5.5 ticks) and is stopped for the other 6.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 6 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 6 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 24 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 24 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -124,7 +124,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter that takes accumulator and supercapacitor drop at ticks 19, 30, 113, 124, 209, 220, 305, 316, 401, 412, 497, 508, 593, 604, 689, 700, 720, 785, 808, 881, 899, 910, 987, 998, 1075, 1086, 1169, 1180, 1265, 1276, 1361, 1372, 1457, 1468, 1553, 1564, 1649, 1660, 1745, 1756, 1776, 1841, 1864, 1937, 1955, 1966, 2043, 2054. Run by the clock alone, as in the game, it drops at ticks 21, 32, 115, 126, 211, 222, 307, 318, 403, 414, 499, 510, 595, 606, 691, 702, 784, 795, 813, 883, 901, 912, 989, 1000, 1077, 1088, 1171, 1182, 1267, 1278, 1363, 1374, 1459, 1470, 1555, 1566, 1651, 1662, 1747, 1758, 1840, 1851, 1869, 1939, 1957, 1968, 2045, 2056. The inserter (inserter 2) that drops electromagnetic science pack into a chest and the inserter (inserter 3) that drops electromagnetic science pack into a chest differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -202,11 +202,11 @@
   },
   {
    "id": "euclidean_swings",
-   "label": "Euclidean Swings: 2 output swings each output cycle",
+   "label": "Euclidean Swings: 2 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings each output cycle alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 window cycles.",
+   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings for each group of output swings alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
    "belt": {
     "kind": "backed_up"
    },
@@ -251,7 +251,7 @@
        "target": 3456,
        "behind": 654
       },
-      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 window cycles."
+      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods."
      },
      {
       "belt_id": 1,
@@ -280,7 +280,7 @@
        "target": 3456,
        "behind": 653
       },
-      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 window cycles."
+      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods."
      },
      {
       "belt_id": 1,
@@ -309,7 +309,7 @@
        "target": 3456,
        "behind": 654
       },
-      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 40 of its 216 swings with supercapacitor in 27 window cycles."
+      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 40 of its 216 swings with supercapacitor in 27 periods."
      },
      {
       "belt_id": 1,
@@ -338,7 +338,7 @@
        "target": 3456,
        "behind": 653
       },
-      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 40 of its 216 swings with supercapacitor in 27 window cycles."
+      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 40 of its 216 swings with supercapacitor in 27 periods."
      }
     ]
    },
@@ -376,18 +376,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The electromagnetic plant that makes electromagnetic science pack has 2 ticks to spare each window cycle",
-     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 702 of the 704 ticks in a window cycle (128 crafts of 5.5 ticks) and is stopped for the other 2.",
+     "title": "The electromagnetic plant that makes electromagnetic science pack has 2 ticks to spare each period",
+     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 702 of the 704 ticks in a period (128 crafts of 5.5 ticks) and is stopped for the other 2.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 2 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 2 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 8 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 8 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -406,7 +406,7 @@
      "explanation": "Each wakeup is a check that moves little or nothing, so among clocks that hold the target the one with the fewest is the lightest on update time. An inserter that is enabled most of the time is woken at most of the crafts of the machine it waits on, whether its enable windows are long, it is left always enabled in a loop of machines, or the configuration sets it to always enabled."
     }
    ],
-   "shared_lane_loss_note": "It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 window cycles.",
+   "shared_lane_loss_note": "It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
    "checked_lanes": {
     "line": {
      "copies": 11,
@@ -552,7 +552,7 @@
       }
      },
      "spacing": {
-      "text": "The copies stand 10 tiles apart. It takes 80 ticks for items to travel between copies, and the window cycle is 704 ticks. The 11 copies take every supercapacitor and accumulator the two lanes bring, so the gap does not close on the way.",
+      "text": "The copies stand 10 tiles apart. It takes 80 ticks for items to travel between copies, and the period is 704 ticks. The 11 copies take every supercapacitor and accumulator the two lanes bring, so the gap does not close on the way.",
       "data": {
        "step_tiles": 10,
        "travel_ticks": 80,
@@ -561,7 +561,7 @@
       }
      },
      "where": {
-      "text": "The inserter of copy 2 that takes accumulator and supercapacitor misses 81 of its 432 swings in 27 window cycles: 41 with accumulator and 40 with supercapacitor. Each swing is a hand of 16. The inserter of copy 3 that takes accumulator and supercapacitor misses 81 of its 432 swings in 27 window cycles: 41 with accumulator and 40 with supercapacitor. Each swing is a hand of 16.",
+      "text": "The inserter of copy 2 that takes accumulator and supercapacitor misses 81 of its 432 swings in 27 periods: 41 with accumulator and 40 with supercapacitor. Each swing is a hand of 16. The inserter of copy 3 that takes accumulator and supercapacitor misses 81 of its 432 swings in 27 periods: 41 with accumulator and 40 with supercapacitor. Each swing is a hand of 16.",
       "data": {
        "takers": [
         {
@@ -612,12 +612,12 @@
       }
      },
      "changes": {
-      "text": "Another clock of this build holds with all 11: Takt Batches, window cycle 2,112 ticks.",
+      "text": "Another clock of this build holds with all 11: Takt Batches, period 2,112 ticks.",
       "data": {
        "fewer_copies": null,
        "other_clock": {
         "id": "takt_batches_observed",
-        "label": "Takt Batches: 3 output swings each output cycle",
+        "label": "Takt Batches: 3 output swings in a row",
         "window_cycle_ticks": 2112
        }
       }
@@ -1004,11 +1004,11 @@
   },
   {
    "id": "takt_batches_observed_swings_4",
-   "label": "Takt Batches: 4 output swings each output cycle",
+   "label": "Takt Batches: 4 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 1408,
    "copies": 11,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 4 hands each output cycle instead of 3 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 656 of 704 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 window cycles instead of every window cycle, moving 1232 of 1408 items over them.",
+   "description": "Takt Batches with more output swings in a row: 4 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 656 of 704 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1232 of 1408 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1056,9 +1056,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 16 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 16 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1072,7 +1072,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 608 of 704 items in a window cycle. The build repeats every 2 window cycles and moves 1232 of 1408 items over them.",
+     "what": "Driven only by its enable windows, the build moved 608 of 704 items in a period. The build repeats every 2 periods and moves 1232 of 1408 items over them.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     }
@@ -1142,11 +1142,11 @@
   },
   {
    "id": "takt_batches_observed_swings_5",
-   "label": "Takt Batches: 5 output swings each output cycle",
+   "label": "Takt Batches: 5 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 3520,
    "copies": 11,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 5 hands each output cycle instead of 3 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1456 of 1760 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 5 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1456 of 1760 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1194,9 +1194,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 40 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 40 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1210,7 +1210,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 1408 of 1760 items in a window cycle.",
+     "what": "Driven only by its enable windows, the build moved 1408 of 1760 items in a period.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     }
@@ -1280,11 +1280,11 @@
   },
   {
    "id": "takt_batches_observed_swings_6",
-   "label": "Takt Batches: 6 output swings each output cycle",
+   "label": "Takt Batches: 6 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 2112,
    "copies": 11,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 6 hands each output cycle instead of 3 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 976 of 1056 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 window cycles instead of every window cycle, moving 1936 of 2112 items over them.",
+   "description": "Takt Batches with more output swings in a row: 6 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 976 of 1056 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1936 of 2112 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1332,9 +1332,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 24 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 24 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1348,7 +1348,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 976 of 1056 items in a window cycle. The build repeats every 2 window cycles and moves 1936 of 2112 items over them.",
+     "what": "Driven only by its enable windows, the build moved 976 of 1056 items in a period. The build repeats every 2 periods and moves 1936 of 2112 items over them.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     }
@@ -1418,11 +1418,11 @@
   },
   {
    "id": "takt_batches_observed_swings_7",
-   "label": "Takt Batches: 7 output swings each output cycle",
+   "label": "Takt Batches: 7 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 4928,
    "copies": 11,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 7 hands each output cycle instead of 3 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1936 of 2464 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 7 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1936 of 2464 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1470,9 +1470,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 56 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 56 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1486,7 +1486,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 1936 of 2464 items in a window cycle.",
+     "what": "Driven only by its enable windows, the build moved 1936 of 2464 items in a period.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     }
@@ -1556,11 +1556,11 @@
   },
   {
    "id": "takt_batches_swings_2",
-   "label": "Takt Batches: 2 output swings each output cycle",
+   "label": "Takt Batches: 2 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with the output inserter limited to 2 swings each output cycle instead of 3. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 window cycles.",
+   "description": "Takt Batches with fewer output swings in a row: 2 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 periods.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1605,7 +1605,7 @@
        "target": 3584,
        "behind": 600
       },
-      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 window cycles."
+      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 periods."
      },
      {
       "belt_id": 1,
@@ -1634,7 +1634,7 @@
        "target": 3584,
        "behind": 600
       },
-      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with supercapacitor in 28 window cycles."
+      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with supercapacitor in 28 periods."
      },
      {
       "belt_id": 1,
@@ -1663,7 +1663,7 @@
        "target": 3584,
        "behind": 598
       },
-      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with supercapacitor in 28 window cycles."
+      "text": "The supercapacitor lane ends in a dead end. The 11 copies take supercapacitor from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with supercapacitor in 28 periods."
      },
      {
       "belt_id": 1,
@@ -1692,7 +1692,7 @@
        "target": 3584,
        "behind": 598
       },
-      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 37 of its 224 swings with accumulator in 28 window cycles."
+      "text": "The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 3 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 37 of its 224 swings with accumulator in 28 periods."
      }
     ]
    },
@@ -1730,18 +1730,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The electromagnetic plant that makes electromagnetic science pack has 2 ticks to spare each window cycle",
-     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 702 of the 704 ticks in a window cycle (128 crafts of 5.5 ticks) and is stopped for the other 2.",
+     "title": "The electromagnetic plant that makes electromagnetic science pack has 2 ticks to spare each period",
+     "what": "The electromagnetic plant that makes electromagnetic science pack crafts for 702 of the 704 ticks in a period (128 crafts of 5.5 ticks) and is stopped for the other 2.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 2 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the electromagnetic plant that makes electromagnetic science pack wait up to 2 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 8 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 8 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1757,7 +1757,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter that takes accumulator and supercapacitor drop at ticks 14, 25, 101, 137, 201, 212, 277, 288, 393, 404, 457, 468, 540, 551, 649, 660. Run by the clock alone, as in the game, it drops at ticks 19, 74, 138, 149, 202, 266, 284, 330, 394, 405, 460, 522, 548, 590, 650, 661. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -1768,7 +1768,7 @@
      "explanation": "Each wakeup is a check that moves little or nothing, so among clocks that hold the target the one with the fewest is the lightest on update time. An inserter that is enabled most of the time is woken at most of the crafts of the machine it waits on, whether its enable windows are long, it is left always enabled in a loop of machines, or the configuration sets it to always enabled."
     }
    ],
-   "shared_lane_loss_note": "It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 window cycles.",
+   "shared_lane_loss_note": "It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 periods.",
    "checked_lanes": {
     "line": {
      "copies": 11,
@@ -1912,7 +1912,7 @@
       }
      },
      "spacing": {
-      "text": "The copies stand 10 tiles apart. It takes 80 ticks for items to travel between copies, and the window cycle is 704 ticks. The 11 copies take every accumulator and supercapacitor the two lanes bring, so the gap does not close on the way.",
+      "text": "The copies stand 10 tiles apart. It takes 80 ticks for items to travel between copies, and the period is 704 ticks. The 11 copies take every accumulator and supercapacitor the two lanes bring, so the gap does not close on the way.",
       "data": {
        "step_tiles": 10,
        "travel_ticks": 80,
@@ -1921,7 +1921,7 @@
       }
      },
      "where": {
-      "text": "The inserter of copy 2 that takes accumulator and supercapacitor misses 76 of its 448 swings in 28 window cycles: 38 with accumulator and 38 with supercapacitor. Each swing is a hand of 16. The inserter of copy 3 that takes accumulator and supercapacitor misses 75 of its 448 swings in 28 window cycles: 38 with supercapacitor and 37 with accumulator. Each swing is a hand of 16.",
+      "text": "The inserter of copy 2 that takes accumulator and supercapacitor misses 76 of its 448 swings in 28 periods: 38 with accumulator and 38 with supercapacitor. Each swing is a hand of 16. The inserter of copy 3 that takes accumulator and supercapacitor misses 75 of its 448 swings in 28 periods: 38 with supercapacitor and 37 with accumulator. Each swing is a hand of 16.",
       "data": {
        "takers": [
         {
@@ -1972,12 +1972,12 @@
       }
      },
      "changes": {
-      "text": "Another clock of this build holds with all 11: Takt Batches, window cycle 2,112 ticks.",
+      "text": "Another clock of this build holds with all 11: Takt Batches, period 2,112 ticks.",
       "data": {
        "fewer_copies": null,
        "other_clock": {
         "id": "takt_batches_observed",
-        "label": "Takt Batches: 3 output swings each output cycle",
+        "label": "Takt Batches: 3 output swings in a row",
         "window_cycle_ticks": 2112
        }
       }
@@ -2376,11 +2376,11 @@
   },
   {
    "id": "takt_batches_observed_swings_1",
-   "label": "Takt Batches: 1 output swing each output cycle",
+   "label": "Takt Batches: 1 output swing in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with the output inserter limited to 1 swing each output cycle instead of 3. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 4 window cycles instead of every window cycle, moving 880 of 1408 items over them.",
+   "description": "Takt Batches with fewer output swings in a row: 1 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 4 periods instead of every period, moving 880 of 1408 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -2428,9 +2428,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the window cycle needs 8 hands of it.",
+     "what": "The electromagnetic plant that makes electromagnetic science pack takes supercapacitor only while it holds fewer than 14. The inserter that takes accumulator and supercapacitor brings 16 at a time and the period needs 8 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -2444,7 +2444,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 208 of 352 items in a window cycle. The build repeats every 4 window cycles and moves 880 of 1408 items over them.",
+     "what": "Driven only by its enable windows, the build moved 208 of 352 items in a period. The build repeats every 4 periods and moves 880 of 1408 items over them.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     }

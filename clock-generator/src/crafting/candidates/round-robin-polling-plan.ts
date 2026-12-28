@@ -407,7 +407,7 @@ function outputHandsOf(transfers: ReadonlyMap<string, EntityTransferCount>, reci
     if (transfer === undefined) refuse(`${inserter.entity_id.id} is not in the plan's hand counts`);
     const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
     const whole = Math.round(exact);
-    if (whole <= 0 || Math.abs(exact - whole) > 1e-9) refuse(`${inserter.entity_id.id} moves ${exact} hands each window cycle, not a whole number`);
+    if (whole <= 0 || Math.abs(exact - whole) > 1e-9) refuse(`${inserter.entity_id.id} moves ${exact} hands each period, not a whole number`);
     return whole;
 }
 
@@ -517,7 +517,7 @@ export function roundRobinPollingStructure(
             if (!sinks.has(source.entity_id.id)) refuse(`${inserter.entity_id.id} takes ${source.entity_id.id}, which nothing is put into, to ${sink.entity_id.id}`);
             if (!EntityId.isBelt(sink.entity_id) && !EntityId.isChest(sink.entity_id)) refuse(`${inserter.entity_id.id} puts into ${sink.entity_id.id}`);
             const hands = outputHandsOf(transfers, recipe_lcm, inserter);
-            if (hands !== 1 && !chained) refuse(`${inserter.entity_id.id} moves ${hands} hands each window cycle, not one`);
+            if (hands !== 1 && !chained) refuse(`${inserter.entity_id.id} moves ${hands} hands each period, not one`);
             outputs.push(inserter);
         }
     }
@@ -540,7 +540,7 @@ export function roundRobinPollingPlan(
 ): RoundRobinPollingPlan {
     // its turns are whole ticks of the window cycle, and every hand of a window cycle lands on the same tick of the next:
     // a p/q-tick window cycle moves them by a part of a tick from one window cycle to the next
-    if (!Number.isInteger(window_cycle_ticks)) refuse(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
+    if (!Number.isInteger(window_cycle_ticks)) refuse(`not offered on a fractional period (${window_cycle_ticks} ticks)`);
     const entities = entity_registry.getAll();
     const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
     const computed_clocks = composition?.retained_clocks.size ? unplannedInserterClocks(entity_registry, window_cycle_ticks) : new Map<string, InserterClock>();

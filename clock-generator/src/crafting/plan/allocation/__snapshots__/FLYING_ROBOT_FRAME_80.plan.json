@@ -48,7 +48,7 @@
         {"swings":1,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":144,"denominator":1},"cycles":2,"window_cycle_ticks":288,"kept":true},
         {"swings":2,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":288,"denominator":1},"cycles":1,"window_cycle_ticks":288,"kept":true},
         {"swings":3,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":432,"denominator":1},"cycles":2,"window_cycle_ticks":864,"kept":true},
-        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: sub-cycle 0 requires 3 swings, but maximum allowed is 2 due to insertion limits. Total swings: 25, cycle multiplier: 8."}}}
+        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: part 1 of the period requires 3 swings, but maximum allowed is 2 due to insertion limits. Total swings: 25 in 8 parts."}}}
       ],
       "utilization": [
         {

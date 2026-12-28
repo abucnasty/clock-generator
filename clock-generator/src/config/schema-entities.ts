@@ -179,7 +179,7 @@ export type TargetProductionRateConfig = z.infer<typeof TargetProductionRateConf
  * Range for clocked enable control.
  */
 export const EnableControlRangeSchema = z.object({
-    start: z.number().int().min(0).describe("First enabled tick in the window cycle, counting from 0."),
+    start: z.number().int().min(0).describe("First enabled tick in the period, counting from 0."),
     end: z.number().int().min(0).describe("Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window.")
 }).refine(({ start, end }) => end !== 0 || start === 0, {
     // Keep previously accepted positive ends unchanged, including reversed pairs.
@@ -205,8 +205,8 @@ const EnableControlOverrideAlwaysSchema = z.object({
 
 const EnableControlOverrideClockedSchema = z.object({
     mode: z.literal(EnableControlMode.CLOCKED).describe("CLOCKED: the entity is enabled during the enable windows that you give."),
-    ranges: z.array(EnableControlRangeSchema).min(1).describe("The enable windows of the entity, as tick ranges of the window cycle."),
-    window_cycle_ticks: z.number().int().positive().optional().describe("The window cycle time of these enable windows, in ticks; the default is the window cycle time of each clock."),
+    ranges: z.array(EnableControlRangeSchema).min(1).describe("The enable windows of the entity, as tick ranges of the period."),
+    window_cycle_ticks: z.number().int().positive().optional().describe("The period of these enable windows, in ticks; the default is the period of each clock."),
     /**
      * Where the decider of these windows stands in the order the clock's deciders are built, 0 the first: set by the
      * check of an exported clock, which builds them in the order of its blueprint. Of two inserters whose windows open

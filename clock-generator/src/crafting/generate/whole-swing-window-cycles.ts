@@ -41,7 +41,7 @@ export function* wholeSwingWindowCyclesBelow(
         const period = target.exact_setpoint && composedPeriod(plan.total_duration_ticks, effective_lcm, target.exact_setpoint);
         const window_cycle_ticks = period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(plan, effective_lcm);
         assert(Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0,
-            `Window cycle time of ${window_cycle_ticks} ticks exceeds maximum allowed ${limit_ticks} ticks`);
+            `Period of ${window_cycle_ticks} ticks exceeds maximum allowed ${limit_ticks} ticks`);
         yield { terminal_swing_count: count, base_cycle_ticks: plan.total_duration_ticks.toDecimal(),
             computed_lcm, effective_lcm, window_cycle_ticks, limit_ticks, ...(period && { at_limit: periodAtLimit(period, limit_ticks, true) }) };
     }

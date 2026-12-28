@@ -33,7 +33,7 @@ describe("naming the clock a build came with", () => {
 
     test("a counter that starts at 1 counts as many ticks as its constant", () => {
         expect(() => blueprintWithNamedClock(blueprintOf([decider(1)]), { counter: 1, window_cycle_ticks: 215, first_value: 1 })).not.toThrow();
-        expect(() => blueprintWithNamedClock(blueprintOf([decider(1)]), { counter: 1, window_cycle_ticks: 216, first_value: 1 })).toThrow(/counts 1 to 215, a window cycle of 215/);
+        expect(() => blueprintWithNamedClock(blueprintOf([decider(1)]), { counter: 1, window_cycle_ticks: 216, first_value: 1 })).toThrow(/counts 1 to 215, a period of 215/);
     });
 
     test("refuses an entity that is no counter of the clock signal, or a window cycle that is not its own", () => {
@@ -42,7 +42,7 @@ describe("naming the clock a build came with", () => {
         expect(() => blueprintWithNamedClock(given, { counter: 9, window_cycle_ticks: 216, first_value: 0 })).toThrow(/no entity 9/);
         expect(() => blueprintWithNamedClock(given, { counter: 2, window_cycle_ticks: 216, first_value: 0 })).toThrow(/is a constant-combinator/);
         expect(() => blueprintWithNamedClock(given, { counter: 3, window_cycle_ticks: 216, first_value: 0 })).toThrow(/does not output signal-clock/);
-        expect(() => blueprintWithNamedClock(given, { counter: 1, window_cycle_ticks: 100, first_value: 0 })).toThrow(/a window cycle of 216 ticks, not the 100/);
+        expect(() => blueprintWithNamedClock(given, { counter: 1, window_cycle_ticks: 100, first_value: 0 })).toThrow(/a period of 216 ticks, not the 100/);
         expect(() => blueprintWithNamedClock(given, { counter: 1, window_cycle_ticks: 0, first_value: 0 })).toThrow(/whole number of ticks/);
     });
 

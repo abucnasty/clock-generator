@@ -76,20 +76,20 @@ pass after the feasibility pass and before any simulation, over the facts, the g
 - **Groups**: the connected parts of the condensed graph once the SINK and the sources of no known bound are taken out (a
   container or lane port nothing drops on, and a port of a container of constant supply outside every loop). Two groups
   share no node; a loop is one member, by its key. Every sample is one group.
-- **Main window cycle time choices** per group: the output swing counts today's alternatives are listed for (the planned count, the
+- **Main period choices** per group: the output swing counts today's alternatives are listed for (the planned count, the
   counts it backs off through, the main one, the counts above and below it and fractional swings;
-  `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with its cycle's ticks and the group's cycles, kept or pruned. Only
-  P-limit prunes: a window cycle time of 500,000 ticks or more, or a fractional one whose whole counter has that many ticks. A count whose cycle the cycle plan refuses is listed with the
+  `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with the ticks of one part of the period and the group's number of parts, kept or pruned. Only
+  P-limit prunes: a period of 500,000 ticks or more, or a fractional one whose whole counter has that many ticks. A count whose cycle the cycle plan refuses is listed with the
   plan's reason (`cycle-refused`), as today its run fails. The planned count is the planning run's (its prepare step);
   a count the simulator later finds unstable is not known here.
 - **Utilization**: that of each machine group (`Feasibility.utilizations`) in the group that holds its machines.
-- **Composition**: the main window cycle time, the cycle's ticks times the lcm of every hand's denominator or the config's own lcm,
-  with each group's cycles, and what is done over the limit (today's swing backoff, or refused).
+- **Composition**: the main period, the ticks of one part times the lcm of every hand's denominator or the config's own lcm,
+  with each group's number of parts, and what is done over the limit (today's swing backoff, or refused).
 - **Result windows** of a target that counts an item destroyed: whole hands, or windows of their own for results that
   come by small chances (`src/crafting/plan/allocation/exhaust.ts`).
 
 Nothing reads the plan yet but the result windows' decision: a planning run of a destroyed target makes its cycle plan
 with the decision of the config's plan (`buildPlanOfConfig`, once per config object), the same decision it made itself
 before. Each sample's plan is kept in `src/crafting/plan/allocation/__snapshots__/<KEY>.plan.json`; `vitest run -u` writes them
-again after a deliberate change, and the test holds every sample's main window cycle time to the planning run's
+again after a deliberate change, and the test holds every sample's main period to the planning run's
 (`validateConfig`) and its utilization to the feasibility pass's.

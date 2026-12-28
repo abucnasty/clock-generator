@@ -449,7 +449,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
                 cause: { text: named.map(copy => `The output belt has no room where ${inserters(copy)} drop.`).join(" "),
                     data: { copies: named.map(copy => ({ copy })) } },
                 spacing: null,
-                where: { text: at_join.map(it => `${capitalized(inserters(it.copy))} miss ${figure(it.missed)} of their ${figure(it.swings)} swings in ${losses[0].window_cycles} window cycles. `
+                where: { text: at_join.map(it => `${capitalized(inserters(it.copy))} miss ${figure(it.missed)} of their ${figure(it.swings)} swings in ${losses[0].window_cycles} periods. `
                     + `${figure(it.held_hands)} of the ${figure(it.hands)} swings they make wait for room.`).join(" "),
                 data: { takers: at_join.map(it => ({ copy: it.copy, inserter_id: namedBy(it.copy), missed: it.missed, swings: it.swings,
                     items: [{ item: config.setpoint.item, missed: it.missed, swings: it.swings }] })) } },
@@ -462,10 +462,10 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             };
         }
         const where = same
-            ? `${capitalized(swinger(at_join[0].copy))} misses ${figure(at_join[0].missed)} of its ${figure(at_join[0].swings)} swings in ${losses[0].window_cycles} window cycles`
+            ? `${capitalized(swinger(at_join[0].copy))} misses ${figure(at_join[0].missed)} of its ${figure(at_join[0].swings)} swings in ${losses[0].window_cycles} periods`
                 + (one ? "." : `, and so ${at_join.length === 2 ? "does that" : "do those"} of ${copiesNamed(named.slice(1))}.`)
                 + ` ${figure(at_join[0].held_hands)} of the ${figure(at_join[0].hands)} swings ${one ? "it makes wait" : "each one makes wait"} for room.`
-            : at_join.map(it => `${capitalized(swinger(it.copy))} misses ${figure(it.missed)} of its ${figure(it.swings)} swings in ${losses[0].window_cycles} window cycles. `
+            : at_join.map(it => `${capitalized(swinger(it.copy))} misses ${figure(it.missed)} of its ${figure(it.swings)} swings in ${losses[0].window_cycles} periods. `
                 + `${figure(it.held_hands)} of the ${figure(it.hands)} swings it makes wait for room.`).join(" ");
         const alone_swings = losses.map(factsOf).find(it => it?.alone_output_swings !== undefined)?.alone_output_swings;
         const needed = at_join[0].swings;
@@ -510,7 +510,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
         const hands = new Set(taker.items.map(it => it.hand));
         const fewer_items = taker.items.reduce((sum, it) => sum + it.short_swings, 0);
         const hand = fewer_items > 0 ? ` ${figure(fewer_items)} of the swings it makes carry fewer items.` : hands.size === 1 ? ` Each swing is a hand of ${figure([...hands][0])}.` : "";
-        return `${capitalized(inserterOfCopy(taker.inserter_id, taker.copy, build))} misses ${figure(missed)} of its ${figure(swings)} swings in ${taker.window_cycles} window cycles${by_item}.${hand}`;
+        return `${capitalized(inserterOfCopy(taker.inserter_id, taker.copy, build))} misses ${figure(missed)} of its ${figure(swings)} swings in ${taker.window_cycles} periods${by_item}.${hand}`;
     }).join(" ");
     // the cause, copy by copy, only where its missed swings by window cycle add up to its swings missed
     const cause_parts: ({ copy: number } & Partial<MissedSwingStops>)[] = [];
@@ -569,7 +569,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
         const items = listedInText([...spacing_items].map(words.item));
         spacing = {
             text: `The copies stand ${figure(spacing_facts.step_tiles)} tiles apart. It takes ${figure(spacing_facts.travel_ticks)} ticks for items to travel between copies, `
-                + `and the window cycle is ${figure(window_cycle_ticks)} ticks.`
+                + `and the period is ${figure(window_cycle_ticks)} ticks.`
                 + (take_all ? ` The ${figure(config.setpoint.copies)} copies take every ${items} the ${gap_lanes.length === 1 ? "lane brings" : `${gap_lanes.length === 2 ? "two " : ""}lanes bring`}, so the gap does not close on the way.` : ""),
             data: { step_tiles: spacing_facts.step_tiles, travel_ticks: spacing_facts.travel_ticks, window_cycle_ticks, take_all },
         };

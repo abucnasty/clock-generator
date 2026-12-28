@@ -34,7 +34,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     const { settledBins } = witnessHorizons(period);
     if (!Number.isSafeInteger(period) || period <= 0 || (exact_ticks !== undefined && exact_ticks.denominator !== 1)
         || (settledBins + 2) * period >= SIMULATION_BUDGET_TICKS) {
-        return witnessRefusal("The output clock needs a whole-tick cycle within the simulation budget.");
+        return witnessRefusal("The output clock needs a period of whole ticks within the simulation budget.");
     }
     const outputs = outputArmsOf(config, registry);
     if ([...outputs].some(id => run.always_enabled_by_config.has(id))) {
@@ -71,7 +71,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         { ...recording, stock_detail: "full", align_fill: true, record_timetable: run.inserter_clocks.size === 0,
             timetable_span_only: true, simulate_window_cycles: 4 }, run.inserter_clocks));
     if (reference.clock_tick_at_start === undefined || reference.clock_tick_at_start % period !== 0) {
-        return witnessRefusal("The output reference is missing a whole-cycle stock boundary.");
+        return witnessRefusal("The output reference is missing a whole-period stock boundary.");
     }
     const { feeds, settled_boundaries, recorded_ticks } = (() => {
         const stock = audit("planning", reference, windows, 1, 2);

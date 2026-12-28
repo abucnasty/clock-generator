@@ -35,7 +35,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - contracts: add narrow hand-items and hand-inputs stock detail modes, span-only run-length timetables and first-cycle stability checks
 - contracts: `late_output_hands_check` is answered in every planning run with late output hands, over the proved repeat
-- contracts: the `loss_feeds` answer member gives each supply-loss cut its pickups per inserter and the crafts in its last window cycle
+- contracts: the `loss_feeds` answer member gives each supply-loss cut its pickups per inserter and the crafts in its last period
 - generation: count each item quality separately when generating clocks
 - build: apply static blacklist filters to supported belt pickups
 - contracts: `machines[].use_recipe_quality` makes a recipe's items use its recipe quality
@@ -62,6 +62,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- planning: the texts of refusals name the period, its length and its parts
 - contracts: a supply loss on one copy also stops between the hands of an item that a machine needs for one hand of its product; `planned_trials` counts these stops
 - build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
 - build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
@@ -71,7 +72,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
-- simulation: a trial of a supply loss or an output blockage with no repeat stops once the build has held its output for 48,000 ticks (80,000 with a loss limit), in 8 to 40 window cycles
+- simulation: a trial of a supply loss or an output blockage with no repeat stops once the build has held its output for 48,000 ticks (80,000 with a loss limit), in 8 to 40 periods
 
 - recording: keep series as runs of equal values and write answers straight from the records
 - execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
@@ -110,7 +111,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - build: an inserter without filters from a car, tank, wagon or silo also brings what is put into it, not only what it holds at the start; a rocket silo's ingredient that comes this way is refused
 - contracts: refuse `go_on_at` with `orbit_judging`, whose whole repeat can put several ends at one tick
-- contracts: `go_on_at` may also ask a run after its recorded window cycles, up to the last tick of the repeat; such a run no longer gives an error
+- contracts: `go_on_at` may also ask a run after its recorded periods, up to the last tick of the repeat; such a run no longer gives an error
 - planning: keep off the inserters of a machine the target gives no work, and share a container's items among the machines that place them
 - planning: an inserter with enable windows from the config is no longer refused where no fuel or by-product clock could keep up
 - simulation: an inserter on an output list and an input list that are told in one machine pass wakes with the outputs
@@ -144,7 +145,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick
 - belts: a drop beside or downstream of an underground exit lands 1/256 tile inside its half
-- planning: a by-product inserter gets several windows in a window cycle that no divisor fits
+- planning: a by-product inserter gets several windows in a period that no divisor fits
 - recording: a raw record has room for every stack that drops can put on a lane
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
@@ -166,7 +167,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - build: an empty belt lane holds no item (`Lane.item` is `None`), so it is never looked up in the game data
 - planning: the cycle of destroyed items counts the hand of every machine's inserter
 - game data: a missing item's error names the item's English name and its quality
-- recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
+- recording: accept exact and mismatched periods and list entities and simultaneous events by copy
 - planning: give single-swing fractional machine-to-machine inputs a two-tick enable window
 - planning: a by-product's clock keeps a whole number of ticks where rounding of the speed took one
 - build: name blacklisted steel chest feeds that deliver no items
@@ -176,9 +177,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - simulation: a caster with an unwired plate arm crafts from the connected fluid stock
 - simulation: align craft starts and refills for machines fed directly by drills
 - simulation: drill drops into machines use the configured stop margin and default to 64 items
-- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the window cycle
+- planning: ratios of hands, export belt demand and output swings stay exact fractions up to the period
 - planning: made targets share whole output hands by machine speed and report cycle limits
-- planning: an oversized whole-swing output cycle reaches the duration check for count backoff
+- planning: a part of the period that is too long with whole swings reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - planning: an inserter with a drop spot takes its hand and drop time from the lane of the spot
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
@@ -194,5 +195,5 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - contracts: the run options `short_period`, with the short transfer plan it asked for, and `certify_repeat`
 - bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
-- contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many output cycles the planner puts in a window cycle
+- contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many equal parts the planner gives the period
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

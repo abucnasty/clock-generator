@@ -112,12 +112,12 @@ export function settingChipsOf(settings: ClockSettings): SettingChip[] {
     const { output_count } = settings;
     const { count } = output_count;
     chips.push({ field: "output_count", value: output_count.kind,
-        label: output_count.kind === "output_swings" ? `${count} output ${count === 1 ? "swing" : "swings"} each output cycle`
-            : `${count} ${count === 1 ? "hand" : "hands"} brought in each output cycle` });
+        label: output_count.kind === "output_swings" ? `${count} output ${count === 1 ? "swing" : "swings"} in a row`
+            : `${count} input ${count === 1 ? "swing" : "swings"} in a row` });
     for (const cycle of settings.window_cycle) {
         const label = cycle.kind === "subtick_clock" ? "subtick clock"
             : cycle.kind === "rounded_clock" ? `rounded to ${cycle.window_cycle_ticks} ticks, ${fastPercent(cycle.runs_fast)} fast`
-            : cycle.kind === "harmonic_window_cycle" ? "harmonic window cycle" : "shorter window cycle";
+            : cycle.kind === "harmonic_window_cycle" ? "harmonic period" : "shorter period";
         chips.push({ field: "window_cycle", value: cycle.kind, label });
     }
     if (settings.shared_windows !== undefined) {
@@ -160,15 +160,15 @@ export function routerRowOf(router: EnableControlStrategyRouter): StrategyCatalo
 }
 
 const TAKT_PRACTICE = "Takt time is the available production time divided by customer demand. Lean production uses it to set how fast work moves. "
-    + "Here the setpoint sets the output cycle. The work comes in one batch each output cycle. "
+    + "Here the setpoint sets how often each output machine makes its output swings. The work comes in one batch for each group of output swings in a row. "
     + "Source: Lean Enterprise Institute, Lean Lexicon, \"Takt time\" (https://www.lean.org/lexicon-terms/takt-time/).";
 
 const TAKT_BATCHES_OBSERVED: StrategyCatalogRow = {
     name: "Takt Batches",
     tuning_method: "observed",
     selection: "one_version",
-    line: "Named after takt time: one batch of swings each output cycle.",
-    definition: "Each inserter gets one enable window each output cycle. The window is long enough for the swings the inserter makes in that output cycle. "
+    line: "Named after takt time: one batch of swings for each group of output swings in a row.",
+    definition: "The period has one equal part for each group of output swings in a row. The swings that an inserter makes in one part come in one batch, in an enable window that is long enough for them. "
         + "The windows are read off a test run of the build at your setpoint.",
     practice: TAKT_PRACTICE,
 };
@@ -177,7 +177,7 @@ const COMPARISON_ROW: StrategyCatalogRow = {
     name: "Kepler", tuning_method: "calculated", selection: "one_version",
     line: "A separate comparison for direct chest service.",
     definition: "The feed and collection windows follow the machine’s crafting time and the inserters’ hand sizes.",
-    practice: "One product hand per cycle, collected in batches.",
+    practice: "One product hand each period, collected in batches.",
 };
 
 const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
@@ -185,9 +185,9 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         name: "Takt Batches",
         tuning_method: "calculated",
         selection: "one_version",
-        line: "Named after takt time: one batch of swings each output cycle.",
-        definition: "Each inserter gets one enable window each output cycle. The window is long enough for the swings the inserter makes in that output cycle. "
-            + "The windows are calculated from the hands, the output cycle and the stock each machine holds.",
+        line: "Named after takt time: one batch of swings for each group of output swings in a row.",
+        definition: "The period has one equal part for each group of output swings in a row. The swings that an inserter makes in one part come in one batch, in an enable window that is long enough for them. "
+            + "The windows are calculated from the hands, the length of a part and the stock each machine holds.",
         practice: TAKT_PRACTICE,
     },
     round_robin_polling: {
@@ -205,7 +205,7 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         tuning_method: "observed",
         selection: "one_version",
         line: "Named after Euclidean rhythms: whole swings take turns, so the average equals the plan.",
-        definition: "An inserter needs 3/2 swings each output cycle. It makes 1, 2, 1, 2 swings in turn. Its average is then 3/2.",
+        definition: "An inserter needs 3/2 swings for each group of output swings. It makes 1, 2, 1, 2 swings in turn. Its average is then 3/2.",
         practice: "A Euclidean rhythm spreads its beats as evenly as possible, using the Euclidean algorithm. "
             + "Source: G. Toussaint, \"The Euclidean Algorithm Generates Traditional Musical Rhythms\", Bridges 2005. "
             + "In control, the same average is made by the split-time controller: it makes a fractional control value from whole outputs. "
@@ -217,7 +217,7 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         selection: "one_version",
         line: "Named after time-division multiple access: one short enable window for each hand, spread evenly.",
         definition: "The generator calculates these windows from the hands. It does not watch a run. "
-            + "Each inserter gets one short enable window for every hand it moves. The windows are spread evenly over the window cycle. "
+            + "Each inserter gets one short enable window for every hand it moves. The windows are spread evenly over the period. "
             + "Inserters that move the same hands share enable windows.",
         practice: "In time-division multiple access, each station sends in its own slot of a repeating frame. "
             + "Source: Wikipedia, \"Time-division multiple access\".",
@@ -246,7 +246,7 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         tuning_method: "observed",
         selection: "found_by_search",
         line: "Named after phase shift in signal processing: one batch of swings moved in time.",
-        definition: "Takt Batches with one set of swings moved to another place in the window cycle. "
+        definition: "Takt Batches with one set of swings moved to another place in the period. "
             + "The set is an output swing and the input swings planned with it. The limits of the machine set how far it can move.",
         practice: "A phase shift moves one repeating signal along the time axis against another that repeats as often. "
             + "Source: Wikipedia, \"Phase (waves)\"; J. O. Smith III, Introduction to Digital Filters, \"Phase Delay\".",
@@ -266,11 +266,11 @@ const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {
         selection: "one_version",
         line: "Clears byproducts out of the machine that makes them.",
         definition: "Clears the byproducts the build no longer needs out of the machine that makes them. "
-            + "Each inserter that takes one away gets one enable window a window cycle. The windows come one after another. "
-            + "Each window is long enough for the hands the machine gives. This holds in all but 1 window cycle in 740.",
-        practice: "Set the window cycle so the container can hold its results at the worst time. That time is just before an enable window opens. "
+            + "Each inserter that takes one away gets one enable window a period. The windows come one after another. "
+            + "Each window is long enough for the hands the machine gives. This holds in all but 1 period in 740.",
+        practice: "Set the period so the container can hold its results at the worst time. That time is just before an enable window opens. "
             + "Like exhaustive service in a polling system, it tries to empty the container. Its enable window has a fixed length. "
-            + "The length is chosen to empty the container in almost every window cycle. Source: Wikipedia, \"Polling system\".",
+            + "The length is chosen to empty the container in almost every period. Source: Wikipedia, \"Polling system\".",
     },
     backward_scheduling: {
         name: "Backward Scheduling",
@@ -288,9 +288,9 @@ const COORDINATED_SOURCES_ROW: StrategyCatalogRow = {
     name: "Coordinated Sources",
     tuning_method: null,
     selection: "best_of_versions",
-    line: "The inserters of each source get their own enable windows, on one shared window cycle.",
+    line: "The inserters of each source get their own enable windows, on one shared period.",
     definition: "A source is a machine, belt or chest that inserters take from. The inserters of one source use the enable windows of one other clock made for the build. "
-        + "All sources use one window cycle: that of the recommended clock, or a shorter one of another stable clock. "
+        + "All sources use one period: that of the recommended clock, or a shorter one of another stable clock. "
         + "The generator sets the sources one at a time, from the output upstream. "
         + "It keeps the setting with the smallest number of wakeups for the full clock.",
     practice: "Traffic signals along a road work together in a coordination plan. All signals of the plan use the same cycle length. "

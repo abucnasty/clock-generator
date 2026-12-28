@@ -128,11 +128,11 @@
  "clocks": [
   {
    "id": "round_robin_polling",
-   "label": "Round-Robin Polling: 2 output swings each output cycle",
+   "label": "Round-Robin Polling: 2 output swings in a row",
    "verdict": "stable",
    "window_cycle_ticks": 80,
    "copies": 5,
-   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches that match the output cycle. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
+   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
    "belt": {
     "kind": "backed_up"
    },
@@ -199,18 +199,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The machine 1 that makes military science pack has 7 ticks to spare each window cycle",
-     "what": "The machine 1 that makes military science pack crafts for 73 of the 80 ticks in a window cycle (8 crafts of 9.5 ticks) and is stopped for the other 7. It is the machine with the least time to spare.",
+     "title": "The machine 1 that makes military science pack has 7 ticks to spare each period",
+     "what": "The machine 1 that makes military science pack crafts for 73 of the 80 ticks in a period (8 crafts of 9.5 ticks) and is stopped for the other 7. It is the machine with the least time to spare.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the machine 1 that makes military science pack wait up to 7 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the machine 1 that makes military science pack wait up to 7 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 5 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 5 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -226,7 +226,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter (inserter 10) that moves iron plate drop at ticks 31, 39, 47. Run by the clock alone, as in the game, it drops at ticks 49, 57, 65. The inserter (inserter 3) that moves grenade and the inserter (inserter 4) that moves grenade and the inserter that takes wall and piercing rounds magazine and the inserter that takes piercing rounds magazine and wall and the inserter (inserter 7) that takes coal and the inserter (inserter 8) that takes coal and the inserter (inserter 9) that moves iron plate differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -387,11 +387,11 @@
   },
   {
    "id": "round_robin_polling_shared",
-   "label": "Round-Robin Polling, shared enable windows: 2 output swings each output cycle",
+   "label": "Round-Robin Polling, shared enable windows: 2 output swings in a row",
    "verdict": "stable",
    "window_cycle_ticks": 80,
    "copies": 5,
-   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches that match the output cycle. Inserters that take into their machines at the same moment share one enable window, as long as the longest of them needs, so they share one decider combinator. An inserter that needs fewer hands than that enable window stays enabled longer than it must, so it can have more wakeups. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 2 window cycles instead of every window cycle, moving 128 of 128 items over them.",
+   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Inserters that take into their machines at the same moment share one enable window, as long as the longest of them needs, so they share one decider combinator. An inserter that needs fewer hands than that enable window stays enabled longer than it must, so it can have more wakeups. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 2 periods instead of every period, moving 128 of 128 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -459,18 +459,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The machine 3 that makes grenade has 4 ticks to spare each window cycle",
-     "what": "The machine 3 that makes grenade crafts for 76 of the 80 ticks in a window cycle (8 crafts of 9.1 ticks) and is stopped for the other 4. It is the machine with the least time to spare.",
+     "title": "The machine 3 that makes grenade has 4 ticks to spare each period",
+     "what": "The machine 3 that makes grenade crafts for 76 of the 80 ticks in a period (8 crafts of 9.1 ticks) and is stopped for the other 4. It is the machine with the least time to spare.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the machine 3 that makes grenade wait up to 4 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the machine 3 that makes grenade wait up to 4 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 5 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 5 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -486,7 +486,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter (inserter 10) that moves iron plate drop at ticks 31, 39, 47. Run by the clock alone, as in the game, it drops at ticks 13, 49. The inserter (inserter 3) that moves grenade and the inserter (inserter 4) that moves grenade and the inserter that takes wall and piercing rounds magazine and the inserter that takes piercing rounds magazine and wall and the inserter (inserter 7) that takes coal and the inserter (inserter 8) that takes coal and the inserter (inserter 9) that moves iron plate differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -647,11 +647,11 @@
   },
   {
    "id": "time_study_windows",
-   "label": "Time-Study Windows: 3 output swings each output cycle",
+   "label": "Time-Study Windows: 3 output swings in a row",
    "verdict": "stable",
    "window_cycle_ticks": 480,
    "copies": 5,
-   "description": "Built from what the inserters actually do rather than from the planned schedule. The build is simulated with only the output inserters clocked and every other inserter running freely; each inserter's enable windows are the ticks it was busy picking up, swinging and dropping, plus a few ticks of padding. Swings end up spread out, roughly one per craft, so its inserters usually have more enable windows than in Takt Batches, which groups several swings into one enable window. An inserter between two machines that waits at its source for a full hand gets short, evenly spaced enable windows instead when they stay stable, so it grabs a hand that is already there rather than staying enabled while the machine crafts. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Built from what the inserters actually do rather than from the planned schedule. The build is simulated with only the output inserters clocked and every other inserter running freely; each inserter's enable windows are the ticks it was busy picking up, swinging and dropping, plus a few ticks of padding. Swings end up spread out, roughly one per craft, so its inserters usually have more enable windows than in Takt Batches, which groups several swings into one enable window. An inserter between two machines that waits at its source for a full hand gets short, evenly spaced enable windows instead when they stay stable, so it grabs a hand that is already there rather than staying enabled while the machine crafts. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -714,18 +714,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The machine 1 that makes military science pack has 22 ticks to spare each window cycle",
-     "what": "The machine 1 that makes military science pack crafts for 458 of the 480 ticks in a window cycle (48 crafts of 9.5 ticks) and is stopped for the other 22. It is the machine with the least time to spare.",
+     "title": "The machine 1 that makes military science pack has 22 ticks to spare each period",
+     "what": "The machine 1 that makes military science pack crafts for 458 of the 480 ticks in a period (48 crafts of 9.5 ticks) and is stopped for the other 22. It is the machine with the least time to spare.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the machine 1 that makes military science pack wait up to 22 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the machine 1 that makes military science pack wait up to 22 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 30 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 30 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -894,11 +894,11 @@
   },
   {
    "id": "takt_batches_observed_swings_3",
-   "label": "Takt Batches: 3 output swings each output cycle",
+   "label": "Takt Batches: 3 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 480,
    "copies": 5,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 3 hands each output cycle instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 4 window cycles instead of every window cycle, moving 768 of 1536 items over them.",
+   "description": "Takt Batches with more output swings in a row: 3 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 288 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 4 periods instead of every period, moving 768 of 1536 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -946,9 +946,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 30 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 30 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -962,7 +962,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 160 of 384 items in a window cycle. The build repeats every 4 window cycles and moves 768 of 1536 items over them.",
+     "what": "Driven only by its enable windows, the build moved 160 of 384 items in a period. The build repeats every 4 periods and moves 768 of 1536 items over them.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     },
@@ -1119,11 +1119,11 @@
   },
   {
    "id": "takt_batches_observed_swings_4",
-   "label": "Takt Batches: 4 output swings each output cycle",
+   "label": "Takt Batches: 4 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 160,
    "copies": 5,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 4 hands each output cycle instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
+   "description": "Takt Batches with more output swings in a row: 4 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1171,9 +1171,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 10 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 10 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1187,7 +1187,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 64 of 128 items a window cycle on average over a long run.",
+     "what": "Driven only by its enable windows, the build moved 64 of 128 items a period on average over a long run.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     },
@@ -1352,11 +1352,11 @@
   },
   {
    "id": "takt_batches_observed_swings_5",
-   "label": "Takt Batches: 5 output swings each output cycle",
+   "label": "Takt Batches: 5 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 800,
    "copies": 5,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 5 hands each output cycle instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 512 of 640 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 5 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 512 of 640 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1404,9 +1404,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 50 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 50 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1420,7 +1420,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 512 of 640 items in a window cycle.",
+     "what": "Driven only by its enable windows, the build moved 512 of 640 items in a period.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     },
@@ -1577,11 +1577,11 @@
   },
   {
    "id": "takt_batches_observed_swings_6",
-   "label": "Takt Batches: 6 output swings each output cycle",
+   "label": "Takt Batches: 6 output swings in a row",
    "verdict": "unstable",
    "window_cycle_ticks": 480,
    "copies": 5,
-   "description": "Takt Batches with a longer output cycle: the output inserter takes 6 hands each output cycle instead of 2 while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 256 of 384 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 6 for each output machine instead of 2, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 256 of 384 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1629,9 +1629,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 30 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 30 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1645,7 +1645,7 @@
      "id": "unstable",
      "scope": "clock",
      "title": "This clock underproduces",
-     "what": "Driven only by its enable windows, the build moved 256 of 384 items in a window cycle.",
+     "what": "Driven only by its enable windows, the build moved 256 of 384 items in a period.",
      "why": "A clock has to work from wherever the machines happen to be when it starts, so it is simulated from several start points. A swing that arrives while its machine is at an insertion limit, out of ingredients or without a full hand does nothing useful, and once a machine has waited longer than its spare time it cannot catch up.",
      "explanation": "Use a clock marked Stable. If none is, lower the setpoint, force fewer output swings (which gives the machines more buffer between swings), or yell at abuc to go fix his algorithm by opening an issue on GitHub (https://github.com/abucnasty/clock-generator/issues/new)."
     },
@@ -1802,11 +1802,11 @@
   },
   {
    "id": "round_robin_polling_swings_1",
-   "label": "Round-Robin Polling: 1 output swing each output cycle",
+   "label": "Round-Robin Polling: 1 output swing in a row",
    "verdict": "stable",
    "window_cycle_ticks": 40,
    "copies": 5,
-   "description": "Round-Robin Polling with the output inserter limited to 1 swing each output cycle instead of 2. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Round-Robin Polling with fewer output swings in a row: 1 for each output machine instead of 2, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1874,9 +1874,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 2.5 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 2.5 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -1892,7 +1892,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter (inserter 1) that drops military science pack drop at ticks never. Run by the clock alone, as in the game, it drops at ticks 6. The inserter (inserter 10) that moves iron plate and the inserter (inserter 2) that drops military science pack and the inserter (inserter 7) that takes coal and the inserter (inserter 8) that takes coal and the inserter (inserter 9) that moves iron plate differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -2053,11 +2053,11 @@
   },
   {
    "id": "round_robin_polling_swings_1_per_hand",
-   "label": "Round-Robin Polling: 1 output swing each output cycle, one enable window a swing",
+   "label": "Round-Robin Polling: 1 output swing in a row, one enable window a swing",
    "verdict": "stable",
    "window_cycle_ticks": 40,
    "copies": 5,
-   "description": "Round-Robin Polling with the output inserter limited to 1 swing each output cycle instead of 2. The output machine buffers more between swings; useful when the higher swing count is unstable. Inserters whose machines have room for more than the hands they need are enabled for one tick at the start of each of their swings instead of one enable window for all of them, so they have fewer wakeups while they wait between swings. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each window cycle; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Round-Robin Polling with fewer output swings in a row: 1 for each output machine instead of 2, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Inserters whose machines have room for more than the hands they need are enabled for one tick at the start of each of their swings instead of one enable window for all of them, so they have fewer wakeups while they wait between swings. It is only listed when it keeps the rate and goes back to it by itself after a supply stop or an output blockage. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 0 of 32 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -2126,9 +2126,9 @@
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 2.5 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 2.5 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -2144,7 +2144,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter (inserter 1) that drops military science pack drop at ticks never. Run by the clock alone, as in the game, it drops at ticks 6. The inserter (inserter 10) that moves iron plate and the inserter (inserter 2) that drops military science pack and the inserter (inserter 7) that takes coal and the inserter (inserter 8) that takes coal and the inserter (inserter 9) that moves iron plate differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",
@@ -2305,11 +2305,11 @@
   },
   {
    "id": "coordinated_sources",
-   "label": "Coordinated Sources: 2 output swings each output cycle",
+   "label": "Coordinated Sources: 2 output swings in a row",
    "verdict": "stable",
    "window_cycle_ticks": 80,
    "copies": 5,
-   "description": "The inserters of each source use the enable windows of one other clock made for the build, on one shared window cycle. A source is a machine, belt or chest that inserters take from. The generator sets the sources one at a time, from the output upstream. It keeps the setting with the smallest number of wakeups for the full clock, until no source changes. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 2 window cycles instead of every window cycle, moving 128 of 128 items over them.",
+   "description": "The inserters of each source use the enable windows of one other clock made for the build, on one shared period. A source is a machine, belt or chest that inserters take from. The generator sets the sources one at a time, from the output upstream. It keeps the setting with the smallest number of wakeups for the full clock, until no source changes. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 2 periods instead of every period, moving 128 of 128 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -2469,18 +2469,18 @@
     {
      "id": "spare-time",
      "scope": "build",
-     "title": "The machine 3 that makes grenade has 4 ticks to spare each window cycle",
-     "what": "The machine 3 that makes grenade crafts for 76 of the 80 ticks in a window cycle (8 crafts of 9.1 ticks) and is stopped for the other 4. It is the machine with the least time to spare.",
+     "title": "The machine 3 that makes grenade has 4 ticks to spare each period",
+     "what": "The machine 3 that makes grenade crafts for 76 of the 80 ticks in a period (8 crafts of 9.1 ticks) and is stopped for the other 4. It is the machine with the least time to spare.",
      "why": "At the setpoint a machine is not needed the whole time. The ticks left over are the only spare time it has: every tick it waits for an ingredient, or stops because its output has not been taken, comes out of them.",
-     "explanation": "The swings can make the machine 3 that makes grenade wait up to 4 ticks each window cycle. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
+     "explanation": "The swings can make the machine 3 that makes grenade wait up to 4 ticks each period. Any more and it cannot catch up, so the build falls behind the target. The less there is to spare, the less room there is to move swings around and the less a late belt pickup is forgiven."
     },
     {
      "id": "insertion-limits",
      "scope": "build",
      "title": "Each machine only takes an ingredient while it is below its insertion limit",
-     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the window cycle needs 5 hands of it.",
+     "what": "The machine 3 that makes grenade takes coal only while it holds fewer than 90. The inserter (inserter 7) that takes coal brings 16 at a time and the period needs 5 hands of it.",
      "why": "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes in whole, even past the limit, but the next hand has to wait until crafting has used enough.",
-     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each window cycle cannot have them back to back once the machine holds the limit or more."
+     "explanation": "An enable window only does something while its machine is under the limit. An inserter enabled too early waits until enough has been crafted, and its enable window can close before that. An ingredient that needs several hands each period cannot have them back to back once the machine holds the limit or more."
     },
     {
      "id": "output-hand",
@@ -2496,7 +2496,7 @@
      "title": "Swings land a few ticks off the plan, as the blueprint runs them",
      "what": "The plan has the inserter (inserter 10) that moves iron plate drop at ticks 31, 39, 47. Run by the clock alone, as in the game, it drops at ticks 12, 20, 52. The inserter (inserter 3) that moves grenade and the inserter (inserter 4) that moves grenade and the inserter that takes wall and piercing rounds magazine and the inserter that takes piercing rounds magazine and wall and the inserter (inserter 7) that takes coal and the inserter (inserter 8) that takes coal and the inserter (inserter 9) that moves iron plate differ too. The clock still holds its rate.",
      "why": "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start another swing if a full hand is waiting, and one that finds less keeps what it picked up for a later enable window.",
-     "explanation": "The same number of items moves each window cycle either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
+     "explanation": "The same number of items moves each period either way, but the swings can bunch together instead of landing one to an enable window. The Timeline tab shows both runs; the clock in the blueprint is the one the blueprint follows."
     },
     {
      "id": "wake-ups",

@@ -150,6 +150,13 @@ export interface ClockAlternativeView {
     asBuilt: AsBuiltStabilityCheck | null;
     expectedOutputItems: number;
     terminalSwingCount: number;
+    /**
+     * `terminalSwingCount`, where every output machine makes this same whole count in each part of the period (the engine's
+     * `evenOutputSwings`). Missing where the machines differ, where something stands
+     * between a machine and its output inserters, for a fraction, for a fluid, and from
+     * clocks kept before it was carried: the page then shows no count.
+     */
+    evenOutputSwings?: number;
     /** Inserters where the clock counts the setpoint. Absent in results kept before this field. */
     outputInserterIds?: readonly string[];
     /** Length of one output cycle; the window cycle is a whole number of them */

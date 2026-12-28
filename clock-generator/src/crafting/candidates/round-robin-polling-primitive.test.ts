@@ -299,5 +299,5 @@ it("refuses an unrepresentable reported LCM even when the grouped output needs o
     const legacy = constructPrimitiveRoundRobinPolling({ ...config, setpoint: { ...config.setpoint, items_per_second: 1 } });
     expect(legacy.grouped_cycles).toBe(1);
     expect(Number.isSafeInteger(legacy.transfer_plan.computed_lcm)).toBe(false);
-    expect(() => constructPrimitiveRoundRobinPolling(config)).toThrow(/cycle multiplier at 1\/1 items\/s exceeds exact precision/);
+    expect(() => constructPrimitiveRoundRobinPolling(config)).toThrow(/number of parts of the period at 1\/1 items\/s exceeds exact precision/);
 });

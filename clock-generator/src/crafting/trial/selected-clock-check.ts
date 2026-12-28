@@ -248,7 +248,7 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         // that are only uneven lose nothing
         if (run.proven) {
             if (run.span_items >= -FLOAT_ERROR) {
-                logger.log(`Longer run ${at}: nothing is missing over the ${run.cycle_window_cycles} window cycles that repeat`);
+                logger.log(`Longer run ${at}: nothing is missing over the ${run.cycle_window_cycles} periods that repeat`);
                 return null;
             }
             return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
@@ -266,7 +266,7 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
             return null;
         }
-        logger.log(`Longer run ${at}: ${missing} of ${expected_output_items * cycles} items missing over ${cycles} window cycles, and the loss goes on`);
+        logger.log(`Longer run ${at}: ${missing} of ${expected_output_items * cycles} items missing over ${cycles} periods, and the loss goes on`);
         return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items - missing / cycles };
     });
 }

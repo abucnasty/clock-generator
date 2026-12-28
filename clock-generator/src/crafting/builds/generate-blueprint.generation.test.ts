@@ -26,7 +26,7 @@ describe("generateClockForConfig", () => {
             // the plan starts at 3 output swings and holds at 2, so 6 is 4 above the main clock's count and not offered beside
             // it (swingCountsListed): the clock with 6 is made with the count forced
             const forced = planClockAlternatives({ ...config, overrides: { ...config.overrides, terminal_swing_count: 6 } }, { logger: quiet });
-            six = forced.primary!.alternatives.find(a => a.label === "Takt Batches: 6 output swings each output cycle, subtick clock")!;
+            six = forced.primary!.alternatives.find(a => a.label === "Takt Batches: 6 output swings in a row, subtick clock")!;
         });
 
         it("validates with the hands a machine gives up a cycle, over both of its output inserters", () => {

@@ -103,7 +103,7 @@ describe('a clock with a cause', () => {
         const cause = short.cause!;
         const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'euclidean_swings')} />, { names: game_names });
         const text = container.textContent!;
-        const parts = [cause.headline.text, 'Missed swings, copy by copy', 'The 65 window cycles of copy 2', 'Read this as text', 'Shared lanes'];
+        const parts = [cause.headline.text, 'Missed swings, copy by copy', 'The 65 periods of copy 2', 'Read this as text', 'Shared lanes'];
         const places = placesIn(text, parts);
         expect(places.every(place => place >= 0)).toBe(true);
         expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -120,7 +120,7 @@ describe('a clock with a cause', () => {
         const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed')} />, { names: game_names });
         const text = container.textContent!;
         expect(text).not.toContain('Travel between copies');
-        const places = placesIn(text, [cause.headline.text, 'Missed swings, copy by copy', 'The 63 window cycles of copies 4 and 8', 'Read this as text', 'Shared lanes']);
+        const places = placesIn(text, [cause.headline.text, 'Missed swings, copy by copy', 'The 63 periods of copies 4 and 8', 'Read this as text', 'Shared lanes']);
         expect(places.every(place => place >= 0)).toBe(true);
         expect(places).toEqual([...places].sort((a, b) => a - b));
         expect(screen.getByText('3 lanes · 1 join full · 2 take less')).toBeTruthy();
@@ -222,7 +222,7 @@ describe("Lane diagnostics for one copy", () => {
             expect(picture.textContent).toContain('swings missed, of 130 each');
             expect(container.querySelector('[data-picture="copies"]')).toBeNull();
             // the clock alone makes every swing: nothing more to say under picture one
-            expect([...container.querySelectorAll('figcaption')].map(it => it.textContent)).toEqual(['Each cell is one window cycle. A grey cell is a window cycle with every swing made.']);
+            expect([...container.querySelectorAll('figcaption')].map(it => it.textContent)).toEqual(['Each cell is one period. A grey cell is a period with every swing made.']);
         });
 
         it('names two inserters that miss swings: two bars, the others 0, and a headline with each count', () => {
@@ -231,7 +231,7 @@ describe("Lane diagnostics for one copy", () => {
             expect(chipsOf(container).chips).toEqual(['0', '0', '64', '38', '0', '0', '0', '0', '0']);
             expect(container.querySelector('[data-cause-headline]')!.textContent).toBe('Inserter 5 into machine 3 misses 64 of 378 swings, and inserter 7 into machine 4 misses 38 of 378');
             expect(container.querySelector('[data-picture="inserters"]')!.textContent).toContain('6 tiles between inserters');
-            expect(screen.getByText('The 63 window cycles of each inserter')).toBeTruthy();
+            expect(screen.getByText('The 63 periods of each inserter')).toBeTruthy();
             expect(everyWord(container)).not.toMatch(COPY_WORD);
         });
 
@@ -240,7 +240,7 @@ describe("Lane diagnostics for one copy", () => {
             fireEvent.click(screen.getByText('Read this as text'));
             const details = container.querySelector('[data-read-as-text]') as HTMLDetailsElement;
             details.open = true;
-            expect(details.textContent).toBe('Read this as textInserter 3 into machine 2 misses 16 of its 130 swings in 65 window cycles: 9 with copper plate and 7 with iron gear wheel.');
+            expect(details.textContent).toBe('Read this as textInserter 3 into machine 2 misses 16 of its 130 swings in 65 periods: 9 with copper plate and 7 with iron gear wheel.');
         });
     });
 

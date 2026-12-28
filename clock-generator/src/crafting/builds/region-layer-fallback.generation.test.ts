@@ -71,7 +71,7 @@ describe("one group's clock on every repeated group of machines", () => {
         const spacing = selected.insights.find(it => it.id === "drop-spacing")!;
         expect(spacing.title).toBe("Drops onto the grenade belt fit between each other");
         expect(spacing.table?.rows).toEqual([["1 and 2", "14", "12", "14", "0", "0"], ["7 and 8", "14", "12", "14", "0", "0"]]);
-        expect(spacing.explanation).toContain("The belt moves 14 tiles a window cycle, so each hand lands on one of 14 tiles. With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), "
+        expect(spacing.explanation).toContain("The belt moves 14 tiles a period, so each hand lands on one of 14 tiles. With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), "
             + "the copies fit 12, 16, 18, 20, 22 or 24 tiles apart; 13, 15, 17, 19, 23 or 25 apart only with a copy's inserters 7 tiles apart; 14 or 21 apart never. "
             + "The same holds at any of these spacings plus 14. Starting the inserter (inserter 2) that drops grenade 16, 32 or 48 ticks after the inserter (inserter 1) "
             + "that drops grenade also fits (a tile every 8 ticks).");

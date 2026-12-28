@@ -45,7 +45,7 @@ export const RULE_COPY = {
         [EnableControlMode.CONDITIONAL]: (entity: string) =>
             `The blueprint holds no circuit condition from this rule. The simulator follows the rule while it plans the clock; the blueprint then switches the ${entity} on in the ticks it moved items.`,
     },
-    windowCycleUnknown: 'Run Check only or Generate to see the output cycle and the window cycle time.',
+    windowCycleUnknown: 'Run Check only or Generate to see the period.',
     fromResults: ' From the clock on Results.',
     fromCheck: ' From your last check.',
     noItem: '(no item)',
@@ -141,7 +141,7 @@ export function ruleSentenceOf(override: EnableControlOverride | undefined, ctx:
             const clocked = override as Extract<EnableControlOverride, { mode: 'CLOCKED' }>;
             const every = clocked.window_cycle_ticks !== undefined
                 ? `${clocked.window_cycle_ticks} ticks`
-                : 'window cycle';
+                : 'period';
             const invalid = ctx.invalid_windows ?? [];
             if (clocked.ranges.length === 0 && invalid.length === 0) return RULE_COPY.noWindowsTyped;
             const on = clocked.ranges.length > 0 ? `On at ${windowsText(clocked.ranges)} of every ${every}.` : RULE_COPY.noWindows;
@@ -164,15 +164,14 @@ export function blueprintNoteOf(mode: EnableControlMode, entity_type: EntityType
     return RULE_COPY.blueprint[mode](entityNoun(entity_type));
 }
 
-/** The output cycle and the window cycle of the clock, and where they come from */
+/** The clock's period, its equal parts (one for each group of output swings in a row), and where they come from */
 export function windowCycleLineOf(timing: RuleTiming): string {
     const { cycle_ticks, window_cycle_ticks, from } = timing;
     if (from === null || cycle_ticks === null || window_cycle_ticks === null) return RULE_COPY.windowCycleUnknown;
     const source = from === 'results' ? RULE_COPY.fromResults : RULE_COPY.fromCheck;
-    const cycle = `Output cycle: ${ticksText(cycle_ticks)} ticks.`;
     if (!Number.isInteger(window_cycle_ticks)) {
-        return `${cycle} The window cycle time is ${ticksText(window_cycle_ticks)} ticks, not a whole number. To repeat with it, leave Repeat every empty.${source}`;
+        return `The period is ${ticksText(window_cycle_ticks)} ticks, not a whole number. To repeat with it, leave Repeat every empty.${source}`;
     }
-    const cycles = Math.round(window_cycle_ticks / cycle_ticks);
-    return `${cycle} Window cycle time: ${window_cycle_ticks} ticks (${cycles} output ${cycles === 1 ? 'cycle' : 'cycles'}).${source}`;
+    const parts = Math.round(window_cycle_ticks / cycle_ticks);
+    return `Period: ${window_cycle_ticks} ticks${parts === 1 ? '' : `, in ${parts} parts of ${ticksText(window_cycle_ticks / parts)} ticks`}.${source}`;
 }

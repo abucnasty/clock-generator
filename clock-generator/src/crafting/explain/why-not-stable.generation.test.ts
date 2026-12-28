@@ -25,10 +25,10 @@ describe("why the selected clock does not meet goal 1, as a generation says it",
                 + "electromagnetic science pack out of it, so it holds 9,600 of 9,600 and the inserters (1 and 2) that drop electromagnetic science pack into a chest "
                 + "have nowhere to drop. No clock with enable windows was made. "
                 + "The unclocked run moves 0 a second, 48 under the target. Use an infinity chest, or add an inserter that takes the items out, and "
-                + "generate again. Not made: Time-Study Windows (The primary clock's 9,680-tick window cycle exceeds the 2,400-tick limit); "
-                + "Moved Output Swing (The primary clock's 9,680-tick window cycle exceeds the 2,400-tick limit); Time-Division Windows (only "
+                + "generate again. Not made: Time-Study Windows (The primary clock's 9,680-tick period exceeds the 2,400-tick limit); "
+                + "Moved Output Swing (The primary clock's 9,680-tick period exceeds the 2,400-tick limit); Time-Division Windows (only "
                 + "made where every inserter takes from a machine or a chest; inserter 5 takes from a belt); Phase-Shifted Batch (no Phase-Shifted Batch passes the clock-only check); "
-                + "Round-Robin Polling, metered takers (metered takers cannot use the requested output swing count AUTO and recipe LCM 121); "
+                + "Round-Robin Polling, metered takers (metered takers cannot use the requested swing count AUTO on a period of 121 parts); "
                 + "Coordinated Sources (no source has another choice than the recommended clock's); "
                 + "Takt Batches with timed outputs (A target output inserter is set to Always on).",
         });

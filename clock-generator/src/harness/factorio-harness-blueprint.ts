@@ -25,7 +25,7 @@ import type { BuildOptions } from './factorio-harness-server';
 export function clockOfBlueprintString(blueprint: string): GeneratedClock {
     const counted_ticks = clockWindowCycleTicks(blueprint);
     if (counted_ticks === null) {
-        throw new Error("The clock blueprint has no clock the generator made: no decider described as \"Clock for ...\" that counts a window cycle");
+        throw new Error("The clock blueprint has no clock the generator made: no decider described as \"Clock for ...\" that counts a period");
     }
     const entities: { entity_number: number; player_description?: string; tags?: { clock_generator?: ClockGeneratorTags } }[] =
         decodeBlueprintString(blueprint).blueprint?.entities ?? [];

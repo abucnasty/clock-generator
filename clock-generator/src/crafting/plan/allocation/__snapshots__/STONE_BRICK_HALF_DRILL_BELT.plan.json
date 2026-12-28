@@ -128,7 +128,7 @@
         {"swings":3,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":360,"denominator":1},"cycles":8,"window_cycle_ticks":2880,"kept":true},
         {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":240,"denominator":1},"cycles":4,"window_cycle_ticks":960,"kept":true},
         {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":120,"denominator":1},"cycles":8,"window_cycle_ticks":960,"kept":true},
-        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: each sub-cycle requires 101 swings, but maximum allowed is 100 due to insertion limits. Total swings: 808, cycle multiplier: 8. At 96 output swings each output cycle, the most the insertion limits allow, every inserter swings a whole number of times each output cycle: the clock of 96 output swings."}}}
+        {"swings":null,"fractional":true,"listed_as":"fractional","pruned":{"rule":"cycle-refused","terms":{"reason":"Cannot satisfy fractional swing constraint: each part of the period requires 101 swings, but maximum allowed is 100 due to insertion limits. Total swings: 808 in 8 parts. At swing count 96, the most the insertion limits allow, every inserter makes a whole number of swings in each part of the period: the clock of swing count 96."}}}
       ],
       "utilization": [
         {

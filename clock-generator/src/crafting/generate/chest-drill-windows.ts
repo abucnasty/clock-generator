@@ -45,8 +45,8 @@ export function chestDrillBecause(why: ChestDrillWhy, build: BuildToName = NO_BU
         case "taker-without-window": return `${theName(inserterNameInText(why.inserter_number, build))} takes ${item} out of the chest with no enable window`;
         case "no-take": return `no enable window of the clock takes ${item} out of the chest`;
         case "no-room": return `the chest has no room for ${item}`;
-        case "needs-whole-period": return "no enable windows shorter than the whole window cycle keep the chest's takers supplied";
-        case "would-cover-period": return "its enable windows would cover the whole window cycle";
+        case "needs-whole-period": return "no enable windows shorter than the whole period keep the chest's takers supplied";
+        case "would-cover-period": return "its enable windows would cover the whole period";
         case "fallback": return "the clock is not stable with its fewest enable windows, nor with them a tick longer";
         case "windows-did-not-hold": return "its enable windows did not hold the clock";
         case "no-window": return "it has no enable window";
@@ -599,5 +599,5 @@ export function chestDrillClockLine(drill: ChestDrillClock): string {
     }
     if (drill.own_windows) return `${what}: ${ownWindowsText(drill.own_windows)}`;
     const ticks = Number(drill.enabled_ticks.toFixed(2));
-    return `${what}: enabled ${ticks} tick${ticks === 1 ? "" : "s"} a window cycle, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}`;
+    return `${what}: enabled ${ticks} tick${ticks === 1 ? "" : "s"} a period, in ${Number(drill.window_count.toFixed(2))} enable window${drill.window_count === 1 ? "" : "s"}`;
 }
