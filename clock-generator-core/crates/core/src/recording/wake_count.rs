@@ -430,10 +430,11 @@ const ON_SINK_CONTAINER: u8 = 16;
 
 const JOIN_BELT: i64 = 0;
 const JOIN_INSERTERS: i64 = 1;
-const JOIN_MACHINES: i64 = 2;
-const JOIN_DRILLS: i64 = 3;
-const JOIN_SWITCH_ON: i64 = 4;
-const JOIN_PARTS: i64 = 5;
+const JOIN_MACHINE_INPUTS: i64 = 2;
+const JOIN_MACHINE_OUTPUTS: i64 = 3;
+const JOIN_DRILLS: i64 = 4;
+const JOIN_SWITCH_ON: i64 = 5;
+const JOIN_PARTS: i64 = 6;
 
 #[derive(Clone, Copy, PartialEq)]
 enum End {
@@ -1005,6 +1006,14 @@ impl<'r, 'a> Pass<'r, 'a> {
         self.waiting_for_items(now)
     }
 
+    /// The part of the machines' alarms that wakes it, of the lists it is on: a result where one alarms any of them. A result of
+    /// any item does, also of one its hand does not wait for (`placed_after`)
+    fn machine_part(&self, on: u8, tick: usize) -> i64 {
+        let by_result = on & ON_SOURCE != 0 && self.results().is_some_and(|results| results.get(tick))
+            || on & ON_SINK_CONTAINER != 0 && within(&self.hand.placed_at_sink, tick);
+        if by_result { JOIN_MACHINE_OUTPUTS } else { JOIN_MACHINE_INPUTS }
+    }
+
     /// The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick
     fn alarmed_after(&mut self, slept: u8, tick: usize) -> Option<(End, i64)> {
         if slept & ON_SINK != 0 && self.taken_after(tick) || slept & ON_SINK_CONTAINER != 0 && self.sink_changed_after(tick) {
@@ -1014,11 +1023,11 @@ impl<'r, 'a> Pass<'r, 'a> {
             return Some((End::Source, JOIN_INSERTERS));
         }
         if slept & ON_SOURCE != 0 && self.results().is_some_and(|results| results.get(tick)) && self.placed_after(tick) {
-            return Some((End::Source, JOIN_MACHINES));
+            return Some((End::Source, JOIN_MACHINE_OUTPUTS));
         }
         if slept & ON_SINK != 0 && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick))
             || slept & ON_SINK_CONTAINER != 0 && within(&self.hand.placed_at_sink, tick) {
-            return Some((End::Sink, JOIN_MACHINES));
+            return Some((End::Sink, self.machine_part(slept, tick)));
         }
         self.dropped_by_drill(slept, tick)
     }
@@ -1067,9 +1076,9 @@ impl<'r, 'a> Pass<'r, 'a> {
             } else if at_source && self.fuel_put_in(tick) || items && within(&self.hand.source_changed, tick) {
                 Some((End::Source, JOIN_INSERTERS))
             } else if at_sink && self.alarms(self.hand.sink).is_some_and(|alarms| alarms.input.get(tick)) || room && within(&self.hand.placed_at_sink, tick) {
-                Some((End::Sink, JOIN_MACHINES))
+                Some((End::Sink, self.machine_part(self.lists, tick)))
             } else if at_source && self.results().is_some_and(|results| results.get(tick)) {
-                Some((End::Source, JOIN_MACHINES))
+                Some((End::Source, JOIN_MACHINE_OUTPUTS))
             } else {
                 self.dropped_by_drill(self.lists, tick)
             };
@@ -1520,5 +1529,41 @@ mod tests {
         assert_eq!(woken(&[2, 4], false), (1, 0));
         // what a machine places into that container does
         assert_eq!(woken_by(&[], true, Some("machine:3")), (0, 1));
+    }
+
+    /// The same cases as in wake-ups.test.ts
+    #[test]
+    fn of_the_hands_that_machines_wake_in_one_tick_the_results_come_before_the_craft_starts() {
+        let so_far = |at: &[usize]| (0..TICKS).map(|tick| at.iter().filter(|&&then| then <= tick).count() as f64).collect::<Vec<_>>();
+        let machine = |starts: &[usize], placed: &[usize]| MachineSeries {
+            products_finished: vec![0.0; TICKS].into(), crafts_started: so_far(starts).into(), results_placed: Some(so_far(placed).into()), ..crafting(&[], &[])
+        };
+        // between machines 1 and 2, asleep on the lists of both from its first take on and again from tick 3 on, in which the other takes from machine 2
+        let takes_at = std::cell::Cell::new(1);
+        let woken_beside = |other: Counted, waits: u8, machines: [MachineSeries; 3]| {
+            let mut stock = stock_of(vec![
+                ("1", series(std::array::from_fn(|tick| if tick < takes_at.get() { GAME_WORKING } else { GAME_WAITING_FOR_MORE_ITEMS }),
+                    std::array::from_fn(|tick| if tick < takes_at.get() { 0.0 } else if tick < 3 { 1.0 } else { 2.0 }))),
+                ("2", series(std::array::from_fn(|tick| if tick < 3 { waits } else { GAME_WORKING }), [1.0, 1.0, 1.0, 16.0, 16.0, 16.0, 16.0, 16.0])),
+            ]);
+            stock.machine_names = ["machine:1", "machine:2", "machine:3"].map(|id| (id.into(), "gear".into())).into();
+            stock.machines = machines.into();
+            let between = Counted { source_machine_id: Some("machine:1".into()), sink_machine_id: Some("machine:2".into()), ..at("1", None, None) };
+            let request = Request { inserters: vec![between, Counted { source_machine_id: Some("machine:2".into()), ..other }] };
+            let tally = Recorded::of(&request, &stock, TICKS).tally(0, 1);
+            tally.woken_at_sink + tally.woken_at_source
+        };
+        let idle = || machine(&[], &[]);
+        let taker = at("2", None, None);
+        assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [idle(), machine(&[2], &[2]), idle()]), 1);
+        assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [machine(&[], &[2]), machine(&[2], &[2]), idle()]), 2);
+        assert_eq!(woken_beside(Counted { sink_machine_id: Some("machine:3".into()), ..taker.clone() }, GAME_WAITING_FOR_SPACE, [idle(), machine(&[2], &[]), machine(&[2], &[])]), 2);
+        let into_car = Counted { sink_placer_ids: vec!["machine:3".into()], ..at("2", None, Some("car:1")) };
+        assert_eq!(woken_beside(into_car, GAME_WAITING_FOR_SPACE, [idle(), machine(&[2], &[]), machine(&[], &[2])]), 1);
+        // it goes to sleep in the tick of the alarms, and the result is of an item that its hand does not wait for
+        takes_at.set(2);
+        let another = MachineSeries { outputs: vec![(1, vec![1.0; TICKS].into())], ..machine(&[], &[2]) };
+        assert_eq!(woken_beside(taker.clone(), GAME_WAITING_FOR_MORE_ITEMS, [another, machine(&[2], &[2]), idle()]), 2);
+        assert_eq!(woken_beside(taker, GAME_WAITING_FOR_MORE_ITEMS, [idle(), machine(&[2], &[2]), idle()]), 1);
     }
 }

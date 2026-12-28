@@ -15,6 +15,19 @@ The names, the descriptions and the other texts of the clocks have new words. Th
 - All 106 jobs: only `results_sha256`, by the new words.
 - fluid-iron-sweep-110-standard-plate-arm and variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: also `job_results_sha256`, since it covers the text that says why the build is not stable, and that text has the new words.
 
+## fix: count the wakeups by results before those by craft starts
+
+Of the inserters that machines wake in one tick, the simulator updates those that a result woke before those that a craft start or a fuel item woke. The count of the wakeups took them as woken together, so it counted some wakeups that are none. 23 of the 524 listed clocks now have fewer wakeups a minute, and none has more. One job selects another clock; every other clock keeps its windows, and every list keeps its order.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `coordinated_sources` stays selected and gets other windows at inserters 6, 7 and 11, 1,470.375 -> 1,442.25 wakeups a minute, stable at the same rate. With the new count the clock from before has 1,454.625, so the new clock has 0.85 % fewer. In the game the new clock holds 240 a second and recovers from an accumulator cut, an output block and a superconductor cut, on all five copies. For ten of the twelve inserters of each copy, one minute in the game has 1,173.3 wakeups on average over the five copies, and the clock from before has 1,207.3. The two inserters at the recycler are not compared, because the recording does not hold them. It is an assumption, not traced, that the search ends at another clock because it compares its steps by these counts. `round_robin_polling_shorter_window_cycle`, not selected, keeps its windows, 2,130.75 -> 2,077.875.
+- config-ADVANCED_CIRCUIT_240 and variants-ADVANCED_CIRCUIT_240_BACKED_UP: the same selected clock, 381.818 -> 368.182 wakeups a minute; a clock not selected 1,200 -> 1,172.727.
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: the same selected clock, 508.75 -> 506.25 wakeups a minute; two clocks not selected also have fewer.
+- config-AGRICULTURAL_SCIENCE_250: the same selected clock, 2,361.15 -> 2,359.8 wakeups a minute; four clocks not selected also have fewer.
+- variants-SUPERCAPACITOR_960_11_WITNESS: the same selected clock, 4,697.559 -> 4,690.967 wakeups a minute.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: `round_robin_polling_metered_takers`, not selected, 3,895.833 -> 3,251.389 wakeups a minute. Seven inserters at its belts were counted as woken again by a take that comes before their own update.
+- config-ACCUMULATOR_320, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-METALLURGIC_SCIENCE_45, config-MILITARY_SCIENCE_240, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: clocks not selected have up to 1.7 % fewer wakeups a minute.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP, config-IRON_BACTERIA_380_CULTIVATION: `results_sha256` of one clock only, in the first two the selected one.
+
 ## fix: choose the clock by its wakeups after the windows are shortened
 
 After it shortens the enable windows of the selected clock, the generator also shortens a few similar clocks of Coordinated Sources and takes the one with the fewest wakeups that passes the same checks. Seven jobs select another clock. Each has fewer wakeups a minute, is stable and keeps its rate. In each, one source got another setting. No other clock moved.
