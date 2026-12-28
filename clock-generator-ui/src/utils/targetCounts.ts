@@ -72,8 +72,7 @@ export const FORCE_TEXT = {
             'The total is divided equally among the inserters that bring it in; each inserter\'s count may be fractional.',
             'Leave empty to let the generator pick the count and lower it until the clock holds the rate.'],
         field: 'Input swings in a row for each machine that destroys the item',
-        swing_count: 'The swing count is a number of the plan. It can differ from the input swings in a row of a machine that destroys the item: if the machines have unequal speeds, '
-            + 'or if the plan has a fraction of a swing.',
+        swing_count: 'The swing count is the input swings in a row that the clock plans for each machine that destroys the item.',
         note: 'Note: Each machine’s input swings are divided equally among the inserters that bring the item in; per-inserter counts may be fractional.',
     },
 } as const;
