@@ -64,6 +64,23 @@ export function outputInserterIdsOf(config: Pick<OutputLineConfig, "setpoint" | 
         belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, item))) ? [inserter.id ?? at + 1] : []);
 }
 
+/**
+ * The belts of a stated output belt (`output_belt`) that the simulator cannot run: those that the output inserters it names drop
+ * onto. Empty where it can run the output belt, or none is stated. It runs turbo belts with stacks of 4 only, and the run of the
+ * copies refuses any other (the core's `put_output_belt`, build/output_belt.rs). A number above the inserters of all the copies
+ * names none: the core refuses it for that.
+ */
+export function outputBeltsNotRun(config: Pick<OutputLineConfig, "setpoint" | "inserters" | "output_belt">
+    & { belts: readonly { id: number; type: string; lanes: readonly { ingredient: ItemRef | null; stack_size: number }[] }[] }): ReadonlySet<number> {
+    const outputs = outputInserterIdsOf(config);
+    const numbers = (config.output_belt?.stretches ?? []).flatMap(stretch => stretch.points)
+        .flatMap(({ drop, side_load }) => drop !== undefined ? [drop] : Array.isArray(side_load) ? side_load : []);
+    const named = new Set(numbers.filter(number => number <= outputs.length * Math.ceil(config.setpoint.copies)).map(number => outputs[(number - 1) % outputs.length]));
+    const belts = new Set(config.inserters.flatMap((inserter, at) => named.has(inserter.id ?? at + 1) ? [inserter.sink.id] : []));
+    const runs = config.belts.every(belt => !belts.has(belt.id) || (belt.type === "turbo-transport-belt" && belt.lanes.every(lane => lane.stack_size === 4)));
+    return runs ? new Set() : belts;
+}
+
 const byInserterThenCopy = (drops: OutputLineDrop[]) => new Map([...drops]
     .sort((a, b) => a.inserter - b.inserter || a.copy - b.copy)
     .map(drop => [outputLineDropKey(drop.inserter, drop.copy), drop]));

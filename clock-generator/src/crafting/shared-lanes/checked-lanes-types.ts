@@ -95,6 +95,8 @@ export type CheckedLaneState =
  * - `missing_feature`: the simulator does not run the check of the shared lanes yet (the loss's code `missing_feature`): a
  *   feature the generator does not have; the refusal's message is kept as it is;
  * - `output_belt_not_run`: the output belt is run only with a lane the copies take from, and none is run;
+ * - `output_belt_not_modelled`: the config states an output belt that the simulator cannot run (`outputBeltsNotRun`), so the
+ *   check leaves it out;
  * - `lane_not_in_model`: the check of the shared lanes does not run the lane;
  * - `taker_spacing_unknown`: in a build of one copy, the inserters that take from the lane do not all have positions, so
  *   the distance between them is not known and the lane is not run with them together (`takerSpacingUnknown`).
@@ -108,6 +110,7 @@ export type LaneNotCheckedReason =
     | { code: "check_stopped"; data: { message: string } }
     | { code: "missing_feature"; data: { message: string } }
     | { code: "output_belt_not_run" }
+    | { code: "output_belt_not_modelled" }
     | { code: "lane_not_in_model" };
 
 
@@ -220,7 +223,7 @@ export interface CheckedLine {
     every_copy_gets_items: boolean | null;
     /**
      * At a stated output belt: "none waits" no copy is held back; "waits, none misses" a copy waits for room at its join
-     * but misses no swing; "misses" a copy misses swings at its join. Null where no output belt is run.
+     * but misses no swing; "misses" a copy misses swings at its join. Null where no output belt is run, also where the simulator cannot run the stated one.
      */
     output_belt: "none_waits" | "waits_none_misses" | "misses" | null;
     /** Output belts that are plain belts of the config, checked by the sum of the drops */

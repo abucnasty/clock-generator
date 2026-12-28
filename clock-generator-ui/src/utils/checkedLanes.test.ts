@@ -200,8 +200,10 @@ describe('the words of a row of a build of one copy', () => {
     it('words why a lane was not checked or not run, for each reason, in the words of inserters', () => {
         const reasonRow = (reason: LaneNotCheckedReason) => ({ state: { kind: 'not_checked', reason }, sentence: '' }) as unknown as CheckedLaneRow;
         const reasons: LaneNotCheckedReason[] = [{ code: 'one_copy_does_not_hold' }, { code: 'drop_rate_unknown' }, { code: 'drops_more_than_lane_carries', data: { copies: 1 } },
-            { code: 'build_drops_onto_belt' }, { code: 'check_stopped', data: { message: 'the belt has no lanes' } }, { code: 'output_belt_not_run' }, { code: 'lane_not_in_model' }];
+            { code: 'build_drops_onto_belt' }, { code: 'check_stopped', data: { message: 'the belt has no lanes' } }, { code: 'output_belt_not_run' }, { code: 'output_belt_not_modelled' }, { code: 'lane_not_in_model' }];
         for (const reason of reasons) expect(stateSentence(reasonRow(reason), none)).not.toMatch(/cop(y|ies)/i);
+        for (const one of [none, undefined]) expect(stateSentence(reasonRow({ code: 'output_belt_not_modelled' }), one))
+            .toBe('The output belt is not checked. The simulator runs only turbo belts with stacks of 4 here.');
         expect(stateSentence(reasonRow({ code: 'check_stopped', data: { message: 'the belt has no lanes' } }), none)).toBe('The lanes several inserters take from could not be checked: the belt has no lanes.');
         expect(stateSentence(reasonRow({ code: 'check_stopped', data: { message: 'the belt has no lanes' } }))).toBe('The lanes its copies share could not be checked: the belt has no lanes.');
     });

@@ -454,10 +454,11 @@ const config_fields = z.object({
     overrides: ConfigOverridesSchema.optional().describe("Settings that replace what the generator chooses for the configuration."),
     /**
      * The belts from the copies' output inserters to the infinite end, in tiles (config/output-belt.ts). The run of the copies
-     * moves the output on it (crafting/shared-lanes/output-belt-run.ts).
+     * moves the output on it (crafting/shared-lanes/output-belt-run.ts), where the simulator can run it (`outputBeltsNotRun`).
      */
     output_belt: OutputBeltSchema.optional().describe("The output belt: the side belt that each copy's output inserter drops on, and the stretches "
-        + "of belt from the copies to the infinite end, in tiles. The run of the copies moves the output on it, and an output blockage shuts its infinite end."),
+        + "of belt from the copies to the infinite end, in tiles. Where the output inserters that it names drop onto turbo belts with stacks of 4, the run of the copies moves the output on it, "
+        + "and an output blockage shuts its infinite end. Any other output belt is not checked."),
     /**
      * The output lines that the import reads from the blueprint: the join model's layout written out as data, with the drops of
      * the output inserters on it (config/output-lines.ts). The import writes it; a hand config states `output_belt` instead.

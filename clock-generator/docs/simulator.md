@@ -408,7 +408,7 @@ The result says the simulator does not count a wait only where its run does not 
 the config (`sink.drop`) shares its lane with the other such hands of its copy, and each copy has belts of its own, so the run counts
 the waits between the hands of one copy and not those between copies. A hand without one drops on a tile of its own. The run of the
 copies puts the drops that `output_belt` states on the output belt, so it counts their waits, but that run is made only for a clock that
-holds on one copy, and for a partial copy only where the copies share a lane. The result says the simulator counts the wait of those drops only
+holds on one copy, only on turbo belts with stacks of 4, and for a partial copy only where the copies share a lane. The result says the simulator counts the wait of those drops only
 for a clock whose run of the copies was made and ran the output belt; for any other clock it says the simulator did not run the copies on
 the output belt, so the rate and stability shown for it were worked out without the waits between copies. A line of the drops `output_belt` states is judged stretch by stretch on its lane, and the result says
 that items from stretches upstream are not counted.
@@ -483,7 +483,7 @@ machines two copies share in the game are not.
 
 ### The output belt of the copies
 
-Where a config states its output belt (`output_belt`), the run of the copies moves every stack on it in each tick
+Where a config states its output belt (`output_belt`) on turbo belts with stacks of 4, the run of the copies moves every stack on it in each tick
 (`src/crafting/shared-lanes/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
 states tiles. The engine makes the lines of each lane from them (`src/config/output-belt.ts`,
 `src/entities/belt/join/output-belt-join.ts`). The join model moves the stacks on the lines in each tick
@@ -541,8 +541,8 @@ downstream of a straight belt that flows on.
 
 A config whose section is of one copy (each number an output inserter of the config's own build) has its output belt in
 every run of a clock's windows (`runClockOnBuild`), from the run's start, also a run seeded from a recording. A section of
-several copies is the run of the copies'. The model knows turbo belts with stacks of 4: on other tiers, a run keeps each
-drop tile's own lane.
+several copies is the run of the copies'. The model knows turbo belts with stacks of 4. On any other belt, a run keeps each
+drop tile's own lane, and the result says that the output belt was not checked.
 
 An output blockage of the product shuts the infinite end: the belt lane is blocked from draining to the belt it joins. Every
 lane upstream backs up from there. A hand is held only when its side belt is full. The blockage does not refuse the
