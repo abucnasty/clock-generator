@@ -4,7 +4,8 @@ import { Config } from "../../config";
 import { laneLoads, sharedLaneSupplyOf } from "../../config/lane-capacity-validator";
 import Fraction, { fraction } from "../../data-types/fraction";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
-import type { HandDropped, LaneRow } from "./shared-lane-model";
+import type { HandDropped } from "./shared-lane-model";
+import type { LaneRow } from "./shared-lane-layout";
 
 /**
  * The facts of the lanes the copies share that the maker log gives beside each clock (scripts/blast/MAKER-LOG.md, format

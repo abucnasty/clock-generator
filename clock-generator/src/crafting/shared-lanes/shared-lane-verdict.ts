@@ -12,12 +12,13 @@ import type { SerializableClockWindows } from '../clock/clock';
 import { windowMap } from '../installation';
 import { buildToNameOf } from '../names/build-names';
 import { modelLanesOf } from './shared-lane-lanes';
-import { LaneFeeders, LaneRow, type LaneRowLayout, rowMembersOf, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
+import { type LaneRowLayout, rowMembersOf } from './shared-lane-model';
+import { LaneFeeders, LaneRow, SharedLaneLayout, sharedLaneRunsOf } from './shared-lane-layout';
 import type { SharedLanesForLog } from './shared-lane-log';
 import { longRunWindowCyclesOf } from '../trial/trial-long-run';
 import { statesOutputLines } from '../plan/run-backend';
 import { SHARED_LANES_JUDGED_BY_RATE } from './shared-lane-judge-switch';
-import { configUnder, describeSharedLaneLoss, laidOutLanesOf, noteAssumedSteps, refillsInTime } from './shared-lane-verdict-types';
+import { describeSharedLaneLoss, noteAssumedSteps, refillsInTime } from './shared-lane-verdict-types';
 import type { BehindTarget, JoinFull, RateJudgeOpenCase, SharedLaneJudgement, SharedLaneLoss, SharedLaneLossFacts, SharedLaneProvenance } from './shared-lane-verdict-types';
 import { RATE_GRAIN, behindKey, behindTargetIn, copiesMadeIn, copiesRunOf, cycleStart, deliveredRunOf, forLog, handJoinCausedBehind, howFarBehind, joinIsTheCause, judgedCopiesMade, ladderRunOf, lanesForLog, linesInstalled, madeOnce, outputEndsOf, outputItemsOf, rateBehind, rateOpenCaseOf, readingForLog, routingOf, runAlone, shortfallsOf, targetRatesOf, targetSwingsInCycleOf, targetSwingsOf, withoutOutputBelt } from './shared-lane-verdict-runs';
 import type { AloneRun, RunOfCopies, Shortfall, TargetRates } from './shared-lane-verdict-runs';
@@ -137,28 +138,6 @@ export function linesJudgedIn(config: Config, run: RunOfCopies, reference: (() =
 export function rateOpenCaseOfBuild(config: Config): RateJudgeOpenCase | null {
     const ends = outputEndsOf(config);
     return rateOpenCaseOf(config, ends === null ? null : targetRatesOf(config, ends));
-}
-
-
-
-/**
- * The runs of the copies the verdict makes, before any is made: the lanes it judges (`modelLanesOf`), and for each reading of
- * the lanes of unknown end (a dead end, then an infinite end, where one the copies share has an unknown end) the config under
- * it and its layouts, one for each way the items move, those with the same rows once.
- */
-export function sharedLaneRunsOf(config: Config, copies_on_lanes?: number, feeders?: LaneFeeders): { lanes: { belt_id: number; lane: 1 | 2; shared: boolean }[]; readings: { under: Config; layouts: SharedLaneLayout[] }[] } {
-    const lanes = modelLanesOf(config);
-    // fewer copies on the lanes: the takers of the copies after the first `copies_on_lanes` leave the rows and take from stocks of their own
-    const onLanes = (layout: SharedLaneLayout): SharedLaneLayout => copies_on_lanes === undefined ? layout
-        : { ...layout, rows: layout.rows.map(row => ({ ...row, takers: row.takers.filter(taker => taker.copy < copies_on_lanes) })) };
-    if (lanes.length === 0) return { lanes, readings: [] };
-    const readings = lanes.some(lane => lane.stated.kind === "unknown" && lane.shared) ? 2 : 1;
-    return { lanes, readings: Array.from({ length: readings }, (_, reading) => {
-        const under = configUnder(config, lanes, reading);
-        // a layout whose rows are those of one run already is not run again: the same rows give the same run
-        const layouts = [...new Map(laidOutLanesOf(under, lanes).map(laid => onLanes(sharedLaneLayoutOf(under, laid, feeders))).map(layout => [JSON.stringify(layout), layout])).values()];
-        return { under, layouts };
-    }) };
 }
 
 

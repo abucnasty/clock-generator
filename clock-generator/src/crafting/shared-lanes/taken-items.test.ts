@@ -3,7 +3,8 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
 import { automationRow } from "../../test-data/automation-row";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lane-verdict";
+import { sharedLaneRunsOf } from "./shared-lane-layout";
 
 const recipe = (name: string) => ({ name, quality: "normal" });
 const lane = (name: string | null) => ({ ingredient: name === null ? null : itemRef(name), stack_size: 4 });

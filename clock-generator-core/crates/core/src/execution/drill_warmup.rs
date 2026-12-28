@@ -24,6 +24,7 @@ fn counters(world: &mut World, mut visit: impl FnMut(f64) -> Option<f64>) {
     for arm in &mut world.inserters {
         update(&mut arm.items_picked_up);
         update(&mut arm.items_dropped);
+        arm.dropped_by_item.iter_mut().for_each(&mut update);
     }
     for machine in &mut world.machines {
         update(&mut machine.total_crafted);

@@ -9,7 +9,7 @@ import { runCoordinatedSourcesTask } from "../alternatives/alternatives-tasks";
 import { COORDINATED_SOURCES_LABEL, TAKT_BATCHES } from "../alternatives/alternatives-types";
 import { buildFeeders, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
 import { quiet } from "../generate-blueprint-test-helpers";
-import type { LaneFeeders } from "./shared-lane-model";
+import type { LaneFeeders } from "./shared-lane-layout";
 import { twoFoundries } from "../../../tests/configs/foundry-takers";
 
 /** What the clock search's steps below saw of the build's feeders */

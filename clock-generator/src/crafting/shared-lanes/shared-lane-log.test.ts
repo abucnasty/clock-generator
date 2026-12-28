@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
 import { claimedStacksOf, clockLaneLoadOf, jobLaneLoadsOf, laneFillOf } from "./shared-lane-log";
-import type { LaneRow } from "./shared-lane-model";
+import type { LaneRow } from "./shared-lane-layout";
 
 /** Copies of one taker of an iron plate lane into a gear assembler, its gears into a chest, the lane fed at the rate given */
 function laneConfig(supply_rate: number, items_per_second = 1, copies = 3): Config {

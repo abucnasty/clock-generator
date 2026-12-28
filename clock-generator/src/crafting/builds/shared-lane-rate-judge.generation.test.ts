@@ -5,7 +5,8 @@ import { Config } from "../../config/schema";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { SerializableClockWindows } from "../clock/clock";
-import { judgeSharedLanes, ladderInputsOf, sharedLaneRunsOf } from "../shared-lanes/shared-lane-verdict";
+import { judgeSharedLanes, ladderInputsOf } from "../shared-lanes/shared-lane-verdict";
+import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-layout";
 import { copiesSpanOf, CopiesSpan, ladderRunOf, runAlone, shortfallsSpanOf } from "../shared-lanes/shared-lane-verdict-runs";
 import { withTickLedger } from "../run-log/tick-ledger";
 

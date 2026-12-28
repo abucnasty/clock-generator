@@ -11,7 +11,8 @@ import { rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type Check
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
 import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
 import { sharedLanesNotChecked } from "../assessment";
-import { rowMembersOf, type LaneRow } from "./shared-lane-model";
+import { rowMembersOf } from "./shared-lane-model";
+import { type LaneRow } from "./shared-lane-layout";
 import { lithiumRows } from "../../../tests/configs/lithium-rows";
 
 // The comparison with one copy alone, as the shared-lane verdict tests pin it

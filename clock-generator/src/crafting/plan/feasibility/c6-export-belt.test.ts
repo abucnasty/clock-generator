@@ -56,12 +56,12 @@ describe("C6: an export belt gets at most what its fillers put onto it", () => {
 });
 
 /**
- * A belt an output inserter fills is the build's output, as `exportedItemsOf` reads it: its consumers are not judged.
+ * The pass has no cut for an item that an output inserter puts onto a belt beside the target: the clock's checks judge it.
  * Machine 1 (jellynut processing, crafting speed 5) makes jelly, the target, and jellynut seed; inserter 2 drops both
  * onto belt 2, whose seed lane's consumers take 10 a second. At 0.02 seed a craft that would be 500 crafts a second of
- * the machine's 5, but the engine never checks that export, so the pass does not either.
+ * the machine's 5, but the build has a clock at its target, so the pass does not refuse it.
  */
-describe("C6: an export an output inserter fills is not judged", () => {
+describe("C6: an export an output inserter fills is not refused", () => {
     const byProduct = (): Config => ({
         setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 16, copies: 1 },
         machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, productivity: 0, crafting_speed: 5 }],
@@ -75,9 +75,10 @@ describe("C6: an export an output inserter fills is not judged", () => {
         ],
     } as Config);
 
-    it("the engine leaves the seed export out, and the pass has no cut for it: it passes", () => {
+    it("the clock's checks hold the seed export to its rate, and the pass has no cut for it: it passes", () => {
         const config = byProduct();
-        expect(exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:2"]))).toEqual([]);
+        expect(exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:2"]), config.setpoint.item))
+            .toMatchObject([{ belt_number: 2, item: { name: "jellynut-seed" }, items_per_second: 10 }]);
         const { cuts, issues } = feasibilityOfConfig(config);
         expect(cuts.filter(cut => cut.rule === "C6")).toEqual([]);
         expect(issues).toEqual([]);

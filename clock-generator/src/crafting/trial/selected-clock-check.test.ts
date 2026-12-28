@@ -227,7 +227,8 @@ describe("the check of a clock whose output container chooses its items", () => 
     const cables = () => ({ item: cable }), blocked = () => ({ blocked: true });
     const twoQualities = (slot: number) => ({ item: itemRef("copper-cable", slot % 2 === 0 ? "rare" : "normal") });
     const one_slot_of_cable = { type: "car", slot_filters: [{ slot: 1, item: cable }, ...slots(79, blocked, 2)] };
-    async function check(container: object, expected_output_items: number, asWritten: (chest: object) => object = chest => ChestConfigSchema.parse(chest)) {
+    async function check(container: object, expected_output_items: number, asWritten: (chest: object) => object = chest => ChestConfigSchema.parse(chest),
+        plates_have_an_inserter = true) {
         const config = await parseConfig(JSON.stringify({
             format: 2,
             setpoint: { item: cable, items_per_second: expected_output_items, copies: 1 },
@@ -238,13 +239,13 @@ describe("the check of a clock whose output container chooses its items", () => 
             inserters: [
                 { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 8, filters: [circuit] },
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 4 },
-                { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "fast-inserter", stack_size: 8, filters: [plate] },
+                ...(plates_have_an_inserter ? [{ id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "fast-inserter", stack_size: 8, filters: [plate] }] : []),
             ],
         }));
         const chests = config.chests!.map(chest => chest.id === 2 ? asWritten({ ...container, id: 2 }) as typeof chest : chest);
         return checkFinishedClock({ ...config, chests }, {
             clock_windows: { "inserter:1": [{ start: 1, end: 4 }], "inserter:2": [{ start: 1, end: 57 }] },
-            window_cycle_ticks: 60, expected_output_items, counter: { ticks: 60, scale: 1 }, swings: {}, wired_inserters: [1, 2, 3], planned: { terminal_swing_count: 1 },
+            window_cycle_ticks: 60, expected_output_items, counter: { ticks: 60, scale: 1 }, swings: {}, wired_inserters: config.inserters.map((_, index) => index + 1), planned: { terminal_swing_count: 1 },
         }, quiet);
     }
 
@@ -273,7 +274,9 @@ describe("the check of a clock whose output container chooses its items", () => 
         ["a tank without filters", { type: "tank" }],
         ["a rocket silo", { type: "rocket-silo" }],
     ])("still lets the container take everything: %s", async (_, container) => {
-        expect(await check(container, 8)).toEqual({ answer: "holds" });
+        // the plates are no output; with no inserter of their own, the clock holds only where the container takes them
+        expect(await check(container, 6, undefined, false)).toEqual({ answer: "holds" });
+        expect(await check(container, 8, undefined, false)).toMatchObject({ answer: "falls_short", loss: { output_items_per_window_cycle: 6 } });
     });
 
     it("has endless room for the chosen item", async () => {

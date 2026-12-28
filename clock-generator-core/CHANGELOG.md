@@ -1,6 +1,7 @@
 # Rust engine changelog
 
 This log covers the Rust simulator, its Node and WebAssembly bindings, and the request and response contracts they share.
+It is not continued. `git log -- clock-generator-core`, run in the root folder, lists all changes, the later ones included.
 
 ## [0.3.0]
 
@@ -27,7 +28,6 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: an inserter of `wake_count` has the optional `source_container_id` and `sink_container_id`, and the takes and drops at that container count as wake-ups; with `source_container_wakes_all` or `sink_container_wakes_all` (a car, a tank) each of them wakes all that wait there; `source_placer_ids` and `sink_placer_ids` name all machines that place their results into the one it takes from and into the one it puts into; the recorded series `drill_drops` and `sink_drill_drops` give what drills put into the container an inserter takes from and into the one it puts into; the recorded series `waits_for_room` says when an empty hand from a container waits for room at a car, a tank, a wagon or a silo, which its shown state does not say
 - contracts: `wake_count` counts the wakeups by a belt, and a line of `belt_lines` needs `item` and `flows`
 - contracts: `wake_count` counts an inserter that a result woke as updated before one that a craft start or a fuel item woke
-- contracts: `wake_count` counts an inserter that a result and a craft start alarm in one tick in `woken_at_source`
 - contracts: the run option `stop_off_output` ends a run at the first bin whose output is off, for a caller that reads only whether the build keeps up
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 - simulation: a drop from beside or from upstream onto an underground entrance with two free tiles or more lands as in the game, a hand's first four stacks after 0, 1, 3 and 5 ticks; an output hand of such a drop carries `free_span`
@@ -192,6 +192,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: the insertion time of a machine ends at the amount of its main product at which the simulated machine stops taking ingredients
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 - belts: close stacks on an output belt move apart again on lanes whose split places are recorded
+- simulation: the output of a made target counts only that item where an output inserter carries others too
+- simulation: an export belt's item is judged by its own count, also where an output inserter puts it there beside the target
+- contracts: each of the `exports` of `phase_crossings` gives `filler_ids` and `item`; the stock detail "hands" gives the held items of inserters whose drops are counted by item
 
 ### Removed
 

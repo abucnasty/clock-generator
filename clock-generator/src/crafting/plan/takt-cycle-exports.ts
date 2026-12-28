@@ -1,6 +1,7 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
+import { targetItemOf } from "../sequence/cycle/target-ends";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../trial/export-delivery";
 import type { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
@@ -14,9 +15,9 @@ import type { ArmSets } from "./takt-window-room";
  * runs of exactly k + 1 and k window cycles, used only where that difference is additive (`cycleAmountsOf`).
  */
 
-/** The belts the build exports onto, with their fillers */
+/** The items the build exports beside its target, with their fillers */
 export function exportsOf(plan: UnclockedRun, arms: Pick<ArmSets, "outputs">): ExportedItem[] {
-    return exportedItemsOf(plan.run.entity_registry, arms.outputs);
+    return exportedItemsOf(plan.run.entity_registry, arms.outputs, targetItemOf(plan.config.setpoint).item);
 }
 
 /** Whether the build has an inserter always enabled, whose final-history windows the core rewrites from the plan */
