@@ -80,10 +80,10 @@ export function controlsRefusedError(refused: string): Error {
 /**
  * Asks the simulator to plan a build whose target counts an item destroyed, as a generation does first, and throws its
  * refusal of the build or of the plan where that is in words for the user. The plan is arithmetic: nothing is prepared.
- * Every other refusal is left to the generation.
+ * Returns why a planning run refuses its controls, if it does. Every other refusal is left to the generation.
  */
-export function assertCanClock(config: Config): void {
-    const { answer, counts } = askPrepare(config, { plan: true });
+export function assertCanClock(config: Config): string | undefined {
+    const { answer, counts } = askPrepare(config, { plan: true, controls: true });
     let refused = answer.refused;
     if (answer.ok === true) {
         if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
@@ -91,6 +91,7 @@ export function assertCanClock(config: Config): void {
         refused = "refused" in answer.plan ? answer.plan.refused : undefined;
     }
     if (typeof refused === "string" && saysCannotClockYet(refused)) throw new Error(refused);
+    return typeof answer.controls_refused === "string" ? answer.controls_refused : undefined;
 }
 
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */

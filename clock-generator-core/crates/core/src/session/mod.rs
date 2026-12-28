@@ -451,11 +451,14 @@ impl Session {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
             let (prepared, plan) = plan_facts(cfg, data, radius, fractional)?;
+            if opts.controls == Some(true) {
+                controls_refused = run::prepare_with_controls(cfg, data, radius, fractional)?.1;
+            }
             (prepared, Some(plan))
         } else if opts.controls == Some(true) {
             let (prepared, refused) = run::prepare_with_controls(cfg, data, radius, fractional)?;
             controls_refused = refused;
-            (Some(prepared), None)
+            (prepared, None)
         } else {
             (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
         };

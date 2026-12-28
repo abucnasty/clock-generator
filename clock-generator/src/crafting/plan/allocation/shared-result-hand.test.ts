@@ -63,13 +63,15 @@ const spoiling = (shared: Partial<Inserter>) => build({
     inserters: ["flying-robot-frame", "processing-unit"].map((name, index) => inserter(4 + index, chest(14), chest(15), carries(name))),
     shared: { ...carries("bioflux", "steel-plate"), ...shared },
 });
-const uncommon = (shared: Partial<Inserter>) => build({
+/** Inserter 2 brings normal circuits, which a machine that destroys uncommon ones does not use */
+const withoutNormalCircuits = (config: Config): Config => ({ ...config, inserters: config.inserters.filter(it => it.id !== 2) });
+const uncommon = (shared: Partial<Inserter>) => withoutNormalCircuits(build({
     setpoint: { item: itemRef(CIRCUIT, "uncommon") },
     machines: [recycler(1, CIRCUIT, { recipe: { name: `${CIRCUIT}-recycling`, quality: "uncommon" } })],
     chests: [{ id: 12, type: "infinity-chest", item_filter: [{ item_name: itemRef(CIRCUIT, "uncommon"), request_count: 100 }] }],
     inserters: [inserter(3, chest(12), machine(1))],
     shared: { filters: items(RESULTS, "uncommon"), ...shared },
-});
+}));
 const intoInfinityChest = (shared: Partial<Inserter>) => build({ placed_into: { type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, shared });
 const intoBufferChest = (shared: Partial<Inserter>) => build({
     placed_into: { type: "buffer-chest", storage_size: 10, item_filter: itemRef("iron-plate") },

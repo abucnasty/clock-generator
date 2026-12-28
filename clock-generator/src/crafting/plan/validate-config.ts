@@ -62,9 +62,8 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     const { entity_registry, crafts, controls_refused } = preparedBuildOf(config, fractional);
 
     const forced = config.overrides?.terminal_swing_count !== undefined;
-    let fewer_swings = false;
+    let candidate = config;
     const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () => {
-        let candidate = config;
         let first_refusal: Error | undefined;
         for (;;) {
             try {
@@ -74,15 +73,15 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
                 if (skipped === null) throw error;
                 first_refusal ??= skipped;
                 if (skipped.terminal_swing_count <= 1) throw first_refusal;
-                fewer_swings = true;
                 candidate = { ...config, overrides: { ...config.overrides, terminal_swing_count: skipped.terminal_swing_count - 1 } };
             }
         }
     }, { claim: true });
     // the planner has accepted the target: now no belt lane may be asked for more than it carries
     assertLaneCapacity(config);
-    // the controls were made for the plan of the first count of output swings
-    if (controls_refused !== undefined && !fewer_swings) throw controlsRefusedError(controls_refused);
+    const clocked = withoutOutsideSupply(candidate);
+    const refused = clocked === config ? controls_refused : withTickPurpose("config_check", () => controlsRefusedOn(clocked, fractional), { claim: true });
+    if (refused !== undefined) throw controlsRefusedError(refused);
     const { recipe_lcm, serializable_transfer_plan } = transferPlanOf(config, output_cycle_plan, entity_registry);
     const cycle_ticks = output_cycle_plan.total_duration.ticks;
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
@@ -104,16 +103,21 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
 
 /**
  * A destroyed target is planned arithmetically, and the simulator only says whether it refuses the build that a
- * generation clocks, in words for the user. Every other build uses the simulator's prepare, and the controls of a planning
- * run on it where a generation clocks the whole build: it leaves the outside supply out.
+ * generation clocks, in words for the user. Every other build uses the simulator's prepare. `controls_refused` is of the
+ * whole build at its first count of output swings: `controlsRefusedOn` answers for any other that a generation clocks.
  */
 function preparedBuildOf(config: Config, fractional: boolean): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts; controls_refused?: string } {
     const entity_registry = createEntityRegistryFromConfig(config);
+    const clocked = withoutOutsideSupply(config);
     if (config.setpoint.counts === "destroyed") {
-        withTickPurpose("config_check", () => assertCanClock(withoutOutsideSupply(config)), { claim: true });
-        return { entity_registry, crafts: new Map() };
+        return { entity_registry, crafts: new Map(), controls_refused: withTickPurpose("config_check", () => assertCanClock(clocked), { claim: true }) };
     }
-    const controls = withoutOutsideSupply(config) === config ? { controls: true, ...(fractional && { fractional_swings: true }) } as const : {};
-    const { crafts, controls_refused } = withTickPurpose("config_check", () => corePrepare(config, false, controls), { claim: true });
+    const { crafts, controls_refused } = withTickPurpose("config_check", () => corePrepare(config, false, clocked === config ? controlsAsked(fractional) : {}), { claim: true });
     return { entity_registry, crafts: new Map(crafts), controls_refused };
 }
+
+const controlsAsked = (fractional: boolean): { controls: true; fractional_swings?: true } => fractional ? { controls: true, fractional_swings: true } : { controls: true };
+
+/** Why a planning run refuses its controls on `clocked`, the build as a generation clocks it, if it does */
+const controlsRefusedOn = (clocked: Config, fractional: boolean): string | undefined =>
+    clocked.setpoint.counts === "destroyed" ? assertCanClock(clocked) : corePrepare(clocked, false, controlsAsked(fractional)).controls_refused;

@@ -54,12 +54,38 @@ describe("a biochamber whose nutrients another machine of the build makes", () =
     });
 });
 
-it("refuses in Check, in words for the user, what the controls of the generation refuse", () => {
+describe("what the controls of a generation refuse", () => {
     // machine 2 fills a chest that needs nothing, so nothing asks for its spoilage
-    const config = nutrients([arm(2, machine(2), chest(1), "nutrients"), arm(6, chest(1), machine(1), "nutrients")]);
-    const error = errorOf(() => validateConfig(config));
-    expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
-    expect((error?.cause as Error).message).toBe(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message);
+    const unasked = [arm(2, machine(2), chest(1), "nutrients"), arm(6, chest(1), machine(1), "nutrients")];
+    /** A build of its own with that machine 2 next to it */
+    const beside = (setpoint: object, machines: object[], inserters: object[], supply: string, more: object[] = []) => ConfigSchema.parse({ setpoint: { copies: 1, ...setpoint }, belts: [],
+        machines: [...machines, maker(2, "nutrients-from-spoilage", "assembling-machine-3", 1)],
+        chests: [{ id: 1, type: "infinity-chest", item_filter: ["spoilage", "nutrients"].map(it => ({ item_name: itemRef(it), request_count: 200 })) },
+            { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, { id: 3, type: "infinity-chest", item_filter: [{ item_name: itemRef(supply), request_count: 200 }] }, ...more],
+        inserters: [...inserters, arm(5, chest(1), machine(2), "spoilage"), unasked[0]] });
+    const gears = (items_per_second: number | object, ...speeds: [number, number][]) => beside({ item: itemRef("iron-gear-wheel"), items_per_second },
+        speeds.map(([id, speed]) => maker(id, "iron-gear-wheel", "assembling-machine-3", speed)),
+        speeds.flatMap(([id]) => [arm(id * 10, chest(3), machine(id), "iron-plate"), arm(id * 10 + 1, machine(id), chest(2), "iron-gear-wheel")].map(it => ({ ...it, prototype: "bulk-inserter", stack_size: 2 }))), "iron-plate");
+
+    it.each<[string, () => Config]>([
+        ["a build that is clocked whole", () => nutrients(unasked)],
+        ["one with outside supply, which is clocked without it", () => {
+            const config = nutrients([...unasked, arm(7, chest(3), belt(1), "jellynut")], {
+                chests: [{ id: 3, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut"), request_count: 200 }] }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("jellynut"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] });
+            return { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, source: { type: "belt", id: 1 }, prototype: "bulk-inserter", stack_size: 4 } : it) } as Config;
+        }],
+        ["one that is planned with fewer output swings", () => gears(997 / 601, [1, 1], [3, 3])],
+        ["one whose window cycle is over the limit", () => gears(0.0008, [1, 1.25])],
+        ["one whose target counts an item destroyed", () => beside({ item: itemRef("electronic-circuit"), items_per_second: 1, counts: "destroyed" },
+            [{ ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }],
+            [arm(1, chest(3), machine(1), "electronic-circuit"), arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")],
+            "electronic-circuit", [{ id: 14, type: "car" }])],
+    ])("Check refuses in words for the user: %s", (_which, made) => {
+        const config = made(), error = errorOf(() => validateConfig(config));
+        expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
+        expect((error?.cause as Error).message).toBe(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message);
+    }, 60_000);
 });
 
 it.each([
