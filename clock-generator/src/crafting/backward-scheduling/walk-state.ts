@@ -1,4 +1,5 @@
 import type { MachineNode, OutputBlockFacts } from "../../data-types/planner-facts";
+import type { BeltLane } from "./belt-lane";
 import { itemKey, type BuildModel, type InserterItem, type ModelInserter, type ModelPlacement } from "./build-model";
 import { mod } from "./clock-parts";
 
@@ -30,12 +31,31 @@ export interface WalkPlan {
     readonly slack: number;
 }
 
+/** The part of a shared lane that an inserter reaches: from its downstream edge on, in parts of a tile (`PARTS_PER_TILE`) */
+export interface LaneReach {
+    readonly lane: BeltLane;
+    readonly edge: number;
+    readonly length: number;
+}
+
+/** The lanes that the copies of a build share, for one walk: it moves them */
+export interface SharedLanes {
+    readonly copies: number;
+    /** Each lane with its item */
+    readonly lanes: ReadonlyMap<BeltLane, string>;
+    /** What an inserter reaches of the lanes with an item, by `reachKey`. It takes from the first one that has a stack there. */
+    readonly reaches: ReadonlyMap<string, readonly LaneReach[]>;
+}
+
+export const reachKey = (inserter: string, item: string) => `${inserter}/${item}`;
+
 /** From empty machines, with an entry for each tick of the window cycle that is 1 where the inserter may start */
 interface WindowedWalk {
     readonly cold: true;
     readonly cycles: number;
     readonly windows: ReadonlyMap<string, Uint8Array>;
     readonly stop?: SupplyStop;
+    readonly shared_lanes?: SharedLanes;
 }
 
 /** From empty machines, with the ticks on which each inserter is asked for a hand. It makes the hand as soon as it can. */
@@ -150,6 +170,8 @@ export interface WalkItem extends InserterItem {
     /** What it is taken from; null for both means that the supply is endless */
     readonly output: Output | null;
     readonly source_buffer: Buffer | null;
+    /** The shared lanes that it is taken from, null where the copies share none with it */
+    readonly reaches: readonly LaneReach[] | null;
     readonly sink_machine: WalkMachine | null;
     /** What it is put into; null for both means that the sink takes everything */
     readonly slot: Slot | null;
@@ -209,6 +231,7 @@ export interface WalkState {
     readonly machines: readonly WalkMachine[];
     readonly buffers: readonly Buffer[];
     readonly drills: readonly WalkDrill[];
+    readonly shared_lanes: SharedLanes | null;
     readonly inserters: readonly WalkInserter[];
     /** Ticks since the start of the walk */
     now: number;
@@ -329,10 +352,10 @@ function drillsOf(model: BuildModel, machines: MachinesByKey, buffers: BuffersBy
 }
 
 /** An item with what it is taken from and put into; a machine that has no slot for the item is left out later */
-function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: BuffersByKey): WalkItem {
+function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: BuffersByKey, reaches: readonly LaneReach[] | null): WalkItem {
     const source_machine = machines.get(item.from) ?? null, sink_machine = machines.get(item.to) ?? null;
     return {
-        ...item, source_machine, sink_machine,
+        ...item, source_machine, sink_machine, reaches,
         output: source_machine?.output_by_item.get(item.key) ?? null,
         source_buffer: source_machine ? null : buffers.get(item.from)?.get(item.key) ?? null,
         slot: sink_machine?.slot_by_item.get(item.key) ?? null,
@@ -399,8 +422,9 @@ export function startState(model: BuildModel, plan: WalkPlan, options: WalkOptio
         }
     }
 
+    const shared_lanes = has_windows ? options.shared_lanes ?? null : null;
     const inserters = model.inserters.map((inserter, index) => {
-        const items = inserter.items.map(item => walkItemOf(item, machines, buffers)).filter(item => !item.sink_machine || item.slot);
+        const items = inserter.items.map(item => walkItemOf(item, machines, buffers, shared_lanes?.reaches.get(reachKey(inserter.id, item.key)) ?? null)).filter(item => !item.sink_machine || item.slot);
         return inserterOf(inserter, index, items, plan, options);
     }).filter(it => it.items.length > 0);
     fillUnplannedSlots(options.cold ? inserters : []);
@@ -412,12 +436,12 @@ export function startState(model: BuildModel, plan: WalkPlan, options: WalkOptio
     return {
         cycle_ticks: plan.cycle_ticks, slack: plan.slack, has_windows, stop: has_windows ? options.stop ?? null : null,
         machines: [...machines.values()], buffers: [...buffers.values()].flatMap(it => [...it.values()]),
-        drills: drillsOf(model, machines, buffers), inserters, now: 0, misses: 0,
+        drills: drillsOf(model, machines, buffers), shared_lanes, inserters, now: 0, misses: 0,
     };
 }
 
 /** All that decides how the build goes on, as a text, to see whether a state comes back */
-export function stateKey({ machines, buffers, inserters, now }: WalkState): string {
+export function stateKey({ machines, buffers, shared_lanes, inserters, now }: WalkState): string {
     const parts: (number | string)[] = [];
     for (const machine of machines) {
         for (const slot of machine.slots) parts.push(Math.round(slot.amount * 100));
@@ -425,6 +449,7 @@ export function stateKey({ machines, buffers, inserters, now }: WalkState): stri
         parts.push(machine.progress > 0 ? Math.round(machine.progress * 1e5) : -1, Math.round(machine.bonus_bar * 1e4), machine.pending);
     }
     for (const buffer of buffers) parts.push(buffer.amount);
+    for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
         const turn = it.starts ? (it.asked ? it.asked.index + 1 : 0) : it.due !== undefined ? it.made - it.wanted : 0;
         parts.push(it.held, Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));

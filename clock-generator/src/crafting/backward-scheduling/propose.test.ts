@@ -6,6 +6,9 @@ import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { balance, flowsOf, modelOf } from "./build-model";
 import { walk } from "./build-walk";
+import { openTicksOf } from "./clock-checks";
+import { copiesModelOf } from "./copies-model";
+import { laneUsesOf } from "./lane-pace";
 import { handPlanOf, placeHands } from "./place-hands";
 import { proposeClocks, type ProposedClock } from "./propose";
 
@@ -101,7 +104,7 @@ describe("the clocks of a build", () => {
     });
 });
 
-// Two builds that were worked out by hand, each as one of its copies
+// Two builds that were worked out by hand, each as one of its copies and with all of them
 describe("a build worked out by hand", () => {
     const oneCopyOf = async (path: string, items_per_second: Config["setpoint"]["items_per_second"]): Promise<Config> => {
         const config = await loadBuild(path);
@@ -136,6 +139,42 @@ describe("a build worked out by hand", () => {
         expect(first).toMatchObject({ window_cycle_ticks: 72, is_proven: true });
         expect(first.windows).toMatchObject({ "inserter:8": [[2, 65]], "inserter:9": [[0, 71]] });
     });
+
+    /** Walks a clock on all copies, with their lanes between them: the output hands of each copy in a window cycle, and the longest pickup from a belt */
+    const onAllCopies = (config: Config, { windows, window_cycle_ticks: cycle_ticks }: ProposedClock, output: string) => {
+        const { model, copies, ways } = copiesModelOf(config, modelOf(config))!, opened = openTicksOf(windows, cycle_ticks);
+        const ofOriginal = <T>(values: ReadonlyMap<string, T>) => new Map(model.inserters.map(({ id, original_id }) => [id, values.get(original_id)!]));
+        const hands = ofOriginal(new Map(Object.entries(windows).map(([id, { length }]) => [id, length])));
+        const shared_lanes = ways[0]();
+        const { record, repeat } = walk(model, { cycle_ticks, hands, dues: new Map(), slack: 0 },
+            { cold: true, cycles: 200, windows: ofOriginal(opened), shared_lanes }, { walks: 0, ticks: 0 });
+        const last = record.slice(-repeat), ofInserter = (id: string) => last.flatMap(cycle => cycle.get(id)!);
+        return {
+            copies, repeat, lanes: laneUsesOf(shared_lanes),
+            output_hands: model.inserters.filter(it => it.original_id === output).map(({ id }) => ofInserter(id).length / repeat),
+            longest_pickup: Math.max(...model.inserters.filter(it => it.source.kind === "lane").flatMap(({ id }) => ofInserter(id).map(({ start, end }) => end - start))),
+        };
+    };
+
+    it("keeps its clock with eleven copies on two full lanes, where the longest wait for a hand is four ticks", async () => {
+        const config = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), [first] = clocksOf(config);
+        expect(first).toEqual({ window_cycle_ticks: 88, is_proven: true, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
+        const { copies, repeat, lanes, output_hands, longest_pickup } = onAllCopies(config, first, "inserter:2");
+        expect({ copies, output_hands, longest_pickup }).toEqual({ copies: 11, output_hands: Array.from({ length: 11 }, () => 2), longest_pickup: 4 });
+        expect(repeat).toBeGreaterThan(0);
+        expect(lanes).toHaveLength(2);
+        for (const { lane, takers } of lanes) {
+            expect(takers.map(it => it.ticks_from_entry - takers[0].ticks_from_entry)).toEqual(Array.from({ length: 11 }, (_, copy) => 48 * copy));
+            // one hand of 16 a period for each copy
+            expect(lane.supply * 88).toBe(11 * 16);
+        }
+    });
+
+    it("keeps the clock with joined hands where three copies of the six machines share their lanes", async () => {
+        const config = await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), [first] = clocksOf(config);
+        expect(first).toMatchObject({ window_cycle_ticks: 72, is_proven: true, windows: { "inserter:8": [[2, 65]], "inserter:9": [[0, 71]] } });
+        expect(onAllCopies(config, first, "inserter:9")).toMatchObject({ copies: 3, output_hands: [6, 6, 6] });
+    });
 });
 
 describe("the limit", () => {
@@ -164,6 +203,19 @@ describe("the limit", () => {
         for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
+    it("counts the walks of all copies, and offers no clock that they had not accepted before it", async () => {
+        const shared = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), whole = proposeClocks(shared, always).work;
+        const one_copy: Config = { ...shared, setpoint: { ...shared.setpoint, items_per_second: { numerator: 240, denominator: 11 }, copies: 1 } };
+        const { ticks } = proposeClocks(one_copy, always).work;
+        expect(whole.ticks).toBeGreaterThan(2 * ticks);
+        // enough for the clocks of one copy, but not for a walk of all copies after each stop
+        expect(refusalOf(shared, ticks)).toMatchObject({ code: "walk_limit", limit_ticks: ticks });
+        const stopped = Array.from({ length: 6 }, (_, step) => proposeClocks(shared, always, Math.floor(whole.ticks * (step + 1) / 7)));
+        const offered = stopped.flatMap(it => "clocks" in it ? [it.clocks] : []);
+        expect(offered.length).toBeGreaterThan(0);
+        for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+    });
+
     it("refuses the build when it comes before a clock is proven", () => {
         expect(refusalOf(from_chest, 1)).toEqual({ code: "walk_limit", limit_ticks: 1, walks: 1 });
         expect(refusalOf(from_chest, 0)).toMatchObject({ code: "walk_limit", walks: 0 });
@@ -173,10 +225,6 @@ describe("the limit", () => {
 describe("a build is refused", () => {
     it("where no period gives whole hands", () => {
         expect(refusalOf(withOwnWindow(from_chest, 7))).toMatchObject({ code: "no_whole_hand_period", inserter: "inserter:1", walks: 0 });
-    });
-
-    it("where its copies take from the same lane", async () => {
-        expect(refusalOf(await loadBuild(config_paths.LOGISTIC_SCIENCE_240))).toMatchObject({ code: "copies_share_a_lane", walks: 0 });
     });
 
     it("where no clock is proven", () => {
