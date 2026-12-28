@@ -94,7 +94,7 @@ export function exhaustiveStartPhases(
     const registry = base.entity_registry, target = targetItemOf(config.setpoint);
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
-    const exported = exportedItemsOf(registry, output_ids);
+    const exported = exportedItemsOf(registry, output_ids, target.item);
     // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
     // a build whose clocks all share the window cycle merges phases into one another's orbits
     // (the build as built gives every window as the config's, so those of the user are read off the config itself)

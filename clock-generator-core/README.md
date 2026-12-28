@@ -3,7 +3,8 @@
 The Rust simulator executes clock generation, build checks and timeline recordings. Node loads the native add-on.
 Browser workers load the WebAssembly module. A run outside the supported configuration set reports its refusal to the caller.
 
-See the [Rust engine changelog](CHANGELOG.md) for changes to the simulator and its bindings.
+`git log -- clock-generator-core`, run in the root folder, lists the changes to the simulator and its bindings. The
+[old changelog](CHANGELOG.md) is not continued.
 
 A job's session keeps the answers it gave and gives a kept answer again when the job asks the same run again. It keeps
 at most 32 MiB of requests and answers, keeps no answer larger than 4 MiB, and drops the answer asked least recently

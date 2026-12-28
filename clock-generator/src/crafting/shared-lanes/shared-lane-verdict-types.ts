@@ -10,8 +10,9 @@ import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import type { FlowDirection, LaneEnd } from '../../entities/traits/lane-facts';
 import type { SerializableClockWindows } from '../clock/clock';
 import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from '../names/entity-name';
-import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from './shared-lane-lanes';
-import { HandDropped, LaidOutLane, LaneRow, type LaneRowLayout, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
+import { droppedOnto, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from './shared-lane-lanes';
+import { HandDropped, type LaneRowLayout, runOnSharedLanes } from './shared-lane-model';
+import { laidOutLanesOf, LaneRow, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-layout';
 import type { OutputBeltRun } from './output-belt-run';
 import { FillOfOpening, laneFillOf, SharedLanesForLog } from './shared-lane-log';
 
@@ -511,46 +512,6 @@ export function assumedCopySpacings(config: Config): { belt_id: number; lane: 1 
     } catch {
         return [];
     }
-}
-
-
-/**
- * The config with each lane of unknown end as one reading has it: a dead end in reading 0, an infinite end in reading 1.
- * A lane of known end is run as it is.
- */
-export function configUnder(config: Config, lanes: readonly ModelLane[], reading: number): Config {
-    return { ...config, belts: config.belts.map(belt => {
-        const unknown = lanes.filter(lane => lane.belt_id === belt.id && lane.stated.kind === "unknown");
-        if (unknown.length === 0) return belt;
-        return { ...belt, lanes: belt.lanes.map((lane, index) => {
-            const model = unknown.find(it => it.lane === index + 1);
-            if (model === undefined) return lane;
-            // a lane the copies do not share is run as a dead end only: the run of one copy reads it as an infinite end
-            return { ...lane, lane_end: reading === 1 && model.shared ? { kind: "infinite" } : { kind: "dead_end" } };
-        }) as typeof belt.lanes };
-    }) };
-}
-
-
-/** The axis along which the copies stand: copy_offset's, else the one the takers of belts spread along most, else x */
-function rowAxisOf(config: Config): FlowDirection {
-    const offset = config.setpoint.copy_offset;
-    if (offset !== undefined && (offset.x !== 0 || offset.y !== 0)) {
-        return Math.abs(offset.x) >= Math.abs(offset.y) ? { x: 1, y: 0 } : { x: 0, y: 1 };
-    }
-    const positions = config.inserters.flatMap(inserter => inserter.source.type === "belt" && inserter.position !== undefined ? [inserter.position] : []);
-    const spread = (values: number[]) => values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
-    return spread(positions.map(it => it.y)) > spread(positions.map(it => it.x)) ? { x: 0, y: 1 } : { x: 1, y: 0 };
-}
-
-
-/**
- * A lane with stated flow or path order has a fixed direction. The remaining lanes run both ways along the copies' axis.
- */
-export function laidOutLanesOf(config: Config, lanes: readonly ModelLane[]): LaidOutLane[][] {
-    const axis = rowAxisOf(config);
-    const ways = lanes.every(lane => lane.flow !== null || lane.path_ordered) ? [axis] : [axis, { x: -axis.x, y: -axis.y }];
-    return ways.map(way => lanes.map(({ belt_id, lane, shared, flow, path_ordered }) => ({ belt_id, lane, shared, flow: flow ?? (path_ordered ? axis : way) })));
 }
 
 

@@ -10,7 +10,7 @@ import type { Config } from "../../config";
 import { sha256 } from "../../common/sha256";
 import type { WindowCycle } from "../../common/subtick-window-cycle";
 import type { SerializableClockWindows } from "../clock/clock";
-import type { LaneFeeders } from "./shared-lane-model";
+import type { LaneFeeders } from "./shared-lane-layout";
 import { type JudgedCheckKey, type JudgedKeyUnavailable, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 
 /** The hash of a check of the shared lanes, or why it has none: spread onto a lane row as it is */

@@ -35,8 +35,8 @@ import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOu
     type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted } from "../trial/disturbance-trial";
 import { canonicalKey } from "../plan/canonical-key";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { copyMembershipAssumed, LaneFeeders, lossOutcomeOnSharedLanes, type SharedLaneLayout } from "./shared-lane-model";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from "./shared-lane-model";
+import { LaneFeeders, type SharedLaneLayout, sharedLaneRunsOf } from "./shared-lane-layout";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { deciderBuildOrderOf } from "../trial/trial-core";
 import { plannedOutputLinesOf } from "../../config/output-lines-plan";

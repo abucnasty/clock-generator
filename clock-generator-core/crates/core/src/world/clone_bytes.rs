@@ -144,6 +144,7 @@ impl World {
                 Drop::Belt { lanes, traffics, .. } => slice_bytes(lanes) + slice_bytes(traffics),
             };
             slice_bytes(&ins.inventory.records) + slice_bytes(&ins.items) + slice_bytes(&ins.hand_size_of)
+                + slice_bytes(&ins.dropped_by_item)
                 + control_bytes(&ins.control) + pickup + drop
         }).sum::<usize>();
         let drills = self.drills.iter().map(|d| {

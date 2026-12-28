@@ -47,10 +47,10 @@ it.each<[string, Config, Record<number, string>]>([
         { ...second_maker, inserters: [arm(4, "chest 1", "machine 2"), arm(5, "machine 2", "belt 1")] }), { ...through, ...stick_moves }],
     ["no chest beside sticks on the other lane", gearsOntoExportBelt(null, 2,
         { ...second_maker, inserters: [arm(4, "chest 1", "machine 2"), arm(5, "machine 2", "belt 1")] }), { ...direct, ...stick_moves }],
-    // half of the sticks, as each of the two inserters into the car has an even share
+    // all of the sticks: the inserter that brings the gears into the car brings none of them
     ["a car that carries sticks too", gearsOntoExportBelt("car", 2,
         { ...second_maker, inserters: [arm(4, "chest 1", "machine 2"), arm(5, "machine 2", "chest 2")] }),
-        { ...through, 3: `${GEARS}, 2 iron-stick`, 4: "0.5 iron-plate", 5: "1 iron-stick" }],
+        { ...through, ...stick_moves, 3: `${GEARS}, 2 iron-stick` }],
     ["a car beside rare gears on the other lane", gearsOntoExportBelt("car", 2, { beside: rare_gear, machines: [gearMaker(2, rare_gear)],
         inserters: [arm(4, "chest 1", "machine 2"), arm(5, "machine 2", "belt 1")] }),
         { ...through, 4: "4 Rare iron-plate", 5: "2 Rare iron-gear-wheel" }],

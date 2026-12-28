@@ -1,5 +1,6 @@
 import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
+import type { ExportedItem } from "../trial/export-delivery";
 import type { FractionalSwings } from "./unclocked-run-types";
 import { runObservation, SimulatorExecutionError } from "./run-backend";
 
@@ -12,9 +13,9 @@ export interface PhaseCrossing {
 
 /** Read the cold build where its rotated main clock crosses phase zero, up to a repeat, known orbit or the cap. */
 export function phaseCrossings(config: Config, swings: FractionalSwings, offset: number, bin: number, cap: number,
-    output_ids: ReadonlySet<string>, output_groups: readonly { filler_ids: readonly string[] }[], known: Iterable<string>): PhaseCrossing[] {
+    output_ids: ReadonlySet<string>, output_groups: readonly Pick<ExportedItem, "filler_ids" | "item">[], known: Iterable<string>): PhaseCrossing[] {
     const observation = { offset, bin_ticks: bin, max_crossings: cap, circuit_latency: CIRCUIT_LATENCY_TICKS, output_ids: [...output_ids],
-        exports: output_groups.map(output => output.filler_ids), known: [...known] };
+        exports: output_groups.map(({ filler_ids, item }) => ({ filler_ids, item })), known: [...known] };
     const rows = runObservation(config, { ...swings, cold_start: true, warmup_window_cycles: 0, simulate_window_cycles: 1, factorio_states: false },
         "phase_crossings", observation);
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > cap + 1 || !rows.every((r, index) => r?.tick === offset + index * bin &&

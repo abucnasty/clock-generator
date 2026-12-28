@@ -217,6 +217,8 @@ pub struct Plan {
     /// its sink for a destroyed target
     first_output_end: String,
     counted_at_sink: bool,
+    /// The target where it counts as made and is no fluid: of what an output inserter carries, this item alone is output
+    pub made_item: Option<ItemRef>,
     /// The setpoint's rate pair (`production_rate.exact_setpoint`), where it is one: periods are composed exactly
     pub exact: Option<(f64, f64)>,
 }
@@ -251,7 +253,15 @@ impl Plan {
         Ok(self.ticks_of_cycles(self.recipe_lcm)?.to_decimal())
     }
 
-    /// expectedOutputOf: what the output inserters move a window cycle, unrounded, in the transfers' order
+    /// The hands a cycle of the target that an output inserter's transfer holds: for a destroyed target, all of them
+    pub fn output_hands(&self, t: &Transfer) -> f64 {
+        match &self.made_item {
+            Some(item) if t.items.len() > 1 => t.items.iter().find(|(i, _)| i == item).map_or(0.0, |(_, hands)| hands.to_decimal()),
+            _ => t.total.to_decimal(),
+        }
+    }
+
+    /// expectedOutputOf: what the output inserters move of the target a window cycle, unrounded, in the transfers' order
     pub fn expected_output(&self) -> f64 {
         if let Some(fluid) = self.fluid_per_cycle {
             return fluid.to_decimal() * self.recipe_lcm;
@@ -259,7 +269,7 @@ impl Plan {
         let mut expected = 0.0;
         for t in &self.transfers {
             if self.all_output_inserters.contains(&t.entity) {
-                expected += t.total.to_decimal() * t.stack * self.recipe_lcm;
+                expected += self.output_hands(t) * t.stack * self.recipe_lcm;
             }
         }
         expected
@@ -297,7 +307,7 @@ impl Plan {
             let end = |a: &PlanInserter| if self.counted_at_sink { a.sink == self.first_output_end } else { a.source == self.first_output_end };
             let from_first = b.inserters.iter().any(|a| a.key == t.entity && end(a));
             if self.all_output_inserters.contains(&t.entity) && from_first {
-                swings += t.total.to_decimal();
+                swings += self.output_hands(t);
             }
         }
         swings
@@ -784,9 +794,11 @@ impl View<'_> {
         let placers = self.placers(container);
         let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
         let closers_of = |item: &ItemRef| &closers[taken.iter().position(|(i, _)| i == item).expect("an item taken")];
+        // on the way to an export belt, an inserter that brings the target into the container of the output path fills no other item
+        let brings_target_alone = |filler: &str, item: &ItemRef| self.listed_output.is_some_and(|(target, _)| self.is_listed_output(filler, target)) && !self.carries(filler, item);
         let sharing = |item: &ItemRef| -> Res<Fraction> {
             let all = if placers.is_empty() {
-                fillers.len() + idle
+                fillers.iter().filter(|f| !brings_target_alone(f, item)).count() + idle
             } else {
                 placers.iter().filter(|(_, placed)| *placed == item).count() + fillers.iter().filter(|f| self.carries(f, item)).count()
             };
@@ -1449,6 +1461,7 @@ pub fn plan_of(
         inserter_clocks: Ok(vec![]),
         first_output_end: output_inserters[0].source.clone(),
         counted_at_sink: false,
+        made_item: Some(item.clone()),
         unused,
     };
     plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &plan.off()));
@@ -1536,6 +1549,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         inserter_clocks: Ok(vec![]),
         first_output_end: targets[0].key.clone(),
         counted_at_sink: false,
+        made_item: None,
         unused: vec![],
     };
     plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &[]));
@@ -1843,6 +1857,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         inserter_clocks: Ok(vec![]),
         first_output_end: output_inserters[0].sink.clone(),
         counted_at_sink: true,
+        made_item: None,
         unused: vec![],
     };
     plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &[]));

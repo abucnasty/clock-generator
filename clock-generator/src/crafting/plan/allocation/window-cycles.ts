@@ -14,6 +14,7 @@ import { composedPeriod } from "../../../config/setpoint-rate";
  */
 import assert from "../../../common/assert";
 import type { Config } from "../../../config";
+import { sameItem } from "../../../data/item-ref";
 import type { WindowCycleChoice, WindowCycleListing, ExhaustDecision } from "../../../data-types/build-plan";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import { Entity, type Inserter, type ReadableEntityRegistry } from "../../../entities";
@@ -195,9 +196,13 @@ export function outputSwingsPerCycleOf(
     const output_ids = new Set(all_output_inserters
         .filter(it => endOf(it) === first_end_id)
         .map(it => it.entity_id.id));
+    // of an inserter that carries other items too, the hands of the target alone
+    const { item } = cycle.production_rate.machine_production_rate;
     let swings = 0;
     for (const [entity_id, planned] of cycle.entity_transfer_map.entries()) {
-        if (output_ids.has(entity_id.id)) swings += planned.total_transfer_count.toDecimal();
+        if (!output_ids.has(entity_id.id)) continue;
+        const of_target = destroyed || planned.item_transfers.length === 1 ? undefined : planned.item_transfers.find(it => sameItem(it.item_name, item));
+        swings += (of_target?.transfer_count ?? planned.total_transfer_count).toDecimal();
     }
     return swings || 1;
 }
