@@ -1,9 +1,9 @@
 import { ItemMap, sameItem, type ItemRef } from '../../data/item-ref';
 import { FactorioInserterState } from '../../state/factorio-state-names';
 import { stockSeriesOf, type StockRecording } from './machine-stock';
+import { leavesUnsorted, switchedOnFirst, switchOnPlacesOf } from './switch-on-order';
 import { ON_BELT, ON_OTHER, ON_SINK, ON_SINK_CONTAINER, ON_SOURCE, ON_SOURCE_CONTAINER, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, TakerHand, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
-
 
 /** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
 function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {
@@ -141,9 +141,7 @@ function lineMovingOf(line: BeltLineTakers, emptied: readonly Uint8Array[], to_t
     return moving;
 }
 
-
-type Hands = readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[] }[];
-
+type Hands = readonly { inserter_id: string; held: readonly number[]; held_item?: readonly (ItemRef | null)[]; decider_build_order?: number; scheduler_place?: number }[];
 
 /** The inserters with a recorded hand by what stands at one of their ends */
 function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: WatchingInserter) => string | null | undefined): Map<string, Hands> {
@@ -152,7 +150,7 @@ function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: Watch
         const end = endOf(inserter);
         if (!end || inserter.held === undefined) continue;
         const list = hands.get(end) ?? [];
-        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item });
+        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item, ...switchOnPlacesOf(inserter) });
         hands.set(end, list);
     }
     return hands;
@@ -224,7 +222,6 @@ function joinKey(tick: number, part: number): number {
     return tick * JOIN_PARTS + part;
 }
 
-
 /** `keptListsAlarms` with the ticks each inserter joined the update list, from a first pass that has every take after */
 function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
     const first_pass = keptListsAlarms(inserters, machines, to_tick);
@@ -233,9 +230,11 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
         countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
         return [inserter.inserter_id, joins] as const;
     }));
-    return { ...first_pass, joined };
+    // without a place for each inserter switched on in a tick the simulator sorts none of them by their deciders: needs the full list of inserters, also those without a known place
+    const unsorted = new Set(inserters.filter(leavesUnsorted)
+        .flatMap(it => Array.from(joined.get(it.inserter_id)!).filter((join, tick) => join === joinKey(tick, JOIN_SWITCH_ON))));
+    return { ...first_pass, joined, unsorted };
 }
-
 
 /**
  * The rule "kept-lists" for one inserter: the lists it is on, worked out tick by tick from the start of the run, from
@@ -270,9 +269,8 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * it went to sleep in: always by a machine or a drill, and by another inserter's take or fuel when that one is updated after it.
  * The game updates first the inserter that joined the update list last (`joinKey`). In a tick they join by an inserter's
  * alarm, then by a machine's craft start or fuel, then by a machine's result (also one asleep on a list of each, both alarmed), then by a
- * drill's drop, then by their clock's switch-on; of two switched on in one tick the other first, of two woken in one
- * part of a tick this one first (the 5 above are of this kind: the results of two machines, and the game updates its machines in
- * an order a recording does not hold).
+ * drill's drop, then by their clock's switch-on; of two switched on in one tick, at a machine the one wired last to its decider first, for
+ * which the count takes the simulator's order of the deciders (`switchedOnFirst`), else the other first; of two woken in one part of a tick this one first (the 5 above are of this kind: the results of two machines, whose order a recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
  * until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
  * dropped and its arm is back. At a belt this is read with an empty hand, and taken the same with a part of one.
@@ -325,7 +323,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         || source_changed?.[tick] === 1 || drill_dropped?.[tick] === 1;
     // after its own update in the tick: the machines' part of the tick, and a take by an inserter updated after it: the
     // game updates the inserter that joined the update list last first (`joinKey`); of two switched on in one tick, the
-    // other first (agricultural science: 81 of 81), of two woken in one part of a tick, this one first (5 of 5)
+    // other first but at a machine (below), of two woken in one part of a tick, this one first (5 of 5)
     // A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded. Each of them asks
     // for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     const joined = alarms.joined;
@@ -334,12 +332,14 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const taker_joins = sink_takers.map(it => joined?.get(it.inserter_id));
     let last_join = -1;
     const updatedAfter = (join: number) => join < last_join || join === last_join && last_join % JOIN_PARTS !== JOIN_SWITCH_ON;
+    const updatedAfterAtMachine = (join: number, other: Hands[number]) => updatedAfter(join)
+        || join === last_join && switchedOnFirst(inserter, other, alarms.unsorted?.has(join) ?? false);
     const takenAfter = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
-        && (taker_joins[index] === undefined || updatedAfter(taker_joins[index]![tick - 1])));
+        && (taker_joins[index] === undefined || updatedAfterAtMachine(taker_joins[index]![tick - 1], it)));
     const source_feeders = source === null ? [] : (alarms.feeders.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const feeder_joins = source_feeders.map(it => joined?.get(it.inserter_id));
     const fuelPutInAfter = (tick: number) => source_fuel?.[tick] === true && source_feeders.some((it, index) => it.held[tick] < it.held[tick - 1]
-        && (feeder_joins[index] === undefined || updatedAfter(feeder_joins[index]![tick - 1])));
+        && (feeder_joins[index] === undefined || updatedAfterAtMachine(feeder_joins[index]![tick - 1], it)));
     // at a container: the takes (by 1) and the drops (by -1) that alarm its list there, by an inserter updated after it
     const { source_container_id, sink_container_id } = inserter;
     const room_makers = handsOfOthers(alarms.container_takers, sink_container_id, 1);
@@ -361,8 +361,8 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const sinkChangedAfter = (tick: number) => sink_changed?.[tick] === 1 && (movedAfter(room_makers, tick) || movedAfter(fellow_feeders, tick, anotherItem(tick)));
     const sourceChangedAfter = (tick: number) => source_changed?.[tick] === 1 && (movedAfter(item_bringers, tick) || movedAfter(fellow_takers, tick, anotherItem(tick)));
     /** A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room */
-    const roomCameBefore = (tick: number) => [...sink_takers.map((it, index) => ({ held: it.held, join: taker_joins[index] })), ...room_makers]
-        .some(({ held: hand, join }) => hand[tick] > hand[tick - 1] && join !== undefined && !updatedAfter(join[tick - 1]));
+    const roomCameBefore = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1] && taker_joins[index] !== undefined && !updatedAfterAtMachine(taker_joins[index]![tick - 1], it))
+        || room_makers.some(({ held: hand, join }) => hand[tick] > hand[tick - 1] && join !== undefined && !updatedAfter(join[tick - 1]));
     // the other takers of its source, and what those updated before it took in the tick
     const source_takers = source === null ? [] : (alarms.taken.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const source_taker_joins = source_takers.map(it => joined?.get(it.inserter_id));
@@ -370,7 +370,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         let items = 0;
         for (let index = 0; index < source_takers.length; index++) {
             const it = source_takers[index], join = source_taker_joins[index];
-            if (it.held[tick] > it.held[tick - 1] && join !== undefined && !updatedAfter(join[tick - 1])) items += it.held[tick] - it.held[tick - 1];
+            if (it.held[tick] > it.held[tick - 1] && join !== undefined && !updatedAfterAtMachine(join[tick - 1], it)) items += it.held[tick] - it.held[tick - 1];
         }
         return items;
     };
@@ -727,6 +727,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
             ...(series.drill_drops !== undefined && { drill_drops: series.drill_drops }),
             ...(series.sink_drill_drops !== undefined && { sink_drill_drops: series.sink_drill_drops }),
             ...(series.waits_for_room !== undefined && { waits_for_room: series.waits_for_room }),
+            ...switchOnPlacesOf(series),
         }];
     });
     const machines: WatchedMachine[] = stock.machines.map(machine => ({

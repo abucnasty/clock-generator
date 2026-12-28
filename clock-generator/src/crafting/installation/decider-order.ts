@@ -14,9 +14,10 @@ export type DeciderOrder = "built" | "reversed";
 
 /**
  * Where the window decider of each clocked entity stands in the order the clock's blueprint builds its deciders, 0
- * the first, by entity key ("inserter:3"). In a tick in which the windows of two inserters open together, the game
- * updates the one whose decider was built last first (docs/simulator.md, "When a waiting inserter acts"), so the
- * order decides which of them sees what the other did in that tick.
+ * the first, by entity key ("inserter:3"). In a tick in which the windows of two inserters open together, the
+ * simulator updates the one whose decider was built last first, so the order decides which of them sees what the other did in
+ * that tick. The game goes by the wires: the inserter wired last to its decider's output comes first. The recorder wires the
+ * inserters decider by decider, so its builds have both orders alike (docs/simulator.md, "When a waiting inserter acts").
  *
  * As `createSignalPerInserterBlueprint` builds them: one decider for each set of windows that some entity of the plan
  * has, and for each set of windows and items of the inserters outside it, standing for the first entity with it, in the

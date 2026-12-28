@@ -57,6 +57,11 @@ function fromItsStart(stock: StockRecording | undefined): StockRecording | undef
     })) })) };
 }
 
+/** The stock without the places in the order of the switch-ons, which the captured runs do not hold */
+function withoutPlaces(stock: StockRecording | undefined): StockRecording | undefined {
+    return stock?.inserters && { ...stock, inserters: stock.inserters.map(({ decider_build_order: _order, scheduler_place: _place, ...hand }) => hand) };
+}
+
 function stockByItem(stock: StockRecording | undefined): StockRecording | undefined {
     return stock && { ...stock, machines: stock.machines.map(machine => ({ ...machine,
         inputs: [...machine.inputs].sort((a, b) => compareItems(a.item, b.item)),
@@ -78,7 +83,7 @@ function expectStoppedExactly(built: Config, window_cycle_ticks: number, warmup:
         expect(stopped.clock_tick_at_start).toBeLessThan(ticks.ran.before);
         expect((ticks.full - stopped.clock_tick_at_start!) % ticks.ran.whole_repeats_of).toBe(0);
     }
-    expect(stockByItem(fromItsStart(stopped.machine_stock))).toEqual(stockByItem(row.stock));
+    expect(stockByItem(withoutPlaces(fromItsStart(stopped.machine_stock)))).toEqual(stockByItem(row.stock));
     // the stability check reads the repeat the warm-up found only on a build clocked throughout on the run's window
     // cycle, as before; the warm-ups that stop now leave it as the full warm-up does
     const { repeat_window_cycles, repeat_output_items: _items, ...check } = stopped.stability_check;
