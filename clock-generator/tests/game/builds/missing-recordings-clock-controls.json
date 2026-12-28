@@ -913,7 +913,6 @@
   },
   "electromagnetic-science-240-recycler-belt-fed": {
    "recorded": {
-    "pr": 1568,
     "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
@@ -991,7 +990,6 @@
   },
   "electromagnetic-science-240-recycler-belt-fed-block": {
    "recorded": {
-    "pr": 1568,
     "commit": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "frozen_head": "d8a54abe2c15daf5e65ff9cbbcad4b8556fa9bf8",
     "note": "Recorded once from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24, on all five copies.",
