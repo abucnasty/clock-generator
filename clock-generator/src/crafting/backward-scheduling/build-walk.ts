@@ -143,7 +143,10 @@ function blocksWithin(machine: WalkMachine, ticks: number): boolean {
 
 /**
  * Whether the sink of an item takes a hand now. A machine whose output stopped it at the start of the tick opens again
- * only on the next one, except for `same_tick`.
+ * only on the next one, except for `same_tick`: the rest of a hand from a belt, or an inserter whose window opens on the same
+ * tick as that of the taker and that is wired before it.
+ * That case is recorded in the game (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand
+ * waits a tick as in the simulator, and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
  */
 function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: boolean): boolean {
     if (slot) {
@@ -155,8 +158,7 @@ function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: bo
 
 /** The first item that its sink takes. For those after the first, a machine counts as open on the tick on which it opens. */
 function firstAccepted(items: readonly WalkItem[]): WalkItem | null {
-    for (let i = 0; i < items.length; i++) if (isAccepted(items[i], i > 0)) return items[i];
-    return null;
+    return items.find(item => isAccepted(item, false)) ?? null;
 }
 
 /** The stack that an inserter takes from: on the first of its lanes that has one within its reach */
@@ -189,6 +191,11 @@ function isLastOfSource(item: WalkItem, available: number): boolean {
     return item.output !== null && available >= 1 && isSourceStuck(item);
 }
 
+/** Whether the window of an inserter opens on this tick */
+function isOpening({ now, cycle_ticks }: WalkState, { windows }: WalkInserter): boolean {
+    return windows !== null && windows[(now + cycle_ticks - 1) % cycle_ticks] === 0;
+}
+
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
 function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
     const { held_item, items } = inserter;
@@ -196,7 +203,8 @@ function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
         const goes_on = inserter.from_belt ? isAccepted(held_item, true) : firstAccepted(items) !== null;
         return goes_on ? held_item : null;
     }
-    for (const item of items) if (isAccepted(item, false) && amountAvailable(state, item) >= 1) return item;
+    const is_opening = isOpening(state, inserter);
+    for (const item of items) if (isAccepted(item, is_opening && (item.sink_machine?.opener_place ?? -1) > inserter.wired_place) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
@@ -235,12 +243,16 @@ function waitsOnDemand({ slack, now }: WalkState, inserter: WalkInserter, item: 
 }
 
 /** Takes the items out of the source. Returns whether the inserter swings, and does not wait for the rest of its hand. */
-function pickUp({ stop, now }: WalkState, inserter: WalkInserter, item: WalkItem, amount: number): boolean {
+function pickUp(state: WalkState, inserter: WalkInserter, item: WalkItem, amount: number): boolean {
+    const { stop, now } = state;
     if (item.reaches) {
         const { lane, stack } = stackInReach(item.reaches)!;
         lane.take(stack, amount);
-    } else if (item.output) item.output.held -= amount;
-    else if (item.source_buffer) item.source_buffer.amount -= amount;
+    } else if (item.output) {
+        const machine = item.source_machine!, was_blocked = isOutputBlocked(machine);
+        item.output.held -= amount;
+        if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.opener_place = inserter.wired_place;
+    } else if (item.source_buffer) item.source_buffer.amount -= amount;
     inserter.held += amount;
     inserter.held_item = item;
     if (inserter.held < item.hand - EPS && inserter.waits_for_full_hand) return false;
@@ -351,6 +363,7 @@ function openSlots({ machines }: WalkState): void {
     for (const machine of machines) {
         const is_blocked = isOutputBlocked(machine);
         machine.is_blocked = is_blocked;
+        machine.opener_place = -1;
         for (const slot of machine.slots) {
             slot.open_ticks = slot.amount < slot.limit - EPS && (slot.is_fuel || !is_blocked) ? slot.open_ticks + 1 : 0;
         }
@@ -370,7 +383,7 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;
         acting.push(inserter);
     }
-    if (acting.length > 1) acting.sort((a, b) => requestAge(b) - requestAge(a) || a.index - b.index);
+    if (acting.length > 1) acting.sort((a, b) => requestAge(b) - requestAge(a) || b.wired_place - a.wired_place || a.index - b.index);
     return acting;
 }
 

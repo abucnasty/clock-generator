@@ -106,11 +106,19 @@ function openTicksOf(inserters, clock_windows, window_cycle_ticks) {
     return opened;
 }
 
+/** The places of the inserters in the wiring order of a clock, one of a later copy with that of the inserter that it stands for */
+function wiredPlacesOf(config, model, clock_windows) {
+    const { createEntityRegistryFromConfig } = dist("crafting/sequence/config-registry.js");
+    const { wiredPlacesOf: placesOf } = dist("crafting/backward-scheduling/clock-checks.js");
+    const places = placesOf(createEntityRegistryFromConfig(config), Object.fromEntries(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(({ start, end }) => [start, end])])));
+    return new Map(model.inserters.map(({ id, original_id = id }) => [id, places.get(original_id)]));
+}
+
 /** The walk through a build with the windows of a clock, from empty machines */
-function walkWindows(model, clock_windows, window_cycle_ticks, hands, cycles) {
+function walkWindows(config, model, clock_windows, window_cycle_ticks, hands, cycles) {
     const { walk } = dist("crafting/backward-scheduling/build-walk.js");
     const opened = openTicksOf(model.inserters, clock_windows, window_cycle_ticks);
-    return walk(model, { cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, cycles, windows: opened }, { walks: 0, ticks: 0 });
+    return walk(model, { cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, cycles, windows: opened, wired_places: wiredPlacesOf(config, model, clock_windows) }, { walks: 0, ticks: 0 });
 }
 
 // ---- one clock ----
@@ -173,7 +181,7 @@ function itemsMoved(hands, inserters, { from, ticks }, cycles) {
  */
 function compareRuns({ config, model, clock_windows, window_cycle_ticks, hands, planned_on = config }) {
     const { judgedOf } = dist("crafting/backward-scheduling/clock-parts.js");
-    const walk = walkWindows(model, clock_windows, window_cycle_ticks, hands, WALK_CYCLES);
+    const walk = walkWindows(config, model, clock_windows, window_cycle_ticks, hands, WALK_CYCLES);
     const judged = judgedOf(model, hands), ends = model.inserters.filter(({ id }) => judged.includes(id));
     const nothing = { kinds: ["not_compared"], walk_repeats: walk.repeat, simulator_repeats: 0, cycles_compared: 0, starts_compared: 0, inserters: [] };
     if (walk.repeat === 0) return nothing;
@@ -259,7 +267,7 @@ function compareCopies({ config, model, clock_windows, window_cycle_ticks, hands
     const layouts = sharedLaneRunsOf(planned_on).readings.flatMap(({ under, layouts }) => layouts.map(layout => ({ under, layout })));
     const kinds = new Set(), ways = all.ways.map((newLanes, way) => {
         const { record, repeat } = walk(all.model, { cycle_ticks: window_cycle_ticks, hands: own_hands, dues: new Map(), slack: 0 },
-            { cold: true, cycles: COPIES_CYCLES, windows, shared_lanes: newLanes() }, { walks: 0, ticks: 0 });
+            { cold: true, cycles: COPIES_CYCLES, windows, wired_places: wiredPlacesOf(config, all.model, clock_windows), shared_lanes: newLanes() }, { walks: 0, ticks: 0 });
         const cycles = repeat && Math.floor((COPIES_CYCLES / 2 - TAIL_CYCLES) / repeat) * repeat;
         if (cycles === 0) {
             kinds.add("copies_not_compared");
