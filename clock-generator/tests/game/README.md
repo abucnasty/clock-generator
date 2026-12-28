@@ -48,8 +48,8 @@ For verification appropriate to other changes, see the [contributor guide](../..
 
 ## How a run is timed
 
-A clock check in the game is timed in game minutes, never in window cycles: a clock's window cycle time can be very long (116,160 ticks for
-one build), and the window cycle time must not decide how long a check runs. One minute is 3,600 ticks. The game side is
+A clock check in the game is timed in game minutes, never in periods: a clock's period can be very long (116,160 ticks for
+one build), and the period must not decide how long a check runs. One minute is 3,600 ticks. The game side is
 `helpers/lua/steady.lua`; every clock family and the scripts that start the game for a check use that one helper.
 
 - **Recording and judging are apart.** In the game, the helper only steers the run (when steady state is reached, when a
@@ -58,27 +58,27 @@ one build), and the window cycle time must not decide how long a check runs. One
   at steady state, and at every step of the run. Whether the run passes is decided afterwards from that record, outside the game
   (`helpers/run-judgement.js`), so a change in how a run is judged needs no new recording.
 - **Steady state** is reached the first moment those machines have made the amount the target asks for over the last minute (the
-  setpoint times 60 seconds) and that amount has stopped falling. Warming up and settling are not timed in window cycles either: the
+  setpoint times 60 seconds) and that amount has stopped falling. Warming up and settling are not timed in periods either: the
   run goes on until that happens, and fails if it has not within ten minutes (36,000 ticks).
-- **Baseline:** the minute after steady state. It is judged over its whole clock cycles (from steady state to the last moment in
+- **Baseline:** the minute after steady state. It is judged over its whole periods (from steady state to the last moment in
   the minute when the clock is back where it was then), by **net output**: what the machines made less what of it is still waiting
-  in their output, so only what left them counts. Net output has to be at least the target over those cycles. They are cut to a
-  whole number of the run's **repeat**: the smallest number of clock cycles after which what each final machine puts out in a cycle
+  in their output, so only what left them counts. Net output has to be at least the target over those periods. They are cut to a
+  whole number of the run's **repeat**: the smallest number of periods after which what each final machine puts out in a period
   (products less stock gained) is the same again, seen at least twice in the baseline (`wholeRepeats` in `helpers/run-judgement.js`,
-  recorded as `repeat_cycles` where it cut). A hand in transit moves a product into the next cycle, so a baseline of 16 cycles of a
-  3-cycle repeat is judged over 15 and not read 16 short; no repeat seen means all the whole cycles, as before. Summaries recorded
+  recorded as `repeat_cycles` where it cut). A hand in transit moves a product into the next period, so a baseline of 16 periods of a
+  3-period repeat is judged over 15 and not read 16 short; no repeat seen means all the whole periods, as before. Summaries recorded
   before the rule keep the verdict they have. A build whose clock
-  cycle is longer than a minute asks for a longer baseline, with the reason written next to it, and never over ten minutes
+  has a period longer than a minute asks for a longer baseline, with the reason written next to it, and never over ten minutes
   (36,000 ticks).
 - **Stock guard:** at the end of the run the machines' output stock must be no lower than the lowest it was in the baseline. A
   stock that drains slowly would hide a build that makes too little behind output that still looks right. A build judged by what
   it takes in (the recyclers, the ore voider) has no output stock to watch and no guard. At the last recovery a stock that is
   still climbing back and one that drains can look the same. So a run whose last recovery finds the stock below the baseline's lowest
-  goes on for a **tail** of 14,400 ticks (four clock cycles where those are longer), unless the 54,000 ticks leave no room for it:
+  goes on for a **tail** of 14,400 ticks (four periods where those are longer), unless the 54,000 ticks leave no room for it:
   then it ends there and fails. A run may also always ask for a tail (the `tail` of `helpers/lua/steady.lua`, the iron plate car build does). What a disturbance leaves in the output stock is
   then read once it has settled, in the last half of the tail, and has to be no lower than the baseline's lowest and not falling.
-  A stock that goes up and down in a repeat of whole clock cycles (a sawtooth) is compared at the same place of its repeat: the
-  last cycle against the one a repeat before it, so a sawtooth that has recovered holds and one that drains fails.
+  A stock that goes up and down in a repeat of whole periods (a sawtooth) is compared at the same place of its repeat: the
+  last period against the one a repeat before it, so a sawtooth that has recovered holds and one that drains fails.
 - **Disturbances** follow the baseline: each ingredient cut and the output block, one after the other. A disturbance lasts until the
   last minute's output falls below the lowest it had in the baseline (so the loss is real and not a burst missing from the window),
   and is then released. **Recovery** is steady state met again; it has to happen within ten minutes of the release. Ten minutes
@@ -90,7 +90,7 @@ one build), and the window cycle time must not decide how long a check runs. One
   recorded again only when the game binary changes.
 - **Scripts:** `scripts/record-clock.js`, `scripts/rule-count-game-check.js` and `scripts/capture-probe.js` follow the same rule
   (`capture-probe.js` records a mechanics probe of a fixed, short length). `record-clock.js` and `rule-count-game-check.js` wait for steady state, judge the baseline minute as above and then record at
-  least one more minute (whole window cycles, as the recorder does). They refuse a request over 36,000 ticks, or a recording that
+  least one more minute (whole periods, as the recorder does). They refuse a request over 36,000 ticks, or a recording that
   would be, unless they are run with `--long "<reason>"` (or `LONG_RUN=<reason>`):
   a long run is a deliberate choice for one particular build, the reason is printed, and routine checks never use it.
 

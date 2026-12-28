@@ -39,7 +39,7 @@ The generator weighs several clocks for each row (`generateClockAlternatives`). 
 game, by their ids:
 
 - `euclidean_swings`, a clock that the engine says does not fit the closer pitch: outputs open in ticks 1-24 and inputs in
-  29-92 of a window cycle of 96 ticks for 2 assemblers and of 144 ticks for 3. It has the same windows at the further pitch,
+  29-92 of a period of 96 ticks for 2 assemblers and of 144 ticks for 3. It has the same windows at the further pitch,
   where the engine says it fits.
 - the clock that the generator selects, the recommended clock: 32 ticks for 2 assemblers, 96 for 3.
 
@@ -54,7 +54,7 @@ for phase 48 on 2 assemblers 3 tiles apart: the counts every 48 ticks and the ha
 
 ## Results
 
-The window is whole window cycles after the lane has settled: ticks 1,440 to 3,552 from the unlock for the clocks of 96 and 32
+The window is whole periods after the lane has settled: ticks 1,440 to 3,552 from the unlock for the clocks of 96 and 32
 ticks, 1,440 to 3,600 for the clock of 144. `First`, `second` and `third` are the finished crafts of the assemblers in the
 window, counted along the belt; the test pins them at two phases for each row.
 
@@ -71,7 +71,7 @@ window, counted along the belt; the test pins them at two phases for each row.
   other assemblers make their full number. At the further pitch, or with the selected clock, it makes the first's.
 - **No start phase held.** The phases measured in the window above all gave the table's numbers: 0 to 17 (every tick) for 2
   assemblers 3 tiles apart; 4, 13, 22, 31, 40, 49, 58 and 67 for 3 assemblers at 6 and at 9 tiles. In trials of 7,200 ticks
-  the second minute (ticks 3,600 to 7,200, not whole window cycles) gave the same shortfall at 0, 12, 24, 36, 48, 60, 72 and
+  the second minute (ticks 3,600 to 7,200, not whole periods) gave the same shortfall at 0, 12, 24, 36, 48, 60, 72 and
   84 for 2 assemblers at 3 tiles (1,507 or 1,510 of 1,806 crafts, and 1,806 of 1,806 at 6 tiles), and for 3 assemblers at 6 tiles
   at 0, 24, 48, 72, 96 and 120 (600 of 720 in the window). The test pins the miss at two phases and the row without a miss at the
   same two. The harness's own start (no lock and no clear, 600 ticks after the build, run with a variant of the script) gives the

@@ -5,7 +5,7 @@ These tests check throughput, startup and/or recovery of generated clocks. They 
 uses it. Setup, selective execution and artifact retention are in the [game verification guide](../README.md).
 
 - `scaffold-recordings.game.test.ts`: the catalog of complete sample builds, including wakeup/recording comparisons. A build of
-  several copies (`copies`) is judged in every window cycle checked over the whole build, over each row of output inserters and over each
+  several copies (`copies`) is judged in every period checked over the whole build, over each row of output inserters and over each
   copy by itself, the copies found as the harness finds them to wire the clock. See "Builds of several copies" below for what such a
   case needs.
 - `moving-pickup.game.test.ts`: different-item pickup geometry, moving/backed-up supply and recovery.
@@ -22,15 +22,15 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
 - `grenade-clock.game.test.ts`: the grenade build on one copy and on its full build of seven, each with the hand-made clock and with the generated clock.
 - [`lpd-short-period-clock.game.test.ts`](lpd-short-period-clock.game.test.ts) checks the two-stage circuit chain on its 528-tick clock. It compares the output in each window and the held-back pickups per repeat with the simulator. [Fixture provenance and offline replay](#short-period-circuit-chain).
 - `processing-unit-80-circuit-export-clock.game.test.ts`: the circuit export build (processing units from two circuit machines and two advanced circuit machines, an export belt) on its throttled scaffold with the generated clock, as it is and with the belts backed up.
-- `utility-science-480-lds-foundry-chain-clock.game.test.ts`: the utility science 480 build (a chain of machines with a coal inserter that moves 15/8 hands a cycle) with the generated clock.
+- `utility-science-480-lds-foundry-chain-clock.game.test.ts`: the utility science 480 build (a chain of machines with a coal inserter that moves 15/8 hands a period) with the generated clock.
 - `productivity-module-80-chest-chain-clock.game.test.ts`: the productivity module chain (nine machines and three chests, 80 a second over 6 copies) with the generated clock.
-- [`productivity-module-80-chest-chain-long-run.game.test.ts`](productivity-module-80-chest-chain-long-run.game.test.ts): the same build over 410 window cycles of the clock selected before the longer check and 320 of the Round-Robin Polling clock, recorded tick by tick. [What the recordings show](#the-productivity-module-chain-over-400-window-cycles).
-- `electromagnetic-science-240-recycler-belt-fed-clock.game.test.ts`: the whole 211-entity blueprint of #100, both cells, under the clock the generator selects for the sample's automatic config (240/s over five copies): 3,600 window cycles at 96 science/s, nine losses with recovery, and two cold starts, with the science of each plant and its buffer closed at every window cycle.
+- [`productivity-module-80-chest-chain-long-run.game.test.ts`](productivity-module-80-chest-chain-long-run.game.test.ts): the same build over 410 periods of the clock selected before the longer check and 320 of the Round-Robin Polling clock, recorded tick by tick. [What the recordings show](#the-productivity-module-chain-over-400-periods).
+- `electromagnetic-science-240-recycler-belt-fed-clock.game.test.ts`: the whole 211-entity blueprint of #100, both cells, under the clock the generator selects for the sample's automatic config (240/s over five copies): 3,600 periods at 96 science/s, nine losses with recovery, and two cold starts, with the science of each plant and its buffer closed at every period.
 - `iron-ore-voider-400-clock.game.test.ts`: the ore voider's recycler build, at exact speed and overbeaconed, 400 iron ore a second destroyed, an hour on the generated clock: what comes back is random, so the hour's mean is judged against the binomial's range, with the car never full, the target back after the ore is cut and after a backlog in the car, and the recycler's input watched while a stack of its result waits.
 - `electromagnetic-science-330-drained-end-clock.game.test.ts`: the electromagnetic science build (330 a second over 11 copies) on abucnasty's drained-end scaffold of one plant (`electromagnetic-science-330-drained-end.scaffold`, #458): the input line of accumulators and supercapacitors runs past the plant into a loader and a void chest, so it moves. The generated clock for the config as it is (Takt Batches with 3 output swings, 2,112 ticks, made for the dead-ended lanes the config states), steady state and a baseline, with no disturbance.
 
 - `electromagnetic-science-480-clock.game.test.ts` runs the generated Takt Batches clock on the sixteen-machine scaffold.
-  Factorio 2.1.24 recorded 704 packs on each of four terminal lanes in all 11 window cycles.
+  Factorio 2.1.24 recorded 704 packs on each of four terminal lanes in all 11 periods.
   The controls pin holds the game summary and the selected clock's hash.
   A hand counts as blocked when its drop span exceeds five ticks. A free hand drops at +0, +1, +2 and +4 ticks.
   The capture of all 212 transport lines is held as evidence while the order of updates at lone underground exits is investigated.
@@ -38,7 +38,7 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
 - [`agricultural-science-250-clock-stop.game.test.ts`](agricultural-science-250-clock-stop.game.test.ts) stops the clock of agricultural science
   with its Clock lock for 300 ticks and starts it again, on five copies.
   After a stop at window tick 455 the build makes no more packs, because its two egg biochambers have used their eggs.
-  Three minutes after that stop, 18 eggs in each of them bring it back to 800 packs a window cycle.
+  Three minutes after that stop, 18 eggs in each of them bring it back to 800 packs a period.
   After a stop at window tick 230 it recovers by itself.
   The eggs go in before the nutrients of the stopped build spoil (5 minutes). A later repair is not recorded.
   `agricultural-science-250-clock-stop.test.ts` compares both recordings with the simulator, without a game.
@@ -51,7 +51,7 @@ npm run test:game -- tests/game/builds/moving-pickup.game.test.ts -t 'straight-b
 ```
 
 The original turbo moving/different-item matrix has 12 cases; the original same-item clock matrix has six. Their recovery trials run many
-window cycles and are deliberately separate from the short mechanic probes. Do not run them for prose or a probe-only
+periods and are deliberately separate from the short mechanic probes. Do not run them for prose or a probe-only
 refactor that does not change clock behavior. `npm run test:game:watch` currently watches the scaffold-recordings
 suite; it is not a generic visual mode for every mechanic test.
 
@@ -75,9 +75,9 @@ copies, another fraction than the config's, and a partial copy where the count i
 config). The harness takes what the build is: a partial copy's machines may differ from a full copy's (other beacons, another
 crafting speed) and are judged by what they make.
 
-Each copy is judged by itself: in the scaffold recordings, what its output inserters move in every window cycle checked against
+Each copy is judged by itself: in the scaffold recordings, what its output inserters move in every period checked against
 its target (the partial copy against its share); in the families with a protocol (`pickup-clock-capture.ts`), each copy's final
-machines over the baseline's whole clock cycles. The simulator's entity-by-entity comparison and the wake-ups are of one copy and
+machines over the baseline's whole periods. The simulator's entity-by-entity comparison and the wake-ups are of one copy and
 are not made for a build of copies.
 
 ### The chemical science build of #725
@@ -92,7 +92,7 @@ blueprint), and engine line 3 holds gears on the lane taken first where the conf
 the config. Two cases in the scaffold recordings, each recorded twice on 2026-11-11 at Factorio 2.1.24:
 
 - **The generated clock** (Coordinated Sources, 1 output swing, 352 ticks): every full copy moved 256 packs and the partial copy 128
-  in each of the window cycles checked, 704 in each row and 1,408 over the build.
+  in each of the periods checked, 704 in each row and 1,408 over the build.
 - **The clock it came with** (made by the generator of 0.28.1 for one side of the build): it opens the advanced circuit takers of
   every copy of a side together, and the dead-ended circuit lane refills too late for the third science machine of each side from
   the west (#725). That machine moved 464 of 704 over the recording, and its copy, the second, 224, 192 and 224 of its 256 in turn;
@@ -119,7 +119,7 @@ was at or above its insertion limit. Its measured indices let the offline replay
 
 ## How a clock run is timed
 
-A clock run is timed in game minutes and never in window cycles; the rule, in full, is in the [game verification
+A clock run is timed in game minutes and never in periods; the rule, in full, is in the [game verification
 guide](../README.md#how-a-run-is-timed) and is coded once, in `helpers/lua/steady.lua`. For the clock families here:
 
 - **Steady state:** the first moment the machines that make the target item have made the target amount (the setpoint times
@@ -134,13 +134,13 @@ guide](../README.md#how-a-run-is-timed) and is coded once, in `helpers/lua/stead
   state, the baseline's total against the target, and each disturbance's start, release and recovery.
 - **Mechanics probes** (`../mechanics/`) are recorded again only when the game binary changes.
 
-The sections below that count window cycles (60 untouched window cycles, cuts at window cycles 66-68, 63 baseline window cycles, 33 judged recovery window cycles)
-record how a family was measured when it was recorded in window cycles. The controls files of the families already moved to this rule
-(pickup, front, over the hood, blocked output) carry the new summary; the rest keep the window cycle counts until they are moved.
+The sections below that count periods (60 untouched periods, cuts at periods 66-68, 63 baseline periods, 33 judged recovery periods)
+record how a family was measured when it was recorded in periods. The controls files of the families already moved to this rule
+(pickup, front, over the hood, blocked output) carry the new summary; the rest keep the period counts until they are moved.
 
 ## Pickup speed backfill
 
-The paragraphs of this section describe the original backfill (#245), which counted window cycles; its summaries are history.
+The paragraphs of this section describe the original backfill (#245), which counted periods; its summaries are history.
 
 The `speed coverage:` runner covers all four belt speeds, all three ordinary pickup geometries, both
 moving/backed-up supplies and the electromagnetic/gear families: 48 configurations. Its original backfill
@@ -149,34 +149,34 @@ Electromagnetic targets scale with speed: 30/s turbo, 22.5/s express, 15/s fast 
 The original pickup and machine positions stay fixed. Slower underground runs are split where needed
 to remain within native connection range; backed-up variants remove only the ingredient drain.
 
-Each new case measures one continuous clock run. After ten settling window cycles, at least 60 untouched
-window cycles precede the ingredient/output disturbances. Ingredient cuts are at window cycles 66–68 and 104–106;
+Each new case measures one continuous clock run. After ten settling periods, at least 60 untouched
+periods precede the ingredient/output disturbances. Ingredient cuts are at periods 66–68 and 104–106;
 output disposal is blocked at 84–88. Machine inventories and clock state remain untouched. Recovery is
-assessed after six additional window cycles for moving supply and ten for backed-up supply.
-Each disturbance must reduce output below the lowest baseline window cycle before its recovery is assessed.
+assessed after six additional periods for moving supply and ten for supply with backpressure.
+Each disturbance must reduce output below the lowest baseline period before its recovery is assessed.
 
-Long default clocks can exceed the recorder's 72,000 detailed-tick limit even for 60 window cycles. The shared
+Long default clocks can exceed the recorder's 72,000 detailed-tick limit even for 60 periods. The shared
 Lua probe therefore aggregates actual output-inserter held-count decreases at native clock wraps during
-settling, retaining complete-window-cycle counts through all interventions. The recorder then captures only
-two detailed window cycles, which must match overlapping compact aggregates exactly. This preserves the limit
+settling, retaining complete-period counts through all interventions. The recorder then captures only
+two detailed periods, which must match overlapping compact aggregates exactly. This preserves the limit
 and avoids resetting the build or retaining millions of redundant samples.
 
-The original backfill's native window cycle summaries (#245) are kept in
+The original backfill's native period summaries (#245) are kept in
 [pickup-clock-history-controls.json](pickup-clock-history-controls.json), separately from the generator's verdict. A measured throughput/recovery counterexample is not a claim that the recommended clock is safe.
 Express moving half-tile generation already reports `no recovery`; the backfill preserves that verdict.
 Unsupported sources are not overridden to generate clocks.
 
-The backfill retained 39 native runs, each with 63 baseline window cycles and three recovery windows.
-All 21 gear clocks meet their 16-item target in every baseline/recovery window cycle. Eight of the 18
+The backfill retained 39 native runs, each with 63 baseline periods and three recovery windows.
+All 21 gear clocks meet their 16-item target in every baseline/recovery period. Eight of the 18
 lower-speed electromagnetic clocks meet both; ten preserve counterexamples. Two of those already
 receive the generator verdict `no recovery` (express moving half-tile pickups). Eight receive `stable`
-but miss native baseline or recovery window cycles. Exact counts are in the committed summaries; the
+but miss native baseline or recovery periods. Exact counts are in the committed summaries; the
 [experiment report](../../../docs/belt-pickup/experiments.md) compares the scenarios.
 
 These are complete-clock observations. Finite input refill, clock/input phase, machine wake timing,
 and occupied output-belt history remain possible contributors; this capture does not isolate a cause.
 In particular, normal moving half-tile clocks meet their baseline target but alternate after the
-**output blockage** at window cycle 84, while both ingredient-cut recoveries meet target.
+**output blockage** at period 84, while both ingredient-cut recoveries meet target.
 
 Retained replay also checks native machine recipe/speed/productivity, machine connections, hand
 capacities, input belt tier/ingredients/stack sizes, output product and observed four-item belt drops,
@@ -238,11 +238,11 @@ startup timing or over-the-hood operating clocks.
 [lane-phase-controls.json](lane-phase-controls.json) holds one pin: the bounded turbo trace of the over-the-hood
 mixed-item case (`over_hood_turbo_trace`, below).
 
-The record (`pickup-*` jobs, checked against these controls by `clock-controls.test.ts`) holds the selected window cycle times, verdicts and supply, and the per-job checks (`job-checks/fixtures.ts`) set them against
+The record (`pickup-*` jobs, checked against these controls by `clock-controls.test.ts`) holds the selected periods, verdicts and supply, and the per-job checks (`job-checks/fixtures.ts`) set them against
 these native controls for the three fixtures of `belt-pickup-clock-cases.ts` (`BELT_PICKUP_GENERATED`), each the only one
 to take its path through the generator. `belt-pickup-clock-mechanics.test.ts` checks the other 9 of the 12 without
 generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. For each of the three, the per-job
-checks compare the cause given where the clock is not stable and the expected output of a window cycle with the pin, and the verdict,
+checks compare the cause given where the clock is not stable and the expected output of a period with the pin, and the verdict,
 rate and supply with the game run. The two express fixtures with moving supply at an underground entrance and exit have no game recording and are no record jobs: the
 controls hold the turbo tier only, so nothing here compares their clocks with the game. The loss trials run from the judged start
 alone, so a "no recovery" verdict is not set against a lane phase. A measured shortfall on any build still fails, and where a clock was recorded under
@@ -261,8 +261,8 @@ the passing measurement test alone does not certify a clock that a control recor
 
 These measurements (#253) are historical: their recordings and their test are no longer kept. They record the normal underground
 entrance/exit with new empty machines/hands and verified stationary `[0,64]` stock on both half-tile lanes.
-At offset 0, all 16 window cycles produce 176 items. Rotating the same windows by 1287 ticks makes both game and
-simulator alternate 144/208 for all 16 window cycles. The mean is 176, but exact per-window-cycle output fails. The
+At offset 0, all 16 periods produce 176 items. Rotating the same windows by 1287 ticks makes both game and
+simulator alternate 144/208 for all 16 periods. The mean is 176, but exact per-period output fails. The
 windows are the old swings-1 selection, kept as fixed-window checks of the simulator against the game's
 measured cold starts: both tests built them as given, independent of the selection, which since the window
 trim is fractional for these two builds and is judged on its own recording like any other default.
@@ -270,18 +270,18 @@ trim is fractional for these two builds and is judged on its own recording like 
 The staged harness's default saturation check establishes fullness, which can still occur while stock moves.
 These fixtures wait for 1,200 saturation ticks and additionally assert stationary stock before the first grab;
 that wait is a fixture setup, not a general timing rule. Earlier short-saturation pilots are not used as evidence
-for a fully backed-up start. Counts begin at cold placement and include the first window cycle; no observed arm arrivals
+for a start with full backpressure. Counts begin at cold placement and include the first period; no observed arm arrivals
 or later stock are fed back into the simulator.
 
 ### Clocked cold starts
 
 [pickup-clock-start-controls.json](pickup-clock-start-controls.json) (`cold_start`) records 57 clocked cold starts in
-Factorio 2.1.21 (#273, 2026-10-20, frozen head `98f362ce`), each 16 window cycles from the harness's staged start, with nothing written to a
+Factorio 2.1.21 (#273, 2026-10-20, frozen head `98f362ce`), each 16 periods from the harness's staged start, with nothing written to a
 belt: the game's own lane phase at placement, read off the pickup tile. The four normal backed-up side underground runs (entrance and
 exit, near lanes 1 and 2) were recorded again on the clock #456 selects for them (#479, frozen head `99fb9812`: swings-1,
 every belt-fed window as long as a hand takes from the lanes at rest); the game follows the simulator tick for tick from
 placement on it, as it did on the two clocks before (the subtick clock, then the one planned with the belts moving).
-The six turbo `-backed` side runs started at the window cycle's beginning (straight belt, underground entrance and exit,
+The six turbo `-backed` side runs started at the period's beginning (straight belt, underground entrance and exit,
 near lanes 1 and 2) were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`) on the clock the
 selection makes for them now (`takt_batches_swings_1`, 352 ticks, `e1564393c273`), in place of `0d084222cf32`; the
 simulator follows the game tick for tick on it from placement.
@@ -296,22 +296,22 @@ simulator follows the game tick for tick on it from placement.
   (`decider_order`), with the inserters built in reverse (`build_order`), and moved (`position`); and the two over-hood
   clocks unrotated.
 
-Each run keeps its clock (windows, window cycle time, terminal swings and the hash of the exported clock), the lane phases at
+Each run keeps its clock (windows, period, terminal swings and the hash of the exported clock), the lane phases at
 placement and in the model's frame (native - 4 × the tier's speed), and what the game's output and input inserters
-moved in each window cycle and held in each tick of the model's frame (model `held[i]` = sample `i + 4`), as sha256.
+moved in each period and held in each tick of the model's frame (model `held[i]` = sample `i + 4`), as sha256.
 `pickup-clock-cold-start.game.test.ts` records them again: the same clock, a build at a cold start, the clock a tick behind the
-probe, every window cycle on the placement lattice, and both series as kept. Its probe
+probe, every period on the placement lattice, and both series as kept. Its probe
 (`pickup-clock-cold-start-probe.lua`) only observes. The raw runs, the scratch fixture they came from and their
 analyses were not kept in the repository.
 
 `pickup-clock-cold-start-mechanics.test.ts` runs the simulator from each cold start and holds both clocked inserters'
-counts in every tick and their items in every window cycle: 57 of 57, the input of one held only by its output (a hand back
+counts in every tick and their items in every period: 57 of 57, the input of one held only by its output (a hand back
 from its swing as the output block is lifted, a tick early in the simulator, once). On the engine before the clock's
-start rule the 11 runs where a window the latency carries over the window cycle's end reaches ticks 0-1 fail, and the
+start rule the 11 runs where a window the latency carries over the period's end reaches ticks 0-1 fail, and the
 other 46 pass.
 
 The same test builds each run's clock from its stored windows and requires the hash the run was recorded on (the four
-fractional-clock runs of the fast tier cannot be rebuilt from windows, and the test says so). `clock-controls.test.ts` checks the clock of each run started at the window cycle's
+fractional-clock runs of the fast tier cannot be rebuilt from windows, and the test says so). `clock-controls.test.ts` checks the clock of each run started at the period's
 beginning (a side pickup fixture on near lane 1, and the over-the-hood run) against the record's recommended clock of its fixture, with no generation.
 
 ```bash
@@ -334,21 +334,21 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
   name different clocks, which is what editing a pin to follow a moved selection leaves behind: record the entry
   again in the game and set `recorded.clock_sha256` (a pin that moves is recorded again; nothing is carried over).
   It also checks every generation pin against the record (`clock-generator/record/`, one file per blast job): the pin is the
-  clock hash, window cycle time, verdict, holds, rate and supply of the record job's clock with the pin's id, and the game's run agrees
+  clock hash, period, verdict, holds, rate and supply of the record job's clock with the pin's id, and the game's run agrees
   with that clock's verdict. A pin of a build that is a sample with an option set (belts backed up, an ingredient left out of the
-  window cycle time) is of a job of the variants group (`variant-jobs.ts`), which lists the recording or test that qualifies each.
+  period) is of a job of the variants group (`variant-jobs.ts`), which lists the recording or test that qualifies each.
 - Up to record format `clock-record-3` a clock's hash was made from the encoded blueprint string, whose bytes depend on the
   compression library. Every clock that is still generated has its new hash here. 59 recordings in the `*-history-controls.json`
   files keep the older hash, because no job makes their clock any more: all 4 of `over-hood`, all 10 of `processing-unit-80-circuit-export`,
   6 of the 8 of `front` and 39 of the 46 of `missing-recordings`. A short hash in this text that neither the
   record nor a controls file has is of the older form too, and so are the keys of `cold_start.clocks`, which are only names. To
-  compare such a clock, compare its window cycle, id and windows; or hash the clock both ways on Node 24.13 (zlib 1.3.1): the
+  compare such a clock, compare its period, id and windows; or hash the clock both ways on Node 24.13 (zlib 1.3.1): the
   older form is the sha256 of `{blueprint, schedule}` as JSON with the encoded string of the stripped blueprint in `blueprint`.
 - A game test checks the hash of the clock it generated against the recorded one before it starts Factorio
   (`pickup-clock-capture.ts`; `BELT_CLOCK_CALIBRATE=1` skips the check to record a new summary).
 - The cold starts (`pickup-clock-start-controls.json`, `cold_start`) keep the same pair per clock:
   `clock_sha256` (checked by `pickup-clock-cold-start-mechanics.test.ts` against the clock the stored windows build and the fixture's
-  pin, and for the runs started at the window cycle's beginning by `clock-controls.test.ts` against the record's selection)
+  pin, and for the runs started at the period's beginning by `clock-controls.test.ts` against the record's selection)
   and `recorded_clock_sha256` (checked by the game test).
 - Nine scaffold-recordings builds expect values that belong to one clock (agricultural science having the dips of its five copies
   after its staged start and no difference, agricultural science with backpressure on the belts the same (it is recorded from the
@@ -358,8 +358,8 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
   production science with a drill into the rail assembler moves, what each of the two copies of utility science with
   processing units and low density structures on one belt moves, and the output of iron bacteria cultivation):
   `scaffold-recordings-clock-pins.json`.
-- The agricultural science scaffold's control on the 2-swing clock keeps one line: inserter 11 moves 371.33 a window cycle in the
-  game and 370.16 in the simulator. Since #333 the simulator runs a clock of whole ticks by its own window cycle time (960 ticks for
+- The agricultural science scaffold's control on the 2-swing clock keeps one line: inserter 11 moves 371.33 a period in the
+  game and 370.16 in the simulator. Since #333 the simulator runs a clock of whole ticks by its own period (960 ticks for
   this one, where the plan has 480), so the run the test compares is twice as long, and its two one-hand dips fall before
   the compared part (#364, #401). The backed-up case needs no allowance.
 
@@ -375,24 +375,24 @@ Sidecar must capture supported belt model 2, the over-the-hood layout and the co
 using clocks generated on engine `4f2d4e35` and Factorio 2.1.21. Twenty-one pass exact baseline and recovery output,
 including all 16 same-item cases. Eight already receive unstable/no-recovery verdicts. Three are marked stable
 but fail recovery: turbo moving in both mirroring states, and express moving when mirrored. Each capture has
-63 untouched baseline window cycles and overlapping detailed-recorder checks. These controls are historical evidence;
+63 untouched baseline periods and overlapping detailed-recorder checks. These controls are historical evidence;
 changed recommended clocks need fresh game verification rather than replacement of the old counts.
 
 The current default expectations are [over-hood-clock-controls.json](over-hood-clock-controls.json), each entry with
 the PR that recorded it and its frozen head. The two express moving mixed-item variants whose recommended clock #272
-changed (observed windows judge each lane-phase start over its repeating cycle) were re-recorded from the generator on
+changed (observed windows judge each lane-phase start over its repeating pattern) were re-recorded from the generator on
 Factorio 2.1.21 (frozen head `4162ddfe`, the PR's source commit before its last amend), both exact in baseline and
 recovery:
-the mirrored one, whose old clock repeated six 112-item window cycles and one 96-item window cycle after each disturbance, holds
+the mirrored one, whose old clock repeated six 112-item periods and one 96-item period after each disturbance, holds
 112 throughout with its input window 3 ticks longer, and the unmirrored one keeps 96 with its input window a tick
 longer. The nine mixed-item variants whose recommended clock #269 changed to observed windows (an observed-windows clock
 holds when its own windows hold) were re-recorded on Factorio 2.1.21 (frozen head `959c08d5`), all exact in baseline and
-recovery, the normal mirrored moving one after two short window cycles following its last disturbance; among them fast
+recovery, the normal mirrored moving one after two short periods following its last disturbance; among them fast
 unmirrored backed, recorded for the first time. #265 re-recorded 28 variants with the clocks of the belt window-end
 trim on Factorio 2.1.21 (frozen head `77f11ce6`), and kept #254's recordings of the three whose exported clock the trim
 leaves byte-identical (its express-mirrored-moving copy corrected a stale `generationVerdict` to the generator's "no
 recovery", said since the lane-phase audit; the history entry's note keeps it). Of #265's 31 entries, 25 pass their baseline and recoveries exactly — the mirrored moving
-turbo's third recovery overshoots one window cycle and pauses four before holding target for its last 14 window cycles —
+turbo's third recovery overshoots one period and pauses four before holding target for its last 14 periods —
 five are correctly rejected, with native baseline misses behind each holds-false pick (fast mirrored at both
 supplies, fast unmirrored moving, normal mirrored at both supplies), and the copied mirrored moving express
 keeps its no-recovery counterexample.
@@ -403,25 +403,25 @@ makes. Both same-item entries run `takt_batches_observed` again, with a new cloc
 `bd1b27677395`). All three hold their target and have recovery after each of the three disturbances.
 
 These compact builds can keep producing through the ordinary runner's short outages using stored stock.
-Their three successive disturbances therefore last 24 window cycles, with machine inventories and clock state
+Their three successive disturbances therefore last 24 periods, with machine inventories and clock state
 untouched. A disturbance must reduce output below the baseline before recovery is assessed. If the baseline
-already contains zero-output window cycles, the summary retains all counts and marks recovery `not_assessed`;
+already contains zero-output periods, the summary retains all counts and marks recovery `not_assessed`;
 that clock has already failed its undisturbed throughput check.
 
 The [bounded turbo trace](lane-phase-controls.json) (`over_hood_turbo_trace`, #254) preserves a separate, shorter ingredient-loss
 counterexample. Before the interruption, both lanes share a phase. Afterwards, only the interrupted lane
-shifts by half a stack interval. The clock was marked stable, but native output repeats a 48-item window cycle
-among four 64-item window cycles instead of 64 every 640 ticks. The existing pickup kernel reproduces this pattern
+shifts by half a stack interval. The clock was marked stable, but native output repeats a 48-item period
+among four 64-item periods instead of 64 every 640 ticks. The existing pickup kernel reproduces this pattern
 with different initial lane phases. A common clock shift alone does not check that state.
 
 The matching express trace (#255) is no longer kept: the controls hold the turbo tier only.
-The old mirrored express clock repeats six 112-item window cycles and one 96-item window cycle after recovery. Separate
-lane phases reproduce that cycle of seven window cycles in the existing simulator too, under its own loss protocol: from 9 of
-its 64 lane-phase starts the clock repeats it with nothing lost, while the clock-only check judged one window cycle of each
-start and passed them all. Observed windows now judge each start over its repeating cycle, and the new default holds
+The old mirrored express clock repeats six 112-item periods and one 96-item period after recovery. Separate
+lane phases reproduce that pattern of seven periods in the existing simulator too, under its own loss protocol: from 9 of
+its 64 lane-phase starts the clock repeats it with nothing lost, while the clock-only check judged one period of each
+start and passed them all. Observed windows now judge each start over its repeating pattern, and the new default holds
 112 in the game after every disturbance.
 Native observer ticks have a different origin from the exported clock, so the comparison uses relative lane
-phase and cycle rotation; it does not claim the same initial inventory, first failing window cycle or loss transient.
+phase and pattern rotation; it does not claim the same initial inventory, first failing period or loss transient.
 
 Clock verification now varies ordinary moving lanes independently in both steady-output and recovery checks.
 The historical summaries preserve the original clocks and verdicts. A passing capture/replay means the recorded
@@ -432,10 +432,10 @@ audited selection and hashes its exact exported blueprint/schedule, regenerated 
 native recording of that clock. The lane-phase audit's three changed clocks keep their native counts from that time
 (#255) in [over-hood-clock-history-controls.json](over-hood-clock-history-controls.json). Until #269
 fast-unmirrored-backed-different-items had no recording: its fractional selection repeated every 16,160 ticks, more
-than a 63-window-cycle recording fits under the harness's 72,000-tick cap, and moved 6.95 a second against 6 with holds
-false. Its observed windows at 800 ticks hold 80 a window cycle, in the game too.
+than a 63-period recording fits under the harness's 72,000-tick cap, and moved 6.95 a second against 6 with holds
+false. Its observed windows at 800 ticks hold 80 a period, in the game too.
 The portable record (`overhood-*` jobs, checked against these controls by `clock-controls.test.ts`) holds these selections, exact clock hashes and the final
-untouched final native recovery windows for clocks marked stable (at least eight window cycles for moving supply,
+untouched final native recovery windows for clocks marked stable (at least eight periods for moving supply,
 five for backed-up supply, whose assessment starts later), for the nine fixtures of `over-hood-clock-cases.ts`, each the
 only one to take its path through the generator. `over-hood-clock-mechanics.test.ts` checks the recorded first hands and
 the controls of all 32 against the simulator and the fixture configs without generating (the recovery windows
@@ -447,21 +447,21 @@ coverage.
 
 Since the long run is judged by state repetition (proof-verification, 2026-10-19), two entries changed:
 `over-hood-{express,turbo}-unmirrored-backed-different-items`. Their old 800-tick `planned-belt-slack` picks never
-held 80 a window cycle: the simulation repeats a cycle of 16 window cycles in which one window cycle moves 96 (one extra hand), an
-eternal average of 81.04. The old 45-window-cycle long run judged 30 bins that held exactly one such spike, which one
-hand of tolerance absorbed; the proven cycle does not. The game agrees: the retained native baselines of #254 in
-[over-hood-clock-history-controls.json](over-hood-clock-history-controls.json) run 63 window cycles per variant and move 96 at window cycles
+held 80 a period: the simulation repeats a pattern of 16 periods in which one period moves 96 (one extra hand), an
+eternal average of 81.04. The old 45-period long run judged 30 bins that held exactly one such spike, which one
+hand of tolerance absorbed; the proven pattern does not. The game agrees: the retained native baselines of #254 in
+[over-hood-clock-history-controls.json](over-hood-clock-history-controls.json) run 63 periods per variant and move 96 at periods
 15, 31, 47 and 63, which nothing compared before because the old test read the baseline only for "stable"
-verdicts and these two were "no recovery". Fresh 64-window-cycle headless runs of the old clocks reproduce it (96 at
-window cycles 8, 24, 40 and 56; #258, not kept in the repository), and the express run was watched in game.
-The mechanism, read off those recordings: the belt input inserter picks 324 items a window cycle against the planned
+verdicts and these two were "no recovery". Fresh 64-period headless runs of the old clocks reproduce it (96 at
+periods 8, 24, 40 and 56; #258, not kept in the repository), and the express run was watched in game.
+The mechanism, read off those recordings: the belt input inserter picks 324 items a period against the planned
 320 - after its last planned return swing its window still holds one pickup tick, which on a backed-up belt
-always grabs one 4-item stack - and the carried partial hand becomes an extra full hand every 4th window cycle, in
+always grabs one 4-item stack - and the carried partial hand becomes an extra full hand every 4th period, in
 recipe proportion; the assembler has the spare speed to craft them, and the output inserter drops the extra
-96-item hand every 16th window cycle. Every clock of those two variants carried the same cycle, so both pinned
+96-item hand every 16th period. Every clock of those two variants carried the same pattern, so both pinned
 an unstable selection until the belt window-end trim (`b654e895`) removed the extra pickup at its source: a
 belt-fed inserter's input window now ends one rotation before its last return swing. Both variants again select
-planned-belt-slack, at a window cycle time of 960, and #265's recordings show their baselines and recoveries exact in the game;
+planned-belt-slack, at a period of 960, and #265's recordings show their baselines and recoveries exact in the game;
 the old recordings stand as the in-game confirmation that the old picks fail.
 
 ```bash
@@ -480,7 +480,7 @@ The 8 jobs of `over-hood-pickup-clock.game.test.ts` (`overhood-over-hood-turbo-*
 recording cache off and gives the same run, tick for tick (steady state, every loss, the baseline and the stock guard); the game's report of the opening is kept in `opening.json` beside each run:
 the one machine is empty and fed by windowed inserters only, and no inserter has moved. The clock of each job is the one its entry pinned (`clock_sha256` unchanged); no probe text changed.
 
-| Case | Clock (window cycle, hash) | Steady state | Losses recovered at | Baseline net output | Start before (steady state; losses recovered at) |
+| Case | Clock (period, hash) | Steady state | Losses recovered at | Baseline net output | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- | --- |
 | `mirrored-backed-different-items` | takt_batches_observed_swings_6 (960, `1c64fa6b`) | 6,480 | 14,668 (cut iron-plate), 21,421 (block output), 26,199 (cut copper-cable) | 288 of 288 | free warm-up: 6,480; 14,669, 21,422, 26,200 |
 | `mirrored-backed-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
@@ -491,7 +491,7 @@ the one machine is empty and fed by windowed inserters only, and no inserter has
 | `unmirrored-moving-different-items` | takt_batches_observed (320, `3a5d6c4c`) | 7,120 | 12,235 (cut iron-plate), 13,171 (block output), 15,735 (cut copper-cable) | 352 of 352 | free warm-up: 7,128; 10,920, 11,242, 15,096 |
 | `unmirrored-moving-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
 
-All hold: the net output over the baseline's whole window cycles is the target, every loss falls and is recovered, and the output stock guard holds. Four cases differ from their free warm-up run by a tick or two only
+All hold: the net output over the baseline's whole periods is the target, every loss falls and is recovered, and the output stock guard holds. Four cases differ from their free warm-up run by a tick or two only
 (`mirrored-backed-different-items`, `mirrored-moving-different-items`, `unmirrored-backed-different-items`: steady state 0 to 3 ticks earlier, losses recovered 0 to 1 ticks earlier). The four same-item cases (mirrored or not, moving or
 under backpressure) pin one clock and make the same run in every case, as before (the two lanes carry the same item); from this start the machine reaches steady state later (7,846 against 6,482) and the first loss is recovered
 959 ticks later. `unmirrored-moving-different-items` reaches steady state 8 ticks earlier and recovers its losses 639 to 1,929 ticks later.
@@ -508,7 +508,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-9 npm run test:game -- tests/game/b
   at four speeds, both mirroring states, moving/backed-up supply, electronic circuits from iron plate and copper
   cable and gears from iron on both lanes, at 6/s. Its assembler runs at crafting speed 50 (two legendary speed
   modules and four legendary beacons), productivity 0. Like the over-the-hood builds it keeps producing through the
-  ordinary short outages on its stock, so its three disturbances last 24 window cycles.
+  ordinary short outages on its stock, so its three disturbances last 24 periods.
 - **Front exit, backed up, 8:** the electromagnetic-plant [fixture](../mechanics/belt-pickup/fixtures/front-underground-exit/README.md)
   at four speeds and both mirroring states, with the ordinary electromagnetic targets (30/s turbo to 7.5/s normal)
   and the ordinary disturbances.
@@ -517,13 +517,13 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-9 npm run test:game -- tests/game/b
   assessed as for backed-up supply.
 
 [front-clock-controls.json](front-clock-controls.json) holds the 48 native summaries, recorded on Factorio 2.1.21
-from clocks generated on `5cb7c83b` (#274), each with 63 untouched baseline window cycles and three disturbances that cut
+from clocks generated on `5cb7c83b` (#274), each with 63 untouched baseline periods and three disturbances that cut
 output; the two normal backed-up exits were recorded again on #456's clock (#479, `99fb9812`). **All 48 meet exact baseline and
 recovery output.** All 32 entrance clocks are stable and exact. All eight backed-up exit clocks are stable and exact.
 At normal, in both mirroring states, every clock planned for backed-up supply fails (the subtick clock selected
 before, holds false at 5.45 of 7.5/s, missed natively, 128, 128, 96 repeating against 176, the generator's own
 as-built repeat); the selection since #456 is a stable clock for backed-up belts, every belt-fed window as long as a hand
-takes from the lanes at rest, which moves 176 in every window cycle (the clock planned with the belts moving, which #275 recorded, is no
+takes from the lanes at rest, which moves 176 in every period (the clock planned with the belts moving, which #275 recorded, is no
 longer made; it is the moving config's). All eight moving-config exit clocks hold exactly and have recovery on the backed-up exit, including
 the express ones the generator calls "no recovery" and the normal ones it calls "unstable": both verdicts come
 from moving lane-phase starts ([1,5] or [5,1]; [0,3]) that this exit cannot have.
@@ -539,9 +539,9 @@ have recovery after each of the three disturbances.
 The portable record (`front-*` jobs, checked by `clock-controls.test.ts`, with the per-job checks of `job-checks/fixtures.ts`) pins each selection and its exact exported clock (each entry's
 `generation`) for the nine fixtures of `front-clock-cases.ts`, each the only one to take its path through the generator,
 and checks it against its native summary beside it: a baseline miss under the selection's own supply needs holds false;
-a stable clock needs an exact baseline and its last recovery window cycles at target. `front-clock-mechanics.test.ts` checks the
+a stable clock needs an exact baseline and its last recovery periods at target. `front-clock-mechanics.test.ts` checks the
 recorded figures of all 48 against the simulator without generating: the first hands of each tier, and the controls
-(exact baseline and recovery, the verdicts of the moving-config exits, the rate over the pinned window cycle). 29 of the 32
+(exact baseline and recovery, the verdicts of the moving-config exits, the rate over the pinned period). 29 of the 32
 entrance clocks are byte-identical to the over-the-hood pins of the same speed, mirroring, supply and family;
 the builds differ in the game, so each has its own control.
 
@@ -549,9 +549,9 @@ the builds differ in the game, so each has its own control.
 
 The twelve turbo entries of [front-clock-controls.json](front-clock-controls.json) (the record's `front-*` jobs) were recorded again on Factorio 2.1.24 from the backpressure start (`staged: true, backpressure: true` in `frontClockScenario`, as `pickup-clock-capture.ts` reads them); before, they started from a free warm-up.
 Each ran twice with the recording cache off and the two runs are the same tick for tick (a third run, of the pinned file, matches it too). All 12 hold: the net output over the
-baseline's whole window cycles is the target, every loss falls and is recovered, and the output stock guard holds. Each job is one copy (the build holds one).
+baseline's whole periods is the target, every loss falls and is recovered, and the output stock guard holds. Each job is one copy (the build holds one).
 
-| Job | Clock (window cycle) | Steady state | Losses recovered at | Free warm-up before (steady state; losses recovered at) |
+| Job | Clock (period) | Steady state | Losses recovered at | Free warm-up before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- |
 | `front-entrance-turbo-mirrored-backed-different-items` | Takt Batches Observed, 6 swings (960, `1c64fa6b`) | 6,480 | 14,669 / 21,422 / 26,222 | 6,492; 14,670 / 21,423 / 26,223 |
 | `front-entrance-turbo-mirrored-moving-different-items` | Takt Batches Observed (320, `ceb48816`) | 7,122 | 14,765 / 21,203 / 21,567 | 7,120; 14,763 / 21,202 / 21,570 |
@@ -583,14 +583,14 @@ inserter from an infinity chest of iron plates; the output stack inserter drops 
 runs ten tiles to a loader into an infinity chest. The probe ([blocked-output-clock-probe.lua](blocked-output-clock-probe.lua))
 sets the belt stack size with `force.belt_stack_size_bonus`, as the [belt-drop calibration](../mechanics/belt-drop/README.md)
 does, and checks research unchanged; the input is chest-fed, so the stack size reaches the drop only. Its one
-disturbance is the output alone: the loader is removed at window cycle 66 and rebuilt at window cycle 90, and recovery is judged
-from window cycle 96 to 130. The capture runner takes the scenario's own probe, intervention and hardware check
+disturbance is the output alone: the loader is removed at period 66 and rebuilt at period 90, and recovery is judged
+from period 96 to 130. The capture runner takes the scenario's own probe, intervention and hardware check
 (a chest-fed input, crafting speed 3.125, every drop the case's stack size, hands of 15 at stack size 3 and 16 otherwise).
 
 [blocked-output-clock-controls.json](blocked-output-clock-controls.json) holds the 16 native summaries, recorded on
 Factorio 2.1.21 on `b9fd341b` (#277); express stack 3 again on `6367fc83`, for the shifted swings clock of 1,440 ticks it selects
-now. **All 16 recommended clocks are stable and meet exact baseline (63 window cycles) and recovery output (33 window cycles).** Output stops one to ten window cycles into the block, once the belt behind the drop is full (about 39
-stacks), where the simulator holds the output inserter at once; the window cycles judged after the release are the same in
+now. **All 16 recommended clocks are stable and meet exact baseline (63 periods) and recovery output (33 periods).** Output stops one to ten periods into the block, once the belt behind the drop is full (about 39
+stacks), where the simulator holds the output inserter at once; the periods judged after the release are the same in
 both ([experiments](../../../docs/belt-pickup/experiments.md#generated-clocks-and-drops)). The portable
 `blocked-output-clock-mechanics.test.ts` checks all 16 controls against the fixture config, the documentation and the
 belt-drop calibration's drop figures, and runs a plain clock built from those figures through the block and release in
@@ -612,21 +612,21 @@ to copper plates, making iron gears; a legendary wagon, a car and a tank whose s
 plates and copper cable, making electronic circuits. Infinity chests feed the container, one legendary stack inserter
 takes from it into a legendary assembler 3 (crafting speed 3.125) and the output inserter drops into a disposal chest,
 at 5 a second. The slot filters and the wagon's quality come with the blueprint; the wagon stands on rails. The probe
-([container-clock-probe.lua](container-clock-probe.lua)) counts the output inserter's drops per window cycle.
+([container-clock-probe.lua](container-clock-probe.lua)) counts the output inserter's drops per period.
 
-**Cuts that empty the container.** A container between two inserters is a buffer: a 2-window-cycle cut, as the belt-fed
+**Cuts that empty the container.** A container between two inserters is a buffer: a 2-period cut, as the belt-fed
 families have, does not disturb it. So each supply cut lasts until the container's stock of the cut input is gone (its
-slots and stack sizes from the game data, plus 8 window cycles; up to 321 window cycles for the legendary wagon), the output block
-lasts 4 window cycles (the disposal chest is filled), and recovery is judged over 40 window cycles after each disturbance, the first
-6 after the release left out. Do not compare these recordings window cycle for window cycle with the 2-window-cycle families.
+slots and stack sizes from the game data, plus 8 periods; up to 321 periods for the legendary wagon), the output block
+lasts 4 periods (the disposal chest is filled), and recovery is judged over 40 periods after each disturbance, the first
+6 after the release left out. Do not compare these recordings period for period with the 2-period families.
 
 [container-clock-controls.json](container-clock-controls.json) holds the 6 native summaries, recorded on Factorio 2.1.24 from
 the backpressure start ([car, tank and mixed wagon](#the-clocks-that-a-wait-at-a-container-moved), [the other three](#the-clocks-that-the-wakeups-at-containers-moved)). **All 6 recommended clocks are stable, meet their target over the baseline, fall in every
 disturbance and recover from each.** The summaries they replace are in [container-clock-history-controls.json](container-clock-history-controls.json). `container-clock-mechanics.test.ts` checks all 6 without
-generating: each container's slots and stock in the simulator, the cut lengths against the stock, the window cycles the game
+generating: each container's slots and stock in the simulator, the cut lengths against the stock, the periods the game
 took to run dry under each cut, and the controls against the fixture configs. `clock-controls.test.ts` checks
 the selection and exported clock of the 2 cases in [container-clock-cases.ts](container-clock-cases.ts) (one a recipe: the
-selection and the window cycle time depend on the recipe) against the record's `containers-` jobs and each against its native summary. The 3 fixtures
+selection and the period depend on the recipe) against the record's `containers-` jobs and each against its native summary. The 3 fixtures
 of a recipe record one clock hash, but for the wagon with 10 slots for the plates: it fills up in the run, so the window of the inserter that fills it closes a tick earlier.
 
 ```bash
@@ -642,7 +642,7 @@ lithium into a rocket silo, six furnaces take it out, 80 plates a second. The cl
 is one check, and the clock with 7 output swings (7560 ticks) is the known limit below. The clock the record selects for this
 build, Euclidean Swings (1080 ticks), is recorded from the backpressure start. The
 probe ([lithium-plate-80-silo-chest-clock-probe.lua](lithium-plate-80-silo-chest-clock-probe.lua)) counts the drops of the six output inserters per
-window cycle. The protocol is the standard one: the holmium plates cut for 2 window cycles, the output blocked for 4, the holmium plates
+period. The protocol is the standard one: the holmium plates cut for 2 periods, the output blocked for 4, the holmium plates
 cut again. The silo holds at most 250 lithium, so each cut empties it. The warm-up of 3600 ticks without a clock fills the
 silo before the clock starts, though the config exports it empty.
 
@@ -667,33 +667,33 @@ build (`IRON_PLATE_80_CAR_CHEST`, its README in the sample's folder): a big mini
 it out, 80 plates a second. The harness puts the ore under the drill. The clock with 2 output swings (144 ticks)
 and the time-study windows (288 ticks) are recorded as built and with the two inserters that take from the car built after the
 output inserters; the clock with 1 output swing (72 ticks) is a further check. The clock the record selects for this build,
-Coordinated Sources (144 ticks), is recorded from the backpressure start. Each clock enables the drill one tick a window cycle, the tick before the two inserters that take
+Coordinated Sources (144 ticks), is recorded from the backpressure start. Each clock enables the drill one tick a period, the tick before the two inserters that take
 from the car; the harness wires it with its resource reading off. The probe ([iron-plate-80-car-chest-clock-probe.lua](iron-plate-80-car-chest-clock-probe.lua)) counts the drops of the two output
-inserters per window cycle. The car holds 4,000 ore, so the cuts are those of the container family: the drill is stopped
-(disabled by script) until the car has run dry (71 window cycles), the output blocked for 4, the drill stopped again, each
-followed for 40 window cycles, the first 6 after a release not judged. A drill is no supply that stops in the generator's
-checks; here it is stopped as the supply cut. Do not compare these recordings window cycle for window cycle with the 2-window-cycle
+inserters per period. The car holds 4,000 ore, so the cuts are those of the container family: the drill is stopped
+(disabled by script) until the car has run dry (71 periods), the output blocked for 4, the drill stopped again, each
+followed for 40 periods, the first 6 after a release not judged. A drill is no supply that stops in the generator's
+checks; here it is stopped as the supply cut. Do not compare these recordings period for period with the 2-period
 families.
 
 [iron-plate-80-car-chest-clock-controls.json](iron-plate-80-car-chest-clock-controls.json) holds the 6 native summaries: the staged run and 5
 trailing-minute runs recorded on Factorio 2.1.24. In all 5 the net output is exact and the machines reach a steady state; the three recoveries are recorded (the
 second and the third disturbance last one tick each: the trailing minute is still below the baseline's lowest when they start), and in the
-288-tick control the trailing minute falls to 4,722 against 4,800 at tick 15,300, 480 ticks after the last recorded recovery, while the stock is lowest, and is no lower than 4,796 from tick 22,000 (a window of 3,600 ticks is not a whole number of 288-tick cycles). The
+288-tick control the trailing minute falls to 4,722 against 4,800 at tick 15,300, 480 ticks after the last recorded recovery, while the stock is lowest, and is no lower than 4,796 from tick 22,000 (a window of 3,600 ticks is not a whole number of 288-tick periods). The
 run goes on for 14,400 ticks after its last recovery (the `tail` of `helpers/lua/steady.lua`) and the output stock guard reads the stock
-after it has settled, at each whole window cycle of the last half of the tail ([#587](https://github.com/abucnasty/clock-generator/issues/587)):
+after it has settled, at each whole period of the last half of the tail ([#587](https://github.com/abucnasty/clock-generator/issues/587)):
 it must be no lower than the baseline's lowest and not falling. The last drill stop empties the car, and what the furnaces keep in their output
 afterwards is not what the run showed at the tick of the recovery: it falls first, then climbs back.
 **The 4 controls of the clocks of 288 and 144 ticks hold the guard**: the stock falls to 0 (288 ticks) or 50 (144 ticks) at its lowest tick after the
 recovery, and settles at 128 and at 194 (122 and 152 at the lowest tick) after about 9,200 and 7,900 ticks, against baseline lowest stocks of 88 and 90.
 The half of the tail the guard reads can start before the stock has settled (the 288-tick clock is still climbing at its start, and its lowest tick
 there is 96): the guard asks only that the stock is never below the baseline's lowest and does not fall. **The control of the clock of 72 ticks keeps it as a
-`known_differences` entry**: the stock is at 48 (43 at its lowest tick) at every whole window cycle from the recovery on, for the 14,400 ticks of the
+`known_differences` entry**: the stock is at 48 (43 at its lowest tick) at every whole period from the recovery on, for the 14,400 ticks of the
 tail, against 80 (70 at its lowest tick) in the baseline. It is a lower, steady level, not a drain; why the level is lower is not found.
 `iron-plate-80-car-chest-clock.generation.test.ts` pins each clock and checks it against its native summary.
 
 The second difference of #587 is a count, not the stock, and it is kept as it was: the scaffold recordings' "iron plates through a car"
-(`scaffold-recordings.game.test.ts`, `crafts_open`) shows the two furnaces finishing 193.17 crafts and productivity bars a window cycle in the game
-under the minute-long recording against 194.00 in the simulator, while the build moves 96 plates in every window cycle; over the 36,000 ticks recorded
+(`scaffold-recordings.game.test.ts`, `crafts_open`) shows the two furnaces finishing 193.17 crafts and productivity bars a period in the game
+under the minute-long recording against 194.00 in the simulator, while the build moves 96 plates in every period; over the 36,000 ticks recorded
 before, the two agreed. The 0.83 crafts (0.4%) are named and not explained here: that recording was not made again for the stock guard.
 
 ```bash
@@ -703,8 +703,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/car-new BELT_CLOCK_CALIBRATE=1 \
 
 A test-only option keeps the series that the summary drops (`CAR_SERIES=1`, off by default; [iron-plate-80-car-chest-series-prelude.lua](iron-plate-80-car-chest-series-prelude.lua),
 composed in before the probe, so no recording made without it changes key): `series.json` in the capture directory holds, a tick, both furnaces'
-output stock, the car's ore, the drill's status, the clock's counter and the stack in each taker's hand from 10 window cycles before each drill stop to 40
-after it, and at each whole window cycle from steady state on both furnaces' products finished and productivity bars. The run and its summary are as
+output stock, the car's ore, the drill's status, the clock's counter and the stack in each taker's hand from 10 periods before each drill stop to 40
+after it, and at each whole period from steady state on both furnaces' products finished and productivity bars. The run and its summary are as
 without the option.
 
 ## Drill-fed builds, the ore voider and the blocked output, from the backpressure start
@@ -715,7 +715,7 @@ Eight record jobs record the clock the record selects from the backpressure star
 them; the ore voider's own capture asks for `staged_start: {backpressure: {}}` and keeps the game's report of the opening in `opening.json`), on Factorio 2.1.24. Each run was repeated once with
 the recording cache off and gives the same summary, tick for tick. The car and silo cases were recorded from a plain staged start before, the ore voider and blocked output cases from a free warm-up.
 
-| Job (case) | Clock (window cycle) | Copies built | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
+| Job (case) | Clock (period) | Copies built | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- | --- |
 | `IRON_PLATE_80_CAR_CHEST` (`car-selected-staged`) | `coordinated_sources` (144, `8a739e59`) | 1 of 1 | 7,201 | 14,509 (drill stopped), 14,511 (output block), 14,513 (drill stopped) | plain staged start: the same run |
 | `LITHIUM_PLATE_80_SILO_CHEST` (`lithium-silo-selected-staged`) | `coordinated_sources` (2,160, `36448b57`) | 1 of 1 | 5,760 | 13,853 (holmium cut), 18,497 (output block), 23,033 (holmium cut) | plain staged start: the same run |
@@ -726,7 +726,7 @@ the recording cache off and gives the same summary, tick for tick. The car and s
 | blocked output, stack size 3 (`blocked-output-turbo-stack-3`) | `phase_shifted_batch` (1,440, `aed3a5df`) | 1 of 1 | 6,802 | 15,622 | free warm-up: 6,803; 15,623 |
 | blocked output, stack size 4 (`blocked-output-turbo-stack-4`) | `takt_batches_observed` (192, `c78d16da`) | 1 of 1 | 7,056 | 16,460 | free warm-up: 7,071; 16,461 |
 
-All hold: the net output over the baseline's whole window cycles is the target (car 4,800 of 4,800, silo 2,880 of 2,880, ore voider 24,000 of 24,000, blocked output 288 of 288 at stack sizes 1, 2 and 4 and 240 of
+All hold: the net output over the baseline's whole periods is the target (car 4,800 of 4,800, silo 2,880 of 2,880, ore voider 24,000 of 24,000, blocked output 288 of 288 at stack sizes 1, 2 and 4 and 240 of
 240 at stack size 3), every loss falls and is recovered, and the output stock guard holds (the ore voider is judged by a count, as before: the ore destroyed and the share of crafts that gave ore back
 stay inside the binomial range, the car is never full). The car and silo runs are the same as from the plain staged start in every value that is pinned.
 
@@ -746,20 +746,20 @@ the steel build (`STEEL_PLATE_26_WAGON_CHEST`, its README in the sample's folder
 mining drill fills with iron ore, a furnace takes the ore from and puts plates back into, a second takes the plates from
 and puts steel back into, and one inserter empties of steel onto the output belt, 26 steel a second. The harness puts the
 ore under the drill and builds the wagon after its rails. The recommended clock (planned with belt slack, a subtick clock of
-11,520 ticks for 13 window cycles) is recorded as built and with the two inserters that put into the wagon built after every
-other entity: the capture exports a clock as its subtick clock where it has one. Each clock enables the drill a window of two positions a window cycle, 1.08 ticks on average, before
+11,520 ticks for 13 periods) is recorded as built and with the two inserters that put into the wagon built after every
+other entity: the capture exports a clock as its subtick clock where it has one. Each clock enables the drill a window of two positions a period, 1.08 ticks on average, before
 the inserter that takes the ore; the harness wires it with its resource reading off. The probe ([steel-plate-26-wagon-chest-clock-probe.lua](steel-plate-26-wagon-chest-clock-probe.lua)) counts the drops of the
-inserter from the wagon to the belt per window cycle, and also keeps the wagon's contents at each window cycle's start and each
+inserter from the wagon to the belt per period, and also keeps the wagon's contents at each period's start and each
 furnace's ticks with a full output. The wagon holds 1,000 ore, 500 plates and 500 steel, so the cuts are those of the
-container family: the drill is stopped (disabled by script) until the wagon has run dry of steel (9 and 10 window cycles), the
-output blocked for 4, the drill stopped again, each followed for 40 window cycles, the first 6 after a release not judged. A
+container family: the drill is stopped (disabled by script) until the wagon has run dry of steel (9 and 10 periods), the
+output blocked for 4, the drill stopped again, each followed for 40 periods, the first 6 after a release not judged. A
 drill is no supply that stops in the generator's checks; here it is stopped as the supply cut. Do not compare these
-recordings window cycle for window cycle with the 2-window-cycle families.
+recordings period for period with the 2-period families.
 
 [steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
-2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole clock cycle (11,520 ticks, 4,992 of 4,992), fall in every
+2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole period (11,520 ticks, 4,992 of 4,992), fall in every
 disturbance and recover from each; the two build orders give the same summary.** A
-full plate or steel filter stops a furnace a few ticks a window cycle in some states, with no steel lost (the sample's README).
+full plate or steel filter stops a furnace a few ticks a period in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
 
 ```bash
@@ -771,8 +771,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/steel-wagon-new BELT_CLOCK_CALIBRATE=1 \
 
 `inserter-crafting-240-shared-signal-clock.game.test.ts` records the inserter build (`INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK`, 240 a second over three
 copies of 80, [inserter-crafting-240-shared-signal-clock-three-copies.scaffold](inserter-crafting-240-shared-signal-clock-three-copies.scaffold)) twice, with the protocol of the
-families above: 63 untouched window cycles, the ore cut at window cycles 66-68, the output blocked at 84-88, the circuits cut at
-104-106, the first 6 window cycles after a release not judged. The three copies stand in a row; the ore lines end as the build's
+families above: 63 untouched periods, the ore cut at periods 66-68, the output blocked at 84-88, the circuits cut at
+104-106, the first 6 periods after a release not judged. The three copies stand in a row; the ore lines stop as the build's
 do: past the last copy each side-loads into an underground exit, the near lane stops there and the far lane goes on to two
 furnaces of the build's transport belt foundry (with one more gear assembler), whose drain is held to one belt (240 a second),
 so the furnaces take 53 1/3 ore a second off each far lane (the config states the ore lanes as dead ends past the third copy); the product leaves on two lines into loaders and
@@ -780,7 +780,7 @@ void chests, and the output block removes both. The copies are not alike (the fi
 first a fourth furnace at 91.875), and the config is the first.
 
 - `hand-made-clock-three-copies`: the hand-made clock, kept. It is one clock for the three copies: a counter of the clock signal
-  that counts 0 to 215 (a window cycle time of 216 ticks), an iron plate window on ticks 1-33 and 109-138 for the 12 ore and 12 plate
+  that counts 0 to 215 (a period of 216 ticks), an iron plate window on ticks 1-33 and 109-138 for the 12 ore and 12 plate
   inserters, an iron gear wheel window on ticks 1-65 and 109-173 for the 3 gear inserters; the circuit and output inserters
   are not wired. abucnasty wired 9 of the foundry part's 12 inserters to it: 8 on the iron plate window through the poles,
   and the one from its gear assembler into the foundry on the gear window, through an empty constant combinator to the third
@@ -797,20 +797,20 @@ first a fourth furnace at 91.875), and the config is the first.
   part's machines are in no copy and no inserter joins them to a machine of the config, so they are the build's own.
 
 Both runs also judge each copy by itself: the final machine of each copy, found as the harness finds the copies, makes its 80 a
-second over the baseline's whole clock cycles (its products less the change in its output stock), a copy that the others starve
+second over the baseline's whole periods (its products less the change in its output stock), a copy that the others starve
 on the ore lines they share falls short there even where the build's total does not. Each copy's baseline is kept in
 `per-copy.json` beside the run's summary; it is not part of the native summary. In the game (2026-11-11, Factorio 2.1.24) every
 copy made 4,800 over 3,600 ticks with the generated clock and 4,608 over 3,456 ticks with the hand-made clock.
 
 [inserter-crafting-240-shared-signal-clock-controls.json](inserter-crafting-240-shared-signal-clock-controls.json) holds the 2 native summaries, recorded on Factorio 2.1.21 at commit
-`e1c0aadb`. **The hand-made clock gives 864 (288 a copy) in each of 63 window cycles, as a separate probe measured it, and the
-same recoveries: the ore cut 528, 0, 96 then 864 from the first judged window cycle; the output block 80, 0, 0, 232,
-808 then 864; the circuit cut 184, 0, 356 then 864. The generated clock gives 288 in each of 63 window cycles of 72 ticks and is
-back at 288 in every judged window cycle after the ore cut and the block, and after the circuit cut in all but the first judged
-window cycle (284).** The cuts are in window cycles of each clock, so they last 432 ticks for the hand-made clock and 144 for the
+`e1c0aadb`. **The hand-made clock gives 864 (288 a copy) in each of 63 periods, as a separate probe measured it, and the
+same recoveries: the ore cut 528, 0, 96 then 864 from the first judged period; the output block 80, 0, 0, 232,
+808 then 864; the circuit cut 184, 0, 356 then 864. The generated clock gives 288 in each of 63 periods of 72 ticks and is
+back at 288 in every judged period after the ore cut and the block, and after the circuit cut in all but the first judged
+period (284).** The cuts are in periods of each clock, so they last 432 ticks for the hand-made clock and 144 for the
 generated one: do not compare the two recoveries tick for tick. Both builds are the three copies on drained lines,
 not the one-copy scaffold of `scaffold-recordings.game.test.ts`. A drop in the first tick of a recording is not seen by it, so
-the compact count of its first window cycle is checked less that drop (the probe counts it).
+the compact count of its first period is checked less that drop (the probe counts it).
 `clock-controls.test.ts` pins the generated clock against the record, and `game-runs-hold.test.ts` checks it against its native summary. The hand-made
 clock is tied to its recording by the hash of the clock in the blueprint (`recorded.clock_basis` `built`), and the generated
 one by its pin, as in the other families.
@@ -826,16 +826,16 @@ BELT_SPEED_CAPTURE_DIR=.scratch/inserter-crafting-240-shared-signal-clock-new BE
 README) four times: on one copy (`grenade-240-fills-belt-exactly-hand-clock.blueprint`: the scaffold with the hand-made clock) and on the full build
 of seven (`grenade-240-fills-belt-exactly-full-build.blueprint`), each with the hand-made clock, kept (`built_clock`), and with the generator's recommended clock
 (`planned-belt-slack`, 112 ticks), wired to the inserters and drills of every copy (`copies`) with the hand-made clock's deciders taken
-out. The protocol is the family's with three losses the build has: the foundries stopped for 2 window cycles, the output loader taken
-away for 30 window cycles and rebuilt (a copy's belt takes 6 window cycles of grenades before it is full, so the family's 4 would change
-nothing), and the drills stopped for 2. The probe counts the drops of the output inserters per window cycle and per inserter and the
+out. The protocol is the family's with three losses the build has: the foundries stopped for 2 periods, the output loader taken
+away for 30 periods and rebuilt (a copy's belt takes 6 periods of grenades before it is full, so the family's 4 would change
+nothing), and the drills stopped for 2. The probe counts the drops of the output inserters per period and per inserter and the
 ticks each waits for room on the belt.
 
 [grenade-clock-controls.json](grenade-clock-controls.json) holds the 4 native summaries; `clock-controls.test.ts`
-pins the generated clock, `game-runs-hold.test.ts` checks the runs, and `src/crafting/builds/grenade-clock.generation.test.ts` checks the hand-made clock in the simulator. All four hold their target in every baseline window cycle
+pins the generated clock, `game-runs-hold.test.ts` checks the runs, and `src/crafting/builds/grenade-clock.generation.test.ts` checks the hand-made clock in the simulator. All four hold their target in every baseline period
 (64 on a copy, 448 on seven) with no wait for the belt, and go back to it after every disturbance.
 On the full build each copy is judged by itself as well, as on the inserter build's three copies: each copy's four final machines
-make its 2,048 over the baseline's 3,584 ticks of whole clock cycles, with both clocks (2026-11-11, Factorio 2.1.24).
+make its 2,048 over the baseline's 3,584 ticks of whole periods, with both clocks (2026-11-11, Factorio 2.1.24).
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/grenade-new BELT_CLOCK_CALIBRATE=1 \
@@ -845,26 +845,26 @@ BELT_SPEED_CAPTURE_DIR=.scratch/grenade-new BELT_CLOCK_CALIBRATE=1 \
 ## the utility science 480 build
 
 `utility-science-480-lds-foundry-chain-clock.game.test.ts` records the generator's recommended clock for `UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN` (480 utility science packs a second
-over 3.5 copies; the scaffold is one copy, 137.14 a second, 384 packs in a window cycle of 168 ticks) on the sample's scaffold. The clock is
+over 3.5 copies; the scaffold is one copy, 137.14 a second, 384 packs in a period of 168 ticks) on the sample's scaffold. The clock is
 the per-branch clock (`coordinated_sources`, 168 ticks, 450.34 wakeups a minute): the windows of Round-Robin Polling
 (`src/crafting/candidates/round-robin-polling.ts`: hands rounded up where they are fractional, the order of the chain of machines),
 with the coal inserter's windows taken from a part one source at a time. The harness wires it to the inserters of the build. The protocol is the
 family's, timed in game ticks (`tests/game/helpers/lua/steady.lua`): steady state, then a baseline of 3,600 ticks, judged by the net
-output of its whole clock cycles. Then the build has three losses in turn: the coal taken off every belt, the two output loaders taken
+output of its whole periods. Then the build has three losses in turn: the coal taken off every belt, the two output loaders taken
 away and rebuilt, and the processing units taken off every belt. Each loss lasts until the trailing minute falls below the baseline's
 lowest; recovery is the steady-state test met again after it. The probe records the packs that each of the eight assembling machines
 finishes and its output stock.
 
 [utility-science-480-lds-foundry-chain-clock-controls.json](utility-science-480-lds-foundry-chain-clock-controls.json) holds the native summary and the pin of the clock
 (`clock-controls.test.ts` checks the pin, `game-runs-hold.test.ts` the run). Recorded on 2026-11-11 in Factorio 2.1.24 on the
-per-branch clock: steady at tick 7,131; over the baseline's 21 whole window cycles (3,528 ticks) the eight machines made 8,064 packs
+per-branch clock: steady at tick 7,131; over the baseline's 21 whole periods (3,528 ticks) the eight machines made 8,064 packs
 net, the target; the trailing minute stayed between 8,208 and 8,256 against 8,228.57; the run is back at the target after the coal
 cut, the output block and the units cut, and ends with an output stock of 240 against the baseline's lowest of 0. The entry's
 `previous` names Round-Robin Polling (493.22 wakeups a minute), which the generator still makes and which was selected before; its
 recording, made in the same way, is in the git history of the controls file.
 
 Thaeln's own clock for the build, given on 2026-10-23, was recorded on the same scaffold while the rule was written (it is a
-blueprint of five combinators with no wires to inserters, so the harness wired it): a counter of 0 to 335 (336 ticks, two cycles) and four
+blueprint of five combinators with no wires to inserters, so the harness wired it): a counter of 0 to 335 (336 ticks, two periods) and four
 window combinators, each outputting the signal of the item the inserters it switches move (utility science pack for the 8 output
 inserters, processing unit for the 8 that take units and frames off the belts, low density structure for the 8 between foundries
 and machines, plastic bar for the 4 between the cryogenic plant and the foundries). **The coal inserter has no signal and is not
@@ -882,20 +882,20 @@ BELT_SPEED_CAPTURE_DIR=.scratch/utility-science-480-lds-foundry-chain-new BELT_C
 ## The productivity module chain
 
 `productivity-module-80-chest-chain-clock.game.test.ts` records the clock Round-Robin Polling (`round_robin_polling`) makes for `PRODUCTIVITY_MODULE_80_CHEST_CHAIN` (80 productivity
-modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a window cycle of 72 ticks) on the sample's scaffold.
+modules a second over 6 copies; the scaffold is one copy, 13.33 a second, 16 modules in a period of 72 ticks) on the sample's scaffold.
 The clock is the one the generator selected before Coordinated Sources: the windows of `src/crafting/candidates/round-robin-polling.ts` (hands rounded up where they are fractional,
 the order of the chain of machines), made without a search. The record now selects `coordinated_sources` for this build (72
 ticks, 506.25 wakeups a minute, those at the chests counted). [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) holds the run of
-that clock with its losses: one copy of the six, one run, in Factorio 2.1.24. [The long run](#the-productivity-module-chain-over-400-window-cycles) is another run of the same clock, and shows it beside the clock with tightened windows that was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
-family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole window cycles, then the coal
-cut for 40 window cycles (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
-about 33 window cycles in), the output loader taken away for 24 (the output belt takes about 11 window cycles of modules before it is full) and
+that clock with its losses: one copy of the six, one run, in Factorio 2.1.24. [The long run](#the-productivity-module-chain-over-400-periods) is another run of the same clock, and shows it beside the clock with tightened windows that was selected before. The harness wires it to the 14 inserters of the build. The protocol is the
+family's with the losses the build has, each long enough to be felt, since the build holds stock: 63 whole periods, then the coal
+cut for 40 periods (the inserter that puts the coal on the belt is switched off and the belt emptied; the output first falls short
+about 33 periods in), the output loader taken away for 24 (the output belt takes about 11 periods of modules before it is full) and
 rebuilt, and the two foundries casting iron stopped for 26 (the output falls short after about 13). The probe counts the drops of
-the output inserter per window cycle.
+the output inserter per period.
 
 [productivity-module-80-chest-chain-clock-controls.json](productivity-module-80-chest-chain-clock-controls.json) holds the native summary and the pin of the clock
-(`clock-controls.test.ts` checks the pin, `game-runs-hold.test.ts` the run): 16 in all 63 baseline window cycles, and 16 again after each loss.
-Recorded for 36,000 ticks after the warm-up and settle with `scripts/record-clock.js`, the same clock made 16 in all 499 window cycles,
+(`clock-controls.test.ts` checks the pin, `game-runs-hold.test.ts` the run): 16 in all 63 baseline periods, and 16 again after each loss.
+Recorded for 36,000 ticks after the warm-up and settle with `scripts/record-clock.js`, the same clock made 16 in all 499 periods,
 with 602.8 wakeups a minute against the simulator's 575.6, and the simulator laid against the game entity by entity had no issues;
 the clock made for "Backed-up belts" did the same. The clock before the rule ranked its placements (staged, the first that held)
 had 858.5 in the game and 843.8 in the simulator.
@@ -905,23 +905,23 @@ BELT_SPEED_CAPTURE_DIR=.scratch/productivity-module-80-chest-chain-clock-new BEL
   npm run test:game -- tests/game/builds/productivity-module-80-chest-chain-clock.game.test.ts
 ```
 
-## The productivity module chain over 400 window cycles
+## The productivity module chain over 400 periods
 
 [productivity-module-80-chest-chain-long-run.game.test.ts](productivity-module-80-chest-chain-long-run.game.test.ts) records two clocks for
-`PRODUCTIVITY_MODULE_80_CHEST_CHAIN` on the sample's scaffold of one copy, each in one run without a loss: the clock selected then (`coordinated_sources` with tightened windows) over 410 window
-cycles and, as the control, `round_robin_polling` over 320. Both runs begin at the staged start: the four foundries that need only fluid are full, and all other machines,
-the chests and the hands are empty. The clock starts at its first tick. The first ten window cycles, in which the build fills, are not judged.
-Recorded at Factorio 2.1.24, with 16 modules a window cycle as the target:
+`PRODUCTIVITY_MODULE_80_CHEST_CHAIN` on the sample's scaffold of one copy, each in one run without a loss: the clock selected then (`coordinated_sources` with tightened windows) over 410 periods
+ and, as the control, `round_robin_polling` over 320. Both runs begin at the staged start: the four foundries that need only fluid are full, and all other machines,
+the chests and the hands are empty. The clock starts at its first tick. The first ten periods, in which the build fills, are not judged.
+Recorded at Factorio 2.1.24, with 16 modules a period as the target:
 
-| Clock | Judged window cycles | Modules, of the target | Window cycles without output |
+| Clock | Judged periods | Modules, of the target | Periods without output |
 | --- | --- | --- | --- |
 | `coordinated_sources`, selected before | 11 to 410 | 6,352 of 6,400 | 176, 279 and 382 |
 | `coordinated_sources`, selected now | 11 to 410 | 6,400 of 6,400 | none |
 | `round_robin_polling` | 11 to 320 | 4,960 of 4,960 | none |
 
-The clock selected before puts out 16 modules in each of the other 397 window cycles, so the three hands are not made up for. In this run that is 0.75% of the target.
-From this start the simulator gives the same output in every recorded window cycle of that clock and of `round_robin_polling`.
-Its recording over 50 window cycles was right for what it covered. It was shorter than the 103 window cycles between two of these hands.
+The clock selected before puts out 16 modules in each of the other 397 periods, so the three hands are not made up for. In this run that is 0.75% of the target.
+From this start the simulator gives the same output in every recorded period of that clock and of `round_robin_polling`.
+Its recording over 50 periods was right for what it covered. It was shorter than the 103 periods between two of these hands.
 The generator now checks the selected clock over a longer run and finds this loss. It then tightens the clock from before once more, with that check at each step,
 and selects a clock that holds from every start. That clock ran once in Factorio 2.1.24 (the case `checked steps clock`), on one copy of the six, for the same time and from the same start: no hand is missing.
 [Another run of it](../mechanics/chest-chain-clock/README.md) shows that the build recovers from three losses.
@@ -931,7 +931,7 @@ What the long runs do not show: any other start, another tick of the clock at th
 [fixtures/chest-chain-long-run](fixtures/chest-chain-long-run) keeps for the clock selected before and for `round_robin_polling` the windows and every tick of the run: the clock, the inserters it lets work, all hands,
 the chests, and the state, crafts and contents of each machine. [productivity-module-80-chest-chain-long-run.test.ts](productivity-module-80-chest-chain-long-run.test.ts)
 reads them without the game. The run of the clock selected now is [here](../mechanics/chest-chain-clock/recordings/long-run.json.zst).
-The clock selected before cannot be recorded again, since the generator does not list it any more. For the other two, run the case of one window cycle first.
+The clock selected before cannot be recorded again, since the generator does not list it any more. For the other two, run the case of one period first.
 The test refuses a second run of a case in the same folder. The game runs uncached, and only when the folder is named:
 
 ```bash
@@ -944,13 +944,13 @@ Each run folder then has `run.jsonl.zst` and `clock.json`, which the fixtures ho
 ## Utility science 120: the selected clock from the staged start
 
 [utility-science-120-selected-clock.game.test.ts](utility-science-120-selected-clock.game.test.ts) records the clock the generator selects for
-`UTILITY_SCIENCE_120` (Takt Batches, window cycle 672 ticks, pinned in `scaffold-recordings-clock-pins.json` as "utility science") on the
+`UTILITY_SCIENCE_120` (Takt Batches, period 672 ticks, pinned in `scaffold-recordings-clock-pins.json` as "utility science") on the
 sample's scaffold of one copy (17.14 a second), as the config is and with backpressure on the belts, from the staged start to steady state, a baseline of
-21 whole window cycles (the run is past 21,600 ticks before the loss), then the loss the disturbance trial names: low density structure stops arriving
-(lasting until no craft finishes for a window cycle, restored at the place in the window cycle it was cut at). Recorded at Factorio 2.1.24, both cases the same:
-steady state at tick 7,136, 192 in each of the 21 window cycles, and after the loss the output comes back (recovered at tick 27,632). The simulator's
+21 whole periods (the run is past 21,600 ticks before the loss), then the loss the disturbance trial names: low density structure stops arriving
+(lasting until no craft finishes for a period, restored at the place in the period it was cut at). Recorded at Factorio 2.1.24, both cases the same:
+steady state at tick 7,136, 192 in each of the 21 periods, and after the loss the output comes back (recovered at tick 27,632). The simulator's
 verdict for the clock is "no recovery", from the loss on the copies that share a lane; the scaffold holds one copy, so that join is not in this run.
-On the seven-copy scaffold the game agrees with the simulator's "no recovery" (copy 7 stayed at 0 for 45 window cycles after the same stop, the build's known deadlock risk), so the one-copy difference comes from the one-copy scaffold having no shared lane.
+On the seven-copy scaffold the game agrees with the simulator's "no recovery" (copy 7 stayed at 0 for 45 periods after the same stop, the build's known deadlock risk), so the one-copy difference comes from the one-copy scaffold having no shared lane.
 
 ```bash
 UTILITY_120_CAPTURE_DIR=.scratch/utility-120 npm run test:game -- tests/game/builds/utility-science-120-selected-clock.game.test.ts
@@ -961,15 +961,15 @@ UTILITY_120_CAPTURE_DIR=.scratch/utility-120 npm run test:game -- tests/game/bui
 [missing-recordings-clock.game.test.ts](missing-recordings-clock.game.test.ts) records the clock the record selects for each job of
 [missing-recordings-clock-fixtures.ts](missing-recordings-clock-fixtures.ts) on the sample's scaffold, from the staged start (every inserter of these
 builds has a window, so the staged start is the judged start), with the probe [missing-recordings-clock-probe.lua](missing-recordings-clock-probe.lua):
-steady state, a baseline of whole window cycles, then the losses of the case one after the other (each until the output falls, then released),
+steady state, a baseline of whole periods, then the losses of the case one after the other (each until the output falls, then released),
 then 7,200 ticks more. The losses are the standard cuts of the families above (an ingredient cut of each input line, the output block, an ingredient cut)
 where the build has input lines, the productivity module chain's own (coal, output, iron foundries stopped), and the output block alone for a build that takes
-every ingredient from fluids or machines (accumulator). A build of copies is judged on each copy by itself: every whole window cycle from steady state to the first
-loss, and every whole window cycle of the last minute after the last loss. Where what a copy puts out in a window cycle repeats every r > 1 cycles (its output inserters take 67 and 65 hands in turn, so a cycle reads 1,072 and 1,040), and the judged part holds the repeat twice, the last whole repeats are judged against r cycles of target ([run-judgement.js](../helpers/run-judgement.js) `judgeAfterLoss`, as the baseline's `wholeRepeats`); a case lengthens its tail and the judged part with `tail_ticks` and `tail_judged_ticks`. The controls are in
+every ingredient from fluids or machines (accumulator). A build of copies is judged on each copy by itself: every whole period from steady state to the first
+loss, and every whole period of the last minute after the last loss. Where what a copy puts out in a period repeats every r > 1 periods (its output inserters take 67 and 65 hands in turn, so a period reads 1,072 and 1,040), and the judged part holds the repeat twice, the last whole repeats are judged against r periods of target ([run-judgement.js](../helpers/run-judgement.js) `judgeAfterLoss`, as the baseline's `wholeRepeats`); a case lengthens its tail and the judged part with `tail_ticks` and `tail_judged_ticks`. The controls are in
 [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json); the test keeps each run, its verdict and its controls entry in `MISSING_RECORDINGS_CAPTURE_DIR`.
 Recorded at Factorio 2.1.24, all six holding their target on every copy and recovering from every loss (`AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` was the seventh: it is recorded again from the backpressure start, see "Scaffold builds from the backpressure start" below):
 
-| Job | Clock (window cycle) | Copies built | Window cycles per copy before / after the losses | Steady state | Last loss recovered |
+| Job | Clock (period) | Copies built | Periods per copy before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
 | `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` | Pitch Pickups (72) | 9 of 9 | 50 / 50 | 7,292 | 17,736 |
 | `FLYING_ROBOT_FRAME_80` | Moved Output Swing (288) | 12 of 12 | 12 / 12 | 7,056 | 25,260 |
@@ -983,16 +983,16 @@ Recorded at Factorio 2.1.24, all six holding their target on every copy and reco
   (flying robot frame 80, productivity module chain, electromagnetic recycler build, logistic science 240, accumulator 320) are recorded from the backpressure start
   (`start: "backpressure"`, see "Loop builds and the backpressure start" below): the lock holds the clocked inserters off, the unclocked part fills and runs until every
   machine made the same in two windows of 3,600 ticks, and the lock opens at the clock's first tick. The values in the table for those five are the runs from that
-  start (Factorio 2.1.24, 2026-11-19, each repeated on a second run with the same result on every copy, window cycle and loss); the runs from the plain staged start
-  before it differed by at most two ticks in steady state and in the last recovery. The productivity module chain was recorded again since, once, on [the clock selected now](#the-clocks-that-the-wakeups-at-containers-moved). Every copy built holds its share in every whole window cycle checked, before and after the losses.
+  start (Factorio 2.1.24, 2026-11-19, each repeated on a second run with the same result on every copy, period and loss); the runs from the plain staged start
+  before it differed by at most two ticks in steady state and in the last recovery. The productivity module chain was recorded again since, once, on [the clock selected now](#the-clocks-that-the-wakeups-at-containers-moved). Every copy built holds its share in every whole period checked, before and after the losses.
 - The first pick is "no recovery" in the simulator (copper plate stops arriving on the copies that share a lane). In the game all nine copies keep their rate and
   the output comes back after that loss, so the game and the simulator differ, as for utility science 120 above.
 - Named limits: the scaffold of the productivity module chain holds one copy of the job's six, and that of the electromagnetic science recycler build two of five (it is recorded on five copies below, "The stamped scaffolds of the job's copies"); the
   joins of the other copies are not in these runs. The harness builds the copies the scaffold blueprint holds and no more: asked for the job's copies (2026-11-19, Factorio 2.1.24,
   the backpressure start) it refuses before the run, "The test says the build holds the config 6 times, and the build holds it 1: a copy is a group of machines that inserters move items
   between, with a machine for every machine of the config" (the recycler build: 5 times, holds it 2). The same holds for the automation science 120 build (9 times, holds it 1) and the
-  electric furnace 20 build (2 times, holds it 1) below. The recycler build's output is random: each copy made 2,907 and 2,890 of 2,880 over its 90 window cycles before the
-  losses (2,900 and 2,892 of 2,880 after), 12 to 15 of its window cycles short of 32 by a few items, so it is judged on the stretch and not on each window cycle. The
+  electric furnace 20 build (2 times, holds it 1) below. The recycler build's output is random: each copy made 2,907 and 2,890 of 2,880 over its 90 periods before the
+  losses (2,900 and 2,892 of 2,880 after), 12 to 15 of its periods short of 32 by a few items, so it is judged on the stretch and not on each period. The
   recording starts before the recyclers have a recipe, so its copies are the final machines taken from the west, two to a copy.
 - `AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER` (one copy of the job's nine) is recorded from the backpressure start, not from the plain staged start (see "Loop builds and the backpressure start"
   below). Its belt is filled only by the foundries' output inserters, which the staged start places with the clock, so no lane under a pickup ever carried anything before them. The staged start
@@ -1005,12 +1005,12 @@ MISSING_RECORDINGS_CAPTURE_DIR=.scratch/missing-recordings npm run test:game -- 
 ### Six more picks, two named as waiting
 
 The same test and probe record six more jobs (Factorio 2.1.24, one copy of the scaffold each, the losses the build has: an ingredient of each belt line, the output block,
-an ingredient). Each holds its share of the target on its copy in every whole clock cycle before the first loss and in the cycle or cycles after the last loss, and recovers from every loss:
+an ingredient). Each holds its share of the target on its copy in every whole period before the first loss and in the period or periods after the last loss, and recovers from every loss:
 
-| Job | Clock (window cycle) | Copies built | Clock cycles before / after the losses | Steady state | Last loss recovered |
+| Job | Clock (period) | Copies built | Periods before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
 | `LOGISTIC_SCIENCE_240_DIRECT_INSERT` | Coordinated Sources (576) | 1 of 6 | 6 / 6 | 7,056 | 19,016 |
-| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672 a clock cycle) | 1 of 3 | 1 / 1 | 16,357 | 46,660 |
+| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672) | 1 of 3 | 1 / 1 | 16,357 | 46,660 |
 | `ADVANCED_CIRCUIT_240` | Takt Batches Observed (528) | 1 of 3 | 6 / 6 | 6,768 | 22,765 |
 | `ADVANCED_CIRCUIT_240_BACKED_UP` (variant) | Takt Batches Observed (528, the same clock) | 1 of 3 | 6 / 6 | 6,768 | 22,765 |
 | `LDS_240` | Takt Batches Observed, 6 swings (288) | 1 of 1 | 12 / 12 | 7,056 | 18,549 |
@@ -1018,8 +1018,8 @@ an ingredient). Each holds its share of the target on its copy in every whole cl
 
 - The logistic science build with direct insertion was recorded before only on the clock that was then selected (Euclidean Swings); this is its selected clock. Its losses are
   the inserters cut from the belts and the loaders removed; the molten iron comes from infinity pipes and has no loss.
-- The clock cycle of the 230 pick is 12,672 ticks, so a minute holds none: its baseline is one whole clock cycle (the protocol allows a longer baseline with a reason) and
-  the run goes on 12,700 ticks after its last loss, so that the cycle after the losses is whole. It is judged on one cycle before and one after.
+- The period of the 230 pick is 12,672 ticks, so a minute holds none: its baseline is one whole period (the protocol allows a longer baseline with a reason) and
+  the run goes on 12,700 ticks after its last loss, so that the period after the losses is whole. It is judged on one period before and one after.
 - The two advanced circuit 240 jobs have the same clock; one scaffold and one run each, with the same result. The scaffold's lanes end closed, so the sample builds backpressure
   on those belts in both.
 - The scaffolds hold one copy of the advanced circuit and logistic science jobs' three and six copies; the joins of the other copies are not in these runs.
@@ -1033,14 +1033,14 @@ The plain staged start is not the judged start. Seven jobs of the two tables abo
 clock's lock on, runs until every machine made the same in two windows of 3,600 ticks, and the lock opens at the clock's first tick. A second run of each, with
 no change, gave the same verdict, summary and controls entry (only the tick the lock opens at differs, by 1 to 6 ticks). The entries in
 [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json) are these runs, and replace the ones of the plain staged start. Every job holds: the baseline's
-net output is the target over whole clock cycles, the stock guard holds, and the copy makes its share in every whole clock cycle before the first loss and in the cycles after the last one.
+net output is the target over whole periods, the stock guard holds, and the copy makes its share in every whole period before the first loss and in the periods after the last one.
 
-| Job | Clock (window cycle) | Opening: machines at the lock | Clock cycles before / after the losses | Steady state | Last loss recovered |
+| Job | Clock (period) | Opening: machines at the lock | Periods before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
 | `PROCESSING_UNIT_15_CHEST_FED` | Euclidean Swings (384, `434683ff`) | the plant empty, its two inserters windowed | 9 / 9 | 7,073 | 19,009 |
 | `LDS_240` | Takt Batches Observed, 6 swings (288, `f857f0f4`) | four foundries and the plastic plant empty | 12 / 12 | 7,056 | 18,548 |
 | `METALLURGIC_SCIENCE_45` | Time Study Windows Subtick (640, `6475d726`) | empty | 5 / 5 | 6,800 | 22,541 |
-| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672 a clock cycle, `4b6972d2`) | two cable foundries full (200 cables), the circuit plants and the plastic plant empty | 1 / 1 | 16,356 | 46,659 |
+| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672, `4b6972d2`) | two cable foundries full (200 cables), the circuit plants and the plastic plant empty | 1 / 1 | 16,356 | 46,659 |
 | `ADVANCED_CIRCUIT_240` | Takt Batches Observed (528, `bc4e6a6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
 | `ADVANCED_CIRCUIT_240_BACKED_UP` (variant) | the same clock (528, `bc4e6a6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
 | `STONE_BRICK_120_DRILL_DIRECT_INSERT` | Batched Swings observed (144, `ecc4d93e`) | the furnace empty (the drill is held until the fill's opening) | 25 / 25 | 8,343 | 12,230 |
@@ -1048,7 +1048,7 @@ net output is the target over whole clock cycles, the stock guard holds, and the
 - The lock opened 7,200 ticks after the build was placed.
 - **Named limit, copies.** The four jobs of three copies (the two advanced circuit 240 jobs, 230 and stone brick 120) are recorded on one copy: the harness builds the blueprint it is
   given, the sample's scaffold is one copy, and no scaffold of three copies of these builds exists, so the joins of the other two copies are not in these runs.
-- The baseline of the 230 pick is its one whole clock cycle of 12,672 ticks (16,192 of 16,192), as before; the run goes on 12,700 ticks after its last loss.
+- The baseline of the 230 pick is its one whole period of 12,672 ticks (16,192 of 16,192), as before; the run goes on 12,700 ticks after its last loss.
 - The stone brick build's only loss is the output block (the stone comes from a drill that drops into the furnace); it recovers at tick 12,230, 287 ticks after it starts.
 
 ## The container outputs and the steel wagon builds, from the backpressure start
@@ -1058,7 +1058,7 @@ now say `staged: true, backpressure: true`, so the run starts from the backpress
 They hold. All five inserters and the drill have a window (the game's report of the clock's wires), so the lock holds everything back and
 nothing fills before the clock: the lock opened 7,200 ticks after the build was placed (tick 55,525 to 55,528 in the game), both furnaces were empty, and no windowed inserter moved in the fill.
 
-| Job (case) | Clock (window cycle) | Steady state | Baseline (net, whole window cycle) | Losses recovered at |
+| Job (case) | Clock (period) | Steady state | Baseline (net, whole period) | Losses recovered at |
 | --- | --- | --- | --- | --- |
 | `STEEL_PLATE_26_WAGON_CHEST` (`steel-wagon-selected-staged`) | Batched Swings, 1 output swing, subtick (11,520, `fd2943e8`) | 15,120 | 4,992 of 4,992 | 32,646 (drill), 38,163 (output block), 43,280 (drill) |
 | `STEEL_HUB_26_CONTAINER_OUTPUT` (`steel-hub-selected-staged`) | the same clock (11,520, `fd2943e8`) | 15,120 | 4,992 of 4,992 | the same run |
@@ -1074,7 +1074,7 @@ build tick is no move; a hand in any tick from the third on is still refused (`f
 
 Each case was run twice and gives the same summary, tick for tick (the tick the lock opens at differs by up to 5, as elsewhere). Every job holds. The clocks have moved since: these runs are in [container-clock-history-controls.json](container-clock-history-controls.json), and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved):
 
-| Job (case) | Clock (window cycle) | Steady state | Baseline (net, whole window cycle) | Losses recovered at |
+| Job (case) | Clock (period) | Steady state | Baseline (net, whole period) | Losses recovered at |
 | --- | --- | --- | --- | --- |
 | `containers-container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | Takt Batches Observed (384, `22256108`) | 7,144 | 288 of 288 | 14,542 (iron plate cut), 18,382 (output block), 22,312 (copper cable cut) |
 | `containers-container-wagon-filtered`, `-wagon-legendary`, `-wagon-normal` | Takt Batches Observed (192, `5005c6c9`) | 7,056 | 288 of 288 | 14,536 (iron plate cut), 18,376 (output block), 22,216 (iron plate cut) |
@@ -1102,12 +1102,12 @@ sample's scaffold: it is the same clock and the same run as the sample's).
   cannot start at the placement on these builds (the harness's `settle_ticks` is allowed in a staged start for this). The probes count the run from the first tick
   every final machine has a recipe (`steady.after_finals`: 27 ticks for the car, 340 for the silo, 133 for the sample's wagon); the probes' own check of the inserters' ends is left to the host's audit, as the inserters do not know their ends in the placement tick.
 - **Result, Factorio 2.1.24, all four hold:** steady state at tick 7,201 (car), 5,760 (silo) and 15,120 (wagon, hub);
-  the baseline's net output is the target over whole clock cycles; the three losses (the drill stopped or the holmium plates cut, the output blocked, the same again)
+  the baseline's net output is the target over whole periods; the three losses (the drill stopped or the holmium plates cut, the output blocked, the same again)
   each reduce the output and are recovered, the last at tick 14,513, 23,033 and 36,728. As in the families above the second and third loss of the car and
   wagon builds last one tick each, the drill having emptied the container already. The stock guard holds in all four; for the car it is read after the last recovery has
   settled (#587, #803): lowest 98 in the baseline, 168 once settled, 196 at the end. The 72-tick car clock and its waiver are not involved: the record selects 144 ticks.
 - **Stone brick** (the figures here are of the plain staged start; the controls now hold the run from the backpressure start, in "Seven of these picks again" above): the generic test of the missing recordings records `STONE_BRICK_120_DRILL_DIRECT_INSERT` (Batched Swings observed, 144 ticks): steady state at
-  8,207, 2,400 over the baseline's 3,600 ticks, the output block recovered at 12,097, 25 whole clock cycles judged before and after the loss with none short. Its final
+  8,207, 2,400 over the baseline's 3,600 ticks, the output block recovered at 12,097, 25 whole periods judged before and after the loss with none short. Its final
   machine is a furnace, so it has a late recording (`late_recording`, the same reason). Its loss is the output block alone: the stone comes from a drill that drops into the
   furnace, and the generic probe has no drill stop; the supply was not cut. The scaffold holds one copy of the job's three.
 - **`ELECTRIC_FURNACE_20`:** recorded from the backpressure start (see "Loop builds and the backpressure start" below). Its three drills (one for each stone brick furnace) were not wired by the staged
@@ -1126,7 +1126,7 @@ whose pick leaves a part of the build to run before the clock does is started fr
 the whole build is placed with the clock's lock on, the build runs until every machine made the same in two windows of 3,600 ticks, and the lock opens at the clock's first
 tick; the probe runs there). A case with a Lua file of its own (`prelude`) puts the hardware the scaffold lacks in at that tick, before the probe.
 
-| Job (case) | Clock | Start | Window cycles before / after the losses | Steady state | Last loss recovered |
+| Job (case) | Clock | Start | Periods before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
 | `IRON_BACTERIA_380_CULTIVATION` (`iron-bacteria-380`, `-block`, `-nutrients`: one loss each) | Time Study Windows Subtick (1,728, `c537fd21`) | backpressure | 2 / 2 each | 7,056 | 14,348 (bioflux cut), 14,131 (output block), 14,621 (nutrients cut) |
 | `ROCKET_FUEL_60` | Takt Batches Observed (`482a9448`) | backpressure | 28 / 28 | 7,193 | 22,726 |
@@ -1134,7 +1134,7 @@ tick; the probe runs there). A case with a Lua file of its own (`prelude`) puts 
 | `AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER` | Takt Batches Observed (144, `9c4fd9cb`) | backpressure | 25 / 25 | 7,200 | 23,630 (cut copper plate 14,990, output block 19,310, cut gear wheels 23,630) |
 | `ELECTRIC_FURNACE_20` | Takt Batches Observed (864, `c7c3a86f`) | backpressure, `settle_ticks` | 4 / 4 | 7,074 | 23,798 (cut advanced circuits 14,946, output block 20,034, cut advanced circuits 23,798) |
 
-All hold: every copy of the build makes its share of the target in every whole window cycle checked, and the output stock guard holds.
+All hold: every copy of the build makes its share of the target in every whole period checked, and the output stock guard holds.
 
 - **Iron bacteria.** The build makes 111 % of its target (24,320 of 21,888 over the baseline's 3,456 ticks). The probe ends a loss when the output has fallen below the baseline's lowest minute and
   counts it recovered when the output is over the target again, so after the first loss the output is over the target but under the baseline's lowest minute, and the next loss "falls" and is
@@ -1156,17 +1156,17 @@ All hold: every copy of the build makes its share of the target in every whole w
   they stand in the build that is made again, and the clock is wired to each. The case keeps `late_recording` (the recording, which the test uses for the build's hardware, starts where the run ends: `settle_ticks`, which the backpressure
   start now honours, so the recording starts that many ticks after the lock opens, as a staged start's does) and the probe counts from `steady.after_finals`.
   The build makes exactly its target in the baseline (576 of 576 over 3,456 ticks).
-- **Retaken in `scaffold-recordings.game.test.ts`** (agricultural science 250 and iron bacteria 380, on the clocks of #818): every copy of the five-copy build makes 656, 784 and 736 of 800 in its first three window
-  cycles (the start-up) and 800 in each of the 7 after (on an earlier clock: the clock selected now makes 272, 400, 400 and 336 of 400 and then 400); both agricultural builds are judged by the standing rule (per copy, every window cycle from the first third of the samples on: cycles 5 to 10, all 800), now both from the staged start (the one with belts under backpressure started from a warm-up before, and on this clock left
-  copy 2 short in each of the 3 cycles checked and copy 5 in the first); iron bacteria 10,944 in each window cycle checked, 1,043.3 wake-ups a minute in the game against 358.2 in the simulator.
+- **Retaken in `scaffold-recordings.game.test.ts`** (agricultural science 250 and iron bacteria 380, on the clocks of #818): every copy of the five-copy build makes 656, 784 and 736 of 800 in its first three periods
+ (the start-up) and 800 in each of the 7 after (on an earlier clock: the clock selected now makes 272, 400, 400 and 336 of 400 and then 400); both agricultural builds are judged by the standing rule (per copy, every period from the first third of the samples on: periods 5 to 10, all 800), now both from the staged start (the one with belts under backpressure started from a warm-up before, and on this clock left
+  copy 2 short in each of the 3 periods checked and copy 5 in the first); iron bacteria 10,944 in each period checked, 1,043.3 wake-ups a minute in the game against 358.2 in the simulator.
 
 ## Scaffold builds from the backpressure start
 
 Six record jobs of the multi-copy scaffold builds and the two biochamber loop builds, each recorded from the backpressure start (`start: "backpressure"`, 2026-11-19, Factorio 2.1.24) on every copy of its
-scaffold, by the generic test of the missing recordings, and each recorded twice: both runs give the same summary and the same per-copy result, to the tick (agricultural science was recorded again since, once on each new clock). Each case judges every copy by itself: its whole window cycles from steady
-state to the first loss, and the whole window cycles of the last minute after the last loss. The scaffold pins of `scaffold-recordings.game.test.ts` stay as they are.
+scaffold, by the generic test of the missing recordings, and each recorded twice: both runs give the same summary and the same per-copy result, to the tick (agricultural science was recorded again since, once on each new clock). Each case judges every copy by itself: its whole periods from steady
+state to the first loss, and the whole periods of the last minute after the last loss. The scaffold pins of `scaffold-recordings.game.test.ts` stay as they are.
 
-| Job (case) | Clock (window cycle) | Copies built | Window cycles per copy before / after the losses | Steady state | Last loss recovered | Result |
+| Job (case) | Clock (period) | Copies built | Periods per copy before / after the losses | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- | --- |
 | `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` (`automation-science-240-one-output-swing`) | Euclidean Swings (72, `226831de`) | 9 of 9 | 50 / 50 | 7,223 | 30,708 (gear wheel cut 18,972, output block 23,626, copper plate cut 30,708) | holds; the simulator gives it no recovery |
 | `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250`) | Coordinated Sources (480, `481b41f1`) | 5 of 5 | 7 / 7 | 7,072 | 26,173 (bioflux cut 15,803, output block 20,608, nutrients cut 26,173) | holds |
@@ -1176,10 +1176,10 @@ state to the first loss, and the whole window cycles of the last minute after th
 | `ELECTROMAGNETIC_SCIENCE_330` (`electromagnetic-science-330`) | Takt Batches Observed (2,112, `c3b310df`) | 11 of 11 | 1 / 1 | 5,712 | 37,644 | holds: every copy, copies 1 and 3 over whole repeats; pinned |
 
 - **Agricultural science.** The sample states a dead end on each of its lanes, so its build with belts under backpressure is the sample itself, one record job: the same clock, the same result to the tick (as their scaffold pins say). The scaffold's four loaders
-  drain the bioflux and nutrients belts and the packs go into infinity chests, so the case sets `block_sinks` (the output block fills those chests). All five copies make 400 in every window cycle judged.
+  drain the bioflux and nutrients belts and the packs go into infinity chests, so the case sets `block_sinks` (the output block fills those chests). All five copies make 400 in every period judged.
   Recorded again on 2026-12-26, since the generator selects another Coordinated Sources clock (`481b41f1`) now that an inserter waiting on two wakeup lists wakes with the outputs. It was recorded in two runs, each once:
-  [this one](../mechanics/agricultural-science-clock/recordings/losses.json.zst) and [the staged start](../mechanics/agricultural-science-clock/recordings/staged-start.json.zst). Every copy makes 400 in every judged window cycle, and all three losses recover.
-  - **What the two runs do not show:** the simulator gives this clock rare window cycles that come out short, from 16 start ticks the earliest in window cycle 184. The runs cover 69 and 22 window cycles, so they neither confirm nor refute that.
+  [this one](../mechanics/agricultural-science-clock/recordings/losses.json.zst) and [the staged start](../mechanics/agricultural-science-clock/recordings/staged-start.json.zst). Every copy makes 400 in every judged period, and all three losses recover.
+  - **What the two runs do not show:** the simulator gives this clock rare periods that come out short, from 16 start ticks the earliest in period 184. The runs cover 69 and 22 periods, so they neither confirm nor refute that.
 
   The clock before it (`ee529b2a`, the history file keeps its run) was recorded on 2026-12-25, since the generator now checks the selected clock over a longer run and from a full build. The one before that (Takt Batches Observed, 2 swings, 960 ticks, `bfc2e963`) falls short from a full build and is
   not selected any more. The history file keeps its run. Clock `ee529b2a` was recorded in two runs, one of this case (a cap of 35,800 ticks) and the one of `scaffold-recordings.game.test.ts`, each once.
@@ -1187,16 +1187,16 @@ state to the first loss, and the whole window cycles of the last minute after th
     308 ticks (predicted 360 to 1,300).
   - The steady state has an explanation, found after the runs: the test cannot pass before tick 6,960, and from there the trailing minute swings around the target of 15,000 (14,860 to 15,140), so a few packs move the crossing by tens of ticks.
     The short nutrients cut has no confirmed cause. On the clock before, this cut lasted 357 ticks in the game, also shorter than the 360 of the range, but only by 3 ticks, so that does not explain the 308.
-  - As predicted: every copy makes its target in every judged window cycle, all three losses recover, and the baseline's lowest and highest minute are 14,860 and 15,140.
+  - As predicted: every copy makes its target in every judged period, all three losses recover, and the baseline's lowest and highest minute are 14,860 and 15,140.
 - **Automation science 240 with one output swing.** Recorded again on 2026-12-25: the generator now checks every clock with the inserters that fill the shared belt from chests, and does not offer Coordinated Sources
   (72, `e531044d`) any more. That clock recovered from the three losses above (28,403; the history file keeps the run), and does not recover from every cut: with the two copper plate inserters stopped for 130 ticks and the lane left
-  to drain, copy 2 was still short 418 window cycles later in four of five runs (cuts at ticks 21, 22, 24 and 25 of the window cycle: 1,728 to 1,776 of 1,792 packs in the last 56 window cycles; at tick 23 it recovered).
+  to drain, copy 2 was still short 418 periods later in four of five runs (cuts at ticks 21, 22, 24 and 25 of the period: 1,728 to 1,776 of 1,792 packs in the last 56 periods; at tick 23 it recovered).
 - **Automation science 240, copy 2.** In the case with three losses in a row the output block and the copper plate cut last 5 and 4 ticks (the gear wheel cut recovers over the target before it is over the baseline's lowest minute), and after them
-  copy 2 settles into a cycle of five window cycles that makes 30 of 32 once and 34 once (a hand of 2 moves from one window cycle to the next); it makes 1,600 of 1,600 over the 50 window cycles of the last minute,
-  and is short by 2 in 10 of them. Each loss alone (`automation-science-240-gear`, `-block`, `-copper`, from the baseline) holds on all nine copies in every window cycle. A copy after a loss is judged over whole repeats (see the paragraph on `judgeAfterLoss` above): copy 2 makes 1,600 of 1,600 over the last 10 window cycles (two repeats of five), so the case with the three losses holds and is pinned (clock `1c9d4d42`, run ends at tick 16,823).
-- **Electromagnetic science 330.** A window cycle is 2,112 ticks (one whole window cycle judged before the first loss: steady state 5,712, first loss 9,312). After the supercapacitor cut, one copy is short by one hand (16 of 1,056) in the
-  last judged window cycle: copies 1 and 3 in the run of three losses (their window cycles alternate 1,040 and 1,072, and make 2,112 of 2,112 in two), copy 10 in the case of the cut alone (`electromagnetic-science-330-supercapacitors`).
-  The accumulator cut (`-accumulators`) and the output block (`-block`) alone hold on all eleven copies. In the run of three the output block lasted 22 ticks. A copy after a loss is judged over whole repeats: copies 1 and 3 make 4,224 of 4,224 over the last two window cycles (one repeat of two) and the other nine copies 5,280 of 5,280 over five, so the case with the three losses holds and is pinned (clock `c3b310df`, run ends at tick 37,644, with a tail of 18,000 ticks after the last recovery).
+  copy 2 settles into a pattern of five periods that makes 30 of 32 once and 34 once (a hand of 2 moves from one period to the next); it makes 1,600 of 1,600 over the 50 periods of the last minute,
+  and is short by 2 in 10 of them. Each loss alone (`automation-science-240-gear`, `-block`, `-copper`, from the baseline) holds on all nine copies in every period. A copy after a loss is judged over whole repeats (see the paragraph on `judgeAfterLoss` above): copy 2 makes 1,600 of 1,600 over the last 10 periods (two repeats of five), so the case with the three losses holds and is pinned (clock `1c9d4d42`, run ends at tick 16,823).
+- **Electromagnetic science 330.** A period is 2,112 ticks (one whole period judged before the first loss: steady state 5,712, first loss 9,312). After the supercapacitor cut, one copy is short by one hand (16 of 1,056) in the
+  last judged period: copies 1 and 3 in the run of three losses (their periods alternate 1,040 and 1,072, and make 2,112 of 2,112 in two), copy 10 in the case of the cut alone (`electromagnetic-science-330-supercapacitors`).
+  The accumulator cut (`-accumulators`) and the output block (`-block`) alone hold on all eleven copies. In the run of three the output block lasted 22 ticks. A copy after a loss is judged over whole repeats: copies 1 and 3 make 4,224 of 4,224 over the last two periods (one repeat of two) and the other nine copies 5,280 of 5,280 over five, so the case with the three losses holds and is pinned (clock `c3b310df`, run ends at tick 37,644, with a tail of 18,000 ticks after the last recovery).
 - The cases `automation-science-240-gear`, `-block`, `-copper` and `electromagnetic-science-330-accumulators`, `-block`, `-supercapacitors` have no entry in the controls file: they stand beside the case with the three losses, to say which loss each is.
 
 ```
@@ -1211,7 +1211,7 @@ alternatives the record offers, or the one-copy case of the inserter build with 
 run, tick for tick, and the same judgement of each copy (the processing unit 80 clock `bb035c09`: one run, cache off). `pickup-clock-capture.ts` keeps the game's report of the opening in `opening.json` beside the run. The generic case of the
 logistic science build with direct insertion (`start: "backpressure"` in `missing-recordings-clock-fixtures.ts`) is run the same way.
 
-| Job (case) | Clock (window cycle) | Copies built | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
+| Job (case) | Clock (period) | Copies built | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- | --- |
 | `PROCESSING_UNIT_80_CIRCUIT_EXPORT` and `..._BACKED_UP` (`generated-as-is`, `generated-backed-up`) | Coordinated Sources (24, `bb035c09`; one run, cache off) | 1 of 1 | 7,204 | 15,185 (plastic bar cut), 18,857 (output block) | not run on this clock (`77a11859` from the backpressure start: 7,204; 15,209, 18,881) |
 | `UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN` (`generated-one-copy`) | Coordinated Sources (168, `53fb2eed`) | 1 of 3.5 | 7,130 | 16,102 (coal cut), 21,142 (output block), 26,350 (units cut) | free warm-up: 7,131; 16,439, 21,479, 26,687 |
@@ -1220,7 +1220,7 @@ logistic science build with direct insertion (`start: "backpressure"` in `missin
 | `LOGISTIC_SCIENCE_240_DIRECT_INSERT` (generic case `logistic-science-240-direct-insert`) | Coordinated Sources (576, `539e717d`) | 1 of 6 | 7,056 | 14,599 (inserters cut), 19,015 (output block) | plain staged start: 7,056; 14,600, 19,016 |
 | `LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS` (`generated-one-copy`) | Euclidean Swings (96, `f1a52a1a`) | 1 of 6 | 7,152 | 14,567 (inserters cut), 18,791 (output block) | free warm-up: 8,155; 15,624, 19,848 |
 
-All hold: the net output over the baseline's whole window cycles is the target (processing unit 4,800 of 4,800, utility 8,064 of 8,064, inserter 14,400 of 14,400, grenade 14,336 of 14,336,
+All hold: the net output over the baseline's whole periods is the target (processing unit 4,800 of 4,800, utility 8,064 of 8,064, inserter 14,400 of 14,400, grenade 14,336 of 14,336,
 logistic 2,304 of 2,304 and 2,368 of 2,368), every loss falls and is recovered, and the output stock guard holds. On the inserter build each of the three copies makes its 4,800 over the
 baseline, and on the grenade build each of the seven its 2,048.
 
@@ -1249,10 +1249,10 @@ with equal summaries. They are pinned in [missing-recordings-clock-controls.json
 | Job (case) | Clock | Copies built | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- |
 | `UTILITY_SCIENCE_120` (`utility-science-120`) | Takt Batches Observed (672, `8c6d44c1`) | 1 of 7 | 7,135 | 25,951 (cut low density structure 15,871, output block 20,575, cut processing unit 25,951) | holds and recovers from all three; the record says "no recovery" |
-| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` | Coordinated Sources (336, `55ccb230`) | 2 of 7 | 6,960 | 23,312 | holds: both copies 960 of 960 in each of 10 window cycles before and after the losses |
+| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` | Coordinated Sources (336, `55ccb230`) | 2 of 7 | 6,960 | 23,312 | holds: both copies 960 of 960 in each of 10 periods before and after the losses |
 | `MILITARY_SCIENCE_240` | Coordinated Sources (80, `4c0ccc46`) | 5 of 5 | 7,200 | 23,713 | holds: each copy 2,880 of 2,880 |
 | `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY` and `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP` | Coordinated Sources (352, `e8b740d3`) | 1 block (the job's one copy, 480/11 a second; 5.5 of them make 240/s) | 7,120 | 23,895 (cut sulfur 10,720, output block 15,095, cut advanced circuit 19,671) | holds: 2,560 of 2,560; the two jobs have the same clock and the same run |
-| `PRODUCTION_SCIENCE_120_TWO_BELTS` and `..._SHARED_PICKUP` | Euclidean Swings (336, `c766758c`) | 1 of 7 | 6,960 | 21,697 (cut electric furnace 15,985, output block 16,070, cut productivity module 21,697) | holds: 960 of 960 in each of 10 window cycles before and after the losses; both jobs have the same clock and the same run |
+| `PRODUCTION_SCIENCE_120_TWO_BELTS` and `..._SHARED_PICKUP` | Euclidean Swings (336, `c766758c`) | 1 of 7 | 6,960 | 21,697 (cut electric furnace 15,985, output block 16,070, cut productivity module 21,697) | holds: 960 of 960 in each of 10 periods before and after the losses; both jobs have the same clock and the same run |
 
 - **Utility science 120.** The record's verdict for the clock is "no recovery", from the loss of low density structures on the copies that share a lane. The scaffold holds one copy, so no lane is shared
   and the game recovers from the loss (as in "Utility science 120: the selected clock from the staged start" above, now from the backpressure start). The seven-copy scaffold of the jobs is recorded below, "The stamped scaffolds of the job's copies".
@@ -1285,11 +1285,11 @@ The selected clock of each job, from the backpressure start, every copy, the sta
 
 | Job (case) | Clock | Copies built | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- |
-| `UTILITY_SCIENCE_120` (`utility-science-120`) | Takt Batches Observed (672, `8c6d44c1`) | 7 of 7 | 7,135 | 21,919 (cut low density structure 16,225, output block 16,543, cut processing unit 21,919) | holds: each copy 960 of 960 in each of 5 window cycles before and after the losses; recovers from the low density structure stop, where the record says "no recovery" |
-| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` (`utility-science-120-processing-unit-and-lds-on-one-belt`) | Coordinated Sources (336, `55ccb230`) | 7 of 7 | 6,960 | 19,576 | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses |
+| `UTILITY_SCIENCE_120` (`utility-science-120`) | Takt Batches Observed (672, `8c6d44c1`) | 7 of 7 | 7,135 | 21,919 (cut low density structure 16,225, output block 16,543, cut processing unit 21,919) | holds: each copy 960 of 960 in each of 5 periods before and after the losses; recovers from the low density structure stop, where the record says "no recovery" |
+| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` (`utility-science-120-processing-unit-and-lds-on-one-belt`) | Coordinated Sources (336, `55ccb230`) | 7 of 7 | 6,960 | 19,576 | holds: each copy 960 of 960 in each of 10 periods before and after the losses |
 | the same, the flying robot frame cut from the baseline (`...-frames`) | the same | 7 of 7 | 6,960 | 14,892 | holds, same result |
-| `PRODUCTION_SCIENCE_120_TWO_BELTS` (`production-science-120-two-belts`) and `..._SHARED_PICKUP` (`production-science-120-two-belts-shared-pickup`) | Euclidean Swings (336, `c766758c`) | 7 of 7 | 6,960 | 16,682 (cut electric furnace 16,617, output block 16,637, cut productivity module 16,682) | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses; the two jobs have the same clock and the same run |
-| `ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED` (`electromagnetic-science-240-recycler-belt-fed`) | Coordinated Sources (40, `96ff8128`; one run) | 5 of 5 | 7,200 | 15,065 (cut accumulator 15,061, output block 15,063, cut superconductor 15,065) | holds on each copy's stretch (2,892 to 2,894 of 2,880 before the losses, 2,889 to 2,898 after); the recyclers' returns are random, so a copy's window cycles fall short of 32 by a few items (13 to 18 of 90) |
+| `PRODUCTION_SCIENCE_120_TWO_BELTS` (`production-science-120-two-belts`) and `..._SHARED_PICKUP` (`production-science-120-two-belts-shared-pickup`) | Euclidean Swings (336, `c766758c`) | 7 of 7 | 6,960 | 16,682 (cut electric furnace 16,617, output block 16,637, cut productivity module 16,682) | holds: each copy 960 of 960 in each of 10 periods before and after the losses; the two jobs have the same clock and the same run |
+| `ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED` (`electromagnetic-science-240-recycler-belt-fed`) | Coordinated Sources (40, `96ff8128`; one run) | 5 of 5 | 7,200 | 15,065 (cut accumulator 15,061, output block 15,063, cut superconductor 15,065) | holds on each copy's stretch (2,892 to 2,894 of 2,880 before the losses, 2,889 to 2,898 after); the recyclers' returns are random, so a copy's periods fall short of 32 by a few items (13 to 18 of 90) |
 | the same, the output block from the baseline (`...-block`) | the same, one run | 5 of 5 | 7,200 | 15,789 | holds on the stretch, each copy (2,892 to 2,893 after the block) |
 | the same, the superconductor cut from the baseline (`...-superconductors`) | the same, one run | 5 of 5 | 7,200 | 16,113 | **not pinned**; holds on the stretch, each copy (2,885 to 2,903 after the cut) |
 
@@ -1313,7 +1313,7 @@ same-item fixture with the gear assembler; each on the straight belt, the underg
 (`staged: true, backpressure: true` in `capturePickupClockSpeed`) on Factorio 2.1.24, with the standard losses (an ingredient cut, the output block, the other ingredient cut). Each case was run twice with
 the recording cache off, with equal summaries, and is pinned in [pickup-clock-controls.json](pickup-clock-controls.json) (the entry, its clock hash and the game version).
 
-| Job (case) | Clock (window cycle) | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
+| Job (case) | Clock (period) | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- |
 | electromagnetic, straight belt, backed and moving | Takt Batches Swings 1 (352, `e1564393`) | 7,120 | 14,653, 19,005, 22,877 | free warm-up: 7,120; 14,654, 18,878, 22,750 |
 | electromagnetic, underground entrance, backed | same | 7,120 | 14,653, 19,005, 22,877 | free warm-up: 7,120; 14,782, 18,878, 23,230 |
@@ -1322,7 +1322,7 @@ the recording cache off, with equal summaries, and is pinned in [pickup-clock-co
 | electromagnetic, underground exit, moving | same | 7,120 | 16,191, 21,823, 27,455 | free warm-up: 7,121; 16,192, 21,824, 26,112 |
 | same-item, all six | Takt Batches Observed (160, `3a9e7735`) | 7,122 | 14,501, 18,341, 22,181 | free warm-up: 7,123; 14,502, 18,342, 22,182 |
 
-All twelve hold: the net output over the baseline's whole window cycles is the target (1,760 of 1,760 for the electromagnetic builds, 352 of 352 for the same-item builds), every loss falls and is recovered,
+All twelve hold: the net output over the baseline's whole periods is the target (1,760 of 1,760 for the electromagnetic builds, 352 of 352 for the same-item builds), every loss falls and is recovered,
 and the output stock guard holds. The one machine of each build is filled only by inserters with a window, so no inserter moves in the fill (`opening.json` beside each run): the start equals a plain staged start in effect, as for the grenade build above,
 and the runs differ from the free warm-up's by a tick or a few hundred ticks of recovery only. The straight belt and the same-item builds give one run whatever the belt supply; the electromagnetic underground builds
 recover later when the belt moves, as before.
@@ -1338,18 +1338,18 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-10 npm run test:game -- tests/game/
 ## The belt to steel chest to machine sample, from the backpressure start
 
 The sample `ELECTRONIC_CIRCUIT_2_BELT_CHEST` (one assembling machine 3 makes 2 electronic circuits a second; a turbo belt of iron plates, both lanes in stacks of 4, passes an inserter that drops into a steel chest of 4 slots,
-and a second inserter takes the plates from the chest into the machine; every inserter a legendary stack inserter) recorded the clock its record job then selected, `coordinated_sources` (window cycle 480, `bcbbac7e`, stable, 82.5 wake-ups a minute),
+and a second inserter takes the plates from the chest into the machine; every inserter a legendary stack inserter) recorded the clock its record job then selected, `coordinated_sources` (period 480, `bcbbac7e`, stable, 82.5 wake-ups a minute),
 with `missing-recordings-clock.game.test.ts` and `start: "backpressure"` in its case, on Factorio 2.1.24, with `CLOCK_RECORDING_CACHE=off`. The first run (with `BELT_CLOCK_CALIBRATE=1`) wrote the entry in
 [missing-recordings-clock-controls.json](missing-recordings-clock-controls.json); the second run, with no change, gave the same summary. The clock windows all four inserters, the belt inserter among them, and the recorder lists all four.
 The record selects another clock now, and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved).
 
-| Job | Clock (window cycle) | Opening: machines at the lock | Clock cycles before / after the losses | Steady state | Losses fell at | Losses recovered at |
+| Job | Clock (period) | Opening: machines at the lock | Periods before / after the losses | Steady state | Losses fell at | Losses recovered at |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ELECTRONIC_CIRCUIT_2_BELT_CHEST` | Coordinated Sources (480, `bcbbac7e`) | empty (no ingredient, no output), all four inserters windowed | 7 / 7 | 6,960 | 13,483 (iron plate cut), 18,283 (block), 22,507 (copper cable cut) | 17,971, 22,291, 23,291 |
 
-- The lock opened 7,200 ticks after the build was placed. The run holds: the baseline's net output over its 7 whole clock cycles is 112 of 112, the stock guard holds, and the copy makes its share (2 x 480 / 60 = 16 circuits) in every whole clock cycle before the first loss and in the cycles after the last one.
+- The lock opened 7,200 ticks after the build was placed. The run holds: the baseline's net output over its 7 whole periods is 112 of 112, the stock guard holds, and the copy makes its share (2 x 480 / 60 = 16 circuits) in every whole period before the first loss and in the periods after the last one.
 - The run recorded 30,522 ticks: the last recovery at 23,291, the tail of 7,200 and 31 more.
-- The iron plate cut came first, so that the chest's stock is the baseline's. The chest was empty when the lock opened; while nothing was cut or blocked, the belt inserter put 16 plates more into it than the chest inserter took every 4 clock cycles, so it held 64 plates at the steady state, 96 when the cut began and 176 when the run stopped, never near its slot limit of 4 (400 plates). The output fell 2,923 ticks after the cut began, when those 96 plates were used (30 ticks a plate). At that rise the chest would reach 400 plates about 48,000 ticks after the lock opened, past this run: the clock with a full chest is not recorded in the game.
+- The iron plate cut came first, so that the chest's stock is the baseline's. The chest was empty when the lock opened; while nothing was cut or blocked, the belt inserter put 16 plates more into it than the chest inserter took every 4 periods, so it held 64 plates at the steady state, 96 when the cut began and 176 when the run stopped, never near its slot limit of 4 (400 plates). The output fell 2,923 ticks after the cut began, when those 96 plates were used (30 ticks a plate). At that rise the chest would reach 400 plates about 48,000 ticks after the lock opened, past this run: the clock with a full chest is not recorded in the game.
 - The copper cable cut bit: the machine started its last craft with its last cable at tick 22,363 and stood without cable from 22,387 to 22,571; the output fell below the baseline's lowest minute 216 ticks after the cut began, and it recovered 784 ticks after the release.
 - A chest of the full 48 slots is not recorded in the game; its clock is the same (`bcbbac7e`) and its generation is checked in the simulator only.
 
@@ -1361,9 +1361,9 @@ MISSING_RECORDINGS_CAPTURE_DIR=.scratch/belt-chest npm run test:game -- tests/ga
 
 `STONE_BRICK_HALF_DRILL_BELT` makes 0.5 stone bricks per second over one copy. A big mining drill feeds the right lane of a turbo belt.
 The lock opened with that lane full and standing, and with the furnace and both windowed inserter hands empty. Two Factorio 2.1.24 runs
-from the backpressure start each took 31,106 ticks and gave the same summary. The clock made 24 net bricks in each judged 2,880-tick cycle.
+from the backpressure start each took 31,106 ticks and gave the same summary. The clock made 24 net bricks in each judged 2,880-tick period.
 
-| Job | Clock (window cycle) | Loss | Ticks to fall below the baseline | Ticks to recover after release |
+| Job | Clock (period) | Loss | Ticks to fall below the baseline | Ticks to recover after release |
 | --- | --- | --- | ---: | ---: |
 | `STONE_BRICK_HALF_DRILL_BELT` | Coordinated Sources (2,880 ticks, `a477c410`) | Stone cut | 1,309 | 3,505 |
 | | | Output block | 1,295 | 3,505 |
@@ -1381,7 +1381,7 @@ The wagon cases of the first row and `lithium-silo-selected-staged` have [anothe
 The row of `ore-voider-overbeaconed` is also of [the clock before](#the-clocks-chosen-after-the-enable-windows-are-shortened).
 Fifteen hold. The lithium clock with 7 output swings reaches no steady state within 36,000 ticks, as before, and the simulator does not hold it either.
 
-| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
 | --- | --- | ---: | --- | --- |
 | `container-wagon-normal`, `-legendary`, `-filtered` | Time Division Windows (192, `e5bfb612`) | 7,056 | 288 of 288 | 4,061, 3,773, 4,157 |
 | `container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | Takt Batches Observed (384, `ef6a5269`) | 7,144 | 288 of 288 | 3,754, 114, 3,808 |
@@ -1397,7 +1397,7 @@ Fifteen hold. The lithium clock with 7 output swings reaches no steady state wit
 The cases of a row give the same summary. A recovery is a whole minute at the target, so 3,600 ticks is the least after an output of zero.
 A loss that ends before the minute's output has fallen far takes less.
 
-**Wakeups a minute.** The game's are counted over the last whole window cycles of the recording. The simulator's are those of the record.
+**Wakeups a minute.** The game's are counted over the last whole periods of the recording. The simulator's are those of the record.
 
 | Case | Game | Simulator |
 | --- | ---: | ---: |
@@ -1411,13 +1411,13 @@ A loss that ends before the minute's output has fallen far takes less.
 | `electronic-circuit-2-belt-chest` | 67.5 | 67.5 |
 
 - **Lithium with 1 output swing, and `lds-240`:** the wakeups that the simulator does not have are at inserters that take from a machine, not at the container. The simulator counts from a start without a loss, the game after the losses. After a loss a machine can keep another amount of its product, so an inserter finds only a part of its hand there and is woken again. Before the first loss of `lds-240` the game and the simulator agree. The output is the same in both states.
-- **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from cycle to cycle.
+- **Ore voider:** the simulator gives the returned ore back evenly, at its expected amount. The game rolls for each craft, so the wakeups of the two inserters at the car vary from period to period.
   The clock before it has 1,414 a minute in the game and 1,575 in the simulator. Both game figures come from an extra reading of the car's contents, which the recording does not hold. The simulator's figures are from the single start of the record. Over 12 start points it has 775 a minute on average for the selected clock and 1,475 for the one before.
-- The steel wagon and the lithium clock with 7 output swings are not in the table: their cycles are longer than the recording.
+- The steel wagon and the lithium clock with 7 output swings are not in the table: their periods are longer than the recording.
 
 The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.
 
-What the recordings do not show: a second run of a case, another start, or a loss that comes less often than the window cycles recorded.
+What the recordings do not show: a second run of a case, another start, or a loss that comes less often than the periods recorded.
 
 ## The clocks that the wakeups at containers moved
 
@@ -1425,7 +1425,7 @@ The clocks are also ranked by the wakeups at containers ([wake-ups.md](../../../
 Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. All five hold.
 The lithium build and the chain have another clock since: [the lithium clock](#the-clocks-chosen-after-the-enable-windows-are-shortened), [the clock of the chain](../mechanics/chest-chain-clock/README.md).
 
-| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
 | --- | --- | ---: | --- | --- |
 | `container-wagon-normal`, `-legendary` | Takt Batches Observed (192, `d3dd0c6a`) | 7,056 | 288 of 288 | 3,754, 3,754, 3,754 |
 | `container-wagon-filtered` | Takt Batches Observed (192, `430c6ae1`) | 7,056 | 288 of 288 | 3,754, 3,754, 3,754 |
@@ -1433,7 +1433,7 @@ The lithium build and the chain have another clock since: [the lithium clock](#t
 | `productivity-module-80-chest-chain` (1 of 6 copies) | Coordinated Sources (72, `3453dc46`) | 7,436 | 800 of 800 | 4,097, 3,896, 3,915 |
 
 - **After the blocked output** the lithium build takes 5,093 ticks to recover, where the clock before took 3,656.
-- **The chain** makes its 16 modules in each of the 50 window cycles before the losses and of the 50 after them.
+- **The chain** makes its 16 modules in each of the 50 periods before the losses and of the 50 after them.
 
 What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start, other losses, or the other five copies of the chain.
 
@@ -1442,7 +1442,7 @@ What the recordings do not show: the wakeups (nobody counted them in the game), 
 The generator now compares [more clocks after it shortens enable windows](../../../docs/clock-candidates.md#after-the-enable-windows-are-shortened). With that, eight cases here got another clock.
 Each clock was recorded once on Factorio 2.1.24, from the backpressure start and with the losses of the case. All hold. The new clock of military science also ran without losses, for its build in `scaffold-recordings.game.test.ts`.
 
-| Case | Clock (window cycle) | Steady state | Baseline (net) | Ticks to recover after each release |
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
 | --- | --- | ---: | --- | --- |
 | `generated-as-is`, `generated-backed-up` (processing units, one run) | Coordinated Sources (24, `6bcebb98`) | 7,204 | 4,800 of 4,800 | 4,253, 3,621 |
 | `military-science-240` (5 of 5 copies) | Coordinated Sources (80, `97f24116`) | 7,200 | 14,400 of 14,400 | 4,781, 4,179, 4,137 |

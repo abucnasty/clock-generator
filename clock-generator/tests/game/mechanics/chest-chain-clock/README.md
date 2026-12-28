@@ -3,7 +3,7 @@
 The productivity module chain with the clock the generator selects after its second tightening, in two games. Each ran
 once in Factorio 2.1.24, on one copy of the six. [recordings.test.ts](recordings.test.ts) reads both recordings without the game.
 
-- [long-run.game.test.ts](long-run.game.test.ts): 410 window cycles from the staged start, every tick of the clock, the hands, the chests
+- [long-run.game.test.ts](long-run.game.test.ts): 410 periods from the staged start, every tick of the clock, the hands, the chests
   and the machines. It is the case `checked steps clock` of the [long run](../../builds/README.md).
 - [losses.game.test.ts](losses.game.test.ts): steady state, then the coal cut, the output blocked and the iron foundries stopped, each until
   the build has recovered. It is the case `productivity-module-80-chest-chain` of the missing recordings.

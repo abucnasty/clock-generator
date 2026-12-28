@@ -575,7 +575,7 @@ const logistic: JobCheck[] = [
             const batched = byMaker(generated, 'planned-belt-slack');
             expect(batched.label).toBe('Takt Batches: 4 output swings in a row');
             expect(batched.belt).toEqual({ kind: 'backed_up' });
-            expect(batched.description).toContain('Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup.');
+            expect(batched.description).toContain('Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup.');
         },
     },
     {

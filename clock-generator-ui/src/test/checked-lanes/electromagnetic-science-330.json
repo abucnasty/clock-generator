@@ -36,7 +36,7 @@
    "verdict": "stable",
    "window_cycle_ticks": 2112,
    "copies": 11,
-   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
+   "description": "The swing schedule the generator plans for the setpoint. The build is simulated with each inserter waiting on its machine's inventory, and each inserter's enable windows are the ticks it moved items. Swings are grouped into batches, one for each group of output swings in a row. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand.",
    "belt": {
     "kind": "backed_up"
    },
@@ -206,7 +206,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings for each group of output swings alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
+   "description": "Takt Batches with fractional swings turned on: an inserter that needs e.g. 3/2 swings for each group of output swings alternates between 1 and 2 swings instead of rounding, which can need fewer or shorter enable windows. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 41 of its 216 swings with accumulator in 27 periods.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1008,7 +1008,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 1408,
    "copies": 11,
-   "description": "Takt Batches with more output swings in a row: 4 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 656 of 704 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1232 of 1408 items over them.",
+   "description": "Takt Batches with more output swings in a row: 4 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 656 of 704 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1232 of 1408 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1146,7 +1146,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 3520,
    "copies": 11,
-   "description": "Takt Batches with more output swings in a row: 5 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1456 of 1760 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 5 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1456 of 1760 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1284,7 +1284,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 2112,
    "copies": 11,
-   "description": "Takt Batches with more output swings in a row: 6 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 976 of 1056 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1936 of 2112 items over them.",
+   "description": "Takt Batches with more output swings in a row: 6 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 976 of 1056 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint. In the clock-only check the build repeats every 2 periods instead of every period, moving 1936 of 2112 items over them.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1422,7 +1422,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 4928,
    "copies": 11,
-   "description": "Takt Batches with more output swings in a row: 7 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1936 of 2464 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
+   "description": "Takt Batches with more output swings in a row: 7 for each output machine instead of 3, shared by its output inserters, while the machine keeps crafting between swings. Batches more swings into fewer, longer enable windows. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. The planning simulation moved 1936 of 2464 items each period; stability is judged by the clock-only check, which runs the enable windows of the blueprint.",
    "belt": {
     "kind": "backed_up"
    },
@@ -1560,7 +1560,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with fewer output swings in a row: 2 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 periods.",
+   "description": "Takt Batches with fewer output swings in a row: 2 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. It is not stable on a lane its copies share. The accumulator lane ends in a dead end. The 11 copies take accumulator from it. When the belt flows east, copy 2 from the entry does not get sufficient items. Its inserter that takes accumulator and supercapacitor misses 38 of its 224 swings with accumulator in 28 periods.",
    "belt": {
     "kind": "backed_up"
    },
@@ -2380,7 +2380,7 @@
    "verdict": "unstable",
    "window_cycle_ticks": 704,
    "copies": 11,
-   "description": "Takt Batches with fewer output swings in a row: 1 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for a backed-up belt. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 4 periods instead of every period, moving 880 of 1408 items over them.",
+   "description": "Takt Batches with fewer output swings in a row: 1 for each output machine instead of 3, shared by its output inserters. The output machine buffers more between swings; useful when the higher swing count is unstable. Made for input lanes with a dead end. Each belt inserter gets the enable windows it needs with backpressure at the pickup. On a moving belt, an inserter can be switched off with a partial hand. In the clock-only check the build repeats every 4 periods instead of every period, moving 880 of 1408 items over them.",
    "belt": {
     "kind": "backed_up"
    },

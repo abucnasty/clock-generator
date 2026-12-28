@@ -18,10 +18,10 @@ recordings without the game.
 
 What the runs show:
 
-- **Rate and losses:** every clock holds its rate and recovers from each loss of its test. No window cycle before the first loss is short of its items.
-- **After the last loss:** in military science, logistic science and rocket fuel no window cycle of the last minute is short. The tests of the other
+- **Rate and losses:** every clock holds its rate and recovers from each loss of its test. No period before the first loss is short of its items.
+- **After the last loss:** in military science, logistic science and rocket fuel no period of the last minute is short. The tests of the other
   three builds stop at the last recovery.
-- **Military science without losses:** each of the 5 copies puts out 64 packs in every window cycle, and each of the 2 rows of output inserters 160.
+- **Military science without losses:** each of the 5 copies puts out 64 packs in every period, and each of the 2 rows of output inserters 160.
 - **Ore voider:** in the baseline 23,989 of 24,000 ore is destroyed. The random range is 232. The car holds 68 ore at most, and the recycler never waits for room.
 
 What they do not show: a second run, another start, other losses, the wakeups, or the other five copies of logistic science.
