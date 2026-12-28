@@ -83,7 +83,7 @@ describe("the per-branch clock of a build with inserters outside the shared plan
     });
 });
 
-// The local choice for one copy ends on a clock of 20 wakeups a minute. There inserters 2 and 3 take from the lanes of belt 5 with the windows of
+// The local choice for one copy ends on a clock of 30 wakeups a minute. There inserters 2 and 3 take from the lanes of belt 5 with the windows of
 // takt_batches_swings_1, and with every inserter on these lanes each gets every second hand only. With the lanes it ends on another clock,
 // which takes the windows for the belt from euclidean_swings and holds
 describe("the per-branch clock of a build whose inserters share lanes", () => {
@@ -93,8 +93,10 @@ describe("the per-branch clock of a build whose inserters share lanes", () => {
             { logger: quiet, makerLog: event => { if (event.event === "composition") compositions.push(event as Composition); } });
         const read = (event: Composition) => [event.outcome, event.wake_ups, event.parts["belt:5"], (event.reason as MakerReason | null)?.code ?? null];
         // the clock that the choice for one copy ends on is dropped, and never listed
-        const fewest = compositions.filter(event => event.wake_ups === 20).map(read);
-        expect(fewest).toEqual([["taken", 20, "takt_batches_swings_1", null], ["dropped", 20, "takt_batches_swings_1", "does_not_hold_with_copies"]]);
+        expect(Math.min(...compositions.flatMap(event => event.wake_ups ?? []))).toBe(30);
+        const fewest = compositions.filter(event => event.wake_ups === 30).map(read), dropped = ["dropped", 30, "takt_batches_swings_1", "does_not_hold_with_copies"];
+        // the second one dropped is tried after it, with other windows for assembler 2
+        expect(fewest).toEqual([["taken", 30, "takt_batches_swings_1", null], dropped, dropped]);
         expect(compositions.filter(event => event.outcome === "listed").map(read)).toEqual([["listed", 40, "euclidean_swings", null]]);
         const donor = generated.alternatives.find(it => it.id === "takt_batches_swings_1")!;
         expect(donor.checked_lanes!.rows.filter(row => row.belt_id === 5).map(row => row.status)).toEqual(["failed", "failed"]);
