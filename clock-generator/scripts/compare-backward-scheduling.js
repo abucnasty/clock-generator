@@ -7,7 +7,7 @@
 //                 swings with a part of one, so such an inserter counts by its hands
 //   verdict       whether the walk accepts the clock, and whether the simulator finds it stable
 // A <build> is a job of the blast's record (config-COPPER_CABLE_FAST), a sample (COPPER_CABLE_FAST) or a config file; without one, every job of
-// the record runs, which takes about three minutes. --json writes all that was found to a file. Run `npm run compile` first.
+// the record runs, which takes about seven minutes. --json writes all that was found to a file. Run `npm run compile` first.
 //
 // Each run goes on until its state comes back, so what follows is known for good. The hands of the two are then compared over the
 // least span that is a whole number of repeats of both. Where the simulator's state does not come back in RUN_CYCLES window cycles, the hands
