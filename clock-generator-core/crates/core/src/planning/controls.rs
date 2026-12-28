@@ -830,18 +830,19 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     if let (Some(c), Some(_)) = (source_chest, sink_chest) {
         // fromChestToChest: the source chest holds a stack of the inserter's in all, its items summed. An infinity chest
         // never runs out, so its other takers change nothing
-        let own_hand = tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size });
         let takers = f.b.inserters.iter().filter(|o| o.source == a.source);
         let every_hand: f64 = takers.clone().map(|o| o.stack_size).sum();
         if takers.count() == 1 || matches!(f.world.containers[c].kind, ContainerKind::Constant) {
-            return Ok(own_hand);
+            return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size }));
         }
         // a chest that can run out keeps a full hand for each other taker, unless it has no room left for an item of this
-        // inserter: a small chest, or one that other items fill, may never hold that many
+        // inserter: a small chest, or one that other items fill, may never hold that many. A hand holds at most one stack
+        // of the item, so a full slot of barrels is enough for a hand of 16
         let mut ways = vec![tree.push(Node::ChestHoldsInAll { container: c, at_least: every_hand })];
         for &item in f.labels.containers[c].1.iter().filter(|&&item| a.items.contains(&f.world.items[item])) {
             let full = tree.push(Node::ChestFullFor { container: c, item });
-            ways.push(tree.all_or_any(true, vec![full, own_hand]));
+            let hand = tree.push(Node::ChestHoldsInAll { container: c, at_least: a.hand_for(&f.world.items[item]) });
+            ways.push(tree.all_or_any(true, vec![full, hand]));
         }
         return Ok(tree.all_or_any(false, ways));
     }

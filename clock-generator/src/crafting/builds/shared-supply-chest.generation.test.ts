@@ -71,4 +71,20 @@ describe('inserters that take from one chest, one of them into a chest or a car'
             [[chest(1), chest(2)], ...ids.map((id): [End, End] => [chest(2), chest(id)]), ...ids.map((id): [End, End] => [chest(id), machine])]));
         expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
     });
+
+    it('gets a stable clock where a full slot holds fewer barrels than the inserter into the next chest can carry', () => {
+        const barrel = { name: 'barrel', quality: 'normal' };
+        const slot = (id: number) => ({ id, type: 'buffer-chest', storage_size: 1, item_filter: barrel });
+        const filler = (id: number): End => ({ type: 'machine', id });
+        const ends: [End, End, number][] = [[chest(1), chest(2), 10], [chest(2), chest(3), 16], [chest(2), filler(1), 10],
+            [chest(3), filler(2), 10], [filler(1), chest(4), 10], [filler(2), chest(4), 10]];
+        const clocks = clocksOf(ConfigSchema.parse({
+            format: 2,
+            setpoint: { item: { name: 'water-barrel', quality: 'normal' }, items_per_second: 9, copies: 1 },
+            machines: [1, 2].map(id => ({ id, recipe: { name: 'water-barrel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 })),
+            belts: [], chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: barrel, request_count: 100 }] }, slot(2), slot(3), products],
+            inserters: ends.map(([source, sink, stack_size], i) => ({ id: i + 1, source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size })),
+        }));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
 });

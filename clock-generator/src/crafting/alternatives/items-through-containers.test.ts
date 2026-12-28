@@ -20,14 +20,16 @@ const gears = (type: string, into_3: object, chests: object[] = [], more: object
 const errorsOf = (config: Config) => [() => validateConfig(config), () => generateClockForConfig(config, { logger: quiet })]
     .map(run => { try { run(); } catch (error) { return (error as Error).message; } return undefined; });
 
+/** The clock of a config that Check accepts */
+const clockFor = (config: Config) => {
+    expect(() => validateConfig(config)).not.toThrow();
+    const { clock_windows, stability_check } = generateClockForConfig(config, { logger: quiet });
+    return { clock_windows, stability_check };
+};
+
 describe('an inserter without filters from a car into another container', () => {
     it.each(['rocket-silo', 'car', 'cargo-wagon'])('gets the clock of the one whose filter names the item, into a %s', type => {
-        const clockOf = (into_3: object) => {
-            const config = gears(type, into_3);
-            expect(() => validateConfig(config)).not.toThrow();
-            const { clock_windows, stability_check } = generateClockForConfig(config, { logger: quiet });
-            return { clock_windows, stability_check };
-        };
+        const clockOf = (into_3: object) => clockFor(gears(type, into_3));
         const clock = clockOf({});
         expect(clock.stability_check.holds).toBe(true);
         expect(clock).toEqual(clockOf(only('iron-plate')));
@@ -40,10 +42,10 @@ describe('an inserter without filters from a car into another container', () => 
         expect(errors({})).toEqual(errors(only('rocket-fuel')));
     }, 60_000);
 
-    it('gets the answers of the one with a filter in a ring of two cars', () => {
-        const errors = (filter: object) => errorsOf(gears('car', filter, [], [stack(chest(3), chest(2), filter)]));
-        // Check accepts the ring; Generate cannot clock two inserters that take from one container yet
-        expect(errors({})).toEqual([undefined, expect.stringMatching(/a chest that 2 inserters take from/)]);
-        expect(errors({})).toEqual(errors(only('iron-plate')));
+    it('gets the clock of the one with a filter in a ring of two cars', () => {
+        const clockOf = (filter: object) => clockFor(gears('car', filter, [], [stack(chest(3), chest(2), filter)]));
+        const clock = clockOf({});
+        expect(clock.stability_check.holds).toBe(true);
+        expect(clock).toEqual(clockOf(only('iron-plate')));
     }, 60_000);
 });
