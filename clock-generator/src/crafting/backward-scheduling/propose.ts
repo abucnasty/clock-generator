@@ -5,7 +5,7 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { duesOf, envelope, gcd, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
@@ -27,7 +27,10 @@ const SPARE_PERIODS = 8;
 const LONGEST_SPARE_CYCLE = 9000;
 /** Chosen: the ticks of a period from which on one spare start in it can be too few */
 const LONG_PERIOD = 2400;
-/** Chosen: the window cycles that a planning run is asked for, as multiples of the period */
+/**
+ * Chosen: the window cycles that a planning run is asked for, as multiples of the period. The periods that a clock can cover with
+ * its spare starts must be among them (`SPARE_PERIODS` here, 1 to 4 or 8 in lane-pace.ts): a build is refused when none can be planned.
+ */
 const REPEATS = [1, 2, 3, 4, 5, 6, 8];
 /** Chosen: the ticks a period can have, times the root of its inserters, until fewer cycles and rounds are walked */
 const FULL_WORK_TICKS = 2500;
@@ -51,6 +54,8 @@ export interface ProposedClock {
 export type ProposalRefusal =
     /** No period gives whole hands: the inserter whose own setting prevents it, where it is one, and what was thrown */
     | { readonly code: "no_whole_hand_period"; readonly inserter: string | null; readonly error: unknown }
+    /** No planning run can be made on the period or on a repeat of it, so none on the window cycle of any clock */
+    | { readonly code: "no_planning_run"; readonly period_ticks: number }
     | { readonly code: "no_clock_proven"; readonly clocks_tried: number }
     | { readonly code: "walk_limit"; readonly limit_ticks: number };
 
@@ -98,7 +103,10 @@ function planOf(config: Config): PeriodPlan {
         hands.delete(id);
     }
     const terminals = terminalsOf(model, hands);
-    return { model, period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), dues: duesOf(terminals, hands, period_ticks) };
+    return {
+        model, period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
+        dues: duesOf(terminals, hands, period_ticks),
+    };
 }
 
 const startsAt = (hands: ReadonlyMap<string, number[]>): Place["starts"] => new Map([...hands].map(([id, ticks]) => [id, { hands: ticks, parts: [] }]));
@@ -338,7 +346,8 @@ function repeated({ windows, window_cycle_ticks: ticks, is_proven }: Candidate, 
  * share a lane, a walk through all of them. It runs no simulator, and only reads `config`.
  *
  * `plansPeriod` says whether a planning run of the build can be made on a window cycle of so many ticks: a clock is repeated
- * until it can. No walk begins once all of them have made `limit` ticks.
+ * until it can, and where no repeat can, the build is refused before any walk. No walk begins once all of them have made `limit`
+ * ticks.
  */
 export function proposeClocks(config: Config, plansPeriod: (ticks: number) => boolean, limit: number = DEFAULT_TICK_LIMIT): Proposal {
     let plan: PeriodPlan;
@@ -348,7 +357,11 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         const inserter = error instanceof OwnControlError ? error.inserter : null;
         return { refusal: { code: "no_whole_hand_period", inserter, error }, work: { walks: 0, ticks: 0 } };
     }
-    const { period_ticks } = plan, walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
+    // without a planned hand there is nothing that a check could count
+    if (plan.judged.length === 0) return { refusal: { code: "no_clock_proven", clocks_tried: 0 }, work: { walks: 0, ticks: 0 } };
+    const { period_ticks } = plan, times = REPEATS.find(it => plansPeriod(period_ticks * it));
+    if (times === undefined) return { refusal: { code: "no_planning_run", period_ticks }, work: { walks: 0, ticks: 0 } };
+    const walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
     const checks = new ClockChecks(plan, walks, size);
     try {
         for (const place of placesOf(config, plan, walks, size)) {
@@ -365,7 +378,6 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     if (chosen.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
-    // a clock over several periods can be planned already, where they are a multiple of these
-    const times = REPEATS.find(it => plansPeriod(period_ticks * it)) ?? 1;
+    // a clock over several periods needs no repeat where they are a multiple of those that can be planned
     return { clocks: chosen.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
 }

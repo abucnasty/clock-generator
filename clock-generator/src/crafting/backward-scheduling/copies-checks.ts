@@ -97,7 +97,7 @@ export class CopiesChecks {
     private shortfallOf(run: WalkResult, hands: ReadonlyMap<string, number>): number | null {
         const { model, copies } = this.copies, last = lastHalfOf(run), record = run.record.slice(-last);
         for (let copy = 0; copy < copies; copy++) {
-            const outputs = model.inserters.filter(it => it.copy === copy && this.plan.terminals.includes(it.original_id) && hands.has(it.id));
+            const outputs = model.inserters.filter(it => it.copy === copy && this.plan.judged.includes(it.original_id) && hands.has(it.id));
             const made = record.reduce((sum, cycle) => sum + outputs.reduce((of_cycle, { id }) => of_cycle + (cycle.get(id)?.length ?? 0), 0), 0);
             const wanted = outputs.reduce((sum, { id }) => sum + hands.get(id)! * last, 0);
             // inserters that share a machine may split its hands in another way than planned, and a walk that does not repeat can end between two hands
@@ -157,7 +157,7 @@ export class CopiesChecks {
     private recoversFromStops(clock: Candidate): boolean {
         const { window_cycle_ticks } = clock, { model } = this.copies;
         const cycles = Math.max(CYCLES_AFTER_STOP.least, Math.min(CYCLES_AFTER_STOP.most, this.cyclesOf(window_cycle_ticks)));
-        return lossesOf(this.plan.model, this.plan.terminals, window_cycle_ticks, this.stop_ticks).every(stop => {
+        return lossesOf(this.plan.model, this.plan.judged, window_cycle_ticks, this.stop_ticks).every(stop => {
             const inserters = stop.inserters && new Set(model.inserters.filter(it => stop.inserters!.has(it.original_id)).map(it => it.id));
             return this.run(clock, Math.ceil(stop.to / window_cycle_ticks) + cycles, { ...stop, inserters }).holds;
         });

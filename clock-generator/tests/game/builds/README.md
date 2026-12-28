@@ -711,6 +711,7 @@ without the option.
 ## Drill-fed builds, the ore voider and the blocked output, from the backpressure start
 
 This section describes the runs of eight record jobs as they were recorded then. The clocks of the silo job and the overbeaconed ore voider have moved since, and the controls hold [the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved).
+The clock of the blocked output at stack size 1 has moved too: [its new run](#the-clocks-counted-in-the-order-in-which-the-inserters-switch-on).
 
 Eight record jobs record the clock the record selects from the backpressure start (`staged: true, backpressure: true` in the case, as `pickup-clock-capture.ts` reads
 them; the ore voider's own capture asks for `staged_start: {backpressure: {}}` and keeps the game's report of the opening in `opening.json`), on Factorio 2.1.24. Each run was repeated once with
@@ -985,7 +986,7 @@ Recorded at Factorio 2.1.24, all six holding their target on every copy and reco
   (`start: "backpressure"`, see "Loop builds and the backpressure start" below): the lock holds the clocked inserters off, the unclocked part fills and runs until every
   machine made the same in two windows of 3,600 ticks, and the lock opens at the clock's first tick. The values in the table for those five are the runs from that
   start (Factorio 2.1.24, 2026-11-19, each repeated on a second run with the same result on every copy, period and loss); the runs from the plain staged start
-  before it differed by at most two ticks in steady state and in the last recovery. The productivity module chain was recorded again since, once, on [the clock selected now](#the-clocks-that-the-wakeups-at-containers-moved). Every copy built holds its share in every whole period checked, before and after the losses.
+  before it differed by at most two ticks in steady state and in the last recovery. The productivity module chain was recorded again since, once, on [the clock selected now](#the-clocks-that-the-wakeups-at-containers-moved). Accumulator 320 was too, on [its clock of now](#the-clocks-counted-in-the-order-in-which-the-inserters-switch-on). Every copy built holds its share in every whole period checked, before and after the losses.
 - The first pick is "no recovery" in the simulator (copper plate stops arriving on the copies that share a lane). In the game all nine copies keep their rate and
   the output comes back after that loss, so the game and the simulator differ, as for utility science 120 above.
 - Named limits: the scaffold of the productivity module chain holds one copy of the job's six, and that of the electromagnetic science recycler build two of five (it is recorded on five copies below, "The stamped scaffolds of the job's copies"); the
@@ -1455,3 +1456,17 @@ Each clock was recorded once on Factorio 2.1.24, from the backpressure start and
 
 The runs, what they show and what they do not show are in [their own folder](../mechanics/shortened-neighbour-clocks/README.md). The summaries of the clocks before are in the
 `*-clock-history-controls.json` file of each family.
+
+## The clocks counted in the order in which the inserters switch on
+
+The wakeups at a machine are now counted in [the order in which inserters that switch on together act](../../../docs/wake-ups.md). With that, two recorded cases got another clock.
+Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. Both hold.
+
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after the release |
+| --- | --- | ---: | --- | ---: |
+| `blocked-output-turbo-stack-1` | Coordinated Sources (192, `0fd3485c`) | 7,056 | 288 of 288 | 4,138 |
+| `accumulator-320` (9 of 9 copies) | Coordinated Sources (972, `53eb875b`) | 6,518 | 15,552 of 15,552 | 4,915 |
+
+After the blocked output both take longer to recover than the clocks before: 4,138 ticks against 3,754, and 4,915 against 4,804.
+
+What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start or other losses. The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.

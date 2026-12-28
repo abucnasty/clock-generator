@@ -279,7 +279,8 @@ describe("an inserter with enable windows of its own, from a container that noth
     });
 
     it("shares one combinator with another of the same windows that never swung, as the build order has it", () => {
-        const config = fed(infinity, { mode: "CLOCKED", ranges: [{ start: 71, end: 71 }] });
+        // the recorded run of the listed clock on 72 ticks passes tick 71 of these 144 by
+        const config = fed(infinity, { mode: "CLOCKED", ranges: [{ start: 71, end: 71 }], window_cycle_ticks: 144 });
         config.inserters.push(structuredClone(config.inserters[0]));
         const { alternatives } = generated(config);
         const swung = alternatives.map(({ result }) => result.serializable_transfer_history.entities.some(it => it.entity_id === "inserter:1"));

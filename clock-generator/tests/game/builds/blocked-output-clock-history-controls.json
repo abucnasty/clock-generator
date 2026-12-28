@@ -1,0 +1,70 @@
+{
+  "meaning": "Superseded native recordings of the blocked-output clock cases, oldest first for each case. Current recordings are in blocked-output-clock-controls.json.",
+  "cases": {
+    "blocked-output-turbo-stack-1": [
+      {
+        "recorded": {
+          "commit": "8e0cd17e",
+          "frozen_head": "8e0cd17e",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
+          "clock_sha256": "2968ad92520467ce17b6c4cddda2e2708575959f504a277ba578b9fe27c56b24",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 5,
+          "period": 192,
+          "window": 3600,
+          "expected": 300,
+          "steady": 7056,
+          "baseline": {
+            "ticks": 3600,
+            "total": 299,
+            "expected": 300,
+            "min": 299,
+            "max": 303,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3456,
+              "items": 288,
+              "expected": 288,
+              "stock_start": 13,
+              "stock_end": 13,
+              "net": 288
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "block output",
+              "start": 10656,
+              "drop": 11156,
+              "release": 11156,
+              "recovered": 14910
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 12,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 14910
+        },
+        "generation": {
+          "period": 192,
+          "expected": 16,
+          "verdict": "stable",
+          "selection": {
+            "id": "takt_batches",
+            "holds": true,
+            "rate": 5,
+            "supply": null
+          },
+          "clock_sha256": "2968ad92520467ce17b6c4cddda2e2708575959f504a277ba578b9fe27c56b24"
+        }
+      }
+    ]
+  }
+}

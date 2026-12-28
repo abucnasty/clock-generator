@@ -570,6 +570,8 @@ fn run_clock(
     }
     // Exact rate pairs carry a reduced fraction of safe whole numbers. Compare it to the budget before narrowing.
     let exact_period = period.filter(|_| o.exact_window_cycle.is_some() || plan.exact.is_some());
+    // What a configured window without a window cycle of its own counts on. A stated duration that is the plan's keeps the plan's ratio.
+    let window_cycle = (w, exact_period.or_else(|| plan.exact.and_then(|_| plan.ticks_of_cycles(plan.recipe_lcm).ok()).filter(|p| p.to_decimal() == w)));
     let over_budget = |ticks, exact: Option<crate::fraction::Fraction>| match exact {
         Some(p) => p.numerator() as i128 >= p.denominator() as i128 * SIMULATION_BUDGET_TICKS as i128,
         None => ticks >= SIMULATION_BUDGET_TICKS,
@@ -656,7 +658,7 @@ fn run_clock(
                 } else {
                     cold_planner_controls(cold_build, &cold_plan_build, plan, &inserter_clocks)?
                 };
-                let (mut world, mut labels) = o.world_on_plan(cold_build, input.data, input.radius, true, &auto, Some(plan))?;
+                let (mut world, mut labels) = o.world_on_window_cycle(cold_build, input.data, input.radius, true, &auto, Some(window_cycle))?;
                 world.leads = if o.pickup_leads()? { Some(Leads::of(&world)) } else { None };
                 world.transfers = Some(Transfers::of(&world));
                 // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
@@ -754,7 +756,7 @@ fn run_clock(
                     }
                 }
                 // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
-                let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
+                let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), window_cycle)?;
                 let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)?;
                 late_output_hands = planned.late_output_hands;
                 for (k, control) in planned.inserters.into_iter().enumerate() {

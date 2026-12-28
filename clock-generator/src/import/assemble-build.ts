@@ -499,6 +499,10 @@ export function assemble(
         belts: beltBaseOf(ids.belts, singleItemFeeders),
     };
     const researched = applyResearch({ machines, drills: { configs: drills }, inserters, belts, chests }, base, inputs.research, data);
+    base.inserters.forEach(({ stack_size: wanted }, index) => {
+        const hand = researched.build.inserters[index].stack_size;
+        if (wanted !== undefined && hand !== undefined && wanted > hand) notes.add("inserter:hand-capped", kept_inserters[index].entity_number, { value: hand });
+    });
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
     const listed = researched.build;

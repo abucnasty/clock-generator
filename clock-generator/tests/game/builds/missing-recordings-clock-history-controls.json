@@ -1913,6 +1913,69 @@
           },
           "clock_sha256": "cfd65cdc5aca52ef1cd930c71fbe2bd9930ba4653d1a5318d3bf13dd277ab628"
         }
+      },
+      {
+        "recorded": {
+          "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
+          "clock_sha256": "709b5f0bc93b407b259de3aa960964cdf7bb2ecd0e2a6bda850a843ec1375d33",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 320,
+          "period": 972,
+          "window": 3600,
+          "expected": 19200,
+          "steady": 6518,
+          "baseline": {
+            "ticks": 3600,
+            "total": 19188,
+            "expected": 19200,
+            "min": 19170,
+            "max": 19224,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 2916,
+              "items": 15552,
+              "expected": 15552,
+              "stock_start": 198,
+              "stock_end": 198,
+              "net": 15552
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "block output",
+              "start": 10118,
+              "drop": 10223,
+              "release": 10223,
+              "recovered": 15027
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 72,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 15027
+        },
+        "generation": {
+          "period": 972,
+          "expected": 5184,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 320,
+            "supply": null
+          },
+          "clock_sha256": "709b5f0bc93b407b259de3aa960964cdf7bb2ecd0e2a6bda850a843ec1375d33"
+        }
       }
     ],
     "electromagnetic-science-330": [

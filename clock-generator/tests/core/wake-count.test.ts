@@ -15,13 +15,14 @@ import { currentRunBackend } from '../../src/crafting/plan/run-backend';
 import { runBuild } from '../../src/crafting/plan/unclocked-run-build';
 import { judgeSharedLanes } from '../../src/crafting/shared-lanes/shared-lane-verdict';
 import { wakeUpsOfStock } from '../../src/crafting/wake-ups/wake-ups';
+import { clockBuildInputs } from '../../src/crafting/trial/trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from '../../src/crafting/trial/trial-long-run';
 import { longRunCounts, wakeCountOf, wakeCountOver, wakeCountRequestOf } from '../../src/crafting/wake-ups/wake-count';
 import { loadCore, openCoreJob } from '../../src/node';
 import { automationRow } from '../../src/test-data/automation-row';
 import { recordedClockOf } from '../configs/recorded-clock';
 import { twoRecyclers, type Recycler } from '../configs/two-recyclers';
-import { coreAddonFile } from './core-backend';
+import { askingMembers, coreAddonFile } from './core-backend';
 
 type Request = { config: string; options: string; copies?: string; members: Record<string, boolean> };
 
@@ -347,4 +348,58 @@ test('a recording the core does not count, or a span that is not the counted one
         expect(longRunCounts(other, config, long_run.wake_count))
             .toStrictEqual(countersOfStock(other.stock, countedInserters(config), other.from_tick, { copies: config.setpoint.copies ?? 1 }, other.to_tick));
     }
+});
+
+/**
+ * The first shows the fault: its feeder's decider is built last, so the simulator updates the feeder before the taker.
+ * So does the game where the feeder is wired to its decider last, as the recorder wires it.
+ * In the last two another inserter opens in the same ticks on a clock with no place in the order. The simulator then sorts none of them by
+ * their deciders, and the one with the lower number comes first
+ */
+test.each([
+    { name: 'of the feeder built last', feeder: 2, taker: 1, unplaced: false },
+    { name: 'of the taker built last', feeder: 1, taker: 2, unplaced: false },
+    { name: 'of the feeder built last, beside one with no place', feeder: 2, taker: 1, unplaced: true },
+    { name: 'of the taker built last, beside one with no place', feeder: 1, taker: 2, unplaced: true },
+])('a feeder and a taker of one machine, switched on in one tick, are counted in the order of their deciders: the decider $name', ({ feeder, taker, unplaced }) => {
+    const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate');
+    const config = ConfigSchema.parse({
+        setpoint: { item: gear, items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+        chests: [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+            { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ],
+        inserters: [
+            { id: feeder, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12 },
+            { id: taker, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
+            ...(unplaced ? [{ id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 1 }] : []),
+        ],
+        belts: [],
+    });
+    // the machine stands at its output block long before both windows open
+    const windows = { [`inserter:${feeder}`]: [{ start: 0, end: 200 }], [`inserter:${taker}`]: [{ start: 0, end: 3 }],
+        ...(unplaced && { 'inserter:3': [{ start: 0, end: 1 }] }) };
+    const [built, options] = clockBuildInputs({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windowMap(windows), 600, quiet, { simulate_window_cycles: 4, machine_stock: true, factorio_states: false });
+    for (const { id, overrides } of built.inserters) {
+        const control = overrides?.enable_control;
+        if (id === 3 && control?.mode === 'CLOCKED') delete control.decider_build_order;
+    }
+    const inOrder = (woken: [number, string][]) => woken.sort(([a, one], [b, other]) => a - b || one.localeCompare(other));
+    // what the simulator's own update list woke, but for the switch-ons
+    const by_simulator: [number, string][] = [];
+    const stock = askingMembers({ wake_activations: true }, answer => {
+        for (const [tick, id, cause] of answer.stock === undefined ? [] : answer.wake_activations) {
+            if (cause !== 'control-finish-enable-edge') by_simulator.push([tick, id]);
+        }
+    }, () => runBuild(built, options).machine_stock!);
+    const counted: [number, string][] = [];
+    wakeUpsOfStock(stock, inserterEnds(config), 1, (id, tick) => counted.push([tick, id]));
+    expect(inOrder(counted)).toEqual(inOrder(by_simulator));
+    // only a feeder updated before the taker finds no room and goes to sleep, and the take wakes it in the same tick
+    expect(counted.some(([tick, id]) => id === `inserter:${feeder}` && tick === 1801)).toBe(feeder > taker !== unplaced);
+
+    const wake_count = wakeCountRequestOf(countedInserters(config));
+    const [answer] = answersTo(requestsOf(() => runBuild(built, { ...options, wake_count })));
+    expectSameCount(config, answer);
 });

@@ -9,6 +9,7 @@ mod own_slots;
 mod world;
 
 pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
+pub use controls::WindowCycle;
 pub(crate) use world::world_on_period;
 
 use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig, SplitterFeed};

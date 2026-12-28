@@ -237,6 +237,25 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
         expect(alternatives.length).toBeGreaterThan(0);
         for (const { result } of alternatives) expectUsersWindows(result, key, user(0, 9, 20));
     });
+
+    it("without a window cycle as with the clock's own named, where that is several output cycles", () => {
+        const arm = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 }, chest = (id: number) => ({ type: "chest", id });
+        const recycler = (window_cycle_ticks?: number) => ConfigSchema.parse({
+            format: 2, setpoint: { item: item("electronic-circuit"), items_per_second: 1, copies: 1, counts: "destroyed" }, belts: [],
+            machines: [{ id: 1, recipe: item("electronic-circuit-recycling"), prototype: "recycler", crafting_speed: 1, productivity: 0, result_target: chest(14) }],
+            chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: item("electronic-circuit"), request_count: 100 }] },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }, { id: 14, type: "car" }],
+            inserters: [
+                { id: 1, source: chest(1), sink: { type: "machine", id: 1 }, ...arm, filters: [item("electronic-circuit")], overrides: { enable_control: user(1921, 1960, window_cycle_ticks) } },
+                ...["iron-plate", "copper-cable"].map((name, index) => ({ id: index + 2, source: chest(14), sink: chest(2), ...arm, filters: [item(name)] })),
+            ],
+        });
+        const clocks = (window_cycle_ticks?: number) => generated(recycler(window_cycle_ticks)).alternatives.map(({ id, verdict, result }) =>
+            ({ id, verdict, windows: result.clock_windows, wakeups: result.stability_check.as_built?.wake_ups?.wake_ups_per_minute }));
+        const named = clocks(3840);
+        expect(named.length).toBeGreaterThan(0);
+        expect(clocks()).toEqual(named);
+    });
 });
 
 describe("a drill whose own enable windows can never open", () => {

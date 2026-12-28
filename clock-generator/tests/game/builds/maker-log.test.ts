@@ -15,8 +15,8 @@ const LANE_KINDS = ['job_lanes', 'lane_facts'];
 const REGION_KINDS = ['region_stagger'];
 /** The kinds of event a job gives only where a whole-tick Takt Batches call runs the window room step, which depends on the build */
 const STEP_KINDS = ['takt_step'];
-/** The kinds of event a job gives only where the selected clock has wakeups to save (asserted in neighbour-clocks.generation.test.ts); this one has none */
-const NEIGHBOUR_KINDS = ['neighbour', 'neighbour_outcome'];
+/** The kinds of event a job gives only where a neighbour of the selected clock is made (asserted in neighbour-clocks.generation.test.ts); this one drops each neighbour before that */
+const NEIGHBOUR_OUTCOME_KINDS = ['neighbour_outcome'];
 /** The kinds of event a job gives only when CLOCK_FIND_PREVIEW is "0" or "1" (find_preview only on "1"); the blast passes the switch through (scripts/blast/key.py) */
 const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 /** The kinds of event a job gives only when its generation asks for a priced proof (Search deeper) through the Node core */
@@ -62,8 +62,8 @@ describe('the maker log of a blast job', () => {
     }, 240_000);
 
     it('has every event of the schema but those of the lanes the copies share and of repeated groups, each line of the job', () => {
-        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it) && !NEIGHBOUR_KINDS.includes(it) && !FIND_KINDS.includes(it) && !PROOF_KINDS.includes(it) && !STAGED_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
-        for (const kind of [...REGION_KINDS, ...STAGED_KINDS, ...NEIGHBOUR_KINDS]) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
+        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it) && !NEIGHBOUR_OUTCOME_KINDS.includes(it) && !FIND_KINDS.includes(it) && !PROOF_KINDS.includes(it) && !STAGED_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
+        for (const kind of [...REGION_KINDS, ...STAGED_KINDS, ...NEIGHBOUR_OUTCOME_KINDS]) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         for (const kind of PROOF_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         if (process.env.CLOCK_FIND_PREVIEW === undefined) for (const kind of FIND_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         expect(events.every(it => it.job === 'config-ACCUMULATOR_320')).toBe(true);

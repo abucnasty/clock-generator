@@ -1,5 +1,5 @@
 //! Assemble the initial world, ordered labels, controls and scheduler from the resolved build.
-use super::controls::{always, control_of};
+use super::controls::{always, control_of, WindowCycle};
 use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::config::{FactorioGameData, RadiusTable};
@@ -265,7 +265,7 @@ pub fn world_of_in(build: &Build, data: &FactorioGameData, radius: &RadiusTable,
     world_on_period(build, data, radius, controlled, order, planner, None, None)
 }
 
-pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>, plan: Option<&crate::plan::Plan>) -> Res<(World, Labels)> {
+pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &RadiusTable, controlled: bool, order: TakerOrder, planner: &[(String, Control)], exact: Option<crate::fraction::Fraction>, window_cycle: Option<WindowCycle>) -> Res<(World, Labels)> {
     let (belts, machines, chests, inserters) = (&build.belts, &build.machines, &build.chests, &build.inserters);
     let mut names: BTreeSet<&crate::ItemRef> = BTreeSet::new();
     for (_, c) in chests {
@@ -916,7 +916,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             control: match (controlled, planner.iter().find(|(id, _)| *id == a.id)) {
                 (false, _) => always(),
                 (true, Some((_, c))) if a.control.as_ref().is_none_or(|c| c.mode == "AUTO") => c.clone(),
-                (true, _) => control_of(&a.id, &a.control, exact, plan)?,
+                (true, _) => control_of(&a.id, &a.control, exact, window_cycle)?,
             },
         });
     }
@@ -953,7 +953,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             bonus_step: d.bonus_step,
             results_placed: 0.0,
             target,
-            control: if controlled { control_of(&d.id, &d.control, exact, plan)? } else { always() },
+            control: if controlled { control_of(&d.id, &d.control, exact, window_cycle)? } else { always() },
             // SuppliedBurnerEnergy: a drill that has not worked yet holds no energy
             energy: d.burner_per_tick.map(|per_tick| crate::world::SuppliedBurner { per_tick, buffer: 0.0 }),
             attempted_drop: false,

@@ -55,6 +55,12 @@ pub struct InserterSeries {
     /// An inserter that takes from a container and puts into one that keeps its slots, not in the "hand" details: whether its
     /// hand is empty and that one has no room for anything it carries. It sleeps there for room then, and shows another state
     pub waits_for_room: Option<Runs<bool>>,
+    /// Not in the "hand" details: its decider's place in the order the deciders were built, by which the World updates the
+    /// inserters it switches on in one tick
+    pub decider_build_order: Option<f64>,
+    /// Not in the "hand" details: its place among the members of the update list, for one that a clock switches on. The World
+    /// updates the later of two first where it does not sort a tick's switch-ons by their deciders
+    pub scheduler_place: Option<f64>,
 }
 
 /// A bar as the recorder writes it (machine-stock.ts `barOf`): rounded to four decimals, within 0 to 1
@@ -150,7 +156,8 @@ impl Stock {
         let inserters = world
             .inserters
             .iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(index, a)| {
                 let [drill_drops, sink_drill_drops] = containers_of(a)
                     .map(|end| drills_at(world, end).filter(|_| !hands_only).map(|drills| (drills, Runs::default())));
                 InserterSeries {
@@ -163,6 +170,9 @@ impl Stock {
                     drill_drops,
                     sink_drill_drops,
                     waits_for_room: room_hidden_at(world, a).filter(|_| !hands_only).map(|_| Runs::default()),
+                    decider_build_order: a.control.decider_build_order.filter(|_| !hands_only),
+                    scheduler_place: Some(world.sched.member_of[index]).filter(|&member| !hands_only && a.control.looks_ahead && member != usize::MAX)
+                        .map(|member| member as f64),
                 }
             })
             .collect();

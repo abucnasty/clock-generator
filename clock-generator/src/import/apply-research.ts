@@ -168,7 +168,8 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         const prototype = (inserter.prototype as string | undefined) ?? STACK_INSERTER;
         const spec = data.inserter[prototype];
         if (spec === undefined) return void outside.push({ kind: "inserter", id, reason: "its prototype is not in the data" });
-        const expected = row.stack_size ?? researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, bonuses);
+        const allowed = researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, bonuses);
+        const expected = Math.min(row.stack_size ?? allowed, allowed);
         writes.push({
             kind: "inserter", id, actual: inserter.stack_size as number | undefined, expected,
             absent: researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, total),
@@ -201,9 +202,9 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
  * Puts the research on the build: writes the fields of each row that the base names, from the choice's numbers, and
  * gives the block that says so. It writes a machine's and a silo's productivity as the game pays it (the base and the
  * recipe's research, held between 0 and the recipe's cap, 3 where its data names none), a drill's as the sum without a cap,
- * a drill's machine stop margin as four stack inserter hands, an inserter's hand as the base states it or as its
- * prototype and the research give it, and every belt lane's stack size as 1 plus the belt bonus, at most 4,
- * or as 1 where the base names the lane as one of single items.
+ * a drill's machine stop margin as four stack inserter hands, an inserter's hand as its prototype and the research
+ * allow, or as the base states it where that is smaller, and every belt lane's stack size as 1 plus the belt bonus,
+ * at most 4, or as 1 where the base names the lane as one of single items.
  * A recipe that the choice does not name has 0. A row is left as it is where the rules of
  * `researchDifferences` list it as outside. The build and the base are not changed.
  */

@@ -1,7 +1,13 @@
+import { readFileSync } from "fs";
 import path from "path";
 import { itemRef } from "../../data/item-ref";
 import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
+import { ConfigSchema, type Config } from "../../config";
+import { config_paths } from "../../config/config-paths";
+import type { SerializableClockWindows } from "../clock/clock";
+import { windowMap } from "../installation";
+import { deciderBuildOrderOf } from "../trial/trial-core";
 import { ghostWakeUps, wakeUps } from "./wake-ups";
 import { returnTicksOf, WatchedMachine, WatchingInserter } from "./wake-ups-types";
 import { HANDS } from "../../../tests/game/mechanics/waiting-hands/cases";
@@ -225,20 +231,26 @@ function expanded<T>(changes: [number, T][], ticks: number): T[] {
 const FRONT_EXIT = "wake-ups-capture-2.1.24.json.zst";
 const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
 
+interface CapturedClock { config: Config; windows: SerializableClockWindows; period: number }
+
+/** The place of each inserter's decider in the order the blueprint of the captured clock builds them */
+const decidersOf = ({ config, windows, period }: CapturedClock) => deciderBuildOrderOf(config, windowMap(windows), period);
+
 function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; woken: Map<string, number[]> } {
     interface Series { source: string; sink: string; states: [number, string][]; held: number[]; held_item: [number, string][];
         hand_size: number; return_ticks: number; drop_room?: [number, boolean][]; woken_by_machine: number[] }
     const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", file)) as {
         machine: { products_finished: number[]; true_starts: [number, boolean][]; outputs: Record<string, number[]> };
-        inserters: Record<string, Series>;
+        inserters: Record<string, Series>; clock: CapturedClock;
     };
+    const deciders = decidersOf(fixture.clock);
     const ticks = fixture.machine.products_finished.length;
     const machines: WatchedMachine[] = [{
         machine_id: "machine:1", products_finished: fixture.machine.products_finished,
         true_starts: expanded(fixture.machine.true_starts, ticks), outputs: Object.entries(fixture.machine.outputs).map(([name, series]) => ({ item: itemRef(name), series })),
     }];
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, series]): WatchingInserter => ({
-        inserter_id,
+        inserter_id, decider_build_order: deciders[inserter_id],
         source_machine_id: series.source === "machine" ? "machine:1" : null,
         sink_machine_id: series.sink === "machine" ? "machine:1" : null,
         states: expanded(series.states, ticks), held: series.held, return_ticks: series.return_ticks,
@@ -291,8 +303,9 @@ function agriculturalCapture(): { inserters: WatchingInserter[]; machines: Watch
     interface Machine { products_finished: [number, number][]; true_starts: number[]; fuel_taken: number[]; fuel_put_in: number[];
         outputs: Record<string, [number, number][]> }
     const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", AGRICULTURAL)) as {
-        ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
+        ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>; clock: CapturedClock;
     };
+    const deciders = decidersOf(fixture.clock);
     const { ticks } = fixture;
     const at = (list: number[]) => { const flags = new Array<boolean>(ticks).fill(false); for (const tick of list) flags[tick] = true; return flags; };
     const machines = Object.entries(fixture.machines).map(([machine_id, it]): WatchedMachine => ({
@@ -301,7 +314,7 @@ function agriculturalCapture(): { inserters: WatchingInserter[]; machines: Watch
         outputs: Object.entries(it.outputs).map(([name, series]) => ({ item: itemRef(name), series: expanded(series, ticks) })),
     }));
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, it]): WatchingInserter => ({
-        inserter_id,
+        inserter_id, decider_build_order: deciders[inserter_id],
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,
@@ -817,8 +830,10 @@ function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; mach
         hand_size: number; return_ticks: number; belt_lines?: WatchingInserter["belt_lines"]; woken_by_machine: [number, string][] }
     interface Machine { products_finished: [number, number][]; true_starts: number[]; outputs: Record<string, [number, number][]> }
     const fixture = readCommittedJson(path.join(__dirname, "..", "fixtures", METALLURGIC)) as {
-        ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>;
+        ticks: number; count_from: number; machines: Record<string, Machine>; inserters: Record<string, Series>; clock: Omit<CapturedClock, "config">;
     };
+    const config = ConfigSchema.parse(JSON.parse(readFileSync(config_paths.METALLURGIC_SCIENCE_45, "utf8")));
+    const deciders = decidersOf({ ...fixture.clock, config });
     const { ticks } = fixture;
     const at = (list: number[]) => { const flags = new Array<boolean>(ticks).fill(false); for (const tick of list) flags[tick] = true; return flags; };
     const machines = Object.entries(fixture.machines).map(([machine_id, it]): WatchedMachine => ({
@@ -826,7 +841,7 @@ function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; mach
         outputs: Object.entries(it.outputs).map(([name, series]) => ({ item: itemRef(name), series: expanded(series, ticks) })),
     }));
     const inserters = Object.entries(fixture.inserters).map(([inserter_id, it]): WatchingInserter => ({
-        inserter_id,
+        inserter_id, decider_build_order: deciders[inserter_id],
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,

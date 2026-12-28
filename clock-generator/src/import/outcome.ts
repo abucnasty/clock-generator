@@ -144,6 +144,8 @@ export const NOTE_CODES = [
     "belt-left-out:no-value", "belt-left-out:no-item",
     // an inserter set to take spoiled or fresh items first: the clock does not model spoiling, so its row is as without the setting
     "inserter:spoiled-first", "inserter:fresh-first",
+    // an inserter whose blueprint sets a larger hand than its prototype and the research allow: its row has the allowed hand
+    "inserter:hand-capped",
 ] as const;
 export type NoteCode = (typeof NOTE_CODES)[number];
 
@@ -161,7 +163,7 @@ export interface ImportNote {
     lane?: 1 | 2;
     /** The field of a speeds note: crafting_speed, speed_bonus, productivity or energy_consumption_bonus */
     field?: string;
-    /** A number the words show: the tiles of a side-loading drop */
+    /** A number the words show: the tiles of a side-loading drop, or the hand of a capped inserter */
     value?: number;
     /** The words of an output-line fallback: one plain sentence on what of the lines is not modelled (its rule is the fallback's) */
     reason?: string;

@@ -40,6 +40,13 @@ const withOwnWindow = (config: Config, window_cycle_ticks: number): Config => ({
     }),
 });
 
+/** The config with its output inserters always enabled */
+const withOutputAlwaysOn = (config: Config, ...outputs: number[]): Config => ({
+    ...config,
+    inserters: config.inserters.map((inserter, index) => outputs.includes(inserter.id ?? index + 1)
+        ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: EnableControlMode.ALWAYS } } } : inserter),
+});
+
 /** The starts that each inserter makes with the windows of a clock, once the walk repeats, and the window cycles that repeat */
 function startsWith(config: Config, { windows, window_cycle_ticks: cycle_ticks }: ProposedClock) {
     const model = modelOf(config), flows = flowsOf(config);
@@ -100,7 +107,6 @@ describe("the clocks of a build", () => {
         for (const [id, ranges] of Object.entries(once.windows)) {
             expect(three_times.windows[id], id).toEqual([0, 1, 2].flatMap(cycle => ranges.map(([first, last]) => [first + cycle * ticks, last + cycle * ticks])));
         }
-        expect(clocksOf(from_belt, () => false)[0]).toEqual(once);
     });
 });
 
@@ -177,6 +183,21 @@ describe("a build worked out by hand", () => {
     });
 });
 
+describe("a build whose output inserter is always enabled", () => {
+    it("has only the clocks accepted that bring all its ingredients", async () => {
+        const clocks = clocksOf(withOutputAlwaysOn(await loadBuild(config_paths.LOGISTIC_SCIENCE_240), 2));
+        const acceptanceOf = (windows: ProposedClock["windows"]) => clocks.find(it => JSON.stringify(it.windows) === JSON.stringify(windows))?.is_proven;
+        expect(acceptanceOf({ "inserter:1": [[2, 10], [75, 83]] })).toBe(true);
+        // the simulator does not find this one stable
+        expect(acceptanceOf({ "inserter:1": [[13, 17], [67, 86]] })).toBe(false);
+    });
+
+    it("is refused where no other inserter has a hand to plan", async () => {
+        const config = withOutputAlwaysOn(await loadBuild(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT), 1);
+        expect(refusalOf(config)).toEqual({ code: "no_clock_proven", clocks_tried: 0, walks: 0 });
+    });
+});
+
 describe("the limit", () => {
     it("stops a build at the same count each time, and keeps the clocks that were proven before", () => {
         const whole = proposeClocks(from_chest, always), limit = Math.floor(whole.work.ticks / 2);
@@ -225,6 +246,18 @@ describe("the limit", () => {
 describe("a build is refused", () => {
     it("where no period gives whole hands", () => {
         expect(refusalOf(withOwnWindow(from_chest, 7))).toMatchObject({ code: "no_whole_hand_period", inserter: "inserter:1", walks: 0 });
+    });
+
+    it("before any walk, where no planning run can be made on the period or on a repeat of it", () => {
+        const [{ window_cycle_ticks: period_ticks }] = clocksOf(from_belt), asked: number[] = [];
+        const { work, ...rest } = proposeClocks(from_belt, ticks => {
+            asked.push(ticks);
+            return false;
+        });
+        expect(rest).toEqual({ refusal: { code: "no_planning_run", period_ticks } });
+        expect(work).toEqual({ walks: 0, ticks: 0 });
+        // a clock with spare starts can cover up to eight periods
+        expect(asked).toEqual([1, 2, 3, 4, 5, 6, 8].map(it => it * period_ticks));
     });
 
     it("where no clock is proven", () => {

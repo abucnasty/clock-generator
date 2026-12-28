@@ -85,7 +85,7 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
             asBuilt: { actual_output_items: 15488 },
             assessment: { holds: true, disturbance_trial: { survives: true, on_copies: { survives: true } } },
         });
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4728.211870773855, 9);
+        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4881.029301277235, 9);
 
         for (const mode of ['clock', 'plan'] as const) {
             const request = timelineRequestFor(config, selected, mode);
