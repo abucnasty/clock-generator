@@ -453,6 +453,11 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
      */
     const machinePart = (on: number, tick: number): number => (on & ON_SOURCE) !== 0 && source_alarm?.[tick] === 1
         || (on & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1 ? JOIN_MACHINE_OUTPUTS : JOIN_MACHINE_INPUTS;
+    /**
+     * The end that an alarm of the machines at its sink is booked to. An inserter on the lists of two machines, both alarmed
+     * in the tick, is woken with the results, so by the machine it takes from
+     */
+    const endOfSinkAlarm = (on: number): WatchedEnd => (on & ON_SINK) !== 0 && woke_in === JOIN_MACHINE_OUTPUTS ? "source" : "sink";
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINE_INPUTS;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
@@ -469,7 +474,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             return "source";
         }
         if ((slept & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1 || (slept & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1) {
-            return "sink";
+            return endOfSinkAlarm(slept);
         }
         return droppedByDrill(slept, tick);
     };
@@ -506,7 +511,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             } else {
                 woke_in = machinePart(lists, tick);
                 if ((lists & ON_SINK) !== 0 && sink_alarm !== undefined && sink_alarm[tick] === 1 || (lists & ON_SINK_CONTAINER) !== 0 && sink_placings?.[tick] === 1) {
-                    woke = "sink";
+                    woke = endOfSinkAlarm(lists);
                 } else if ((lists & ON_SOURCE) !== 0 && source_alarm !== undefined && source_alarm[tick] === 1) {
                     woke = "source";
                 } else {

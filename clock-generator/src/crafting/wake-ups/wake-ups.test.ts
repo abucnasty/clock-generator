@@ -488,6 +488,20 @@ describe("the order of the inserters that machines wake in one tick", () => {
         expect(wokenBeside({}, MORE, { "machine:2": [2] }, [], 2, "copper-plate")).toEqual([2]);
     });
 
+    it("books one that a result and a craft start alarm in one tick to the machine it takes from", () => {
+        const wokenAt = (first_take: number, output: string) => {
+            const taken = [0, 1, 2, 3, 4, 5].map(tick => tick >= first_take);
+            const between = withHand(taken.map(it => it ? MORE : WORKING), taken.map(Number), { sink_machine_id: "machine:2" });
+            const source = { ...machine("machine:1", 6, [2]), outputs: [{ item: itemRef(output), series: [1, 1, 1, 1, 1, 1] }] };
+            const woken: [number, string][] = [];
+            wakeUps([between], [source, machine("machine:2", 6, [], [2])], 0, 6, (_, tick, end) => woken.push([tick, end]));
+            return woken;
+        };
+        expect(wokenAt(1, "iron-plate")).toEqual([[2, "source"]]);
+        // it goes to sleep in the tick of the alarms, and its hand does not wait for the item of the result
+        expect(wokenAt(2, "copper-plate")).toEqual([[2, "source"]]);
+    });
+
     it("cannot tell two apart that craft starts woke: each counts itself as the first", () => {
         expect(wokenBeside({ sink_machine_id: "machine:3" }, SPACE, {}, [2])).toEqual([2, 3]);
     });
