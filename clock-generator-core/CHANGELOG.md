@@ -193,7 +193,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: close stacks on an output belt move apart again on lanes whose split places are recorded
 - simulation: the output of a made target counts only that item where an output inserter carries others too
 - simulation: an export belt's item is judged by its own count, also where an output inserter puts it there beside the target
-- contracts: each of the `exports` of `phase_crossings` is an object with `filler_ids` and `item`; the stock detail "hands" gives the held items of inserters whose drops are counted by item
+- contracts: each of the `exports` of `phase_crossings` gives `filler_ids` and `item`; the stock detail "hands" gives the held items of inserters whose drops are counted by item
 
 ### Removed
 
