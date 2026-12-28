@@ -3,6 +3,7 @@ import { withPlanningPeriod } from "../../config/planning-period";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { default_logger, type Logger } from "../../common/logger";
 import { fraction } from "../../data-types/fraction";
+import { DistinctClocks } from "../backward-scheduling/clock-parts";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
 import { withInternalTerminalSwingCount } from "../generate/output-swing-pass";
 import { TargetProductionRate } from "../generate/target-production-rate";
@@ -169,7 +170,8 @@ function withRoomForChance(clocks: readonly ProposedClock[], periods: PlannedPer
             return [];
         }
     });
-    return [...with_room, ...clocks].slice(0, MAX_CLOCKS);
+    const distinct = new DistinctClocks();
+    return [...with_room, ...clocks].filter(it => distinct.add(it)).slice(0, MAX_CLOCKS);
 }
 
 /** The clock of the windows, checked in the simulator. An inserter without windows is always enabled. */

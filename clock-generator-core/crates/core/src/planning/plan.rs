@@ -586,6 +586,8 @@ struct Asked {
     /// What is taken of each result a machine places into a container, in items of its main product: a craft makes every
     /// result, so the machine makes what the result that needs the most crafts asks (`solve_led`)
     placed: Vec<(String, ItemRef, Fraction)>,
+    /// Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing
+    for_fuel: bool,
 }
 
 impl Asked {
@@ -694,15 +696,35 @@ impl View<'_> {
         per_craft(o, m.productivity)
     }
 
-    /// hasFuelOnlyInserter: an inserter into the machine that carries only its fuel, which is no ingredient
-    fn has_fuel_only_inserter(&self, m: &PlanMachine) -> bool {
-        let Some(PlanFuel { item: fuel, .. }) = &m.fuel else { return false };
-        let ingredient = m.takes(fuel);
-        self.fillers(&m.key).iter().any(|entity| self.edges_of(entity).all(|e| e.item == *fuel && !ingredient))
+    /// fuelOnlyInsertersOf: the inserters into the machine that carry only its fuel, which is no ingredient
+    fn fuel_only_inserters_of(&self, m: &PlanMachine, fuel: &PlanFuel) -> Vec<String> {
+        if m.takes(&fuel.item) { return vec![]; }
+        self.fillers(&m.key).into_iter().filter(|entity| self.edges_of(entity).all(|e| e.item == fuel.item)).collect()
+    }
+
+    /// fuelRatioOf: what a craft burns, rounded up to thousandths of an item, over what it makes
+    fn fuel_ratio_of(&self, m: &PlanMachine, fuel: &PlanFuel) -> Res<Fraction> {
+        const FUEL_PARTS_PER_ITEM: f64 = 1000.0;
+        Fraction::of((fuel.per_craft * FUEL_PARTS_PER_ITEM).ceil(), FUEL_PARTS_PER_ITEM)?.div(&self.per_craft_of(&m.key, None)?)
+    }
+
+    /// fuelSuppliersOf: what the fuel-only inserters of a machine take, an even share each, asked of their sources. These
+    /// inserters have clocks of their own (`unplanned_inserter_clocks`), so they are not listed themselves.
+    fn fuel_suppliers_of(&self, machine: &str, output_items: &Fraction, listing: &mut Listing, asked: &mut Asked) -> Res<()> {
+        let m = self.build.machine(machine).expect("a machine");
+        let Some(fuel) = &m.fuel else { return Ok(()) };
+        let inserters = self.fuel_only_inserters_of(m, fuel);
+        asked.for_fuel = true;
+        for entity in &inserters {
+            let hands = self.fuel_ratio_of(m, fuel)?.mul(output_items)?.div(&parse(inserters.len() as f64)?)?.div(&parse(self.hand_of(entity, &fuel.item)?)?)?;
+            self.fillers_of(entity, &hands, &[(fuel.item.clone(), hands)], listing, asked, &[])?;
+        }
+        asked.for_fuel = false;
+        Ok(())
     }
 
     /// loadersOf: with `include_fuel`, a burner's fuel a craft (rounded up to thousandths of an item) is one more item
-    /// a craft takes, unless an inserter brings the fuel alone
+    /// a craft takes, unless an inserter brings the fuel alone (`fuel_suppliers_of`)
     fn loaders_of(&self, machine: &str, output_items: &Fraction, listing: &mut Listing, asked: &mut Asked, include_fuel: bool, except: Option<&ItemRef>) -> Res<()> {
         let m = self.build.machine(machine).expect("a machine");
         let made_per_craft = self.per_craft_of(machine, None)?;
@@ -715,13 +737,11 @@ impl View<'_> {
                 None => ratios.push((item.clone(), ratio)),
             }
         }
-        if let (true, Some(PlanFuel { item: fuel, per_craft, .. }), false) = (include_fuel, &m.fuel, self.has_fuel_only_inserter(m)) {
-            const FUEL_PARTS_PER_ITEM: f64 = 1000.0;
-            let fuel_per_craft = Fraction::of((per_craft * FUEL_PARTS_PER_ITEM).ceil(), FUEL_PARTS_PER_ITEM)?;
-            let add = fuel_per_craft.div(&made_per_craft)?;
-            match ratios.iter_mut().find(|(i, _)| i == fuel) {
+        if let Some(fuel) = m.fuel.as_ref().filter(|fuel| include_fuel && self.fuel_only_inserters_of(m, fuel).is_empty()) {
+            let add = self.fuel_ratio_of(m, fuel)?;
+            match ratios.iter_mut().find(|(i, _)| *i == fuel.item) {
                 Some(r) => r.1 = r.1.add(&add)?,
-                None => ratios.push((fuel.clone(), parse(0.0)?.add(&add)?)),
+                None => ratios.push((fuel.item.clone(), parse(0.0)?.add(&add)?)),
             }
         }
         // a result placed directly is supplied all by the first machine that places it, with no hand
@@ -772,6 +792,7 @@ impl View<'_> {
     fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
         match self.source_of(entity) {
             From::Machine(m) => ask(&mut asked.machines, m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
+            From::Container(c) if asked.for_fuel && self.build.is_constant_supply_of(c, &items[0].0) => Ok(()),
             From::Container(c) => self.container_fillers_of(c, entity, items, listing, asked, path),
             From::Lane(b) => self.belt_fillers_of(b, entity, items, listing, asked, path),
         }
@@ -1078,11 +1099,12 @@ fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(List
         view.loaders_of(m, &parse(1.0)?, &mut Listing::default(), &mut asked, include_fuel, None)?;
         asks.push((m.clone(), asked));
     }
+    let fueled = if include_fuel { fueled_from_outside(view, &mut asks)? } else { vec![] };
     let made = solve_led(&machines, direct, &asks)?;
     let mut listing = Listing::default();
     let mut listed: Vec<String> = Vec::new();
     #[allow(clippy::too_many_arguments)]
-    fn list(machine: &str, view: &View, made: &[(String, Fraction)], asks: &[(String, Asked)], listing: &mut Listing, listed: &mut Vec<String>, include_fuel: bool) -> Res<()> {
+    fn list(machine: &str, view: &View, made: &[(String, Fraction)], asks: &[(String, Asked)], listing: &mut Listing, listed: &mut Vec<String>, include_fuel: bool, fueled: &[String]) -> Res<()> {
         if listed.iter().any(|m| m == machine) {
             return Ok(());
         }
@@ -1092,15 +1114,44 @@ fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(List
             return Ok(());
         }
         view.loaders_of(machine, &items, listing, &mut Asked::default(), include_fuel, None)?;
+        if fueled.iter().any(|m| m == machine) { view.fuel_suppliers_of(machine, &items, listing, &mut Asked::default())?; }
         for next in asks.iter().find(|(m, _)| m == machine).expect("every machine asks").1.asked_machines() {
-            list(next, view, made, asks, listing, listed, include_fuel)?;
+            list(next, view, made, asks, listing, listed, include_fuel, fueled)?;
         }
         Ok(())
     }
     for m in direct.asked_machines() {
-        list(m, view, &made, &asks, &mut listing, &mut listed, include_fuel)?;
+        list(m, view, &made, &asks, &mut listing, &mut listed, include_fuel, &fueled)?;
     }
     Ok((listing, made))
+}
+
+/// fueledFromOutside: adds what the fuel-only inserters ask to the machines whose fuel no machine makes that they supply
+/// themselves, and returns those. A machine in such a loop is planned without its fuel: it burns part of what is planned.
+fn fueled_from_outside(view: &View, asks: &mut [(String, Asked)]) -> Res<Vec<String>> {
+    let mut fuel_asks: Vec<(String, Asked)> = Vec::new();
+    for (machine, _) in asks.iter() {
+        let mut asked = Asked::default();
+        view.fuel_suppliers_of(machine, &parse(1.0)?, &mut Listing::default(), &mut asked)?;
+        fuel_asks.push((machine.clone(), asked));
+    }
+    let next = |machine: &str| -> Vec<&String> {
+        asks.iter().chain(&fuel_asks).filter(|(m, _)| m == machine).flat_map(|(_, asked)| asked.asked_machines()).collect()
+    };
+    let mut fueled = Vec::new();
+    for (machine, asked) in &fuel_asks {
+        let mut reached: Vec<&String> = asked.asked_machines().collect();
+        let mut at = 0;
+        while at < reached.len() {
+            for m in next(reached[at]) { if !reached.contains(&m) { reached.push(m); } }
+            at += 1;
+        }
+        if !reached.contains(&machine) { fueled.push(machine.clone()); }
+    }
+    for (machine, asked) in asks.iter_mut().filter(|(machine, _)| fueled.contains(machine)) {
+        view.fuel_suppliers_of(machine, &parse(1.0)?, &mut Listing::default(), asked)?;
+    }
+    Ok(fueled)
 }
 
 /// fuelRoundedUp with no fuel: the hands as they are, items of no hand dropped, the total summed again, `needed` set
@@ -1776,7 +1827,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     // destroyedTargetBasisOf; under a rate pair it and exhaust.ts compose their periods exactly (exhaust.ts 52-87), not
     // ported
     if s.exact.is_some() {
-        return Err("a target that counts an item destroyed at a rate pair (destroyedTargetBasisOf's exact periods)".into());
+        return Err("A target that counts an item destroyed needs a decimal number as its rate, such as 0.5, not a fraction. The clock generator cannot clock that yet.".into());
     }
     let hand_of = |m: &PlanMachine| b.bringing_in(m, item)[0].hand_for(item);
     // one hand into each machine, each of its own size
@@ -2302,7 +2353,7 @@ pub fn unplanned_inserter_clocks(b: &PlanBuild, window_cycle_ticks: f64, shares:
         let m = b.machine(&a.sink).expect("a fuel-only inserter's sink is a machine");
         let fuel = m.fuel.as_ref().expect("a fuel-only inserter's sink burns fuel");
         let delivery = fuel_delivery_ticks(b, a, &fuel.item)?;
-        let burn = fuel_burn_interval_ticks(a, fuel, share_of(m)) - delivery;
+        let burn = fuel_burn_interval_ticks(b, a, fuel, share_of(m))? - delivery;
         fuel_inserters.push((a, m, fuel, burn, animation_total_of(a)? + 1.0));
     }
     let shared = shared_fuel_clock_ticks(window_cycle_ticks, &fuel_inserters.iter().map(|f| (f.3, f.4)).collect::<Vec<_>>());
@@ -2372,13 +2423,24 @@ fn fuel_delivery_ticks(b: &PlanBuild, a: &PlanInserter, fuel_item: &ItemRef) -> 
     Ok(pickup_ticks_of(b, a, fuel_item) + 4.0 + a.swing_ticks + a.drop_ticks.clone()? + 2.0)
 }
 
+/// `windowsForAHand` (unplanned-inserter-clock.ts): a hand leaves a machine full, and a machine that stops with less than
+/// a hand fills it in several windows
+fn windows_for_a_hand(b: &PlanBuild, a: &PlanInserter, item: &ItemRef) -> f64 {
+    let source = b.machine(&a.source).and_then(|m| m.outputs.iter().find(|o| o.item == *item));
+    let held = source.map_or(f64::INFINITY, |o| libm::fminimum(o.blocked_at, o.stack.unwrap_or(f64::INFINITY)));
+    libm::fmaximum(1.0, (a.hand_for(item) / held).ceil())
+}
+
 /// `fuelBurnIntervalTicks` (unplanned-inserter-clock.ts 236-245): the ticks the fuel a slot is sure to hold lasts a
-/// machine crafting `share` of the time, that share counted 1.1 times (a share of 0 or NaN read as 1)
-fn fuel_burn_interval_ticks(a: &PlanInserter, fuel: &PlanFuel, share: f64) -> f64 {
+/// machine crafting `share` of the time, that share counted 1.1 times (a share of 0 or NaN read as 1), over the windows
+/// that fill a hand, but no less than an arm can do where the fuel itself lasts that long
+fn fuel_burn_interval_ticks(b: &PlanBuild, a: &PlanInserter, fuel: &PlanFuel, share: f64) -> Res<f64> {
     let items = libm::fminimum(a.hand_for(&fuel.item), fuel.slot_limit);
     let burning = libm::fminimum(1.0, libm::fmaximum(share, 0.0) * 1.1);
     let burning = if burning == 0.0 || burning.is_nan() { 1.0 } else { burning };
-    (items / (fuel.per_tick * burning)).floor()
+    let lasts = items / (fuel.per_tick * burning);
+    let shortest = fuel_delivery_ticks(b, a, &fuel.item)? + animation_total_of(a)? + 1.0;
+    Ok(libm::fmaximum((lasts / windows_for_a_hand(b, a, &fuel.item)).floor(), libm::fminimum(lasts.floor(), shortest)))
 }
 
 /// `sharedFuelClockTicks` (unplanned-inserter-clock.ts 264-287) over (burn interval, swing) a fuel clock: the fewest

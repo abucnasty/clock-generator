@@ -63,8 +63,8 @@ it.each([["with", ["iron-gear-wheel", "iron-plate"]], ["without", undefined]] as
 });
 
 it.each([
-    [[["iron-gear-wheel", 0], ["iron-gear-wheel", 5]], 'chest:2: Item "Iron gear wheel" (normal quality) is listed twice in the infinity chest\'s filters'],
-    [[["iron-gear-wheel", -1]], 'chest:2: the count of Item "Iron gear wheel" (normal quality) in the infinity chest\'s filters is below 0'],
+    [[["iron-gear-wheel", 0], ["iron-gear-wheel", 5]], 'Chest 2: Item "Iron gear wheel" (normal quality) is listed twice in the infinity chest\'s filters'],
+    [[["iron-gear-wheel", -1]], 'Chest 2: the count of Item "Iron gear wheel" (normal quality) in the infinity chest\'s filters is below 0'],
 ] as [[string, number][], string][])("refuses the filters %j", (counts, message) => {
     const config = gears([plates, chest(2, ["iron-gear-wheel", 0])]);
     config.chests![1] = chest(2, ...counts) as NonNullable<Config["chests"]>[number];

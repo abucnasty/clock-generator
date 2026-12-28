@@ -29,8 +29,8 @@ mod tests {
 
     #[test]
     fn input_value_contract_checks_extra_positional_fields() {
-        assert!(PrepareOptions::parse("[false,false,false]").is_ok());
-        assert_eq!(PrepareOptions::parse("[false,false,false,false]").err(), Some("prepare_only option: invalid length 4".into()));
+        assert!(PrepareOptions::parse("[false,false,false,false]").is_ok());
+        assert_eq!(PrepareOptions::parse("[false,false,false,false,false]").err(), Some("prepare_only option: invalid length 5".into()));
     }
 
     #[test]

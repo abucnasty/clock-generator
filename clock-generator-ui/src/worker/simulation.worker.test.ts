@@ -2517,9 +2517,9 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         expect(file.inserters[0].overrides?.enable_control).toEqual(enable_control);
         const config = formDataToConfig(configToFormData(file));
         expect(config.inserters[0].overrides?.enable_control).toEqual(enable_control);
-        const refusal = /inserter:1: an explicit CONDITIONAL rule_set is unsupported/;
-        expect(await validate(96, config)).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(refusal) });
-        expect(await send({ type: 'plan', runId: 97, config, streamLogs: false })).toMatchObject({ type: 'error', message: expect.stringMatching(refusal) });
+        const refusal = (inserter: string) => expect.stringContaining(`${inserter}: an explicit CONDITIONAL rule_set is unsupported`);
+        expect(await validate(96, config)).toMatchObject({ type: 'validation-failed', message: refusal('Inserter 1') });
+        expect(await send({ type: 'plan', runId: 97, config, streamLogs: false })).toMatchObject({ type: 'error', message: refusal('inserter:1') });
     });
 });
 

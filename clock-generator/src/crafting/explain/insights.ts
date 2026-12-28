@@ -24,7 +24,7 @@ import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInS
 import { carriedItemsOf } from '../../entities/traits/build-traits';
 import type { OutputLinesEvidence } from '../plan/core-result';
 import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from '../../config/output-line-advisories';
-import { outputLineDropKey } from '../../entities/belt/join/output-line';
+import { outputBeltsNotRun, outputLineDropKey } from '../../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
@@ -340,11 +340,17 @@ export function droppedOntoSharedLaneInsights(config: Config): ClockInsight[] {
  * belt, counting those of every copy, and the config states neither an `output_belt` nor a drop spot (`sink.drop`) for the
  * hands on that belt. The clock is judged as if each hand dropped onto a free belt (checked-lanes.ts: a plain output lane).
  * Without output lines this applies only to shared output lanes. A stated graph uses the listed clock's evidence for
- * each output belt. The note does not decide the clock's verdict.
+ * each output belt. A stated `output_belt` that the simulator cannot run gives one note for the build. The note does not decide
+ * the clock's verdict.
  */
 export function outputLineNotJudgedInsights(config: Config, judged?: OutputLinesEvidence): ClockInsight[] {
-    // a config that states its output belt states its line: its own checks refuse what the generator does not model there
-    if (config.output_lines === undefined && config.output_belt !== undefined) return [];
+    // a config that states its output belt states its line: judged with the copies where the simulator can run it
+    if (config.output_lines === undefined && config.output_belt !== undefined) {
+        return outputBeltsNotRun(config).size === 0 ? [] : [{ id: "output-belt-not-checked", scope: "build", title: "The output belt was not checked",
+            what: "The simulator runs a stated output belt only where the output inserters drop onto turbo belts with stacks of 4. "
+                + "The clock was judged without this output belt.",
+            why: "", explanation: "A clock that is stable here can make less in the game. Check the output rate in the game." }];
+    }
     let lanes;
     try {
         const candidates = config.output_lines === undefined ? sharedLanesOf(config) : buildLanesOf(config);

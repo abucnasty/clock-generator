@@ -395,7 +395,8 @@ describe('agreement with the engine', () => {
                     const shown = Number(maxRateText(totalMachineCapacity(max!, copies)!, 'en-US').replace('/s', ''));
                     expect(shown).toBeGreaterThan(supply * 0.45);
                     expect(highestSetpointOf(max, copies)).toBe(shown);
-                    expect(refusalOf(at(shown, supply, copies))).toBeUndefined();
+                    // the rate is read and planned, and only its period is too long for a clock
+                    expect(refusalOf(at(shown, supply, copies))).toMatchObject({ message: expect.stringMatching(/^Period of [0-9.]+ ticks exceeds maximum allowed 500000 ticks$/) });
                     // a paste fills in the rate of one copy
                     const pasted = targetToFill({ target: { item: fixtureItem('iron-gear-wheel'), items_per_second: most.per_copy_per_second, copies: 1 }, source: 'inferred' });
                     if (copies === 1) expect(pasted.items_per_second).toBe(shown);

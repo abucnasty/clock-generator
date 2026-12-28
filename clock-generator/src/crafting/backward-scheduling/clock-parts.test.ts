@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import type { PlannerNode } from "../../data-types/planner-facts";
 import type { BuildModel, ModelInserter } from "./build-model";
-import { merged, openKits, terminalsOf, wrap } from "./clock-parts";
+import { DistinctClocks, merged, openKits, terminalsOf, wrap, type TickRange } from "./clock-parts";
 
 describe("merged", () => {
     it("joins ranges that overlap or touch, in any order", () => {
@@ -24,6 +24,20 @@ describe("wrap", () => {
 
     it("opens the whole window cycle for a window that is as long", () => {
         expect(wrap(7, 60, 60)).toEqual([[0, 59]]);
+    });
+});
+
+describe("DistinctClocks", () => {
+    it("knows a clock again that repeats another, but not one that is moved by some ticks", () => {
+        const distinct = new DistinctClocks();
+        const add = (window_cycle_ticks: number, one: TickRange[], two: TickRange[]) => distinct.add({ window_cycle_ticks, windows: { one, two } });
+        expect(add(60, [[2, 5]], [[30, 35]])).toBe(true);
+        expect(add(120, [[2, 5], [62, 65]], [[30, 35], [90, 95]])).toBe(false);
+        // 27 ticks later, so that the second window goes over the end of the window cycle
+        expect(add(60, [[29, 32]], [[0, 2], [57, 59]])).toBe(true);
+        // only one of the two is moved, and a window more in one of two periods
+        expect(add(60, [[2, 5]], [[31, 36]])).toBe(true);
+        expect(add(120, [[2, 5], [62, 65]], [[30, 35], [50, 50], [90, 95]])).toBe(true);
     });
 });
 

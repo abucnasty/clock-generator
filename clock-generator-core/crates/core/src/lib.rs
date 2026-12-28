@@ -127,7 +127,7 @@ pub mod run {
     };
     pub(crate) use crate::execution::prepare::{fill, lane_phase_ticks};
     pub(crate) use crate::execution::repeat::{repeat_bin_on_period, subtick_period};
-    pub use crate::execution::run::{Reader, RunInput, clock_run, refused_before_the_run};
+    pub use crate::execution::run::{Reader, RunInput, clock_run, prepare_with_controls, refused_before_the_run};
 }
 pub mod scheduling {
     pub use crate::world::scheduling::{

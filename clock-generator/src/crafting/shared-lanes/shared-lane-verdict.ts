@@ -6,6 +6,7 @@ import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
 import Fraction, { fraction } from '../../data-types/fraction';
 import { EntityId } from '../../entities';
+import { outputBeltsNotRun } from '../../entities/belt/join/output-line';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { fractionOf } from '../../entities/traits/ratio';
 import type { SerializableClockWindows } from '../clock/clock';
@@ -167,11 +168,11 @@ export function judgedWithLines(config: Config, run: RunOfCopies, found: JudgedL
 /**
  * Judges a clock on the lanes its copies share (see the module's description). The runs it makes are decided by the
  * takers' shortfalls alone; a loss they find stands only where a machine or an output inserter of a copy is behind its
- * target rate in the same run (`standing`).
+ * target rate in the same run (`standing`). A stated output belt that the simulator cannot run is left out.
  */
 export function judgeSharedLanes(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle, logger: Logger,
     options: { copies_on_lanes?: number; for_log?: boolean; by_rate?: boolean; feeders?: LaneFeeders } = {}): SharedLaneJudgement {
-    return judgedOnLanes(config, clock_windows, window_cycle, logger, options.copies_on_lanes, new Map(), options.for_log === true,
+    return judgedOnLanes(outputBeltsNotRun(config).size === 0 ? config : withoutOutputBelt(config), clock_windows, window_cycle, logger, options.copies_on_lanes, new Map(), options.for_log === true,
         options.by_rate ?? SHARED_LANES_JUDGED_BY_RATE, options.feeders);
 }
 
