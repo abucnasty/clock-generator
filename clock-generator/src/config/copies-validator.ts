@@ -20,10 +20,11 @@ import type { FactorioData } from '../data/factorio-data-types';
 // (repeated-unit-conversion.ts), and says how the units differ where it cannot.
 //
 // A unit is a connected component of the graph whose nodes are the machines, the buffer chests and the mining drills,
-// and whose edges are the inserters between two nodes and the drill-to-machine and drill-to-chest links. Infinity chests (mocks of an
-// always-available source) and belts do not join units: belts are shared between the units on purpose.
+// and whose edges are the inserters between two nodes and the links to a machine or a chest from a drill that mines into it and from
+// a machine that places its results into it (a recycler). Infinity chests (mocks of an always-available source) and belts do not
+// join units: belts are shared between the units on purpose.
 //
-// Two units are identical when they have the same signature: a canonical string of their nodes and of every inserter
+// Two units are identical when they have the same signature: a canonical string of their nodes and of every inserter and link
 // touching them, where belts are described by their spec (not their id) and nodes by their place in the canonical
 // order (not their id). The canonical order sorts the nodes by their spec and the specs of their inserters and falls
 // back to the id order only to break exact ties. Two units that differ only in the wiring order of otherwise
@@ -165,6 +166,11 @@ function unitsOf(config: UnitBuild, with_speed = true, data?: FactorioData): { n
             ? endOfInserter(config, { type: 'belt', id: drill.target.id, near_lane: drill.target.drop.lane }, nodes)
             : endOfInserter(config, drill.target, nodes);
         edges.push({ from: { node: nodeKey('drill', drill.id) }, to, label: 'mines-into' });
+    }
+    for (const { id, result_target } of config.machines) {
+        if (result_target !== undefined) {
+            edges.push({ from: { node: nodeKey('machine', id) }, to: endOfInserter(config, result_target, nodes), label: 'places-into' });
+        }
     }
 
     // Union-find over the edges whose both ends are nodes.
