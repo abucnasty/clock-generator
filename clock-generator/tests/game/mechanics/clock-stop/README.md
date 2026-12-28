@@ -8,7 +8,7 @@ set to Always on? Recorded in Factorio 2.1.24, one game on five copies. A second
 **Yes, after each of the four stops of this game.** Both inserters put a full hand of 16 eggs into the other egg biochamber
 while the clock stands still, so the build has eggs when the clock starts again.
 
-| Stop at window tick | Clock off, ticks | Packs in the window cycles after it, each copy |
+| Stop at window tick | Clock off, ticks | Packs in the periods after it, each copy |
 | --- | --- | --- |
 | 455 | 300 | 736, then 800 |
 | 566 | 300 | 800 from the first on |
@@ -16,7 +16,7 @@ while the clock stands still, so the build has eggs when the clock starts again.
 | 462 | 9,000 (2.5 minutes) | 720, then 800 |
 
 The stop at 455 has a recorded counterpart. There these two inserters had enable windows, and the other ten had the same
-windows as here. It left 240 packs in the first window cycle and none after it.
+windows as here. It left 240 packs in the first period and none after it.
 
 ## What it does not show
 

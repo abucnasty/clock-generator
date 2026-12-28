@@ -128,7 +128,7 @@ cannot be built in this geometry; generated clocks, including those of a moving 
 ## Generated clocks
 
 The table gives the verdicts of the clocks recorded on 2026-10-20 (Factorio 2.1.21, #274), at all four speeds and both
-mirroring states, with the ordinary electromagnetic targets (30/s turbo to 7.5/s normal), 63 baseline window cycles and the
+mirroring states, with the ordinary electromagnetic targets (30/s turbo to 7.5/s normal), 63 baseline periods and the
 three ordinary disturbances. They are the verdicts of the clocks the generator made then, not of the clocks it selects now.
 A simulator run of the one dispatch (0.27.0) moved the express moving-config verdict from "no recovery" to stable, and since 2026-11-03 the
 [front clock controls](../../../../builds/README.md#front-pickup-operating-clocks) run the turbo tier only, on Factorio 2.1.24: the exit's four
@@ -142,9 +142,9 @@ and recovers after each disturbance.
 
 Both mirroring states agree in every cell. A moving config gets a clock made for moving belts; its express and
 normal verdicts come from moving lane-phase starts this exit cannot have, and on the backed-up exit every one of
-them holds its target in all 63 baseline window cycles and after every disturbance. **A moving config is safe on this
+them holds its target in all 63 baseline periods and after every disturbance. **A moving config is safe on this
 layout.** At normal the config with backpressure had no stable clock on 2026-10-20 (the "unstable" entry above). It got one
-afterwards, and the game holds 176 in every window cycle on it: first the clock made for a moving belt (#275), then the
+afterwards, and the game holds 176 in every period on it: first the clock made for a moving belt (#275), then the
 clock for belts with backpressure that #456 selects, recorded in #479. The normal tier is not among the controls now.
 
 

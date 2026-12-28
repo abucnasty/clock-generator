@@ -123,11 +123,11 @@ rest at 6 to 9 packs start in that first update.
 
 ## An inserter on a clock
 
-One stack inserter with a hand of 16 at a biolab with 16 beacons, enabled by a clock made of combinators: a counter, the position in the window
-cycle, and a decider that gives a signal while the position is in the window. The inserter is enabled 2 ticks after the position is in the
+One stack inserter with a hand of 16 at a biolab with 16 beacons, enabled by a clock made of combinators: a counter, the position in the period
+, and a decider that gives a signal while the position is in the window. The inserter is enabled 2 ticks after the position is in the
 window, for exactly as many ticks as the window is long. A hand of 16 lasts 230400 / 889 = 259.168 ticks at 60 seconds and twice that at 120.
 
-| Clock | Window cycle | Window |
+| Clock | Period | Window |
 | --- | --- | --- |
 | A | 230400 / 889 ticks, a subtick clock | 20 ticks |
 | B | 240 ticks | 120 ticks |
