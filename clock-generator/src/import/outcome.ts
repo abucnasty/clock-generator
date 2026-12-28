@@ -319,7 +319,8 @@ export interface ImportSpeed {
 }
 
 /**
- * A unit: machines, buffer chests and drills joined by inserters, as entity numbers. Belts and infinity chests never join.
+ * A unit: machines, buffer chests and drills, as entity numbers, joined by inserters, by a drill that mines into one of them and
+ * by a recycler that places its results into one. Belts and infinity chests never join.
  * `key` is its lowest machine entity number; `part` the key of the part it belongs to. An inserter belongs to the unit that
  * holds either of its ends; one with a belt or an infinity chest at both ends belongs to none.
  */

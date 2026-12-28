@@ -24,7 +24,7 @@ import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.
 import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import logisticScaffold from 'clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '@/utils/blueprintPaste';
-import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
+import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
@@ -3913,6 +3913,27 @@ describe('a pasted blueprint', () => {
             const next = await importNow(user);
             expect(next.fluid_topology).toBeDefined();
             expect(formDataToConfig(next)).not.toHaveProperty('fluid_topology');
+        });
+
+        it('names the fluid rule of the chosen split, which goes without the connections of the paste', async () => {
+            const foundry = (n: number, x: number, pipe: object) => [
+                at(n, 'foundry', x + 0.5, 0.5, { recipe: 'iron-ore-melting' }), { ...pipe, entity_number: n + 1, position: { x: x - 0.5, y: -2.5 } },
+                ...['iron-ore', 'calcite'].flatMap((name, i) => [
+                    at(n + 2 + i, 'fast-inserter', x + 0.5 + i, 3.5, { direction: 8 }),
+                    at(n + 4 + i, 'infinity-chest', x + 0.5 + i, 4.5, { infinity_settings: { filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } }),
+                ]),
+            ];
+            setSetpoint({ item: fixtureItem('molten-iron'), items_per_second: 1, copies: 1 });
+            const { user, dialog } = await openPreview(blueprintOf([
+                ...foundry(1, 0, { name: 'infinity-pipe', infinity_settings: { name: 'molten-iron', percentage: 0, mode: 'at-most' } }),
+                ...foundry(11, 12, { name: 'pipe' }),
+                ...Array.from({ length: 11 }, (_, i) => at(30 + i, 'pipe', 0.5 + i, -2.5)),
+            ]));
+            const split = await inSettings(dialog).findByRole('radio', { name: /^1 group × 2 copies/ });
+            expect(dialog.textContent).toContain(MODELED_FLUID_SETPOINT_CAPTION);
+            await user.click(split);
+            expect(dialog.textContent).toContain(FLUID_SETPOINT_CAPTION);
+            expect(dialog.textContent).not.toContain(MODELED_FLUID_SETPOINT_CAPTION);
         });
 
         it('keeps both profiles and both pipes on the whole build (guard)', async () => {

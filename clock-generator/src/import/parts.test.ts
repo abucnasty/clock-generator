@@ -477,6 +477,26 @@ describe("parts and canonical unit selections", () => {
         expect(made.parts).toEqual([{ key: 10, units: [10, 20] }, { key: 30, units: [30] }]);
     });
 
+    it("keeps the container a recycler places into, and what empties it, in the recycler's unit", () => {
+        const recyclerSection = (n: number, x: number, bar?: number) => [
+            source(n + 10, x + 0.5, -1.5, "iron-gear-wheel"), arm(n + 11, x + 0.5, -0.5),
+            entity(n, "recycler", x + 1, 2, { direction: 8 }), entity(n + 2, "steel-chest", x + 1.5, 4.5, { bar }),
+            arm(n + 3, x + 1.5, 5.5, 0, "iron-plate"),
+            entity(n + 4, "infinity-chest", x + 1.5, 6.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ];
+        const cable = [assembler(2, 12.5, 1.5, "copper-cable"), source(21, 12.5, -1.5, "copper-plate"), arm(22, 12.5, -0.5),
+            arm(23, 12.5, 3.5), entity(24, "steel-chest", 12.5, 4.5)];
+        const listsOf = (selection: number[]) => {
+            const cut = run(entitiesBlueprint([...recyclerSection(1, 0), ...cable]), { selection });
+            return ["machines", "inserters", "chests"].map(list => numbers(cut, list).sort((a, b) => a - b));
+        };
+        expect.soft(listsOf([2])).toEqual([[2], [22, 23], [21, 24]]);
+        expect.soft(listsOf([1])).toEqual([[1], [4, 12], [3, 5, 11]]);
+        const partsWith = (bar?: number) => run(entitiesBlueprint([...recyclerSection(1, 0), ...recyclerSection(31, 5, bar), ...cable])).parts;
+        expect.soft(partsWith()).toEqual([{ key: 1, units: [1, 31], copies: 2 }, { key: 2, units: [2] }]);
+        expect.soft(partsWith(1)).toEqual([{ key: 1, units: [1, 31] }, { key: 2, units: [2] }]);
+    });
+
     it("pins the made build's original machine keys before answers and after answers", () => {
         for (const b of [run(), settle()]) {
             expect(b.units.map(u => u.key)).toEqual(keysets.flat());
