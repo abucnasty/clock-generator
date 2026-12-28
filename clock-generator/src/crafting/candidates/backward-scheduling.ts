@@ -55,7 +55,6 @@ interface SwingCount {
 
 const REFUSAL_SENTENCES: Record<ProposalRefusal["code"], string> = {
     no_whole_hand_period: "Backward Scheduling made no clock: no period gives whole hands for this build.",
-    copies_share_a_lane: "Backward Scheduling made no clock: copies of the build take items from the same belt lane.",
     no_clock_proven: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
     walk_limit: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
 };
@@ -67,7 +66,6 @@ function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work
     const reason = (): MakerReason => {
         switch (refusal.code) {
             case "no_whole_hand_period": return reasonOf(refusal.code, { cause: refusal.inserter === null ? "calculation" : "own_control", inserter: refusal.inserter });
-            case "copies_share_a_lane": return reasonOf(refusal.code, { copies: refusal.copies, inserter: refusal.inserter });
             case "no_clock_proven": return reasonOf(refusal.code, { clocks_tried: refusal.clocks_tried, walks, ticks });
             case "walk_limit": return reasonOf(refusal.code, { limit_ticks: refusal.limit_ticks, walks, ticks });
         }

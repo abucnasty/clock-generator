@@ -108,10 +108,10 @@ describe("Backward Scheduling", () => {
     }, 120_000);
 
     it("gives the reason where it makes no clock", async () => {
-        const { explored } = await both(config_paths.LOGISTIC_SCIENCE_240);
+        const { explored } = await both(config_paths.UTILITY_SCIENCE_120);
         expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [], not_made: [{
-            id: "backward-scheduling", code: "copies_share_a_lane",
-            sentence: "Backward Scheduling made no clock: copies of the build take items from the same belt lane.",
+            id: "backward-scheduling", code: "no_clock_proven",
+            sentence: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
         }] });
     }, 120_000);
 });

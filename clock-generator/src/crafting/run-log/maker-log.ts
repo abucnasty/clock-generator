@@ -17,7 +17,7 @@ import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledg
 import { inStagedSlot } from "../alternatives/staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-18";
+export const MAKER_LOG_FORMAT = "maker-log-19";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -62,7 +62,6 @@ export const MAKER_REASON_CODES = {
     own_windows_closed: ["window_cycle_ticks"],
     // Backward Scheduling: why it made no clock, and a clock that its own calculation accepted and that is listed as another verdict than stable
     no_whole_hand_period: ["cause", "inserter"],
-    copies_share_a_lane: ["copies", "inserter"],
     no_clock_proven: ["clocks_tried", "walks", "ticks"],
     walk_limit: ["limit_ticks", "walks", "ticks"],
     proven_not_stable: ["window_cycle_ticks", "verdict"],

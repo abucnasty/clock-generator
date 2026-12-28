@@ -93,8 +93,6 @@
     "src/crafting/plan/run-corpus.ts": ["exports"],
     // windowCycleCyclesOf: only tests read it
     "src/crafting/plan/balance.ts": ["exports"],
-    // lineEndsOf: only tests read it
-    "src/crafting/shared-lanes/shared-lane-layout.ts": ["exports"],
     // copiesTrialKey: only tests read it
     "src/crafting/shared-lanes/shared-lane-trial.ts": ["exports"],
     // rateOpenCaseOfBuild: only tests read it

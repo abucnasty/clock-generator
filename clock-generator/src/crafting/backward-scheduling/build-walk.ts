@@ -1,7 +1,7 @@
 import type { BuildModel } from "./build-model";
 import {
     EPS, startState, stateKey,
-    type HandRecord, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
+    type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
 } from "./walk-state";
 
 /** The walks that a caller has made and their ticks, to limit its work */
@@ -159,7 +159,20 @@ function firstAccepted(items: readonly WalkItem[]): WalkItem | null {
     return null;
 }
 
-function amountAvailable({ stop, now }: WalkState, { key, output, source_buffer }: WalkItem): number {
+/** The stack that an inserter takes from: on the first of its lanes that has one within its reach */
+function stackInReach(reaches: readonly LaneReach[]): { lane: LaneReach["lane"]; stack: number } | null {
+    for (const { lane, edge, length } of reaches) {
+        const stack = lane.stackWithin(edge, length);
+        if (stack !== null) return { lane, stack };
+    }
+    return null;
+}
+
+function amountAvailable({ stop, now }: WalkState, { key, reaches, output, source_buffer }: WalkItem): number {
+    if (reaches) {
+        const found = stackInReach(reaches);
+        return found ? found.lane.amountOf(found.stack) : 0;
+    }
     if (output) return output.held;
     if (source_buffer) return source_buffer.amount;
     return stop !== null && stop.item === key && now >= stop.from && now < stop.to ? 0 : Infinity;
@@ -223,7 +236,10 @@ function waitsOnDemand({ slack, now }: WalkState, inserter: WalkInserter, item: 
 
 /** Takes the items out of the source. Returns whether the inserter swings, and does not wait for the rest of its hand. */
 function pickUp({ stop, now }: WalkState, inserter: WalkInserter, item: WalkItem, amount: number): boolean {
-    if (item.output) item.output.held -= amount;
+    if (item.reaches) {
+        const { lane, stack } = stackInReach(item.reaches)!;
+        lane.take(stack, amount);
+    } else if (item.output) item.output.held -= amount;
     else if (item.source_buffer) item.source_buffer.amount -= amount;
     inserter.held += amount;
     inserter.held_item = item;
@@ -321,6 +337,15 @@ function fillFromDrills({ drills }: WalkState): void {
     }
 }
 
+/** Moves the shared lanes on. Nothing comes onto them while the supply of their item is stopped. */
+function moveLanes({ shared_lanes, stop, now }: WalkState): void {
+    for (const [lane, item] of shared_lanes?.lanes ?? []) {
+        lane.is_stopped = stop !== null && stop.item === item && now >= stop.from && now < stop.to;
+        // the lanes stand as they are given on the first tick
+        if (now > 0) lane.step();
+    }
+}
+
 /** Sees at the start of a tick which ingredients each machine takes */
 function openSlots({ machines }: WalkState): void {
     for (const machine of machines) {
@@ -358,8 +383,8 @@ function stepMachines({ machines }: WalkState): void {
 
 /**
  * Walks through the build tick by tick, for `options.cycles` window cycles or until its state comes back. It
- * counts items and ticks only: a belt from outside never runs out, and an inserter is away for the ticks of its swing.
- * The walk adds itself and its ticks to `count`.
+ * counts items and ticks only: a belt from outside never runs out unless the copies share it, and an inserter is away for the ticks of its swing.
+ * The walk adds itself and its ticks to `count`, those of a walk of all copies once for each copy.
  */
 export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, count: WalkCount): WalkResult {
     const state = startState(model, plan, options);
@@ -381,6 +406,7 @@ export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, co
         record.push(hands);
         state.misses = 0;
         for (let tick = 0; tick < cycle_ticks; tick++, state.now++) {
+            moveLanes(state);
             fillFromDrills(state);
             openSlots(state);
             for (const inserter of insertersThatMayAct(state, tick)) act(state, inserter, tick, hands.get(inserter.id)!);
@@ -390,6 +416,6 @@ export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, co
         misses.push(state.misses);
     }
     count.walks++;
-    count.ticks += cycle * cycle_ticks;
+    count.ticks += cycle * cycle_ticks * (state.shared_lanes?.copies ?? 1);
     return { record, cycles: cycle, repeat, misses };
 }

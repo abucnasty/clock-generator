@@ -6,12 +6,14 @@ import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
 import { duesOf, envelope, gcd, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { CopiesChecks } from "./copies-checks";
+import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
 import { joinedHands } from "./spare-starts";
 import type { WalkResult } from "./walk-state";
 
-/** Chosen, not derived: it counts the ticks that all walks of a build make. Of 114 builds that were measured, the largest needs 451 million. */
-const DEFAULT_TICK_LIMIT = 500_000_000;
+/** Chosen, not derived: it counts the ticks that all walks of a build make. Of 171 builds that were measured, the largest needs 1,355 million. */
+const DEFAULT_TICK_LIMIT = 1_500_000_000;
 /** Chosen: the ticks of the walks after which no more clocks are asked whether they hold with their windows moved a tick */
 const MARGIN_TICKS = 5_000_000;
 /** Chosen: the most clocks that are offered, and the clocks that hold without a wasted look after which no more are tried */
@@ -38,7 +40,10 @@ type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overri
 export interface ProposedClock {
     readonly window_cycle_ticks: number;
     readonly windows: Readonly<Windows>;
-    /** Whether the walk kept the output at the setpoint from every start and after every stop. The simulator can still refuse the clock. */
+    /**
+     * Whether the walk kept the output at the setpoint from every start and after every stop, on every copy where the copies share
+     * a lane. The simulator can still refuse the clock.
+     */
     readonly is_proven: boolean;
 }
 
@@ -46,7 +51,6 @@ export interface ProposedClock {
 export type ProposalRefusal =
     /** No period gives whole hands: the inserter whose own setting prevents it, where it is one, and what was thrown */
     | { readonly code: "no_whole_hand_period"; readonly inserter: string | null; readonly error: unknown }
-    | { readonly code: "copies_share_a_lane"; readonly copies: number; readonly inserter: string }
     | { readonly code: "no_clock_proven"; readonly clocks_tried: number }
     | { readonly code: "walk_limit"; readonly limit_ticks: number };
 
@@ -253,8 +257,8 @@ function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
     return [...different].reduce((sum, ranges) => sum + (JSON.parse(ranges) as TickRange[]).length, 0) / window_cycle_ticks;
 }
 
-/** The clocks once more with their hands joined, those that are as good and have a margin. None from the limit on. */
-function joinedOf(checks: ClockChecks, plan: PeriodPlan, clocks: readonly Candidate[], misses: number): Candidate[] {
+/** The clocks once more with their hands joined, those that are as good and have a margin, on every copy too. None from the limit on. */
+function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | null, clocks: readonly Candidate[], misses: number): Candidate[] {
     const joined: Candidate[] = [];
     try {
         for (const { place, window_length, spare } of clocks) {
@@ -264,7 +268,7 @@ function joinedOf(checks: ClockChecks, plan: PeriodPlan, clocks: readonly Candid
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
     }
-    return joined.filter(it => checks.isGood(it) && Math.round(it.misses) <= misses && checks.hasMargin(it));
+    return joined.filter(it => checks.isGood(it) && Math.round(it.misses) <= misses && checks.hasMargin(it) && (!copies || copies.accepts(it)));
 }
 
 /** The best clocks that are good, marked as proven. The kits are asked down the list until there are enough. */
@@ -279,22 +283,31 @@ function provenOf(checks: ClockChecks): Candidate[] {
     return proven;
 }
 
+/** Whether the walk of all copies found nothing against a clock, or none was made */
+const isKeptOnCopies = ({ on_copies }: Candidate) => !on_copies || on_copies.holds && on_copies.recovers === true;
+
 /**
  * The clocks that are offered, the first one first, none where none is proven. Once the walks are at their limit only proven
- * clocks are offered, since the check of another one can be unfinished.
+ * clocks are offered, since the check of another one can be unfinished. `copies_at_belts` says whether the build has copies that
+ * take from belts, and `copies` checks those that share a lane there.
  */
-function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks): Candidate[] {
-    const proven = provenOf(checks);
-    if (proven.length === 0) return [];
+function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): Candidate[] {
+    const proven = provenOf(checks), chosen: Candidate[] = copies ? copies.choose(proven) : copies_at_belts ? [...proven] : [];
+    // the pace of the lanes can give a clock where no other one is proven
+    if (copies ? !chosen.some(isKeptOnCopies) : proven.length === 0) return [];
     const ranked = walks.is_at_limit ? proven : [...proven, ...checks.candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
 
     const margin_limit = walks.count.ticks + MARGIN_TICKS;
     const hasMargin = (it: Candidate) => walks.count.ticks < margin_limit && checks.hasMargin(it);
-    const chosen: Candidate[] = [];
     const take = (it: Candidate | undefined) => {
         if (it && !chosen.includes(it) && chosen.length < MAX_CLOCKS) chosen.push(it);
     };
-    take(proven.find(hasMargin));
+    if (copies_at_belts) {
+        const with_margin = chosen.filter(it => isKeptOnCopies(it) && hasMargin(it));
+        chosen.sort((a, b) => Number(with_margin.includes(b)) - Number(with_margin.includes(a)));
+    } else {
+        take(proven.find(hasMargin));
+    }
     take(ranked[0]);
     take(ranked.find(it => it.window_length !== ranked[0].window_length));
     // one of each way to find the starts, since the simulator can refuse all clocks of one way
@@ -303,10 +316,12 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks): C
 
     // of the clocks that are as good as the first, those that open the fewest windows come first
     const misses = Math.round(chosen[0].misses);
-    const equal = chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && hasMargin(it));
-    const joined = joinedOf(checks, plan, equal, misses);
-    for (const it of joined) it.is_proven = true;
-    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))].slice(0, MAX_CLOCKS);
+    const equal = chosen[0].is_proven ? chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && isKeptOnCopies(it) && hasMargin(it)) : [];
+    const joined = joinedOf(checks, plan, copies, equal, misses);
+    // the clocks that all copies were asked for stand in the list as copies of the first ones, with the same windows
+    const accepted = new Set([...joined, ...(copies ? chosen.filter(it => it.on_copies && isKeptOnCopies(it)) : proven)].map(it => it.windows));
+    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))].slice(0, MAX_CLOCKS)
+        .map(it => ({ ...it, is_proven: accepted.has(it.windows) }));
     // the checks of the margin can reach the limit too
     return walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
 }
@@ -319,7 +334,8 @@ function repeated({ windows, window_cycle_ticks: ticks, is_proven }: Candidate, 
 
 /**
  * Calculates up to six clocks for a build, the best first, or says why there is none. The starts of the hands are calculated from
- * the output back to the input, and a walk through the build checks each clock. It runs no simulator, and only reads `config`.
+ * the output back to the input, and a walk through the build checks each clock, and where its copies
+ * share a lane, a walk through all of them. It runs no simulator, and only reads `config`.
  *
  * `plansPeriod` says whether a planning run of the build can be made on a window cycle of so many ticks: a clock is repeated
  * until it can. No walk begins once all of them have made `limit` ticks.
@@ -332,9 +348,6 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         const inserter = error instanceof OwnControlError ? error.inserter : null;
         return { refusal: { code: "no_whole_hand_period", inserter, error }, work: { walks: 0, ticks: 0 } };
     }
-    const copies = config.setpoint.copies ?? 1, taker = plan.model.inserters.find(it => it.source.kind === "lane");
-    if (copies > 1 && taker) return { refusal: { code: "copies_share_a_lane", copies, inserter: taker.id }, work: { walks: 0, ticks: 0 } };
-
     const { period_ticks } = plan, walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
     const checks = new ClockChecks(plan, walks, size);
     try {
@@ -346,7 +359,9 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
     }
-    const chosen = chosenOf(checks, plan, walks);
+    const copies_at_belts = config.setpoint.copies > 1 && plan.model.inserters.some(it => it.source.kind === "lane");
+    const copies = copies_at_belts ? copiesModelOf(config, plan.model) : null;
+    const chosen = chosenOf(checks, plan, walks, copies_at_belts, copies && new CopiesChecks(config, plan, copies, walks));
     if (chosen.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }

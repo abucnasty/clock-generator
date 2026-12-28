@@ -30,9 +30,10 @@ export class LimitedWalks {
         return this.count.ticks >= this.limit;
     }
 
-    walk(plan: WalkPlan, options: WalkOptions): WalkResult {
+    /** Walks through the build, or through `model` where that is another one */
+    walk(plan: WalkPlan, options: WalkOptions, model: BuildModel = this.model): WalkResult {
         if (this.is_at_limit) throw new TickLimitError();
-        return walk(this.model, plan, options, this.count);
+        return walk(model, plan, options, this.count);
     }
 }
 
@@ -65,7 +66,22 @@ export interface WorkSize {
 /** The starts of the hands that a clock is made from, and how they were found */
 export interface Place {
     readonly starts: Starts;
-    readonly source: "calculated" | "settled" | "demand" | "latest";
+    /** `lane` for hands at the pace of a shared lane */
+    readonly source: "calculated" | "settled" | "demand" | "latest" | "lane";
+}
+
+/** What the walk of all copies found of a clock, with the lanes that they share between them */
+export interface CopiesResult {
+    /** Whether every copy keeps its output, from empty machines and full lanes */
+    readonly holds: boolean;
+    /** What the first copy that falls short makes of its output, 1 where none does */
+    readonly output_share: number;
+    /** The looks a minute that found no hand, on average over the copies */
+    readonly misses: number;
+    /** The most ticks that an inserter took for a hand from a belt */
+    readonly longest_pickup: number;
+    /** Whether every copy also keeps its output after a stop, null while it was not asked */
+    recovers: boolean | null;
 }
 
 /** A clock with what the walk found of it */
@@ -89,6 +105,8 @@ export interface Candidate {
     is_proven: boolean;
     /** Whether it holds with each group of windows moved a tick, null while it was not asked */
     has_margin: boolean | null;
+    /** What the walk of all copies found, null where none was made */
+    on_copies: CopiesResult | null;
 }
 
 /** The last window cycles of a walk that stand for all that follow: those in which it repeats, else its last quarter */
@@ -96,20 +114,43 @@ export function lastCyclesOf({ repeat, record }: WalkResult): number {
     return repeat || Math.max(1, record.length >> 2);
 }
 
-/** How long a stop has to be: until each machine is full of its ingredients, and one period more */
-function stopTicksOf({ model, period_ticks, hands }: PeriodPlan): number {
+/** The ticks in which every machine gets as much of its ingredients as it holds */
+export function fillTicksOf({ model, period_ticks, hands }: PeriodPlan): number {
     const fill_ticks = model.inserters.filter(it => hands.has(it.id)).flatMap(({ id, items }) => items.map(item => {
         const sink = model.nodes.get(item.to)!;
         const limit = sink.kind === "machine" ? sink.input_limits.limits.find(it => itemKey(it.item) === item.key)?.limit : undefined;
         return limit ? (limit + item.hand) / item.hand * period_ticks / hands.get(id)! : 0;
     }));
-    return Math.min(MAX_STOP_TICKS, Math.ceil(Math.max(0, ...fill_ticks))) + period_ticks;
+    return Math.max(0, ...fill_ticks);
+}
+
+/** How long a stop has to be: until the build is full or empty, and one period more */
+export function stopTicksOf(fill_ticks: number, period_ticks: number): number {
+    return Math.min(MAX_STOP_TICKS, Math.ceil(fill_ticks)) + period_ticks;
 }
 
 export const isDrill = (id: string) => id.startsWith("drill");
 
+/** For each inserter with windows the ticks of the window cycle on which it may start, with the clock `start` ticks on */
+export function openTicksOf(windows: Readonly<Windows>, window_cycle_ticks: number, start = 0): Map<string, Uint8Array> {
+    const opened = new Map<string, Uint8Array>();
+    for (const id in windows) {
+        if (isDrill(id)) continue;
+        const open = new Uint8Array(window_cycle_ticks);
+        // the signal of a tick reaches the inserter on the next one
+        for (const [first, last] of windows[id]) for (let tick = first; tick <= last; tick++) open[mod(tick + 1 - start, window_cycle_ticks)] = 1;
+        opened.set(id, open);
+    }
+    return opened;
+}
+
+/** The looks a minute that found no hand, over the last window cycles of a walk */
+export function missesAMinute({ misses }: WalkResult, last_cycles: number, window_cycle_ticks: number): number {
+    return misses.slice(-last_cycles).reduce((sum, it) => sum + it, 0) / last_cycles * TICKS_PER_MINUTE / window_cycle_ticks;
+}
+
 /** The answer of a check, no where the limit comes before it */
-function unlessLimited(check: () => boolean): boolean {
+export function unlessLimited(check: () => boolean): boolean {
     try {
         return check();
     } catch (error) {
@@ -133,7 +174,7 @@ export class ClockChecks {
         this.plan = plan;
         this.walks = walks;
         this.size = size;
-        this.stop_ticks = stopTicksOf(plan);
+        this.stop_ticks = stopTicksOf(fillTicksOf(plan), plan.period_ticks);
         this.stops = lossesOf(plan.model, plan.terminals, plan.period_ticks, this.stop_ticks);
         this.kits = openKits(plan);
     }
@@ -143,19 +184,12 @@ export class ClockChecks {
         { start = 0, stop }: { start?: number; stop?: SupplyStop } = {}): { holds: boolean; misses: number } {
         const { period_ticks, terminals } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
-        const opened = new Map<string, Uint8Array>();
-        for (const id in windows) {
-            if (isDrill(id)) continue;
-            const open = new Uint8Array(window_cycle_ticks);
-            // the signal of a tick reaches the inserter on the next one
-            for (const [first, last] of windows[id]) for (let tick = first; tick <= last; tick++) open[mod(tick + 1 - start, window_cycle_ticks)] = 1;
-            opened.set(id, open);
-        }
+        const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, windows: opened, cycles, stop });
         const last = lastCyclesOf(run), record = run.record.slice(-last);
         return {
             holds: terminals.every(id => record.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * last),
-            misses: run.misses.slice(-last).reduce((sum, it) => sum + it, 0) / last * TICKS_PER_MINUTE / window_cycle_ticks,
+            misses: missesAMinute(run, last, window_cycle_ticks),
         };
     }
 
@@ -176,7 +210,7 @@ export class ClockChecks {
         this.seen.add(key);
         const cycles = Math.max(6, Math.round(this.size.check_cycles * period_ticks / window_cycle_ticks) + 4);
         const candidate: Candidate = { order: this.candidates.length, place, window_length, spare, windows, window_cycle_ticks, cycles,
-            starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, is_proven: false, has_margin: null };
+            starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, is_proven: false, has_margin: null, on_copies: null };
         this.candidates.push(candidate);
         for (let start = 0; start < this.size.starts; start++) {
             const { holds, misses } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts) });
