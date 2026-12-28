@@ -400,6 +400,8 @@ pub(crate) enum KindAnswer {
         crafts: Option<Vec<(String, i64)>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         plan: Option<Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        controls_refused: Option<String>,
     },
     Part { build: Value, answers: Vec<Value> },
 }

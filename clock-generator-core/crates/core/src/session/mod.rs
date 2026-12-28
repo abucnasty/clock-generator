@@ -435,7 +435,8 @@ impl Session {
     /// ...]}`; a refusal of the prepare (its config read, its world made, its ticks) is the request's, by the text the
     /// prepare gives. The options (`PrepareOptions`): `every_lane_dead_end` prepares the config with every lane a dead
     /// end (`craftsWithBackpressure`); `plan` adds the member `plan`: what `validateConfig` returns of the core's own plan
-    /// on those crafts (`plan_facts`), or `{"refused": <text>}`. Neither reads nor keeps a text of `run`, nor a
+    /// on those crafts (`plan_facts`), or `{"refused": <text>}`; `controls` adds the member `controls_refused` where a
+    /// planning run is refused at its plan, inserter clocks or controls (`run::prepare_with_controls`). Neither reads nor keeps a text of `run`, nor a
     /// prepared world.
     pub fn prepare_only(&mut self, config_text: &str, options_text: &str) -> Result<String, String> {
         let Session { data, radius, configs, .. } = self;
@@ -443,17 +444,23 @@ impl Session {
         let cfg = &build.config;
         let opts = PrepareOptions::parse(options_text)?;
         let dead_end = opts.every_lane_dead_end == Some(true);
+        let fractional = opts.fractional_swings == Some(true);
+        let mut controls_refused = None;
         let (prepared, plan) = if opts.plan == Some(true) {
             if dead_end {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
-            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
+            let (prepared, plan) = plan_facts(cfg, data, radius, fractional)?;
             (prepared, Some(plan))
+        } else if opts.controls == Some(true) {
+            let (prepared, refused) = run::prepare_with_controls(cfg, data, radius, fractional)?;
+            controls_refused = refused;
+            (prepared, None)
         } else {
             (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)
         };
         let (ticks, crafts) = prepared.unzip();
-        Ok(KindAnswer::PrepareOnly { ticks, crafts, plan }.text())
+        Ok(KindAnswer::PrepareOnly { ticks, crafts, plan, controls_refused }.text())
     }
 
     /// A request of the kind "part" (`{"kind": "part", "config", "options": "{}", "steps": [...]}`): the steps applied to

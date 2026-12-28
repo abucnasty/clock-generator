@@ -286,7 +286,7 @@ describe("machines of one recipe at their joint capacity", () => {
         expect(() => validateConfig(utilityScience([2, 5], 1.0001))).toThrow(refusal);
         // over by less than the rounding that the capacity check allows: the whole hands still do not fit
         expect(() => validateConfig(utilityScience([2, 5], { numerator: 2_000_000_001, denominator: 2_000_000_000 })))
-            .toThrow(/^Output shares cannot fit 2 hands in 1439\.99999928 ticks\. machine:1: 0 hands .*, machine:2: 1 hand /);
+            .toThrow(/^Output shares cannot fit 2 hands in 1439\.99999928 ticks\. Machine 1: 0 hands .*, machine 2: 1 hand /);
     });
 
     it("plans equal machines and rates that are whole decimals as before", () => {

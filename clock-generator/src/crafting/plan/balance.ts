@@ -53,7 +53,7 @@ import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { fillerViewOf, ringClosersOf, sourceOf, stepOf, type FillerView } from "./balance-rings";
-import { nodeKeyOf } from "./feasibility/demand";
+import { isConstantSupplyOf, nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
 import { strongComponents } from "../graph/components";
@@ -275,6 +275,8 @@ class Asked {
      * result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
      */
     readonly placed: { readonly machine: string; readonly item: ItemRef; readonly items: Fraction }[] = [];
+    /** Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing */
+    for_fuel = false;
 
     /** The sums, of the placed results only those `leads` names */
     led(leads: ReadonlyMap<string, ItemRef>): MachineItems {
@@ -297,13 +299,29 @@ function ask(asked: MachineItems, machine: string, items: Fraction): void {
 // The edge rows
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Whether an inserter brings a machine its fuel alone: then the fuel has a clock of its own, not the ingredients' */
-function hasFuelOnlyInserter(view: BalanceView, node: MachineNode): boolean {
-    const fuel = node.energy.fuel;
-    if (fuel === null) return false;
-    const ingredient = node.production.inputs.some(input => sameItem(input.item, fuel.item));
+type PlannedFuel = NonNullable<MachineNode["energy"]["fuel"]>;
+/** The inserters that bring a machine its fuel alone, which is no ingredient: the fuel has a clock of its own then */
+function fuelOnlyInsertersOf(view: BalanceView, node: MachineNode, fuel: PlannedFuel): string[] {
+    if (node.production.inputs.some(input => sameItem(input.item, fuel.item))) return [];
     return entitiesOf((view.into.get(node.key) ?? []).filter(edge => edge.via === "inserter"))
-        .some(entity => view.edges_of.get(entity)!.every(edge => sameItem(edge.item, fuel.item) && !ingredient));
+        .filter(entity => view.edges_of.get(entity)!.every(edge => sameItem(edge.item, fuel.item)));
+}
+
+/** What a craft burns, rounded up to parts of an item, over what it makes */
+const fuelRatioOf = (node: MachineNode, fuel: PlannedFuel): Fraction =>
+    fraction(Math.ceil(fuel.per_craft * FUEL_PARTS_PER_ITEM), FUEL_PARTS_PER_ITEM).divide(perCraftOf(node));
+
+/** What the fuel-only inserters of a machine take, an even share each, asked of their sources. Their own clocks are not in the plan */
+function fuelSuppliersOf(view: BalanceView, node: MachineNode, output_items: Fraction, listing: Listing, asked: Asked): void {
+    const fuel = node.energy.fuel;
+    if (fuel === null) return;
+    const inserters = fuelOnlyInsertersOf(view, node, fuel);
+    asked.for_fuel = true;
+    for (const entity of inserters) {
+        const hands = fuelRatioOf(node, fuel).multiply(output_items).divide(inserters.length).divide(handOf(view, entity, fuel.item));
+        fillersOf(view, entity, hands, [{ item: fuel.item, hands }], listing, asked, []);
+    }
+    asked.for_fuel = false;
 }
 
 /**
@@ -328,9 +346,8 @@ function loadersOf(
         }
     }
     const fuel = node.energy.fuel;
-    if (include_fuel && fuel !== null && !hasFuelOnlyInserter(view, node)) {
-        const fuel_per_craft = fraction(Math.ceil(fuel.per_craft * FUEL_PARTS_PER_ITEM), FUEL_PARTS_PER_ITEM);
-        ratios.set(fuel.item, (ratios.get(fuel.item) ?? fraction(0)).add(fuel_per_craft.divide(made_per_craft)));
+    if (include_fuel && fuel !== null && fuelOnlyInsertersOf(view, node, fuel).length === 0) {
+        ratios.set(fuel.item, (ratios.get(fuel.item) ?? fraction(0)).add(fuelRatioOf(node, fuel)));
     }
 
     const into = view.into.get(node.key) ?? [];
@@ -386,6 +403,7 @@ function fillersOf(
     if (source?.kind === "machine") {
         ask(asked.machines, source.place, total.multiply(hand(items[0].item)));
     } else if (source?.kind === "container") {
+        if (asked.for_fuel && isConstantSupplyOf(view.node.get(source.place), items[0].item)) return;
         containerFillersOf(view, source.place, hand, items, listing, asked, path);
     } else if (source?.kind === "lane") {
         beltFillersOf(view, source.place, hand, items, listing, asked, [...path, stepOf(view, entity)!], undefined, view.splitter_feeders.get(entity));
@@ -606,6 +624,7 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
         loadersOf(view, node, fraction(1), new Listing(), asked, include_fuel);
         asks.set(node.key, asked);
     }
+    const fueled = include_fuel ? fueledFromOutside(view, asks) : [];
     const made = solveLed(machines, direct, asks);
 
     const listing = new Listing();
@@ -615,11 +634,30 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
         listed.add(machine);
         const items = made.get(machine) ?? fraction(0);
         if (items.toDecimal() <= 0) return;
-        loadersOf(view, view.node.get(machine) as MachineNode, items, listing, new Asked(), include_fuel);
+        const node = view.node.get(machine) as MachineNode;
+        loadersOf(view, node, items, listing, new Asked(), include_fuel);
+        if (fueled.includes(node)) fuelSuppliersOf(view, node, items, listing, new Asked());
         asks.get(machine)!.asked_machines.forEach(list);
     };
     direct.asked_machines.forEach(list);
     return { listing, made };
+}
+
+/** Adds what fuel-only inserters ask to the machines outside a loop, and returns those. In a loop, a machine burns part of what is planned. */
+function fueledFromOutside(view: BalanceView, asks: ReadonlyMap<string, Asked>): MachineNode[] {
+    const fuel_asks = new Map(view.machines.map(node => {
+        const asked = new Asked();
+        fuelSuppliersOf(view, node, fraction(1), new Listing(), asked);
+        return [node.key, asked];
+    }));
+    const fueled = view.machines.filter(node => {
+        const reached = new Set(fuel_asks.get(node.key)!.asked_machines);
+        // a set goes on to what is added while it is read
+        for (const machine of reached) for (const next of [asks, fuel_asks]) next.get(machine)!.asked_machines.forEach(it => reached.add(it));
+        return !reached.has(node.key);
+    });
+    for (const node of fueled) fuelSuppliersOf(view, node, fraction(1), new Listing(), asks.get(node.key)!);
+    return fueled;
 }
 
 /**

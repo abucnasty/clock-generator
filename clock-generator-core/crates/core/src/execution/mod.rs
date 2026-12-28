@@ -1,5 +1,6 @@
 //! Preparation, clock runs, results and diagnostic traces.
 
+mod by_product_wait;
 pub(crate) mod drill_warmup;
 pub(crate) mod exports;
 mod filled_silo;

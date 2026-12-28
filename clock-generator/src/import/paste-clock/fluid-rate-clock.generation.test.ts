@@ -534,7 +534,10 @@ describe("a molten setpoint through a passive caster pool", () => {
     it.each(["iron", "copper"] as const)("still refuses the unmodeled %s producer when the build consumes its fluid", async metal => {
         const config = await parseConfig(JSON.stringify(fluidRateHandConfig(metal)));
         const { fluid_topology: _topology, ...unmodeled } = config;
-        expect(() => coreFluidCheck(unmodeled)).toThrow(`recipe ${metal}-ore-melting: no item product`);
+        expect(() => coreFluidCheck(unmodeled)).toThrow(expect.objectContaining({
+            message: "There is no plan for this build. The clock generator cannot clock that yet.",
+            cause: expect.objectContaining({ message: expect.stringContaining(`recipe ${metal}-ore-melting: no item product`) }),
+        }));
     });
 
     it.each([["iron", 1], ["copper", 1], ["iron", 2], ["copper", 2]] as const)(
