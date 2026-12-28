@@ -1,6 +1,5 @@
 import path from "path";
 import {decompressed} from "../../../committed-data.cjs";
-import {SWITCH_CELLS, type SwitchCell} from "./cases";
 
 /** What probe.lua writes: per cell a row a tick, in the order of info.columns */
 export interface SwitchRecording {
@@ -23,5 +22,3 @@ export const loadRecording = () => parseRecording(decompressed(path.join(__dirna
 export function rowsOf(recording: SwitchRecording, cell: string): Record<string, number>[] {
     return recording.cells[cell].map(row => Object.fromEntries(recording.info.columns.map((column, index) => [column, row[index]])));
 }
-
-export const cellNamed = (name: string): SwitchCell => SWITCH_CELLS.find(cell => cell.name === name)!;

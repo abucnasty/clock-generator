@@ -33,6 +33,7 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Drill status](drill-status/README.md): the status the game shows for mining drills that are switched off, blocked by a full chest or at a machine's stop, against the simulator's tick by tick.
 - [Belt drop lane](belt-drop-lane/README.md): the lane an inserter drops on, from each side and each end of a belt running in each direction, against the simulator's two lane choices.
 - [Control latency](control-latency/README.md): a decider switching inserters waiting at a chest, in sleep at a machine, over a belt, in pairs and while moving; inserters woken by a take or a craft.
+- [Two inserters switched on in one tick](same-tick-switch/README.md): two inserters at one chest, wagon or machine, on one decider or a decider each: the one whose wire to a decider was made last acts first, whatever else was built first.
 - [Several fillers at one full container](rocket-silo-fillers/README.md): two or three drills, or a drill and an inserter, at a full rocket silo, steel chest or car: who fills the room a take makes, against the simulator.
 - [Drop spacing](drop-spacing/README.md): the hands of several copies on one belt lane, why a pitch and an offset make them fit or collide.
 - [Belt join](belt-join/README.md): side loads and splitters of turbo belts, every stack's line and position in every tick, against the engine's join model.

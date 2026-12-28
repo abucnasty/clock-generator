@@ -21,6 +21,7 @@ Counted from the first sample in which the decider's input shows the change:
   swing, drops and swings back to its pickup, and stays there.
 - **Two inserters on one decider, one hand's worth in their one chest:** the inserter built second took it, in the sample
   the first items came in the other cells. One observation; not a rule about order.
+  The rule is recorded in [two inserters switched on in one tick](../same-tick-switch/README.md).
 - **In sleep at a machine, woken by another entity:** when another inserter takes the machine's products off its output
   block, the inserter waiting to put into it has its first items one sample after the take (2 of 2); when the machine's
   craft takes its input under the insertion limit, one sample after the plates go down (3 of 3). Never in the sample of

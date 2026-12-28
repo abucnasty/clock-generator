@@ -359,6 +359,7 @@
  "tests/game/mechanics/rocket-silo/late-and-better.test.ts",
  "tests/game/mechanics/rocket-silo/recordings.test.ts",
  "tests/game/mechanics/rocket-silo/simulation.test.ts",
+ "tests/game/mechanics/same-tick-switch/recordings.test.ts",
  "tests/game/mechanics/splitter/cut-places.test.ts",
  "tests/game/mechanics/splitter/recordings.test.ts",
  "tests/game/mechanics/splitter/shut-priority.test.ts",
