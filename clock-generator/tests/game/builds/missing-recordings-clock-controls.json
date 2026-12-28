@@ -3,10 +3,10 @@
  "cases": {
   "accumulator-320": {
    "recorded": {
-    "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
-    "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+    "commit": "76956d7d3bce390c90332aa6cfa93a214b6b4f76",
+    "frozen_head": "76956d7d3bce390c90332aa6cfa93a214b6b4f76",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
-    "clock_sha256": "709b5f0bc93b407b259de3aa960964cdf7bb2ecd0e2a6bda850a843ec1375d33",
+    "clock_sha256": "53eb875bb7b9846910ce101bff3bd2e8991ed03253d8e03f78bfc05bd7c62eda",
     "clock_basis": "capture"
    },
    "native": {
@@ -40,16 +40,16 @@
       "start": 10118,
       "drop": 10223,
       "release": 10223,
-      "recovered": 15027
+      "recovered": 15138
      }
     ],
     "stock": {
      "lowest": 0,
-     "end": 72,
+     "end": 90,
      "holds": true
     },
     "result": "holds",
-    "ended": 15027
+    "ended": 15138
    },
    "generation": {
     "period": 972,
@@ -61,7 +61,7 @@
      "rate": 320,
      "supply": null
     },
-    "clock_sha256": "709b5f0bc93b407b259de3aa960964cdf7bb2ecd0e2a6bda850a843ec1375d33"
+    "clock_sha256": "53eb875bb7b9846910ce101bff3bd2e8991ed03253d8e03f78bfc05bd7c62eda"
    }
   },
   "advanced-circuit-230": {

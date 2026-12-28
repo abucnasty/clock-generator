@@ -30,13 +30,13 @@ const drops = readFixtureFigures<RecordedHand[]>(game_fixture_paths.TURBO_BELT_D
 const firstHandOf = (variant: BlockedOutputClockCase) => drops[`${variant.speed.name}/${variant.stackSize}`][0];
 
 /**
- * The clock the generator selects: a hand of 15 is the phase-shifted batch (phase_shifted_batch); a hand of 16 is time_division_windows, or takt_batches (stack 1) or
+ * The clock the generator selects: a hand of 15 is the phase-shifted batch (phase_shifted_batch); a hand of 16 is time_division_windows, or coordinated_sources (stack 1) or
  * takt_batches_observed where it ties with time_division_windows (stacks 2 and 4 with no wake-ups, an arm that swings back from a drop that emptied its hand not
- * counted; stack 1 at 18.848 wake-ups a minute with its windows made by arithmetic) and wins the tie
+ * counted) and wins the tie; stack 1 has no wake-ups either
  */
 const PLANNED_SELECTED = new Set(["turbo-stack-1", "turbo-stack-2", "turbo-stack-4"].map(name => `blocked-output-${name}`));
 const selectedClockOf = (variant: BlockedOutputClockCase) =>
-    variant.stackSize === 3 ? "phase_shifted_batch" : variant.name === "blocked-output-turbo-stack-1" ? "takt_batches"
+    variant.stackSize === 3 ? "phase_shifted_batch" : variant.name === "blocked-output-turbo-stack-1" ? "coordinated_sources"
         : PLANNED_SELECTED.has(variant.name) ? "takt_batches_observed" : "time_division_windows";
 
 /** The hand the output inserter drops: 16 items, 15 at stack size 3 (docs/belt-pickup/experiments.md) */
