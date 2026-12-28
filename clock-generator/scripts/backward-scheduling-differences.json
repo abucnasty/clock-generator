@@ -305,14 +305,14 @@
    "cause": "room_on_a_filled_lane",
    "kind": "not_compared",
    "clocks": {
-    "config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER": 3
+    "config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER": 2
    }
   },
   {
    "cause": "reopened_machine",
    "kind": "verdict",
    "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 1
+    "config-FLYING_ROBOT_FRAME_80": 2
    }
   },
   {
@@ -327,8 +327,7 @@
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
     "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 1,
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 5,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2,
-    "config-LOGISTIC_SCIENCE_240": 1
+    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2
    }
   },
   {
@@ -356,7 +355,7 @@
    "cause": "reopened_machine",
    "kind": "copies_starts",
    "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 1,
+    "config-FLYING_ROBOT_FRAME_80": 2,
     "variants-SUPERCAPACITOR_960_11_WITNESS": 1
    }
   },
@@ -364,7 +363,7 @@
    "cause": "reopened_machine",
    "kind": "copies_output",
    "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 1
+    "config-FLYING_ROBOT_FRAME_80": 2
    }
   },
   {
@@ -381,11 +380,11 @@
     "config-AUTOMATION_SCIENCE_240": 2,
     "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 2,
     "config-ELECTROMAGNETIC_SCIENCE_330": 2,
-    "config-LOGISTIC_SCIENCE_240": 4,
+    "config-LOGISTIC_SCIENCE_240": 3,
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
     "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
-    "config-FLYING_ROBOT_FRAME_80": 3,
+    "config-FLYING_ROBOT_FRAME_80": 2,
     "config-MILITARY_SCIENCE_240": 1,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
     "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2

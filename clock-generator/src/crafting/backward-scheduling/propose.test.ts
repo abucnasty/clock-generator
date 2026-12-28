@@ -199,8 +199,8 @@ describe("a build whose output inserter is always enabled", () => {
         const clocks = clocksOf(withOutputAlwaysOn(await loadBuild(config_paths.LOGISTIC_SCIENCE_240), 2));
         const faultOf = (windows: ProposedClock["windows"]) => clocks.find(it => JSON.stringify(it.windows) === JSON.stringify(windows))?.refused_for;
         expect(faultOf({ "inserter:1": [[2, 10], [75, 83]] })).toBeNull();
-        // the simulator does not find this one stable, with its windows 53 ticks later
-        expect(faultOf({ "inserter:1": [[14, 33], [48, 52]] })).toBe("output");
+        // the simulator does not find this one stable
+        expect(faultOf({ "inserter:1": [[13, 17], [67, 86]] })).toBe("output");
         for (const { is_proven, refused_for } of clocks) expect(is_proven).toBe(refused_for === null);
     });
 
