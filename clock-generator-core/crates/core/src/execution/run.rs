@@ -705,10 +705,12 @@ fn run_clock(
                 .iter()
                 .map(|id| labels.inserters.iter().position(|(l, _)| l == id).ok_or(format!("output inserter {id} not in the build")))
                 .collect::<Res<_>>()?;
-            // an output inserter that carries other items too, of every copy, counts what it drops of the target
-            if let Some(target) = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item)) {
-                for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
-                    arm.target_dropped = plan.all_output_inserters.contains(&crate::copies::twin_of(id)).then_some((target, 0.0));
+            // of the inserters that carry several items, those of the output (of every copy) and those onto a belt count each item
+            let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
+            for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
+                arm.output_item = target.filter(|_| plan.all_output_inserters.contains(&crate::copies::twin_of(id)));
+                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) {
+                    arm.dropped_by_item = vec![0.0; world.items.len()];
                 }
             }
             let fluid_outputs: Vec<usize> = if plan.fluid_per_cycle.is_some() {
@@ -971,17 +973,17 @@ fn run_clock(
     // a log per entity: every inserter, then every drill
     let n_entities = transfers.entities();
     // the export belts the output check holds to their consumption (`exportedItemsOf`, execution/exports.rs): they read the final history
-    let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters);
+    let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters, plan.made_item.as_ref());
     let watched_exports = if exported.is_empty() {
         Vec::new()
     } else {
-        crate::export::watched(input.data, exported.clone(), &labels)
+        crate::export::watched(input.data, exported.clone(), &labels, &world.items)
     };
     let recording_histories = o.record_histories != Some(false);
     transfers.log = (input.members.transfers || input.members.final_history || (recording_histories && !exported.is_empty())).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
     transfers.recording = recording_histories;
-    transfers.output_item = outputs.iter().find_map(|&k| world.inserters[k].target_dropped).map(|(target, _)| target);
+    transfers.output_item = outputs.iter().find_map(|&k| world.inserters[k].output_item);
     transfers.set_output_counts(
         (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
     );
@@ -1560,7 +1562,7 @@ fn run_clock(
             in_context_order.sort_unstable();
             let loss_period = period.filter(|_| o.exact_window_cycle.is_some());
             let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
-            // `watched_exports` (unclocked-run.ts 1876-1879): the export belts the output inserters do not fill
+            // `watched_exports` (unclocked-run.ts 1876-1879): the export belts, but for the target that an output inserter puts there
             args.watched_exports = watched_exports;
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {

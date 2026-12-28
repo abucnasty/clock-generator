@@ -1,4 +1,4 @@
-import { itemLabel, sameItem } from '../../data/item-ref';
+import { itemLabel } from '../../data/item-ref';
 import type { InserterTimetableRecord } from '../run-log/timetable';
 import type { Ratio } from '../../entities/traits/ratio';
 import { targetInsertersOf, targetItemOf, targetMachinesOf, type TargetItem } from '../sequence/cycle/target-ends';
@@ -29,11 +29,11 @@ import { runBuild, trialRunOf, type TrialRun } from '../plan/unclocked-run-build
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
-import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
+import { ExportedItem, ExportShortfall, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
+import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from '../installation';
 
@@ -156,9 +156,8 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
 
 function recordedOutputOf(recorded: StockRecording, { output_ids, fluid_machines, target_item }: ReturnType<typeof targetOutputOf>) {
     return {
-        // of a hand that carries other items too, the target alone; "hands" records the items of no other hand
-        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => target_item === undefined || it.held_item.length === 0 ? it.held
-            : it.held.map((items, tick) => sameItem(it.held_item[tick], target_item) ? items : 0)),
+        // of a hand that carries other items too, the target alone; "hands" records no items of a hand that carries one kind
+        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => target_item === undefined || it.held_item.length === 0 ? it.held : heldOfItem(it, target_item)),
         produced: recorded.machines.flatMap(machine =>
             fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : []),
     };
@@ -176,8 +175,8 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
     // When an orbit proof starts at tick zero, its closing boundary supplies the hand before the first drop.
     const wrap = orbit && proved && bins.first_judged_tick === 0;
     const prefix = wrap ? 1 : 0;
-    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, recorded, wrap),
-        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved });
+    const export_shortfalls = exportShortfallsOfStock(exported, recorded,
+        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved }, wrap);
     const results_taken = result_takers === undefined ? undefined : resultsTakenOf(recorded, result_takers, bins.first_judged_tick, window_cycle_ticks);
     const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
     return { export_shortfalls, results_taken, results_kept_up };
@@ -356,7 +355,7 @@ export function longRunOfFreeRunningBuild(
         : undefined;
     // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
     const extras = {
-        exported: exportedItemsOf(registry, output_ids),
+        exported: exportedItemsOf(registry, output_ids, target.item),
         result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
         window_cycle_ticks,
         orbit: orbit !== undefined,

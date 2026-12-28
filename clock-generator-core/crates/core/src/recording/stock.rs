@@ -37,8 +37,8 @@ pub struct MachineSeries {
 #[derive(Debug, Clone)]
 pub struct InserterSeries {
     pub held: Runs<f64>,
-    /// The item in the hand (None while empty); not in "hands", but for an output inserter that carries
-    /// other items beside the target
+    /// The item in the hand (None while empty); in "hands" only for an inserter whose drops are
+    /// counted by item (`dropped_by_item`)
     pub held_item: Runs<Option<Item>>,
     /// "full" only: the phase per tick (the World's code, named by `states::inserter_status_code`)
     pub status: Runs<u8>,
@@ -243,8 +243,8 @@ impl Stock {
                     }
                 });
             }
-            // a hand that carries other items beside the target is counted by its item
-            if !hands || a.target_dropped.is_some() {
+            // a hand whose drops are counted by item
+            if !hands || !a.dropped_by_item.is_empty() {
                 s.held_item.push(a.held.map(|(item, _)| item));
             }
         }
