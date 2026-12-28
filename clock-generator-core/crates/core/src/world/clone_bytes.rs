@@ -115,8 +115,9 @@ impl World {
         let containers = self.containers.iter().map(|container| {
             let storage = match &container.kind {
                 ContainerKind::Constant | ContainerKind::Single { .. } => 0,
-                ContainerKind::Slots { slots, stack_sizes, put_in, gives } => {
+                ContainerKind::Slots { slots, stack_sizes, put_in, gives, own } => {
                     slice_bytes(slots) + slice_bytes(stack_sizes) + slice_bytes(put_in) + slice_bytes(gives)
+                        + slice_bytes(own) + own.iter().map(|slot| slice_bytes(&slot.takes)).sum::<usize>()
                 }
                 ContainerKind::Weight(storage) => slice_bytes(&storage.slots) + slice_bytes(&storage.stack_sizes)
                     + slice_bytes(&storage.weights) + slice_bytes(&storage.put_in) + slice_bytes(&storage.gives),

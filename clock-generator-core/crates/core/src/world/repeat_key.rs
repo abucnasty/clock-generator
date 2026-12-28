@@ -54,6 +54,8 @@ struct ContainerKey {
     withheld: Vec<Item>,
     refused: Vec<Item>,
     slots: Option<Vec<Option<(Item, u64)>>>,
+    /// What the own slots of a car or a tank hold; none where it has none, so that such a build keeps its key
+    own: Option<Vec<Option<(Item, u64)>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -150,7 +152,7 @@ impl StateKey {
         use super::clone_bytes::slice_bytes;
         let containers = self.containers.iter().map(|c| {
             slice_bytes(&c.inventory) + slice_bytes(&c.withheld) + slice_bytes(&c.refused)
-                + c.slots.as_deref().map_or(0, slice_bytes)
+                + c.slots.as_deref().map_or(0, slice_bytes) + c.own.as_deref().map_or(0, slice_bytes)
         }).sum::<usize>();
         let machines = self.machines.iter().map(|m| {
             slice_bytes(&m.inventory) + slice_bytes(&m.self_inventory) + slice_bytes(&m.fuel) + slice_bytes(&m.carry)
@@ -309,11 +311,13 @@ fn project_advanced(
             Some(slots) => Some(slots.iter().map(|s| s.item.map(|i| (i, word(f64::from(s.count))))).collect()),
             None => None,
         };
+        let own = c.own_slots();
         ContainerKey {
             inventory: inventory_key(&c.inventory, true, json_word),
             withheld: sorted(&c.withheld),
             refused: sorted(&c.refused),
             slots,
+            own: (!own.is_empty()).then(|| own.iter().map(|s| s.cell.item.map(|i| (i, word(f64::from(s.cell.count))))).collect()),
         }
     }));
     key.fluid_stock.clear();
@@ -698,7 +702,7 @@ impl StateKey {
             records(&mut row, &c.inventory);
             ids(&mut row, &c.withheld);
             ids(&mut row, &c.refused);
-            if let Some(slots) = &c.slots {
+            for slots in [&c.slots, &c.own].into_iter().flatten() {
                 row.push(slots.len() as u64);
                 for &slot in slots {
                     optional(&mut row, slot.map(|(i, n)| [i as u64, n]));
@@ -1578,7 +1582,7 @@ mod proof_ledger_tests {
                     step: 0.25,
                     bonus_step: 0.05,
                     results_placed: 1.0,
-                    target: Target::Container { container: 0 },
+                    target: Target::Container { container: 0, trunk_only: true },
                     control: Control::always(),
                     energy: Some(SuppliedBurner { per_tick: 0.05, buffer: 0.04 }),
                     attempted_drop: false,

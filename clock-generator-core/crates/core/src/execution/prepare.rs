@@ -334,7 +334,8 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
                 if held > quantity {
                     container.take(item, held - quantity)?;
                 } else if held < quantity {
-                    container.insert(item, quantity - held)?;
+                    // the count is the trunk's: the own slots of a car or a tank start empty
+                    container.insert_in_trunk(item, quantity - held)?;
                 }
                 world.container_changed(c);
             }

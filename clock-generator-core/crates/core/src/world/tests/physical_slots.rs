@@ -61,7 +61,7 @@ fn physical_slot_transfers_refuse_before_hand_machine_drill_or_storage_writes() 
 
         w.machines[0].results = vec![(item, 50.0)];
         w.machines[0].inventory.set(item, 0.5);
-        w.machines[0].target = Some(Target::Container { container: 0 });
+        w.machines[0].target = Some(Target::Container { container: 0, trunk_only: true });
         let before = transfer_snapshot(&w);
         assert!(w.place(0).unwrap_err().contains("slot add"));
         assert_eq!(transfer_snapshot(&w), before);
@@ -69,7 +69,7 @@ fn physical_slot_transfers_refuse_before_hand_machine_drill_or_storage_writes() 
         w.drills.push(Drill { item, status: DRILL_DISABLED_BY_CONTROL_BEHAVIOR,
             held: Inventory { records: vec![(item, 0.5)], constant: false, writes: 1 },
             progress: 0.25, bonus: 0.125, mining_time: 4.0, step: 0.5, bonus_step: 0.125,
-            results_placed: 0.0, target: Target::Container { container: 0 }, control: Control::always(), energy: None,
+            results_placed: 0.0, target: Target::Container { container: 0, trunk_only: true }, control: Control::always(), energy: None,
             attempted_drop: false, last_update_blocked: false, reports_chest_refusal: false });
         let before = transfer_snapshot(&w);
         assert!(w.run_drill(0).unwrap_err().contains("slot add"));
@@ -124,7 +124,7 @@ fn filtered_cell_holding_a_larger_stack_leaves_the_insert_to_the_free_cell() {
                 SlotCell { filter: SlotFilter::Only(0), item: Some(1), count: 2 },
                 SlotCell { filter: SlotFilter::Free, item: None, count: 0 },
             ],
-            stack_sizes: vec![1, 2], put_in: vec![0], gives: vec![0, 1],
+            stack_sizes: vec![1, 2], put_in: vec![0], gives: vec![0, 1], own: vec![],
         },
         inventory: Inventory { records: vec![(1, 2.0)], constant: false, writes: 0 },
         withheld: vec![], refused: vec![],
@@ -134,4 +134,61 @@ fn filtered_cell_holding_a_larger_stack_leaves_the_insert_to_the_free_cell() {
     let cells: Vec<_> = slots.iter().map(|s| (s.item, s.count)).collect();
     let totals = (container.current_quantity(0), container.current_quantity(1));
     assert_eq!((cells, totals), (vec![(Some(1), 2), (Some(0), 1)], (1.0, 2.0)));
+}
+
+/// A car with a fuel slot that takes coal (0) and an ammunition slot for magazines (2), beside a trunk of two slots
+fn car_with_own_slots() -> Container {
+    let mut car = slot_chest(vec![(None, 0.0); 2]);
+    let ContainerKind::Slots { stack_sizes, put_in, own, .. } = &mut car.kind else { unreachable!() };
+    (*stack_sizes, *put_in) = (vec![50, 100, 100], vec![0, 1, 2]);
+    *own = [0, 2].map(|item| OwnSlot { cell: SlotCell { filter: SlotFilter::Free, item: None, count: 0 }, takes: vec![item] }).into();
+    car
+}
+
+fn own_cells(car: &Container) -> Vec<(Option<Item>, u32)> {
+    car.own_slots().iter().map(|s| (s.cell.item, s.cell.count)).collect()
+}
+
+#[test]
+fn a_car_fills_its_own_slots_first_and_nothing_takes_from_them() {
+    let mut car = car_with_own_slots();
+    assert_eq!((car.space_for(0), car.accepts_in_trunk(0, 500.0), car.space_for(1)), (150.0, 100.0, 200.0));
+    // all of it into the fuel slot: the trunk stays empty, and the write counts, for the room is another
+    car.insert(0, 46.0).unwrap();
+    assert_eq!((own_cells(&car), car.current_total(), car.is_empty(), car.inventory.writes), (vec![(Some(0), 46), (None, 0)], 0.0, true, 1));
+    // one hand is divided
+    car.insert(0, 16.0).unwrap();
+    assert_eq!((own_cells(&car), car.current_quantity(0)), (vec![(Some(0), 50), (None, 0)], 12.0));
+    assert_eq!(car.slot_items_last_first(), [0]);
+    assert!(car.take(0, 12.0).is_ok());
+    assert!(!car.has(0));
+    // what goes into the trunk alone passes the free ammunition slot by
+    car.insert_in_trunk(2, 100.0).unwrap();
+    assert_eq!((own_cells(&car)[1], car.current_quantity(2)), ((None, 0), 100.0));
+    car.insert(1, 100.0).unwrap();
+    // a full trunk still takes magazines into the ammunition slot
+    assert_eq!((car.accepts_in_trunk(2, 500.0), car.accepts_item(2, 500.0), car.accepts_item(0, 500.0)), (0.0, 100.0, 0.0));
+}
+
+/// Two states that differ in a fuel slot alone are not the same state: the run has not come back while the slot fills
+#[test]
+fn what_an_own_slot_holds_is_in_the_key_the_state_record_and_the_clone() {
+    let mut w = clearing_a_machine(false);
+    let item = w.inserters[0].items[0];
+    let mut car = car_with_own_slots();
+    if let ContainerKind::Slots { stack_sizes, own, .. } = &mut car.kind {
+        *stack_sizes = vec![50; w.items.len()];
+        own[0].takes = vec![item];
+    }
+    let without = { let mut c = car.clone(); if let ContainerKind::Slots { own, .. } = &mut c.kind { own.clear(); } c };
+    w.containers = vec![car];
+    let words = |w: &World| crate::keys::observed_words(&mut w.clone(), false).unwrap();
+    let mut filled = w.clone();
+    filled.containers[0].insert(item, 1.0).unwrap();
+    assert_eq!(filled.containers[0].current_total(), 0.0);
+    assert_ne!(words(&w), words(&filled));
+    assert_ne!(transfer_snapshot(&w).0, transfer_snapshot(&filled).0);
+    let mut plain = w.clone();
+    plain.containers = vec![without];
+    assert!(w.continuation_clone_bytes() > plain.continuation_clone_bytes());
 }

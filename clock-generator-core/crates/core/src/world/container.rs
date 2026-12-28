@@ -9,8 +9,10 @@ pub enum ContainerKind {
     Single { item: Item, capacity: f64 },
     /// A car, tank or wagon (components/slot-storage.ts, state/slot-inventory.ts): fixed slots, no weight limit; the
     /// totals per item are the container's `inventory`. `put_in`: the items the build puts into it (itemsPutInto);
-    /// `gives`: what it can give (SlotContainer.getItemFilters: contents, the slots' items, then `put_in`)
-    Slots { slots: Vec<SlotCell>, stack_sizes: Vec<u32>, put_in: Vec<Item>, gives: Vec<Item> },
+    /// `gives`: what it can give (SlotContainer.getItemFilters: contents, the slots' items, then `put_in`).
+    /// `own`: a car's or tank's fuel slots, then its ammunition slots. A drop fills them before `slots`; nothing takes from
+    /// them, and `inventory` does not count them. Empty where nothing that the build brings in fits one
+    Slots { slots: Vec<SlotCell>, stack_sizes: Vec<u32>, put_in: Vec<Item>, gives: Vec<Item>, own: Vec<OwnSlot> },
     /// A rocket silo taken as a chest (components/weight-storage.ts): its rocket inventory (world/silo.rs); the totals per item
     /// are the container's `inventory`
     Weight(crate::silo::WeightSlots),
@@ -87,6 +89,33 @@ impl SlotCell {
     }
 }
 
+/// One fuel or ammunition slot of a car or a tank, and the brought items that it takes
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnSlot {
+    pub cell: SlotCell,
+    pub takes: Vec<Item>,
+}
+
+impl OwnSlot {
+    fn room_for(&self, stack: u32, item: Item) -> f64 {
+        let fits = self.takes.contains(&item) && self.cell.item.is_none_or(|held| held == item);
+        if fits { f64::from(stack.saturating_sub(self.cell.count)) } else { 0.0 }
+    }
+
+    /// Fills the slots that hold the item, then the empty ones that take it. Gives back what is left for the trunk
+    fn fill(own: &mut [Self], stack: u32, item: Item, amount: f64) -> f64 {
+        let mut left = amount;
+        for holds in [true, false] {
+            for slot in own.iter_mut() {
+                if slot.cell.item.is_some() == holds && slot.room_for(stack, item) > 0.0 {
+                    slot.cell.fill(item, stack, &mut left);
+                }
+            }
+        }
+        left
+    }
+}
+
 /// SlotInventoryState.roomFor without a weight limit
 fn slot_room_for(slots: &[SlotCell], stack: u32, item: Item) -> f64 {
     let mut room = 0.0;
@@ -152,11 +181,27 @@ impl Container {
         }
     }
 
-    /// A slot or weight storage's room for the item, its gate aside: its slots' room (slot-storage.ts 43-49), or the
-    /// rocket's by weight (weight-storage.ts 59-61)
+    /// A car's or tank's own slots; none for any other container
+    pub fn own_slots(&self) -> &[OwnSlot] {
+        match &self.kind {
+            ContainerKind::Slots { own, .. } => own,
+            ContainerKind::Constant | ContainerKind::Single { .. } | ContainerKind::Weight(_) => &[],
+        }
+    }
+
+    /// The room that the own slots have for the item
+    fn own_room(&self, item: Item) -> f64 {
+        match &self.kind {
+            ContainerKind::Slots { own, stack_sizes, .. } => own.iter().map(|slot| slot.room_for(stack_sizes[item], item)).sum(),
+            ContainerKind::Constant | ContainerKind::Single { .. } | ContainerKind::Weight(_) => 0.0,
+        }
+    }
+
+    /// A slot or weight storage's room for the item, its gate aside: its slots' room (slot-storage.ts 43-49) with that of
+    /// the own slots, or the rocket's by weight (weight-storage.ts 59-61)
     fn unblocked_item_room(&self, item: Item) -> f64 {
         match &self.kind {
-            ContainerKind::Slots { slots, stack_sizes, .. } => slot_room_for(slots, stack_sizes[item], item),
+            ContainerKind::Slots { slots, stack_sizes, .. } => self.own_room(item) + slot_room_for(slots, stack_sizes[item], item),
             ContainerKind::Weight(w) => w.room_for(item),
             ContainerKind::Constant | ContainerKind::Single { .. } => unreachable!("room of an item in a container without slots"),
         }
@@ -239,6 +284,12 @@ impl Container {
         libm::fminimum(held, libm::fmaximum(0.0, self.room(Some(item))))
     }
 
+    /// `accepts_item` of a placer that puts nothing into the own slots: the room of the trunk alone
+    pub fn accepts_in_trunk(&self, item: Item, held: f64) -> f64 {
+        let own = if self.refused.is_empty() { self.own_room(item) } else { 0.0 };
+        libm::fminimum(held, libm::fmaximum(0.0, self.room(Some(item)) - own))
+    }
+
     /// MixedStorage.nextPickupItem: the item of the last slot holding one that `allowed` lets through
     pub fn slot_items_last_first(&self) -> Vec<Item> {
         let slots = self.slots().expect("a mixed pickup from a container without slots");
@@ -265,12 +316,26 @@ impl Container {
         self.slots().map_or(Ok(()), |slots| SlotCell::check_take(slots, item, amount))
     }
 
+    /// Into the own slots first, the rest into the trunk. The write counts even where the trunk gets nothing: the room changed
     pub fn insert(&mut self, item: Item, amount: f64) -> Result<(), String> {
-        if let ContainerKind::Slots { slots, stack_sizes, .. } = &mut self.kind {
+        self.insert_with(item, amount, false)
+    }
+
+    /// Past the own slots into the trunk
+    pub fn insert_in_trunk(&mut self, item: Item, amount: f64) -> Result<(), String> {
+        self.insert_with(item, amount, true)
+    }
+
+    fn insert_with(&mut self, item: Item, mut amount: f64, trunk_only: bool) -> Result<(), String> {
+        let own_room = if trunk_only { 0.0 } else { self.own_room(item) };
+        if let ContainerKind::Slots { slots, stack_sizes, own, .. } = &mut self.kind {
             assert!(amount >= 0.0, "Cannot add negative amount: {amount}");
-            let room = slot_room_for(slots, stack_sizes[item], item);
+            let room = own_room + slot_room_for(slots, stack_sizes[item], item);
             assert!(amount <= room, "No room for {amount} of item {item}: {room} fit");
             SlotCell::check_amount("add", item, amount)?;
+            if own_room > 0.0 {
+                amount = OwnSlot::fill(own, stack_sizes[item], item, amount);
+            }
             slot_add(slots, stack_sizes[item], item, amount, false);
         }
         // the rocket inventory's slots and weight, in the same call as the counted write of its totals below
@@ -319,6 +384,7 @@ mod tests {
                 stack_sizes: vec![50, 100],
                 put_in: vec![],
                 gives: vec![],
+                own: vec![],
             },
             inventory: Inventory { records: vec![], constant: false, writes: 0 },
             withheld: vec![],
@@ -352,6 +418,7 @@ mod tests {
                 stack_sizes: vec![50, 100, 10],
                 put_in: vec![0],
                 gives: vec![0, 1],
+                own: vec![],
             },
             inventory: Inventory { records: vec![(0, 0.0), (1, 0.0)], constant: false, writes: 0 },
             withheld: vec![],
@@ -443,6 +510,7 @@ mod tests {
                 stack_sizes: vec![50],
                 put_in: vec![0],
                 gives: vec![0],
+                own: vec![],
             },
             vec![(0, 0.0)],
             vec![0],
@@ -475,7 +543,7 @@ mod tests {
     #[test]
     fn a_negative_total_is_empty_for_slot_and_weight_storage_not_for_a_constant_chest() {
         let negative = || vec![(0, -1.0)];
-        let slots = ContainerKind::Slots { slots: vec![], stack_sizes: vec![50], put_in: vec![], gives: vec![] };
+        let slots = ContainerKind::Slots { slots: vec![], stack_sizes: vec![50], put_in: vec![], gives: vec![], own: vec![] };
         let weight = ContainerKind::Weight(crate::silo::WeightSlots {
             slots: vec![],
             stack_sizes: vec![50],

@@ -4,7 +4,7 @@ use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
 use crate::config::{FactorioGameData, RadiusTable};
 use crate::scheduling::{Member, Scheduling, Sleepers};
-use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, OutputView, Pickup, Slot, SlotCell, SlotFilter, Target, World};
+use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, OutputView, Pickup, Slot, OwnSlot, SlotCell, SlotFilter, Target, World};
 use crate::serialization::OrderedJsonValue;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -596,6 +596,10 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                         stack_sizes: stack_sizes.clone()?,
                         put_in: s.put_in.iter().map(|i| item(i)).collect(),
                         gives: s.item_filters().into_iter().map(item).collect(),
+                        own: s.own.iter().map(|takes| OwnSlot {
+                            cell: SlotCell { filter: SlotFilter::Free, item: None, count: 0 },
+                            takes: takes.iter().map(|i| item(i)).collect(),
+                        }).collect(),
                     },
                     inventory: Inventory { records, constant: false, writes: 0 },
                     withheld: vec![],
@@ -648,7 +652,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
         // ingredient's stop (directMachineStop: the larger of its stack and its insertion limit, + 64)
         let target = match m.target {
             // into a container's storage, as far as it has room (its item support was checked in the build)
-            None => m.chest_target.map(|t| Target::Container { container: chest_index(t) }),
+            None => m.chest_target.map(|t| Target::Container { container: chest_index(t), trunk_only: true }),
             Some(t) => {
                 let ti = machines.iter().position(|(k, _)| *k == t).ok_or(format!("{}: a result target machine:{t} not in the build", m.id))?;
                 let tm = &machines[ti].1;
@@ -927,7 +931,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let stack = if d.drops_full_belt_stacks { shared_lanes[lane].stack_size } else { 1.0 };
             Target::Belt { belt, lane, spot: spot * 256.0, stack }
         } else if d.target.0 == "chest" {
-            Target::Container { container: chest_index(d.target.1) }
+            // a car's fuel slot first; what a drill does at a tank is not recorded
+            Target::Container { container: chest_index(d.target.1), trunk_only: !chests[chest_index(d.target.1)].1.slots.as_ref().is_some_and(|s| s.drills_fill_own) }
         } else {
             let mi = machine_index(d.target.1);
             let tm = &machines[mi].1;
@@ -962,7 +967,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
     sched.sleepers = chests.iter().map(|(_, c)| if keeps_sleepers(c) {
         Sleepers { for_items: list(c.items_channel()), for_room: list(c.room_channel()) }
     } else { Sleepers::default() }).collect();
-    let rooms = drill_states.iter().map(|d| if let Target::Container { container } = d.target { sched.sleepers[container].for_room } else { None }).collect();
+    let rooms = drill_states.iter().map(|d| if let Target::Container { container, .. } = d.target { sched.sleepers[container].for_room } else { None }).collect();
     sched.set_drills(rooms);
     let world = World {
         casting: None,

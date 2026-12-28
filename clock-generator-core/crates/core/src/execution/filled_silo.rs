@@ -48,7 +48,7 @@ fn only_silo_of(world: &World, machine: usize, item: Item) -> Option<usize> {
 
 /// An empty hand fetches nothing for a full silo, so the item also waits in the place that the inserter takes it from
 fn waits_to_go_in(world: &World, silo: usize, item: Item) -> bool {
-    world.drills.iter().any(|d| matches!(d.target, Target::Container { container } if container == silo) && d.held.get(item) > 0.0)
+    world.drills.iter().any(|d| matches!(d.target, Target::Container { container, .. } if container == silo) && d.held.get(item) > 0.0)
         || world.inserters.iter().filter(|ins| matches!(ins.drop, Drop::Container { container } if container == silo)).any(|ins| {
             ins.held.is_some_and(|(held, _)| held == item) || ins.items.contains(&item) && match ins.pickup {
                 Pickup::Container { container, .. } => world.containers[container].current_quantity(item) > 0.0,

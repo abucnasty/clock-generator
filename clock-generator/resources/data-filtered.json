@@ -41559,6 +41559,15 @@
       "type": "car",
       "inventory_size": 80,
       "quality_affects_inventory_size": false,
+      "fuel_slots": 1,
+      "burner_fuel_categories": [
+        "chemical"
+      ],
+      "ammo_slots": [
+        [
+          "bullet"
+        ]
+      ],
       "minable": {
         "mining_time": 0.4,
         "result": "car"
@@ -41569,6 +41578,21 @@
       "type": "car",
       "inventory_size": 80,
       "quality_affects_inventory_size": false,
+      "fuel_slots": 2,
+      "burner_fuel_categories": [
+        "chemical"
+      ],
+      "ammo_slots": [
+        [
+          "cannon-shell"
+        ],
+        [
+          "bullet"
+        ],
+        [
+          "flamethrower"
+        ]
+      ],
       "minable": {
         "mining_time": 0.5,
         "result": "tank"
@@ -45879,6 +45903,57 @@
       "fuel_categories": [
         "chemical"
       ]
+    },
+    "uranium-rounds-magazine": {
+      "ammo_category": "bullet"
+    },
+    "flamethrower-ammo": {
+      "ammo_category": "flamethrower"
+    },
+    "rocket": {
+      "ammo_category": "rocket"
+    },
+    "explosive-rocket": {
+      "ammo_category": "rocket"
+    },
+    "atomic-bomb": {
+      "ammo_category": "rocket"
+    },
+    "piercing-shotgun-shell": {
+      "ammo_category": "shotgun-shell"
+    },
+    "cannon-shell": {
+      "ammo_category": "cannon-shell"
+    },
+    "explosive-cannon-shell": {
+      "ammo_category": "cannon-shell"
+    },
+    "uranium-cannon-shell": {
+      "ammo_category": "cannon-shell"
+    },
+    "explosive-uranium-cannon-shell": {
+      "ammo_category": "cannon-shell"
+    },
+    "artillery-shell": {
+      "ammo_category": "artillery-shell"
+    },
+    "firearm-magazine": {
+      "ammo_category": "bullet"
+    },
+    "piercing-rounds-magazine": {
+      "ammo_category": "bullet"
+    },
+    "shotgun-shell": {
+      "ammo_category": "shotgun-shell"
+    },
+    "railgun-ammo": {
+      "ammo_category": "railgun"
+    },
+    "capture-robot-rocket": {
+      "ammo_category": "rocket"
+    },
+    "tesla-ammo": {
+      "ammo_category": "tesla"
     },
     "raw-fish": {
       "spoil_result": "spoilage"

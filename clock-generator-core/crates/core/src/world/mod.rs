@@ -10,7 +10,7 @@ mod drill;
 pub(crate) mod inserter;
 mod machine;
 
-pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
+pub use container::{Container, ContainerKind, OwnSlot, SlotCell, SlotFilter};
 pub use control::{
     clock_ask, next_change_after, next_due, Base, ClockMemo, Control, ControlKind, FloatClock, MachineInput,
     Node, NodeMemo,
@@ -50,7 +50,9 @@ use crate::scheduling::Scheduling;
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub enum Target {
     Machine { machine: usize, inputs: Vec<Option<(InvKind, f64)>> },
-    Container { container: usize },
+    /// `trunk_only`: nothing goes into the own slots of a car or a tank. So for a machine at both and for a drill at a tank:
+    /// what the game does there is not recorded
+    Container { container: usize, trunk_only: bool },
     Belt { belt: usize, lane: usize, spot: f64, stack: f64 },
 }
 
@@ -471,6 +473,7 @@ pub(crate) mod tests {
                 stack_sizes: vec![50, 50],
                 put_in: vec![],
                 gives: vec![],
+                own: vec![],
             },
             inventory: Inventory { records: vec![], constant: false, writes: 0 },
             withheld: vec![],
@@ -491,7 +494,7 @@ pub(crate) mod tests {
         let mut source = gear_machine(1.0, 0.0);
         source.inventory.add(1, 70.0);
         source.results = vec![(1, 50.0)];
-        source.target = Some(Target::Container { container: 0 });
+        source.target = Some(Target::Container { container: 0, trunk_only: true });
         let mut world = world_of(vec![source], vec![slot_chest(vec![(Some(1), 30.0), (None, 0.0)])]);
         world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(1), world.containers[0].inventory.get(1), world.machines[0].results_placed), (0.0, 100.0, 70.0));
@@ -655,7 +658,7 @@ pub(crate) mod tests {
         let mut source = gear_machine(1.0, 0.0);
         source.inventory.add(0, 7.0);
         source.results = vec![(0, 200.0), (1, 200.0)];
-        source.target = Some(Target::Container { container: 0 });
+        source.target = Some(Target::Container { container: 0, trunk_only: true });
         let mut world = world_of(vec![source], vec![buffer_chest(5.0)]);
         world.place(0).unwrap();
         assert_eq!((world.machines[0].inventory.get(0), world.containers[0].inventory.get(0), world.machines[0].results_placed), (2.0, 5.0, 5.0));

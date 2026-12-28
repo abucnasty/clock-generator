@@ -726,11 +726,15 @@ Since 0.20.0 a car, a tank, a cargo wagon and a rocket silo are chests of mixed 
   most a tick after that. A train that stands at a red signal is not served. An inserter that fills the wagon and holds
   items when the train leaves keeps them for the next wagon, and waits if that wagon does not take them. Recorded in
   Factorio 2.1.24 with one wagon to a train ([trains](../tests/game/mechanics/trains/README.md)).
-- **The fuel and ammunition slots of a car or a tank** are not modelled: the simulator has only the trunk. In the game,
-  fuel or ammunition that an inserter brings goes first into the vehicle's own slots that take it, up to a full stack in
-  each, and the rest into the trunk. No inserter takes it out of those slots. So the simulator's trunk can hold more
-  than the game's, and an inserter that empties it can get fuel or ammunition that the game keeps in the slots. Recorded in
-  Factorio 2.1.24 on parked vehicles ([vehicles](../tests/game/mechanics/vehicles/README.md)).
+- **The fuel and ammunition slots of a car or a tank.** Fuel or ammunition that an inserter brings goes first into the
+  vehicle's own slots that take it, up to a full stack in each, and the rest into the trunk, also within one hand. A slot that
+  holds another item takes nothing. No inserter takes items out of these slots. The coal of a mining drill goes into a car
+  in the same way. Each such drop wakes the inserters that wait at the vehicle, also when nothing of it reaches the trunk. Recorded
+  in Factorio 2.1.24 on parked vehicles, equal to the simulator in every tick
+  ([vehicles](../tests/game/mechanics/vehicles/README.md)). The config does not state what these slots hold: they are empty at
+  the start of each run, also of a run that starts with a filled trunk. Not recorded, so the simulator puts all of it into the
+  trunk: what a recycler drops into a car or a tank, and what a drill drops into a tank. A car or a tank whose trunk filters
+  leave no slot for an item is still refused as a target for it, though its own slots would take it.
 - **A mining drill into a chest** (since 0.20.0, a drill's `target` of type `chest`). The drill drops what it mines as far as the chest has room, by the chest's own rules: the free slots of a car, a tank or a wagon in slot order, a buffer chest of its item. What does not fit stays in the drill, which mines no more until it has dropped it: a full chest stops the drill. A rocket silo takes the drops into its rocket inventory by weight. Since 0.20.0 it is clocked just in time from the windows of the inserters that take from the chest ([drills.md](drills.md#a-drill-into-a-chest-on-a-clock)), unless the config sets it to always enabled. Recorded in Factorio 2.1.21 (`tests/game/mechanics/containers/`, at two places): a big mining drill on iron ore into a car (4,000 ore in its 80 slots), into a car with five slots filtered to copper plates (3,750 ore, the five slots empty), into a steel chest (2,400) and into a rocket silo (500 ore in its rocket inventory, nothing in its input slots), each emptied by one stack inserter. The car and chest builds finish as the simulator has them, slot for slot, with every hand equal, and fill by the simulator's amounts in every tick from the drill's first drop (see [drills.md](drills.md)). The silo build agrees with the saved results of the earlier TypeScript simulator, which finished as the game did.
 - **A container used as a hub** (since 0.20.0). While the build warms up, an inserter that takes an item from a car, a
   tank, a wagon or a silo that the build fills waits until the container holds as much of that item as it can, not until

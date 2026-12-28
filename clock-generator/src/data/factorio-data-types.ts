@@ -49,9 +49,9 @@ export type Item<Name extends string | ItemRef = ItemRef> = {
 /**
  * The manifest's other fields of an item where the prototype has them (the `item_prototype` section, beside `item`, whose
  * entries travel whole in a generation's results and so keep their shape): `fuel_value` (energy as the game writes it,
- * "2MJ") and `fuel_categories` of a fuel, `spoil_result`. Not its weight: every item's is `item_weight`, the running game's.
+ * "2MJ") and `fuel_categories` of a fuel, `spoil_result`, and the `ammo_category` of ammunition. Not its weight: every item's is `item_weight`, the running game's.
  */
-export type ItemPrototypeFields = Pick<Game.ItemPrototype, "hidden" | "fuel_value" | "fuel_categories" | "spoil_result" | "quality_affects_spoil_ticks">
+export type ItemPrototypeFields = Pick<Game.ItemPrototype, "hidden" | "fuel_value" | "fuel_categories" | "spoil_result" | "quality_affects_spoil_ticks"> & Partial<Pick<Game.AmmoItemPrototype, "ammo_category">>
 
 /** The tiles an entity takes on the map, across and down as it stands unturned (resources/filter-raw.js, tileSize) */
 export interface TileSize {
@@ -126,6 +126,12 @@ export interface ContainerPrototype extends Pick<Game.EntityPrototype, "hidden" 
   inventory_size: number
   /** Whether the entity's quality multiplies its slots (the cargo wagon's, by the quality's multiplier) */
   quality_affects_inventory_size: boolean
+  /** A vehicle's own fuel slots, beside its trunk; not given for a wagon */
+  fuel_slots?: number
+  /** The fuel categories that those slots take */
+  burner_fuel_categories?: string[]
+  /** One entry for each ammunition slot of a vehicle (one a gun): the ammunition categories that it takes */
+  ammo_slots?: string[][]
 }
 
 /** What a quality does to an inventory whose prototype lets quality change its size */
