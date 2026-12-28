@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConfigSchema, type Config } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
 import { openNativeSession } from "../../node";
+import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { validateConfig } from "../plan/validate-config";
@@ -82,6 +83,11 @@ describe("what the controls of a generation refuse", () => {
             [arm(1, chest(3), machine(1), "electronic-circuit"), arm(3, chest(14), chest(2), "iron-plate"), arm(4, chest(14), chest(2), "copper-cable")],
             "electronic-circuit", [{ id: 14, type: "car" }])],
         ["one whose target is a fluid", () => beside({ item: itemRef("water"), items_per_second: 10 }, [maker(1, "ice-melting", "chemical-plant", 1)], [arm(1, chest(3), machine(1), "ice")], "ice")],
+        ["one with a pipe layout", () => {
+            const piped = fluidRateHandConfig("iron");
+            return ConfigSchema.parse({ ...piped, chests: [...(piped.chests ?? []), { id: 4, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore", "uncommon"), request_count: 200 }] }],
+                inserters: [...piped.inserters, { ...arm(5, chest(4), machine(1)), filters: undefined }] });
+        }],
     ])("Check refuses in words for the user: %s", (_which, made) => {
         const config = made(), error = errorOf(() => validateConfig(config));
         expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
@@ -97,6 +103,10 @@ describe("what the controls of a generation refuse", () => {
             "A target that counts an item destroyed needs a decimal number as its rate, such as 0.5, not a fraction. The clock generator cannot clock that yet."],
         ["for a window cycle over the limit, where no shorter one is planned", () => alone({ item: itemRef("water"), items_per_second: 1 / 30 }, maker(1, "ice-melting", "chemical-plant", 1), [], "ice"),
             "Period of 576000 ticks exceeds maximum allowed 500000 ticks"],
+        ["for a window cycle over the limit at one output swing", () => alone({ item: itemRef("iron-gear-wheel"), items_per_second: 0.001 }, maker(1, "iron-gear-wheel", "assembling-machine-3", 1), [arm(2, machine(1), chest(2), "iron-gear-wheel")], "iron-plate"),
+            "Period of 960000 ticks exceeds maximum allowed 500000 ticks"],
+        ["for a window cycle over the limit in a build with a pipe layout", () => { const piped = fluidRateHandConfig("iron"); return { ...piped, setpoint: { ...piped.setpoint, items_per_second: 0.01 } } as Config; },
+            "Period of 18000000 ticks exceeds maximum allowed 500000 ticks"],
     ])("Check refuses %s", (_which, made, says) => {
         expect(errorOf(() => validateConfig(made()))?.message).toBe(says);
         expect(errorOf(() => generateClockAlternatives(made(), { logger: quiet }))?.message).toBe(says);

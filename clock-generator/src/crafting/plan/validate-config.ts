@@ -14,6 +14,7 @@ import { assertCanClock, coreFluidCheck, corePrepare, planningRefusedError } fro
 import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "./clock-window-cycle-limit";
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
+import { hasShorterWindowCycle } from "../generate/shorter-window-cycle";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
@@ -101,7 +102,8 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     };
     assertPlanningRun(candidate, fractional, withoutOutsideSupply(candidate) === config ? { refused: controls_refused } : undefined);
     // a generation answers a longer window cycle with fewer output swings only where it may choose their count
-    if (forced || fractional || validation.counts === "destroyed") assertWithinLimit(validation);
+    const counts_free = !forced && !fractional && validation.counts !== "destroyed";
+    if (!counts_free || validation.window_cycle_ticks >= SIMULATION_BUDGET_TICKS && !hasShorterWindowCycle(withoutOutsideSupply(config), output_swings_per_cycle)) assertWithinLimit(validation);
     return validation;
 }
 

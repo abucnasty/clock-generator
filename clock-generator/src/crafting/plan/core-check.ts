@@ -4,7 +4,7 @@ import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
 import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
-import { mirroredErrorOf } from "./core-result-stock";
+import { mirroredBudgetErrorOf, mirroredErrorOf } from "./core-result-stock";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { byProductWaitError } from "./by-product-wait";
@@ -77,7 +77,7 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean, contro
  * else one that names the entity, with the core's words as the cause
  */
 export function planningRefusedError(refused: string): Error {
-    const shown = mirroredErrorOf(refused);
+    const shown = mirroredErrorOf(refused) ?? mirroredBudgetErrorOf(refused, () => ({}));
     if (shown !== undefined) return shown;
     // a whole sentence that names no entity by its key is written for the user
     if (/^[A-Z].*\.$/.test(refused) && !/\b[a-z]+:\d/.test(refused)) return new Error(refused);
@@ -102,10 +102,10 @@ export function assertCanClock(config: Config): string | undefined {
 
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */
 export function coreFluidCheck(config: Config): ConfigValidation {
-    const { plan } = preparedAnswer(config, { plan: true });
+    const { plan } = preparedAnswer(config, { plan: true }, planningRefusedError);
     if (plan === null || typeof plan !== "object") throw malformed();
     if ("refused" in plan && typeof plan.refused === "string") {
-        throw FluidModelError.fromRefusal(plan.refused) ?? filledSiloError(plan.refused) ?? new Error(plan.refused);
+        throw planningRefusedError(plan.refused);
     }
     if (!("transfer_plan" in plan && "used_lcm" in plan && "output_swings_per_cycle" in plan
         && "cycle_ticks" in plan && "window_cycle_ticks" in plan)) throw malformed();
@@ -142,9 +142,13 @@ function askPrepare(config: Config, asks: PrepareAsks): { answer: PrepareAnswer;
     return { answer, counts };
 }
 
-function preparedAnswer(config: Config, asks: PrepareAsks): CorePrepared & { plan?: unknown } {
+/** The refusal of the build or its preparation, as a generation shows it */
+const preparationRefusedError = (refused: string): Error =>
+    FluidModelError.fromRefusal(refused) ?? filledSiloError(refused) ?? byProductWaitError(refused) ?? new Error(refused);
+
+function preparedAnswer(config: Config, asks: PrepareAsks, errorOf = preparationRefusedError): CorePrepared & { plan?: unknown } {
     const { answer, counts } = askPrepare(config, asks);
-    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? filledSiloError(answer.refused) ?? byProductWaitError(answer.refused) ?? new Error(answer.refused);
+    if (typeof answer.refused === "string") throw errorOf(answer.refused);
     if (!countOf(answer.ticks) || !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
