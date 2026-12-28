@@ -191,6 +191,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: the insertion time of a machine ends at the amount of its main product at which the simulated machine stops taking ingredients
 - simulation: a hand with part of a load takes only more of its item from an infinity chest, and adding another item to a hand is an assertion
 - belts: close stacks on an output belt move apart again on lanes whose split places are recorded
+- simulation: the output of a made target counts only that item where an output inserter carries others too; the stock detail "hands" gives that inserter's held items
 
 ### Removed
 
@@ -198,4 +199,3 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many equal parts the planner gives the period
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`
-- simulation: the output of a made target counts only that item where an output inserter carries others too; the stock detail "hands" gives that inserter's held items
