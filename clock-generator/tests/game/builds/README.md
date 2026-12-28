@@ -251,7 +251,7 @@ its own supply, a baseline miss has to make the generator's own holds verdict fa
 saves the selected rate, required supply and clock id in `generation-selection.json` when that metadata
 is available in its cache.
 
-The history file keeps three of the original 39 controls, the backed-up turbo ones. To replay against them, set
+The history file keeps three of the original 39 controls (`same-item-turbo-…-backed`). To replay against them, set
 `BELT_CLOCK_EXPECTATIONS=tests/game/builds/pickup-clock-history-controls.json#ea649b8b` with a recording directory of
 those clocks made locally; the original recordings were not kept. Current captures use pickup-clock-controls.json by
 default. Always retain failed captures for diagnosis;
