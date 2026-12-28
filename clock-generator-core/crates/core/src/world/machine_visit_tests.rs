@@ -22,7 +22,7 @@ fn machines_of_each_kind() -> World {
     burner.crafting_speed = 40.0;
     let mut into_chest = gear_machine(0.7, 40.0);
     into_chest.results = vec![(1, 100.0)];
-    into_chest.target = Some(Target::Container { container: 0 });
+    into_chest.target = Some(Target::Container { container: 0, trunk_only: true });
     let mut into_machine = gear_machine(0.9, 0.0);
     into_machine.results = vec![(1, 100.0)];
     into_machine.target = Some(Target::Machine { machine: 4, inputs: vec![Some((InvKind::Inventory, 8.0))] });

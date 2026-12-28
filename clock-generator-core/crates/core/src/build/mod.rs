@@ -5,6 +5,7 @@ pub(crate) mod copies;
 mod belt_pickup_keys;
 mod controls;
 pub(crate) mod output_belt;
+mod own_slots;
 mod world;
 
 pub use world::{seed_moving_phases, world_of, world_of_in, Labels, Single, TakerOrder};
@@ -264,6 +265,10 @@ struct SlotChest {
     /// The config's contents in its order: (slot from 1, item, count)
     contents: Vec<(usize, ItemRef, u32)>,
     put_in: Vec<ItemRef>,
+    /// The own slots of a car or a tank (own_slots.rs): the items that each takes. Empty where no slot takes any
+    own: Vec<Vec<ItemRef>>,
+    /// Whether a drill fills them too
+    drills_fill_own: bool,
     /// A rocket silo taken as a chest: a slot chest of no fixed slots for every reader of `slots` (world/silo.rs)
     silo: Option<SiloParts>,
 }
@@ -295,7 +300,7 @@ fn silo_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
     let quality = c.recipe_quality.unwrap_or_default();
     data.entry("quality", quality.as_str()).ok_or(format!("{} is not a quality of the game data", quality.as_str()))?;
     let input_items = recipe_of(data, &RecipeRef { name: recipe.to_owned(), quality })?.ingredients.into_iter().map(|(item, _)| item).collect();
-    Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], silo: Some(SiloParts { lift_weight, input_items }) })
+    Ok(SlotChest { filters: vec![], contents: vec![], put_in: vec![], own: vec![], drills_fill_own: false, silo: Some(SiloParts { lift_weight, input_items }) })
 }
 
 impl SlotChest {
@@ -414,7 +419,7 @@ fn slot_chest_of(data: &FactorioGameData, id: &str, c: &ChestConfig) -> Res<Slot
         let count = SlotCell::count_of(count).ok_or_else(|| format!("{where_}: {count} of {} in slot {slot} exceeds u32", item_label_in_error(data, item)))?;
         contents.push((slot, item.clone(), count));
     }
-    Ok(SlotChest { filters, contents, put_in: vec![], silo: None })
+    Ok(SlotChest { filters, contents, put_in: vec![], own: vec![], drills_fill_own: false, silo: None })
 }
 
 fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
@@ -1530,6 +1535,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
         }
     }
     let listed = config.inserters.iter().enumerate().map(|(k, c)| inserter_of(&data, k, c, &machines, &chests, &belts, admit_belt_pickups)).collect::<Res<Vec<_>>>()?;
+    own_slots::give(config, &data, &mut chests, &listed, &drills);
     if admit_belt_pickups {
         assert_steel_chest_blacklists(config, &listed, &belts, &chests, &machines, &drills)?;
     }

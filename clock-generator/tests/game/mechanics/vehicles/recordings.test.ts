@@ -1,7 +1,7 @@
 import {beforeAll, describe, expect, test} from "vitest";
 import {START, VEHICLE_RUNS, type Cell} from "./cases";
 import {loadRecording, rowsOf, type Row, type VehicleRecording} from "./recording";
-import {containerOf, DRILL_SPEED_BONUS, simulateStanding, simulateWakes} from "./simulation";
+import {containerOf, DRILL_SPEED_BONUS, simulateStanding, type SimRow} from "./simulation";
 
 /**
  * What the game's inserters and loaders do at a limited wagon, a car, a tank and a vehicle on a belt, read from recordings/
@@ -288,62 +288,41 @@ describe("a vehicle on a belt", () => {
 });
 
 describe("the simulator's standing wagon and vehicle", () => {
-    const standing = () => everyCell().filter(([run, cell]) => run !== "own-slots" && cell.parts.some(part => part.kind === "inserter") && !cell.parts.some(part => part.kind === "belt"));
-    /** Cells whose items go into a fuel or an ammunition slot, which the simulator does not have: how many end there */
-    const INTO_OWN_SLOTS: Record<string, number> = {"coal-into-empty-car": 50, "magazines-into-empty-car": 100, "coal-into-part-fuel": 10, "coal-into-tank": 100,
-        "shells-into-tank": 100, "magazines-into-tank": 100};
+    const standing = () => everyCell().filter(([, cell]) => cell.parts.some(part => part.kind === "inserter") && !cell.parts.some(part => part.kind === "belt"));
+    /** Whether the simulator's fuel and ammunition slots hold what the game's hold; where it has none, the game's stay as they were */
+    const sameOwnSlots = (sim: SimRow, game: Row, start: Row, id: string) =>
+        (["fuel", "ammo"] as const).every(key => (sim[key] ?? start[`${id}.${key}`]) === game[`${id}.${key}`]);
 
-    test("compared with the game in every tick", () => {
-        const equal: string[] = [], own_slots: string[] = [], other: string[] = [], refused: string[] = [];
+    test("equal to the game in every tick, or refused", () => {
+        const own_slots: string[] = [], refused: string[] = [];
         for (const [, cell, rows] of standing()) {
-            const container = containerOf(cell), slots = container.kind === "wagon" ? "wagon.slots" : `${container.id}.trunk`;
-            let sim;
-            try {sim = simulateStanding(cell, rows.length - 1 - START);} catch (error) {
+            // a car beside a drill holds its contents before the first tick. The first row is not compared: the inserters have not acted yet
+            const container = containerOf(cell), from = cell.parts.some(part => part.kind === "drill") ? 1 : START;
+            let sim: SimRow[];
+            try {sim = simulateStanding(cell, rows.length - 1 - from).slice(1);} catch (error) {
                 expect(String(error)).toContain("is blocked and cannot hold");
                 refused.push(cell.name);
                 continue;
             }
-            const game = (index: number) => rows[START + 1 + index];
-            const hand = sim.findIndex((row, index) => Object.entries(row.hands).some(([id, held]) => held !== game(index)[`${id}.hand`]));
-            const slot = sim.findIndex((row, index) => row.slots !== game(index)[slots]);
-            if (hand < 0 && slot < 0) {equal.push(cell.name); continue;}
-            other.push(`${cell.name}: hand ${hand < 0 ? "equal" : game(hand).t}, slots ${slot < 0 ? "equal" : game(slot).t}`);
-            if (!(cell.name in INTO_OWN_SLOTS)) continue;
-            // the game's fuel and ammunition slots hold what its trunk has less than the simulator's, in every tick
-            const own = (row: Row) => count(row[`${container.id}.fuel`]) + count(row[`${container.id}.ammo`]);
-            const wrong = sim.findIndex((row, index) => count(row.slots) - count(game(index)[slots]) !== own(game(index)) - own(rows[START]));
-            expect(wrong < 0 ? undefined : game(wrong).t, `${cell.name}: first row in which the missing items are elsewhere`).toBeUndefined();
-            expect(own(rows.at(-1)!) - own(rows[START]), cell.name).toBe(INTO_OWN_SLOTS[cell.name]);
-            own_slots.push(cell.name);
+            const game = (index: number) => rows[from + 1 + index];
+            const first = (differs: (row: SimRow, game: Row) => boolean) => {
+                const at = sim.findIndex((row, index) => differs(row, game(index)));
+                return at < 0 ? "equal" : game(at).t;
+            };
+            const found = {
+                hands: first((row, game) => Object.entries(row.hands).some(([id, held]) => held !== game[`${id}.hand`])),
+                states: first((row, game) => Object.entries(row.states).some(([id, state]) => state !== game[`${id}.status`])),
+                slots: first((row, game) => row.slots !== game[container.kind === "wagon" ? "wagon.slots" : `${container.id}.trunk`]),
+                own: container.kind === "wagon" ? "equal" : first((row, game) => !sameOwnSlots(row, game, rows[from], container.id)),
+            };
+            expect(found, `${cell.name}: the first row that differs`).toEqual({hands: "equal", states: "equal", slots: "equal", own: "equal"});
+            if (sim[0].fuel !== undefined) own_slots.push(cell.name);
         }
-        expect(equal).toEqual(["bar-fill", "bar-empty", "coal-out-of-car", "bar-fill-plain", "bar-filter-behind", "bar-no-slot-open", "bar-empty-plain",
-            "coal-into-full-fuel", "wood-into-car-with-coal", "magazines-into-full-slot", "piercing-into-car-with-magazines", "magazines-out-of-car", "shells-into-car"]);
-        expect(own_slots.sort()).toEqual(Object.keys(INTO_OWN_SLOTS).sort());
-        expect(other).toEqual([
-            "coal-into-empty-car: hand equal, slots 25", "magazines-into-empty-car: hand equal, slots 25", "coal-into-part-fuel: hand equal, slots 25",
-            // the simulator's taker gets coal from the first drop on, and its filler takes none for a full trunk
-            "coal-through-car: hand 25, slots 49", "coal-into-full-trunk: hand 21, slots equal",
-            "coal-into-tank: hand equal, slots 25", "shells-into-tank: hand equal, slots 25", "magazines-into-tank: hand equal, slots 25"]);
+        // the simulator has these slots where an item that is brought fits one
+        expect(own_slots).toEqual(["coal-into-empty-car", "magazines-into-empty-car", "coal-into-full-fuel", "coal-into-part-fuel", "coal-through-car", "coal-into-full-trunk",
+            "wood-into-car-with-coal", "coal-into-tank", "magazines-into-full-slot", "piercing-into-car-with-magazines", "shells-into-tank", "magazines-into-tank",
+            "coal-beside-part-hand", "drill-into-empty-fuel", "drill-into-part-fuel", "coal-through-car"]);
         // items behind the bar with an inserter that fills
         expect(refused).toEqual(["bar-room-behind", "bar-fill-and-empty"]);
-    });
-
-    /**
-     * A known difference: the simulator has no fuel slot. All coal goes into its trunk, so the trunk differs from the game's in every row
-     * from the first drop on, by the coal that the game's fuel slot got. When the simulator gets the slot, the trunk is to be equal. The hands and wakes are to stay equal
-     */
-    test.each<[cell: string, from: number, first: number, more: number]>([
-        ["coal-beside-part-hand", START, 25, 50],
-        ["drill-into-empty-fuel", 1, 10, 12],
-        ["drill-into-part-fuel", 1, 10, 4],
-    ])("own-slots %s: the hands and wakes are equal, the trunk is not", (name, from, first, more) => {
-        const cell = everyCell().find(([run, {name: it}]) => run === "own-slots" && it === name)![1], rows = own(name);
-        // the row in which the contents are put in is not compared: the inserters have not acted yet
-        const sim = simulateWakes(cell, 100 - from).map((row, index) => ({...row, game: rows[from + index]})).slice(1);
-        expect(sim.find(({hands, game}) => Object.entries(hands).some(([id, held]) => held !== game[`${id}.hand`]))?.game.t, "first row with another hand").toBeUndefined();
-        expect(sim.find(({states, game}) => Object.entries(states).some(([id, state]) => state !== game[`${id}.status`]))?.game.t, "first row with another state").toBeUndefined();
-        expect(sim.filter(({slots, game}) => slots !== game["car.trunk"]).map(({game}) => game.t), "rows with another trunk").toEqual(Array.from({length: 101 - first}, (_, index) => first + index));
-        expect(sim.find(({slots, game}) => count(slots) - count(game["car.trunk"]) !== count(game["car.fuel"]) - count(rows[from]["car.fuel"]))?.game.t, "first row in which the missing coal is elsewhere").toBeUndefined();
-        expect(count(sim.at(-1)!.slots) - count(sim.at(-1)!.game["car.trunk"])).toBe(more);
     });
 });

@@ -68,7 +68,7 @@ pub fn bar_of(progress: f64) -> f64 {
 fn drills_at(world: &World, end: Option<usize>) -> Option<Vec<usize>> {
     let end = end?;
     let drills: Vec<usize> = (0..world.drills.len())
-        .filter(|&d| matches!(&world.drills[d].target, Target::Container { container } if *container == end)).collect();
+        .filter(|&d| matches!(&world.drills[d].target, Target::Container { container, .. } if *container == end)).collect();
     (!drills.is_empty()).then_some(drills)
 }
 

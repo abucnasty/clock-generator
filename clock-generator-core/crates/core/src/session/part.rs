@@ -60,6 +60,8 @@
 //!   `container_set {container, item, quantity}`: a buffer or infinity chest's inventory written; null.
 //!   `container {container, item}`: `current_quantity`; a number. `slots {container}`: a car's, tank's or cargo
 //!   wagon's slots in order, `[item or null, count]` each
+//!   `own_slots {container, slot?, item?, count?}`: a car's or tank's fuel slots, then its ammunition slots, in the same
+//!   form; empty where nothing that is brought fits one. With `slot` (from 1), `item` and `count` it sets that slot first
 //!
 //! Whole ticks of the build:
 //! - `inserter_state {inserter}`: the game status including the current scheduler listing.
@@ -371,7 +373,7 @@ impl Parts {
             }
             "pickup" | "pickup_stock" | "take_moving_stock" | "seed_stock" | "seed_phase" | "seed_moving" | "seed_fed" | "feed" | "line" => self.pickup_step(kind, args),
             "machine_tick" | "machine" | "set" | "add" | "remove" | "energy" | "progress" | "output_insert" | "output_take" => self.machine_step(kind, args),
-            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "slots" => self.drill_step(kind, args),
+            "drill_tick" | "drill" | "drill_hold" | "drill_states" | "container_add" | "container_take" | "container_set" | "container" | "container_total" | "container_capacity" | "container_room" | "refuse_container" | "own_slots" | "slots" => self.drill_step(kind, args),
             "timeline_start" | "timeline_read" | "swap_to_always" | "probe_tick" | "tick" | "control" | "inserter_state" | "update" | "drop_room" | "drop_traffic" | "seed_drop" => self.world_step(kind, args),
             "watch_arm" | "arm_waits" | "watch_drops" | "drops" | "observe" | "events" => self.watch_step(kind, args),
             other => Err(format!("part: {other} is not a step the core takes")),
@@ -770,6 +772,22 @@ impl Parts {
                     ContainerKind::Single { capacity, .. } => Ok(json!(capacity)),
                     _ => Err(format!("part: {id} is not a single-item buffer")),
                 }
+            }
+            "own_slots" => {
+                // a car's or a tank's fuel slots, then its ammunition slots: each one's item (null where empty) and count;
+                // with `slot` (from 1), `item` and `count`, that slot is set first
+                let id = text(args, "container")?;
+                let c = Self::container(labels, id)?;
+                if !args.member("slot").is_null() {
+                    let slot = number(args, "slot")? as usize;
+                    let item = Self::item(world, arg(args, "item")?)?;
+                    let count = world::SlotCell::count_of(number(args, "count")?).ok_or_else(|| "part: a slot's count is a whole number".to_string())?;
+                    let ContainerKind::Slots { own, .. } = &mut world.containers[c].kind else { return Err(format!("part: {id} has no own slots")) };
+                    let own = slot.checked_sub(1).and_then(|k| own.get_mut(k)).ok_or_else(|| format!("part: {id} has no own slot {slot}"))?;
+                    (own.cell.item, own.cell.count) = ((count > 0).then_some(item), count);
+                }
+                let own = world.containers[c].own_slots();
+                Ok(json!(own.iter().map(|s| json!([s.cell.item.map(|i| &world.items[i]), s.cell.count])).collect::<Vec<_>>()))
             }
             "slots" => {
                 // a car's, tank's or cargo wagon's slots in order: each one's item (null where empty) and count

@@ -71,6 +71,7 @@ export type PartStep =
     | { container_set: { container: string; item: ItemRef; quantity: number } }
     | { container: { container: string; item: ItemRef } }
     | { slots: { container: string; filters?: true; clone?: true } }
+    | { own_slots: { container: string; slot?: number; item?: ItemRef; count?: number } }
     // whole ticks of the build
     | { timeline_start: {window_cycle_ticks: number} }
     | { timeline_read: {requested_ticks: number; ticks_before_recording: number} }

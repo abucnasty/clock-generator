@@ -334,7 +334,8 @@ pub(super) fn set_up_the_named_start(world: &mut World, labels: &config::Labels,
                 if held > quantity {
                     container.take(item, held - quantity)?;
                 } else if held < quantity {
-                    container.insert(item, quantity - held)?;
+                    // the count is the trunk's: the own slots of a car or a tank start empty
+                    container.insert_in_trunk(item, quantity - held)?;
                 }
                 world.container_changed(c);
             }
@@ -546,5 +547,36 @@ mod tests {
         let (_, crafts) = prepare_only(&config, &data, &RadiusTable::builtin(), false).unwrap();
         // two stacks of 100 eggs, one in the chest and one in the spawner, at 5 a craft
         assert!(crafts[0].1 >= 40, "{crafts:?}");
+    }
+
+    /// Gear wheels from a car whose trunk is one slot, filled from a chest of plates and coal. The preparation ends when the
+    /// trunk is full, whether the hand can bring the coal of the fuel slot (a free slot) or not (a slot for plates)
+    #[test]
+    fn a_fuel_slot_that_stays_empty_does_not_hold_up_the_preparation() {
+        let named = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let end = |kind: &str, id: u32| serde_json::json!({"type": kind, "id": id});
+        let ticks = |second: &str, plates_only: bool| {
+            let slot_filters: Vec<_> = (1..=80).filter(|&slot| slot > 1 || plates_only)
+                .map(|slot| if slot == 1 { serde_json::json!({"slot": 1, "item": named("iron-plate")}) } else { serde_json::json!({"slot": slot, "blocked": true}) }).collect();
+            let config = config::config_of_value(serde_json::json!({
+                "setpoint": {"item": named("iron-gear-wheel"), "items_per_second": 1, "copies": 1},
+                "machines": [{"id": 1, "recipe": named("iron-gear-wheel"), "crafting_speed": 1, "productivity": 0}],
+                "belts": [],
+                "chests": [
+                    {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": named("iron-plate"), "request_count": 100}, {"item_name": named(second), "request_count": 100}]},
+                    {"id": 2, "type": "car", "slot_filters": slot_filters},
+                    {"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+                ],
+                "inserters": [
+                    {"id": 1, "source": end("chest", 1), "sink": end("chest", 2), "stack_size": 4},
+                    {"id": 2, "source": end("chest", 2), "sink": end("machine", 1), "stack_size": 4},
+                    {"id": 3, "source": end("machine", 1), "sink": end("chest", 3), "stack_size": 4}
+                ]
+            })).unwrap();
+            let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+            prepare_only(&config, &data, &RadiusTable::builtin(), false).map(|(ticks, _)| ticks as u64)
+        };
+        assert_eq!(ticks("coal", true).unwrap(), ticks("copper-plate", true).unwrap());
+        assert!(ticks("coal", false).is_ok());
     }
 }

@@ -223,7 +223,7 @@ fn cap(world: &World) -> f64 {
             assert!(matches!(kind, InvKind::Inventory));
             stop
         }
-        Target::Container { container: 0 } => match world.containers[0].kind {
+        Target::Container { container: 0, .. } => match world.containers[0].kind {
             ContainerKind::Single { item, capacity } => {
                 assert_eq!(item, drill.item);
                 capacity
