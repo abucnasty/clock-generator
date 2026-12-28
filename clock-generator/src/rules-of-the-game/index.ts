@@ -115,9 +115,10 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
  * of an advanced circuit machine took electronic circuits, cable, then plastic, whatever the chest's filter order, and
  * `tests/game/mechanics/containers` (`infinity-source`) holds the slots and hands against the simulator.
  *
- * Known limit, a stand-in: which of two inserters acting on one container in the same tick goes first. The game serves
- * the last built first; the simulator serves the first on its update list, the highest config id at the start of a run. Built the
- * other way, two of the five recorded builds split the container differently in the game.
+ * Known limit, a stand-in: which of two inserters acting on one container in the same tick goes first. Of two that a clock
+ * switches on in one tick, the game serves the one wired last to a decider's output (`tests/game/mechanics/same-tick-switch`).
+ * Without a clock the order they were built in counts: built the other way, two of the five recorded builds split the container
+ * differently in the game. The simulator serves the first on its update list, the highest config id at the start of a run.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/container.rs (Container).
 
