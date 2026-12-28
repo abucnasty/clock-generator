@@ -63,7 +63,7 @@ describe('the walk of 11 copies that take from the same lanes', () => {
     }
 
     it('starts each hand of every inserter on the tick of the simulator', async () => {
-        expect(await compareLogistic()).toMatchObject({ kinds: [], ways: [{ inserters: [], unnamed: [], walk_repeats: 3 }] });
+        expect(await compareLogistic()).toMatchObject({ kinds: [], ways: [{ inserters: [], copies: [], unnamed: [], walk_repeats: 3 }] });
     });
 
     it('is found to differ where one hand of one output inserter on a later copy starts a tick later and is put down on time', async () => {
@@ -76,6 +76,15 @@ describe('the walk of 11 copies that take from the same lanes', () => {
         expect(compared).toMatchObject({ kinds: ['copies_starts'], ways: [{ inserters: [{ id: 'inserter:2#10', only_in_walk: [{}], only_in_simulator: [{}] }] }] });
         const [{ only_in_walk: [walk], only_in_simulator: [simulator] }] = compared!.ways[0].inserters;
         expect(simulator.tick).toBe(walk.tick + 1);
+    });
+
+    it('is found to differ where the hands of one output inserter on a later copy hold fewer items on the same ticks', async () => {
+        const compared = await compareLogistic((...run) => {
+            const recorded = simulateCopies(...run), held = recorded.held.get('inserter:2#10')!;
+            held.forEach((amount, row) => { held[row] = Math.min(amount, 12); });
+            return recorded;
+        });
+        expect(compared).toMatchObject({ kinds: ['copies_output'], ways: [{ inserters: [], copies: [{ copy: 10 }] }] });
     });
 });
 

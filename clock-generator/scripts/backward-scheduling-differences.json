@@ -429,6 +429,13 @@
    }
   },
   {
+   "cause": "reopened_machine",
+   "kind": "copies_output",
+   "clocks": {
+    "config-FLYING_ROBOT_FRAME_80": 2
+   }
+  },
+  {
    "cause": "order_of_equal_requests",
    "kind": "copies_starts",
    "clocks": {
@@ -450,6 +457,14 @@
     "config-MILITARY_SCIENCE_240": 1,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
     "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
+   }
+  },
+  {
+   "cause": "starts_with_copies",
+   "kind": "copies_output",
+   "clocks": {
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
+    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1
    }
   }
  ]
