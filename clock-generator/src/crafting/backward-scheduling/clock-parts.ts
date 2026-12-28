@@ -70,7 +70,7 @@ export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<s
 }
 
 /** The ticks on which an inserter needs its window, counted from the start of the window cycle */
-interface InserterStarts {
+export interface InserterStarts {
     /** One tick for each planned hand */
     hands: number[];
     /** The ticks on which it picked up a part of a hand before that */
@@ -157,7 +157,7 @@ export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pi
 }
 
 /** Chosen: the window cycles that run before a stop begins */
-const CYCLES_BEFORE_STOP = 3;
+export const CYCLES_BEFORE_STOP = 3;
 /** Chosen: the places in the window cycle at which a stop begins, spread evenly */
 const STOP_PLACES = 2;
 
@@ -179,30 +179,33 @@ export function lossesOf(model: Pick<BuildModel, "inserters">, terminals: readon
 }
 
 /** A machine that can stand still with a part of an ingredient that is enough for no whole hand of its product */
-interface OpenKit {
+export interface OpenKit {
     machine: string;
     item: string;
     /** The inserters that bring the item */
     feeders: string[];
+    /** The hands of the item after which nothing is left over */
+    hands: number;
 }
 
-/** Chosen: the most hands of an ingredient that are tried until one comes out whole */
+/** Chosen: the most hands of an ingredient that are tried until one comes out whole, and the number that counts where none does */
 const MAX_KIT_HANDS = 64;
 /** Chosen: the part of an item that counts as nothing left over */
 const KIT_TOLERANCE = 1e-3;
 
 /**
  * Counts hand by hand what one ingredient makes of the product, less the whole hands that leave, until nothing is left over.
- * Says whether the rest reached the output block before that: the machine then takes no more ingredients, and the inserter
- * behind it still waits for a full hand.
+ * Gives the hands until then where the rest reached the output block before that, else null: the machine then takes no more
+ * ingredients, and the inserter behind it still waits for a full hand.
  */
-function canBlockWithRest(product_per_hand: number, product_hand: number, blocked_at: number): boolean {
+function openKitHands(product_per_hand: number, product_hand: number, blocked_at: number): number | null {
+    let blocks = false;
     for (let hands = 1; hands <= MAX_KIT_HANDS; hands++) {
         const left = +(hands * product_per_hand % product_hand).toFixed(4);
-        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return false;
-        if (left >= blocked_at) return true;
+        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return blocks ? hands : null;
+        if (left >= blocked_at) blocks = true;
     }
-    return false;
+    return blocks ? MAX_KIT_HANDS : null;
 }
 
 /** The ingredients with which a machine can stand still between two hands of its product */
@@ -222,8 +225,44 @@ export function openKits({ model, hands }: { model: Pick<BuildModel, "nodes" | "
             const feeders = inserters.filter(it => it.items.some(bringsIt));
             if (!feeders.length) continue;
             const product_per_hand = feeders[0].items.find(bringsIt)!.hand * main.expected_per_craft / input.per_craft;
-            if (canBlockWithRest(product_per_hand, product_hand, blocked_at)) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id) });
+            const kit_hands = openKitHands(product_per_hand, product_hand, blocked_at);
+            if (kit_hands !== null) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id), hands: kit_hands });
         }
     }
     return kits;
+}
+
+/** A tick of the window cycle at which a hand of an open kit has just become too late */
+interface KitMoment {
+    readonly item: string;
+    readonly tick: number;
+}
+
+/**
+ * The ticks just after each hand of an open kit, for the hands of two kits in a row: a start there, or a stop that ends there,
+ * leaves the machine with a part of the kit. Two kits, since the lock comes back after two hands of the product. A window that is longer
+ * than a swing holds several hands, a swing apart from its end. Gives at most `most` ticks, from each kit in turn.
+ */
+export function kitMoments({ inserters }: Pick<BuildModel, "inserters">, kits: readonly OpenKit[], windows: Readonly<Record<string, readonly TickRange[]>>,
+    cycle_ticks: number, most: number): KitMoment[] {
+    const ticks_by_kit = kits.map(({ feeders, hands }) => {
+        const ticks = new Set<number>();
+        for (const id of feeders) {
+            const swing_ticks = inserters.find(it => it.id === id)!.items[0].cycle;
+            for (const [first, last] of windows[id] ?? []) {
+                // the signal of a tick reaches the inserter on the next one, and the tick after that is too late
+                for (let tick = last; tick >= first; tick -= swing_ticks) ticks.add((tick + 2) % cycle_ticks);
+            }
+        }
+        return [...ticks].sort((a, b) => a - b).slice(0, 2 * hands);
+    });
+    // machines that run alike have the same ticks
+    const moments = new Map<string, KitMoment>();
+    for (let index = 0; index < Math.max(0, ...ticks_by_kit.map(it => it.length)); index++) {
+        for (const [kit, ticks] of ticks_by_kit.entries()) {
+            const { item } = kits[kit];
+            if (index < ticks.length && moments.size < most) moments.set(`${item} ${ticks[index]}`, { item, tick: ticks[index] });
+        }
+    }
+    return [...moments.values()];
 }

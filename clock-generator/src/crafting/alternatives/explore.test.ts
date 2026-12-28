@@ -100,18 +100,18 @@ describe("Backward Scheduling", () => {
         const config = { ...furnaces, setpoint: { ...furnaces.setpoint, items_per_second: 10, copies: 1 } };
         const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
         const verdicts = explored!.alternatives.map(it => [it.id, it.verdict]);
-        expect(verdicts).toContainEqual(["backward_scheduling_3", "no recovery"]);
-        expect(verdicts).toContainEqual(["backward_scheduling_4", "stable"]);
-        expect(explored!.not_made).toEqual([{ id: "backward-scheduling-3", code: "proven_not_stable",
+        expect(verdicts).toContainEqual(["backward_scheduling_5", "no recovery"]);
+        expect(verdicts).toContainEqual(["backward_scheduling_6", "stable"]);
+        expect(explored!.not_made).toEqual([{ id: "backward-scheduling-5", code: "proven_not_stable",
             sentence: "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable." }]);
         expect(explored!.alternatives[explored!.best_index!].verdict).toBe("stable");
     }, 120_000);
 
     it("gives the reason where it makes no clock", async () => {
-        const { explored } = await both(config_paths.IRON_GEAR_WHEEL_BULK);
+        const { explored } = await both(config_paths.LOGISTIC_SCIENCE_240);
         expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [], not_made: [{
-            id: "backward-scheduling", code: "open_kit",
-            sentence: "Backward Scheduling made no clock: a machine can stop with only a part of its ingredients while its output is less than a full hand.",
+            id: "backward-scheduling", code: "copies_share_a_lane",
+            sentence: "Backward Scheduling made no clock: copies of the build take items from the same belt lane.",
         }] });
     }, 120_000);
 });
@@ -153,9 +153,7 @@ describe("a strategy that is explored", () => {
         const { explored, ...selection } = explore;
         expect(explored).toBeDefined();
         expect(explored!.best_index).not.toBeNull();
-        const best = explored!.alternatives[explored!.best_index!];
-        expect(best.strategy.id).toBe("time_study_windows");
-        expect(explored!.alternatives.every(it => it.strategy.id === "time_study_windows")).toBe(true);
+        expect(new Set(explored!.alternatives.map(it => it.strategy.id))).toEqual(new Set(["time_study_windows", "backward_scheduling"]));
         // the shipped alternatives and the selected one are the ones without the option
         expect(selection.alternatives.map(it => it.id)).toEqual(without.alternatives.map(it => it.id));
         expect(selection.alternatives.map(identityOf)).toEqual(without.alternatives.map(identityOf));
