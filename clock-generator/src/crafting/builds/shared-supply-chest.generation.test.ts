@@ -25,7 +25,7 @@ function gears(chests: object[], ends: [End, End][]) {
 const clocksOf = (config: ReturnType<typeof gears>) => generateClockAlternatives(config, { logger: quiet }).alternatives
     .map(({ id, verdict, result }) => ({ id, verdict, windows: result.clock_windows }));
 
-describe('two inserters that take from one supply chest, one of them into a chest or a car', () => {
+describe('inserters that take from one chest, one of them into a chest or a car', () => {
     it('gets the clocks of the build with a supply chest for each, where the car goes on into a rocket silo', () => {
         const from = (second: number) => clocksOf(gears(second === 1 ? [supply(1), car, silo] : [supply(1), supply(second), car, silo],
             [[chest(1), chest(2)], [chest(2), chest(3)], [chest(second), machine]]));
@@ -49,10 +49,42 @@ describe('two inserters that take from one supply chest, one of them into a ches
         expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
     });
 
-    it.each([['the machine', machine], ['a chest', chest(5)]])('is still refused where a car, which can run out, supplies a chest and %s', (_, sink) => {
+    it.each([['the machine', machine], ['a chest', chest(5)]])('gets a stable clock where a car, which can run out, supplies a chest and %s', (_, sink) => {
         const others: [End, End][] = sink === machine ? [] : [[chest(1), machine]];
-        const config = gears([supply(1), car, { ...products, id: 5 }, { ...products, id: 6 }],
-            [[chest(1), chest(2)], [chest(2), chest(6)], [chest(2), sink], ...others]);
-        expect(() => clocksOf(config)).toThrow('a planner control from a chest to a chest that 2 inserters take from (the hands of the others, not ported)');
+        const clocks = clocksOf(gears([supply(1), car, { ...products, id: 5 }, { ...products, id: 6 }],
+            [[chest(1), chest(2)], [chest(1), chest(2)], [chest(2), chest(6)], [chest(2), sink], ...others]));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
+
+    const box = (id: number, storage_size: number) => ({ id, type: 'buffer-chest', storage_size, item_filter: { name: 'iron-plate', quality: 'normal' } });
+
+    it('gets a stable clock where a steel chest supplies the machine and a chest that supplies it too', () => {
+        const clocks = clocksOf(gears([supply(1), box(2, 48), box(3, 48)],
+            [[chest(1), chest(2)], [chest(2), chest(3)], [chest(3), machine], [chest(2), machine]]));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
+
+    it('gets a stable clock where the chest has no room for a full hand of each inserter that takes from it', () => {
+        // one slot holds 100 plates, and the hands of seven inserters are 112
+        const ids = [11, 12, 13, 14, 15, 16, 17];
+        const clocks = clocksOf(gears([supply(1), box(2, 1), ...ids.map(id => box(id, 1))],
+            [[chest(1), chest(2)], ...ids.map((id): [End, End] => [chest(2), chest(id)]), ...ids.map((id): [End, End] => [chest(id), machine])]));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
+    });
+
+    it('gets a stable clock where a full slot holds fewer barrels than the inserter into the next chest can carry', () => {
+        const barrel = { name: 'barrel', quality: 'normal' };
+        const slot = (id: number) => ({ id, type: 'buffer-chest', storage_size: 1, item_filter: barrel });
+        const filler = (id: number): End => ({ type: 'machine', id });
+        const ends: [End, End, number][] = [[chest(1), chest(2), 10], [chest(2), chest(3), 16], [chest(2), filler(1), 10],
+            [chest(3), filler(2), 10], [filler(1), chest(4), 10], [filler(2), chest(4), 10]];
+        const clocks = clocksOf(ConfigSchema.parse({
+            format: 2,
+            setpoint: { item: { name: 'water-barrel', quality: 'normal' }, items_per_second: 9, copies: 1 },
+            machines: [1, 2].map(id => ({ id, recipe: { name: 'water-barrel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 })),
+            belts: [], chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: barrel, request_count: 100 }] }, slot(2), slot(3), products],
+            inserters: ends.map(([source, sink, stack_size], i) => ({ id: i + 1, source, sink, prototype: 'stack-inserter', quality: 'legendary', stack_size })),
+        }));
+        expect(clocks.some(clock => clock.verdict === 'stable')).toBe(true);
     });
 });
