@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: use the item's hand size, count drill signals, replace blacklists
+
+The signals a minute of a clock left out the drills that feed a machine or a belt. Now they count each time a window of these drills opens. The assessment of a clock holds this figure, so the clocks of five builds with such drills have a new `results_sha256`. No selected clock moved, and the clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same. The signals of the selected clock:
+
+- config-ELECTRIC_FURNACE_20: 150 -> 262.5 a minute
+- config-GRENADE_240_FILLS_BELT_EXACTLY: 160.714 -> 225 a minute
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS: 182.143 -> 246.429 a minute
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT: 25 -> 75 a minute
+- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: 182.143 -> 246.429 a minute
+
 ## fix: count wakeups in the order in which inserters switch on (#1585)
 
 Of two inserters that switch on in the same tick at a machine, the count always took the other one first. Now it takes the order from the simulator, so it no longer misses the wakeups that the later one causes. Every count that moved on an unchanged clock rose. The verdict and the rate of each selected clock are the same, and each of them holds.

@@ -7,6 +7,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { balance, flowsOf, modelOf } from "./build-model";
 import { walk } from "./build-walk";
 import { openTicksOf } from "./clock-checks";
+import { DistinctClocks } from "./clock-parts";
 import { copiesModelOf } from "./copies-model";
 import { laneUsesOf } from "./lane-pace";
 import { handPlanOf, placeHands } from "./place-hands";
@@ -100,6 +101,21 @@ describe("the clocks of a build", () => {
         expect(from_chest).toEqual(before);
     });
 
+    it("are each another one, and each that holds was asked whether it comes back after a stop", async () => {
+        // it had the third clock in its list a second time, and a clock in it that was not asked whether it holds after a stop
+        const clocks = clocksOf(await loadBuild(config_paths.ELECTRIC_FURNACE_20)), distinct = new DistinctClocks();
+        expect(clocks).toHaveLength(6);
+        expect(clocks.map(it => distinct.add(it))).toEqual(clocks.map(() => true));
+        const short_windows = { "inserter:2": [2, 74], "inserter:3": [2, 26], "inserter:6": [0, 0] };
+        const not_asked = clocks.find(({ windows }) => windows["inserter:1"].length > 9 && Object.entries(short_windows).every(([id, first]) => windows[id][0].join() === first.join()));
+        expect(not_asked).toMatchObject({ is_proven: true, refused_for: null });
+    });
+
+    it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
+        const clocks = clocksOf(await loadBuild(config_paths.AUTOMATION_SCIENCE_240));
+        expect(clocks.map(it => it.refused_for)).toEqual([null, null, null, null, null, "output"]);
+    });
+
     it("are repeated until a planning run can be made on them", () => {
         const [once] = clocksOf(from_belt), ticks = once.window_cycle_ticks;
         const [three_times] = clocksOf(from_belt, asked => asked >= 3 * ticks);
@@ -128,7 +144,7 @@ describe("a build worked out by hand", () => {
     it("gets its period, its hands and its windows, where one machine makes logistic science", async () => {
         const config = await oneCopyOf(config_paths.LOGISTIC_SCIENCE_240, { numerator: 240, denominator: 11 });
         expect(calculated(config, 88)).toEqual({ "inserter:1": [2, 13], "inserter:2": [0, 44] });
-        expect(clocksOf(config)[0]).toEqual({ window_cycle_ticks: 88, is_proven: true, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
+        expect(clocksOf(config)[0]).toEqual({ window_cycle_ticks: 88, is_proven: true, refused_for: null, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
     });
 
     it("gets its period and its hands, and few windows by joined hands, where six machines make inserters", async () => {
@@ -164,7 +180,7 @@ describe("a build worked out by hand", () => {
 
     it("keeps its clock with eleven copies on two full lanes, where the longest wait for a hand is four ticks", async () => {
         const config = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), [first] = clocksOf(config);
-        expect(first).toEqual({ window_cycle_ticks: 88, is_proven: true, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
+        expect(first).toEqual({ window_cycle_ticks: 88, is_proven: true, refused_for: null, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
         const { copies, repeat, lanes, output_hands, longest_pickup } = onAllCopies(config, first, "inserter:2");
         expect({ copies, output_hands, longest_pickup }).toEqual({ copies: 11, output_hands: Array.from({ length: 11 }, () => 2), longest_pickup: 4 });
         expect(repeat).toBeGreaterThan(0);
@@ -186,10 +202,11 @@ describe("a build worked out by hand", () => {
 describe("a build whose output inserter is always enabled", () => {
     it("has only the clocks accepted that bring all its ingredients", async () => {
         const clocks = clocksOf(withOutputAlwaysOn(await loadBuild(config_paths.LOGISTIC_SCIENCE_240), 2));
-        const acceptanceOf = (windows: ProposedClock["windows"]) => clocks.find(it => JSON.stringify(it.windows) === JSON.stringify(windows))?.is_proven;
-        expect(acceptanceOf({ "inserter:1": [[2, 10], [75, 83]] })).toBe(true);
+        const faultOf = (windows: ProposedClock["windows"]) => clocks.find(it => JSON.stringify(it.windows) === JSON.stringify(windows))?.refused_for;
+        expect(faultOf({ "inserter:1": [[2, 10], [75, 83]] })).toBeNull();
         // the simulator does not find this one stable
-        expect(acceptanceOf({ "inserter:1": [[13, 17], [67, 86]] })).toBe(false);
+        expect(faultOf({ "inserter:1": [[13, 17], [67, 86]] })).toBe("output");
+        for (const { is_proven, refused_for } of clocks) expect(is_proven).toBe(refused_for === null);
     });
 
     it("is refused where no other inserter has a hand to plan", async () => {

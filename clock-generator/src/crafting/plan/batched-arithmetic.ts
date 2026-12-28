@@ -87,15 +87,15 @@ function handsPerCycle(hands: { get_numerator: number; get_denominator: number }
     });
 }
 
-/** The swing of an inserter in the stock walk: the pickup off a belt takes a lane stack a tick */
+/** The swing of an inserter in the stock walk: the pickup off a belt takes a lane stack a tick, for the item whose hand takes the most ticks */
 function swingOf(inserter: Inserter, registry: ReadableEntityRegistry): WalkSwing {
     const animation = inserter.animation;
     let pickup = animation.pickup.ticks;
     const source = registry.getEntityByIdOrThrow(inserter.source.entity_id);
     if (Entity.isBelt(source)) {
         const lanes = source.lanes.filter(lane => lane.ingredient_name !== null && inserter.filtered_items.has(lane.ingredient_name));
-        const lane_stack = Math.min(...(lanes.length > 0 ? lanes : source.lanes).map(lane => lane.stack_size));
-        pickup = Math.max(pickup, Math.ceil(inserter.metadata.stack_size / lane_stack));
+        pickup = Math.max(pickup, ...(lanes.length > 0 ? lanes : source.lanes).map(lane =>
+            Math.ceil((lane.ingredient_name === null ? inserter.metadata.stack_size : handSizeFor(inserter, lane.ingredient_name)) / lane.stack_size)));
     }
     return { pickup, rotation: animation.rotation.ticks, drop: animation.drop.ticks };
 }
@@ -253,7 +253,7 @@ export function batchedSwingsWindowsByArithmetic(input: ArithmeticWindowsInput):
                 ? [...items].sort((a, b) => FactorioDataService.itemInventoryRankOrThrow(b) - FactorioDataService.itemInventoryRankOrThrow(a))
                 : items;
             return { id: filler.entity_id.id, items: ordered, pick: Entity.isChest(source) ? "in-order" : "least-cover",
-                hand: filler.metadata.stack_size, swing: swingOf(filler, registry), quota: quotas.get(filler.entity_id.id)!, quota_starts: cycle_starts };
+                hand: filler.metadata.stack_size, hands: filler.hand_sizes, swing: swingOf(filler, registry), quota: quotas.get(filler.entity_id.id)!, quota_starts: cycle_starts };
         });
         const walk = walkWithBatches(facts, window_cycle_ticks, takers, fillers, batch, cycle_starts, quotas, next.entity_id, machines);
         walks.set(next.entity_id.id, walk);
