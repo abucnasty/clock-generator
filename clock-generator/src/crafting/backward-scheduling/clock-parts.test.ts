@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import type { PlannerNode } from "../../data-types/planner-facts";
-import type { ModelInserter } from "./build-model";
-import { merged, openKits, wrap } from "./clock-parts";
+import type { BuildModel, ModelInserter } from "./build-model";
+import { merged, openKits, terminalsOf, wrap } from "./clock-parts";
 
 describe("merged", () => {
     it("joins ranges that overlap or touch, in any order", () => {
@@ -24,6 +24,18 @@ describe("wrap", () => {
 
     it("opens the whole window cycle for a window that is as long", () => {
         expect(wrap(7, 60, 60)).toEqual([[0, 59]]);
+    });
+});
+
+describe("terminalsOf", () => {
+    it("has the inserter that puts the output on a lane from which another one takes an ingredient", () => {
+        const LANE = "belt:1/lane:1", machine = { key: "machine:1", kind: "machine" }, lane = { key: LANE, kind: "lane" };
+        const inserters = [
+            { id: "inserter:1", source: machine, sink: lane, items: [{ key: "production-science-pack|normal", from: machine.key, from_lanes: [], to: LANE }] },
+            { id: "inserter:2", source: lane, sink: machine, items: [{ key: "electric-furnace|normal", from: LANE, from_lanes: [LANE], to: machine.key }] },
+        ];
+        const model = { facts: { target: { counts: "made" } }, inserters } as unknown as BuildModel;
+        expect(terminalsOf(model, new Map([["inserter:1", 1], ["inserter:2", 1]])).map(it => it.id)).toEqual(["inserter:1"]);
     });
 });
 

@@ -188,14 +188,14 @@ function repeatedWindows(windows: Windows, last: Windows, periods: number, perio
 }
 
 /** Whether one copy keeps its output from empty machines, with the clock `start` ticks on, and the looks a minute that found no hand */
-export function walkAlone({ hands: planned, period_ticks, terminals }: PeriodPlan, walks: LimitedWalks, windows: Windows, window_cycle_ticks: number, cycles: number,
+export function walkAlone({ hands: planned, period_ticks, judged }: PeriodPlan, walks: LimitedWalks, windows: Windows, window_cycle_ticks: number, cycles: number,
     start = 0): { holds: boolean; misses: number } {
     const hands = new Map([...planned].map(([id, count]) => [id, count * window_cycle_ticks / period_ticks]));
     const run = walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
         { cold: true, windows: openTicksOf(windows, window_cycle_ticks, start), cycles });
     const last = lastHalfOf(run), record = run.record.slice(-last);
-    const made = record.reduce((sum, cycle) => sum + terminals.reduce((of_cycle, id) => of_cycle + (cycle.get(id)?.length ?? 0), 0), 0);
-    const wanted = terminals.reduce((sum, id) => sum + hands.get(id)! * last, 0);
+    const made = record.reduce((sum, cycle) => sum + judged.reduce((of_cycle, id) => of_cycle + (cycle.get(id)?.length ?? 0), 0), 0);
+    const wanted = judged.reduce((sum, id) => sum + hands.get(id)! * last, 0);
     // a walk that does not repeat can end between two hands
     return { holds: made >= wanted - (run.repeat ? 0 : 1), misses: missesAMinute(run, last, window_cycle_ticks) };
 }
