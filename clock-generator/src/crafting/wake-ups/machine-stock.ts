@@ -78,7 +78,8 @@ export interface InserterHandSeries {
     waits_for_room?: boolean[];
     /**
      * The place of its decider in the order the deciders were built, 0 the first, as the run had it (`decider_build_order` of its
-     * enable control): of two inserters switched on in one tick the one whose decider was built last is updated first. Absent for
+     * enable control): of two inserters switched on in one tick the simulator updates the one whose decider was built last
+     * first. The game goes by the wires, the one wired last to its decider first, and the recorder wires decider by decider. Absent for
      * one without a decider, or where its place is not known, and where not recorded.
      */
     decider_build_order?: number;

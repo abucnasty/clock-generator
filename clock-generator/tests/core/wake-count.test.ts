@@ -351,7 +351,8 @@ test('a recording the core does not count, or a span that is not the counted one
 });
 
 /**
- * The first shows the fault: its feeder's decider is built last, so the game and the simulator update the feeder before the taker.
+ * The first shows the fault: its feeder's decider is built last, so the simulator updates the feeder before the taker.
+ * So does the game where the feeder is wired to its decider last, as the recorder wires it.
  * In the last two another inserter opens in the same ticks on a clock with no place in the order. The simulator then sorts none of them by
  * their deciders, and the one with the lower number comes first
  */

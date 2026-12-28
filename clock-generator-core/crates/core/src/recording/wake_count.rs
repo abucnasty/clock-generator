@@ -879,7 +879,7 @@ impl<'r, 'a> Pass<'r, 'a> {
     }
 
     /// Whether an inserter is updated after this one, at a container and a belt: of two switched on in one tick the other first
-    /// (no recording shows the order at a container), of two woken in one part of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
+    /// (at a container right for only one of the two: the game goes by the wires), of two woken in one part of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
     /// Each of them asks for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     fn updated_after(&self, other: usize, tick: usize) -> bool {
         let join = self.recorded.joins_of(other).at(tick - 1);
