@@ -102,7 +102,7 @@
   },
   "starts_with_copies": {
    "status": "unexplained",
-   "text": "Some hands start a few ticks earlier or later than in the simulator, or in another window. No change to the walk that was tried makes all starts agree, but for LOGISTIC_SCIENCE_240: there the order of the cause order_of_equal_requests does so alone, and not together with the starts of the cause reopened_machine. Not known."
+   "text": "Some hands start a few ticks earlier or later than in the simulator, stay longer in the hand, or start in another window. No change to the walk that was tried makes all of them agree. For two clocks of LOGISTIC_SCIENCE_240 the order of the cause order_of_equal_requests does so alone, and one tick more for each hand from a belt of two items does so too, but the first not together with the starts of the cause reopened_machine. With those starts, all agree in the clocks of UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT but the output inserter of the last copy. Not known."
   },
   "verdict_with_copies": {
    "status": "unexplained",
@@ -425,22 +425,14 @@
    "kind": "copies_starts",
    "clocks": {
     "config-FLYING_ROBOT_FRAME_80": 2,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2,
     "variants-SUPERCAPACITOR_960_11_WITNESS": 1
-   }
-  },
-  {
-   "cause": "reopened_machine",
-   "kind": "copies_output",
-   "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 2
    }
   },
   {
    "cause": "order_of_equal_requests",
    "kind": "copies_starts",
    "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 2
+    "config-ELECTROMAGNETIC_SCIENCE_330": 3
    }
   },
   {
@@ -450,18 +442,14 @@
     "config-AUTOMATION_SCIENCE_240": 2,
     "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 2,
     "config-ELECTROMAGNETIC_SCIENCE_330": 1,
-    "config-LOGISTIC_SCIENCE_240": 2,
+    "config-LOGISTIC_SCIENCE_240": 3,
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1,
-    "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6
-   }
-  },
-  {
-   "cause": "starts_with_copies",
-   "kind": "copies_output",
-   "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1
+    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2,
+    "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
+    "config-FLYING_ROBOT_FRAME_80": 2,
+    "config-MILITARY_SCIENCE_240": 1,
+    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
+    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
    }
   }
  ]

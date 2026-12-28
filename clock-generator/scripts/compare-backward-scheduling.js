@@ -12,7 +12,7 @@
 // simulator's run does not name the item (an inserter of several items that takes from no shared lane), the amount in a full hand stands for it.
 // These kinds of difference begin with "copies". That run does not say whether its state comes back, so its second half is compared.
 // A <build> is a job of the blast's record (config-COPPER_CABLE_FAST), a sample (COPPER_CABLE_FAST) or a config file; without one, every job of
-// the record runs, which takes about eight minutes. --json writes all that was found to a file. Run `npm run compile` first.
+// the record runs, which takes about a quarter of an hour. --json writes all that was found to a file. Run `npm run compile` first.
 //
 // Each run goes on until its state comes back, so what follows is known for good. The hands of the two are then compared over the
 // least span that is a whole number of repeats of both. Where the simulator's state does not come back in RUN_CYCLES window cycles, the hands
