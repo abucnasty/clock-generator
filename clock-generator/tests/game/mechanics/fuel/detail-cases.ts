@@ -138,6 +138,20 @@ const fuels_and_circuits: FuelRun = {
     ],
 };
 
+/** An inserter with fuel of a higher quality in its chest, the same with normal fuel, and both qualities in one chest */
+const fuel_quality: FuelRun = {
+    name: "fuel-quality", ticks: 1200, detail: true, global_power: true, pitch: ROOMY, scenarios: [
+        furnace("coal-normal", "stone-furnace", {mode: "feed", count: 0, chest: [{name: "coal", count: 100}]}),
+        furnace("coal-legendary", "stone-furnace", {mode: "feed", count: 0, chest: [{name: "coal", count: 100, quality: "legendary"}]}),
+        biochamber("nutrients-normal", {mode: "feed", count: 0, chest: [{name: "nutrients", count: 100}]}),
+        biochamber("nutrients-legendary", {mode: "feed", count: 0, chest: [{name: "nutrients", count: 100, quality: "legendary"}]}),
+        furnace("coal-normal-then-legendary", "stone-furnace", {mode: "feed", count: 0, chest: [{name: "coal", count: 50}, {name: "coal", count: 50, quality: "legendary"}]}),
+        furnace("coal-legendary-then-normal", "stone-furnace", {mode: "feed", count: 0, chest: [{name: "coal", count: 50, quality: "legendary"}, {name: "coal", count: 50}]}),
+        // two of each: a nutrient burns for 240 ticks, so the slot runs empty and the other quality follows within the run
+        biochamber("nutrients-two-of-each", {mode: "feed", count: 0, chest: [{name: "nutrients", count: 2}, {name: "nutrients", count: 2, quality: "legendary"}]}),
+    ],
+};
+
 export const DETAIL_RUNS: FuelRun[] = [
     modules,
     modules_stops,
@@ -147,4 +161,5 @@ export const DETAIL_RUNS: FuelRun[] = [
     spoiling,
     exact,
     fuels_and_circuits,
+    fuel_quality,
 ];

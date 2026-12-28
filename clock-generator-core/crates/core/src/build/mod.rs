@@ -85,8 +85,8 @@ fn energy_value(text: &str, unit: char) -> Res<f64> {
 }
 
 /// machineEnergy for a burner prototype: the fuel it burns (`machineFuelOf` of supplied-fuel.ts: the one the config names,
-/// else the burner's first that the build supplies, `supplied`, else the burner's first), its burn a craft and the fuel
-/// slot's limit, in the TypeScript's double arithmetic
+/// else the burner's first that the build supplies, `supplied`, a higher quality only where it supplies no lower one,
+/// else the burner's first), its burn a craft and the fuel slot's limit, in the TypeScript's double arithmetic
 fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineConfig, supplied: impl Fn(&ItemRef) -> bool, energy_required: f64) -> Res<BurnerOf> {
     let source = &prototype["energy_source"];
     let categories: Vec<&str> = match source.get("fuel_categories").and_then(Value::as_array) {
@@ -104,10 +104,12 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
     }
     let usage_w = energy_value(prototype["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')?;
     let usage_kw = usage_w / 1000.0;
-    // machineFuelOf, BurnerEnergySource.selectFuel: with no fuel named, the first of the data's order the build supplies,
-    // else the first
+    // machineFuelOf, BurnerEnergySource.selectFuel: with no fuel named, the first of the data's order the build supplies in
+    // the lowest quality it supplies, else the first. Every quality of a fuel gives the same energy (docs/burner-fuel.md)
     let (item, fuel_value_j) = match &m.fuel {
-        None => fuels.iter().find(|(i, _)| supplied(i)).or(fuels.first()).cloned().ok_or(format!("{id}: a burner with no fuel in the game data"))?,
+        None => crate::Quality::ALL.iter()
+            .flat_map(|&quality| fuels.iter().map(move |(fuel, value)| (ItemRef { name: fuel.name.clone(), quality }, *value)))
+            .find(|(fuel, _)| supplied(fuel)).or_else(|| fuels.first().cloned()).ok_or(format!("{id}: a burner with no fuel in the game data"))?,
         Some(item) => {
             let fuel = fuels.iter().find(|(candidate, _)| candidate.name == item.name).ok_or_else(|| {
                 format!("Unsupported fuel {}; accepted fuels: {}", item_label_in_error(data, item),

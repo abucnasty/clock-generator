@@ -48,7 +48,7 @@ The engine supplies the value of an omitted field with a default.
 | `machines[].productivity` | number ≥ 0 | yes | The productivity bonus of the machine, in percent. |
 | `machines[].crafting_speed` | number > 0 | yes | The crafting speed of the machine, with its modules and beacons. |
 | `machines[].energy_consumption_bonus` | number ≥ -80 | no | The change in energy consumption of the machine from modules and beacons, in percent. |
-| `machines[].fuel` | object | no | The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it. |
+| `machines[].fuel` | object | no | The fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it. It burns fuel of a higher quality only when the build brings it no fuel of a lower quality. |
 | `machines[].fuel.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `machines[].fuel.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `machines[].prototype` | string | no | The prototype name of the machine in the game data, for example "assembling-machine-3". |

@@ -237,8 +237,8 @@ describe('the fuel of a burner machine', () => {
         await user.clear(picker.getByRole('textbox', { name: 'Search items' }));
         await user.type(picker.getByRole('textbox', { name: 'Search items' }), label);
         await user.click(picker.getByRole('button', { name: label }));
-        // the engine takes no fuel of another quality
-        expect(picker.getByRole<HTMLButtonElement>('radio', { name: 'Uncommon' }).disabled).toBe(true);
+        // a machine burns its fuel in every quality
+        expect(picker.getByRole<HTMLButtonElement>('radio', { name: 'Uncommon' }).disabled).toBe(false);
         await user.click(picker.getByRole('button', { name: 'Apply' }));
         expect(fuel().value).toBe(label);
         expect(machine().fuel).toEqual(fixtureItem(item));

@@ -47,9 +47,6 @@ export function machineChoicePatch(prototype: string, row: Pick<MachineFormData,
     };
 }
 
-/** Why no fuel in the picker has a quality: the engine takes a fuel at normal quality only */
-export const FUEL_NO_QUALITY = 'Fuels are normal quality';
-
 /** The machine a row without one gets for its recipe: one that can make it, as the engine picks it; undefined when none can */
 export function machineForRecipeOf(recipe: MachineFormData['recipe'], data: CraftingMachineData): string | undefined {
     return recipe === null ? undefined : machineForRecipe(data.recipeCategories[recipe.name] ?? [], data.machines)?.name;

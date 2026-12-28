@@ -459,6 +459,13 @@ describe("an item that nothing takes out of a rocket silo", () => {
         expect(siloFillsWithUntakenCargo(bothNutrients())).toBe(false);
     });
 
+    it("is told the same of legendary bioflux that a captive biter spawner burns as of normal bioflux", () => {
+        const textOf = (quality: "normal" | "legendary") => siloDeadlockRiskText(configOf({ fillers: ["bioflux"], rows: [out(end("machine", 3)), { id: 31, source: end("machine", 3), sink: into, stack_size: 1 }],
+            machines: [maker("biter-egg", { prototype: "captive-biter-spawner" })], chests: [container({ type: "infinity-chest", item_filter: [], remove_unfiltered_items: true })],
+            change: config => ({ drills: built({}).drills, chests: config.chests!.map(row => row.id === 21 ? { ...row, item_filter: [{ item_name: itemRef("bioflux", quality), request_count: 100 }] } : row) }) }));
+        expect(textOf("legendary").replaceAll("legendary ", "")).toBe(textOf("normal"));
+    });
+
     it("is told of the legendary nutrients that a filter for normal ones leaves", () => {
         const text = siloDeadlockRiskText(bothNutrients(only(itemRef("nutrients"))));
         expect(text).toBe(`Deadlock risk: n${says(textWords().item(itemRef("nutrients", "legendary")))}`);

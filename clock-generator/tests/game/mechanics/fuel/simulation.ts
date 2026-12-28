@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from '../../../../src/data/item-ref';
+import { type ItemQuality, type ItemRef, itemRef as fixtureItem } from '../../../../src/data/item-ref';
 import type { FuelCase } from "./cases";
 import type { ScenarioInfo } from "./recording";
 import { askCorePart, type PartDrill, type PartMachine, type PartStep } from "../../../core/core-part";
@@ -29,6 +29,8 @@ const SUPPLY: Record<string, [string, number, number][]> = {
     "nutrients-from-yumako-mash": [["yumako-mash", 20, 20]],
     "biter-egg": [],
 };
+/** The fuel the scenario gives the machine: its quality is the slot's, or in a feed from a chest the first stack's */
+const fuelOf = (spec: FuelCase): ItemRef => fixtureItem(spec.fuel, spec.mode === "feed" ? spec.chest?.[0].quality as ItemQuality | undefined : undefined);
 const recipeOf = (spec: FuelCase): string => spec.recipe ?? RECIPE_OF[spec.entity];
 /** The recipe's product, which has the recipe's name but for the nutrients */
 const productOf = (spec: FuelCase): string => recipeOf(spec) === "nutrients-from-yumako-mash" ? "nutrients" : recipeOf(spec);
@@ -44,11 +46,11 @@ export function fuelMachineConfig(info: ScenarioInfo, spec: FuelCase, hand?: num
         setpoint: { item: fixtureItem(productOf(spec)), items_per_second: 0.1, copies: 1 },
         machines: [{
             id: 1, recipe: { name: recipeOf(spec), quality: 'normal' as const }, crafting_speed: info.crafting_speed!, productivity: percent(info.productivity_bonus ?? 0),
-            prototype: spec.entity, fuel: fixtureItem(spec.fuel), energy_consumption_bonus: percent(info.effects?.consumption ?? 0),
+            prototype: spec.entity, fuel: fuelOf(spec), energy_consumption_bonus: percent(info.effects?.consumption ?? 0),
         }],
         belts: [],
-        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: fixtureItem(spec.fuel), request_count: 50 }] }],
-        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: spec.inserter ?? "inserter", quality: 'normal' as const, filters: [fixtureItem(spec.fuel)], ...(hand !== undefined && { stack_size: hand }) }],
+        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: fuelOf(spec), request_count: 50 }] }],
+        inserters: [{ id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: spec.inserter ?? "inserter", quality: 'normal' as const, filters: [fuelOf(spec)], ...(hand !== undefined && { stack_size: hand }) }],
     };
 }
 
@@ -97,9 +99,9 @@ function tickWithProbe(config: unknown, ticks: number, items: string[], first: P
 
 /**
  * The tick in which the arm of a feed begins its first pickup. The simulator's stands over the chest from the start, and
- * the game's stands where the probe built it: it has its first hand at t=4 (fast inserter) or t=2 (stack inserter).
+ * the game's stands where the probe built it: it has its first hand at t=9 (inserter), t=4 (fast inserter) or t=2 (stack inserter).
  */
-const ARM_STARTS: Record<string, number> = { "fast-inserter": 3, "stack-inserter": 1 };
+const ARM_STARTS: Record<string, number> = { "inserter": 8, "fast-inserter": 3, "stack-inserter": 1 };
 
 /**
  * simulation.ts simulateMachine on the core: supply, taking products, the gap, the fuel put in, as the probe works it.
@@ -112,7 +114,7 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
     const output_item = productOf(spec);
     const own_fuel = output_item === spec.fuel;
     const supply = SUPPLY[recipeOf(spec)];
-    const arm_starts = hand === undefined ? Infinity : ARM_STARTS[spec.inserter!];
+    const arm_starts = hand === undefined ? Infinity : ARM_STARTS[spec.inserter ?? "inserter"];
     const first: PartStep[] = [];
     if ((spec.count ?? 0) > 0) first.push({ set: { machine: MACHINE, item: fixtureItem(spec.fuel), quantity: spec.count! } });
     if (spec.remaining_mj !== undefined && spec.remaining_mj > 0) first.push({ energy: { machine: MACHINE, remaining: spec.remaining_mj } });

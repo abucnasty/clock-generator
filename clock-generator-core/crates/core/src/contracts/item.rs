@@ -13,6 +13,9 @@ pub enum Quality {
 }
 
 impl Quality {
+    /// Every quality, lowest first
+    pub(crate) const ALL: [Self; 5] = [Self::Normal, Self::Uncommon, Self::Rare, Self::Epic, Self::Legendary];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Normal => "normal",

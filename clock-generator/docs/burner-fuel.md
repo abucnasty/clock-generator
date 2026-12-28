@@ -1,13 +1,14 @@
 # Burner fuel
 
 This page holds how the game's burner machines and drills use fuel, as recorded, and how the simulator models it. The
-recordings are in `clock-generator/tests/game/mechanics/fuel/`: twelve game runs of the stone furnace, the steel furnace, the
+recordings are in `clock-generator/tests/game/mechanics/fuel/`: thirteen game runs of the stone furnace, the steel furnace, the
 burner mining drill, the captive biter spawner and the biochamber, with every tick logged. The offline checks beside them
 assert the figures below. `detail-simulation.test.ts` there and the two `fuel-*.test.ts` in `clock-generator/tests/core/replays/`
 hold the simulator to the recordings tick by tick.
 
-Five runs were made in Factorio 2.1.21 (steady work, stops, run-outs, inserters and mining productivity) and seven in 2.1.24
-(modules and beacons, spoiling, fuel for an exact number of crafts, other fuels and qualities, and circuits). The first five
+Five runs were made in Factorio 2.1.21 (steady work, stops, run-outs, inserters and mining productivity) and eight in 2.1.24
+(modules and beacons, spoiling, fuel for an exact number of crafts, other fuels and qualities, circuits, and inserters that
+bring fuel of a higher quality). The first five
 recorded again in 2.1.24 gave the same values. Only the drill's status differs, in single ticks at the start of a run and when
 its full chest is emptied.
 
@@ -88,6 +89,14 @@ the drill and 1 for the spawner. On a biochamber the limit grows with the energy
 An inserter neither picks up nor drops a fuel while another fuel, or another quality of it, lies in the slot. A full hand waits
 at the slot until the slot is empty.
 
+An inserter brings a burner fuel of a higher quality as it brings the normal one. A stone furnace fed legendary coal and a
+biochamber fed legendary nutrients, each by an inserter with a hand of 4 from a steel chest, did the same as beside them on
+normal fuel in every tick of 1,200: the hand, the slot, the buffer, the burning item, the bar, the crafts and the status.
+With normal and legendary coal in one chest, the inserter took the coal of the last filled slot and brought only that in the
+run. With two nutrients of each quality it brought the legendary ones, which lay last, and picked up the normal ones in the
+tick after the machine's slot was empty. The biochamber did not stop. Other qualities, and other machines fed by an inserter
+with fuel of a higher quality, were not recorded.
+
 ## Fuel that spoils
 
 Nutrients and bioflux spoil. A partly spoiled item gives its full energy, and an item that burns goes on burning when its time
@@ -119,13 +128,13 @@ were not kept. It stops only for fuel, or for a script.
 
 Every burner is fuelled from its energy source in the game data (the prototype's `energy_usage`, `effectivity` and the items of its fuel categories): the stone and steel furnaces, the captive biter spawner and the biochamber have a fuel slot and burn the buffer-and-top-up model above, and the burner mining drill has the buffer. No branch is made on an entity, recipe or item name, nor on a fuel category.
 
-A machine burns the fuel named in its config. When the config leaves the fuel out, the simulator picks the first fuel in game-data order that an input inserter can bring. It checks the inserter's filters and its source. A finite chest can supply items from its starting stock or from deliveries. In the simulator, a drill or a machine that places items directly into a crafting machine delivers recipe ingredients. A delivery into a chest can supply an inserter that fills the fuel slot.
+A machine burns the fuel named in its config, in the quality named there. When the config leaves the fuel out, the simulator picks the first fuel in game-data order that an input inserter can bring at normal quality. Only where no fuel of normal quality can be brought does it look for uncommon fuels in the same order, then rare, epic and legendary ones. It checks the inserter's filters and its source. A finite chest can supply items from its starting stock or from deliveries. In the simulator, a drill or a machine that places items directly into a crafting machine delivers recipe ingredients. A delivery into a chest can supply an inserter that fills the fuel slot.
 
-A stone furnace fed iron ore and coal from one chest burns coal. If the inserter can bring both wood and coal, the simulator picks wood because the data lists it first. With no fuel supplied, the default is still wood and the generator reports a missing input inserter for wood. A machine in the simulator burns this one fuel only.
+A stone furnace fed iron ore and coal from one chest burns coal. If the inserter can bring both wood and coal, the simulator picks wood because the data lists it first. With no fuel supplied, the default is still wood and the generator reports a missing input inserter for wood. A machine in the simulator burns this one fuel only, in one quality: with normal and legendary coal in the chest it burns the normal coal, where the game's furnace burns what its inserter brings.
 
 For a crafting machine the model is the biochamber's, whose parts are the buffer of 16/15 ticks, the top-up after a tick that keeps working, the next item for the shortfall, and a craft in progress spending the buffer before the machine reports `no_fuel`. An inserter that fills it follows the slot's limit of the section above.
 
-Two tests hold the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar. `fuel-machine.test.ts` does so for the steady run and for the machines with no work, stops, run-outs and drills of the first runs. `detail-simulation.test.ts` does so for 90 of the 106 machines of the later runs, and compares the crafts and the status too. Modules, beacons, the slot's limit from 5 to 12, partly spoiled fuel and the first ticks of a restart are the same as in the game, but for what [the list below](#where-the-simulator-differs-from-the-game) names.
+Two tests hold the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar. `fuel-machine.test.ts` does so for the steady run and for the machines with no work, stops, run-outs and drills of the first runs. `detail-simulation.test.ts` does so for 94 of the 113 machines of the later runs, and compares the crafts and the status too. Modules, beacons, the slot's limit from 5 to 12, partly spoiled fuel and the first ticks of a restart are the same as in the game, but for what [the list below](#where-the-simulator-differs-from-the-game) names.
 
 The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns, lights and asks whether a machine is fuelled without a tolerance, so the few 1e-9 J that rounding leaves still finish a craft, as in the game. One case of this is not recorded: between two crafts, a buffer that is one rounding short of a whole tick counts as no fuel.
 
