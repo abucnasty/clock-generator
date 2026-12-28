@@ -22,7 +22,7 @@ const alternative = (e: Edit = {}) => ({
     id: e.id ?? 'even-hands', ...(e.maker !== undefined && { maker: e.maker }), verdict: e.verdict ?? 'stable', holds: e.holds ?? true, rate: e.rate ?? 640, supply: null, window_cycle_ticks: e.window_cycle_ticks ?? 972,
     wake_ups: e.wake_ups ?? 889.0718254784936, clock_sha256: e.clock ?? sha('a'), text_sha256: e.text ?? sha('2'), descriptions_cut: 0,
     windows_sha256: sha('7'), windows: e.windows ?? { 'inserter:1': [{ start: 0, end: 10 }, { start: 54, end: 64 }], 'drill:1': [] },
-    results_sha256: sha('3'), results: { label: sha('1'), assessment: sha('9') },
+    results_sha256: sha('3'), results: { assessment: sha('9'), texts: sha('1') },
 });
 /** What the property module writes into a job file of a result it found nothing wrong with */
 const clean = () => ({
@@ -32,7 +32,7 @@ const clean = () => ({
 /** What the per-job checks module writes into a job file of a result it found nothing wrong with */
 const cleanChecks = () => ({ module_sha256: checksSha256(), seconds: 0.25, ran: ['says what it must', 'and the other'], failures: [] as { check: string; message: string; expected?: string; actual?: string }[] });
 const jobFile = (name: string, alternatives = [alternative(), alternative({ id: 'plain', verdict: 'unstable', clock: sha('b') })], group = 'config', properties: object | null = clean(), checks: object | null = cleanChecks()) => ({
-    group, name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { ids: sha('6') } },
+    group, name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { ids: sha('6'), texts: sha('8') } },
     selected: alternatives[0], alternatives, seconds: 12.5, ...(properties !== null && { properties }), ...(checks !== null && { checks }),
 });
 

@@ -233,7 +233,7 @@ for title, group in [('selected clock hash changed', hash_changed), ('selected v
     print(f'\n## {title}')
     for r in group:
         print(f"- {r['key']}: {r['selected_fields_changed'] or ''} before {r['before']['id']} {r['before']['verdict']} holds={r['before']['holds']} {r['before']['clock_sha256'][:12]} -> after {r['after']['id']} {r['after']['verdict']} holds={r['after']['holds']} {r['after']['clock_sha256'][:12]}; wake-ups {r['wake_ups']}; alternatives changed {len(r['alternatives_hash_changed'])}; alt verdict changes {r['alternative_verdict_changes']}")
-print('\n## results digest changed')
+print('\n## results digest or its texts changed')
 for r in results_listed:
     print(f"- {r['key']}: {', '.join(r['results_changed'])}")
 for r in rows:

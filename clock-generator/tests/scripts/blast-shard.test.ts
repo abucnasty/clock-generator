@@ -112,10 +112,10 @@ describe('the committed split', () => {
 /** A job file as the blast writes it, with the record's fields; `rate` is what a test changes */
 const alternative = (rate = 640) => ({
     id: 'even-hands', verdict: 'stable', holds: true, rate, supply: null, window_cycle_ticks: 972, wake_ups: 889.07, clock_sha256: sha('a'), text_sha256: sha('2'),
-    descriptions_cut: 0, windows_sha256: sha('7'), windows: { 'inserter:1': [{ start: 0, end: 10 }] }, results_sha256: sha('3'), results: {},
+    descriptions_cut: 0, windows_sha256: sha('7'), windows: { 'inserter:1': [{ start: 0, end: 10 }] }, results_sha256: sha('3'), results: { texts: sha('1') },
 });
 const jobFile = (name: string, rate?: number) => ({
-    group: key(name).split('-')[0], name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: {} },
+    group: key(name).split('-')[0], name, selected_index: 0, results_sha256: sha('4'), job_results: { results_sha256: sha('5'), results: { texts: sha('1') } },
     selected: alternative(rate), alternatives: [alternative(rate)], seconds: SECONDS[name],
     properties: { module_sha256: spawnSync('sha256sum', [path.resolve(__dirname, '../game/builds/record-properties.ts')], { encoding: 'utf8' }).stdout.split(' ')[0], seconds: 0.1, problems: [], checked: { 'entity-routes-total': 1 } },
     checks: { module_sha256: checksSha256(), seconds: 0.1, ran: [], failures: [] },

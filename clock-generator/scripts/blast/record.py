@@ -112,6 +112,9 @@ def project(job, config_sha256):
         die(f"{base['job']} is a refusal check: the record holds clocks")
     if 'error' in job:
         return {**base, 'error': job['error']}
+    # a run that resumes a folder makes a new job list but keeps the job files that are there, so each file is checked too
+    if any('texts' not in d.get('results', {}) for d in [job['job_results'], *job['alternatives']]):
+        die(f"{base['job']} is a job file from before {JOBS_FORMAT}, whose results digests hold the words of the texts: run the blast again in a new folder")
     alternatives = []
     for a in job['alternatives']:
         # a job file written before the window cycle was named has it as `period`
