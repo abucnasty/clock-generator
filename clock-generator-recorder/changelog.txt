@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.12.4
+Date: 2026-12-28
+  Changes:
+    - The export writes the hand an inserter really uses as its stack_size: where a larger stack size is set on the inserter, stack_size_warnings lists both values
+---------------------------------------------------------------------------------------------------
 Version: 0.12.3
 Date: 2026-12-15
   Changes:

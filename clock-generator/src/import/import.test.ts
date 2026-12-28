@@ -443,7 +443,8 @@ describe("the 8 builds with reads, each held to its read", () => {
         for (const i of plain.build.inserters) {
             const override = research.base.inserters.find((b) => b.id === i.id)!.stack_size;
             const prototype = DATA.inserter[i.prototype ?? "stack-inserter"];
-            expect(i.stack_size).toBe(override ?? 1 + (prototype.stack_size_bonus ?? 0));
+            const allowed = 1 + (prototype.stack_size_bonus ?? 0);
+            expect(i.stack_size).toBe(Math.min(override ?? allowed, allowed));
         }
         expect(plain.block.bonuses).toEqual(none);
         // the build's own research gives the read's values back
@@ -1052,6 +1053,22 @@ describe("an inserter set to take spoiled or fresh items first", () => {
         expect(notesOf(build, "inserter-left-out:ground-drop")).toEqual([2]);
         expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "inserter:spoiled-first" }));
     });
+});
+
+it("caps a blueprint stack size at what research allows, notes it, and keeps the blueprint's values in the base", () => {
+    const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [
+        { entity_number: 1, name: "infinity-chest", position: { x: 1.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] } },
+        { entity_number: 2, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 0, override_stack_size: 16 },
+        { entity_number: 3, name: "assembling-machine-3", position: { x: 1.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+        { entity_number: 4, name: "stack-inserter", position: { x: 1.5, y: 5.5 }, direction: 0, override_stack_size: 3 },
+        { entity_number: 5, name: "infinity-chest", position: { x: 1.5, y: 6.5 }, infinity_settings: { remove_unfiltered_items: true, filters: [] } },
+    ] } });
+    const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "stack sizes");
+    const idOf = (n: number) => build.entities.find((e) => e.entity_number === n)!.row!.id;
+    const handsOf = (rows: readonly { id?: number; stack_size?: number }[]) => [2, 4].map((n) => rows.find((row) => row.id === idOf(n))!.stack_size);
+    expect(handsOf(build.inserters)).toEqual([5, 3]);
+    expect(build.notes.filter((n) => n.code === "inserter:hand-capped")).toEqual([{ code: "inserter:hand-capped", entity_number: 2, value: 5, please_check: false }]);
+    expect(handsOf(build.research.base.inserters)).toEqual([16, 3]);
 });
 
 /** Two belt lines that inserters take from into infinity chests: line A ends, line B is a loop; and a side load where asked */

@@ -73,7 +73,8 @@
 ---@field inserter_type string The inserter entity name
 ---@field quality string The inserter's quality name
 ---@field position MapPosition Where the inserter stands
----@field stack_size number The inserter stack size
+---@field stack_size number The hand the game uses
+---@field unused_stack_size_override number|nil The stack size set on the inserter, where the game uses a smaller hand
 ---@field filters {name: string, quality: string}[] Item filters the inserter uses: none while its filters are switched off
 ---@field filter_mode "whitelist"|"blacklist"|nil How the inserter reads its filters, nil while they are switched off
 ---@field source InserterTargetRef|nil The pickup target
