@@ -29,11 +29,11 @@ import { runBuild, trialRunOf, type TrialRun } from '../plan/unclocked-run-build
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
-import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
+import { ExportedItem, ExportShortfall, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
+import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from '../installation';
 
@@ -154,9 +154,10 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
 
-function recordedOutputOf(recorded: StockRecording, output_ids: ReadonlySet<string>, fluid_machines: ReadonlySet<string>) {
+function recordedOutputOf(recorded: StockRecording, { output_ids, fluid_machines, target_item }: ReturnType<typeof targetOutputOf>) {
     return {
-        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => it.held),
+        // of a hand that carries other items too, the target alone; "hands" records no items of a hand that carries one kind
+        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => target_item === undefined || it.held_item.length === 0 ? it.held : heldOfItem(it, target_item)),
         produced: recorded.machines.flatMap(machine =>
             fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : []),
     };
@@ -174,8 +175,8 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
     // When an orbit proof starts at tick zero, its closing boundary supplies the hand before the first drop.
     const wrap = orbit && proved && bins.first_judged_tick === 0;
     const prefix = wrap ? 1 : 0;
-    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, recorded, wrap),
-        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved });
+    const export_shortfalls = exportShortfallsOfStock(exported, recorded,
+        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved }, wrap);
     const results_taken = result_takers === undefined ? undefined : resultsTakenOf(recorded, result_takers, bins.first_judged_tick, window_cycle_ticks);
     const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
     return { export_shortfalls, results_taken, results_kept_up };
@@ -183,18 +184,16 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
 
 /** Keep only the judgment inputs alive while the proof row can still be selected. */
 export interface SpanProofInputs {
-    output_ids: ReadonlySet<string>;
-    fluid_machines: ReadonlySet<string>;
+    output: ReturnType<typeof targetOutputOf>;
     expected_output_items: number;
-    hand: number;
     first_tick_drops: number | undefined;
     fluid_ok: boolean;
     extras: LongRunExtraChecks;
 }
 
 export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecording, repeat: NonNullable<TrialRun["state_repeat"]>): boolean {
-    const { held, produced } = recordedOutputOf(recorded, inputs.output_ids, inputs.fluid_machines);
-    const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.hand, inputs.first_tick_drops, produced);
+    const { held, produced } = recordedOutputOf(recorded, inputs.output);
+    const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.output.hand, inputs.first_tick_drops, produced);
     const amount = assessTargetProduction(verdict, true);
     const { export_shortfalls, results_kept_up } = longRunExtraChecks(recorded, verdict, true, inputs.extras);
     return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
@@ -208,7 +207,9 @@ export function targetOutputOf(target: TargetItem, registry: Pick<ReadableEntity
     const fluid_machines = new Set(targetMachinesOf(target, registry)
         .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
     const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
-    return { output_ids, fluid_machines, hand };
+    // the target, where it counts as made and an output inserter carries other items beside it
+    const target_item = target.counts !== "destroyed" && output_inserters.some(it => it.filtered_items.size > 1) ? target.item : undefined;
+    return { output_ids, fluid_machines, hand, target_item };
 }
 
 /**
@@ -291,7 +292,8 @@ export function longRunOfFreeRunningBuild(
     const target = targetItemOf(config.setpoint);
     // Count at the same boundary as the plan: after an output buffer, not where machines fill it. Machines sharing
     // a buffer share its takers too, so each taker contributes only once.
-    const { output_ids, fluid_machines, hand } = targetOutputOf(target, registry);
+    const output = targetOutputOf(target, registry);
+    const { output_ids, fluid_machines, hand } = output;
     // only its stock is read, which names the state of every inserter itself
     const runOf = (options: RunOptions, stop_off_output?: RunOptions["stop_off_output"]) => {
         const observe = observe_proof && options.detect_repeat;
@@ -312,7 +314,7 @@ export function longRunOfFreeRunningBuild(
     const ended_early = stop_off_output !== undefined && run.state_repeat === undefined
         && build_run.recorded_duration.ticks < Math.floor(window_cycles * window_cycle_ticks);
     const judged = (recorded: StockRecording, state_repeat: TrialRun["state_repeat"], first_tick_drops: number = 0) => {
-        const { held, produced } = recordedOutputOf(recorded, output_ids, fluid_machines);
+        const { held, produced } = recordedOutputOf(recorded, output);
         // the first third of the run carries its start-up, which a loop can take a dozen window cycles to work out of, as a
         // build does in game before a recording is settled; a build is judged by what follows: the span as a whole has
         // to come out within a hand, and no bin further off than a hand. A run that repeated is judged on its cycle.
@@ -353,7 +355,7 @@ export function longRunOfFreeRunningBuild(
         : undefined;
     // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
     const extras = {
-        exported: exportedItemsOf(registry, output_ids),
+        exported: exportedItemsOf(registry, output_ids, target.item),
         result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
         window_cycle_ticks,
         orbit: orbit !== undefined,
@@ -381,7 +383,7 @@ export function longRunOfFreeRunningBuild(
     }
     const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
     const keeps_up = !ended_early && fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
-    recordSpanProof(row, run.repeat_proof, keeps_up, { output_ids, fluid_machines, expected_output_items, hand,
+    recordSpanProof(row, run.repeat_proof, keeps_up, { output, expected_output_items,
         first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras });
     return {
         keeps_up,

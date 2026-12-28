@@ -10,7 +10,8 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
 import { EntityId } from '../../entities';
 import type { Logger } from '../../common/logger';
-import type { StockRecording } from '../wake-ups/machine-stock';
+import { sameItem, type ItemRef } from '../../data/item-ref';
+import type { InserterHandSeries, StockRecording } from '../wake-ups/machine-stock';
 import { judgeCounterSpan } from '../assessment';
 import { rotateRanges, type SerializableClockWindows } from '../clock/clock';
 import { withoutInternalTerminalSwingCount } from '../generate/output-swing-pass';
@@ -22,7 +23,7 @@ import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } fro
 import { alwaysEnabledByConfig, clockedByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from '../installation';
-import { ExportedItem, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
+import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf, JudgedBins } from './export-delivery';
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 
 /**
@@ -159,14 +160,20 @@ export function clockBuildInputs(
         { logger: quietLogger(logger), cold_start: !named_start, output_belt: true, without_output_lines: true, ...(Number.isInteger(window_cycle_ticks) && { window_cycle_ticks }), ...run_options }];
 }
 
+/** What a hand held of one item after each tick */
+export function heldOfItem({ held, held_item }: Pick<InserterHandSeries, "held" | "held_item">, item: ItemRef): number[] {
+    return held.map((items, tick) => items > 0 && sameItem(held_item[tick], item) ? items : 0);
+}
+
 /**
- * The hands of the inserters that fill the exports, by inserter id: what `exportShortfallsOfRun` reads of a run's stock
- * (the other hands are not read, and a stock from the core makes a series at its first read)
+ * The exports that fell short in a run's stock (`exportShortfallsOfRun`), each by what its fillers held of its item. The other
+ * hands are not read, and a stock from the core makes a series at its first read. With `wrap`, the last tick stands before the first.
  */
-export function fillersHeldOf(exported: readonly ExportedItem[], stock: StockRecording, wrap: boolean = false): Map<string, readonly number[]> {
-    const fillers = new Set(exported.flatMap(it => it.filler_ids));
-    return new Map(stock.inserters.filter(it => fillers.has(it.inserter_id)).map(it =>
-        [it.inserter_id, wrap ? [it.held[stock.ticks - 1], ...it.held] : it.held]));
+export function exportShortfallsOfStock(exported: readonly ExportedItem[], stock: StockRecording, bins: JudgedBins, wrap: boolean = false): ExportShortfall[] {
+    return exported.flatMap(it => exportShortfallsOfRun([it], new Map(stock.inserters.filter(arm => it.filler_ids.includes(arm.inserter_id)).map(arm => {
+        const held = it.mixed_filler_ids.has(arm.inserter_id) ? heldOfItem(arm, it.item) : arm.held;
+        return [arm.inserter_id, wrap ? [held[stock.ticks - 1], ...held] : held];
+    })), bins));
 }
 
 /**
@@ -189,8 +196,8 @@ export function firstClockSpan(
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const stock = run.machine_stock!;
-    const exported = exportedItemsOf(registry, output_ids);
-    const shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock),
+    const exported = exportedItemsOf(registry, output_ids, target.item);
+    const shortfalls = exportShortfallsOfStock(exported, stock,
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
     const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, silo_deadlock_risk: _silo, ...measurement } = run.stability_check;

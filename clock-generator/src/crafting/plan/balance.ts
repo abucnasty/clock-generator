@@ -224,7 +224,7 @@ const carries = (view: BalanceView, entity: string, item: ItemRef): boolean =>
     (view.edges_of.get(entity) ?? []).some(edge => sameItem(edge.item, item));
 
 /** Whether the seed has already listed all that an inserter moves of an item: the target, on its way out of the build */
-const isListedOutput = ({ listed_output }: BalanceView, entity: string, item: ItemRef): boolean =>
+const isListedOutput = ({ listed_output }: BalanceView, entity: string, item: ItemRef | undefined): boolean =>
     listed_output !== undefined && sameItem(listed_output.item, item)
     && listed_output.outputs.some(({ takers, feeders }) => [...takers, ...feeders].some(it => it.entity === entity));
 
@@ -421,7 +421,9 @@ function containerFillersOf(
     const fillers = entitiesOf((view.into.get(container) ?? []).filter(edge => edge.via === "inserter"));
     const placers = placersOf(view, container);
     const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => carries(view, it, item)), item, path)]));
-    const sharing = (item: ItemRef) => (placers.length === 0 ? fillers.length + (view.idle_fillers.get(container) ?? 0)
+    // on the way to an export belt, an inserter that brings the target into the container of the output path fills no other item
+    const bringsTargetAlone = (filler: string, item: ItemRef) => isListedOutput(view, filler, view.listed_output?.item) && !carries(view, filler, item);
+    const sharing = (item: ItemRef) => (placers.length === 0 ? fillers.filter(it => !bringsTargetAlone(it, item)).length + (view.idle_fillers.get(container) ?? 0)
         : placers.filter(it => sameItem(it.item, item)).length + fillers.filter(filler => carries(view, filler, item)).length)
         - closers.get(item)!.length;
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {

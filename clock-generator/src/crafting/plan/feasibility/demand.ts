@@ -490,10 +490,11 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
             edges: carrying.filter(edge => edge.terminal === "destroyed") });
     }
 
-    // export belts, per belt and item: what consumers outside take off its lanes of the item. As `exportedItemsOf`
-    // (export-delivery.ts), a belt and item that an output inserter fills is the build's output, which the target judges:
-    // it is left out, as is the target's own item. An output inserter has a terminal edge of the target; an inserter
-    // fills a belt with an item where it drops onto the belt and the item is among those it carries
+    // export belts, per belt and item: what consumers outside take off its lanes of the item. The target's own item is
+    // left out, as in `exportedItemsOf` (export-delivery.ts), and so is every other item that an output inserter puts there:
+    // the checks of a clock hold it to its rate and name the belt that runs short, but the build has a clock at its target.
+    // An output inserter has a terminal edge of the target; an inserter fills a belt with an item where it drops onto the
+    // belt and the item is among those it carries
     const outputs = new Set(target.counts === "made"
         ? carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)).map(edge => edge.entity)
         : []);

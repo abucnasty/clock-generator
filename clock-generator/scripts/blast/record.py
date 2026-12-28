@@ -59,12 +59,13 @@ The simulated ticks: `check` also compares the ticks the jobs simulated with ci/
 shows both totals, the builds that gained the most and the builds in one side only. It warns above a limit (ticks.py), on stdout as
 GitHub reads a warning, and never fails: a file or a job file it cannot use is one line that says so.
 
-The format (clock-record-4) is documented in clock-generator/record/README.md. Field names are stable: a new field, or one less, is a new
+The format (clock-record-5) is documented in clock-generator/record/README.md. Field names are stable: a new field, or one less, is a new
 format number. `worse` still reads a base record in clock-record-1 (its alternatives name the window cycle time `period`) and in
 clock-record-2 (its alternatives hold `text_sha256`, the hash of a clock's text, which the record no longer holds), and in clock-record-3
-(its `clock_sha256` hashes the encoded blueprint string; the rule reads no hash). The job files of a
-blast still hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record leaves it out, so
-a change of a description moves no record file.
+(its `clock_sha256` hashes the encoded blueprint string) and in clock-record-4 (its results digests hold the words of the texts; the rule
+reads no hash). The job files of a
+blast still hold `text_sha256`, so that `blast.sh compare` can count the clocks whose text alone changed; the record leaves it out, and
+the results digests leave out the words a user reads (blast.digest.ts), so a change of wording moves no record file.
 """
 import glob, hashlib, json, os, re, sys
 
@@ -72,10 +73,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ticks
 
-FORMAT = 'clock-record-4'
+FORMAT = 'clock-record-5'
+# the format of the job files that give such a record (FORMAT of blast.blastrun.ts): the digests of an older run cover other parts
+JOBS_FORMAT = 't1-blast-6'
 # the formats a base record may be in: clock-record-1 named the window cycle time of an alternative `period`; clock-record-2 held the
-# hash of the clock's text (`text_sha256`), which clock-record-3 leaves out; up to clock-record-3 `clock_sha256` hashed the encoded blueprint string
-BASE_FORMATS = ('clock-record-1', 'clock-record-2', 'clock-record-3', FORMAT)
+# hash of the clock's text (`text_sha256`), which clock-record-3 leaves out; up to clock-record-3 `clock_sha256` hashed the encoded blueprint string;
+# up to clock-record-4 the results digests held the words of the texts
+BASE_FORMATS = ('clock-record-1', 'clock-record-2', 'clock-record-3', 'clock-record-4', FORMAT)
 # the fields of an alternative, in the order they are written
 ALTERNATIVE_FIELDS = ['id', 'verdict', 'holds', 'rate', 'supply', 'window_cycle_ticks', 'wake_ups', 'descriptions_cut', 'clock_sha256',
                       'windows_sha256', 'results_sha256']
@@ -108,6 +112,9 @@ def project(job, config_sha256):
         die(f"{base['job']} is a refusal check: the record holds clocks")
     if 'error' in job:
         return {**base, 'error': job['error']}
+    # a run that resumes a folder makes a new job list but keeps the job files that are there, so each file is checked too
+    if any('texts' not in d.get('results', {}) for d in [job['job_results'], *job['alternatives']]):
+        die(f"{base['job']} is a job file from before {JOBS_FORMAT}, whose results digests hold the words of the texts: run the blast again in a new folder")
     alternatives = []
     for a in job['alternatives']:
         # a job file written before the window cycle was named has it as `period`
@@ -128,7 +135,10 @@ def load_jobs(path):
     listing = os.path.join(path, '_jobs.json')
     if not os.path.exists(listing):
         die(f'{path} has no _jobs.json: the record holds each job\'s config hash')
-    hashes = {e['key']: e.get('config_sha256') for e in json.load(open(listing)).get('jobs', [])}
+    listed_jobs = json.load(open(listing))
+    if listed_jobs.get('format') != JOBS_FORMAT:
+        die(f"{path} is a run in format {listed_jobs.get('format')!r}, and the record is made from {JOBS_FORMAT!r}: run the blast again")
+    hashes = {e['key']: e.get('config_sha256') for e in listed_jobs.get('jobs', [])}
     listed = sorted(k for k in hashes if not os.path.exists(os.path.join(path, k + '.json')))
     if listed:
         die(f'{path} is an incomplete run: {len(listed)} listed jobs have no result ({", ".join(listed[:5])}{", ..." if len(listed) > 5 else ""})')

@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## chore: keep a change of wording out of the record
+
+The results hashes of a record file no longer cover the texts that users read, so a change of wording alone no longer moves a record file. README.md, "What is a text", names the texts. The files have a new format number for it. No selected clock moved, and the clock hash, the windows, the verdict, the rate and the wakeups of all 524 clocks are the same.
+
+- All 106 jobs: only `format` and the `results_sha256` of each clock, by the new way to make the hash.
+- fluid-iron-sweep-110-standard-plate-arm and variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: also `job_results_sha256`, since it no longer covers the words that say why the build is not stable.
+
 ## fix: use the words of the glossary in the last old texts (#1571)
 
 The description of a clock says "Made for input lanes with a dead end." where it said "Made for a backed-up belt." The results hash of a clock covers its description. So 319 clocks in 57 jobs have a new `results_sha256`, and no selected clock moved. The clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same.

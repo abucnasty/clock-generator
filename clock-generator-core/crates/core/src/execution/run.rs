@@ -705,6 +705,14 @@ fn run_clock(
                 .iter()
                 .map(|id| labels.inserters.iter().position(|(l, _)| l == id).ok_or(format!("output inserter {id} not in the build")))
                 .collect::<Res<_>>()?;
+            // of the inserters that carry several items, those of the output (of every copy) and those onto a belt count each item
+            let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
+            for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
+                arm.output_item = target.filter(|_| plan.all_output_inserters.contains(&crate::copies::twin_of(id)));
+                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) {
+                    arm.dropped_by_item = vec![0.0; world.items.len()];
+                }
+            }
             let fluid_outputs: Vec<usize> = if plan.fluid_per_cycle.is_some() {
                 plan.output_machines.iter().map(|id|
                     labels.machines.iter().position(|l| l == id).ok_or(format!("output machine {id} not in the build")))
@@ -887,7 +895,7 @@ fn run_clock(
             let mut next_cycle_end = shadow.as_ref().and_then(|s| s.first_cycle_end(start));
             // `outputDropsOf`, in a planning run with late output hands: what the output inserters had dropped at the warm-up's start and where
             // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
-            let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
+            let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>();
             let count_late = fill_late || !late_output_hands.is_empty();
             let mut at_cycle_starts = if count_late { vec![dropped_now(&world)] } else { Vec::new() };
             let mut next_late_end = (count_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
@@ -965,16 +973,17 @@ fn run_clock(
     // a log per entity: every inserter, then every drill
     let n_entities = transfers.entities();
     // the export belts the output check holds to their consumption (`exportedItemsOf`, execution/exports.rs): they read the final history
-    let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters);
+    let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters, plan.made_item.as_ref());
     let watched_exports = if exported.is_empty() {
         Vec::new()
     } else {
-        crate::export::watched(input.data, exported.clone(), &labels)
+        crate::export::watched(input.data, exported.clone(), &labels, &world.items)
     };
     let recording_histories = o.record_histories != Some(false);
     transfers.log = (input.members.transfers || input.members.final_history || (recording_histories && !exported.is_empty())).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
     transfers.recording = recording_histories;
+    transfers.output_item = outputs.iter().find_map(|&k| world.inserters[k].output_item);
     transfers.set_output_counts(
         (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
     );
@@ -1003,7 +1012,7 @@ fn run_clock(
     if !(recorded.is_finite() && recorded >= 0.0) {
         return Err(format!("a recorded span of {recorded} ticks"));
     }
-    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>() + produced(world);
+    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>() + produced(world);
     let dropped_before = dropped(&world);
     let mut orbit_output = Vec::new();
     let mut previous_bin_output = dropped_before;
@@ -1553,7 +1562,7 @@ fn run_clock(
             in_context_order.sort_unstable();
             let loss_period = period.filter(|_| o.exact_window_cycle.is_some());
             let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
-            // `watched_exports` (unclocked-run.ts 1876-1879): the export belts the output inserters do not fill
+            // `watched_exports` (unclocked-run.ts 1876-1879): the export belts, but for the target that an output inserter puts there
             args.watched_exports = watched_exports;
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {

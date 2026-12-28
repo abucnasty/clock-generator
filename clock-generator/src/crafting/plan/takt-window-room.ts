@@ -8,7 +8,7 @@ import type { StockRecording } from "../wake-ups/machine-stock";
 import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../run-log/maker-log";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
-import { outputArmsOf } from "../sequence/cycle/target-ends";
+import { outputArmsOf, targetItemOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { withTickPurpose } from "../run-log/tick-ledger";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
@@ -198,14 +198,15 @@ export function cellsByCycle(hands: readonly Hand[], t: number): Map<number, Cel
 /**
  * The items the output inserters dropped in window cycle k, a drop being a fall of the hand from one index to the next (as the
  * long run counts them), in the cycle of the index it falls at. Index 0 has no index before it: the drops of the first recorded
- * tick are given apart (`first_tick_drops`, the run's `output_dropped_at_first_tick`) and count in cycle 0.
+ * tick are given apart (`first_tick_drops`, the run's `output_dropped_at_first_tick`) and count in cycle 0. With `item`, of it alone.
  */
-export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, period: number, k: number, first_tick_drops = 0): number {
+export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, period: number, k: number, first_tick_drops = 0, item?: ItemRef): number {
     let items = k === 0 ? first_tick_drops : 0;
     for (const series of stock.inserters) {
         if (!outputs.has(series.inserter_id)) continue;
         for (let t = 1; t < series.held.length; t++) {
-            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, period) === k) items += series.held[t - 1] - series.held[t];
+            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, period) === k
+                && (item === undefined || sameItem(series.held_item[t - 1], item))) items += series.held[t - 1] - series.held[t];
         }
     }
     return items;
@@ -269,7 +270,7 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     if (unmeasured !== undefined) return refused(unmeasured, "exports_with_always_enabled");
     if (discovery.stability_check.repeat_window_cycles !== undefined) return refused("the planning recording has a repeat");
     const stock = discovery.machine_stock!;
-    const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
+    const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0, madeItemOf(plan));
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
     const through = withTickPurpose("planning", () => runBuild(plan.config, {
         ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, stock_detail: "hand-items", without_transitions: true, without_output_lines: true,
@@ -389,6 +390,12 @@ export function discoveryRunOf(plan: UnclockedRun): BuildRun {
     }));
 }
 
+/** The target where it counts as made: of what an output inserter carries, this item alone is output */
+function madeItemOf(plan: UnclockedRun): ItemRef | undefined {
+    const { item, counts } = targetItemOf(plan.config.setpoint);
+    return counts === "destroyed" ? undefined : item;
+}
+
 /** The arms of a plan read off its recording: the roster is the keys of the recording's windows, the outputs those of the target */
 export function armSetsOf(plan: UnclockedRun, discovery: BuildRun): ArmSets {
     const roster = Array.from(windowsFromHistory(discovery.final_history, discovery.entity_registry, discovery.always_enabled_by_config).keys()).sort();
@@ -441,7 +448,7 @@ function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptio
     if (!samePlanningLedger(plan.run, discovery) || arms.outputs.size !== plan.run.output_inserter_ids.size
         || arms.roster.length !== plan.unslacked_windows.size || !arms.roster.every(id => plan.unslacked_windows.has(id))) return null;
     const stock = discovery.machine_stock!;
-    if (outputOfCycle(stock, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) return null;
+    if (outputOfCycle(stock, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0, madeItemOf(plan)) !== plan.run.stability_check.actual_output_items) return null;
     const k = steadyCycleOf(stock, arms);
     if (k === null || k === 0) return null;
     // A hand crossing a boundary is charged to its pickup bin. The reference and its successor must carry the same hands.
@@ -530,7 +537,7 @@ export function discoveryOf(plan: UnclockedRun): { discovery: BuildRun; arms: Ar
         a.size === b.size && Array.from(a).every(([id, ranges]) => JSON.stringify((b.get(id) ?? []).map(r => [r.start_inclusive, r.end_inclusive]))
             === JSON.stringify(ranges.map(r => [r.start_inclusive, r.end_inclusive])));
     if (!same(cycle_0, plan.unslacked_windows)) return { refused: "the recording's first period has other windows than the plan", code: "other_windows" };
-    if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0) !== plan.run.stability_check.actual_output_items) {
+    if (outputOfCycle(discovery.machine_stock!, arms.outputs, T, 0, discovery.output_dropped_at_first_tick ?? 0, madeItemOf(plan)) !== plan.run.stability_check.actual_output_items) {
         return { refused: "the recording's first period moves another output than the plan", code: "other_output" };
     }
     return { discovery, arms };
