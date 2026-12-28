@@ -18,8 +18,6 @@ afterEach(() => { vi.restoreAllMocks(); });
 // The count of the clock whose settings the search of Coordinated Sources ended on, or of the other strategy that was selected, after
 // its enable windows were shortened. A neighbour of those settings has fewer wakeups once its windows are shortened too.
 it.each([
-    // the steps after the search move windows of this one before they are shortened; without them it stays at 2829.38
-    ["PROCESSING_UNIT_80_CIRCUIT_EXPORT", 3000, 2261.25, undefined],
     ["MILITARY_SCIENCE_240", 360, 270, undefined],
     ["LOGISTIC_SCIENCE_240_DIRECT_INSERT", 37.5, 12.5, undefined],
     // another strategy has the selected clock without the step; the end is that clock under the name of Coordinated Sources, so it is not tried

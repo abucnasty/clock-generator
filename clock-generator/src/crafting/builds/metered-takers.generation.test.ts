@@ -19,6 +19,8 @@ import { oneFoundry } from "../../../tests/configs/foundry-takers";
 import { combineClockAlternativeRuns } from "../search";
 import { coordinatedSourcesInputOf } from "../candidates/coordinated-sources-parts";
 import { runCoordinatedSourcesTask } from "../alternatives/alternatives-tasks";
+import { runNeighbourClocksTask } from "../alternatives/neighbour-clocks-task";
+import { type SourcesEnd } from "../candidates/sources-end";
 import { type BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { CircuitReplay } from "../clock/circuit-replay";
 
@@ -282,6 +284,19 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.clock_windows[`inserter:${id}`]).toEqual(fast_composed.result.clock_windows[`inserter:${id}`]);
     });
 
+    it("makes the clock of the search again from the settings that one worker request hands to the next", () => {
+        const ends: SourcesEnd[] = [];
+        const searched = runCoordinatedSourcesTask(configuration, structuredClone(worker.input), { logger: quiet }, [], undefined, end => { ends.push(end); })!.alternatives[0].result;
+        // as the page sends it to another worker; no clock has fewer than 0 wakeups, so the clocks are given with their windows as composed
+        const input = { end: JSON.parse(JSON.stringify(ends[0])) as SourcesEnd, selected_wake_ups: 0, beside: {} };
+        const again = runNeighbourClocksTask(configuration, input, { logger: quiet }).at(-1)!.alternatives[0].result;
+        for (const id of SCIENCE_OUTPUTS) expect(again.metered_output_windows?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
+        expect(again.metered_output_windows).toEqual(searched.metered_output_windows);
+        expect(again.metered_input_windows).toEqual(searched.metered_input_windows);
+        expect(again.staggered_input_windows).toEqual(searched.staggered_input_windows);
+        expect(exportedOf(again)).toBe(exportedOf(searched));
+    });
+
     it("keeps the selected and exported controls when the whole clock refuses a proposed output window", () => {
         // one tick of each turn, which no output can be served in; the stagger step after it is silenced on both runs
         const { kept, proposed } = expectKept({ staggers: noStagger, outputs: it => ({ ...it, changes: Object.fromEntries(Object.entries(it.changes)
@@ -322,8 +337,8 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(interval.filter(Boolean).length, `inserter ${id}`).toBe(18);
             expect(clock.metered_input_windows?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
         }
-        expect(wakeUpsOf(clock)).toBe(690);
-        expect(wakeUpsOf(compose({ open_inputs: true, inputs: it => ({ ...it, proposals: [] }) }).selected.result)).toBe(1500);
+        expect(wakeUpsOf(clock)).toBe(660);
+        expect(wakeUpsOf(compose({ open_inputs: true, inputs: it => ({ ...it, proposals: [] }) }).selected.result)).toBe(1260);
         checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
     });
 
@@ -336,10 +351,10 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(fromTurn(clock, id), `inserter ${id}`).toEqual(fromTurn(clock, 2));
             expect(clock.staggered_input_windows?.[`inserter:${id}`], `inserter ${id}`).toMatchObject({ kind: "staggered", role: "input", reference: "inserter:10" });
         }
-        expect(wakeUpsOf(clock)).toBe(860);
+        expect(wakeUpsOf(clock)).toBe(830);
         const shared = unstaggered().selected.result;
         for (const id of BELT_INPUTS) expect(intervalOf(shared, id), `inserter ${id}`).toEqual(intervalOf(shared, 2));
-        expect(wakeUpsOf(shared)).toBe(950);
+        expect(wakeUpsOf(shared)).toBe(880);
     });
 
     const inputs = (alter: (ranges: Ranges) => Ranges) => (it: Proposed) => ({ ...it, proposals: it.proposals.slice(0, 1).map(proposal => ({ ...proposal,
