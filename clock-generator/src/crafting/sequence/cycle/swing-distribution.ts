@@ -1,6 +1,6 @@
 import { itemLabel } from "../../../data/item-ref";
 import assert from "../../../common/assert";
-import { assertIsInserter, assertIsMachine, Entity, EntityId, handSizeFor, ReadableEntityRegistry } from "../../../entities";
+import { assertIsInserter, assertIsMachine, Entity, EntityId, ReadableEntityRegistry } from "../../../entities";
 import { EntityTransferCount, EntityTransferCountMap } from "./swing-counts";
 import type Fraction from "../../../data-types/fraction";
 import { CodedError, reasonOf, type MakerReason } from "../../run-log/maker-log";
@@ -64,7 +64,7 @@ export interface SwingCapacityConstraints {
     readonly automated_insertion_limit: number;
     /** Consumption rate per tick for the input item */
     readonly consumption_rate_per_tick: number;
-    /** Items in the inserter's hand of the input item */
+    /** Inserter stack size */
     readonly stack_size: number;
     /** Inserter total animation ticks */
     readonly animation_total_ticks: number;
@@ -305,7 +305,7 @@ function computeSwingDistributionForEntity(
     const constraints: SwingCapacityConstraints = {
         automated_insertion_limit: machine_input.automated_insertion_limit.quantity,
         consumption_rate_per_tick: machine_input.consumption_rate.rate_per_tick,
-        stack_size: handSizeFor(inserter, primary_item),
+        stack_size: inserter.metadata.stack_size,
         animation_total_ticks: inserter.animation.total.ticks
     };
     

@@ -57,6 +57,25 @@ describe("batched swings by arithmetic", () => {
         }
     });
 
+    it("gives an inserter the hand of the item it brings: yumako seeds stack to 10, under a hand of 16", () => {
+        const items = ["yumako-seed", "nutrients", "landfill"].map(name => itemRef(name));
+        const arm = { prototype: "stack-inserter", quality: "legendary", stack_size: 16 };
+        const config = ConfigSchema.parse({
+            setpoint: { item: itemRef("artificial-yumako-soil"), items_per_second: 3, copies: 1 },
+            machines: [{ id: 1, recipe: itemRef("artificial-yumako-soil"), prototype: "assembling-machine-3", crafting_speed: 4, productivity: 0 }],
+            belts: [],
+            chests: [...items.map((item_name, index) => ({ type: "infinity-chest", id: index + 1, item_filter: [{ item_name, request_count: 100 }] })),
+                { type: "infinity-chest", id: 4, item_filter: [], remove_unfiltered_items: true }],
+            inserters: [...items.map((item, index) => ({ ...arm, id: index + 1, source: { type: "chest", id: index + 1 }, sink: { type: "machine", id: 1 }, filters: [item] })),
+                { ...arm, id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 4 } }],
+        });
+        const { run } = unclockedRun(config, { logger: quiet });
+        const { walks } = batchedSwingsWindowsByArithmetic({ entity_registry: run.entity_registry, output_cycle_plan: run.output_cycle_plan,
+            window_cycle_ticks: run.duration.ticks, recipe_lcm: run.recipe_lcm, always_enabled_by_config: run.always_enabled_by_config });
+        const seeds = walks.get("machine:1")!.hands.filter(hand => hand.id === "inserter:1");
+        expect(new Set(seeds.map(hand => hand.amount))).toEqual(new Set([10]));
+    });
+
     it("refuses what it has no rule for, saying why", async () => {
         expect(refusal(await arithmeticOf("STONE_BRICK_120_DRILL_DIRECT_INSERT")).message).toBe("a build with drills");
         expect(refusal(await arithmeticOf("IRON_ORE_VOIDER_400_EXACT_SPEED")).message).toBe("a target that counts an item destroyed is planned by its own arithmetic");
