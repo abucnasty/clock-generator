@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import {describe, expect, test, vi} from "vitest";
+import {describe, expect, test} from "vitest";
 import {config_paths} from "../../../src/config/config-paths";
 import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
 import {cold_start} from "./pickup-clock-cold-start-runs";
@@ -45,16 +45,11 @@ describe.each(FAMILIES)("%s", file => {
     });
 });
 
-test("BELT_CLOCK_EXPECTATIONS finds every recording of every history file by its commit", () => {
+test("a history file and a commit, `<file>#<commit>`, find every recording of every history file", () => {
     const files = fs.readdirSync(__dirname).filter(file => file.endsWith("-clock-history-controls.json"));
     expect(files.length).toBeGreaterThan(0);
-    try {
-        for (const file of files) for (const [name, entries] of Object.entries(readControls<ClockHistory>(file).cases)) for (const {recorded, native} of entries) {
-            vi.stubEnv("BELT_CLOCK_EXPECTATIONS", `${path.join(__dirname, file)}#${recorded.commit}`);
-            expect(expectedNativeSummary("unused", name), `${file} ${name} ${recorded.commit}`).toEqual(native);
-        }
-    } finally {
-        vi.unstubAllEnvs();
+    for (const file of files) for (const [name, entries] of Object.entries(readControls<ClockHistory>(file).cases)) for (const {recorded, native} of entries) {
+        expect(expectedNativeSummary(`${path.join(__dirname, file)}#${recorded.commit}`, name), `${file} ${name} ${recorded.commit}`).toEqual(native);
     }
 });
 
