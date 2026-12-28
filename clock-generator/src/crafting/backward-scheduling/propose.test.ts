@@ -6,6 +6,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { balance, flowsOf, modelOf } from "./build-model";
 import { walk } from "./build-walk";
+import { handPlanOf, placeHands } from "./place-hands";
 import { proposeClocks, type ProposedClock } from "./propose";
 
 const loadBuild = async (path: string): Promise<Config> => withoutOutsideSupply(await loadConfigFromFile(path));
@@ -75,6 +76,14 @@ describe("the clocks of a build", () => {
         }
     });
 
+    it("have a spare start in one of eight periods where a machine can stand with a part of its ingredients", async () => {
+        const clocks = clocksOf(await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK));
+        expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+        expect(clocks.map(it => it.window_cycle_ticks)).toEqual([360, 360, 360, 360, 8 * 360, 8 * 360]);
+        // one window more than eight periods have
+        expect(clocks[4].windows["inserter:2"]).toHaveLength(9);
+    });
+
     it("are the same a second time, and the config is only read", () => {
         const before = structuredClone(from_chest);
         expect(proposeClocks(from_chest, always)).toEqual(proposeClocks(from_chest, always));
@@ -89,6 +98,43 @@ describe("the clocks of a build", () => {
             expect(three_times.windows[id], id).toEqual([0, 1, 2].flatMap(cycle => ranges.map(([first, last]) => [first + cycle * ticks, last + cycle * ticks])));
         }
         expect(clocksOf(from_belt, () => false)[0]).toEqual(once);
+    });
+});
+
+// Two builds that were worked out by hand, each as one of its copies
+describe("a build worked out by hand", () => {
+    const oneCopyOf = async (path: string, items_per_second: Config["setpoint"]["items_per_second"]): Promise<Config> => {
+        const config = await loadBuild(path);
+        return { ...config, setpoint: { item: config.setpoint.item, items_per_second, copies: 1 } };
+    };
+    /** The ticks that the calculation gives the hands of each inserter in a period */
+    const calculated = (config: Config, period_ticks: number) => {
+        const model = modelOf(config), flows = flowsOf(config);
+        balance(model, flows.hands);
+        const plan = handPlanOf(config, model.facts, flows.hands);
+        const placed = placeHands(plan, Math.round(period_ticks / plan.output_cycle.toDecimal()), false);
+        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(Math.floor)]));
+    };
+
+    it("gets its period, its hands and its windows, where one machine makes logistic science", async () => {
+        const config = await oneCopyOf(config_paths.LOGISTIC_SCIENCE_240, { numerator: 240, denominator: 11 });
+        expect(calculated(config, 88)).toEqual({ "inserter:1": [2, 13], "inserter:2": [0, 44] });
+        expect(clocksOf(config)[0]).toEqual({ window_cycle_ticks: 88, is_proven: true, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
+    });
+
+    it("gets its period and its hands, and few windows by joined hands, where six machines make inserters", async () => {
+        const config = await oneCopyOf(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, 80);
+        expect(calculated(config, 72)).toEqual({
+            // the output, then gears and circuits for the same machine
+            "inserter:9": [0, 17, 24, 41, 48, 65], "inserter:5": [2, 19, 27, 43, 51, 67], "inserter:8": [2, 19, 30, 43, 54, 67],
+            // plates for that machine and for the gears
+            "inserter:6": [2, 26, 50], "inserter:7": [2, 26, 50], "inserter:10": [4, 29, 53], "inserter:11": [4, 29, 53],
+            // ore
+            "inserter:1": [4, 28], "inserter:2": [4, 28], "inserter:3": [6, 31], "inserter:4": [6, 31],
+        });
+        const [first] = clocksOf(config);
+        expect(first).toMatchObject({ window_cycle_ticks: 72, is_proven: true });
+        expect(first.windows).toMatchObject({ "inserter:8": [[2, 65]], "inserter:9": [[0, 71]] });
     });
 });
 
@@ -109,6 +155,15 @@ describe("the limit", () => {
         for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
+    it("offers no clock whose check of an open kit it cut", async () => {
+        const open_kit = await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK), whole = proposeClocks(open_kit, always).work;
+        const stopped = Array.from({ length: 20 }, (_, step) => proposeClocks(open_kit, always, Math.floor(whole.ticks * (step + 1) / 20)));
+        const offered = stopped.flatMap(it => "clocks" in it ? [it.clocks] : []);
+        expect(offered.length).toBeGreaterThan(1);
+        expect(offered.length).toBeLessThan(stopped.length);
+        for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+    });
+
     it("refuses the build when it comes before a clock is proven", () => {
         expect(refusalOf(from_chest, 1)).toEqual({ code: "walk_limit", limit_ticks: 1, walks: 1 });
         expect(refusalOf(from_chest, 0)).toMatchObject({ code: "walk_limit", walks: 0 });
@@ -122,10 +177,6 @@ describe("a build is refused", () => {
 
     it("where its copies take from the same lane", async () => {
         expect(refusalOf(await loadBuild(config_paths.LOGISTIC_SCIENCE_240))).toMatchObject({ code: "copies_share_a_lane", walks: 0 });
-    });
-
-    it("where a machine can stand with a part of its ingredients", async () => {
-        expect(refusalOf(await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK))).toMatchObject({ code: "open_kit", machine: "machine:1", walks: 0 });
     });
 
     it("where no clock is proven", () => {
