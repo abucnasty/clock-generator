@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-17`
+## Format `maker-log-18`
+
+`maker-log-18` drops the reason code `open_kit`: Backward Scheduling now makes clocks for such a build. The other events of `maker-log-17` are as they were.
 
 `maker-log-17` adds the reason codes of Backward Scheduling: `no_whole_hand_period`, `copies_share_a_lane`, `open_kit`, `no_clock_proven`, `walk_limit` and `proven_not_stable`. An explore generation now gives the `not_made` events of its explored strategies. The other events of `maker-log-16` are as they were.
 
@@ -462,7 +464,6 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | `no_count_holds` | `swings_max` (the most output swings tried), `whole_counts` (the counts on which every taker moves whole hands and crafts), `as_built_refusals`, `margin_refusals` (the counts whose windows failed the as-built check, or the margin of a tick) | `not_made`: Round-Robin Polling with metered takers found no output swing count whose windows hold |
 | `no_whole_hand_period` | `cause` (`own_control`: the windows or the setting that the user gives an inserter do not fit; `calculation`: the plan cannot be calculated; `planning_run`: no planning run can be made on the window cycle), `inserter` (the one with that setting, else null) | `not_made`: Backward Scheduling found no clock in which every inserter moves whole hands. The log text of the generation has the error |
 | `copies_share_a_lane` | `copies`, `inserter` (one that takes from a lane) | `not_made`: Backward Scheduling makes no clock where the copies take from the same belt lane |
-| `open_kit` | `machine`, `item` (the ingredient, as name and quality), `inserter` (one that brings it) | `not_made`: a machine can stop with only a part of its ingredients while its output is less than a full hand |
 | `no_clock_proven` | `clocks_tried`, `walks`, `ticks` (of all walks through the build) | `not_made`: the calculation of Backward Scheduling accepted no clock |
 | `walk_limit` | `limit_ticks`, `walks`, `ticks` | `not_made`: the walks reached their limit of ticks before the calculation accepted a clock |
 | `proven_not_stable` | `window_cycle_ticks`, `verdict` | `not_made`: a clock that the calculation of Backward Scheduling accepted is listed, and its verdict is not `stable`. The event has the id of that clock's maker |

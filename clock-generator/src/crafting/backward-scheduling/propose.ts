@@ -5,12 +5,13 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { duesOf, envelope, gcd, merged, mod, openKits, terminalsOf, type TickRange } from "./clock-parts";
+import { duesOf, envelope, gcd, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
+import { joinedHands } from "./spare-starts";
 import type { WalkResult } from "./walk-state";
 
-/** Chosen: it counts the ticks that all walks of a build make. The largest build of 171 that gets a clock needs 25 million. */
-const DEFAULT_TICK_LIMIT = 100_000_000;
+/** Chosen, not derived: it counts the ticks that all walks of a build make. Of 114 builds that were measured, the largest needs 451 million. */
+const DEFAULT_TICK_LIMIT = 500_000_000;
 /** Chosen: the ticks of the walks after which no more clocks are asked whether they hold with their windows moved a tick */
 const MARGIN_TICKS = 5_000_000;
 /** Chosen: the most clocks that are offered, and the clocks that hold without a wasted look after which no more are tried */
@@ -18,6 +19,12 @@ const MAX_CLOCKS = 6;
 const ENOUGH_CLOCKS = 4;
 /** Chosen: the window lengths that are tried for the inserters that take from no belt. The long one catches a hand that comes late. */
 const WINDOW_LENGTHS = [6, 1];
+/** Chosen: the periods that share one spare start. Fewer spare starts cost fewer wakeups, more bring a lost hand back sooner. */
+const SPARE_PERIODS = 8;
+/** Chosen: the longest window cycle, in ticks, with a spare start in only one of its periods */
+const LONGEST_SPARE_CYCLE = 9000;
+/** Chosen: the ticks of a period from which on one spare start in it can be too few */
+const LONG_PERIOD = 2400;
 /** Chosen: the window cycles that a planning run is asked for, as multiples of the period */
 const REPEATS = [1, 2, 3, 4, 5, 6, 8];
 /** Chosen: the ticks a period can have, times the root of its inserters, until fewer cycles and rounds are walked */
@@ -40,8 +47,6 @@ export type ProposalRefusal =
     /** No period gives whole hands: the inserter whose own setting prevents it, where it is one, and what was thrown */
     | { readonly code: "no_whole_hand_period"; readonly inserter: string | null; readonly error: unknown }
     | { readonly code: "copies_share_a_lane"; readonly copies: number; readonly inserter: string }
-    /** The machine that can stand with a part of an ingredient, the item, and an inserter that brings it */
-    | { readonly code: "open_kit"; readonly machine: string; readonly item: string; readonly inserter: string }
     | { readonly code: "no_clock_proven"; readonly clocks_tried: number }
     | { readonly code: "walk_limit"; readonly limit_ticks: number };
 
@@ -213,10 +218,28 @@ function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: 
 function workSizeOf({ model, period_ticks }: PeriodPlan): WorkSize {
     const scale = Math.min(1, FULL_WORK_TICKS / (period_ticks * Math.sqrt(model.inserters.length)));
     const part = (most: number, least: number) => Math.max(least, Math.round(most * scale));
-    return { rounds: part(24, 4), settle_cycles: part(40, 8), demand_cycles: part(30, 6), check_cycles: part(30, 8), starts: part(12, 3) };
+    return { rounds: part(24, 4), settle_cycles: part(40, 8), demand_cycles: part(30, 6), check_cycles: part(30, 8), starts: part(12, 3), kit_moments: part(16, 4) };
 }
 
 const isKept = ({ holds, recovers }: Candidate) => holds && recovers;
+
+/** Checks the clocks of a place: with exact hands, and where those do not hold or waste looks, with spare starts */
+function checkPlace(checks: ClockChecks, place: Place, period_ticks: number): void {
+    const exact = WINDOW_LENGTHS.map(length => checks.check(place, length)).filter(it => it !== null);
+    if (!exact.some(it => isFree(checks, it))) {
+        for (const length of WINDOW_LENGTHS) {
+            for (const periods of SPARE_PERIODS * period_ticks <= LONGEST_SPARE_CYCLE ? [SPARE_PERIODS, 1] : [1]) checks.check(place, length, { kind: "one_in", periods });
+        }
+    }
+    if (period_ticks > LONG_PERIOD && !exact.some(isKept)) {
+        for (const length of WINDOW_LENGTHS) checks.check(place, length, { kind: "after_every_hand" });
+    }
+}
+
+/** Whether a clock is good and has no wasted looks */
+function isFree(checks: ClockChecks, candidate: Candidate): boolean {
+    return candidate.misses < FEW_MISSES && checks.isGood(candidate);
+}
 
 /** First the clocks that hold and recover, with the fewest wasted looks, then those that hold from the most starts */
 function compareCandidates(a: Candidate, b: Candidate): number {
@@ -224,24 +247,49 @@ function compareCandidates(a: Candidate, b: Candidate): number {
         || (isKept(a) ? Math.round(a.misses) - Math.round(b.misses) : b.starts_held - a.starts_held) || a.order - b.order;
 }
 
-/** The windows of a clock that differ, by their number: each needs a combinator of its own */
-function windowCountOf({ windows }: Candidate): number {
+/** The windows that open in a tick on average. Inserters with the same windows count once, since they share a signal. */
+function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
     const different = new Set(Object.entries(windows).filter(([id]) => !isDrill(id)).map(([, ranges]) => JSON.stringify(ranges)));
-    return [...different].reduce((sum, ranges) => sum + (JSON.parse(ranges) as TickRange[]).length, 0);
+    return [...different].reduce((sum, ranges) => sum + (JSON.parse(ranges) as TickRange[]).length, 0) / window_cycle_ticks;
+}
+
+/** The clocks once more with their hands joined, those that are as good and have a margin. None from the limit on. */
+function joinedOf(checks: ClockChecks, plan: PeriodPlan, clocks: readonly Candidate[], misses: number): Candidate[] {
+    const joined: Candidate[] = [];
+    try {
+        for (const { place, window_length, spare } of clocks) {
+            const candidate = checks.check({ ...place, starts: joinedHands(plan, place.starts) }, window_length, spare);
+            if (candidate) joined.push(candidate);
+        }
+    } catch (error) {
+        if (!(error instanceof TickLimitError)) throw error;
+    }
+    return joined.filter(it => checks.isGood(it) && Math.round(it.misses) <= misses && checks.hasMargin(it));
+}
+
+/** The best clocks that are good, marked as proven. The kits are asked down the list until there are enough. */
+function provenOf(checks: ClockChecks): Candidate[] {
+    const proven: Candidate[] = [];
+    for (const candidate of checks.candidates.filter(isKept).sort(compareCandidates)) {
+        if (proven.length >= MAX_CLOCKS) break;
+        if (!checks.isGood(candidate)) continue;
+        candidate.is_proven = true;
+        proven.push(candidate);
+    }
+    return proven;
 }
 
 /**
- * Marks the best clocks as proven and gives those that are offered, the first one first. Where the limit stopped the checks
- * (`is_limited`), only proven clocks are offered, since the check of another one can be unfinished.
+ * The clocks that are offered, the first one first, none where none is proven. Once the walks are at their limit only proven
+ * clocks are offered, since the check of another one can be unfinished.
  */
-function chosenOf(checks: ClockChecks, count: WalkCount, is_limited: boolean): Candidate[] {
-    const sorted = [...checks.candidates].sort(compareCandidates);
-    const proven = sorted.filter(isKept).slice(0, MAX_CLOCKS), ranked = is_limited ? proven : sorted;
+function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks): Candidate[] {
+    const proven = provenOf(checks);
     if (proven.length === 0) return [];
-    for (const it of proven) it.is_proven = true;
+    const ranked = walks.is_at_limit ? proven : [...proven, ...checks.candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
 
-    const margin_limit = count.ticks + MARGIN_TICKS;
-    const hasMargin = (it: Candidate) => count.ticks < margin_limit && checks.hasMargin(it);
+    const margin_limit = walks.count.ticks + MARGIN_TICKS;
+    const hasMargin = (it: Candidate) => walks.count.ticks < margin_limit && checks.hasMargin(it);
     const chosen: Candidate[] = [];
     const take = (it: Candidate | undefined) => {
         if (it && !chosen.includes(it) && chosen.length < MAX_CLOCKS) chosen.push(it);
@@ -250,28 +298,23 @@ function chosenOf(checks: ClockChecks, count: WalkCount, is_limited: boolean): C
     take(ranked[0]);
     take(ranked.find(it => it.window_length !== ranked[0].window_length));
     // one of each way to find the starts, since the simulator can refuse all clocks of one way
-    for (const source of ["settled", "demand", "latest", "calculated"]) take(proven.find(it => it.source === source && !chosen.includes(it)));
+    for (const source of ["settled", "demand", "latest", "calculated"]) take(proven.find(it => it.place.source === source && !chosen.includes(it)));
     ranked.forEach(take);
 
-    // of the clocks that are as good as the first, those with the fewest windows come first
+    // of the clocks that are as good as the first, those that open the fewest windows come first
     const misses = Math.round(chosen[0].misses);
     const equal = chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && hasMargin(it));
-    return [...[...equal].sort((a, b) => windowCountOf(a) - windowCountOf(b)), ...chosen.filter(it => !equal.includes(it))];
+    const joined = joinedOf(checks, plan, equal, misses);
+    for (const it of joined) it.is_proven = true;
+    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))].slice(0, MAX_CLOCKS);
+    // the checks of the margin can reach the limit too
+    return walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
 }
 
-/** The windows of a clock over several periods */
-function repeated(windows: Windows, period_ticks: number, times: number): Windows {
-    return Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * period_ticks - 1]]
-        : merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * period_ticks, last + cycle * period_ticks])).flat())]));
-}
-
-/** The first refusal that needs no walk, null where the build has none */
-function refusalBeforeWalks(config: Config, plan: PeriodPlan): ProposalRefusal | null {
-    const copies = config.setpoint.copies ?? 1;
-    const taker = plan.model.inserters.find(it => it.source.kind === "lane");
-    if (copies > 1 && taker) return { code: "copies_share_a_lane", copies, inserter: taker.id };
-    const [kit] = openKits(plan);
-    return kit ? { code: "open_kit", machine: kit.machine, item: kit.item, inserter: kit.feeders[0] } : null;
+/** The clock over several of its window cycles */
+function repeated({ windows, window_cycle_ticks: ticks, is_proven }: Candidate, times: number): ProposedClock {
+    return { window_cycle_ticks: times * ticks, is_proven, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * ticks - 1]]
+        : merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * ticks, last + cycle * ticks])).flat())])) };
 }
 
 /**
@@ -289,31 +332,25 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         const inserter = error instanceof OwnControlError ? error.inserter : null;
         return { refusal: { code: "no_whole_hand_period", inserter, error }, work: { walks: 0, ticks: 0 } };
     }
-    const refusal = refusalBeforeWalks(config, plan);
-    if (refusal) return { refusal, work: { walks: 0, ticks: 0 } };
+    const copies = config.setpoint.copies ?? 1, taker = plan.model.inserters.find(it => it.source.kind === "lane");
+    if (copies > 1 && taker) return { refusal: { code: "copies_share_a_lane", copies, inserter: taker.id }, work: { walks: 0, ticks: 0 } };
 
-    const walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
+    const { period_ticks } = plan, walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
     const checks = new ClockChecks(plan, walks, size);
-    let is_limited = false;
     try {
         for (const place of placesOf(config, plan, walks, size)) {
-            if (checks.candidates.filter(it => isKept(it) && it.misses < FEW_MISSES).length >= ENOUGH_CLOCKS) break;
-            if (walks.is_at_limit) throw new TickLimitError();
-            for (const length of WINDOW_LENGTHS) checks.check(place, length);
+            if (checks.candidates.filter(it => isFree(checks, it)).length >= ENOUGH_CLOCKS) break;
+            if (walks.is_at_limit) break;
+            checkPlace(checks, place, period_ticks);
         }
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
-        is_limited = true;
     }
-    const offered = chosenOf(checks, work, is_limited);
-    // the checks of the margin can reach the limit too
-    const chosen = walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
+    const chosen = chosenOf(checks, plan, walks);
     if (chosen.length === 0) {
-        return { refusal: is_limited ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
+        return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
-    const { period_ticks } = plan, times = REPEATS.find(it => plansPeriod(period_ticks * it)) ?? 1;
-    return {
-        clocks: chosen.map(({ windows, is_proven }) => ({ window_cycle_ticks: times * period_ticks, windows: repeated(windows, period_ticks, times), is_proven })),
-        work,
-    };
+    // a clock over several periods can be planned already, where they are a multiple of these
+    const times = REPEATS.find(it => plansPeriod(period_ticks * it)) ?? 1;
+    return { clocks: chosen.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
 }
