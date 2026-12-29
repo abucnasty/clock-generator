@@ -2061,8 +2061,8 @@ if (part === 'main') describe('the item in a format-2 setpoint', () => {
         expect((saved.form as Config).setpoint.item).toEqual(fixtureItem("jelly"));
     });
 
-    it('keeps an unknown item for editing and refuses it in Check', async () => {
-        for (const item of [fixtureItem('foobar'), fixtureItem('foobar', 'uncommon'), fixtureItem('fluorine-vent')]) {
+    it('keeps an unknown item for editing and refuses it by its name in Check and Generate', async () => {
+        for (const item of [fixtureItem('foobar'), fixtureItem('belt:03'), fixtureItem('Belt:3'), fixtureItem('foobar', 'uncommon'), fixtureItem('fluorine-vent')]) {
             const unknown = { format: 2, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
             const saved = await openSaved(unknown);
             expect(saved.problem).toBeNull();
@@ -2071,6 +2071,8 @@ if (part === 'main') describe('the item in a format-2 setpoint', () => {
             expect(await validate(34, unknown)).toMatchObject({
                 type: 'validation-failed', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], reason: { code: 'not-an-item-or-fluid', name: item.name } }],
             });
+            expect(await send({ type: 'plan', runId: 35, config: unknown as unknown as Config, streamLogs: false }))
+                .toMatchObject({ type: 'error', message: expect.stringContaining(`"${item.name === 'fluorine-vent' ? 'Fluorine vent' : item.name}"`) });
         }
         for (const item of [fixtureItem('jelly', 'uncommon'), fixtureItem('molten-iron')]) {
             const known = { format: 2, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };

@@ -247,7 +247,7 @@ function generateAlternativesWithOptions(model: PreferenceModel, config: Config,
             return { ...improved, find_note: find.find_note };
         });
     } catch (error) {
-        throw errorWithEntityNames(error, config.chests);
+        throw errorWithEntityNames(error, config);
     } finally {
         releaseReturnWitnessInterning();
     }
@@ -362,7 +362,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
 
     const not_made: NotMadeClock[] = [];
     // the reasons are for the user where they leave the generation; the staged manifest reads them as they are
-    const named = (clock: NotMadeClock): NotMadeClock => ({ ...clock, reason: withEntityNames(clock.reason, config.chests) });
+    const named = (clock: NotMadeClock): NotMadeClock => ({ ...clock, reason: withEntityNames(clock.reason, config) });
     const onNotMade = (clock: NotMadeClock) => {
         not_made.push(clock);
         options.onNotMade?.(named(clock));
@@ -708,7 +708,7 @@ function exploredRuns(model: PreferenceModel, input: {
         // the shipped runs' list of clocks not made says why the selected clock is not stable, so these have a list of their own
         const run = inStagedSlot(definition.id, () =>
             runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache,
-                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence: withEntityNames(sentence, config.chests) }); }, input.settle_unstable, model).run);
+                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence: withEntityNames(sentence, config) }); }, input.settle_unstable, model).run);
         noteSlot(definition.id, "attempted", null, run !== null);
         made(definition.id, run);
     }

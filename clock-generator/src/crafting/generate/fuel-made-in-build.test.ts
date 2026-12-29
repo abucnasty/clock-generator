@@ -93,7 +93,7 @@ describe("what the controls of a generation refuse", () => {
     ])("Check refuses in words for the user: %s", (_which, made) => {
         const config = made(), error = errorOf(() => validateConfig(config));
         expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
-        expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(withEntityNames((error?.cause as Error).message, config.chests));
+        expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(withEntityNames((error?.cause as Error).message, config));
     }, 60_000);
 
     const alone = (setpoint: object, first: object, inserters: object[], supply: string, chests: object[] = []) => ConfigSchema.parse({ setpoint: { copies: 1, ...setpoint }, belts: [], machines: [first],
