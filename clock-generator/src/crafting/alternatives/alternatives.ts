@@ -181,7 +181,7 @@ function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClo
  *
  * The four searches come last and only run when none of the clocks made before them can be selected as stable
  * (`nothingQualifies`), unless the config asks for them on every build (`overrides.search_for_fewer_wake_ups`);
- * where one can, the two that can still improve on it run on a short window cycle where it has wake-ups (`searchesToRun`).
+ * where one can and it has wake-ups, Pitch Pickups still runs, and on a short window cycle two more (`searchesToRun`).
  * After them, on a config whose belts have backpressure, a clock made for a moving belt, when still none can. The
  * alternatives are listed in the same order either way.
  *

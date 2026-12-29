@@ -660,15 +660,15 @@ describe("searchesToRun", () => {
         expect(toRun([clock("unstable", { meets_target_rate: false })], 5000)).toEqual(["derived", "uneven-output", "shifted-swings", "full-hand"]);
     });
 
-    it("runs the two that can improve on a stable clock with wake-ups, on a period of at most 480 ticks", () => {
-        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 144)).toEqual(["derived", "shifted-swings"]);
-        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 480)).toEqual(["derived", "shifted-swings"]);
+    it("runs the two that can improve on a stable clock with wake-ups on a period of at most 480 ticks, and Pitch Pickups on any period", () => {
+        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 144)).toEqual(["derived", "shifted-swings", "full-hand"]);
+        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 480)).toEqual(["derived", "shifted-swings", "full-hand"]);
+        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 481)).toEqual(["full-hand"]);
     });
 
-    it("runs none past a stable clock of no wake-ups, or on a longer period", () => {
+    it("runs none past a stable clock of no wake-ups", () => {
         expect(toRun([clock("stable", { wake_ups_per_minute: 0 })], 144)).toEqual([]);
         expect(toRun([clock("stable", { wake_ups_per_minute: 0.0004 })], 144)).toEqual([]);
-        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 481)).toEqual([]);
     });
 
     it("judges the clock the selection ends on so far, not another stable one", () => {
