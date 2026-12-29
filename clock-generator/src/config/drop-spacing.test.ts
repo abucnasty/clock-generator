@@ -527,11 +527,11 @@ function onTheLane(hands: readonly LaneHand[], units: number, window_cycle_ticks
     const waits = hands.map((hand, index) => last_stack[index] - lastStackTicks([hand], units, window_cycle_ticks)![0]);
     if (waits.every(wait => wait === 0)) return { pairs: [], waits: [], pushed: false };
     const loop = units * window_cycle_ticks;
-    const reaches = (one: LaneHand, other: LaneHand) => {
-        const ahead = (other.place - one.place) * TILE - units * (other.tick - one.tick);
-        return ((ahead % loop) + loop) % loop < one.stacks * STACK_ROOM;
+    const covers = (front: LaneHand, back: LaneHand) => {
+        const ahead = (front.place - back.place) * TILE - units * (front.tick - back.tick);
+        return ((ahead % loop) + loop) % loop < front.stacks * STACK_ROOM;
     };
-    const overlaps = hands.flatMap((one, i) => hands.flatMap((other, j): [number, number][] => j > i && (reaches(one, other) || reaches(other, one)) ? [[i, j]] : []));
+    const overlaps = hands.flatMap((one, i) => hands.flatMap((other, j): [number, number][] => j > i && (covers(one, other) || covers(other, one)) ? [[i, j]] : []));
     const waiting = overlaps.filter(([i, j]) => waits[i] > 0 || waits[j] > 0);
     return { pairs: waiting.length > 0 ? waiting : overlaps, waits, pushed: waiting.length === 0 };
 }
@@ -565,6 +565,18 @@ describe("the test of whether hands fit", () => {
         expect(fitting).toBeLessThan(280);
         // in every other layout each reported pair holds a hand that waits
         expect(pushed).toEqual(['{"gap":6.5,"apart":2,"copies":5,"ticks":[92,53]}']);
+    });
+
+    // The later stacks of a hand land behind its first one, so a hand covers the lane behind its place: whether two overlap depends on the
+    // width of the one ahead. Here the one stack comes past the spot half a tile on at ticks 2 and 3: the four stacks go down at ticks 0, 1, 4
+    // and 6, on an empty lane at 0, 1, 2 and 4.
+    it("measures an overlap by the width of the hand ahead, for a hand of one stack half a tile behind one of four", () => {
+        const one: LaneHand = { place: 0, tick: 0, stacks: 1 }, four: LaneHand = { place: 0.5, tick: 0, stacks: 4 };
+        for (const { hands, waits } of [{ hands: [one, four], waits: [0, 2] }, { hands: [four, one], waits: [2, 0] }]) {
+            expect(collisionsOf(hands, TURBO.speed, TURBO.units / TILE, 112)).toEqual({ pairs: [[0, 1]], waits });
+            expect(handsFit(hands, TURBO.speed, TURBO.units / TILE, 112)).toBe(false);
+            expect(onTheLane(hands, TURBO.units, 112)).toEqual({ pairs: [[0, 1]], waits, pushed: false });
+        }
     });
 
     // The layouts above are hands made here: these go from the config to its hands. Each would get the other answer if the belt ran east.
