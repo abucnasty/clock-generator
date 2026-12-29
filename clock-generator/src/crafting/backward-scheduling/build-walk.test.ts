@@ -148,13 +148,29 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
         expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
     });
 
-    it("where an inserter comes back to a full machine on the tick on which its window and the taker's open", async () => {
+    it.each([
+        { opens: "opens too", feeds: [[80, 80], [88, 88]] as TickRange[], start: 89 },
+        { opens: "is open", feeds: [[80, 88]] as TickRange[], start: 89 },
+        { opens: "is open and stays so", feeds: [[80, 90]] as TickRange[], start: 89 },
+    ])("where an inserter comes back to a full machine on the tick on which the taker's window opens, and its own $opens", async ({ feeds, start }) => {
         const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters;
         const config = { ...cable, machines: [{ ...cable.machines[0], crafting_speed: 3.75 }], inserters: [{ ...take, id: 1 }, { ...feed, id: 2, stack_size: 1 }] } as Config;
-        const windows: Windows = { "inserter:1": [[88, 90]], "inserter:2": Array.from({ length: 12 }, (_, k): TickRange => [k * 8, k * 8]) };
+        const windows: Windows = { "inserter:1": [[88, 90]], "inserter:2": [...Array.from({ length: 10 }, (_, k): TickRange => [k * 8, k * 8]), ...feeds] };
         const walked = startsInWalk(modelOf(config), windows, 120, 1, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
-        expect([walked["inserter:1"], walked["inserter:2"].at(-1)]).toEqual([[89], 89]);
+        expect([walked["inserter:1"], walked["inserter:2"].at(-1)]).toEqual([[89], start]);
         expect(walked).toEqual(startsInSimulator(config, windows, 120, 1));
+    });
+
+    it("where a craft wakes an inserter with an empty hand a tick before the taker's window opens", async () => {
+        const config = await loadBuild(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT);
+        const windows: Windows = {
+            "inserter:1": [[19, 27]],
+            "inserter:2": [[12, 14], [17, 22], [57, 62], [117, 122], [177, 182], [217, 222], [293, 298]],
+            "inserter:3": [[19, 38], [119, 127], [170, 178], [226, 234]],
+        };
+        const walked = startsInWalk(modelOf(config), windows, 336, 3, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        expect([walked["inserter:2"].includes(178), walked["inserter:3"].includes(178)]).toEqual([true, true]);
+        expect(walked).toEqual(startsInSimulator(config, windows, 336, 3));
     });
 
     it("where an inserter waits with several items at a full machine", async () => {

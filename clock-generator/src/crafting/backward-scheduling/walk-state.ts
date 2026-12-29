@@ -465,7 +465,7 @@ export function startState(model: BuildModel, plan: WalkPlan, options: WalkOptio
 }
 
 /** All that decides how the build goes on, as a text, to see whether a state comes back. It is asked for at the start of a window cycle. */
-export function stateKey({ cycle_ticks, machines, buffers, shared_lanes, inserters, now }: WalkState): string {
+export function stateKey({ machines, buffers, shared_lanes, inserters, now }: WalkState): string {
     const parts: (number | string)[] = [];
     for (const machine of machines) {
         for (const slot of machine.slots) parts.push(Math.round(slot.amount * 100));
@@ -476,9 +476,9 @@ export function stateKey({ cycle_ticks, machines, buffers, shared_lanes, inserte
     for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
         const turn = it.starts ? it.asked.map(start => start.index).join("/") : it.due !== undefined ? it.made - it.wanted : 0;
-        // where its window opens now it matters whether it comes back on this very tick or was back before (`isSwitchedOn`)
-        const opens = it.windows !== null && it.windows[0] > 0 && it.windows[cycle_ticks - 1] === 0;
-        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, opens ? -1 : 0), turn, it.drops.map(drop => drop.at - now).join("/"));
+        // where its window is open now it matters whether it comes back on this very tick or was back before (`isSwitchedOn`, `itemToPick`)
+        const is_open = it.windows !== null && it.windows[0] > 0;
+        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, is_open ? -1 : 0), turn, it.drops.map(drop => drop.at - now).join("/"));
     }
     return parts.join(",");
 }

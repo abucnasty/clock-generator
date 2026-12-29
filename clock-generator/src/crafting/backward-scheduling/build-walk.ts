@@ -201,35 +201,26 @@ function isSwitchedOn(state: WalkState, inserter: WalkInserter): boolean {
 }
 
 /**
- * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
- * window opens on this tick too and the taker's turn came first (`sortByTurn`). For two that the clock switches on, that is the one
- * wired last, as recorded in the game (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits
- * a tick as in the simulator, and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ * Whether an inserter acts on this tick after the take that opened the machine. One that has found the machine full sleeps, and
+ * the take wakes it for the next tick. It is awake on this tick where its window opens now, where it has just come back to its
+ * source, or where a craft that began at the end of the last tick has woken it. The taker goes first if its window opens now. With
+ * a part of its hand from a belt it is also awake where it has not looked in vain yet.
  */
-function opensBehindTaker({ sink_machine }: WalkItem): boolean {
-    return sink_machine !== null && sink_machine.is_just_opened;
-}
-
-/**
- * Whether an inserter with a part of its hand acts on this tick after the take that opened the machine. One that has found the
- * machine full sleeps, and the take wakes it for the next tick. It is awake on this tick where it has not looked in vain yet, or
- * where a craft that began at the end of the last tick has woken it; the taker then goes first if its window opens now.
- */
-function actsAfterTake(state: WalkState, inserter: WalkInserter, item: WalkItem): boolean {
-    if (isOpening(state, inserter)) return opensBehindTaker(item);
-    const machine = item.sink_machine;
-    return !inserter.is_asleep || machine !== null && machine.has_started && machine.is_just_opened;
+function actsAfterTake(state: WalkState, inserter: WalkInserter, { sink_machine }: WalkItem): boolean {
+    if (!sink_machine) return false;
+    const is_opening = isOpening(state, inserter);
+    if (inserter.from_belt && inserter.held > 0 && !is_opening && !inserter.is_asleep) return true;
+    return sink_machine.is_just_opened && (is_opening || sink_machine.has_started || inserter.home_at === state.now);
 }
 
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
 function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
     const { held_item, items } = inserter;
     if (held_item) {
-        const goes_on = inserter.from_belt ? isAccepted(held_item, actsAfterTake(state, inserter, held_item)) : firstAccepted(items) !== null;
+        const goes_on = isAccepted(held_item, actsAfterTake(state, inserter, held_item)) || !inserter.from_belt && firstAccepted(items) !== null;
         return goes_on ? held_item : null;
     }
-    const is_opening = isOpening(state, inserter);
-    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(item)) && amountAvailable(state, item) >= 1) return item;
+    for (const item of items) if (isAccepted(item, actsAfterTake(state, inserter, item)) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
