@@ -1,6 +1,6 @@
 import { relative, sep } from 'node:path'
 import type { BaseSequencer, TestSpecification } from 'vitest/node'
-import { filesOfShard } from 'clock-generator/test-shards'
+import { filesOfShard, mustRunTests } from 'clock-generator/test-shards'
 import durations from './test-durations.json' with { type: 'json' }
 
 /**
@@ -14,5 +14,10 @@ export const durationSequencer = (base_sequencer: typeof BaseSequencer) => class
     // only those of this run: the median of the unit tests must not stand in for a new sample test
     const here = new Set(files.map(file => relative(root, file.moduleId).split(sep).join('/')))
     return filesOfShard(files, root, shard!, Object.fromEntries(Object.entries(durations).filter(([file]) => here.has(file))), 'scripts/test-durations.json')
+  }
+
+  /** The files that Vitest is about to run: those of the shard, which has to run a test */
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    return super.sort(mustRunTests(this.ctx, files))
   }
 }

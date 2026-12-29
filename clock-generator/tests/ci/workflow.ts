@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMap, parseDocument } from 'yaml';
 
@@ -21,6 +22,7 @@ export interface Job {
     environment?: string | { name: string };
     env?: Record<string, string>;
     outputs?: Record<string, string>;
+    defaults?: { run?: { 'working-directory'?: string } };
     strategy?: { matrix?: Record<string, unknown[]> };
     steps?: Step[];
 }
@@ -54,6 +56,9 @@ export function readWorkflow(text: string) {
     };
     return { ...data, steps, step, source };
 }
+
+/** The folder, from the root of the repository, in which GitHub runs the command of a step */
+export const folderOf = (job: Job, step: Step) => path.posix.join(step['working-directory'] ?? job.defaults?.run?.['working-directory'] ?? '.');
 
 /**
  * The options of a step that runs Vitest, an expression of GitHub as `<expression>`. Throws on anything else in the command: a file

@@ -78,4 +78,32 @@ function filesOfShard(files, root, { index, count }, durations, source) {
     return mine.map(item => by_key.get(item.key));
 }
 
-module.exports = { estimatedSeconds, assignShards, secondsOf, filesOfShard };
+/** Whether the command names test files. Vitest keeps the filters here for all its commands, but not in its types */
+const hasFileFilter = ({ _cliFilters }) => Boolean(_cliFilters?.length);
+
+/**
+ * Gives the files back that a sequencer is about to sort, and lets the run fail when a project ran none of its tests in this shard: Vitest
+ * passes a file whose tests are all skipped, so a suite that skips itself would look like one that passed. Only `--shard` (CI) asks for
+ * this, and a file filter or a name filter leaves tests out on purpose. `vitest` is the instance the sequencer belongs to.
+ *
+ * It looks when Vitest closes, after the reporters wrote their files, whatever reporters the command line gives.
+ */
+function mustRunTests(vitest, files) {
+    const { shard, testNamePattern } = vitest.config;
+    if (!shard || testNamePattern || hasFileFilter(vitest.config)) return files;
+    const names = new Set(files.map(file => file.project.name));
+    vitest.onClose(() => {
+        const modules = vitest.state.getTestModules();
+        for (const name of names) {
+            const own = modules.filter(module => module.project.name === name);
+            // a file that failed, or did not come to its end, made the run fail already, with a message of its own
+            if (own.some(module => !['passed', 'skipped'].includes(module.state()))) continue;
+            if (own.some(module => [...module.children.allTests()].some(test => test.result().state === 'passed'))) continue;
+            vitest.logger.error(`Shard ${shard.index} of ${shard.count} executed no test of the project${name && ` ${name}`}: every test of its files here is skipped`);
+            process.exitCode = 1;
+        }
+    });
+    return files;
+}
+
+module.exports = { estimatedSeconds, assignShards, secondsOf, filesOfShard, hasFileFilter, mustRunTests };

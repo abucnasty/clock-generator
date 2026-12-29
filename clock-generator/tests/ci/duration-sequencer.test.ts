@@ -151,8 +151,8 @@ const generation = vitestOptions(workflow.step('generation-shards', 'Generation 
 describe('.github/workflows/test.yml generation-shards wiring', () => {
     const upload = workflow.step('generation-shards', 'Generation timing report').with!;
 
-    it('writes a report for people, and two files that the upload takes', () => {
-        // test-workflow.test.ts checks the shard, which the matrix decides
+    it('writes a report for people and two files', () => {
+        // test-workflow.test.ts checks the shard, which the matrix decides, and that the upload takes these files
         const { shard: _, ...options } = generation;
         expect(options).toEqual({
             project: ['generation'],
@@ -162,10 +162,6 @@ describe('.github/workflows/test.yml generation-shards wiring', () => {
         });
         expect(upload.name).toBe('generation-test-results-${{ matrix.shard }}');
         expect(upload.path).toBe('clock-generator/.scratch/test-results/generation.*');
-        // the command runs in the folder of the engine, and the upload reads its path from the root
-        for (const file of [options['outputFile.json']!, options['outputFile.junit']!]) {
-            expect(path.posix.matchesGlob(path.posix.join('clock-generator', file), String(upload.path)), file).toBe(true);
-        }
     });
 
     it.each(['src/one.test.ts', '--passWithNoTests', '|| true', '| tee log'])('does not read a command that ends with %s', end => {
@@ -205,10 +201,14 @@ describe('a run of Vitest with the sequencer', () => {
         fs.writeFileSync(path.join(dir, name), text);
     };
     write('vitest.config.mts', `import sequencer from ${JSON.stringify(path.join(package_root, 'ci/duration-sequencer.ts'))};
-export default { test: { globals: true, sequence: { sequencer }, projects: ['full', 'other', 'empty', 'failing'].map(name => ({ extends: true, test: { name, include: [name + '/*.test.ts'] } })) } };
+export default { test: { globals: true, sequence: { sequencer }, projects: ['full', 'other', 'empty', 'failing', 'broken', 'half', 'skipped', 'mixed'].map(name => ({ extends: true, test: { name, include: [name + '/*.test.ts'] } })) } };
 `);
     for (const file of ['full/a', 'full/b', 'other/a']) write(`${file}.test.ts`, `it('passes', () => {});`);
     for (const file of ['failing/a', 'failing/b']) write(`${file}.test.ts`, `it('fails', () => { throw new Error('planted failure'); });`);
+    write('broken/a.test.ts', `throw new Error('planted import failure');`);
+    // files of equal weight go to the shards in turn: the first shard has `half/a`, and each shard has one skipped file of `mixed`
+    for (const file of ['half/a', 'skipped/a', 'mixed/a', 'mixed/b']) write(`${file}.test.ts`, `it.skip('is skipped', () => {});`);
+    for (const file of ['half/b', 'mixed/c', 'mixed/d']) write(`${file}.test.ts`, `it('passes', () => {}); it.skip('is skipped', () => {});`);
     const run = (projects: string[], ...args: string[]) => runVitest(dir, ['run', ...projects.flatMap(name => ['--project', name]), ...args]);
 
     it.each([1, 2])('fails shard %i of 2 when a selected project has no test file, and names the project', index => {
@@ -232,11 +232,58 @@ export default { test: { globals: true, sequence: { sequencer }, projects: ['ful
         expect(run(['other'], '--shard=2/2')).toMatchObject({ status: 1 });
     });
 
+    const report_files = [generation['outputFile.json']!, generation['outputFile.junit']!];
+    /** A run with the reporters of the generation shards, and the text of the files they write */
+    const runWithReports = (projects: string[], ...args: string[]) => {
+        const done = run(projects, ...args, ...generation.reporter!.map(name => `--reporter=${name}`), `--outputFile.json=${report_files[0]}`, `--outputFile.junit=${report_files[1]}`);
+        const reports = report_files.map(file => fs.readFileSync(path.join(dir, file), 'utf8'));
+        for (const file of report_files) fs.rmSync(path.join(dir, file));
+        return { ...done, reports };
+    };
+    const no_test_ran = 'executed no test';
+
     it('fails after a failed test and still writes the reports of the generation shards', () => {
-        const files = [generation['outputFile.json']!, generation['outputFile.junit']!];
-        const { status } = run(['failing'], '--shard=1/2', ...generation.reporter!.map(name => `--reporter=${name}`),
-            `--outputFile.json=${files[0]}`, `--outputFile.junit=${files[1]}`);
+        const { status, output, reports } = runWithReports(['failing'], '--shard=1/2');
         expect(status).toBe(1);
-        for (const file of files) expect(fs.readFileSync(path.join(dir, file), 'utf8'), file).toContain('planted failure');
+        expect(output).not.toContain(no_test_ran);
+        for (const report of reports) expect(report).toContain('planted failure');
+    });
+
+    it('fails a shard that has only skipped tests, says so and writes the reports', () => {
+        const { status, output, reports } = runWithReports(['half'], '--shard=1/2');
+        expect(output).toContain('Shard 1 of 2 executed no test of the project half');
+        for (const report of reports) expect(report).toContain('is skipped');
+        expect(status).toBe(1);
+        expect(run(['half'], '--shard=2/2')).toMatchObject({ status: 0 });
+    });
+
+    it('fails a shard in which one project has only skipped tests, and names that one', () => {
+        const { status, output } = run(['full', 'skipped'], '--shard=1/2');
+        expect(output).toContain('Shard 1 of 2 executed no test of the project skipped');
+        expect(output).not.toContain('of the project full');
+        expect(status).toBe(1);
+    });
+
+    it('passes a shard in which some tests of a project are skipped and one runs', () => {
+        for (const index of [1, 2]) {
+            const { status, output } = run(['mixed'], `--shard=${index}/2`);
+            expect(output, `shard ${index}`).toMatch(/Test Files +1 passed \| 1 skipped/);
+            expect(status, `shard ${index}`).toBe(0);
+        }
+    });
+
+    it('lets skipped tests pass without shards, with a file filter and with a name filter', () => {
+        for (const args of [[], ['--shard=1/2', 'half/'], ['--shard=1/2', '-t', 'no such test']]) {
+            const { status, output } = run(['half'], ...args);
+            expect(output, args.join(' ')).toMatch(/Tests +.*skipped/);
+            expect(status, args.join(' ')).toBe(0);
+        }
+    });
+
+    it('leaves a file that cannot be loaded its own message', () => {
+        const { status, output } = run(['broken', 'full'], '--shard=1/2');
+        expect(output).toContain('planted import failure');
+        expect(output).not.toContain(no_test_ran);
+        expect(status).toBe(1);
     });
 });

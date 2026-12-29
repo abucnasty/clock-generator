@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BaseSequencer } from 'vitest/node';
 import type { TestSpecification } from 'vitest/node';
-import { filesOfShard } from './shards.cjs';
+import { filesOfShard, hasFileFilter, mustRunTests } from './shards.cjs';
 
 /**
  * Seconds each test file took on a CI runner, keyed by path from this package: one file for each project that CI shards
@@ -20,7 +20,7 @@ const durations_files: Record<string, string> = {
  * Refresh the durations with scripts/ci/update-generation-durations.js.
  *
  * Vitest passes over a selected project that has no test file as long as another one has some, so CI would not notice that all tests
- * of a project are gone. A run with `--shard` fails then.
+ * of a project are gone. A run with `--shard` fails then, and also when a project ran none of its tests in the shard (shards.cjs).
  */
 export default class DurationSequencer extends BaseSequencer {
     override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
@@ -31,9 +31,14 @@ export default class DurationSequencer extends BaseSequencer {
         return filesOfShard(files, this.ctx.config.root, this.ctx.config.shard!, durations, names.map(name => `ci/${path.basename(durations_files[name])}`).join(' or '));
     }
 
+    /** Vitest sorts the files that it is about to run, those of the shard */
+    override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+        return super.sort(mustRunTests(this.ctx, files));
+    }
+
     private async refuseEmptyProjects(files: TestSpecification[]): Promise<void> {
-        // a file filter leaves projects out on purpose. Vitest keeps the filters here for all its commands, but not in its types
-        if ((this.ctx.config as Partial<Record<'_cliFilters', string[]>>)._cliFilters?.length) return;
+        // a file filter leaves projects out on purpose
+        if (hasFileFilter(this.ctx.config)) return;
         const with_files = new Set(files.map(spec => spec.project.name));
         const empty: string[] = [];
         for (const project of this.ctx.projects.filter(({ name }) => !with_files.has(name))) {

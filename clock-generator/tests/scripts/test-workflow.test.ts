@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { readWorkflow, type Job, type Step } from '../ci/workflow';
+import { folderOf, readWorkflow, vitestOptions, type Job, type Step } from '../ci/workflow';
 import { python } from './python';
 
 const repository = path.resolve(__dirname, '../../..');
@@ -100,12 +100,15 @@ const summary_steps: Record<string, string> = {
     unit: 'Result of the unit tests', generation: 'Result of the generation tests', record: 'Result of the shards',
     ui: 'Result of the unit tests of the page', 'ui-samples': 'Result of the sample tests of the page', browser: 'Result of the browser checks',
 };
-/** Runs the script of a summary job with the results of the jobs it follows */
-function runSummary(id: string, results: Record<string, string>) {
-    const step = workflow.step(id, summary_steps[id]);
-    const context = Object.fromEntries(Object.entries(results).map(([job, result]) => [`needs.${job}.result`, result]));
+/** Runs the script of a summary job with the results of the jobs it follows, and works out how the job ends after it */
+function runSummary(id: string, results: Record<string, string>, job = workflow.jobs[id]) {
+    const step = job.steps!.find(it => it.name === summary_steps[id])!;
+    const context = { ...pr, ...stepContext('true', 1), ...Object.fromEntries(Object.entries(results).map(([name, result]) => [`needs.${name}.result`, result])) };
     const env = Object.fromEntries(Object.entries(step.env!).map(([key, value]) => [key, render(value, context)]));
-    return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH, GITHUB_STEP_SUMMARY: '/dev/null' } });
+    const { status, stdout } = spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH, GITHUB_STEP_SUMMARY: '/dev/null' } });
+    // GitHub shows a skipped job as passed where its name is a required check
+    const runs = holds(job.if, context, Object.values(results).some(result => result !== 'success'));
+    return { status, stdout, result: runs ? runJob(job, context, status === 0 ? undefined : label(step)).result : 'skipped' };
 }
 
 const label = (step: Step) => step.name ?? step.uses!;
@@ -113,6 +116,15 @@ const usage_report = 'Peak memory and processor time';
 // the steps that report on a job, also on one that failed
 const reports: Record<string, string[]> = { 'generation-shards': ['Generation timing report', usage_report], 'record-shards': ['Job files', usage_report] };
 const reportsOf = (id: string) => reports[id] ?? [usage_report];
+// the step of each suite that runs its tests
+const test_steps: Record<string, string> = {
+    'unit-shards': 'Unit tests', 'unit-checks': 'Code checks', core: 'Tests', 'generation-shards': 'Generation tests',
+    'record-shards': 'Generate the jobs of the shard', 'ui-shards': 'Unit tests', 'ui-samples-shards': 'Sample tests', 'browser-shards': 'Generate in a browser',
+};
+// what is done once for all shards, with the shard that does it. Every other step belongs to each shard
+const steps_of_one_shard: Record<string, Record<string, number>> = {
+    'ui-shards': { 'Unused files, exports and dependencies': 1, 'Save the Rust core module': 2, 'Save the cargo folder of the module': 2 },
+};
 
 /** What the steps before give to the conditions of a job: caches that hold nothing, so that every step has something to do, or all of them */
 const stepContext = (due: string, shard: number, cached = false): Context => ({
@@ -124,17 +136,22 @@ const stepContext = (due: string, shard: number, cached = false): Context => ({
     'matrix.shard': String(shard),
 });
 
+/** Whether the `if` of a step or a job holds after a failure or without one. Without a status function it has an implicit `success()` */
+function holds(expression: string | undefined, context: Context, failed: boolean): boolean {
+    const condition = unwrap(expression ?? 'success()');
+    const whole = /\b(success|failure|cancelled|always)\(\)/.test(condition) ? condition : `success() && (${condition})`;
+    return Boolean(evaluate(whole.replace(/\bsuccess\(\)/g, String(!failed)).replace(/\bfailure\(\)/g, String(failed)), context));
+}
+
 /**
  * The steps that GitHub runs in a job when the step `bad` fails, by their labels, and the result that the job hands to its summary. A
- * condition without a status function has an implicit `success()`. A failure that `continue-on-error` accepts counts as a success.
+ * failure that `continue-on-error` accepts counts as a success.
  */
 function runJob(job: Job, context: Context, bad?: string) {
     let failed = false;
     const accepts = (it: Step | Job) => String(it['continue-on-error'] ?? false) !== 'false';
     const ran = job.steps!.filter(step => {
-        const condition = unwrap(step.if ?? 'success()');
-        const whole = /\b(success|failure|cancelled|always)\(\)/.test(condition) ? condition : `success() && (${condition})`;
-        const runs = evaluate(whole.replace(/\bsuccess\(\)/g, String(!failed)).replace(/\bfailure\(\)/g, String(failed)), context);
+        const runs = holds(step.if, context, failed);
         if (runs && label(step) === bad && !accepts(step)) failed = true;
         return runs;
     }).map(label);
@@ -160,6 +177,40 @@ function hiddenFailures(id: string, job: Job): string[] {
         });
     });
     return [...new Set(found)];
+}
+
+/** Every step that a shard leaves out although its job is due. Full caches leave out more, but never the tests */
+function lostSteps(id: string, job: Job): string[] {
+    const found = [1, 2].flatMap(shard => ['true', '', 'unknown'].flatMap(answer => [false, true].flatMap(cached => {
+        const { ran } = runJob(job, stepContext(answer, shard, cached));
+        const expected = cached ? [test_steps[id]] : job.steps!.map(label).filter(step => (steps_of_one_shard[id]?.[step] ?? shard) === shard);
+        const others = Object.entries(steps_of_one_shard[id] ?? {}).filter(([, only]) => only !== shard).map(([step]) => step);
+        return [
+            ...expected.filter(step => !ran.includes(step)).map(step => `${step} does not run in shard ${shard}`),
+            ...others.filter(step => ran.includes(step)).map(step => `${step} runs in shard ${shard} too`),
+        ];
+    })));
+    return [...new Set(found)];
+}
+
+/** Every way in which the files that the tests of a suite write do not come to its upload, or not from each shard */
+function lostReports(id: string, job: Job): string[] {
+    const [tests, upload] = [test_steps[id], reportsOf(id)[0]].map(name => job.steps!.find(step => step.name === name)!);
+    if (!upload.uses?.startsWith('actions/upload-artifact@')) return [`${label(upload)} is no upload`];
+    // the generation tests name two files, from the folder they run in; the record names the folder of its job files
+    const written = id === 'generation-shards'
+        ? [vitestOptions(tests.run!)['outputFile.json']!, vitestOptions(tests.run!)['outputFile.junit']!]
+        : [`${/ run \.\. "([^"]+)" /.exec(tests.run!)![1].replace('$RUNNER_TEMP', '/temp')}/job.json`];
+    // the folder of a step holds for commands only: an upload reads its paths from the root
+    const taken = render(String(upload.with!.path), { 'runner.temp': '/temp' }).trim().split('\n').map(file => path.posix.resolve('/repository', file));
+    const names = [1, 2].map(shard => render(String(upload.with!.name), { 'matrix.shard': String(shard) }));
+    return [
+        ...written.map(file => path.posix.resolve('/repository', folderOf(job, tests), file))
+            .filter(file => !taken.some(pattern => path.posix.matchesGlob(file, pattern))).map(file => `${label(upload)} does not take ${file}`),
+        ...names[0] === names[1] ? [`${label(upload)} has one name for both shards`] : [],
+        ...[1, 2].filter(shard => !runJob(job, stepContext('true', shard), label(tests)).ran.includes(label(upload)))
+            .map(shard => `${label(upload)} does not run after failed tests in shard ${shard}`),
+    ];
 }
 
 describe('test.yml on master pushes', () => {
@@ -213,7 +264,7 @@ describe('test.yml on master pushes', () => {
         }
     });
 
-    it('ends each suite after its first steps when only documentation changed, and skips no step for any other answer', () => {
+    it('ends each suite after its first steps when only documentation changed, and lets no shard leave out a step for any other answer', () => {
         for (const id of [...suites, 'record']) {
             const steps = workflow.steps(id);
             const due = steps.findIndex(step => step.id === 'due');
@@ -230,13 +281,25 @@ describe('test.yml on master pushes', () => {
                 const usage = labels.filter(step => step === usage_report);
                 expect.soft(skipped, id).toEqual({ ran: [...labels.slice(0, due + 1), ...usage], result: 'success' });
             }
-            for (const answer of ['true', '', 'unknown']) {
-                const ran = new Set([1, 2].flatMap(shard => runJob(workflow.jobs[id], stepContext(answer, shard)).ran));
-                // it needs the answer of the script, so that it does not run after a checkout that failed. The script writes one or fails its job
-                const left_out = answer === 'true' ? [] : ['Never worse'];
-                expect.soft(labels.filter(step => !ran.has(step) && !left_out.includes(step)), `${id}: ${answer}`).toEqual([]);
-            }
         }
+        for (const id of suites) expect.soft(lostSteps(id, workflow.jobs[id]), id).toEqual([]);
+        for (const answer of ['true', '', 'unknown']) {
+            const { ran } = runJob(workflow.jobs.record, stepContext(answer, 1));
+            // it needs the answer of the script, so that it does not run after a checkout that failed. The script writes one or fails its job
+            const left_out = answer === 'true' ? [] : ['Never worse'];
+            expect.soft(workflow.steps('record').map(label).filter(step => !ran.includes(step)), `record: ${answer}`).toEqual(left_out);
+        }
+    });
+
+    it.each<[string, string, (step: (name: string) => Step) => void, string]>([
+        ['tests in one shard only', 'unit-shards', step => { step('Unit tests').if += ' && matrix.shard == 1'; }, 'Unit tests does not run in shard 2'],
+        ['another step in one shard only', 'browser-shards', step => { step('Build the UI').if += ' && matrix.shard == 2'; }, 'Build the UI does not run in shard 1'],
+        ['tests that full caches skip', 'generation-shards', step => { step('Generation tests').if += " && steps.modules.outputs.cache-hit != 'true'"; }, 'Generation tests does not run in shard 1'],
+        ['a save in both shards', 'ui-shards', step => { step('Save the Rust core module').if = step('Unit tests').if; }, 'Save the Rust core module runs in shard 1 too'],
+    ])('finds %s', (_, id, change, problem) => {
+        const job = structuredClone(workflow.jobs[id]);
+        change(name => job.steps!.find(step => step.name === name)!);
+        expect(lostSteps(id, job)).toContain(problem);
     });
 
     it('push-check-names', () => {
@@ -272,12 +335,12 @@ describe('test.yml on master pushes', () => {
             expect(workflow.steps(id)[0].name).toBe(summary_steps[id]);
             const run = (results: string[]) => runSummary(id, Object.fromEntries(jobs.map((job, index) => [job, results[index]])));
             const good = run(jobs.map(() => 'success'));
-            expect(good.status, id).toBe(0);
+            expect(good, id).toMatchObject({ status: 0, result: 'success' });
             // a suite that was not due ends with success too, so the text must not claim that its tests ran
             if (id !== 'record') expect.soft(good.stdout, id).toMatch(/ passed.*, or were not due\.\n$/);
             for (const bad of jobs) for (const result of ['failure', 'cancelled', 'skipped', '']) {
                 const done = run(jobs.map(job => job === bad ? result : 'success'));
-                expect.soft(done.status, `${id}: ${bad} ${result}`).toBe(1);
+                expect.soft(done, `${id}: ${bad} ${result}`).toMatchObject({ status: 1, result: 'failure' });
                 expect.soft(done.stdout, `${id}: ${bad} ${result}`).toContain('::error::');
             }
         }
@@ -294,10 +357,8 @@ describe('test.yml on master pushes', () => {
         }
         for (const [id, jobs] of Object.entries(summaries)) for (const job of jobs) {
             const context = stepContext('true', 1);
-            // the last step before the reports: the tests
-            const tests = runJob(workflow.jobs[job], context).ran.filter(step => !reportsOf(job).includes(step)).at(-1);
-            const { result } = runJob(workflow.jobs[job], context, tests);
-            expect.soft(runSummary(id, { ...Object.fromEntries(jobs.map(name => [name, 'success'])), [job]: result }).status, `${id}: ${job}`).toBe(1);
+            const { result } = runJob(workflow.jobs[job], context, test_steps[job]);
+            expect.soft(runSummary(id, { ...Object.fromEntries(jobs.map(name => [name, 'success'])), [job]: result }).result, `${id}: ${job}`).toBe('failure');
         }
         // two jobs are a check themselves and run steps of their own
         for (const id of ['record', 'docs']) for (const bad of workflow.steps(id).map(label)) {
@@ -321,36 +382,67 @@ describe('test.yml on master pushes', () => {
     it('fails a summary when one shard of two failed, was cancelled or was skipped', () => {
         for (const [id, jobs] of Object.entries(summaries)) {
             const run = (shards: string[]) => runSummary(id, Object.fromEntries(jobs.map(job => [job, workflow.jobs[job].strategy ? matrixResult(shards) : 'success'])));
-            expect.soft(run(['success', 'success']).status, id).toBe(0);
+            expect.soft(run(['success', 'success']).result, id).toBe('success');
             for (const shards of [['failure', 'success'], ['success', 'failure'], ['success', 'cancelled'], ['skipped', 'success'], ['cancelled', 'failure']]) {
-                expect.soft(run(shards).status, `${id}: ${shards}`).toBe(1);
+                expect.soft(run(shards).result, `${id}: ${shards}`).toBe('failure');
             }
         }
     });
 
+    it.each<[string, (job: Job, step: Step) => void, string]>([
+        ['a step whose failure is accepted', (_, step) => { step['continue-on-error'] = true; }, 'success'],
+        ['a job whose failure is accepted', job => { job['continue-on-error'] = true; }, 'success'],
+        ['a step that a failed shard skips', (_, step) => { step.if = "needs.unit-shards.result == 'success'"; }, 'success'],
+        ['a job that a failed shard skips', job => { delete job.if; }, 'skipped'],
+    ])('does not take a summary for failed that has %s', (_, change, result) => {
+        const job = structuredClone(workflow.jobs.unit);
+        change(job, job.steps![0]);
+        expect(runSummary('unit', { 'unit-shards': 'failure', 'unit-checks': 'success' }, job)).toMatchObject({ status: 1, result });
+    });
+
+    it('uploads what the generation tests and the record jobs of each shard write, also after a failure', () => {
+        // a default of the whole workflow would change the folder of every command
+        expect(workflow).not.toHaveProperty('defaults');
+        for (const id of Object.keys(reports)) expect.soft(lostReports(id, workflow.jobs[id]), id).toEqual([]);
+    });
+
+    it.each<[string, string, (step: (name: string) => Step) => void, string]>([
+        ['tests that run in another folder', 'generation-shards', step => { step('Generation tests')['working-directory'] = '.'; },
+            'Generation timing report does not take /repository/.scratch/test-results/generation.json'],
+        ['a step of the same name that does not upload', 'generation-shards', step => { step('Generation timing report').uses = 'actions/cache@v6'; }, 'Generation timing report is no upload'],
+        ['an upload that a failure skips', 'generation-shards', step => { delete step('Generation timing report').if; }, 'Generation timing report does not run after failed tests in shard 2'],
+        ['an upload of one shard', 'record-shards', step => { step('Job files').if += ' && matrix.shard == 1'; }, 'Job files does not run after failed tests in shard 2'],
+        ['one name for both shards', 'record-shards', step => { step('Job files').with!.name = 'record-jobs'; }, 'Job files has one name for both shards'],
+        ['job files in another folder', 'record-shards', step => { step('Job files').with!.path = 'clock-generator/blast-jobs/*.json'; }, 'Job files does not take /temp/blast-jobs/job.json'],
+    ])('finds %s', (_, id, change, problem) => {
+        const job = structuredClone(workflow.jobs[id]);
+        change(name => job.steps!.find(step => step.name === name)!);
+        expect(lostReports(id, job)).toContain(problem);
+    });
+
     it('runs each suite in two shards that take one part of it each, and starts the next run with the durations of the same part', () => {
         const part = '${{ matrix.shard }}/${{ strategy.job-total }}';
-        const runs: Record<string, [step: string, option: string, durations?: string]> = {
-            'unit-shards': ['Unit tests', `--shard=${part}`, 'Durations of the last unit tests'],
-            'generation-shards': ['Generation tests', `--shard=${part}`, 'Durations of the last generation tests'],
-            'record-shards': ['Generate the jobs of the shard', `--shard ${part}`],
-            'ui-shards': ['Unit tests', `npm run test:fast -- --shard=${part}`, 'Durations of the last unit tests'],
-            'ui-samples-shards': ['Sample tests', `npm run test:samples -- --shard=${part}`, 'Durations of the last sample tests'],
-            'browser-shards': ['Generate in a browser', `npm run test:browser -- --part ${part}`],
+        const runs: Record<string, [option: string, durations?: string]> = {
+            'unit-shards': [`--shard=${part}`, 'Durations of the last unit tests'],
+            'generation-shards': [`--shard=${part}`, 'Durations of the last generation tests'],
+            'record-shards': [`--shard ${part}`],
+            'ui-shards': [`npm run test:fast -- --shard=${part}`, 'Durations of the last unit tests'],
+            'ui-samples-shards': [`npm run test:samples -- --shard=${part}`, 'Durations of the last sample tests'],
+            'browser-shards': [`npm run test:browser -- --part ${part}`],
         };
         const sharded = Object.keys(workflow.jobs).filter(id => workflow.jobs[id].strategy);
         expect(sharded.sort()).toEqual(Object.keys(runs).sort());
-        for (const [id, [step, option, durations]] of Object.entries(runs)) {
+        for (const [id, [option, durations]] of Object.entries(runs)) {
             // a shard that is cancelled by the failure of the other would hide its own failures
             expect.soft(workflow.jobs[id].strategy, id).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2] } });
             expect.soft(workflow.jobs[id].name, id).toContain(part);
-            expect.soft(workflow.step(id, step).run, id).toContain(option);
+            expect.soft(workflow.step(id, test_steps[id]).run, id).toContain(option);
             if (!durations) continue;
             const cache = workflow.step(id, durations).with!;
             expect.soft(cache['restore-keys'], id).toMatch(/-shard-durations-\$\{\{ strategy\.job-total \}\}-\$\{\{ matrix\.shard \}\}-$/);
             expect.soft(cache.key, id).toBe(`${cache['restore-keys']}\${{ github.run_id }}-\${{ github.run_attempt }}`);
         }
-        const series = Object.entries(runs).flatMap(([id, [, , durations]]) => durations ? [workflow.step(id, durations).with!['restore-keys']] : []);
+        const series = Object.entries(runs).flatMap(([id, [, durations]]) => durations ? [workflow.step(id, durations).with!['restore-keys']] : []);
         expect(new Set(series).size).toBe(series.length);
     });
 

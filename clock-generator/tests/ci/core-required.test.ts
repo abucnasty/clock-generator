@@ -1,14 +1,18 @@
 // Without the native add-on the tests of the Rust core skip, each with the reason. CI sets CLOCK_CORE_REQUIRED (test.yml), so that they
-// fail there: a run that skipped them all would look like one that passed.
+// fail there: a run that skipped them all would look like one that passed. With the add-on they have to ask it.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { coreAddonFile, coreMissing, verdictOf, type TestOnCore } from '../core/core-backend';
 import { runVitest } from './run-vitest';
 
 const addon = path.join(os.tmpdir(), 'no-such-folder/engine-node.node');
 
+const root = path.resolve(__dirname, '../..');
+
 describe('the tests of the Rust core without its add-on', () => {
-    const run = (env: Record<string, string>) => runVitest(path.resolve(__dirname, '../..'),
+    const run = (env: Record<string, string>) => runVitest(root,
         ['run', '--project', 'core-replay', '--reporter=verbose', 'tests/core/compact-answers.test.ts'], { CLOCK_CORE_ADDON: addon, ...env });
 
     it('fail where the add-on is required, as in CI', () => {
@@ -23,4 +27,24 @@ describe('the tests of the Rust core without its add-on', () => {
         expect(output).toContain(`[no core add-on at ${addon}`);
         expect(status).toBe(0);
     });
+});
+
+it('the tests of the Rust core get their answers from the add-on', context => {
+    // throws where the add-on is required
+    const missing = coreMissing();
+    if (missing !== undefined) return context.skip(missing);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-tests-'));
+    try {
+        const out = path.join(dir, 'tests.jsonl');
+        // each test of this file asks the simulator
+        const { status, output } = runVitest(root, ['run', '--project', 'core-replay', 'tests/core/replays/container-hand-pickup.test.ts'],
+            { CLOCK_CORE_ADDON: coreAddonFile(), CLOCK_CORE_REQUIRED: '1', CLOCK_CORE_TESTS_OUT: out });
+        expect(status, output).toBe(0);
+        const tests = fs.readFileSync(out, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line) as TestOnCore & { name: string; state: string });
+        expect(tests.length).toBeGreaterThan(0);
+        // counted from the answers, and not read from the verdict that the setup file writes
+        expect(tests.filter(test => test.state !== 'pass' || verdictOf(test) !== 'core')).toEqual([]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });

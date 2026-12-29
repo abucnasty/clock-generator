@@ -81,12 +81,12 @@ describe('code-checks.js', () => {
         const runOwn = (build_exit: number) => {
             const bin = fs.mkdtempSync(path.join(tmp, 'bin-'));
             const log = path.join(bin, 'log');
-            // the build ends once the other three that do not wait for it have started (it gives up after 5 s), and a moment later: a
-            // check that no longer waits would show before its end
+            // the build ends a moment after the four starts that do not wait for it, its own among them: one that has to wait and does not shows too
             fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh
 echo "$(pwd -P): $*" >> '${log}'
 [ "$*" = 'run build' ] || exit 0
-i=0; while [ "$(wc -l < '${log}')" -lt 4 ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+i=0
+while [ "$(wc -l < '${log}')" -lt 4 ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
 sleep 0.3
 echo 'build ended' >> '${log}'
 exit ${build_exit}
