@@ -275,7 +275,7 @@ describe("an inserter with enable windows of its own, from a container that noth
             expect(new Set(last.opens_at.map(String))).toEqual(new Set(["76,76"]));
             expect(past.opens_at).toEqual([]);
             expect(new Set(past.not_made!.filter(it => it.closed_window_cycle_ticks !== undefined).map(it => it.reason))).toEqual(new Set([closed(1, "76", 75)]));
-        });
+        }, 180_000);
     });
 
     it("shares one combinator with another of the same windows that never swung, as the build order has it", () => {

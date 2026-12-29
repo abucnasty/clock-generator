@@ -9,6 +9,7 @@ import { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER } from "../search";
 import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
 import * as searchEligibility from "../search/verification/eligibility";
+import * as rank from "../search/rank";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
 import * as backend from "../plan/run-backend";
@@ -125,6 +126,9 @@ describe("a run's sealed state transition history, read back", () => {
         const archivedGate = vi.spyOn(searchEligibility, "findQualification").mockImplementation(clock => ({
             qualifies: searchEligibility.selectableAsStable(clock.ranking), labels: [],
         }));
+        // The archive has no run of Pitch Pickups, which did not run past a stable clock then.
+        const toSearch = rank.searchesToRunWithModel;
+        const archivedSearches = vi.spyOn(rank, "searchesToRunWithModel").mockImplementation((...args) => toSearch(...args).filter(search => search.id !== "full-hand"));
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
             try {
@@ -169,6 +173,7 @@ describe("a run's sealed state transition history, read back", () => {
         } finally {
             ladder.mockRestore();
             archivedGate.mockRestore();
+            archivedSearches.mockRestore();
             archive.restore();
         }
         if (failure) throw failure;
