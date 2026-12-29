@@ -103,8 +103,12 @@ it("keeps complete exhaustive evidence after a cut", () => {
     expect(compareStarts(plan, row)).toBe("proved");
     exhaustive.unresolved_phases = 1;
     expect(compareStarts(plan, row)).toBe("different");
+    row.run.check.unresolved_start_phases = 1;
+    expect(compareStarts(plan, row)).toBe("different");
     exhaustive.proven = false;
     row.run.check.start_phases_proven = false;
+    row.run.check.unresolved_start_phases = 2;
+    expect(compareStarts(plan, row)).toBe("different");
     row.run.check.unresolved_start_phases = 1;
     expect(compareStarts(plan, row)).toBe("sampled");
 });
@@ -138,7 +142,7 @@ it("checks wait, span and proof separately", () => {
     const plan = assessed();
     const quick = api.ordinaryPlan(request, "find", { kind: "quick" }, proposal);
     const first = { ...span, part: "first_span" } as const;
-    expect(api.compareAssessment(plan, { plan })).toMatchObject({ wait: "missing", span: "unknown" });
+    expect(api.compareAssessment(plan, { plan })).toMatchObject({ wait: "missing", losses: "unknown", span: "unknown" });
     expect(api.compareAssessment(plan, { plan: quick }).wait).toBe("unbound");
     expect(api.compareAssessment(quick, { plan: quick, proof_ledger: [first] })).toMatchObject({ wait: "none", span: "first_span" });
     expect(api.compareAssessment(quick, { plan: quick, proof_ledger: [span] }).span).toBe("different");
