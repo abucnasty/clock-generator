@@ -290,7 +290,7 @@ export function fractionalSwingsChangeChecksOf(planned_on: Config, result: Bluep
 
 /**
  * Identity of a candidate's verification, not its planning strategy or export object order.
- * Recovery forces the actual output swing count and turns off window derivation. All physical config, including
+ * Recovery sets the output swing count where it is whole (`checkedSwingsOf`) and turns off window derivation. All physical config, including
  * supply, geometry, seeds, entity order and overrides, stays in the key, along with the observed clock-only check.
  */
 export function clockVerificationSignature(config: Config, result: BlueprintGenerationResult): string {
