@@ -153,8 +153,8 @@ export function searchesToRunWithModel<T, S extends { id: string }>(
     if (selected === undefined || noSearchCanBeat(rankingOf(selected))) {
         return [];
     }
-    const short_window_cycle = primary_window_cycle_ticks <= IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS;
-    return searches.filter(search => search.id === PITCH_PICKUPS_SEARCH || (short_window_cycle && SEARCHES_THAT_CAN_IMPROVE.includes(search.id)));
+    const long_window_cycle = primary_window_cycle_ticks > IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS;
+    return searches.filter(search => search.id === PITCH_PICKUPS_SEARCH || (!long_window_cycle && SEARCHES_THAT_CAN_IMPROVE.includes(search.id)));
 }
 
 /** A stable clock on offer: what the confirmation cut of a search compares its clocks with (confirmation-cut.ts) */
