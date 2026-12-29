@@ -52,10 +52,6 @@
    "status": "unexplained",
    "text": "The simulator loses the output from two of the places at which the items on the belt can begin. The walk has no such places. Why the output stops there is not known."
   },
-  "nutrients_stop": {
-   "status": "unexplained",
-   "text": "After a stop of the nutrients one of the two biochambers does not start again in the simulator. The walk recovers from every stop that was tried. Not known."
-  },
   "state_with_a_drill": {
    "status": "unexplained",
    "text": "No difference was found, but over a part of the run only. Each of the builds has a drill, and what their machines and inserters hold does come back in the simulator. Which part of the state does not is not known."
@@ -82,7 +78,7 @@
   },
   "other_clocks_with_own_hands": {
    "status": "unexplained",
-   "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator over a long run or from another start, or do not recover from a stop of an ingredient, where the walk keeps the output from every start and after every stop that was tried. Not known."
+   "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator over a long run or from another start, or do not recover from a stop of an ingredient, where the walk keeps the output from every start and after every stop that was tried. For IRON_BACTERIA_380_CULTIVATION the walk of one clock comes to a stand, and the simulator goes on. Not known."
   }
  },
  "differences": [
@@ -167,7 +163,7 @@
    "cause": "fuel",
    "kind": "not_compared",
    "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 6,
+    "config-IRON_BACTERIA_380_CULTIVATION": 5,
     "config-ROCKET_FUEL_60": 6,
     "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 6
    }
@@ -192,13 +188,6 @@
    "kind": "verdict",
    "clocks": {
     "front-front-entrance-turbo-mirrored-moving-different-items": 1
-   }
-  },
-  {
-   "cause": "nutrients_stop",
-   "kind": "verdict",
-   "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 2
    }
   },
   {
@@ -333,7 +322,8 @@
     "pickup-same-item-turbo-underground-entrance-moving": 2,
     "pickup-same-item-turbo-underground-exit-backed": 2,
     "pickup-same-item-turbo-underground-exit-moving": 2,
-    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1
+    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1,
+    "config-IRON_BACTERIA_380_CULTIVATION": 1
    }
   },
   {
@@ -405,6 +395,13 @@
    "kind": "copies_output",
    "clocks": {
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
+   }
+  },
+  {
+   "cause": "other_clocks_with_own_hands",
+   "kind": "output",
+   "clocks": {
+    "config-IRON_BACTERIA_380_CULTIVATION": 1
    }
   }
  ]
