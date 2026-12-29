@@ -140,3 +140,15 @@ fn a_solid_target_counts_the_exports_beside_it() {
     }
     counts_what_its_exporters_drop(gears_beside_copper());
 }
+
+#[test]
+fn an_export_may_be_short_by_a_hand_of_its_item() {
+    // the belt gets 24 barrels in one bin and none in the next, 12 off each: more than the 8 that a hand of 16 holds of them on this lane
+    let mut build = gears_beside_copper();
+    build.config["chests"][1]["item_filter"][0]["item_name"] = item("barrel");
+    build.config["belts"][0]["lanes"][0] = json!({"ingredient": item("barrel"), "stack_size": 4, "consumption_per_second": 12});
+    build.config["inserters"][2] = arm(3, json!({"type": "chest", "id": 2}), json!({"type": "belt", "id": 1}), &[(10, 29)], 120);
+    let (outcome, _) = tried(&build, &json!({"kind": "none"}), Some(0.0));
+    let short: Vec<_> = outcome.trials[0].export_shortfalls.iter().map(|it| (it.delivered_per_second, it.expected_per_second)).collect();
+    assert_eq!((outcome.recovers, short), (false, vec![(12.0, 12.0)]));
+}

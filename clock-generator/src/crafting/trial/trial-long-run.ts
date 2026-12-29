@@ -5,7 +5,7 @@ import { targetInsertersOf, targetItemOf, targetMachinesOf, type TargetItem } fr
 import type { Config, EnableControlOverrideConfig } from '../../config';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
-import { Entity, type ReadableEntityRegistry } from '../../entities';
+import { Entity, handSizeFor, type ReadableEntityRegistry } from '../../entities';
 import { Logger, default_logger } from '../../common/logger';
 import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
 import { wakeUpsOfCounts, wakeUpsOfStock } from '../wake-ups/wake-ups';
@@ -199,16 +199,18 @@ export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecordin
     return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
 }
 
-/** What puts out the target, and how many items the output may be off: a hand of its largest output inserter, none where machines make a fluid */
+/** What puts out the target, and how many items the output may be off: the largest hand of what is counted in an output inserter, none where machines make a fluid */
 export function targetOutputOf(target: TargetItem, registry: Pick<ReadableEntityRegistry, "getAll">) {
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const output_inserters = registry.getAll().filter(Entity.isInserter).filter(inserter => output_ids.has(inserter.entity_id.id));
     const fluid_machines = new Set(targetMachinesOf(target, registry)
         .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
-    const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
     // the target, where it counts as made and an output inserter carries other items beside it
     const target_item = target.counts !== "destroyed" && output_inserters.some(it => it.filtered_items.size > 1) ? target.item : undefined;
+    // without a `target_item` all that an output inserter drops is counted
+    const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.flatMap(inserter =>
+        (target_item === undefined ? [...inserter.filtered_items] : [target_item]).map(item => handSizeFor(inserter, item))));
     return { output_ids, fluid_machines, hand, target_item };
 }
 

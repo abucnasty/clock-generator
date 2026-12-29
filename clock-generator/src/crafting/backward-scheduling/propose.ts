@@ -6,7 +6,7 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { DistinctClocks, duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, duesOf, envelope, gcd, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
@@ -203,10 +203,13 @@ function compareCandidates(a: Candidate, b: Candidate): number {
         || (isKept(a) ? Math.round(a.misses) - Math.round(b.misses) : b.starts_held - a.starts_held) || a.order - b.order;
 }
 
-/** The windows that open in a tick on average. Inserters with the same windows count once, since they share a signal. */
+/** The windows that open in a tick on average. Inserters with the same windows count once, since they share a signal. A window over the end opens once, one of the whole cycle never. */
 function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
     const different = new Set(Object.entries(windows).filter(([id]) => !isDrill(id)).map(([, ranges]) => JSON.stringify(ranges)));
-    return [...different].reduce((sum, ranges) => sum + (JSON.parse(ranges) as TickRange[]).length, 0) / window_cycle_ticks;
+    return [...different].reduce((sum, key) => {
+        const ranges = JSON.parse(key) as TickRange[];
+        return sum + ranges.length - Number(goesOverEnd(ranges, window_cycle_ticks));
+    }, 0) / window_cycle_ticks;
 }
 
 /** The clocks once more with their hands joined, those that are as good and have a margin, on every copy too. None from the limit on. */

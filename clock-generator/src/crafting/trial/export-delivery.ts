@@ -1,6 +1,6 @@
 import { ItemMap, sameItem } from "../../data/item-ref";
 import { ItemName } from "../../data";
-import { Entity, ReadableEntityRegistry } from "../../entities";
+import { Entity, handSizeFor, ReadableEntityRegistry } from "../../entities";
 import { textWords } from "../names/entity-name";
 
 /**
@@ -21,7 +21,7 @@ export interface ExportedItem {
     filler_numbers: number[];
     /** Those of the inserters that carry other items too: of what they drop, this item alone counts */
     mixed_filler_ids: ReadonlySet<string>;
-    /** The largest hand of those inserters */
+    /** The largest hand of the item in those inserters */
     hand: number;
 }
 
@@ -70,7 +70,7 @@ export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserte
                 filler_ids: fillers.map(it => it.entity_id.id),
                 filler_numbers: fillers.map(it => it.entity_id.number),
                 mixed_filler_ids: new Set(fillers.filter(it => it.filtered_items.size > 1).map(it => it.entity_id.id)),
-                hand: Math.max(1, ...fillers.map(it => it.metadata.stack_size)),
+                hand: Math.max(1, ...fillers.map(it => handSizeFor(it, item))),
             });
         }
     }

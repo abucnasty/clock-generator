@@ -22,7 +22,7 @@ pub struct Exported {
     /// The fillers' keys ("inserter:16"), in the registry's (the config's) order
     pub fillers: Vec<String>,
     pub filler_numbers: Vec<f64>,
-    /// The largest configured hand of the fillers, at least 1
+    /// The largest hand of the item in the fillers, at least 1
     pub hand: f64,
 }
 
@@ -64,13 +64,14 @@ pub fn exported_items(b: &PlanBuild, output_ids: &[String], target: Option<&Item
             if fillers.is_empty() || target == Some(&item) && fillers.iter().any(|a| output_ids.contains(&a.key)) {
                 continue;
             }
+            let hand = fillers.iter().fold(1.0, |m, a| libm::fmaximum(m, a.hand_for(&item)));
             out.push(Exported {
                 belt_number: number_of(belt),
                 item,
                 items_per_second,
                 fillers: fillers.iter().map(|a| a.key.clone()).collect(),
                 filler_numbers: fillers.iter().map(|a| number_of(&a.key)).collect(),
-                hand: fillers.iter().fold(1.0, |m, a| libm::fmaximum(m, a.stack_size)),
+                hand,
             });
         }
     }
