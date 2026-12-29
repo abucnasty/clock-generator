@@ -20,17 +20,17 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  * disposal chest. The wagon's slots are filtered: 20 iron ore, 5 iron plate, 5 steel, 10 blocked. The harness puts the
  * ore under the drill.
  *
- * The selected clock is recorded in two build orders. The game serves inserters that act on one entity in the same tick
+ * The planned clock, which was the selected one once, is recorded in two build orders. The game serves inserters that act on one entity in the same tick
  * in the order of their unit numbers, the last built first (docs/simulator.md): as the build's blueprint has them, the
  * two inserters that put plates and steel into the wagon are built among the three that take from it; `fill-last`
- * builds them after all of them. The `selected-staged` cases are the clock the record selects (Batched Swings with 1 output
- * swing, as its subtick clock), recorded from the harness's staged start under the same probe and protocol: for the sample,
+ * builds them after all of them. The `selected-staged` cases are the clock the record selects (Takt Batches with 1 output
+ * swing on twice the planned period, as its subtick clock), recorded from the harness's staged start under the same probe and protocol: for the sample,
  * and for the steel hub of the record's variants (the build in small, `steelHub`, which the same scaffold builds).
  */
 export interface SteelWagonCase {
     name: string;
     /** The alternative recorded */
-    alternative: "takt_batches_observed_subtick" | "takt_batches_observed_swings_1_subtick";
+    alternative: "takt_batches_observed_subtick" | "takt_batches_observed_swings_1_lcm_24_subtick";
     /** The config is the steel hub of the record's variants (`steelHub`), not the sample's */
     hub?: true;
     /** Recorded from the harness's staged start, not from a warm-up and a settle */
@@ -38,16 +38,16 @@ export interface SteelWagonCase {
     /** The staged start is the backpressure start (`staged_start.backpressure`) */
     backpressure?: true;
     order: "as-built" | "fill-last";
-    /** The capture's window cycle of the alternative recorded, in ticks: its subtick clock's (13 window cycles of 886.15 ticks) */
+    /** The capture's window cycle of the alternative recorded, in ticks: its subtick clock's (13 window cycles of the rounded clock) */
     window_cycle_ticks: number;
 }
 
 export function steelWagonCases(): SteelWagonCase[] {
     return [
-        {name: "steel-wagon-belt-slack", alternative: "takt_batches_observed_subtick", order: "as-built", window_cycle_ticks: 11520},
-        {name: "steel-wagon-belt-slack-fill-last", alternative: "takt_batches_observed_subtick", order: "fill-last", window_cycle_ticks: 11520},
-        {name: "steel-wagon-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
-        {name: "steel-hub-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", hub: true, order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
+        {name: "steel-wagon-belt-slack", alternative: "takt_batches_observed_subtick", order: "as-built", window_cycle_ticks: 5760},
+        {name: "steel-wagon-belt-slack-fill-last", alternative: "takt_batches_observed_subtick", order: "fill-last", window_cycle_ticks: 5760},
+        {name: "steel-wagon-selected-staged", alternative: "takt_batches_observed_swings_1_lcm_24_subtick", order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
+        {name: "steel-hub-selected-staged", alternative: "takt_batches_observed_swings_1_lcm_24_subtick", hub: true, order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
     ];
 }
 

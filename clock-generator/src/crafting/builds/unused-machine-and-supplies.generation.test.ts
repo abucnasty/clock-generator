@@ -239,13 +239,13 @@ describe("a machine that places its results into a container", () => {
         expect(hands["inserter:1"]).toEqual({ inserter: plates * 4 });
     });
 
-    it("leaves the shares of a container that only inserters fill, whatever each carries", async () => {
+    it("asks each inserter for all of the item that it alone brings into a container", async () => {
         const build = make("automation-science-pack", 0.4, [maker(1, "automation-science-pack", "assembling-machine-3", 2)],
             [stock(1, "copper-plate"), stock(2, "iron-gear-wheel"), car(3), trash(4)],
             [arm(1, "chest 1", "chest 3"), arm(2, "chest 2", "chest 3"), arm(3, "chest 3", "machine 1"), arm(4, "machine 1", "chest 4")]);
         expect(await handsOf(build)).toEqual({
             "inserter:4": { "automation-science-pack": 1 }, "inserter:3": { "copper-plate": 1, "iron-gear-wheel": 1 },
-            "inserter:1": { "copper-plate": 0.5 }, "inserter:2": { "iron-gear-wheel": 0.5 },
+            "inserter:1": { "copper-plate": 1 }, "inserter:2": { "iron-gear-wheel": 1 },
         });
     });
 });

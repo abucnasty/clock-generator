@@ -747,8 +747,8 @@ ORE_VOIDER_CAPTURE_DIR=.scratch/judged-start-7-voider npm run test:game -- tests
 the steel build (`STEEL_PLATE_26_WAGON_CHEST`, its README in the sample's folder): one cargo wagon is a hub that a big
 mining drill fills with iron ore, a furnace takes the ore from and puts plates back into, a second takes the plates from
 and puts steel back into, and one inserter empties of steel onto the output belt, 26 steel a second. The harness puts the
-ore under the drill and builds the wagon after its rails. The recommended clock (planned with belt slack, a subtick clock of
-11,520 ticks for 13 periods) is recorded as built and with the two inserters that put into the wagon built after every
+ore under the drill and builds the wagon after its rails. The planned clock (with room for one more hand, a subtick clock of
+5,760 ticks for 13 periods) is recorded as built and with the two inserters that put into the wagon built after every
 other entity: the capture exports a clock as its subtick clock where it has one. Each clock enables the drill a window of two positions a period, 1.08 ticks on average, before
 the inserter that takes the ore; the harness wires it with its resource reading off. The probe ([steel-plate-26-wagon-chest-clock-probe.lua](steel-plate-26-wagon-chest-clock-probe.lua)) counts the drops of the
 inserter from the wagon to the belt per period, and also keeps the wagon's contents at each period's start and each
@@ -759,7 +759,7 @@ drill is no supply that stops in the generator's checks; here it is stopped as t
 recordings period for period with the 2-period families.
 
 [steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
-2.1.24 ([the runs of the clocks that a wait at a container moved](#the-clocks-that-a-wait-at-a-container-moved)). **Both meet their target over a baseline of one whole period (11,520 ticks, 4,992 of 4,992), fall in every
+2.1.24 ([the runs of the clocks planned with the hands of each item](#the-clocks-planned-with-the-hands-of-each-item)). **Both meet their target over a baseline of one whole period (5,760 ticks, 2,496 of 2,496), fall in every
 disturbance and recover from each; the two build orders give the same summary.** A
 full plate or steel filter stops a furnace a few ticks a period in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
@@ -1484,3 +1484,18 @@ It was recorded once on Factorio 2.1.24, uncached, from the backpressure start a
 The clock before took 4,253 and 3,621 ticks to recover.
 
 What the recording does not show: the wakeups (nobody counted them in the game), a second run, another start or other losses.
+
+## The clocks planned with the hands of each item
+
+Where inserters bring different items into one container, the plan now asks each of them for its own items only. With that, the planned clock of the steel wagon build has half the period.
+It was recorded once in each build order on Factorio 2.1.24, uncached, after a warm-up and with the losses of the case. Both runs hold and give the same summary.
+
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `steel-wagon-belt-slack`, `steel-wagon-belt-slack-fill-last` | Takt Batches Observed, subtick (5,760, `815e12d5`) | 9,362 | 2,496 of 2,496 | 4,625, 4,209, 4,331 |
+
+The clock before (11,520, `7a3b0da6`) took 4,824, 4,024 and 4,597 ticks to recover. Its summaries are in the history file of the family.
+
+The selected clocks of this build, the steel hub and the containers with two inputs are the same clocks as before, now planned on twice the period, so only the name in their entries is new and their recordings stay.
+
+What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start or other losses. The runs are in [their own folder](../mechanics/shared-container-clocks/README.md).
