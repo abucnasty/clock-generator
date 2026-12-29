@@ -59,7 +59,7 @@ function secondsOf(keys, known) {
  */
 function filesOfShard(files, root, { index, count }, durations, source) {
     const pathOf = file => path.relative(root, file.moduleId).split(path.sep).join('/');
-    // a file can run in two projects (a replay runs in `unit` and in `core-replay`): the key is the project and the path
+    // a file can run in two projects (one that tests/core/replays.json names in `on_core` does): the key is the project and the path
     const keyOf = file => `${file.project.name}:${pathOf(file)}`;
     const by_key = new Map(files.map(file => [keyOf(file), file]));
     // the durations are keyed by path: a file's seconds are its path's, in each project it runs in

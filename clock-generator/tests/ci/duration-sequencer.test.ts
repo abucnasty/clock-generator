@@ -1,10 +1,14 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TestProjectInlineConfiguration } from 'vitest/config';
 import type { TestSpecification } from 'vitest/node';
-import { readWorkflow } from './workflow';
+import { runVitest } from './run-vitest';
+import { readWorkflow, vitestOptions } from './workflow';
 import DurationSequencer from '../../ci/duration-sequencer';
 import { assignShards, estimatedSeconds, secondsOf } from '../../ci/shards.cjs';
+import unit_config from '../../vitest.config';
 
 const package_root = path.resolve(__dirname, '../..');
 const repo_root = path.resolve(package_root, '..');
@@ -53,6 +57,7 @@ async function runAllShards(specs: TestSpecification[], count: number, root = pa
                 root,
                 shard: { index, count },
             },
+            projects: [],
         } as never);
         result.push(await sequencer.shard(specs));
     }
@@ -139,18 +144,99 @@ describe('the split of the real generation test files', () => {
     });
 });
 
-describe('.github/workflows/test.yml generation-shards wiring', () => {
-    const workflow_text = fs.readFileSync(test_yml_path, 'utf8');
-    const workflow = readWorkflow(workflow_text);
-    const generation = workflow.step('generation-shards', 'Generation tests');
-    const upload = workflow.step('generation-shards', 'Generation timing report');
+const workflow = readWorkflow(fs.readFileSync(test_yml_path, 'utf8'));
+const unit = vitestOptions(workflow.step('unit-shards', 'Unit tests').run!);
+const generation = vitestOptions(workflow.step('generation-shards', 'Generation tests').run!);
 
-    it('preserves shard flag, all reporters, output files, and artifact upload', () => {
-        expect(generation.run).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
-        expect(generation.run).toContain('--reporter=default');
-        expect(generation.run).toContain('--reporter=json --outputFile.json=.scratch/test-results/generation.json');
-        expect(generation.run).toContain('--reporter=junit --outputFile.junit=.scratch/test-results/generation.xml');
-        expect(upload.with?.name).toBe('generation-test-results-${{ matrix.shard }}');
-        expect(upload.with?.path).toBe('clock-generator/.scratch/test-results/generation.*');
+describe('.github/workflows/test.yml generation-shards wiring', () => {
+    const upload = workflow.step('generation-shards', 'Generation timing report').with!;
+
+    it('writes a report for people, and two files that the upload takes', () => {
+        // test-workflow.test.ts checks the shard, which the matrix decides
+        const { shard: _, ...options } = generation;
+        expect(options).toEqual({
+            project: ['generation'],
+            reporter: ['default', 'json', 'junit'],
+            'outputFile.json': '.scratch/test-results/generation.json',
+            'outputFile.junit': '.scratch/test-results/generation.xml',
+        });
+        expect(upload.name).toBe('generation-test-results-${{ matrix.shard }}');
+        expect(upload.path).toBe('clock-generator/.scratch/test-results/generation.*');
+        // the command runs in the folder of the engine, and the upload reads its path from the root
+        for (const file of [options['outputFile.json']!, options['outputFile.junit']!]) {
+            expect(path.posix.matchesGlob(path.posix.join('clock-generator', file), String(upload.path)), file).toBe(true);
+        }
+    });
+
+    it.each(['src/one.test.ts', '--passWithNoTests', '|| true', '| tee log'])('does not read a command that ends with %s', end => {
+        expect(() => vitestOptions(`npx --no-install vitest run --project unit ${end}`)).toThrow();
+    });
+});
+
+describe('the projects that the shards of test.yml select', () => {
+    const configured = (unit_config.test!.projects as TestProjectInlineConfiguration[]).map(project => String(project.test!.name));
+
+    it('are those of vitest.config.ts, each in one suite', () => {
+        // Vitest passes over a name that no project has when another one is there
+        expect([...unit.project!, ...generation.project!].sort()).toEqual([...configured].sort());
+    });
+
+    it('have a test file each', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'listed-tests-'));
+        try {
+            const list = path.join(dir, 'files.json');
+            const selected = [...unit.project!, ...generation.project!];
+            const { status, output } = runVitest(package_root, ['list', '--filesOnly', `--json=${list}`, ...selected.flatMap(name => ['--project', name])]);
+            expect(status, output).toBe(0);
+            const files = JSON.parse(fs.readFileSync(list, 'utf8')) as Record<string, string>[];
+            expect(selected.filter(name => !files.some(file => file['projectName'] === name))).toEqual([]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+// The installed Vitest and the real sequencer on small projects: only the exit code tells CI what became of a run
+describe('a run of Vitest with the sequencer', () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sharded-run-')));
+    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const write = (name: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+        fs.writeFileSync(path.join(dir, name), text);
+    };
+    write('vitest.config.mts', `import sequencer from ${JSON.stringify(path.join(package_root, 'ci/duration-sequencer.ts'))};
+export default { test: { globals: true, sequence: { sequencer }, projects: ['full', 'other', 'empty', 'failing'].map(name => ({ extends: true, test: { name, include: [name + '/*.test.ts'] } })) } };
+`);
+    for (const file of ['full/a', 'full/b', 'other/a']) write(`${file}.test.ts`, `it('passes', () => {});`);
+    for (const file of ['failing/a', 'failing/b']) write(`${file}.test.ts`, `it('fails', () => { throw new Error('planted failure'); });`);
+    const run = (projects: string[], ...args: string[]) => runVitest(dir, ['run', ...projects.flatMap(name => ['--project', name]), ...args]);
+
+    it.each([1, 2])('fails shard %i of 2 when a selected project has no test file, and names the project', index => {
+        const { status, output } = run(['full', 'empty'], `--shard=${index}/2`);
+        expect(output).toContain('No test file in the project empty');
+        expect(output).not.toContain('No test file in the project full');
+        expect(status).toBe(1);
+    });
+
+    it('passes when each selected project has a test file, also one that is in the other shard', () => {
+        for (const index of [1, 2]) expect(run(['full', 'other'], `--shard=${index}/2`), `shard ${index}`).toMatchObject({ status: 0 });
+    });
+
+    it('leaves a run without shards and one with a file filter as they are', () => {
+        expect(run(['full', 'empty'])).toMatchObject({ status: 0 });
+        expect(run(['full', 'empty'], '--shard=1/2', 'full/')).toMatchObject({ status: 0 });
+        expect(run(['full', 'other'], '--shard=1/2', 'full/')).toMatchObject({ status: 0 });
+    });
+
+    it('fails when there are fewer test files than shards', () => {
+        expect(run(['other'], '--shard=2/2')).toMatchObject({ status: 1 });
+    });
+
+    it('fails after a failed test and still writes the reports of the generation shards', () => {
+        const files = [generation['outputFile.json']!, generation['outputFile.junit']!];
+        const { status } = run(['failing'], '--shard=1/2', ...generation.reporter!.map(name => `--reporter=${name}`),
+            `--outputFile.json=${files[0]}`, `--outputFile.junit=${files[1]}`);
+        expect(status).toBe(1);
+        for (const file of files) expect(fs.readFileSync(path.join(dir, file), 'utf8'), file).toContain('planted failure');
     });
 });

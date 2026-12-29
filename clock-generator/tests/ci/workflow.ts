@@ -1,20 +1,23 @@
+import { parseArgs } from 'node:util';
 import { isMap, parseDocument } from 'yaml';
 
-interface Step {
+export interface Step {
     id?: string;
     name?: string;
     uses?: string;
     'working-directory'?: string;
     if?: string;
+    'continue-on-error'?: boolean | string;
     run?: string;
     env?: Record<string, string>;
     with?: Record<string, string | boolean>;
 }
 
-interface Job {
+export interface Job {
     name?: string;
     needs?: string | string[];
     if?: string;
+    'continue-on-error'?: boolean | string;
     environment?: string | { name: string };
     env?: Record<string, string>;
     outputs?: Record<string, string>;
@@ -50,4 +53,25 @@ export function readWorkflow(text: string) {
         return { body: text.slice(start, end), outside: text.slice(0, start) + text.slice(end) };
     };
     return { ...data, steps, step, source };
+}
+
+/**
+ * The options of a step that runs Vitest, an expression of GitHub as `<expression>`. Throws on anything else in the command: a file
+ * filter, a second command and an option such as `--passWithNoTests` could each leave out tests or hide their failure.
+ */
+export function vitestOptions(command: string) {
+    const start = 'npx --no-install vitest run ';
+    if (!command.startsWith(start)) throw new Error(`Expected a run of Vitest, found ${command}`);
+    const args = command.slice(start.length).replace(/\$\{\{\s*(.*?)\s*\}\}/g, '<$1>').trim().split(/\s+/);
+    const { values } = parseArgs({
+        args,
+        options: {
+            project: { type: 'string', multiple: true },
+            shard: { type: 'string' },
+            reporter: { type: 'string', multiple: true },
+            'outputFile.json': { type: 'string' },
+            'outputFile.junit': { type: 'string' },
+        },
+    });
+    return { ...values };
 }

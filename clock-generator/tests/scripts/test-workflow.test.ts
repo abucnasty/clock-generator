@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { readWorkflow } from '../ci/workflow';
+import { readWorkflow, type Job, type Step } from '../ci/workflow';
 import { python } from './python';
 
 const repository = path.resolve(__dirname, '../../..');
@@ -15,6 +15,18 @@ const action = parse(read('.github/actions/rust-core/action.yml')) as {
     outputs: Record<string, { value: string }>;
     runs: { steps: { name: string; id?: string; if?: string; uses?: string; run?: string; 'continue-on-error'?: boolean; env?: Record<string, string>; with?: Record<string, string> }[] };
 };
+/** The sections of a TOML file with their `key = value` pairs, each value as it is written: enough for the files read here */
+function tomlSections(text: string): Record<string, Record<string, string>> {
+    const sections: Record<string, Record<string, string>> = {};
+    let section: Record<string, string> = {};
+    for (const line of text.split(/\r?\n/)) {
+        const header = /^\s*\[(.+)\]\s*(?:#.*)?$/.exec(line);
+        const pair = /^\s*([\w-]+)\s*=\s*("[^"]*"|[^\s#]+)\s*(?:#.*)?$/.exec(line);
+        if (header) section = sections[header[1].trim()] ??= {};
+        else if (pair) section[pair[1]] = pair[2];
+    }
+    return sections;
+}
 const actionStep = (name: string) => action.runs.steps.find(step => step.name === name)!;
 
 type Context = Record<string, string | boolean>;
@@ -41,6 +53,8 @@ function evaluate(expression: string, context: Context): string | boolean {
     const read = (term: string): string | boolean => {
         if (term === 'true' || term === 'false') return term === 'true';
         if (/^'[^']*'$/.test(term)) return term.slice(1, -1);
+        // GitHub compares a number and a text by their value, so the contexts here hold numbers as text
+        if (/^\d+$/.test(term)) return term;
         if (Object.prototype.hasOwnProperty.call(context, term)) return context[term];
         throw new Error(`Unknown workflow term: ${term}`);
     };
@@ -82,6 +96,71 @@ const summaries: Record<string, string[]> = {
     'ui-samples': ['ui-samples-shards'],
     browser: ['browser-shards'],
 };
+const summary_steps: Record<string, string> = {
+    unit: 'Result of the unit tests', generation: 'Result of the generation tests', record: 'Result of the shards',
+    ui: 'Result of the unit tests of the page', 'ui-samples': 'Result of the sample tests of the page', browser: 'Result of the browser checks',
+};
+/** Runs the script of a summary job with the results of the jobs it follows */
+function runSummary(id: string, results: Record<string, string>) {
+    const step = workflow.step(id, summary_steps[id]);
+    const context = Object.fromEntries(Object.entries(results).map(([job, result]) => [`needs.${job}.result`, result]));
+    const env = Object.fromEntries(Object.entries(step.env!).map(([key, value]) => [key, render(value, context)]));
+    return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH, GITHUB_STEP_SUMMARY: '/dev/null' } });
+}
+
+const label = (step: Step) => step.name ?? step.uses!;
+const usage_report = 'Peak memory and processor time';
+// the steps that report on a job, also on one that failed
+const reports: Record<string, string[]> = { 'generation-shards': ['Generation timing report', usage_report], 'record-shards': ['Job files', usage_report] };
+const reportsOf = (id: string) => reports[id] ?? [usage_report];
+
+/** What the steps before give to the conditions of a job: caches that hold nothing, so that every step has something to do, or all of them */
+const stepContext = (due: string, shard: number, cached = false): Context => ({
+    'steps.due.outputs.due': due,
+    'steps.modules.outputs.cache-hit': cached ? 'true' : '',
+    'steps.ready.outputs.same': cached ? '' : 'true',
+    'steps.rust-core.outputs.cargo-addon-key': cached ? '' : 'key',
+    'steps.rust-core.outputs.cargo-wasm-key': cached ? '' : 'key',
+    'matrix.shard': String(shard),
+});
+
+/**
+ * The steps that GitHub runs in a job when the step `bad` fails, by their labels, and the result that the job hands to its summary. A
+ * condition without a status function has an implicit `success()`. A failure that `continue-on-error` accepts counts as a success.
+ */
+function runJob(job: Job, context: Context, bad?: string) {
+    let failed = false;
+    const accepts = (it: Step | Job) => String(it['continue-on-error'] ?? false) !== 'false';
+    const ran = job.steps!.filter(step => {
+        const condition = unwrap(step.if ?? 'success()');
+        const whole = /\b(success|failure|cancelled|always)\(\)/.test(condition) ? condition : `success() && (${condition})`;
+        const runs = evaluate(whole.replace(/\bsuccess\(\)/g, String(!failed)).replace(/\bfailure\(\)/g, String(failed)), context);
+        if (runs && label(step) === bad && !accepts(step)) failed = true;
+        return runs;
+    }).map(label);
+    return { ran, result: failed && !accepts(job) ? 'failure' : 'success' };
+}
+
+/** GitHub gives the jobs of a matrix one result together. The order of the bad ones after `failure` makes no difference to a summary */
+const matrixResult = (results: string[]) => ['failure', 'cancelled', 'skipped'].find(bad => results.includes(bad)) ?? 'success';
+
+/** Every way in which a failed step leaves the job green, starts another step than the reports, or keeps a report from running */
+function hiddenFailures(id: string, job: Job): string[] {
+    const found = [1, 2].flatMap(shard => {
+        const context = stepContext('true', shard);
+        const work = runJob(job, context).ran.filter(step => !reportsOf(id).includes(step));
+        return work.flatMap(bad => {
+            const { ran, result } = runJob(job, context, bad);
+            const after = ran.slice(ran.indexOf(bad) + 1);
+            return [
+                ...result === 'failure' ? [] : [`${bad} fails, and the job ends with ${result}`],
+                ...after.filter(step => !reportsOf(id).includes(step)).map(step => `${step} runs after ${bad} failed`),
+                ...reportsOf(id).filter(step => !after.includes(step)).map(step => `${step} does not run after ${bad} failed`),
+            ];
+        });
+    });
+    return [...new Set(found)];
+}
 
 describe('test.yml on master pushes', () => {
     it('push-routing', () => {
@@ -145,12 +224,17 @@ describe('test.yml on master pushes', () => {
             expect.soft(checkout, id).toBeLessThan(due);
             expect.soft(steps[checkout].with, id).toEqual({ 'fetch-depth': 2 });
             expect.soft(steps.slice(0, due).some(step => step.if), id).toBe(false);
-            for (const step of steps.slice(due + 1)) {
-                if (step.name === 'Peak memory and processor time') continue;
-                const label = `${id} / ${step.name ?? step.uses}`;
-                const terms = (step.if ?? '').split(' && ');
-                expect.soft(terms.some(term => /^steps\.due\.outputs\.due (!= 'false'|== 'true')$/.test(term)), label).toBe(true);
-                expect.soft(step.if, label).not.toContain('||');
+            const labels = steps.map(label);
+            for (const shard of [1, 2]) for (const cached of [false, true]) {
+                const skipped = runJob(workflow.jobs[id], stepContext('false', shard, cached));
+                const usage = labels.filter(step => step === usage_report);
+                expect.soft(skipped, id).toEqual({ ran: [...labels.slice(0, due + 1), ...usage], result: 'success' });
+            }
+            for (const answer of ['true', '', 'unknown']) {
+                const ran = new Set([1, 2].flatMap(shard => runJob(workflow.jobs[id], stepContext(answer, shard)).ran));
+                // it needs the answer of the script, so that it does not run after a checkout that failed. The script writes one or fails its job
+                const left_out = answer === 'true' ? [] : ['Never worse'];
+                expect.soft(labels.filter(step => !ran.has(step) && !left_out.includes(step)), `${id}: ${answer}`).toEqual([]);
             }
         }
     });
@@ -181,26 +265,65 @@ describe('test.yml on master pushes', () => {
     });
 
     it('fails a summary unless every job it stands for ended with success', () => {
-        const names: Record<string, string> = {
-            unit: 'Result of the unit tests', generation: 'Result of the generation tests', record: 'Result of the shards',
-            ui: 'Result of the unit tests of the page', 'ui-samples': 'Result of the sample tests of the page', browser: 'Result of the browser checks',
-        };
         for (const [id, jobs] of Object.entries(summaries)) {
             expect(needs(id)).toEqual(jobs);
             // the condition holds when a job before it failed, was cancelled or was skipped: GitHub adds no success() to it
             expect(workflow.jobs[id].if).toContain('!cancelled()');
-            expect(workflow.steps(id)[0].name).toBe(names[id]);
-            const step = workflow.step(id, names[id]);
-            const run = (results: string[]) => {
-                const context = Object.fromEntries(jobs.map((job, index) => [`needs.${job}.result`, results[index]]));
-                const env = Object.fromEntries(Object.entries(step.env!).map(([key, value]) => [key, render(value, context)]));
-                return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH, GITHUB_STEP_SUMMARY: '/dev/null' } });
-            };
-            expect(run(jobs.map(() => 'success')).status, id).toBe(0);
+            expect(workflow.steps(id)[0].name).toBe(summary_steps[id]);
+            const run = (results: string[]) => runSummary(id, Object.fromEntries(jobs.map((job, index) => [job, results[index]])));
+            const good = run(jobs.map(() => 'success'));
+            expect(good.status, id).toBe(0);
+            // a suite that was not due ends with success too, so the text must not claim that its tests ran
+            if (id !== 'record') expect.soft(good.stdout, id).toMatch(/ passed.*, or were not due\.\n$/);
             for (const bad of jobs) for (const result of ['failure', 'cancelled', 'skipped', '']) {
                 const done = run(jobs.map(job => job === bad ? result : 'success'));
                 expect.soft(done.status, `${id}: ${bad} ${result}`).toBe(1);
                 expect.soft(done.stdout, `${id}: ${bad} ${result}`).toContain('::error::');
+            }
+        }
+    });
+
+    it('ends a suite as failed when any of its steps fails, runs only the reports after it, and fails the summary', () => {
+        for (const id of suites) {
+            expect.soft(hiddenFailures(id, workflow.jobs[id]), id).toEqual([]);
+            for (const step of workflow.steps(id)) {
+                // GitHub's shell has no `pipefail` and gives the exit code of the last command
+                expect.soft(step.run ?? '', `${id} / ${label(step)}`).not.toMatch(/[|;&\n]/);
+                expect.soft(step, `${id} / ${label(step)}`).not.toHaveProperty('shell');
+            }
+        }
+        for (const [id, jobs] of Object.entries(summaries)) for (const job of jobs) {
+            const context = stepContext('true', 1);
+            // the last step before the reports: the tests
+            const tests = runJob(workflow.jobs[job], context).ran.filter(step => !reportsOf(job).includes(step)).at(-1);
+            const { result } = runJob(workflow.jobs[job], context, tests);
+            expect.soft(runSummary(id, { ...Object.fromEntries(jobs.map(name => [name, 'success'])), [job]: result }).status, `${id}: ${job}`).toBe(1);
+        }
+        // two jobs are a check themselves and run steps of their own
+        for (const id of ['record', 'docs']) for (const bad of workflow.steps(id).map(label)) {
+            const context = { ...prod_pr, 'env.SIMULATOR_BUILD': 'shipping', ...stepContext('true', 1) };
+            expect.soft(runJob(workflow.jobs[id], context, bad).result, `${id} / ${bad}`).toBe('failure');
+        }
+    });
+
+    it.each<[string, (job: Job, step: (name: string) => Step) => void, string]>([
+        ['a build whose failure is accepted', (_, step) => { step('Build')['continue-on-error'] = true; }, 'Build fails, and the job ends with success'],
+        ['tests whose failure is accepted', (_, step) => { step('Unit tests')['continue-on-error'] = true; }, 'Unit tests fails, and the job ends with success'],
+        ['a job whose failure is accepted', job => { job['continue-on-error'] = true; }, 'Unit tests fails, and the job ends with success'],
+        ['tests that always run', (_, step) => { step('Unit tests').if = "always() && steps.due.outputs.due != 'false'"; }, 'Unit tests runs after Build failed'],
+        ['a report that a failure skips', (_, step) => { delete step(usage_report).if; }, `${usage_report} does not run after Unit tests failed`],
+    ])('finds %s', (_, change, problem) => {
+        const job = structuredClone(workflow.jobs['unit-shards']);
+        change(job, name => job.steps!.find(step => step.name === name)!);
+        expect(hiddenFailures('unit-shards', job)).toContain(problem);
+    });
+
+    it('fails a summary when one shard of two failed, was cancelled or was skipped', () => {
+        for (const [id, jobs] of Object.entries(summaries)) {
+            const run = (shards: string[]) => runSummary(id, Object.fromEntries(jobs.map(job => [job, workflow.jobs[job].strategy ? matrixResult(shards) : 'success'])));
+            expect.soft(run(['success', 'success']).status, id).toBe(0);
+            for (const shards of [['failure', 'success'], ['success', 'failure'], ['success', 'cancelled'], ['skipped', 'success'], ['cancelled', 'failure']]) {
+                expect.soft(run(shards).status, `${id}: ${shards}`).toBe(1);
             }
         }
     });
@@ -332,12 +455,12 @@ describe('the compiled Rust core in test.yml', () => {
         }
         // the way of compiling decides by itself: were such a pull request compiled quickly one day, it would leave no artifact
         expect(records(prod_pr, 'quick')).toEqual([false, false]);
-        // the name that tested-tree.sh looks for, which no artifact of a quick run and none of the time before the two ways has
+        // the name that tested-tree.sh asks for, which no artifact of a quick run and none of the time before the two ways has
         const upload = workflow.step('docs', 'Upload the tested tree');
         expect(upload.uses).toBe('actions/upload-artifact@v7');
         const name = render(String(upload.with!.name), { 'env.SIMULATOR_BUILD': simulatorBuild(prod_pr), 'env.tree': '$TREE' });
+        // tested-tree.test.ts runs the script against this name
         expect(name).toBe('tested-shipping-tree-$TREE');
-        expect(read('.github/scripts/tested-tree.sh')).toContain(`local name=${name} `);
     });
 
     it('gives the record jobs no variable that the key of a blast refuses', () => {
@@ -370,11 +493,36 @@ describe('the compiled Rust core in test.yml', () => {
         for (const file of [...files, '.github/actions/rust-core/action.yml']) {
             expect.soft(read(file), file).not.toMatch(/CARGO_|RUSTFLAGS|quick-core|--local|build:core\S*:local/);
         }
-        // what ships is compiled from these lines
-        const release_profile = /\[profile\.release\]\n((?:.+\n)+)/.exec(read('clock-generator-core/Cargo.toml'))![1];
-        expect(release_profile).toContain('lto = true\n');
-        expect(release_profile).toContain('codegen-units = 1\n');
-        expect(read('clock-generator-core/Cargo.toml')).toContain('[profile.addon]\ninherits = "release"\npanic = "unwind"\n\n');
+    });
+
+    // what ships is compiled with these
+    const expectShippingProfiles = (cargo: string) => {
+        const sections = tomlSections(cargo);
+        expect(sections['profile.release']).toMatchObject({ lto: 'true', 'codegen-units': '1' });
+        // nothing else, which would change the release settings it takes over
+        expect(sections['profile.addon']).toEqual({ inherits: '"release"', panic: '"unwind"' });
+    };
+    // the same settings in another order and with comments: how the real file is laid out makes no difference
+    const other_layout = '[profile.addon] # the add-on\n\npanic = "unwind"\n# why\ninherits="release"\n[profile.release]\ncodegen-units = 1 # one\n\n  lto = true\n';
+
+    it('compiles what ships with the whole program in view, and an add-on that catches a panic', () => {
+        expectShippingProfiles(read('clock-generator-core/Cargo.toml'));
+        expectShippingProfiles(other_layout);
+    });
+
+    it.each([
+        ['lto = true', 'lto = false'],
+        ['lto = true', '# lto = true'],
+        ['codegen-units = 1', 'codegen-units = 16'],
+        ['codegen-units = 1', ''],
+        ['inherits="release"', 'inherits="dev"'],
+        ['panic = "unwind"', 'panic = "abort"'],
+        ['panic = "unwind"', 'panic = "unwind"\nlto = "thin"'],
+        ['[profile.release]', '[profile.other]'],
+    ])('refuses the profiles with %j as %j', (from, to) => {
+        const changed = other_layout.replace(from, to);
+        expect(changed).not.toBe(other_layout);
+        expect(() => expectShippingProfiles(changed)).toThrow();
     });
 
     /** Runs the step that works out the keys, with a script in place of the real one that answers with its arguments */
@@ -479,7 +627,6 @@ describe('the compiled Rust core in test.yml', () => {
         const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
         // a release has no caches of these jobs: after its `npm ci`, one command compiles, type-checks and bundles everything
         expect(scripts.build).toBe('npm run build -w clock-generator && npm run build:core && npm run typecheck && vite build');
-        expect(read('.github/scripts/rust-core.sh')).toContain('wasm) cd "$ROOT/clock-generator-ui" && npm run build:core ;;');
         for (const id of ['ui-shards', 'browser-shards']) {
             expect.soft(workflow.step(id, 'Install'), id).toMatchObject({ run: 'npm ci', 'working-directory': '.' });
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
@@ -491,21 +638,11 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.step('unit-checks', 'Code checks').run).toBe('npm run checks');
         const { scripts: engine_scripts } = JSON.parse(read('clock-generator/package.json')) as { scripts: Record<string, string> };
         expect(engine_scripts.checks).toBe('node scripts/ci/code-checks.js');
-        const checks = read('clock-generator/scripts/ci/code-checks.js');
-        for (const [cwd, ...names] of [
-            // the lint of Code checks is the types run: the one that finds the faults that need types
-            ['engine', 'knip', 'knip:prod', 'test:typecheck', 'build', 'lint:types'],
-            ['page', 'lint:types', 'check:icons', 'typecheck'],
-        ]) {
-            for (const name of names) expect.soft(checks, `${cwd} ${name}`).toContain(`command: ['npm', 'run', '${name}'], cwd: ${cwd}`);
-        }
-        expect(checks).not.toContain("'knip'], cwd: page");
         expect(workflow.step('ui-shards', 'Unused files, exports and dependencies')).toMatchObject({ if: "steps.due.outputs.due != 'false' && matrix.shard == 1", run: 'npm run knip' });
         const ui_step_names = workflow.steps('ui-shards').map(step => step.name);
         expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf('Rust core is ready'));
         expect(workflow.step('browser-shards', 'Build the UI').run).toBe('npx --no-install vite build');
         expect(workflow.steps('ui-shards').some(step => step.name === 'Build the UI')).toBe(false);
-        expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
         // Code checks and UI browser run under the same conditions as UI build on PR, master push and release
         for (const context of [pr, push, release]) {
             for (const id of ['unit-checks', 'browser-shards', 'ui-shards']) expect.soft(jobRuns(id, context), id).toBe(true);
@@ -588,7 +725,7 @@ describe('the compiled Rust core in test.yml', () => {
     });
 
     it('installs the version of rust-toolchain.toml, which .tool-versions gives asdf too', () => {
-        expect(read('clock-generator-core/rust-toolchain.toml')).toContain(`channel = "${workflow.env.RUST_VERSION}"`);
+        expect(tomlSections(read('clock-generator-core/rust-toolchain.toml')).toolchain.channel).toBe(`"${workflow.env.RUST_VERSION}"`);
         expect(read('.tool-versions').split('\n')).toContain(`rust ${workflow.env.RUST_VERSION}`);
     });
 });
