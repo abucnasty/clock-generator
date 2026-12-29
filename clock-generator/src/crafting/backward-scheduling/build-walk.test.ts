@@ -8,8 +8,9 @@ import { simulateClockOnly } from "../trial/trial-long-run";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { modelOf, type BuildModel } from "./build-model";
 import { walk } from "./build-walk";
-import { wiredPlacesOf } from "./clock-checks";
-import type { TickRange } from "./clock-parts";
+import { LimitedWalks, wiredPlacesOf } from "./clock-checks";
+import { windowsOf, type TickRange } from "./clock-parts";
+import { settle } from "./settle";
 
 type Windows = Record<string, TickRange[]>;
 type Starts = Record<string, number[]>;
@@ -161,15 +162,53 @@ describe("a walk without windows", () => {
         expect(record[0].get("inserter:1")![0]).toMatchObject({ start: 10, latched_start: 0, late: 0 });
     });
 
-    it("gives a start that comes while the hand before still fills a hand of its own, and the simulator makes both from their new ticks", async () => {
+    it("gives a start that comes while the hand before still fills a hand of its own", async () => {
         const config = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), cycle_ticks = 880, feed = Array.from({ length: 40 }, (_, k) => k * 22);
         const starts = new Map([["inserter:1", feed], ["inserter:2", [41, 61]]]);
         const hands = new Map([...starts].map(([id, ticks]) => [id, ticks.length]));
         const { record } = walk(modelOf(config), { cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, cycles: 1, starts }, { walks: 0, ticks: 0 });
-        const made = record[0].get("inserter:2")!;
-        expect(made.map(hand => hand.latched_start)).toEqual([0, 1]);
-        const outputHands = (ticks: number[]) => startsInSimulator(config, { "inserter:1": [[0, 879]], "inserter:2": ticks.map((tick): TickRange => [tick - 1, tick - 1]) }, cycle_ticks, 1)["inserter:2"];
-        expect(outputHands([41, 61])).toHaveLength(1);
-        expect(outputHands(made.map((hand, start) => [41, 61][start] + hand.late!))).toHaveLength(2);
+        expect(record[0].get("inserter:2")!.map(hand => hand.latched_start)).toEqual([0, 1]);
+    });
+
+    it("asks for a hand at each of two starts on one tick", () => {
+        const starts = new Map([["inserter:1", [10]], ["inserter:2", [60, 60]]]);
+        const { record } = walk(model, plan, { cold: true, cycles: 6, starts }, { walks: 0, ticks: 0 });
+        expect(record[1].get("inserter:2")!.map(hand => hand.latched_start)).toEqual([0, 1]);
+    });
+});
+
+describe("the settled starts give every planned hand in the simulator", () => {
+    const oneHandEach = (...ticks: number[]) => ticks.map(tick => ({ tick, ends_hand: true }));
+
+    it.each([
+        {
+            when: "a start comes while the hand before still fills", path: config_paths.LOGISTIC_SCIENCE_240, period_ticks: 88,
+            first: { "inserter:1": oneHandEach(3, 14), "inserter:2": oneHandEach(41, 61) },
+            hands: { "inserter:1": 2, "inserter:2": 2 }, output_hands_before: 1, most_rounds: 24,
+        },
+        {
+            when: "a hand has two takes", path: config_paths.PROCESSING_UNIT_15_CHEST_FED, period_ticks: 128,
+            first: {
+                "inserter:1": oneHandEach(3, 11, 19, 27, 35, 43, 67, 75, 83, 99, 107),
+                "inserter:2": [1, 33, 65, 97].map((tick, take) => ({ tick, ends_hand: take % 2 === 1 })),
+            },
+            hands: { "inserter:1": 11, "inserter:2": 2 }, output_hands_before: null, most_rounds: 4,
+        },
+    ])("where $when", async ({ path, period_ticks, first, hands, output_hands_before, most_rounds }) => {
+        const config = await loadBuild(path), model = modelOf(config), cycles = 10;
+        const planned = new Map(Object.entries(first)), last_cycle = (cycles - 1) * period_ticks;
+        const made = (starts: Map<string, number[]>) => {
+            const windows = windowsOf(new Map([...starts].map(([id, ticks]) => [id, { hands: ticks, parts: [] }])), model, period_ticks, 1);
+            return countsOf(Object.fromEntries(Object.entries(startsInSimulator(config, windows, period_ticks, cycles)).map(([id, ticks]) => [id, ticks.filter(tick => tick >= last_cycle)])));
+        };
+        if (output_hands_before !== null) {
+            const ticks = new Map([...planned].map(([id, takes]) => [id, takes.map(it => it.tick)]));
+            expect(made(ticks)["inserter:2"]).toBe(output_hands_before);
+        }
+        const plan = { period_ticks, hands: new Map(Object.entries(hands)), dues: new Map([["inserter:2", 0]]) };
+        const walks = new LimitedWalks(model, 1e6);
+        expect(made(settle(plan, walks, planned, 1, { rounds: 24, settle_cycles: 40 }))).toEqual(hands);
+        // it goes on to the last round where a planned hand is still late
+        expect(walks.count.walks).toBeLessThanOrEqual(most_rounds);
     });
 });

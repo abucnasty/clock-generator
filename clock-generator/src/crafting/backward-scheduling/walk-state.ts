@@ -65,6 +65,8 @@ interface LatchedWalk {
     readonly cold: true;
     readonly cycles: number;
     readonly starts: ReadonlyMap<string, readonly number[]>;
+    /** The starts that go on with the hand of the start before them, by their index. Each other start begins a hand. */
+    readonly further?: ReadonlyMap<string, ReadonlySet<number>>;
 }
 
 /** Each inserter swings when its machine needs it, from empty (`cold`) or from full machines */
@@ -182,7 +184,7 @@ export interface WalkItem extends InserterItem {
     readonly sink_buffer: Buffer | null;
 }
 
-interface AskedStart {
+export interface AskedStart {
     readonly index: number;
     readonly since: number;
 }
@@ -205,8 +207,10 @@ export interface WalkInserter {
     readonly due: number | undefined;
     readonly windows: Uint8Array | null;
     /** The latched starts by their tick, and those that are asked for and not begun yet, the oldest first */
-    readonly starts: ReadonlyMap<number, number> | null;
+    readonly starts: ReadonlyMap<number, readonly number[]> | null;
     asked: AskedStart[];
+    /** The starts that go on with the hand of the start before them */
+    readonly further: ReadonlySet<number> | undefined;
     /** The latched start that the hand it is filling answers */
     serving: AskedStart | null;
     /** The tick on which it is back at its source */
@@ -369,6 +373,17 @@ function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: Buffer
     };
 }
 
+/** The indexes of the latched starts by their tick. Several can have the same one, and each asks for a hand. */
+function startsByTick(starts: readonly number[], cycle_ticks: number): Map<number, number[]> {
+    const by_tick = new Map<number, number[]>();
+    starts.forEach((start, index) => {
+        const tick = mod(start, cycle_ticks), same = by_tick.get(tick);
+        if (same) same.push(index);
+        else by_tick.set(tick, [index]);
+    });
+    return by_tick;
+}
+
 function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], plan: WalkPlan, options: WalkOptions): WalkInserter {
     const starts = "starts" in options ? options.starts.get(inserter.id) : undefined;
     return {
@@ -376,7 +391,8 @@ function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], p
         rotation_ticks: inserter.rotation_ticks, from_belt: inserter.source.kind === "lane", waits_for_full_hand: inserter.wait_for_full_hand,
         planned: plan.hands.get(inserter.id) ?? 0, made: 0, wanted: 0, due: plan.dues.get(inserter.id),
         windows: "windows" in options ? options.windows.get(inserter.id) ?? null : null,
-        starts: starts ? new Map(starts.map((tick, start) => [mod(tick, plan.cycle_ticks), start])) : null, asked: [], serving: null,
+        starts: starts ? startsByTick(starts, plan.cycle_ticks) : null, asked: [], serving: null,
+        further: "starts" in options ? options.further?.get(inserter.id) : undefined,
         home_at: 0, drops: [], held: 0, held_item: null, first_pickup: 0, partial_pickups: undefined, is_asleep: false,
         siblings: [], rivals: [], loop_hand: 0, loop_feeder: undefined,
     };

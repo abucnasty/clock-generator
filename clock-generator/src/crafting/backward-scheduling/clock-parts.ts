@@ -117,14 +117,26 @@ export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<s
 
 /**
  * The latched start of each hand of an inserter, and by how many ticks the hand came late. One hand that is late from the empty
- * machines on makes every later one answer the start before its own. Where all of them are late enough for the next start, they
- * answer that one.
+ * machines on makes every later one answer the start before its own. Where all of them are late enough for the next hand, they
+ * answer that one, on the last of its starts that had come. `further` has the starts that go on with the hand before them.
  */
-export function answersOf(ticks: readonly number[], hands: readonly Pick<HandRecord, "latched_start" | "late">[], period_ticks: number): { start: number; late: number }[] {
+export function answersOf(ticks: readonly number[], hands: readonly Pick<HandRecord, "latched_start" | "late">[], period_ticks: number,
+    further?: ReadonlySet<number>): { start: number; late: number }[] {
     let answers = hands.flatMap(({ latched_start, late = 0 }) => latched_start === undefined ? [] : [{ start: latched_start, late }]);
-    const gaps = ticks.map((tick, start) => mod(ticks[(start + 1) % ticks.length] - tick, period_ticks));
-    for (let turn = 1; turn < ticks.length && answers.every(({ start, late }) => late >= gaps[start]); turn++) {
-        answers = answers.map(({ start, late }) => ({ start: (start + 1) % ticks.length, late: late - gaps[start] }));
+    const count = ticks.length, after = (start: number) => (start + 1) % count;
+    const gaps = ticks.map((tick, start) => mod(ticks[after(start)] - tick, period_ticks));
+    const inNextHand = ({ start, late }: { start: number; late: number }) => {
+        do {
+            late -= gaps[start];
+            start = after(start);
+        } while (further?.has(start));
+        for (; further?.has(after(start)) && late >= gaps[start]; start = after(start)) late -= gaps[start];
+        return { start, late };
+    };
+    for (let turn = 1; turn < count - (further?.size ?? 0); turn++) {
+        const moved = answers.map(inNextHand);
+        if (moved.some(it => it.late < 0)) break;
+        answers = moved;
     }
     return answers;
 }

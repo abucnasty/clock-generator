@@ -152,7 +152,7 @@ describe("a build worked out by hand", () => {
         balance(model, flows.hands);
         const plan = handPlanOf(config, model.facts, flows.hands);
         const placed = placeHands(plan, Math.round(period_ticks / plan.output_cycle.toDecimal()), false);
-        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(Math.floor)]));
+        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(it => Math.floor(it.tick))]));
     };
 
     it("gets its period, its hands and its windows, where one machine makes logistic science", async () => {

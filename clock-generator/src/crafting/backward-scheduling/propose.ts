@@ -6,10 +6,11 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { answersOf, DistinctClocks, duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
+import { inOrder, settle, type PlannedStarts } from "./settle";
 import { joinedHands } from "./spare-starts";
 import type { WalkResult } from "./walk-state";
 
@@ -117,34 +118,6 @@ function planOf(config: Config): PeriodPlan {
 
 const startsAt = (hands: ReadonlyMap<string, number[]>): Place["starts"] => new Map([...hands].map(([id, ticks]) => [id, { hands: ticks, parts: [] }]));
 
-/** Walks with latched starts and moves each start by the ticks that its hand came late, until none is late. Gives the best round. */
-function settle(plan: PeriodPlan, walks: LimitedWalks, first: Map<string, number[]>, slack: number, size: WorkSize): Map<string, number[]> {
-    const { period_ticks, hands, dues } = plan;
-    let starts = first;
-    let best: { cost: number; starts: Map<string, number[]> } | null = null;
-    for (let round = 0; round < size.rounds; round++) {
-        const run = walks.walk({ cycle_ticks: period_ticks, hands, dues, slack }, { cold: true, starts, cycles: size.settle_cycles });
-        const last = lastCyclesOf(run), next = new Map<string, number[]>();
-        let late = 0, missing = 0;
-        for (const [id, ticks] of starts) {
-            const delays = ticks.map(() => 0), answered = ticks.map(() => 0);
-            const made = run.record.slice(run.record.length - last).flatMap(cycle => cycle.get(id) ?? []);
-            for (const { start, late: delay } of answersOf(ticks, made, period_ticks)) {
-                delays[start] = Math.max(delays[start], delay);
-                answered[start]++;
-            }
-            missing += answered.reduce((sum, count) => sum + Math.max(0, last - count), 0);
-            late += delays.reduce((sum, delay) => sum + delay, 0);
-            next.set(id, ticks.map((tick, start) => mod(tick + delays[start], period_ticks)));
-        }
-        const cost = missing / last * period_ticks + late;
-        if (!best || cost < best.cost) best = { cost, starts };
-        if (late === 0) break;
-        starts = next;
-    }
-    return best!.starts;
-}
-
 /** Puts ticks into the widest gaps of the period until there are as many as hands */
 function filledUp(ticks: number[], count: number, period_ticks: number): number[] {
     let filled = ticks;
@@ -162,8 +135,11 @@ function filledUp(ticks: number[], count: number, period_ticks: number): number[
     return filled;
 }
 
-/** The starts that a walk on demand made in the window cycle with the most planned hands */
-function startsOnDemand({ hands: planned, period_ticks }: PeriodPlan, run: WalkResult): Map<string, number[]> {
+/**
+ * The starts that a walk on demand made in the window cycle with the most planned hands. Where an inserter makes more hands than
+ * planned, the starts that are filled up are spare: each goes with the hand after it.
+ */
+function startsOnDemand({ hands: planned, period_ticks }: PeriodPlan, run: WalkResult): PlannedStarts {
     const cycles = lastCyclesOf(run), last = run.record.slice(-cycles), hands = new Map(planned);
     for (const [id, count] of planned) {
         const made = last.map(cycle => cycle.get(id)?.length ?? 0);
@@ -178,11 +154,12 @@ function startsOnDemand({ hands: planned, period_ticks }: PeriodPlan, run: WalkR
             fullest = cycle;
         }
     }
-    const starts = new Map<string, number[]>();
+    const starts: PlannedStarts = new Map();
     for (const [id, count] of hands) {
         const made = (fullest.get(id) ?? []).map(hand => mod(hand.topped ? hand.end : hand.start, period_ticks));
-        const ticks = filledUp([...new Set(made)].slice(0, count).sort((a, b) => a - b), count, period_ticks);
-        if (ticks.length) starts.set(id, ticks);
+        const own = [...new Set(made)].slice(0, count).sort((a, b) => a - b), ticks = filledUp(own, count, period_ticks);
+        const has_spare = count > planned.get(id)!;
+        if (ticks.length) starts.set(id, ticks.map(tick => ({ tick, ends_hand: !has_spare || own.includes(tick) })));
     }
     return starts;
 }
@@ -197,18 +174,24 @@ function handPlanOrNull(config: Config, { model, flows }: PeriodPlan): HandPlan 
 }
 
 /** The calculated starts on whole ticks, null where an inserter gets none */
-function calculatedStarts({ period_ticks, hands }: PeriodPlan, hand_plan: HandPlan, with_drain: boolean): Map<string, number[]> | null {
-    let placed: Map<string, number[]>;
+function calculatedStarts({ period_ticks, hands }: PeriodPlan, hand_plan: HandPlan, with_drain: boolean): PlannedStarts | null {
+    let placed: ReturnType<typeof placeHands>;
     try {
         placed = placeHands(hand_plan, Math.round(period_ticks / hand_plan.output_cycle.toDecimal()), with_drain);
     } catch {
         return null;
     }
-    const starts = new Map<string, number[]>();
+    const starts: PlannedStarts = new Map();
     for (const id of hands.keys()) {
-        const ticks = placed.get(id);
-        if (!ticks?.length) return null;
-        starts.set(id, [...new Set(ticks.map(tick => mod(Math.floor(tick) + 1, period_ticks)))].sort((a, b) => a - b));
+        const takes = placed.get(id);
+        if (!takes?.length) return null;
+        // takes on one tick are one start, which ends a hand where one of them does
+        const ends = new Map<number, boolean>();
+        for (const { tick, ends_hand } of takes) {
+            const start = mod(Math.floor(tick) + 1, period_ticks);
+            ends.set(start, ends_hand || ends.get(start) === true);
+        }
+        starts.set(id, inOrder([...ends].map(([tick, ends_hand]) => ({ tick, ends_hand }))));
     }
     return starts;
 }
@@ -218,10 +201,10 @@ function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: 
     const { model, period_ticks, hands, dues } = plan;
     const hand_plan = handPlanOrNull(config, plan);
     for (const with_drain of hand_plan ? [true, false] : []) {
-        const starts = calculatedStarts(plan, hand_plan!, with_drain);
-        if (!starts) continue;
-        if (!with_drain) yield { starts: startsAt(starts), source: "calculated" };
-        for (const slack of [1, 2]) yield { starts: startsAt(settle(plan, walks, starts, slack, size)), source: "settled" };
+        const planned = calculatedStarts(plan, hand_plan!, with_drain);
+        if (!planned) continue;
+        if (!with_drain) yield { starts: startsAt(new Map([...planned].map(([id, takes]) => [id, takes.map(it => it.tick)]))), source: "calculated" };
+        for (const slack of [1, 2]) yield { starts: startsAt(settle(plan, walks, planned, slack, size)), source: "settled" };
     }
     for (const cold of [true, false]) {
         const run = walks.walk({ cycle_ticks: period_ticks, hands, dues, slack: 2 }, { cold, cycles: size.demand_cycles });

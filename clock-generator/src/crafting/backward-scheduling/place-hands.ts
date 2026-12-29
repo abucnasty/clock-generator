@@ -79,6 +79,12 @@ export interface PlacedHand {
     readonly item: string | null;
 }
 
+/** A tick on which an inserter takes a hand or a part of it, and whether the hand is full then */
+export interface HandTake {
+    readonly tick: number;
+    readonly ends_hand: boolean;
+}
+
 /** A take out of a station, with the part of all that is taken before it */
 interface Take {
     readonly tick: number;
@@ -399,15 +405,15 @@ function placedPeriod(plan: HandPlan, output_cycles: number, with_drain: boolean
 
 /**
  * The ticks on which each inserter starts its hands in a period of so many output cycles. It begins at the hands that leave
- * the build and goes back to those that come in. With `with_drain`, a machine that a part of a hand can stop gets one more
- * start of its taker.
+ * the build and goes back to those that come in. A hand can have several takes, and `ends_hand` marks the last one. With
+ * `with_drain`, a machine that a part of a hand can stop gets one more start of its taker, which begins the hand after it.
  */
-export function placeHands(plan: HandPlan, output_cycles: number, with_drain: boolean): Map<string, number[]> {
-    const starts = new Map<string, number[]>();
+export function placeHands(plan: HandPlan, output_cycles: number, with_drain: boolean): Map<string, HandTake[]> {
+    const starts = new Map<string, HandTake[]>();
     for (const { ids, picks, drain } of placedPeriod(plan, output_cycles, with_drain).groups) {
-        const each = ids.map((): number[] => []);
-        picks!.forEach((ticks, hand) => each[hand % ids.length].push(...ticks));
-        drain.forEach((tick, index) => each[index % ids.length].push(tick));
+        const each = ids.map((): HandTake[] => []);
+        picks!.forEach((ticks, hand) => each[hand % ids.length].push(...ticks.map((tick, take) => ({ tick, ends_hand: take === ticks.length - 1 }))));
+        drain.forEach((tick, index) => each[index % ids.length].push({ tick, ends_hand: false }));
         ids.forEach((id, index) => starts.set(id, each[index]));
     }
     return starts;

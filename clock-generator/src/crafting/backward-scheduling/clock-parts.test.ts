@@ -21,6 +21,11 @@ describe("the start that a hand answers", () => {
     it("stays its own where one hand comes before the next one", () => {
         expect(answers(14, 18, 67)).toEqual([{ start: 0, late: 14 }, { start: 1, late: 18 }, { start: 2, late: 67 }]);
     });
+
+    it("is the last start of the next hand that had come, where a hand has several", () => {
+        const late = [{ latched_start: 0, late: 40 }, { latched_start: 2, late: 70 }];
+        expect(answersOf(ticks, late, 100, new Set([2]))).toEqual([{ start: 2, late: 7 }, { start: 0, late: 3 }]);
+    });
 });
 
 describe("wrap", () => {
