@@ -253,11 +253,11 @@ if (part === 'main') it('warns of inserters that bring two items into the free s
         .queryAllByText('Two items share the free slots of one container');
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
         setpoint: { item: fixtureItem('electronic-circuit'), items_per_second: 1, copies: 1 },
-        machines: [machine(1, { recipe: recipeRef('electronic-circuit') })], chests: [infinityChest(1), containerChest(2, 'car')],
-        belts: ['iron-plate', 'copper-cable'].map((item, index) =>
-            belt(index + 1, { lanes: [{ ingredient: fixtureItem(item), stack_size: 4 }, { ingredient: null, stack_size: 4 }] })),
+        machines: [machine(1, { recipe: recipeRef('electronic-circuit') })], belts: [],
+        chests: [infinityChest(1), containerChest(2, 'car'), ...['iron-plate', 'copper-cable'].map((item, index) =>
+            infinityChest(index + 3, { item_filter: [{ item_name: fixtureItem(item), request_count: 200 }] }))],
         inserters: [
-            ...[1, 2].map(id => inserter(id, { source: { type: 'belt', id }, sink: { type: 'chest', id: 2 } })),
+            ...[1, 2].map(id => inserter(id, { source: { type: 'chest', id: id + 2 }, sink: { type: 'chest', id: 2 } })),
             inserter(3, { source: { type: 'chest', id: 2 }, sink: { type: 'machine', id: 1 } }), inserter(4),
         ],
     })));
