@@ -9,7 +9,7 @@ import { gearsOfThree } from "../../../tests/configs/gears-of-three";
 import { once } from "../../../tests/crafting/once";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { planClockAlternatives, runClockAlternativeTaskWithParts } from "../alternatives/alternatives-plan";
-import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { runCoordinatedSourcesTask } from "../alternatives/alternatives-tasks";
 import { withSmallerTimeStudyAllowance, type ClockAlternativeRun } from "../alternatives/alternatives-types";
 import * as coordinatedSourcesParts from "../candidates/coordinated-sources-parts";
 import { coordinatedSourcesInputOf, type CheckedGroupedPart } from "../candidates/coordinated-sources-parts";
@@ -23,7 +23,6 @@ import * as outputSwingLimit from "../plan/output-swing-limit";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import * as rank from "../search";
 import * as searchRank from "../search/rank";
-import { replaceAlternativeInRuns } from "../generate/tighten-selected-task";
 import * as trial from "../trial/trial";
 
 const maker = "time_study_smaller";
@@ -139,7 +138,7 @@ describe("a build whose smaller Time Study is stable", () => {
     it("assembles the same listing through the site's independent tasks", () => {
         const plan = planClockAlternatives(config, options);
         const tasks = plan.tasks.filter(task => !task.coordinated_sources && !task.region_layer);
-        let runs: (ClockAlternativeRun | null)[] = [plan.primary, ...tasks.map(() => null)];
+        const runs: (ClockAlternativeRun | null)[] = [plan.primary, ...tasks.map(() => null)];
         const parts: (CheckedGroupedPart[] | undefined)[] = [plan.composition_parts];
         let smaller: ClockAlternativeRun | null = null;
         let smaller_parts: CheckedGroupedPart[] | undefined;
@@ -172,13 +171,7 @@ describe("a build whose smaller Time Study is stable", () => {
         const signatures = (value: ClockAlternativeRun | null): string[] => value === null ? [] : [value.signature, ...(value.also ?? []).flatMap(signatures)];
         runs.push(runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ordinary.order.map(index => ordinary.alternatives[index].id), parts),
             options, runs.flatMap(signatures), plan.context.regions));
-        const combined = rank.combineClockAlternativeRuns(runs, ranking);
-        const selected = combined.alternatives[combined.selected_index];
-        const to_tighten = tightenSelectedInputOf(selected);
-        if (to_tighten !== undefined) {
-            const tightened = runTightenSelectedTask(config, to_tighten, options);
-            if (tightened !== null) runs = replaceAlternativeInRuns(runs, tightened, selected);
-        }
+        // the generator tightens no clock either where the config asks for its searches: its last stage is Improve
         const site = rank.combineClockAlternativeRuns(runs, ranking, true);
         assertSmaller(site);
         expect(extra.map(call => [call.requested, call.used])).toEqual([[[1, 2], [1, 2]]]);

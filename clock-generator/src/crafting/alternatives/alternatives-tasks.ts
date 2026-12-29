@@ -13,6 +13,7 @@ import { default_logger, type Logger } from '../../common/logger';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import type { CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from '../candidates/coordinated-sources';
+import { checkedSwingsOf } from '../candidates/round-robin-polling-primitive-policy';
 import type { SourcesEnd } from '../candidates/sources-end';
 import type { StrategyRef } from '../clock/clock-strategy';
 import { onWindowCycles } from '../search/ordinary/coordinated-sources';
@@ -334,6 +335,7 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
         ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }),
         ...(staggered_input_windows && { staggered_input_windows }), ...(region_copies && { region_copies }),
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
+        ...(checkedSwingsOf(result).terminal_swing_count === undefined && { finds_output_swings: true as const }),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
         ...(output_swing_wait === undefined ? {} : { output_swing_wait }),

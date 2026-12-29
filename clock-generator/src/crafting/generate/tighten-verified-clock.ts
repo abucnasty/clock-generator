@@ -168,7 +168,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const swings = { fractional_swings: selected.fractional_swings, equal_output_shares: selected.equal_output_shares,
         exact_window_cycle: selected.exact_window_cycle };
     const planned: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-        terminal_swing_count: selected.used_terminal_swing_count, lcm: planningPeriodOf(config) ?? selected.used_lcm } };
+        ...(selected.finds_output_swings !== true && { terminal_swing_count: selected.used_terminal_swing_count }), lcm: planningPeriodOf(config) ?? selected.used_lcm } };
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
     const build = withTrialWiring(planned, () => wired, selected.unused_machines);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";

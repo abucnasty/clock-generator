@@ -19,10 +19,11 @@ describe("the exhaustive coverage where the smaller Time Study runs", () => {
         const close = openNativeSession();
         try {
             generateStaged(config, { stages: "find", policy: POLICY, logger: quiet,
-                onLaneCheck: event => { find_lanes.push(event.clock_id); } });
+                onLaneCheck: event => { if (event.scope !== "internal") find_lanes.push(event.clock_id); } });
             result = generateStaged(config, {
                 stages: "full", coverage: "exhaustive", policy: POLICY, logger: quiet,
-                onLaneCheck: event => { lanes.push(event.clock_id); },
+                // Coordinated Sources also checks each clock that it composes, listed or not
+                onLaneCheck: event => { if (event.scope !== "internal") lanes.push(event.clock_id); },
             });
         } finally {
             close();
