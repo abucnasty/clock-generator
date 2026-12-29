@@ -88,7 +88,7 @@ impl OutputCycle {
 /// smallest number of such cycles that holds all its hands. That time is not rounded to whole ticks.
 fn own_output_cycles(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, OutputCycle)>> {
     let mut own = Vec::new();
-    if !plan.has_output_shares || plan.cycle_multiplier.is_some() {
+    if !plan.has_output_shares || plan.cycle_multiplier.is_some() || !plan.unused.is_empty() {
         return Ok(own);
     }
     let period = parse(plan.recipe_lcm)?;
