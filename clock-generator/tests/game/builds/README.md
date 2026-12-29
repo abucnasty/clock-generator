@@ -1500,3 +1500,16 @@ The clock before (11,520, `7a3b0da6`) took 4,824, 4,024 and 4,597 ticks to recov
 The selected clocks of this build, the steel hub and the containers with two inputs are the same clocks as before, now planned on twice the period, so only the name in their entries is new and their recordings stay.
 
 What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start or other losses. The runs are in [their own folder](../mechanics/shared-container-clocks/README.md).
+
+## The clock that the Pitch Pickups search moved
+
+The Pitch Pickups search now runs also where a clock made without a search is stable. With that, Coordinated Sources of the low density structure build takes its windows from the Pitch Pickups clock and has four times the period.
+It was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. The run holds.
+
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `lds-240` | Coordinated Sources (384, `bc982c7c`) | 7,056 | 13,824 of 13,824 | 4,588, 51 |
+
+The clock before (96, `b321abac`) took 3,889 and 3,792 ticks to recover. Its summary is in the history file of the family, and the `lds-240` rows of [the tables above](#the-clocks-that-a-wait-at-a-container-moved) are of that clock.
+
+What the recording does not show: the wakeups (nobody counted them in the game for this clock; the simulator has 75 a minute, and 225 for the clock before), a second run, another start or other losses.

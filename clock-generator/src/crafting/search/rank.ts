@@ -101,11 +101,11 @@ export function noSearchCanBeat(ranking: Pick<ClockRanking, "wake_ups_per_minute
 }
 
 /**
- * The searches run where a clock made without one can already be selected as stable, in the order listed: the two that
- * found a clock with fewer wake-ups on a sample (measured on every sample as built and with backed-up belts, the four
- * searches run on every one: observed windows on 8 of 106 jobs, shifted swings on 3; uneven output swings and full-hand
- * output on none, while costing 61% of the searches' builds). The others run only where no clock made without a search
- * can be selected as stable, or where the config asks for every search (`overrides.search_for_fewer_wake_ups`).
+ * The searches that also run where a clock made without one can already be selected as stable, on a short window cycle only
+ * (IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS): both found a clock with fewer wake-ups on a sample. Measured on every sample as
+ * built and with backed-up belts, all four searches run on each: observed windows on 8 of 106 jobs, shifted swings on 3.
+ * Uneven output swings found none, so that search runs only where no clock made without a search can be selected as stable,
+ * or where the config asks for every search (`overrides.search_for_fewer_wake_ups`).
  */
 export const SEARCHES_THAT_CAN_IMPROVE: readonly string[] = ["derived", "shifted-swings"];
 
@@ -117,12 +117,20 @@ export const SEARCHES_THAT_CAN_IMPROVE: readonly string[] = ["derived", "shifted
 export const IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS = 480;
 
 /**
- * The searches to run once the clocks made without one are in: every one where none of them can be selected as stable
- * (`nothingQualifies`); else those of SEARCHES_THAT_CAN_IMPROVE, where the clock the selection ends on so far has a cost
- * above 0 (`noSearchCanBeat`: none can beat a clock of no wakeups) and the primary window cycle is at most
- * IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS; else none.
+ * The search of Pitch Pickups. It runs past a stable clock on a window cycle of any length: its own clock was the selected one
+ * on no sample, but Coordinated Sources takes windows from it, and with them has fewer wake-ups on LDS_240 (75 a minute, not
+ * 225). On a window cycle of whole ticks whose wake-ups the long run cannot count it is not one of the searches given past a
+ * stable clock (`searchesToRunWithModel`). With that, it costs 3.8% more simulated ticks over the samples.
  */
-export function searchesToRun<T, S extends { id: string }>(
+const PITCH_PICKUPS_SEARCH = "full-hand";
+
+/**
+ * The searches to run once the clocks made without one are in: every one where none of them can be selected as stable
+ * (`nothingQualifies`); none where the clock the selection ends on so far has a cost of 0 (`noSearchCanBeat`: none can beat a
+ * clock of no wakeups); else Pitch Pickups, and with it those of SEARCHES_THAT_CAN_IMPROVE where the primary window cycle is at
+ * most IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS.
+ */
+export function searchesToRun<T, S extends { id: string; wake_ups_uncounted?: true }>(
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
     searches: readonly S[],
@@ -131,7 +139,7 @@ export function searchesToRun<T, S extends { id: string }>(
     return searchesToRunWithModel(openOrdinaryModel(), runs, rankingOf, searches, primary_window_cycle_ticks);
 }
 
-export function searchesToRunWithModel<T, S extends { id: string }>(
+export function searchesToRunWithModel<T, S extends { id: string; wake_ups_uncounted?: true }>(
     model: PreferenceModel,
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
@@ -143,10 +151,15 @@ export function searchesToRunWithModel<T, S extends { id: string }>(
     }
     const { alternatives, selected_index } = listWithModel(model, runs, rankingOf);
     const selected = alternatives[selected_index];
-    if (selected === undefined || noSearchCanBeat(rankingOf(selected)) || primary_window_cycle_ticks > IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS) {
+    if (selected === undefined || noSearchCanBeat(rankingOf(selected))) {
         return [];
     }
-    return searches.filter(search => SEARCHES_THAT_CAN_IMPROVE.includes(search.id));
+    const long_window_cycle = primary_window_cycle_ticks > IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS;
+    // past a stable clock Pitch Pickups is there for fewer wake-ups, and on a window cycle whose wake-ups the long run cannot
+    // count no clock can show fewer. It tries every start tick between two output swings, so there it also costs the most.
+    // The search carries `wake_ups_uncounted` there (alternatives-definitions.ts)
+    return searches.filter(search => (search.id === PITCH_PICKUPS_SEARCH && search.wake_ups_uncounted !== true)
+        || (!long_window_cycle && SEARCHES_THAT_CAN_IMPROVE.includes(search.id)));
 }
 
 /** A stable clock on offer: what the confirmation cut of a search compares its clocks with (confirmation-cut.ts) */

@@ -417,6 +417,73 @@ describe('priced proof replies', () => {
         expect(comparable(latest().alternatives)).toEqual(comparable(resumed));
     });
 
+    /** Search deeper on the primary clock `other` and the better clock `best`, which a task on another worker makes. That worker is asked for the proof */
+    async function provingTaskClock(primary_id = 'other') {
+        const sampled = (id: string, wake_ups: number) => {
+            const { proof_ledger } = target().assessment;
+            const clock = selectionClock(id, wake_ups);
+            return { ...clock, proofIdentity: { id, clock_sha256: id + '-hash' }, assessment: { ...clock.assessment, proof_ledger } };
+        };
+        generate(config, true);
+        const run_id = answerPlan([remaining], { signature: 'primary', alternatives: [sampled(primary_id, 20)] });
+        const owner = workers.find(worker => worker.requests('task').some(request => request.runId === run_id))!;
+        const best = sampled('best', 10);
+        finishTask(run_id, remaining.id, { signature: 'best', alternatives: [best] });
+        expect(latest().is_running).toBe(false);
+        const reply = { type: 'priced-proof-completed' as const, runId: run_id, identity: best.proofIdentity };
+        return { run_id, owner, reply, before: latest().alternatives };
+    }
+
+    it('asks only the worker that made the recommended clock, and takes the proof from no other', async () => {
+        await initialize();
+        const { run_id, owner, reply, before } = await provingTaskClock();
+        expect(owner).not.toBe(workers[0]);
+        expect(owner.requests('priced-proof')).toEqual([{ type: 'priced-proof', runId: run_id, identity: reply.identity }]);
+        expect(allRequests('priced-proof')).toHaveLength(1);
+        const best = shownIds().indexOf('best'), other = shownIds().indexOf('other');
+        expect(latest().selected_alternative_index).toBe(best);
+        call(hook => hook.selectAlternative(other));
+
+        workers[0].send({ ...reply, proof });
+        expect(latest().alternatives).toBe(before);
+
+        owner.send({ ...reply, proof });
+        expect(latest().alternatives[best].assessment.proof_ledger).toEqual(proof.proof_ledger);
+        expect(latest().alternatives[other]).toBe(before[other]);
+        expect(latest().selected_alternative_index).toBe(other);
+    });
+
+    it('ignores a proof for an earlier run, then takes the one for this run', async () => {
+        await startGeneration();
+        const earlier = planSelection([selectionClock('earlier', 30)]);
+        const { run_id, owner, reply, before } = await provingTaskClock();
+        expect(run_id).not.toBe(earlier);
+        owner.send({ ...reply, runId: earlier, proof });
+        expect(latest().alternatives).toBe(before);
+        owner.send({ ...reply, proof });
+        expect(latest().alternatives[shownIds().indexOf('best')].assessment.proof_ledger).toEqual(proof.proof_ledger);
+    });
+
+    it('gives the proof to the second of two clocks with one identity when that one was priced', async () => {
+        await initialize();
+        const { owner, reply, before } = await provingTaskClock('best');
+        expect(shownIds()).toEqual(['best', 'best']);
+        expect(latest().selected_alternative_index).toBe(1);
+        owner.send({ ...reply, proof });
+        expect(latest().alternatives[0]).toBe(before[0]);
+        expect(latest().alternatives[1].assessment.proof_ledger).toEqual(proof.proof_ledger);
+    });
+
+    it('keeps the sample after a reply without a proof, and takes no second reply', async () => {
+        await initialize();
+        const { owner, reply } = await provingTaskClock();
+        const best = shownIds().indexOf('best');
+        owner.send(reply);
+        expect(statusOf(latest().alternatives[best]).proof?.status).toBe('sampled');
+        owner.send({ ...reply, proof });
+        expect(statusOf(latest().alternatives[best]).proof?.status).toBe('sampled');
+    });
+
     it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
         await startGeneration('deeper');
         const run_id = planSelection([target()]);
@@ -856,7 +923,7 @@ describe('tasks alongside the primary alternative', () => {
     const first_batch = task('one', 'One');
     const deferred_one = task('swings-100', 'Takt Batches: 100 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
     const deferred_two = task('swings-96', 'Takt Batches: 96 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
-    const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+    const search = task('uneven-output', 'Moved Output Swing', { only_when_needed: true });
 
     // Drive the hook's real dispatch loop. Read requests in post order across all workers.
     function startTasks(tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) {
