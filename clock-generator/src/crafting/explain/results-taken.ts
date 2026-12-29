@@ -38,7 +38,8 @@ export interface ResultsTaken {
 interface ResultTakers {
     machine_id: string;
     machine_name?: string;
-    groups: { items: ItemRef[]; inserter_ids: string[]; hand: number; per_craft: number }[];
+    /** `hands`: a hand of each inserter of the group, summed, the largest among its items */
+    groups: { items: ItemRef[]; inserter_ids: string[]; hands: number; per_craft: number }[];
 }
 
 /** The result-taker inputs shared by the original span and a priced replay. */
@@ -54,12 +55,14 @@ export function resultTakersOf(registry: Pick<ReadableEntityRegistry, "getAll">)
         const groups: ResultTakers["groups"] = [];
         for (const taker of takers) {
             const items = machine.outputs.map(output => output.item_name).filter(item => taker.filtered_items.has(item));
+            const hand = Math.max(0, ...items.map(item => handSizeFor(taker, item)));
             const group = groups.find(group => group.items.length === items.length && group.items.every((item, at) => sameItem(item, items[at])));
             if (group !== undefined) {
                 group.inserter_ids.push(taker.entity_id.id);
+                group.hands += hand;
             } else {
                 const per_craft = items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
-                groups.push({ items, inserter_ids: [taker.entity_id.id], hand: Math.max(0, ...items.map(item => handSizeFor(taker, item))), per_craft });
+                groups.push({ items, inserter_ids: [taker.entity_id.id], hands: hand, per_craft });
             }
         }
         return { machine_id: machine.entity_id.id, machine_name: machineNameOf(machine.entity_id.number, all_machines), groups };
@@ -110,7 +113,7 @@ export function resultsTakenOf(
             return {
                 items: group.items, item_labels: group.items.map(item => textWords().item(item)),
                 inserter_ids: group.inserter_ids, expected_items, taken_items,
-                short: taken_items < expected_items - per_window_cycle - group.inserter_ids.length * group.hand,
+                short: taken_items < expected_items - per_window_cycle - group.hands,
             };
         });
         return [{ machine_id, ...(machine_name !== undefined && { machine_name }), waiting_ticks, takers: outcomes }];
