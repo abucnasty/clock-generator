@@ -56,7 +56,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         return checkedPlanOf(config, options);
     } catch (error) {
         // the plan, the simulator and the build checks name an entity by its key: the error stays the same, its text is for the user
-        throw errorWithEntityNames(error, config);
+        throw errorWithEntityNames(error, config.chests);
     }
 }
 
