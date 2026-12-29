@@ -584,17 +584,23 @@ type MachineItems = Vec<(String, Fraction)>;
 /// Items a cycle asked of machines
 #[derive(Default)]
 struct Asked {
-    /// What is taken straight from a machine of its main product, all of it added up
+    /// What is taken straight from a machine, all of it added up
     machines: MachineItems,
-    /// What is taken of each result a machine places into a container, and of each by-product that an inserter takes, in items
-    /// of its main product: a craft makes every result, so the machine makes what the result that needs the most crafts asks
-    /// (`solve_led`)
+    /// What is taken of each result a machine places into a container, and of each by-product that `taker` gets from machines
+    /// alone, in items of its main product: a craft makes every result, so the machine makes what the result that needs the most
+    /// crafts asks (`solve_led`)
     placed: Vec<(String, ItemRef, Fraction)>,
     /// Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing
     for_fuel: bool,
+    /// The machine that all of it is for; none for what leaves the build
+    taker: Option<String>,
 }
 
 impl Asked {
+    fn of(taker: &str) -> Asked {
+        Asked { taker: Some(taker.to_string()), ..Asked::default() }
+    }
+
     /// The sums, of the placed results only those `leads` names
     fn led(&self, leads: &[(String, ItemRef)]) -> Res<MachineItems> {
         let mut sums = self.machines.clone();
@@ -823,20 +829,48 @@ impl View<'_> {
         Ok(())
     }
 
-    /// fillersOf: a machine is asked for the items; a container's and a belt's fillers listed.
+    /// comesFromMachinesAlone: whether a machine gets an item from machines of the build alone, straight or through finite
+    /// containers. A belt can have it from outside too
+    fn comes_from_machines_alone(&self, taker: &str, item: &ItemRef) -> bool {
+        let mut places = vec![taker];
+        let mut at = 0;
+        while let Some(&place) = places.get(at) {
+            at += 1;
+            let mut fed = false;
+            for edge in self.into(place).filter(|edge| edge.item == *item) {
+                fed = true;
+                if edge.via == Via::Placement {
+                    if self.build.is_drill(&edge.entity) { return false; }
+                    continue;
+                }
+                match &edge.from {
+                    From::Machine(_) => {}
+                    From::Container(c) if self.build.finite_chests.contains(c) => if !places.contains(&c.as_str()) { places.push(c) },
+                    From::Container(_) | From::Lane(_) => return false,
+                }
+            }
+            if !fed { return false; }
+        }
+        true
+    }
+
+    /// fillersOf: a machine is asked for the items, in the hands of the first, but for a by-product that the machine it is for gets
+    /// from machines alone: that asks for the crafts that make it. A container's and a belt's fillers are listed.
     /// `path`: the containers and belts passed on the way from the machine
     fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
         match self.source_of(entity) {
             From::Machine(m) => {
                 let maker = self.build.machine(m).expect("a machine");
-                let mut main = *total;
-                for (item, hands) in items.iter().filter(|(item, _)| maker.outputs[1..].iter().any(|o| o.item == *item)) {
+                let (needed, others): (Vec<_>, Vec<_>) = items.iter().partition(|(item, _)| maker.outputs[1..].iter().any(|o| o.item == *item)
+                    && asked.taker.as_ref().is_some_and(|taker| self.comes_from_machines_alone(taker, item)));
+                let mut rest = *total;
+                for (item, hands) in needed {
                     let taken = hands.mul(&parse(self.hand_of(entity, item)?)?)?.mul(&self.per_craft_of(m, None)?)?.div(&self.per_craft_of(m, Some(item))?)?;
                     asked.placed.push((m.clone(), item.clone(), taken));
-                    main = main.sub(hands)?;
+                    rest = rest.sub(hands)?;
                 }
-                if main.numerator() <= 0.0 { return Ok(()); }
-                ask(&mut asked.machines, m, main.mul(&parse(self.hand_of(entity, maker.main())?)?)?)
+                let Some((first, _)) = others.first() else { return Ok(()) };
+                ask(&mut asked.machines, m, rest.mul(&parse(self.hand_of(entity, first)?)?)?)
             }
             From::Container(c) if asked.for_fuel && self.build.is_constant_supply_of(c, &items[0].0) => Ok(()),
             From::Container(c) => self.container_fillers_of(c, entity, items, listing, asked, path),
@@ -1135,12 +1169,12 @@ fn machine_loaders(view: &View, direct: &mut Asked, include_fuel: bool) -> Res<(
     let machines: Vec<String> = view.build.machines.iter().map(|m| m.key.clone()).collect();
     let mut asks: Vec<(String, Asked)> = Vec::new();
     for m in &machines {
-        let mut asked = Asked::default();
+        let mut asked = Asked::of(m);
         view.loaders_of(m, &parse(1.0)?, &mut Listing::default(), &mut asked, include_fuel, None)?;
         asks.push((m.clone(), asked));
     }
     let fueled = if include_fuel { fueled_from_outside(view, &mut asks)? } else { vec![] };
-    // the main product of a machine whose by-product an inserter takes is one more result that may need the most crafts
+    // what is taken straight from a machine that is asked for a by-product too is one more result that may need the most crafts
     let mut all: Vec<&mut Asked> = std::iter::once(&mut *direct).chain(asks.iter_mut().map(|(_, asked)| asked)).collect();
     let placed: Vec<String> = all.iter().flat_map(|asked| &asked.placed).map(|(m, _, _)| m.clone()).collect();
     for m in placed.iter().filter_map(|m| view.build.machine(m)).filter(|m| m.target.is_none()) {

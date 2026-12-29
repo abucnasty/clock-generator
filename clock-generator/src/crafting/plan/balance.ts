@@ -251,15 +251,18 @@ type MachineItems = Map<string, Fraction>;
 
 /** Items a cycle asked of machines */
 class Asked {
-    /** What is taken straight from a machine of its main product, all of it added up */
+    /** What is taken straight from a machine, all of it added up */
     readonly machines: MachineItems = new Map();
     /**
-     * What is taken of each result a machine places into a container, and of each by-product that an inserter takes, in items of its
-     * main product: a craft makes every result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
+     * What is taken of each result a machine places into a container, and of each by-product that `taker` gets from machines alone, in
+     * items of its main product: a craft makes every result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
      */
     readonly placed: { readonly machine: string; readonly item: ItemRef; readonly items: Fraction }[] = [];
     /** Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing */
     for_fuel = false;
+
+    /** `taker`: the machine that all of it is for; none for what leaves the build */
+    constructor(readonly taker?: string) {}
 
     /** The sums, of the placed results only those `leads` names */
     led(leads: ReadonlyMap<string, ItemRef>): MachineItems {
@@ -370,8 +373,28 @@ function loadersOf(
 }
 
 /**
- * The rows of what an inserter takes from: a machine is asked for its items; a container's and a belt's fillers are
- * listed for them. `path`: the containers and belts passed on the way from the machine
+ * Whether a machine gets an item from machines of the build alone, straight or through finite containers. A belt can have it
+ * from outside too
+ */
+function comesFromMachinesAlone(view: BalanceView, taker: string, item: ItemRef): boolean {
+    const places = new Set([taker]);
+    for (const place of places) {
+        const edges = (view.into.get(place) ?? []).filter(edge => sameItem(edge.item, item));
+        if (edges.length === 0) return false;
+        for (const edge of edges) {
+            const from = view.node.get(edge.via === "placement" ? edge.entity : nodeKeyOf(edge.from));
+            if (from?.kind === "machine") continue;
+            if (from?.kind !== "container" || from.storage.constant_supply) return false;
+            places.add(from.key);
+        }
+    }
+    return true;
+}
+
+/**
+ * The rows of what an inserter takes from: a machine is asked for its items, in the hands of the first, but for a by-product that
+ * the machine it is for gets from machines alone: that asks for the crafts that make it. A container's and a belt's fillers are
+ * listed. `path`: the containers and belts passed on the way from the machine
  */
 function fillersOf(
     view: BalanceView, entity: string, total: Fraction, items: readonly BalancedItem[], listing: Listing, asked: Asked, path: readonly string[],
@@ -380,11 +403,13 @@ function fillersOf(
     const hand = (item: ItemRef) => handOf(view, entity, item);
     if (source?.kind === "machine") {
         const maker = view.node.get(source.place) as MachineNode;
-        const [main, by_products] = [false, true].map(by => items.filter(({ item }) => by === maker.yield.results.some(it => !it.main && sameItem(it.item, item))));
-        for (const { item, hands } of by_products) {
+        const needed = items.filter(({ item }) => maker.yield.results.some(it => !it.main && sameItem(it.item, item))
+            && asked.taker !== undefined && comesFromMachinesAlone(view, asked.taker, item));
+        for (const { item, hands } of needed) {
             asked.placed.push({ machine: maker.key, item, items: hands.multiply(hand(item)).multiply(perCraftOf(maker)).divide(perCraftOf(maker, item)) });
         }
-        if (main.length > 0) ask(asked.machines, maker.key, main.slice(1).reduce((sum, it) => sum.add(it.hands), main[0].hands).multiply(hand(main[0].item)));
+        const first = items.find(it => !needed.includes(it));
+        if (first !== undefined) ask(asked.machines, maker.key, needed.reduce((rest, it) => rest.subtract(it.hands), total).multiply(hand(first.item)));
     } else if (source?.kind === "container") {
         if (asked.for_fuel && isConstantSupplyOf(view.node.get(source.place), items[0].item)) return;
         containerFillersOf(view, source.place, hand, items, listing, asked, path);
@@ -527,12 +552,12 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
     // what one item made by each machine asks of the machines it takes from
     const asks = new Map<string, Asked>();
     for (const node of view.machines) {
-        const asked = new Asked();
+        const asked = new Asked(node.key);
         loadersOf(view, node, fraction(1), new Listing(), asked, include_fuel);
         asks.set(node.key, asked);
     }
     const fueled = include_fuel ? fueledFromOutside(view, asks) : [];
-    // the main product of a machine whose by-product an inserter takes is one more result that may need the most crafts
+    // what is taken straight from a machine that is asked for a by-product too is one more result that may need the most crafts
     const all = [direct, ...asks.values()];
     for (const { machine } of all.flatMap(it => it.placed)) for (const { machines: straight, placed } of all) {
         if (view.edges_of.has(machine) || !straight.has(machine)) continue;
