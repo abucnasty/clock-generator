@@ -5,13 +5,18 @@ import { buildToNameOf } from '../crafting/names/build-names';
 import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, EPSILON, MAX_REPLAY_WINDOW_CYCLES, NO_NAMES, QUARTER_TILE, SETTLE_WINDOW_CYCLES, beltWords, capital, copyStepOf, dropLines, holds, inserterWord, inserterWords, listed, pair, partCopiesOfConfig, partUncheckedOf, partUncheckedText, partsFor, tiles, uncheckedDrops } from './drop-spacing-lines';
 import type { Cardinal, CopyStep, DropLine, DropNames } from './drop-spacing-lines';
 
-/** A hand of a line: where it starts, when, and how much of the lane it takes */
-interface Hand {
-    inserter_id: number;
-    copy: number;
+/** What the lane reads of a hand: its place in tiles downstream, the tick it starts at in the window cycle, and the stacks it puts down */
+export interface LaneHand {
     place: number;
     tick: number;
     stacks: number;
+}
+
+
+/** A hand of a line: where it starts, when, and how much of the lane it takes */
+interface Hand extends LaneHand {
+    inserter_id: number;
+    copy: number;
 }
 
 
@@ -47,7 +52,7 @@ function handsOf(line: DropLine, starts: ReadonlyMap<number, readonly number[]>,
 
 
 /** Pairs of hands whose stretches of the lane overlap, seen from the moving belt. Hands that do not overlap do not wait */
-function overlappingPairs(hands: readonly Hand[], tiles_per_tick: number, window_cycle_ticks: number): [number, number][] {
+function overlappingPairs(hands: readonly LaneHand[], tiles_per_tick: number, window_cycle_ticks: number): [number, number][] {
     const cycle = tiles_per_tick * window_cycle_ticks;
     const mod = (value: number) => ((value % cycle) + cycle) % cycle;
     const frame = hands.map(hand => mod(hand.place - tiles_per_tick * hand.tick));
@@ -68,7 +73,7 @@ function overlappingPairs(hands: readonly Hand[], tiles_per_tick: number, window
  * the lane is full of its hands. A hand that is not down by the end of its window cycle counts as waiting for the rest of it.
  * The ticks at which no hand is on its way down are skipped: the lane only moves in them.
  */
-function waitsOf(hands: readonly Hand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): number[] {
+function waitsOf(hands: readonly LaneHand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): number[] {
     const lane = new LaneTraffic(speed);
     const lowest = Math.min(...hands.map(hand => hand.place));
     const spots = hands.map(hand => (hand.place - lowest) / tiles_per_tick);
@@ -113,7 +118,7 @@ const SURE_WAIT_TILES = 0.5;
  * a free lane. Hands that overlap by a little can still go down without a wait: the game takes a stack that leaves less than its
  * room to the one behind it. The lane model says which.
  */
-function collisionsOf(hands: readonly Hand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): { pairs: [number, number][]; waits: number[] } {
+export function collisionsOf(hands: readonly LaneHand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): { pairs: [number, number][]; waits: number[] } {
     const overlaps = overlappingPairs(hands, tiles_per_tick, window_cycle_ticks);
     if (overlaps.length === 0) return { pairs: [], waits: [] };
     const waits = waitsOf(hands, speed, tiles_per_tick, window_cycle_ticks);
@@ -124,7 +129,7 @@ function collisionsOf(hands: readonly Hand[], speed: BeltSpeed, tiles_per_tick: 
 
 
 /** Whether every hand goes down without a wait: collisionsOf finds no pair. The lane model is asked only for overlaps short enough to pass */
-function handsFit(hands: readonly Hand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): boolean {
+export function handsFit(hands: readonly LaneHand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): boolean {
     if (hands.length < 2) return true;
     const cycle = tiles_per_tick * window_cycle_ticks;
     const mod = (value: number) => ((value % cycle) + cycle) % cycle;

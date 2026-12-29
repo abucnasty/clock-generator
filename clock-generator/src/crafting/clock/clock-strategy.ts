@@ -120,10 +120,11 @@ export function strategyListedAs(strategy: ClockStrategy, listing: ListingSettin
 /**
  * The id of an alternative, derived from the strategy and the settings of its clock (the maker that made it is `ClockAlternative.maker`):
  * the router's id for Coordinated Sources, else the strategy's, with `_observed` for the Takt Batches of the observed tuning method; then
- * `_N` for the second and later clocks of a strategy that makes several, `_swings_N` for another output count, `_lcm_N` for the repeat of the smaller Time-Study clock and of the clock on twice the period, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
+ * `_N` for the second and later clocks of a strategy that makes several, `_swings_N` for another output count, `_lcm_N` for the repeat of the smaller Time-Study clock and of the clock on twice the period, `_exact_hands` or
+ * `_exact_hands_one_cycle` for the clocks planned with exact hands, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
  * `_subtick` for the subtick clock. Two clocks of one build with the same id are an error of the makers, found by `assertDistinctIds`.
  */
-export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number; clock_number?: number }): string {
+export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number; clock_number?: number; exact_hands?: "own_cycles" | "one_cycle" }): string {
     const cycle = (kind: WindowCycleSetting["kind"]) => strategy.settings.window_cycle.some(it => it.kind === kind);
     if (strategy.id === null) return strategy.routing.router;
     return [
@@ -132,6 +133,7 @@ export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_
         ...(maker.clock_number === undefined || maker.clock_number === 1 ? [] : [String(maker.clock_number)]),
         ...(maker.offers_output_count === true ? ["swings", String(strategy.output_swings)] : []),
         ...(maker.repeat_lcm === undefined ? [] : ["lcm", String(maker.repeat_lcm)]),
+        ...(maker.exact_hands === undefined ? [] : [maker.exact_hands === "one_cycle" ? "exact_hands_one_cycle" : "exact_hands"]),
         ...(cycle("shorter_window_cycle") ? ["shorter_window_cycle"] : []),
         ...(strategy.settings.shared_windows === "shared_enable_windows" ? ["shared"] : strategy.settings.shared_windows === "window_a_swing" ? ["per_hand"]
             : strategy.settings.shared_windows === "metered_takers" ? ["metered_takers"] : []),

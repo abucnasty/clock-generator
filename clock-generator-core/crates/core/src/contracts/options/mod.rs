@@ -113,6 +113,13 @@ pub struct RunOptions {
     /// With `fill_late_output_hands`, also run the belt-fed inputs that one window cannot feed on their latch alone
     /// (`RunOptions.belt_inputs_on_latch`): only `true` is asked. Refused by name without `fill_late_output_hands`
     pub belt_inputs_on_latch: Option<bool>,
+    /// Hold each output inserter to its planned hands with no slack, and refill the ingredients of the output machines from
+    /// below their insertion limit (`RunOptions.exact_output_hands`): only `true` is asked. Refused by name in a run that
+    /// is not a planning run
+    pub exact_output_hands: Option<bool>,
+    /// With `exact_output_hands`, give no machine an output cycle of its own (`RunOptions.one_output_cycle`): only `true`
+    /// is asked. Refused by name without `exact_output_hands`
+    pub one_output_cycle: Option<bool>,
     /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
     /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
     pub keep_output_buffers: Option<bool>,

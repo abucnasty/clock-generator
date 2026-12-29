@@ -476,7 +476,9 @@ if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('imports the edited 
     expect(saved()).toEqual(before);
 });
 
-if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
+// one edit of each state that a late reply could set back: the ticks are in `import_selections`, a split is in `planned`, and a rate,
+// like a section or a typed speed, is in `pending_import`
+if (part === 'waiting') it.each(['unticks a list', 'picks a split', 'types a rate'])('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
     const { text, edit, expectEdit } = WAITING_EDITS[name];
     await openPage();
     const { before, dialog, stored } = await pressAndHold(text);
@@ -486,6 +488,8 @@ if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('keeps the dialog op
     expect(saved()).toEqual(before);
     expect(stored_asks).toHaveLength(1);
     expectEdit(await importIt());
+    await undo();
+    expect(saved()).toEqual(before);
 });
 
 if (part === 'waiting') it('keeps the dialog open when the blueprint comes while the user is still typing a rate', async () => {
@@ -558,12 +562,15 @@ if (part === 'edges') it.each(['opens a saved build', 'deletes the build', "load
 
 if (part === 'edges') it('imports on a new press after an opening that failed stopped the first one', async () => {
     const { other_key } = await openTwoBuilds();
-    const { stored } = await pressAndHold(foundriesScaffold);
+    const { before, stored } = await pressAndHold(foundriesScaffold);
     localStorage.setItem(other_key, 'no build');
     await click(header().getByLabelText(/^Build: /));
     await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
     expectRowsOnEntities(await importIt());
     await stored.release();
+    // both presses import the same build: a late second import shows only in what Undo gives back
+    await undo();
+    expect(saved()).toEqual(before);
 });
 
 // ---------------------------------------------------------------- a paste over an open build

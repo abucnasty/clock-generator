@@ -29,7 +29,7 @@ fn input_window_and_takes(recipe: &str, prototype: &str, speed: f64, (ingredient
     plan.total_duration_ticks = Fraction::whole(10_000);
     plan.cycle_multiplier = None;
     plan.transfers.iter_mut().find(|t| t.entity == "inserter:1").unwrap().total = Fraction::parse(swings).unwrap();
-    let controls = controls_of(&world, &labels, &b, &plan, &[], 0, false, false, &Default::default()).unwrap();
+    let controls = controls_of(&world, &labels, &b, &plan, &[], 0, Default::default(), &Default::default()).unwrap();
     let input = labels.inserters.iter().position(|(id, _)| id == "inserter:1").unwrap();
     let ControlKind::Planned(nodes) = &controls.inserters[input].kind else { panic!("a planned control") };
     let width = nodes.iter().find_map(|node| match node {

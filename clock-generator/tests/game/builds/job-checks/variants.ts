@@ -321,7 +321,7 @@ const super_capacitor_witness: JobCheck[] = [{
     run: ({ config, generated }) => {
         const selected = selectedOf(generated);
         const { result, assessment } = selected;
-        expect(generated.alternatives.filter(clock => clock.maker !== 'takt-witness')).toHaveLength(3);
+        expect(generated.alternatives.filter(clock => clock.maker !== 'takt-witness')).toHaveLength(4);
         expect(result.simulation_duration.ticks).toBe(10648);
         expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
             as_built: { holds: true, start_phases_checked: 12 } });
