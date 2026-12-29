@@ -4,11 +4,14 @@ import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import type { GameNames } from './gameNames';
 import { advisoryLine, type Advisory } from './advisory';
-import type { ChestFormData, DrillFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
+import type { BeltFormData, ChestFormData, DrillFormData, GroundInserterNote, InserterFormData, MachineFormData } from './configForm/formData';
 import { entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, unknownRecipeProblem, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
+import type { Suppliers } from './inferInserterItems';
 import { sharedDrillSlots } from './sharedDrillSlots';
+import { sharedItemSlots } from './sharedItemSlots';
+import type { CraftingMachineData, RecipeLookup } from '../worker/types';
 
 /** Structured check failures retain their identity when they cross the worker boundary. */
 export type ValidationDiagnostic =
@@ -33,9 +36,10 @@ export interface BuildValidationIssue extends Problem {
      * 'refusal': one problem of the refusal of a build no clock can hold, which is a refusal of the build as a whole.
      * 'import': an advisory about entities the paste left out.
      * 'drills': the warning that drills with different ores share the free slots of a container.
+     * 'items': the warning that different items, which not only drills bring, share them.
      * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
-    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter' | 'drills';
+    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter' | 'drills' | 'items';
     field_target?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
@@ -133,11 +137,16 @@ interface Input {
     coverage: InserterCoverageIssue[];
     chests: ChestFormData[];
     inserters: InserterFormData[];
-    machines: { id: number }[];
-    /** Named by id in the location of a schema error; left out, a belt is named by its place in the list */
-    belts?: { id: number }[];
+    /** Whole rows, or their ids alone, which say nothing of what a machine brings into a container */
+    machines: (MachineFormData | { id: number })[];
+    /** Named by id in the location of a schema error; left out, a belt is named by its place in the list. Whole rows, or their ids alone, as the machines */
+    belts?: (BeltFormData | { id: number })[];
     /** The drills, whose ores may share the free slots of a container; left out, none */
     drills?: readonly DrillFormData[];
+    /** The recipes, for what machines put into a container and take from it; left out, not known */
+    getRecipeInfo?: RecipeLookup;
+    /** The crafting machines of the game data, for the fuel a machine takes from a container; left out, none */
+    crafting_machines?: CraftingMachineData;
     chest_issues: OutputChestIssue[];
     coverageText: (issue: InserterCoverageIssue) => string;
     /** The live refusal of an inserter that is out of scope, shown in place of its coverage */
@@ -175,7 +184,7 @@ const NEVER_READY = 'without reaching ready state';
 
 /** The advisories that can explain a run's error, for the view that shows the error without the Build check */
 export function advisoriesOfError(error: string | null, issues: readonly Pick<BuildValidationIssue, 'advisory'>[]): Advisory[] {
-    return error?.includes(NEVER_READY) ? issues.flatMap(({ advisory }) => advisory?.kind === 'shared-drill-slots' ? [advisory] : []) : [];
+    return error?.includes(NEVER_READY) ? issues.flatMap(({ advisory }) => advisory?.kind === 'shared-drill-slots' || advisory?.kind === 'shared-item-slots' ? [advisory] : []) : [];
 }
 
 /** One issue per cause, shared by the panel, navigation and blocking error count. */
@@ -250,8 +259,17 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     if (input.pickups_not_tested?.length) {
         advise('belt-pickup-not-tested', 'warning', 'calibration', { kind: 'pickup-not-tested', pickups: [...input.pickups_not_tested] });
     }
-    for (const shared of sharedDrillSlots(input.drills ?? [], input.chests)) {
+    const suppliers: Suppliers = {
+        machines: input.machines.filter((row): row is MachineFormData => 'recipe' in row), belts: (input.belts ?? []).filter((row): row is BeltFormData => 'lanes' in row),
+        chests: input.chests, inserters: input.inserters, drills: input.drills ?? [], getRecipeInfo: input.getRecipeInfo,
+    };
+    // one advisory for a container: that of its items, which names the ores too, else that of its drills
+    const shared_items = sharedItemSlots(suppliers, input.crafting_machines);
+    for (const shared of sharedDrillSlots(suppliers.drills, input.chests).filter(({ chest_id }) => !shared_items.some(it => it.chest_id === chest_id))) {
         advise(`shared-drill-slots:${shared.chest_id}`, 'warning', 'drills', { kind: 'shared-drill-slots', shared });
+    }
+    for (const shared of shared_items) {
+        advise(`shared-item-slots:${shared.chest_id}`, 'warning', 'items', { kind: 'shared-item-slots', shared });
     }
     if (input.splitter_route_note) {
         advise('splitter-route-unchecked', 'warning', 'splitter', { kind: 'splitter-route-unchecked', text: input.splitter_route_note });
