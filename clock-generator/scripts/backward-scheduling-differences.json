@@ -141,6 +141,7 @@
    "cause": "own_ingredient_from_store",
    "kind": "starts",
    "clocks": {
+    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 1,
     "config-IRON_ORE_VOIDER_400_OVERBEACONED": 2
    }
   },
