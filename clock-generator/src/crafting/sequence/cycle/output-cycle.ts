@@ -166,7 +166,7 @@ function createDestroyedPlan(
     const planOf = (hands: number, exhaust?: readonly ExhaustPlan[]): OutputCyclePlan => {
         const window_cycle_ticks = composedPeriod(ticks_per_hand, hands, target_production_rate.exact_setpoint);
         const balance = destroyedTargetBalance([...machines], entity_registry, config, item, fraction(hands),
-            (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought));
+            (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought), window_cycle_ticks);
         const plan: OutputCyclePlan = {
             total_duration: Duration.ofTicks(window_cycle_ticks.toDecimal(), target_production_rate.exact_setpoint && ratioOf(window_cycle_ticks)),
             total_duration_ticks: window_cycle_ticks,

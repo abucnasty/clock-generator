@@ -40,7 +40,7 @@ function endsOf(edge: PlannerEdge, nodes: ReadonlyMap<string, PlannerNode>, port
 
 /**
  * Why an edge is terminal, by the traits of its ends (P3 1.4), or null. `taken` holds every port some edge takes from;
- * `filled` every entity some edge drops into.
+ * `filled` every entity some edge drops the target's item into.
  */
 function terminalOf(
     edge: PlannerEdge,
@@ -68,10 +68,13 @@ function terminalOf(
         if (exporting) return "export-lane";
         if (!taken.has(to)) return "output-lane";
     }
-    // a destroyed target: brought into a machine that uses it, from a container or a belt the build puts nothing into
+    // a destroyed target: brought into a machine that uses it, from outside the build (`insertersBringingIn`): from an
+    // infinity chest that gives it (`isConstantSupplyOf`), or from where the build does not put it
     if (target.counts === "destroyed" && edge.via === "inserter" && sameItem(edge.item, target.item) && sink.kind === "machine"
         && sink.production.inputs.some(input => sameItem(input.item, edge.item))
-        && (source.kind === "container" || source.kind === "lane") && !filled.has(source.entity)) {
+        && (source.kind === "container" || source.kind === "lane")
+        && (!filled.has(source.entity) || source.kind === "container" && source.storage.constant_supply
+            && source.storage.gives.some(it => sameItem(it, edge.item)))) {
         return "destroyed";
     }
     return null;
@@ -124,7 +127,7 @@ export function plannerGraphOf(facts: PlannerFacts, target: PlannerTarget = fact
     const carrying = facts.edges.flatMap((edge, at) => edge.lands_in === null ? [] : [{ edge, ...ends[at] }]);
 
     const taken = new Set(carrying.flatMap(edge => edge.from_ports));
-    const filled = new Set(carrying.map(edge => nodes.get(edge.edge.to)!.entity));
+    const filled = new Set(facts.edges.filter(edge => sameItem(edge.item, target.item)).map(edge => nodes.get(edge.to)!.entity));
     const edges: GraphEdge[] = facts.edges.map((edge, at) => ({
         key: edge.key,
         via: edge.via,

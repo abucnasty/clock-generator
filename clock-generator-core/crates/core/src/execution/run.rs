@@ -159,12 +159,10 @@ fn on_the_planner(c: &config::InserterConfig) -> bool {
 /// each inserter of a cold run with no configured control, by id, in `createForEntityId`'s order: an output inserter of
 /// the plan is refused by name (its tree in a cold run is not ported; no run); one with a run clock is on
 /// `unplannedInserterClocked`; a fuel-only one with none (always in TypeScript, reached by no request) and any other are
-/// refused by name. The branches before
-/// (results that come too rarely, a target that counts an item destroyed) are refused before the run
-/// (`refused_before_the_run`). In a run of the copies an inserter of a later copy takes the control the factory makes for
-/// its twin in the config's copy (`twinOf`, unclocked-run.ts 1331-1337): the twin's clock of `clocks`, made over every
-/// copy's build on the twin's crafting share, never the clock made for the later copy's own id, whose machine has no
-/// planned share.
+/// refused by name. The branch before (results that come too rarely) is refused by the plan. In a run of the copies an
+/// inserter of a later copy takes the control the factory makes for its twin in the config's copy (`twinOf`,
+/// unclocked-run.ts 1331-1337): the twin's clock of `clocks`, made over every copy's build on the twin's crafting
+/// share, never the clock made for the later copy's own id, whose machine has no planned share.
 fn cold_planner_controls(build: &config::Build, b: &plan::PlanBuild, plan: &plan::Plan, clocks: &[plan::InserterClock]) -> Res<Vec<(String, Control)>> {
     let mut out = Vec::new();
     for id in build.planner_inserter_ids() {
@@ -272,10 +270,6 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
     // a fuel-only inserter and one that takes only by-products (their clocks), in a run of the copies for a fuel-only one
     // only; the rest, decided by the config, here
     if !planning && input.config.inserters.iter().any(on_the_planner) {
-        let (setpoint, _) = plan::targets_of(&input.config.setpoint, input.config.overrides.as_ref())?;
-        if setpoint.destroyed {
-            return Err("a cold run with an inserter on the planner's control under a target that counts an item destroyed (not ported)".into());
-        }
         let made;
         let build = match build {
             Some(b) => b,

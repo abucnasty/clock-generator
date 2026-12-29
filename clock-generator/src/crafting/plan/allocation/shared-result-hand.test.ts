@@ -78,6 +78,9 @@ const intoBufferChest = (shared: Partial<Inserter>) => build({
     inserters: [inserter(3, machine(1), chest(15), carries("copper-cable"))], shared,
 });
 
+/** Chest 11 as a buffer chest: an infinity chest brings the circuits from outside also where the build puts some back */
+const fromBufferChest = (config: Config): Config => ({ ...config, chests: config.chests!.map(it => it.id === 11 ? { id: 11, type: "buffer-chest", storage_size: 10, item_filter: itemRef(CIRCUIT) } : it) });
+
 const withAssembler = (shared: Partial<Inserter>) => build({
     machines: [recycler(1, CIRCUIT), { id: 2, recipe: { name: "display-panel", quality: "normal" }, productivity: 0, crafting_speed: 1.25 }],
     chests: [infinityChest(12, ["iron-plate"])],
@@ -205,7 +208,7 @@ describe("a shared result hand that a check of the build refuses", () => {
         ["a chest that is not in the build, which leaves the feasibility pass without a graph",
             () => build({ inserters: [inserter(8, chest(99), chest(15), carries("coal"))] }), "99 does not exist"],
         ["a target that the build also puts into its supply, which leaves no machine to destroy it",
-            () => build({ inserters: [inserter(8, chest(14), chest(11), carries(CIRCUIT))], shared: BULK }), "No machine takes electronic-circuit in from outside the build"],
+            () => fromBufferChest(build({ inserters: [inserter(8, chest(14), chest(11), carries(CIRCUIT))], shared: BULK })), "No machine takes electronic-circuit in from outside the build"],
     ])("%s", (_, configOf, text) => {
         for (const [, enter] of ways_in) expect(refusedBy(() => enter(configOf())).message).toContain(text);
     });
