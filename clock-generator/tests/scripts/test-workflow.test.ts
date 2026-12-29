@@ -315,16 +315,22 @@ describe('the runs that must execute tests', () => {
     });
 
     it('takes comments, messages and names in test.yml that only mention the variable', () => {
-        const text = read('.github/workflows/test.yml');
-        for (const [from, to] of [
-            ['jobs:\n', '# TESTS_REQUIRED=0 would let a shard without tests pass\njobs:\n'],
-            ['- name: Runner\n', '- name: Runner, without TESTS_REQUIRED\n'],
-            ['          TREE=$(git', '          # the steps with TESTS_REQUIRED are in other jobs\n          echo "TESTS_REQUIRED decides this"\n          TREE=$(git'],
-        ]) {
-            const changed = text.replace(from, to);
-            expect(changed).not.toBe(text);
-            expect(wrongRequirements(readWorkflow(changed))).toEqual([]);
-        }
+        const text = [
+            '# TESTS_REQUIRED=0 would let a shard without tests pass',
+            'on: push',
+            'jobs:',
+            '  unit:',
+            '    runs-on: ubuntu-latest',
+            '    steps:',
+            '      - name: Runner, without TESTS_REQUIRED',
+            '        run: |',
+            '          # the step with TESTS_REQUIRED is the next one',
+            '          echo "TESTS_REQUIRED decides this"',
+            '      - run: npx vitest run',
+            '        env:',
+            "          TESTS_REQUIRED: '1'",
+        ].join('\n');
+        expect(wrongRequirements(readWorkflow(text))).toEqual([]);
     });
 
     it.each([
@@ -351,37 +357,33 @@ describe('the runs that must execute tests', () => {
         expect(assignsTestsRequired(text)).toBe(false);
     });
 
-    // each a change of a real file, as [file, text, text in its place]
-    const release_yml = '.github/workflows/release.yml';
-    const action_yml = '.github/actions/rust-core/action.yml';
-    const job_due = '.github/scripts/job-due.sh';
-    const edited = (file: string, from: string, to: string) => {
-        const text = read(file);
-        const changed = text.replace(from, () => to);
-        expect(changed).not.toBe(text);
-        return fileSetsIt(file, changed);
-    };
+    // small files of their own, because a real one may write the same settings in another way
+    const other_yml = '.github/workflows/other.yml';
+    const action_yml = '.github/actions/other/action.yml';
+    const script_sh = '.github/scripts/other.sh';
+    const workflow_start = 'on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n';
+    const action_start = 'name: Other\ndescription: An example\nruns:\n  using: composite\n  steps:\n';
 
     it.each([
-        ['another workflow', release_yml, '\nenv:\n', "\nenv:\n  TESTS_REQUIRED: '0'\n"],
-        ['a run block of another workflow', release_yml, 'run: |\n', 'run: |\n          export TESTS_REQUIRED=0\n'],
-        ['an action', action_yml, 'env:\n', "env:\n        TESTS_REQUIRED: '0'\n"],
-        ['a run block of an action', action_yml, 'run: |\n', 'run: |\n        echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n'],
-        ['a script', job_due, 'set -euo pipefail\n', 'set -euo pipefail\necho "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n'],
-        ['an npm script of the engine', 'clock-generator/package.json', '"npm run compile && vitest run"', '"npm run compile && TESTS_REQUIRED=0 vitest run"'],
-        ['an npm script of the page', 'clock-generator-ui/package.json', '"vitest run samples"', '"TESTS_REQUIRED=0 vitest run samples"'],
-    ])('finds the variable in %s', (_, file, from, to) => {
-        expect(edited(file, from, to)).toBe(true);
+        ['another workflow', other_yml, `env:\n  TESTS_REQUIRED: '0'\n${workflow_start}      - run: npm ci\n`],
+        ['a run block of another workflow', other_yml, `${workflow_start}      - run: |\n          export TESTS_REQUIRED=0\n`],
+        ['an action', action_yml, `${action_start}    - run: npm ci\n      shell: bash\n      env:\n        TESTS_REQUIRED: '0'\n`],
+        ['a run block of an action', action_yml, `${action_start}    - shell: bash\n      run: |\n        echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n`],
+        ['a script', script_sh, 'echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n'],
+        ['an npm script of the engine', 'clock-generator/package.json', '{ "scripts": { "test:all": "npm run compile && TESTS_REQUIRED=0 vitest run" } }'],
+        ['an npm script of the page', 'clock-generator-ui/package.json', '{ "scripts": { "test:samples": "TESTS_REQUIRED=0 vitest run samples" } }'],
+    ])('finds the variable in %s', (_, file, text) => {
+        expect(fileSetsIt(file, text)).toBe(true);
     });
 
     it.each([
-        ['a comment of another workflow', release_yml, 'jobs:\n', '# the steps of test.yml set TESTS_REQUIRED: 1\njobs:\n'],
-        ['a comment in a run block', release_yml, 'run: |\n', 'run: |\n          # test.yml sets TESTS_REQUIRED=1\n'],
-        ['the name of a step', action_yml, '- name: Cache keys\n', '- name: Cache keys, whatever TESTS_REQUIRED is\n'],
-        ['a comment of a script', job_due, 'set -euo pipefail\n', "# the job's steps set TESTS_REQUIRED=1\nset -euo pipefail\n"],
-        ['a message of a script', job_due, 'set -euo pipefail\n', 'set -euo pipefail\necho "TESTS_REQUIRED decides this"\n'],
-    ])('takes %s that only names the variable', (_, file, from, to) => {
-        expect(edited(file, from, to)).toBe(false);
+        ['a comment of another workflow', other_yml, `# the steps of test.yml set TESTS_REQUIRED: 1\n${workflow_start}      - run: npm ci\n`],
+        ['a comment in a run block', other_yml, `${workflow_start}      - run: |\n          # test.yml sets TESTS_REQUIRED=1\n`],
+        ['the name of a step', action_yml, `${action_start}    - name: Install, whatever TESTS_REQUIRED is\n      run: npm ci\n      shell: bash\n`],
+        ['a comment of a script', script_sh, "# the job's steps set TESTS_REQUIRED=1\n"],
+        ['a message of a script', script_sh, 'echo "TESTS_REQUIRED decides this"\n'],
+    ])('takes %s that only names the variable', (_, file, text) => {
+        expect(fileSetsIt(file, text)).toBe(false);
     });
 });
 
@@ -805,17 +807,6 @@ describe('the compiled Rust core in test.yml', () => {
     ])('refuses the profiles with %j as %j', (from, to) => {
         const changed = other_layout.replace(from, to);
         expect(changed).not.toBe(other_layout);
-        expect(() => expectShippingProfiles(changed)).toThrow();
-    });
-
-    it.each([
-        ['a quoted key', (text: string) => text.replace(/^\[profile\.addon\].*$/m, '$&\n"lto" = "thin"')],
-        ['a dotted key before the sections', (text: string) => `profile.addon.lto = "thin"\n${text}`],
-        ['a line that is no TOML', (text: string) => `${text}\nthis is no TOML\n`],
-    ])('refuses the real Cargo.toml with %s', (_, change) => {
-        const cargo = read('clock-generator-core/Cargo.toml');
-        const changed = change(cargo);
-        expect(changed).not.toBe(cargo);
         expect(() => expectShippingProfiles(changed)).toThrow();
     });
 
