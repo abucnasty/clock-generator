@@ -412,8 +412,10 @@ of each tier's preflight run is exact at a shift of 4 and nowhere else). The clo
 inserter in the first two ticks after the clock starts, which matters where the latency carries a window that ends at
 the period's end (or a start inside a window) into ticks 0-1; in the 11 such runs the game follows the rule, the
 simulator without it in none. A near-lane-2 crafting build needs its machine mirrored as well as the reflection
-(`reflectOrdinaryPickup` turns it half a turn, leaving its fluid inputs off the pipes). The 57 clocked runs are pinned
-by `pickup-clock-cold-start-mechanics.test.ts` (the simulator from placement, the stored windows against the recorded clock) against `tests/game/builds/pickup-clock-start-controls.json` (`cold_start`).
+(`reflectOrdinaryPickup` turns it half a turn, leaving its fluid inputs off the pipes).
+The [cold-start replay](../../tests/core/replays/pickup-clock-cold-start-mechanics.test.ts) runs the simulator from placement
+against the 57 clocked runs in `tests/game/builds/pickup-clock-start-controls.json` (`cold_start`).
+Where the stored windows can rebuild the clock, the replay compares its hash with the recorded hash.
 
 One later hand differs: on the backed turbo entrance started inside a window, a hand that comes back from its swing in
 the tick the output inserter takes the machine's products off its output block waits a tick in the game and not in

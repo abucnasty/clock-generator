@@ -305,14 +305,15 @@ probe, every period on the placement lattice, and both series as kept. Its probe
 (`pickup-clock-cold-start-probe.lua`) only observes. The raw runs, the scratch fixture they came from and their
 analyses were not kept in the repository.
 
-`pickup-clock-cold-start-mechanics.test.ts` runs the simulator from each cold start and holds both clocked inserters'
+The [cold-start replay](../../core/replays/pickup-clock-cold-start-mechanics.test.ts) runs the simulator from each cold start and holds both clocked inserters'
 counts in every tick and their items in every period: 57 of 57, the input of one held only by its output (a hand back
 from its swing as the output block is lifted, a tick early in the simulator, once). On the engine before the clock's
 start rule the 11 runs where a window the latency carries over the period's end reaches ticks 0-1 fail, and the
 other 46 pass.
 
-The same test builds each run's clock from its stored windows and requires the hash the run was recorded on (the four
-fractional-clock runs of the fast tier cannot be rebuilt from windows, and the test says so). `clock-controls.test.ts` checks the clock of each run started at the period's
+The replay rebuilds clocks from their stored windows and compares their hashes with the recorded hashes.
+It leaves out physical clocks from this comparison since the windows alone cannot reproduce them.
+`clock-controls.test.ts` checks the clock of each run started at the period's
 beginning (a side pickup fixture on near lane 1, and the over-the-hood run) against the record's recommended clock of its fixture, with no generation.
 
 ```bash
@@ -348,9 +349,9 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
 - A game test checks the hash of the clock it generated against the recorded one before it starts Factorio
   (`pickup-clock-capture.ts`; `BELT_CLOCK_CALIBRATE=1` skips the check to record a new summary).
 - The cold starts (`pickup-clock-start-controls.json`, `cold_start`) keep the same pair per clock:
-  `clock_sha256` (checked by `pickup-clock-cold-start-mechanics.test.ts` against the clock the stored windows build and the fixture's
-  pin, and for the runs started at the period's beginning by `clock-controls.test.ts` against the record's selection)
-  and `recorded_clock_sha256` (checked by the game test).
+  `clock_sha256` and `recorded_clock_sha256`. The [controls test](pickup-clock-cold-start-mechanics.test.ts) compares the two
+  and verifies the fixture's pin for side pickups that start at the beginning of the window cycle in the original decider order.
+  The [replay](../../core/replays/pickup-clock-cold-start-mechanics.test.ts) verifies the hash of each clock it rebuilds from windows.
 - Nine scaffold-recordings builds expect values that belong to one clock (agricultural science having the dips of its five copies
   after its staged start and no difference, agricultural science with backpressure on the belts the same (it is recorded from the
   staged start too), what each of the
@@ -578,7 +579,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/front-clock-new \
 
 ## Blocked output at belt stack sizes 1–4
 
-`blocked-output-clock.game.test.ts` enumerates 16 controls ([blocked-output-clock-fixtures.ts](blocked-output-clock-fixtures.ts)):
+`blocked-output-clock.game.test.ts` runs the [turbo belt fixtures](blocked-output-clock-fixtures.ts) at stack sizes 1–4:
 iron gears at 5/s in a legendary assembler 3 (crafting speed 3.125, no modules or beacons), fed by a legendary stack
 inserter from an infinity chest of iron plates; the output stack inserter drops onto a belt of the case's tier that
 runs ten tiles to a loader into an infinity chest. The probe ([blocked-output-clock-probe.lua](blocked-output-clock-probe.lua))
@@ -588,21 +589,21 @@ disturbance is the output alone: the loader is removed at period 66 and rebuilt 
 from period 96 to 130. The capture runner takes the scenario's own probe, intervention and hardware check
 (a chest-fed input, crafting speed 3.125, every drop the case's stack size, hands of 15 at stack size 3 and 16 otherwise).
 
-[blocked-output-clock-controls.json](blocked-output-clock-controls.json) holds the 16 native summaries, recorded on
-Factorio 2.1.21 on `b9fd341b` (#277); express stack 3 again on `6367fc83`, for the shifted swings clock of 1,440 ticks it selects
-now. **All 16 recommended clocks are stable and meet exact baseline (63 periods) and recovery output (33 periods).** Output stops one to ten periods into the block, once the belt behind the drop is full (about 39
+[blocked-output-clock-controls.json](blocked-output-clock-controls.json) holds the current turbo belt summaries.
+The earlier series covered 16 cases in Factorio 2.1.21 on `b9fd341b` (#277), with express stack 3 recorded again
+on `6367fc83` for the shifted swings clock of 1,440 ticks.
+**All 16 recommended clocks in that series were stable and met exact baseline (63 periods) and recovery output (33 periods).** Output stops one to ten periods into the block, once the belt behind the drop is full (about 39
 stacks), where the simulator holds the output inserter at once; the periods judged after the release are the same in
-both ([experiments](../../../docs/belt-pickup/experiments.md#generated-clocks-and-drops)). The portable
-`blocked-output-clock-mechanics.test.ts` checks all 16 controls against the fixture config, the documentation and the
-belt-drop calibration's drop figures, and runs a plain clock built from those figures through the block and release in
-the simulator, without generating a clock. The selection and exported clock (each entry's `generation`) of the three cases in
-[blocked-output-clock-cases.ts](blocked-output-clock-cases.ts) (the even-hands and shifted-swings paths, and the longest drop) are
-checked against the record's `blocked-` jobs by `clock-controls.test.ts`, which also checks them against the native summary beside them.
+both ([experiments](../../../docs/belt-pickup/experiments.md#generated-clocks-and-drops)).
+The [controls test](blocked-output-clock-mechanics.test.ts) verifies the turbo belt recordings and the drop figures from the belt-drop calibration.
+The [blocked-output replay](../../core/replays/blocked-output-clock-mechanics.test.ts) runs a plain clock through the block and release in the simulator.
+It measures recovery without generating a clock. [The selection examples](blocked-output-clock-cases.ts) cover two paths through the generator.
+`clock-controls.test.ts` compares each selection and exported clock with the record's `blocked-` job and the native summary.
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/blocked-output-new \
   npm run test:game -- tests/game/builds/blocked-output-clock.game.test.ts \
-  -t '^blocked output clock: blocked-output-express-stack-3$'
+  -t '^blocked output clock: blocked-output-turbo-stack-3$'
 ```
 
 ## Containers between two inserters

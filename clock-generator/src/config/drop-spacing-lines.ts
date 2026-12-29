@@ -22,7 +22,8 @@ import { plannedOutputLinesOf } from './output-lines-plan';
 // lies at (p - v t) mod L, with v the tiles the belt moves in a tick and L = v P the tiles it moves in a window cycle. Two
 // hands can only wait for each other when their stretches overlap there. Not every overlap makes a hand wait: the game takes
 // a stack that leaves less than its room to the one behind it. So for hands that overlap the replay of the lane model says
-// whether they fit and how long a hand waits (drop-spacing.test.ts sets the answer against the model).
+// whether they fit and how long a hand waits. In drop-spacing.test.ts an independent replay moves the stacks
+// one tick at a time using the rule recorded in the game. It times the last stack of each hand with and without the other hands.
 //
 // Taken from the config: the places and facings of the inserters, the way the belt runs at the drop
 // and `setpoint.copy_offset`. Taken from the clock: the ticks at which each inserter starts a hand.

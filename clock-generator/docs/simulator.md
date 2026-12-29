@@ -387,8 +387,12 @@ of the unit stands `k` times `setpoint.copy_offset` from it (copies in rows of t
 that starts at tick `t` at place `p` lies at `(p - v t) mod L` with `v` the tiles the belt moves in a tick and `L = v P` the tiles it moves in
 a period of `P` ticks, and takes a quarter tile for each stack of the hand: a hand of 16 at stack size 4 takes one tile. Hands whose
 stretches do not overlap never wait for each other. For hands that overlap, a replay of `LaneTraffic` says whether one of them waits, and for how
-many ticks: with a short overlap both can go down without a wait. Two hands land on each other when they overlap and one of them waits
-(`drop-spacing.test.ts` compares this with the lane model on random layouts). On the grenade build (seven copies 12 tiles apart, a turbo belt that moves 14 tiles in 112 ticks) the 14 hands of a line
+many ticks: with a short overlap both can go down without a wait. Two hands land on each other when they overlap and one of them waits.
+The [drop spacing test](../src/config/drop-spacing.test.ts) replays the same layouts independently of `LaneTraffic`.
+It uses the rule recorded in the game to move the stacks one tick at a time until the lane repeats.
+The wait is how many ticks later a hand drops its last stack than it would on its own.
+
+On the grenade build (seven copies 12 tiles apart, a turbo belt that moves 14 tiles in 112 ticks) the 14 hands of a line
 fit when the inserters of a line start together and land on each other when the two inserters of each copy start 56 ticks apart; in the game a
 hand moved one tile off its place waited 6 ticks and the others did not wait. Places come from the exported positions and the side each
 inserter takes from, the way the belt runs from Sidecar 0.14.0 (without it the check is made both ways and told only when they agree), and
@@ -505,7 +509,7 @@ Without the line, the run had no assembler short.
 
 A section can state several lines. Each group of `stretch_groups` ends in an infinite end of its own, with a loader on
 each lane. An output inserter that `side_belts` names drops on its own side belt. The lithium plate sample's scaffold
-shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/shared-lanes/output-belt-run.test.ts`): two rows of three
+shows it (`tests/configs/lithium-rows.ts`, [lithium plate replay](../tests/core/replays/lithium-output-replay.test.ts)): two rows of three
 furnaces, each row's plates on a line of its own. In the game (Factorio 2.1.24), one clock made 5,120 to 5,680 of its
 5,760 plates a period. With furnaces 7 and 8 off the lines, it made 5,152, then 5,728. With one furnace a row on
 the lines, it made 5,760 in every period. The run gives the same: short, short, full. Another clock made its plates
