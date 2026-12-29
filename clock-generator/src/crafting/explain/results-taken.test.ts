@@ -7,8 +7,9 @@ import { resultTakersOf, resultsTakenOf } from "./results-taken";
 
 const chest = (id: number) => ({ type: "chest", id });
 
-/** Whether two inserters of these stack sizes, which take `items` of recycled cliff explosives out of a car, took too few when they took `taken` over 80 crafts */
-async function isShort(sizes: [number, number], items: string[], taken: number): Promise<boolean> {
+/** Whether two inserters of these stack sizes, which take `items` of recycled cliff explosives out of a car, took too few when they took `taken` over this many crafts */
+async function isShort(sizes: [number, number], items: string[], taken: number, crafts: number): Promise<boolean> {
+    const length = crafts * 60 + 1;
     const taker = (id: number, stack_size: number, filters: string[]) =>
         ({ id, source: chest(3), sink: chest(2), prototype: "bulk-inserter", quality: "legendary", stack_size, filters: filters.map(name => itemRef(name)) });
     const others = ["barrel", "explosives", "calcite", "grenade"].filter(name => !items.includes(name));
@@ -29,19 +30,19 @@ async function isShort(sizes: [number, number], items: string[], taken: number):
     }));
     // a craft every 60 ticks, and everything that was taken is dropped at once
     const stock = {
-        machines: [{ machine_id: "machine:1", crafts_started: Array.from({ length: 4801 }, (_, tick) => Math.floor(tick / 60)), outputs: [] }],
-        inserters: [{ inserter_id: "inserter:2", held: Array.from({ length: 4801 }, (_, tick) => (tick < 2000 ? taken : 0)) }],
+        machines: [{ machine_id: "machine:1", crafts_started: Array.from({ length }, (_, tick) => Math.floor(tick / 60)), outputs: [] }],
+        inserters: [{ inserter_id: "inserter:2", held: Array.from({ length }, (_, tick) => (tick < 2000 ? taken : 0)) }],
     } as unknown as StockRecording;
     const [{ takers }] = resultsTakenOf(stock, resultTakersOf(createEntityRegistryFromConfig(config)), 1, 480);
     return takers.find(it => it.inserter_ids.length === 2)!.short;
 }
 
 it("the inserters that take results may each be off by what their own hand holds of them", async () => {
-    // 80 crafts give 20 barrels and 200 explosives, of which a window cycle is a tenth
-    // a hand of 12 holds 10 barrels: two of them may be 20 off
-    expect(await isShort([12, 12], ["barrel"], 0)).toBe(false);
-    // hands of 10 and 12 explosives: 220 less 22 and 22
+    // a window cycle has 8 crafts
+    // hands of 12 hold 10 barrels each: of the 40 barrels of 160 crafts, 2 of them in a window cycle, 20 may be missing beside those 2
+    expect([await isShort([12, 12], ["barrel"], 17, 160), await isShort([12, 12], ["barrel"], 18, 160)]).toEqual([true, false]);
+    // hands of 10 and 12 explosives: 80 crafts give 20 barrels and 200 explosives, 22 of them in a window cycle, and 22 more may be missing
     for (const sizes of [[10, 12], [12, 10]] as [number, number][]) {
-        expect([await isShort(sizes, ["barrel", "explosives"], 175), await isShort(sizes, ["barrel", "explosives"], 176)]).toEqual([true, false]);
+        expect([await isShort(sizes, ["barrel", "explosives"], 175, 80), await isShort(sizes, ["barrel", "explosives"], 176, 80)]).toEqual([true, false]);
     }
 });
