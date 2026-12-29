@@ -211,13 +211,94 @@ describe("what the controls of a generation refuse", () => {
     });
 });
 
-it.each([
-    ["its fuel", maker(2, "iron-plate", "steel-furnace", 2, "jellynut-seed"), ["iron-ore"]],
-    ["an ingredient", maker(2, "artificial-jellynut-soil", "assembling-machine-3", 1.25), ["landfill", "nutrients"]],
-])("says why a machine never starts that waits for the by-product of a full machine as %s", (_as, second, ingredients) => {
-    const config = jellyBuild(second, [arm(2, chest(1), machine(1), "nutrients"), arm(4, machine(1), machine(2), "jellynut-seed"), arm(5, chest(1), machine(2), ...ingredients), arm(6, machine(2), chest(2), second.recipe.name)],
-        { setpoint: { item: second.recipe, items_per_second: 0.05, copies: 1 } });
-    const says = "Machine 2 waits for jellynut seed, which machine 1 makes only as a by-product, and machine 1 is full of jelly before it makes enough. The clock generator cannot clock that yet.";
-    expect(errorOf(() => validateConfig(config))?.message).toBe(says);
-    expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(says);
-}, 60_000);
+describe("a machine that waits for the by-product of a machine that is full of its main product", () => {
+    const furnace = maker(2, "iron-plate", "steel-furnace", 2, "jellynut-seed"), soil = maker(2, "artificial-jellynut-soil", "assembling-machine-3", 1.25);
+    const [ore, ground] = [["iron-ore"], ["landfill", "nutrients"]];
+    /** Machine 2 makes 0.05 a second with seeds of machine 1, whose jelly chest 2 removes */
+    const seedBuild = (second: typeof furnace, ingredients: string[], hand: number) => {
+        const config = jellyBuild(second, [arm(2, chest(1), machine(1), "nutrients"), arm(4, machine(1), machine(2), "jellynut-seed"), arm(5, chest(1), machine(2), ...ingredients), arm(6, machine(2), chest(2), second.recipe.name)],
+            { setpoint: { item: second.recipe, items_per_second: 0.05, copies: 1 } });
+        return { ...config, inserters: config.inserters.map(it => ({ ...it, stack_size: hand })) } as Config;
+    };
+    /** The seeds come from an infinity chest, and machine 1, which nothing asks for anything then, is not there */
+    const control = (config: Config) => ConfigSchema.parse({ ...config, machines: config.machines.slice(1),
+        chests: [...config.chests!, { id: 9, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut-seed"), request_count: 200 }] }],
+        inserters: config.inserters.filter(it => it.id! > 3).map(it => it.id === 4 ? { ...it, source: chest(9) } : it) });
+    const stableRates = (config: Config) => generateClockAlternatives(config, { logger: quiet }).alternatives
+        .filter(it => it.verdict === "stable").map(it => it.assessment.items_per_second);
+
+    it.each([
+        // 6 hands of 16 plates, each 1.6 seconds at 90 kW: 144 kJ of a seed's 4 MJ. That is 3.456 seeds, which 172.8 crafts make, with
+        // a jellynut each: 10.8 hands of 16
+        ["its fuel", furnace, ore, 16, 11],
+        // 4 hands of 10 soil, a craft each: 8 seeds, which 400 crafts make, with a jellynut each: 40 hands of 10
+        ["an ingredient", soil, ground, 10, 40],
+    ])("gets a stable clock as its control does, where the by-product is %s", (_as, second, ingredients, hand, jellynut_hands) => {
+        const config = seedBuild(second, ingredients, hand);
+        expect(validateConfig(config).transfer_plan.entities.find(it => it.entity_id === "inserter:1")?.item_transfers).toMatchObject([{ numerator: jellynut_hands, denominator: 1 }]);
+        expect(stableRates(config)).toContain(0.05);
+        expect(stableRates(control(config))).toContain(0.05);
+    }, 60_000);
+
+    it("asks for no crafts of its own for a by-product that also comes from outside", () => {
+        const config = seedBuild(soil, ground, 10);
+        const { transfer_plan } = validateConfig(ConfigSchema.parse({ ...config, chests: [...config.chests!, { id: 9, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut-seed"), request_count: 200 }] }],
+            inserters: [...config.inserters, { ...arm(7, chest(9), machine(2), "jellynut-seed"), stack_size: 10 }] }));
+        // machine 1 brings 4 of the 8 seeds, asked of it as 4 jelly: one craft, which takes one jellynut
+        expect(transfer_plan.entities.find(it => it.entity_id === "inserter:1")?.item_transfers).toMatchObject([{ numerator: 1, denominator: 10 }]);
+    });
+
+    /** Machine 1 makes 4 jelly a second, so 0.02 seeds, and machine 2 half a plate, which burns 0.018 */
+    const jellyTarget = (config: Config) => ConfigSchema.parse({ ...config, setpoint: { item: itemRef("jelly"), items_per_second: 4, copies: 1 },
+        belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: furnace.recipe, stack_size: 4, consumption_per_second: 0.5 }, { ingredient: null, stack_size: 4 }] }],
+        inserters: config.inserters.map(it => it.id === 6 ? { ...it, sink: belt(2) } : it) });
+    it("is planned where the main product is the target and the by-product is the fuel of another machine", () => {
+        const { transfer_plan } = validateConfig(jellyTarget(seedBuild(furnace, ore, 16)));
+        expect(transfer_plan.entities.map(it => it.entity_id)).not.toContain("inserter:4");
+    });
+
+    it("clears away a by-product that another machine burns, but gets from elsewhere", () => {
+        const config = seedBuild(furnace, ore, 16);
+        const { alternatives } = generateClockAlternatives(jellyTarget({ ...config, chests: [...config.chests!, { id: 9, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut-seed"), request_count: 200 }] }],
+            inserters: [...config.inserters.map(it => it.id === 4 ? { ...it, sink: chest(2) } : it), arm(7, chest(9), machine(2), "jellynut-seed")] } as Config), { logger: quiet });
+        expect(alternatives.map(it => [it.verdict, it.assessment.items_per_second])).toContainEqual(["stable", 4]);
+        expect(alternatives[0].result.unplanned_inserter_clocks!["inserter:4"].kind).toBe("by-product");
+    }, 60_000);
+
+    it("gives a by-product that goes over a belt to a burner its short windows where the main product is the target", () => {
+        const config = seedBuild(furnace, ore, 16), target = jellyTarget(config);
+        const { alternatives, selected_index } = generateClockAlternatives(ConfigSchema.parse({ ...target,
+            belts: [...target.belts, { id: 5, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("jellynut-seed"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: [...target.inserters.map(it => it.id === 4 ? { ...it, sink: belt(5) } : it), arm(7, belt(5), machine(2), "jellynut-seed")] }), { logger: quiet });
+        const { verdict, assessment, ranking, result } = alternatives[selected_index];
+        expect([verdict, assessment.items_per_second, result.unplanned_inserter_clocks!["inserter:4"]?.kind]).toEqual(["stable", 4, "by-product"]);
+        // it woke 60 times a minute more with the window of a planned inserter
+        expect(ranking.wake_ups_per_minute).toBeLessThan(10);
+    }, 60_000);
+
+    const refuses = (config: Config, says: string) => {
+        expect(errorOf(() => validateConfig(config))?.message).toBe(says);
+        expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(says);
+    };
+    it("is refused with the numbers where too little of the main product is taken away", () => {
+        // 1 jelly a second is 0.25 crafts, which make 0.005 seeds. 0.05 soil is 0.005 crafts, which take 0.01
+        const config = seedBuild(soil, ground, 10);
+        refuses(ConfigSchema.parse({ ...config, setpoint: { item: itemRef("jelly"), items_per_second: 1, copies: 1 },
+            belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: soil.recipe, stack_size: 4, consumption_per_second: 0.05 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: config.inserters.map(it => it.id === 6 ? { ...it, sink: belt(2) } : it) }),
+        "Machine 2 needs 0.01 jellynut seed a second, but machine 1 makes only 0.005: it stops when it is full of jelly, and only 1 jelly a second are taken away. Take more jelly away from machine 1.");
+    });
+
+    const cannot_clock = "Machine 2 waits for jellynut seed, which machine 1 makes only as a by-product, and machine 1 is full of jelly before it makes enough. The clock generator cannot clock that yet.";
+    it("is refused where the by-product goes through a car that the main product fills", () => {
+        const config = seedBuild(furnace, ore, 16);
+        refuses(ConfigSchema.parse({ ...config, chests: [...config.chests!, { id: 14, type: "car" }],
+            inserters: [...config.inserters.filter(it => it.id !== 4), arm(4, machine(1), chest(14), "jellynut-seed", "jelly"), arm(7, chest(14), machine(2), "jellynut-seed")] }), cannot_clock);
+    });
+
+    it.each([["its fuel", furnace, ore, 16], ["an ingredient", soil, ground, 10]])(
+        "is refused where the inserter that removes the main product removes the by-product too, which is %s", (_as, second, ingredients, hand) => {
+            const config = seedBuild(second, ingredients, hand);
+            refuses(ConfigSchema.parse({ ...config, inserters: config.inserters.map(it => it.id === 3 ? { ...it, filters: [itemRef("jelly"), itemRef("jellynut-seed")] } : it) }), cannot_clock);
+        });
+});

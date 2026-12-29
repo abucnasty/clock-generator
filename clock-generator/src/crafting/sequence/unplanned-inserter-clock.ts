@@ -5,7 +5,7 @@ import type { Config } from "../../config/schema";
 import { ownWindowsOf, windowsThatOpen } from "../../config/outside-supply";
 import { splitterFeedCounts } from "../../config/splitter-feeds";
 import { OpenRange } from "../../data-types";
-import { Belt, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
+import { Belt, Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { reachesMachine, type ItemStep } from "../../entities/inserter/item-route";
 import type { MachineOutput } from "../../entities/machine/output";
 
@@ -19,7 +19,7 @@ const WINDOW_SLACK_TICKS = 4;
  * - "fuel": fills the fuel slot of a burner machine. Nothing in the plan depends on when it swings, so it runs on a
  *   clock of its own that counts `modulus` ticks, whatever the window cycle is: the fewer windows, the less often the
  *   inserter is woken up to find the fuel slot full.
- * - "by-product": takes a by-product, that the build has no use for (`isByProductOnlyInserter`), off its machine. Its `modulus` is a divisor
+ * - "by-product": takes a product that the build has no use for (`isByProductOnlyInserter`) off its machine. Its `modulus` is a divisor
  *   of the window cycle, so the clock of the window cycle holds a whole number of repeats. Where no divisor fits, it is
  *   the window cycle, with several windows in it (`severalWindowStarts`).
  * - "own-windows": an inserter or a drill in the windows that the user gives it, wherever it takes from and drops. The
@@ -150,9 +150,12 @@ export function alwaysEnabledInserters(entity_registry: Pick<ReadableEntityRegis
  *
  * A by-product that only machines of the same recipe take in, as uranium enrichment does its uranium-238, counts too: their
  * ingredient is planned in full, and what comes out has to leave. Not where a machine gets the item from where the
- * inserter puts it: then the inserter is a supply.
+ * inserter puts it: then the inserter is a supply. A by-product that a machine burns is one only where the inserter puts it straight
+ * into that machine, or where its source works for it alone.
+ *
+ * The main product counts too where the machine works for its by-product alone (`clearsMainProduct`).
  */
-export function isByProductOnlyInserter(entity_registry: Pick<ReadableEntityRegistry, "getAll" | "getEntityById">, inserter: Inserter): boolean {
+export function isByProductOnlyInserter(entity_registry: ClearedRegistry, inserter: Inserter): boolean {
     const source = entity_registry.getEntityById(inserter.source.entity_id);
     if (!source || !Entity.isMachine(source) || inserter.filtered_items.size === 0) {
         return false;
@@ -160,13 +163,41 @@ export function isByProductOnlyInserter(entity_registry: Pick<ReadableEntityRegi
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
     const belts = entity_registry.getAll().filter(Entity.isBelt);
     const by_products = new ItemSet(source.outputs.slice(1).map(it => it.item_name));
+    if (clearsMainProduct(entity_registry, inserter, source, inserters, belts)) return true;
+    // a machine that also works for its main product makes the fuel whatever its inserter does
+    const sink = entity_registry.getEntityById(inserter.sink.entity_id);
+    const supplies_fuel = sink !== null && Entity.isMachine(sink)
+        || inserters.some(it => it.source.entity_id.id === source.entity_id.id && clearsMainProduct(entity_registry, it, source, inserters, belts));
     return Array.from(inserter.filtered_items).every(item_name => {
         if (!by_products.has(item_name)) return false;
         const takers = entity_registry.getAll().filter(Entity.isMachine).filter(machine => machine.inputs.has(item_name));
+        const burned = supplies_fuel && entity_registry.getAll().filter(Entity.isMachine).some(machine => sameItem(machine.fuel_slot?.fuel.item_name, item_name));
         return takers.every(machine => sameRecipe(machine.metadata.recipe.ref, source.metadata.recipe.ref))
-            && (takers.length === 0 || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
+            && (takers.length === 0 && !burned || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
     });
 }
+
+/**
+ * Whether an inserter takes away the main product of a machine that works for its by-product alone: every inserter with that
+ * product puts it into an infinity chest that none takes it from, and another machine gets a by-product. Nothing in the plan
+ * asks for the product then, but the machine stops when it is full of it.
+ */
+function clearsMainProduct(registry: ClearedRegistry, inserter: Inserter, source: Machine, inserters: readonly Inserter[], belts: readonly Belt[]): boolean {
+    const main = source.outputs[0].item_name;
+    if (!inserter.filtered_items.has(main) || sameItem(registry.made_target, main)) return false;
+    const ends = ({ sink }: Inserter, item: ItemRef) => {
+        const chest = registry.getEntityById(sink.entity_id);
+        return chest !== null && Entity.isChest(chest) && Chest.isInfinityChest(chest)
+            && !inserters.some(it => it.source.entity_id.id === sink.entity_id.id && it.filtered_items.has(item));
+    };
+    const from_source = inserters.filter(it => it.source.entity_id.id === source.entity_id.id);
+    const steps = inserters.map(it => itemStepOf(it, belts, inserters));
+    return [...inserter.filtered_items].every(item => ends(inserter, item))
+        && from_source.every(it => !it.filtered_items.has(main) || ends(it, main))
+        && from_source.some(it => [...it.filtered_items].some(item => !sameItem(item, main) && reachesMachine(itemStepOf(it, belts, inserters), item, steps)));
+}
+
+type ClearedRegistry = Pick<ReadableEntityRegistry, "getAll" | "getEntityById" | "made_target">;
 
 const itemStepOf = (inserter: Inserter, belts: readonly Belt[], inserters: readonly Inserter[]): ItemStep => {
     const lanes = belts.find(belt => belt.entity_id.number === inserter.source.entity_id.number)?.lanes.map(lane => lane.ingredient_name) ?? [];
@@ -414,7 +445,7 @@ function roomForByProduct({ output_block, ingredient }: MachineOutput, hand: num
 const ticksToMake = (items: number, rate_per_tick: number): number => Math.floor(items / rate_per_tick * (1 + 1e-12));
 
 /**
- * The clock of an inserter that takes by-products off a machine. The machine makes `rate` of a by-product a tick, and
+ * The clock of an inserter that takes by-products, or a main product that nothing asks for, off a machine. The machine makes `rate` of a by-product a tick, and
  * the window repeats often enough for two things:
  *
  * - a hand of it builds up in `hand / rate` ticks, which the window repeats within, so everything the machine made is taken;
@@ -431,7 +462,7 @@ export function byProductClockFor(
     window_cycle_ticks: number,
     index: number = 0,
 ): InserterClock {
-    const by_products = machine.outputs.slice(1).filter(output => inserter.filtered_items.has(output.item_name));
+    const by_products = machine.outputs.filter(output => inserter.filtered_items.has(output.item_name));
     if (by_products.length === 0) {
         throw new Error(`${inserter.entity_id.id} does not take a by-product of ${machine.entity_id.id}`);
     }
@@ -539,6 +570,44 @@ export function roundedByProductWindows(entity_registry: ReadableEntityRegistry,
         // an inserter that cannot keep up on such a window cycle: no clock of one can be rounded down to these ticks
         return new Map();
     }
+}
+
+/** The machines that work for their by-product alone (`clearsMainProduct`), by id */
+function byProductMachines(registry: ReadableEntityRegistry): Map<string, Machine> {
+    const inserters = registry.getAll().filter(Entity.isInserter), belts = registry.getAll().filter(Entity.isBelt);
+    return new Map(registry.getAll().filter(Entity.isMachine).filter(machine => inserters.some(it =>
+        it.source.entity_id.id === machine.entity_id.id && clearsMainProduct(registry, it, machine, inserters, belts))).map(it => [it.entity_id.id, it]));
+}
+
+/**
+ * The windows of the inserters that bring ingredients to a machine that works for its by-product alone, by inserter id, as often
+ * as the machine uses up what it is sure to hold after one. It stops for a few of the by-product and goes on when these are taken,
+ * at another time in every window cycle: windows only where it crafted in the planning run would leave it without ingredients.
+ */
+export function byProductFeedWindows(registry: ReadableEntityRegistry, window_cycle_ticks: number): Map<string, OpenRange[]> {
+    const machines = byProductMachines(registry);
+    return new Map(registry.getAll().filter(Entity.isInserter).flatMap(inserter => {
+        const inputs = [...machines.get(inserter.sink.entity_id.id)?.inputs.values() ?? []].filter(input => inserter.filtered_items.has(input.item_name));
+        if (inputs.length === 0) return [];
+        const windows_per_tick = inputs.reduce((sum, input) =>
+            sum + input.consumption_rate.rate_per_tick / Math.min(handSizeFor(inserter, input.item_name), input.automated_insertion_limit.quantity), 0);
+        const interval_ticks = Math.max(ticksToMake(1, windows_per_tick), 2 * (inserter.animation.total.ticks + 1));
+        const pickup_ticks = Math.max(...inputs.map(input => pickupTicks(inserter, registry, input.item_name)));
+        const clock = clockEvery(inserter, "by-product", interval_ticks, pickup_ticks, window_cycle_ticks, 0, () => "a hand of ingredients");
+        return [[inserter.entity_id.id, clockWindowsOverWindowCycle(clock, window_cycle_ticks)] as const];
+    }));
+}
+
+/**
+ * Ticks in which such a machine makes one more of the by-product that an inserter takes, by inserter id. It goes on a little later
+ * on its clocks than in the planning run, whose windows end with the last item of a hand.
+ */
+export function byProductRoomTicks(registry: ReadableEntityRegistry): Map<string, number> {
+    const machines = byProductMachines(registry);
+    return new Map(registry.getAll().filter(Entity.isInserter).flatMap(({ entity_id, source, filtered_items }) => {
+        const taken = machines.get(source.entity_id.id)?.outputs.slice(1).filter(output => filtered_items.has(output.item_name)) ?? [];
+        return taken.length === 0 ? [] : [[entity_id.id, Math.max(...taken.map(it => Math.ceil(1 / it.production_rate.amount_per_tick.toDecimal())))] as const];
+    }));
 }
 
 /** The windows of a clock repeated over a window cycle, for a clock whose modulus divides it or is all of it */

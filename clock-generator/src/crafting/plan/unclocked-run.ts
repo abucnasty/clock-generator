@@ -9,7 +9,7 @@ import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import { splitterRouteNoteOf } from '../../config/splitter-feeds';
-import { InserterClock, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks, unusedMachineClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, byProductFeedWindows, byProductRoomTicks, fuelOnlyInserters, ownWindowClocks, unplannedInserterClocks, unusedMachineClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, ReadableEntityRegistry, handSizeFor } from '../../entities';
@@ -141,10 +141,11 @@ export function clockOfWindows(
     // where a lane has backpressure every window of an inserter that takes from it lasts as long as a hand takes from the
     // lanes at rest at the belt's speed, and the room for one more hand is added after that.
     const backpressure_hand_ticks = backpressureHandTicks(entity_registry);
-    const with_hand_room = withWindowsAtLeast(withWindowsLengthened(unslacked_windows, fuel_hand_room, window_cycle), backpressure_hand_ticks, window_cycle);
-    const cargo_windows = cargoWindows(config, entity_registry, duration.ticks);
-    const base_windows = cargo_windows.size === 0 ? with_hand_room : new Map([...with_hand_room, ...cargo_windows]);
-    for (const id of cargo_windows.keys()) full_lane_hand_room.delete(id);
+    const with_hand_room = withWindowsAtLeast(withWindowsLengthened(unslacked_windows, new Map([...byProductRoomTicks(entity_registry), ...fuel_hand_room]), window_cycle), backpressure_hand_ticks, window_cycle);
+    const feed_windows = Array.from(byProductFeedWindows(entity_registry, duration.ticks)).filter(([id]) => with_hand_room.has(id));
+    const set_windows = new Map([...cargoWindows(config, entity_registry, duration.ticks), ...feed_windows]);
+    const base_windows = set_windows.size === 0 ? with_hand_room : new Map([...with_hand_room, ...set_windows]);
+    for (const id of set_windows.keys()) full_lane_hand_room.delete(id);
     const trial = mode === "trial" ? decideRoom() : null;
     function decideRoom() {
         // A draft can use the usual comparison only with windows that have passed their physical screen.
@@ -158,7 +159,7 @@ export function clockOfWindows(
     }
     const use_lane_hand_room = mode === "always" || (trial !== null && trial.helps);
     const added = use_lane_hand_room ? full_lane_hand_room : new Map<string, number>();
-    const belt = clockBeltOf(config, entity_registry, cargo_windows.size === 0 ? unslacked_windows : base_windows);
+    const belt = clockBeltOf(config, entity_registry, set_windows.size === 0 ? unslacked_windows : base_windows);
     // the trial already checked the windows with the room: its run is handed over, with the exact map it ran on
     const verified = use_lane_hand_room ? trial?.verified ?? null : null;
     const windows = verified !== null ? verified.windows : withWindowsLengthened(base_windows, added, window_cycle);

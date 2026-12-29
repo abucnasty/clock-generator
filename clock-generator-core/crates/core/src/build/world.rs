@@ -725,6 +725,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 self_inventory: Inventory { records: self_records, constant: false, writes: 0 },
                 seconds: 0.0,
                 craft_count: 0,
+                crafts_emptied: 0,
                 crafts_started: 0,
                 total_crafted: 0.0,
                 status: MachineStatus::ItemIngredientShortage,

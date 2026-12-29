@@ -62,33 +62,47 @@ fn waits_to_go_in(world: &World, silo: usize, item: Item) -> bool {
 /// bonus, and what it rounds away could add up. The bonus bars stand apart from the key.
 type Exact = (StateKey, Vec<f64>);
 
-struct Earlier {
-    found: Starved,
-    picked_up: f64,
+struct Earlier<F> {
+    found: F,
     state: Exact,
     ticks: u64,
     distance: u64,
 }
 
-/// Compares the build with one earlier state of it, replaced at growing distances, while a machine is starved
-#[derive(Default)]
-pub(super) struct SiloWatch {
-    earlier: Option<Earlier>,
+/// Compares the build with one earlier state of it, replaced at growing distances, while the same is found in it
+pub(super) struct StateWatch<F> {
+    earlier: Option<Earlier<F>>,
     now: Exact,
 }
+
+impl<F> Default for StateWatch<F> {
+    fn default() -> Self {
+        StateWatch { earlier: None, now: Exact::default() }
+    }
+}
+
+/// Watches a starved machine, with what was taken out of its silo
+pub(super) type SiloWatch = StateWatch<(Starved, f64)>;
 
 impl SiloWatch {
     /// Told after a tick: the starved machine once the state has come back with nothing taken out of its silo since
     pub fn stuck(&mut self, world: &mut World) -> Result<Option<Starved>, String> {
+        let found = starved(world).map(|found| (found, world.inserters.iter()
+            .filter(|ins| matches!(ins.pickup, Pickup::Container { container, .. } if container == found.silo))
+            .map(|ins| ins.items_picked_up).sum()));
+        Ok(if self.came_back(world, found)? { found.map(|(found, _)| found) } else { None })
+    }
+}
+
+impl<F: PartialEq> StateWatch<F> {
+    /// Told after a tick: whether the state has come back with the same found in the build
+    pub fn came_back(&mut self, world: &mut World, found: Option<F>) -> Result<bool, String> {
         // no key holds the phase of a clock. A preparation has none, but for a diagnostic one with the drills on theirs
-        let found = starved(world).filter(|_| world.drills.iter().all(|d| matches!(d.control.kind, ControlKind::Always)));
+        let found = found.filter(|_| world.drills.iter().all(|d| matches!(d.control.kind, ControlKind::Always)));
         let Some(found) = found else {
             self.earlier = None;
-            return Ok(None);
+            return Ok(false);
         };
-        let picked_up = world.inserters.iter()
-            .filter(|ins| matches!(ins.pickup, Pickup::Container { container, .. } if container == found.silo))
-            .map(|ins| ins.items_picked_up).sum();
         // a hand that waits counts its ticks for ever, and no rule reads the counts: the comparison leaves them out
         let waits: Vec<_> = world.inserters.iter_mut().map(|ins| (take(&mut ins.pickup_ticks), take(&mut ins.drop_ticks))).collect();
         keys::certificate_key_into(world, &mut self.now.0, &mut self.now.1)?;
@@ -97,17 +111,17 @@ impl SiloWatch {
         }
         let mut distance = 1;
         if let Some(earlier) = &mut self.earlier {
-            if earlier.found == found && earlier.picked_up == picked_up && earlier.state == self.now {
-                return Ok(Some(found));
+            if earlier.found == found && earlier.state == self.now {
+                return Ok(true);
             }
             earlier.ticks += 1;
             if earlier.ticks < earlier.distance {
-                return Ok(None);
+                return Ok(false);
             }
             distance = earlier.distance * 2;
         }
-        self.earlier = Some(Earlier { found, picked_up, state: take(&mut self.now), ticks: 0, distance });
-        Ok(None)
+        self.earlier = Some(Earlier { found, state: take(&mut self.now), ticks: 0, distance });
+        Ok(false)
     }
 }
 

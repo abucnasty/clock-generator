@@ -403,7 +403,7 @@ pub(crate) mod tests {
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
             fuel_inventory: Inventory { records: vec![], constant: false, writes: 0 },
             self_inventory: Inventory { records: vec![], constant: false, writes: 0 },
-            seconds: 0.0, craft_count: 0, crafts_started: 0, total_crafted: 0.0, status: MachineStatus::ItemIngredientShortage,
+            seconds: 0.0, craft_count: 0, crafts_emptied: 0, crafts_started: 0, total_crafted: 0.0, status: MachineStatus::ItemIngredientShortage,
             recipe_seconds: 10.0, crafting_speed: 90.372, powered_share: 1.0, burner: None,
             craft_needs: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],
             craft_takes: vec![CraftNeed { inventory: InvKind::Inventory, item: 1, required: 20.0 }, CraftNeed { inventory: InvKind::Inventory, item: 0, required: 2.0 }],

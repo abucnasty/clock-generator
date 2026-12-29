@@ -1,9 +1,12 @@
 import assert from "../common/assert";
+import type { ItemRef } from "../data/item-ref";
 import { MapExtended } from "../data-types";
 import { Entity } from "./entity";
 import { EntityId } from "./entity-id";
 
 export interface ReadableEntityRegistry {
+    /** The setpoint's item, but for one that counts an item destroyed */
+    readonly made_target?: ItemRef;
     hasEntity(entity_id: EntityId): boolean;
     getEntityById(entity_id: EntityId): Entity | null;
     getEntityByIdOrThrow<T extends Entity = Entity>(entity_id: EntityId): T;
@@ -20,6 +23,7 @@ export interface WritableEntityRegistry extends ReadableEntityRegistry {
 }
 
 export class EntityRegistry extends MapExtended<string, Entity> implements WritableEntityRegistry {
+    public made_target?: ItemRef;
 
     public hasEntity(entity_id: EntityId): boolean {
         return this.has(entity_id.id);

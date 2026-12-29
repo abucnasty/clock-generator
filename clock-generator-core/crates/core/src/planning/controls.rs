@@ -315,7 +315,10 @@ impl<'a> Factory<'a> {
         let mut ranges = Vec::new();
         for (id, _) in &self.labels.inserters {
             let o = self.inserter(id)?;
-            if o.source != m.key || crate::plan::by_product_only(self.b, o) {
+            // an inserter with only the fuel of another machine has a clock of its own too, and no transfer
+            let own_clock = || crate::plan::by_product_only(self.b, o)
+                || crate::plan::fuel_only(self.b, o) && !self.plan.transfers.iter().any(|t| t.entity == o.key);
+            if o.source != m.key || own_clock() {
                 continue;
             }
             ranges.extend(self.output_ranges(o, mi, m)?);
@@ -833,8 +836,11 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let t = f.transfer(a)?;
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
+        // a machine that stops with less than a hand of a by-product fills the rest of the hand as it makes it, longer than
+        // the window into a terminal machine
+        let waits_for_a_hand = !a.items.contains(sm.main()) && sm.outputs.iter().any(|o| a.items.contains(&o.item) && o.blocked_at < a.hand_for(&o.item));
         let mut children = Vec::new();
-        if !f.fractional && terminal && !fractional_items {
+        if !f.fractional && terminal && !fractional_items && !waits_for_a_hand {
             children.push(to_machine_window(f, a, mi, m, tree)?);
         }
         children.push(from_machine_to_machine(f, a, (si, sm), (mi, m), tree)?);
@@ -874,9 +880,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     }
     if let (Some((smi, sm)), Some(c)) = (f.machine(&a.source), sink_chest) {
         // fromMachineToChest: a latch set where the chest has room for a hand of the machine's main product and the
-        // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`)
-        let item = f.world.machines[smi].output_item.ok_or("no item product")?;
-        let stack = a.hand_for(sm.main());
+        // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`).
+        // An inserter without the main product goes by its by-product, of which the machine may hold less than a hand
+        let main = f.world.machines[smi].output_item.ok_or("no item product")?;
+        let by_product = if a.items.is_empty() || a.items.contains(sm.main()) { None } else { sm.outputs.iter().find(|o| a.items.contains(&o.item)) };
+        let (item, stack) = match by_product.and_then(|o| Some((f.world.items.iter().position(|i| *i == o.item)?, o))) {
+            Some((item, o)) => (item, a.hand_for(&o.item).min(o.blocked_at)),
+            None => (main, a.hand_for(sm.main())),
+        };
         let base = tree.push(Node::ChestRoomAndHeld { container: c, machine: smi, item, stack });
         let release = tree.push(Node::ChestFullFor { container: c, item, trunk: false });
         return Ok(tree.push(Node::Latched { latched: false, base, release }));
