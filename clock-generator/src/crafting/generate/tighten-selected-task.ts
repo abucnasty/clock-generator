@@ -24,6 +24,8 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     period: number;
     wake_ups: number;
     output_swing_wait?: number;
+    /** The clock was planned on output swings that are not whole, which the runs find again (`checkedSwingsOf`) */
+    finds_output_swings?: true;
     disturbance_trial: ClockAlternative["assessment"]["disturbance_trial"];
     shared_lane_losses: ClockAlternative["assessment"]["shared_lane_losses"];
     as_built_holds: boolean;

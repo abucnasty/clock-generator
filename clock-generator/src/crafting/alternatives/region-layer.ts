@@ -16,6 +16,7 @@ import { firstOrbitOf, type BuildRegions } from "../graph/build-regions";
 import { cutRegionConfig } from "../graph/region-config";
 import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "../candidates/region-lift";
 import { finishedClock } from "../candidates/finished-clock";
+import { checkedSwingsOf } from "../candidates/round-robin-polling-primitive-policy";
 import type { RecommendedForRegions } from "./region-layer-task";
 import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { windowMap } from "../installation";
@@ -73,7 +74,7 @@ export function liftedClockOf(whole: Config, lift: RegionLift, region: string, c
     const period = clock.result.simulation_duration.ticks;
     if (!Number.isInteger(period)) return null;
     const swings = fractionalSwingsOf(clock.result.output_cycle_plan);
-    const plan = wholePlanOn(whole, { terminal_swing_count: clock.result.used_terminal_swing_count, lcm: clock.result.used_lcm }, period, swings);
+    const plan = wholePlanOn(whole, { ...checkedSwingsOf(clock.result, clock.result.used_terminal_swing_count), lcm: clock.result.used_lcm }, period, swings);
     if (plan === null) return null;
     const open = new Map<string, AlwaysOnReason>(Object.entries(clock.result.always_on_reasons ?? {}));
     const lifted = lift.lift(clock.result.clock_windows, open);
