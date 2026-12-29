@@ -10,7 +10,7 @@ request adds to this file.
 
 ## fix: find a clock for more machines of unequal speed
 
-Where machines of unequal speed make one item and no clock so far qualifies, the generator now tries up to three more clocks. One build has such machines. Its selected clock did not move.
+Where machines of unequal speed make one item and no clock so far is stable, the generator now tries up to three more clocks. One build has such machines. Its selected clock did not move.
 
 - variants-SUPERCAPACITOR_960_11_WITNESS: only a clock that is not selected: `takt_batches_observed_exact_hands` comes (unstable, 75.312 a second). The other clocks are the same.
 

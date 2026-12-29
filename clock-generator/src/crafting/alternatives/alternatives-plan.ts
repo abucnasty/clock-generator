@@ -516,6 +516,7 @@ function planPrimaryAndTasks(
             id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config, options.search_stage) || deferred.has(definition),
             ...(deferred.has(definition) && { deferred_lower_swings: true as const }),
             ...(definition.fallback === true ? { fallback: true } : {}),
+            ...(definition.only_without_stable === true ? { only_without_stable: true as const } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),
         })), ...(options.explore_strategies === true || !isExplored("coordinated_sources") ? [{

@@ -226,6 +226,11 @@ export interface ClockAlternativeTask {
      */
     fallback?: boolean;
     /**
+     * A fallback that is not made either where a stable clock with counted wake-ups is on offer (`stableClockOnOffer`) that does not
+     * qualify for Find, as on a belt whose lanes cannot be checked: it would cost time and change the clocks made after it.
+     */
+    only_without_stable?: true;
+    /**
      * A swing count whose wake-ups the long run cannot count (`isWakeLessSwingsCandidate`), also a fallback: made after the
      * fallbacks, and only when no stable clock with counted wake-ups is on offer (`wakeLessFallbacksToRun`), which ranks above it.
      */
@@ -329,6 +334,8 @@ export interface AlternativeDefinition {
      * when no clock made before it, theirs included, can be selected as stable. It is not one of the searches.
      */
     fallback?: boolean;
+    /** Not made beside a stable clock: see `only_without_stable` of ClockAlternativeTask */
+    only_without_stable?: true;
     /** A swing count whose wake-ups the long run cannot count: see `wake_less_fallback` of ClockAlternativeTask */
     wake_less_fallback?: true;
     /** Internal: the lower output swing count this definition runs, used for shortest-first scheduling on long lists */
