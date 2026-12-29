@@ -28,8 +28,8 @@ function capture() {
     return { events, refusals, options: { logger: quiet, makerLog, onNotMade } };
 }
 
-function expectMissingWindow({ events, refusals }: ReturnType<typeof capture>, repeat: number) {
-    expect(refusals.filter(it => it.id === "derived")).toMatchObject([{ reason: expect.stringMatching(new RegExp(`inserter:1 at repeat ${repeat} `)) }]);
+function expectMissingWindow({ events, refusals }: ReturnType<typeof capture>, repeat: number, named: string) {
+    expect(refusals.filter(it => it.id === "derived")).toMatchObject([{ reason: expect.stringMatching(new RegExp(` ${named} at repeat ${repeat} `)) }]);
     expect(events.filter(it => it.event === "not_made" && it.id === "derived")).toMatchObject([{
         reason: { code: "time_study_missing_window", inserter: "inserter:1", lcm: repeat, window_cycle_ticks: 200 },
     }]);
@@ -52,7 +52,7 @@ it("observes the plate inserter at repeat 4 and refuses repeat 2 at two swings",
     expect(run(2)).toBeNull();
     expect(log.refusals).toHaveLength(1);
     expect(log.events.filter(it => it.event === "not_made")).toHaveLength(1);
-    expectMissingWindow(log, 2);
+    expectMissingWindow(log, 2, "inserter:1");
 });
 
 it("keeps other clocks when swing backoff reaches an incomplete Time Study", async () => {
@@ -60,7 +60,7 @@ it("keeps other clocks when swing backoff reaches an incomplete Time Study", asy
     const log = capture();
     const result = generateClockAlternatives(withPlanningPeriod(base, 1), log.options);
     expect(result.alternatives.length).toBeGreaterThan(0);
-    expectMissingWindow(log, 1);
+    expectMissingWindow(log, 1, "inserter 1");
     const events = log.events;
     const reasons = events.flatMap(it => (it.reasons as unknown[] | undefined) ?? (it.reason ? [it.reason] : [])).filter(Boolean) as { code: string }[];
     const codes = MAKER_REASON_CODES as Record<string, readonly string[]>;

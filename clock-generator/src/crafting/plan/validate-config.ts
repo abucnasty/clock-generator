@@ -15,7 +15,7 @@ import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "./clock-win
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { hasShorterWindowCycle } from "../generate/shorter-window-cycle";
-import { withEntityNames } from "../names/entity-keys-in-text";
+import { errorWithEntityNames } from "../names/entity-keys-in-text";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
@@ -56,8 +56,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
         return checkedPlanOf(config, options);
     } catch (error) {
         // the plan, the simulator and the build checks name an entity by its key: the error stays the same, its text is for the user
-        if (error instanceof Error) error.message = withEntityNames(error.message, config.chests);
-        throw error;
+        throw errorWithEntityNames(error, config.chests);
     }
 }
 

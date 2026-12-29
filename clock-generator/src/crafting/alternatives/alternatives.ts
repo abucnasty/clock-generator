@@ -26,6 +26,7 @@ import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
 import { exploredClocksOf, isExplored, type ExploredNotMade } from './explore';
 import { closedWindowsRefusal, type NotMadeClock } from '../explain/why-not-stable';
+import { errorWithEntityNames, withEntityNames } from '../names/entity-keys-in-text';
 import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
@@ -245,6 +246,8 @@ function generateAlternativesWithOptions(model: PreferenceModel, config: Config,
             const improved = generate(config, { ...options, search_stage: second, prove_selected_clock: true, makerLog: options.makerLog && logs.improve });
             return { ...improved, find_note: find.find_note };
         });
+    } catch (error) {
+        throw errorWithEntityNames(error, config.chests);
     } finally {
         releaseReturnWitnessInterning();
     }
@@ -358,9 +361,11 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const report = (detail?: string) => options.onProgress?.({ step: current_step, detail, completed, total });
 
     const not_made: NotMadeClock[] = [];
+    // the reasons are for the user where they leave the generation; the staged manifest reads them as they are
+    const named = (clock: NotMadeClock): NotMadeClock => ({ ...clock, reason: withEntityNames(clock.reason, config.chests) });
     const onNotMade = (clock: NotMadeClock) => {
         not_made.push(clock);
-        options.onNotMade?.(clock);
+        options.onNotMade?.(named(clock));
     };
 
     report();
@@ -655,6 +660,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     // a layer 2 pass lists nothing: the log's result events are those of the generation's own selection
     if (makerLogOn() && !open) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);
+    const named_not_made = not_made.map(named);
     return {
         ...combined, find_note, recommendation: state.result ? state.result.recommendation : recommendationOf(combined),
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
@@ -662,8 +668,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         ...localFeedsField(config, logger),
         skipped_searches,
         ...startDependenceSummary(config, combined.alternatives),
-        not_made,
-        why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, not_made),
+        not_made: named_not_made,
+        why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, named_not_made),
         ...(explored !== undefined && { explored: exploredClocksOf(combined.alternatives[combined.selected_index], explored.runs, explored.same_as_shipped, explored.not_made, model) }),
     };
 }
@@ -702,7 +708,7 @@ function exploredRuns(model: PreferenceModel, input: {
         // the shipped runs' list of clocks not made says why the selected clock is not stable, so these have a list of their own
         const run = inStagedSlot(definition.id, () =>
             runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache,
-                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence }); }, input.settle_unstable, model).run);
+                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence: withEntityNames(sentence, config.chests) }); }, input.settle_unstable, model).run);
         noteSlot(definition.id, "attempted", null, run !== null);
         made(definition.id, run);
     }

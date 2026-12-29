@@ -1,5 +1,6 @@
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { Config } from "../../config/schema";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
 import type { WalkCount } from "./build-walk";
 import {
@@ -109,7 +110,7 @@ function planOf(config: Config): PeriodPlan {
     }
     const terminals = terminalsOf(model, hands);
     return {
-        model, period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
+        model, entity_registry: createEntityRegistryFromConfig(config), period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
         dues: duesOf(terminals, hands, period_ticks),
     };
 }

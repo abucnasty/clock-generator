@@ -368,6 +368,7 @@ export type { MachineToName, MachineWords } from '../crafting/names/machine-name
 export { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, inserterNameInText, insertersInSentence, laneNameInText, lanesInSentence, NO_BUILD, textWords, theName } from '../crafting/names/entity-name';
 export type { BuildToName, ItemWords, TextWords } from '../crafting/names/entity-name';
 export { buildToNameOf, entityNamesInSentence } from '../crafting/names/build-names';
+export { errorWithEntityNames, withEntityNames } from '../crafting/names/entity-keys-in-text';
 export { beltBufferChestIdsOf } from '../config/belt-buffer';
 export type { SharedItemDeadlockRisk } from '../crafting/explain/deadlock-risk';
 export { DEFAULT_KICK_START_ITEMS, kickStartTaken } from '../crafting/explain/kick-start';

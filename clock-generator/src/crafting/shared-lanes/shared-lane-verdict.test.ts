@@ -163,7 +163,8 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
 
 // ADVANCED_CIRCUIT_240, three copies, every lane an infinite end: a clock the generator made for it (Euclidean Swings on 24
 // ticks) has copy 3 short by one hand (16 items) on the electronic circuits of belts 1 and 4 and on the coal of belt 3 in the
-// judged window cycles, and in the run twice as long by 32 on belt 1 and 112 on belt 4. Measured on the sample as it was
+// judged window cycles, and in the run twice as long by 112 on belt 1 and 32 on belt 4 (the other way round where the inserters of
+// one decider are wired from the highest id down). Measured on the sample as it was
 // before it stated the spacing of its copies and the way its belts move, with the four lanes an infinite end. The sample now
 // states that those lanes end in a dead end, and this test is of lanes that flow on: it takes the sample without those
 // facts.
@@ -184,7 +185,7 @@ describe("a clock whose copy is short by more than one hand in the run twice as 
         expect(losses.length).toBeGreaterThan(0);
         expect(new Set(losses.map(loss => loss.copy))).toEqual(new Set([3]));
         expect(losses.every(loss => loss.alone_items - loss.items > 16)).toBe(true);
-        expect(losses.some(loss => loss.belt_id === 4 && loss.alone_items - loss.items === 112)).toBe(true);
+        expect(losses.some(loss => loss.belt_id === 1 && loss.alone_items - loss.items === 112)).toBe(true);
     });
 
     it("keeps beside each loss what the run shows", async () => {

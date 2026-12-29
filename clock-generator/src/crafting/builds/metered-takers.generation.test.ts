@@ -139,7 +139,9 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         const turn = coldTurns(width);
         expect(turn.arm(6, 38).held).toBe(16);
         expect([turn.arm(6, 42).dropped, turn.input(2, 42)]).toEqual([16, 13]);
-        expect(turn.arm(6, 46).picked).toBe(width === 8 ? 16 : 25);
+        // The foundry has 8 items for the second hand: inserters 8 and 15 are on one decider and wait for the same first plastic, and 15, wired after
+        // 8, takes a full hand first. Foundry 3 has its plastic from inserter 8 a tick later.
+        expect(turn.arm(6, 46).picked).toBe(width === 8 ? 16 : 24);
     });
 
     it.each([1, 2])("keeps the cold partial until the next opening at width %i", width => {
