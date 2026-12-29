@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import { answerPlan, call, config, finishTask, flush, generate, initialize, latest, mount, rendered, selectionClock, storage, workers, WorkerTransport } from '@/test/simulationWorkerHarness';
 import type { KeptResults, ResultsStore } from '@/features/results/storage/keptResults';
-import { CHECK_TEXT } from '@/utils/checkThenGenerate';
+import { CHECK_TEXT, type CheckOutcome } from '@/utils/checkThenGenerate';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 
@@ -442,5 +442,104 @@ describe('the end of a run', () => {
         expect(seenBy(workers[0])).toEqual(['terminate']);
         expect(workers).toHaveLength(3);
         expect(left()).toMatchObject({ clocks: ['A'], error: null, marker: keys.A, marker_writes: [] });
+    });
+});
+
+// The pool ignores a replaced worker before `PendingChecks` compares the owner. So an answer of a replaced worker gets through here
+// only when both guards are gone; the test of `PendingChecks` shows the owner alone.
+describe('a late answer to a check', () => {
+    /** A validation with a mark, to see whose answer was taken */
+    const marked = (used_lcm: number) => ({ used_lcm }) as ConfigValidation;
+    const answer = (worker: WorkerTransport, requestId: number, mark: number) =>
+        worker.send({ type: 'validated', requestId, validation: marked(mark) });
+    const numbersOf = (worker: WorkerTransport) => worker.requests('validate').map(request => request.requestId);
+    /** Checks this build; `gave` is what its promise gave so far */
+    function startCheck(build: Build) {
+        const check: { gave: CheckOutcome | 'pending' } = { gave: 'pending' };
+        void call(hook => hook.validate(builds[build])).then(outcome => { check.gave = outcome; });
+        return check;
+    }
+    async function expectRunning(check: ReturnType<typeof startCheck>, build: Build) {
+        await flush();
+        expect(check.gave).toBe('pending');
+        expect(latest().validation).toEqual({ status: 'running', config: builds[build] });
+    }
+    async function expectPassed(check: ReturnType<typeof startCheck>, build: Build, mark: number) {
+        await flush();
+        expect(check.gave).toEqual({ kind: 'valid', validation: marked(mark) });
+        expect(latest().validation).toEqual({ status: 'valid', config: builds[build], validation: marked(mark) });
+    }
+    /** Cancel stops a run while a check waits on its busy worker: the check goes to the replacement, with the same number */
+    async function cancelRunWithCheck() {
+        await initialize();
+        generate(builds.B);
+        const check = startCheck('B');
+        call(hook => hook.cancel());
+        expect(workers).toHaveLength(3);
+        const [old, , replacement] = workers;
+        const [number] = numbersOf(old);
+        expect(numbersOf(replacement)).toEqual([number]);
+        return { check, old, replacement, number };
+    }
+
+    it('takes only the first answer of the replacement once Cancel has moved the check', async () => {
+        const { check, old, replacement, number } = await cancelRunWithCheck();
+        answer(old, number, 1);
+        old.crash();
+        await expectRunning(check, 'B');
+        expect(workers).toHaveLength(3);
+        expect(numbersOf(replacement)).toEqual([number]);
+        replacement.send({ type: 'initialized' });
+        answer(replacement, number, 2);
+        await expectPassed(check, 'B', 2);
+        answer(replacement, number, 3);
+        await expectPassed(check, 'B', 2);
+    });
+
+    it.each(['after', 'before'])('fails the check when the replacement crashes %s it started, and the next check passes', async when => {
+        const { check, old, replacement, number } = await cancelRunWithCheck();
+        if (when === 'after') replacement.send({ type: 'initialized' });
+        replacement.crash();
+        for (const late of [null, old, replacement]) {
+            if (late) answer(late, number, 1);
+            await flush();
+            expect(check.gave).toEqual({ kind: 'invalid', message: CHECK_TEXT.crashText });
+            expect(latest().validation).toEqual({ status: 'invalid', config: builds.B, message: CHECK_TEXT.crashText, crashed: true });
+        }
+        const next = startCheck('C');
+        expect(workers).toHaveLength(4);
+        expect(numbersOf(workers[3])).toEqual([number + 1]);
+        workers[3].send({ type: 'initialized' });
+        answer(workers[3], number + 1, 2);
+        await expectPassed(next, 'C', 2);
+    });
+
+    it('does not settle the next check on the same worker', async () => {
+        await initialize();
+        const first = startCheck('A');
+        const second = startCheck('B');
+        const [old_number, number] = numbersOf(workers[0]);
+        answer(workers[0], old_number, 1);
+        await expectRunning(second, 'B');
+        expect(first.gave).toEqual({ kind: 'dropped' });
+        answer(workers[0], number, 2);
+        await expectPassed(second, 'B', 2);
+        expect(first.gave).toEqual({ kind: 'dropped' });
+    });
+
+    it('does not settle the check after a Cancel, whichever number the old worker gives', async () => {
+        await initialize();
+        startCheck('A');
+        call(hook => hook.cancel());
+        const next = startCheck('B');
+        const [old, , replacement] = workers;
+        const [number] = numbersOf(replacement);
+        for (const late of [numbersOf(old)[0], number]) {
+            answer(old, late, 1);
+            await expectRunning(next, 'B');
+        }
+        replacement.send({ type: 'initialized' });
+        answer(replacement, number, 2);
+        await expectPassed(next, 'B', 2);
     });
 });
