@@ -32,10 +32,6 @@
    "status": "fault",
    "text": "In the walk an inserter takes from a store what another one puts there on the same tick. In the simulator it takes it on the next one."
   },
-  "windows_that_open_together": {
-   "status": "fault",
-   "text": "Where the windows of two inserters at one machine open on the same tick, the walk lets the one go first that asked first. In the simulator the one wired last goes first. With the wiring order first the walk makes the same hands as the simulator and loses the output too, from a start that the check does not try."
-  },
   "room_on_a_filled_lane": {
    "status": "fault",
    "text": "The walk gives a lane that inserters of the build fill endless room, so the walk never comes back to a state. With room for 64 items it does, and two inserters then still start on other ticks than in the simulator."
@@ -256,8 +252,8 @@
    "clocks": {
     "config-FLYING_ROBOT_FRAME_80": 1,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
-    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3,
-    "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 3,
+    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
+    "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 1,
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 2
    }
   },
@@ -275,17 +271,17 @@
    "cause": "starts_with_copies",
    "kind": "copies_starts",
    "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 4,
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 5,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
     "config-FLYING_ROBOT_FRAME_80": 1,
-    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3
+    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1
    }
   },
   {
    "cause": "starts_with_copies",
    "kind": "copies_output",
    "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 2
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 3
    }
   },
   {
@@ -333,27 +329,6 @@
    "clocks": {
     "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 1,
     "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 1
-   }
-  },
-  {
-   "cause": "windows_that_open_together",
-   "kind": "verdict",
-   "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
-   }
-  },
-  {
-   "cause": "windows_that_open_together",
-   "kind": "copies_starts",
-   "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
-   }
-  },
-  {
-   "cause": "windows_that_open_together",
-   "kind": "copies_output",
-   "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
    }
   },
   {
