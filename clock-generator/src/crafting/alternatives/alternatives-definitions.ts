@@ -103,9 +103,12 @@ export function primaryTaktDefinition(run: () => BlueprintGenerationResult): Alt
 
 
 export function primaryDefinition(config: Config, options: GenerateClockOptions, report?: (detail: string) => void): AlternativeDefinition {
+    // The insertion limit of a machine that makes the target stops the hand that the room lets in. A recycler's can be too high
+    // for that, so every second window brings two hands
+    const lane_hand_room = config.setpoint.counts === "destroyed" ? "trial" : "always";
     const generate = (belt_config: Config, fuel_hand_room: boolean = false) => generateClockWithSwingBackoff(
         { ...belt_config, overrides: { ...belt_config.overrides, derive_clock_windows: false } },
-        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, onProgressDetail: report, takt_window_room: { call: "primary" } });
+        { ...options, verify_as_built: true, lane_hand_room, fuel_hand_room, onProgressDetail: report, takt_window_room: { call: "primary" } });
     const result = withFuelHandRoomWhereNeeded(() => generate(config), () => takesFuelOffABelt(config) ? generate(config, true) : undefined);
     if (result.exhaust !== undefined) {
         return { id: RESULTS_IN_TURN_ID, label: nameOf("exhaust"), description: RESULTS_IN_TURN_DESCRIPTION, strategy: "exhaust", run: () => result };
