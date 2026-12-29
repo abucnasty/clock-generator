@@ -2445,9 +2445,10 @@ pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
         return false;
     }
     clears_main_product(b, a, source) || a.items.iter().all(|i| {
-        let mut takers = b.machines.iter().filter(|m| m.takes(i) || m.fuel.as_ref().is_some_and(|fuel| fuel.item == *i)).peekable();
+        let mut takers = b.machines.iter().filter(|m| m.takes(i)).peekable();
+        let burned = b.machines.iter().any(|m| m.fuel.as_ref().is_some_and(|fuel| fuel.item == *i));
         source.outputs[1..].iter().any(|o| o.item == *i)
-            && (takers.peek().is_none() || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
+            && (takers.peek().is_none() && !burned || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
     })
 }
 

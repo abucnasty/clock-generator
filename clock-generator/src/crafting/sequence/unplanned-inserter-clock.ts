@@ -150,7 +150,7 @@ export function alwaysEnabledInserters(entity_registry: Pick<ReadableEntityRegis
  *
  * A by-product that only machines of the same recipe take in, as uranium enrichment does its uranium-238, counts too: their
  * ingredient is planned in full, and what comes out has to leave. Not where a machine gets the item from where the
- * inserter puts it: then the inserter is a supply.
+ * inserter puts it, as an ingredient or as its fuel: then the inserter is a supply.
  *
  * The main product counts too where the machine works for its by-product alone (`clearsMainProduct`).
  */
@@ -165,9 +165,10 @@ export function isByProductOnlyInserter(entity_registry: ClearedRegistry, insert
     if (clearsMainProduct(entity_registry, inserter, source, inserters, belts)) return true;
     return Array.from(inserter.filtered_items).every(item_name => {
         if (!by_products.has(item_name)) return false;
-        const takers = entity_registry.getAll().filter(Entity.isMachine).filter(machine => machine.inputs.has(item_name) || sameItem(machine.fuel_slot?.fuel.item_name, item_name));
+        const takers = entity_registry.getAll().filter(Entity.isMachine).filter(machine => machine.inputs.has(item_name));
+        const burned = entity_registry.getAll().filter(Entity.isMachine).some(machine => sameItem(machine.fuel_slot?.fuel.item_name, item_name));
         return takers.every(machine => sameRecipe(machine.metadata.recipe.ref, source.metadata.recipe.ref))
-            && (takers.length === 0 || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
+            && (takers.length === 0 && !burned || !reachesMachine(itemStepOf(inserter, belts, inserters), item_name, inserters.map(other => itemStepOf(other, belts, inserters))));
     });
 }
 

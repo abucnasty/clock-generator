@@ -315,7 +315,10 @@ impl<'a> Factory<'a> {
         let mut ranges = Vec::new();
         for (id, _) in &self.labels.inserters {
             let o = self.inserter(id)?;
-            if o.source != m.key || crate::plan::by_product_only(self.b, o) {
+            // an inserter with only the fuel of another machine has a clock of its own too, and no transfer
+            let own_clock = || crate::plan::by_product_only(self.b, o)
+                || crate::plan::fuel_only(self.b, o) && !self.plan.transfers.iter().any(|t| t.entity == o.key);
+            if o.source != m.key || own_clock() {
                 continue;
             }
             ranges.extend(self.output_ranges(o, mi, m)?);

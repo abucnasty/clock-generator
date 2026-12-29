@@ -248,6 +248,23 @@ describe("a machine that waits for the by-product of a machine that is full of i
         expect(transfer_plan.entities.find(it => it.entity_id === "inserter:1")?.item_transfers).toMatchObject([{ numerator: 1, denominator: 10 }]);
     });
 
+    /** Machine 1 makes 4 jelly a second, so 0.02 seeds, and machine 2 half a plate, which burns 0.018 */
+    const jellyTarget = (config: Config) => ConfigSchema.parse({ ...config, setpoint: { item: itemRef("jelly"), items_per_second: 4, copies: 1 },
+        belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: furnace.recipe, stack_size: 4, consumption_per_second: 0.5 }, { ingredient: null, stack_size: 4 }] }],
+        inserters: config.inserters.map(it => it.id === 6 ? { ...it, sink: belt(2) } : it) });
+    it("is planned where the main product is the target and the by-product is the fuel of another machine", () => {
+        const { transfer_plan } = validateConfig(jellyTarget(seedBuild(furnace, ore, 16)));
+        expect(transfer_plan.entities.map(it => it.entity_id)).not.toContain("inserter:4");
+    });
+
+    it("clears away a by-product that another machine burns, but gets from elsewhere", () => {
+        const config = seedBuild(furnace, ore, 16);
+        const { alternatives } = generateClockAlternatives(jellyTarget({ ...config, chests: [...config.chests!, { id: 9, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut-seed"), request_count: 200 }] }],
+            inserters: [...config.inserters.map(it => it.id === 4 ? { ...it, sink: chest(2) } : it), arm(7, chest(9), machine(2), "jellynut-seed")] } as Config), { logger: quiet });
+        expect(alternatives.map(it => [it.verdict, it.assessment.items_per_second])).toContainEqual(["stable", 4]);
+        expect(alternatives[0].result.unplanned_inserter_clocks!["inserter:4"].kind).toBe("by-product");
+    }, 60_000);
+
     const refuses = (config: Config, says: string) => {
         expect(errorOf(() => validateConfig(config))?.message).toBe(says);
         expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(says);
