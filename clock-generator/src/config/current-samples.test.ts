@@ -30,6 +30,18 @@ function configsIn(dir: string): string[] {
 const SAMPLES = configsIn(CONFIG_SAMPLES);
 const GAME_FIXTURES = configsIn(path.join(ENGINE, "tests", "game"));
 
+/** What a schema makes of a stored build: its stated values and these defaults, the only ones that a stored build leaves to the schema */
+function withDefaults(config: Raw): Raw {
+    const inserters = (config.inserters as { source: Raw }[]).map(inserter => {
+        const { source } = inserter;
+        // a belt pickup that states neither a length nor a layout is at a straight belt, which exposes one tile
+        return source.type === "belt" && source.pickup_layout === undefined ? { ...inserter, source: { pickup_length: 1, ...source } } : inserter;
+    });
+    // an infinity chest that states no filter supplies nothing
+    const chests = (config.chests as Raw[] | undefined)?.map(chest => chest.type === "infinity-chest" ? { item_filter: [], ...chest } : chest);
+    return { ...config, inserters, ...(chests && { chests }) };
+}
+
 /** An older bend's build with another belt pickup in its place */
 function buildWithPickup(fields: object) {
     const build = olderBendBuild(OLDER_BENDS[0]);
@@ -119,15 +131,13 @@ describe("the stored builds", () => {
             return config;
         };
 
-        it("keeps every stated value in ConfigSchema", () => {
-            expect(ConfigSchema.parse(read(file))).toMatchObject(stated());
+        it("keeps its stated values in ConfigSchema and gains only the known defaults", () => {
+            expect(ConfigSchema.parse(read(file))).toStrictEqual(withDefaults(stated()));
         });
 
-        it("keeps every stated value but output_belt in RepeatedUnitConfigSchema", () => {
+        it("keeps its stated values but output_belt in RepeatedUnitConfigSchema and gains only the known defaults", () => {
             const { output_belt: _output_belt, ...kept } = stated();
-            const config = RepeatedUnitConfigSchema.parse(read(file));
-            expect(config).toMatchObject(kept);
-            expect(config).not.toHaveProperty("output_belt");
+            expect(RepeatedUnitConfigSchema.parse(read(file))).toStrictEqual(withDefaults(kept));
         });
 
         it("needs no repair by a reader before the schema", () => {
