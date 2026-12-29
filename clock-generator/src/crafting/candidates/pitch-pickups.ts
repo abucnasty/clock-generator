@@ -21,7 +21,7 @@ import { StockRecording } from "../wake-ups/machine-stock";
 import { Confirmed, MAX_CONFIRMATIONS, QuickTrial, SearchReport, confirm, firstRunOfQuickTrial, quickTrial } from "./search";
 import { screenedSearch } from "./screened-search";
 import { SpareOutputWindows, withSingleSwingOutput } from "./transforms";
-import { transitionsOf } from "../sequence/compact-history";
+import { transitionsOf, type CompactStateTransitionHistory } from "../sequence/compact-history";
 
 
 const FULL_HAND_WINDOW_LENGTHS = [4, 6, 8];
@@ -77,6 +77,34 @@ interface PitchPickupsWindows {
     /** The long run of the confirming check, which the clock-only check of the export takes over */
     stock?: StockRecording;
     search: SearchReport;
+}
+
+/**
+ * Ticks the machines sat output full over the span the run recorded. A quick trial records one period, or on a period of
+ * p/q ticks the whole counter of p ticks where one run can hold it (`firstClockSpan`). That is the same span for every
+ * timing of a search, so their counts compare.
+ */
+export function outputFullTicks(history: CompactStateTransitionHistory, machine_ids: ReadonlySet<string>): number {
+    let ticks = 0;
+    for (const entity of history.entities) {
+        if (!machine_ids.has(entity.entity_id)) {
+            continue;
+        }
+        const transitions = transitionsOf(history, entity).sort((a, b) => a.tick - b.tick);
+        let status = entity.initial_status;
+        let since = 0;
+        for (const transition of transitions) {
+            if (status === MachineStatus.OUTPUT_FULL) {
+                ticks += transition.tick - since;
+            }
+            status = transition.to_status;
+            since = transition.tick;
+        }
+        if (status === MachineStatus.OUTPUT_FULL) {
+            ticks += Math.ceil(history.total_duration_ticks) - since;
+        }
+    }
+    return ticks;
 }
 
 /**
@@ -142,28 +170,6 @@ function pitchPickupsOutputWindows(
         return { slow, pickups, swings };
     };
     const slowPickups = (result: TrialRun) => pickupStats(result).slow;
-    const outputFullTicks = (result: TrialRun) => {
-        let ticks = 0;
-        for (const entity of result.serializable_state_transition_history.entities) {
-            if (!output_machine_ids.has(entity.entity_id)) {
-                continue;
-            }
-            const transitions = transitionsOf(result.serializable_state_transition_history, entity).sort((a, b) => a.tick - b.tick);
-            let status = entity.initial_status;
-            let since = 0;
-            for (const transition of transitions) {
-                if (status === MachineStatus.OUTPUT_FULL) {
-                    ticks += transition.tick - since;
-                }
-                status = transition.to_status;
-                since = transition.tick;
-            }
-            if (status === MachineStatus.OUTPUT_FULL) {
-                ticks += Math.ceil(window_cycle_ticks) - since;
-            }
-        }
-        return ticks;
-    };
 
     const planned_run = runClockOnBuild(config, windows, window_cycle, logger);
     const planned = pickupStats(planned_run);
@@ -192,7 +198,7 @@ function pitchPickupsOutputWindows(
                 const spare_windows = build(timing, spare);
                 const result = runClockOnBuild(config, spare_windows, window_cycle, logger);
                 if (result.stability_check.holds && recovers(spare_windows)) {
-                    return { spare, output_full: outputFullTicks(result), slow: slowPickups(result) };
+                    return { spare, output_full: outputFullTicks(result.serializable_state_transition_history, output_machine_ids), slow: slowPickups(result) };
                 }
             }
         }
@@ -208,7 +214,7 @@ function pitchPickupsOutputWindows(
         return offsets;
     });
     // of a timing that fails too: the search reads from it where the timings between two others may differ from them
-    const useOf = (holds: boolean, result: TrialRun) => ({ holds, output_full: outputFullTicks(result), slow: slowPickups(result) });
+    const useOf = (holds: boolean, result: TrialRun) => ({ holds, output_full: outputFullTicks(result.serializable_state_transition_history, output_machine_ids), slow: slowPickups(result) });
     const { picked, pick, tried } = screenedSearch<Timing, TimingTrial, Confirmed & { windows: Map<string, OpenRange[]> }, TimingScreen>({
         candidates: timings,
         quick: timing => {
@@ -230,9 +236,8 @@ function pitchPickupsOutputWindows(
         // the last offset is next to the first: the windows repeat every spacing
         neighbours: (a, b) => a.length === b.length,
         tieBreak: (a, b) => a.quick.output_full - b.quick.output_full || a.quick.slow - b.quick.slow || a.candidate.length - b.candidate.length,
-        // no timing has fewer than no output-full ticks and no slow pickups, nor a shorter window than the first length;
-        // only on a period of whole ticks, where the count of output-full ticks cannot go below zero
-        unbeatable: ({ candidate, quick }) => Number.isInteger(window_cycle_ticks) && quick.output_full === 0 && quick.slow === 0 && candidate.length === timings[0].length,
+        // no timing has fewer than no output-full ticks and no slow pickups, nor a shorter window than the first length
+        unbeatable: ({ candidate, quick }) => quick.output_full === 0 && quick.slow === 0 && candidate.length === timings[0].length,
         // this search's own check first: the timing has to get back from full output machines, with spare windows if need be
         confirm: ({ candidate: timing, quick }) => {
             let label = `Pitch Pickups (offset ${timing.offset}, ${timing.length}-tick enable windows)`;

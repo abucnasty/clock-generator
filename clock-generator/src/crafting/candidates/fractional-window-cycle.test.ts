@@ -5,6 +5,11 @@ import { subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import { evenlySpacedOutputWindows, paddedWindows } from "./transforms";
 import { movedOutputSwingCandidates } from "./time-study-derive";
 import { shiftedCycleCandidates } from "./phase-shifted-batch";
+import { outputFullTicks } from "./pitch-pickups";
+import type { CompactStateTransitionHistory } from "../sequence/compact-history";
+import { MachineStatus } from "../../state";
+import { reasonId } from "../../state/reason-table";
+import { statusCode } from "../../state/status-codes";
 import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
 import { planClockAlternatives } from "../alternatives/alternatives-plan";
 import { quiet } from "../generate-blueprint-test-helpers";
@@ -162,6 +167,35 @@ describe("the transforms of a search on a fractional window cycle", () => {
             expect(candidate.windows.get("inserter:3")!.map(range => openTicksPerWindowCycle([range])[0])).toEqual([61, 61]);
             expect(Math.max(...candidate.windows.get("inserter:3")!.map(range => range.end_inclusive))).toBeLessThan(WINDOW_CYCLE);
         }
+    });
+});
+
+describe("the output-full ticks of a Pitch Pickups trial", () => {
+    it("are counted to the end of the recorded span", () => {
+        const { WORKING, OUTPUT_FULL } = MachineStatus;
+        const machine = (entity_id: string, initial_status: string, changes: [tick: number, from: string, to: string][]): CompactStateTransitionHistory["entities"][number] => ({
+            entity_id, entity_type: "machine", label: entity_id, items: [], initial_status, initial_factorio_state: "working",
+            columns: {
+                tick: Int32Array.from(changes, it => it[0]),
+                from: Uint8Array.from(changes, it => statusCode(it[1])),
+                to: Uint8Array.from(changes, it => statusCode(it[2])),
+                reason: Uint32Array.from(changes, () => reasonId("output-full ticks")),
+                state_tick: new Int32Array(0),
+                state: new Uint8Array(0),
+            },
+        });
+        // 23 periods of 12672/23 ticks; the second machine is not counted
+        const whole_counter = {
+            total_duration_ticks: 12672,
+            entities: [
+                machine("machine:1", OUTPUT_FULL, [[5, OUTPUT_FULL, WORKING], [600, WORKING, OUTPUT_FULL]]),
+                machine("machine:2", OUTPUT_FULL, []),
+            ],
+        };
+        expect(outputFullTicks(whole_counter, new Set(["machine:1"]))).toBe(5 + 12072);
+        // one period: the simulator runs whole ticks up to 551
+        const one_period = { total_duration_ticks: 550.9565217391304, entities: [machine("machine:1", WORKING, [[551, WORKING, OUTPUT_FULL]])] };
+        expect(outputFullTicks(one_period, new Set(["machine:1"]))).toBe(0);
     });
 });
 
