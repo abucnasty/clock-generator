@@ -280,8 +280,8 @@ const steel_wagon: JobCheck[] = [
 // The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN): windows from the hands and the order of the chain hold in one cycle, so
 // the selected clock needs no search; targeted searches still run past it
 const utility480: JobCheck[] = [
-    { name: 'defers the two other searches and the repeated-group search', run: ({ generated }) => {
-        expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups', REGION_LAYER_LABEL]);
+    { name: 'defers the other search and the repeated-group search', run: ({ generated }) => {
+        expect(generated.skipped_searches).toEqual(['Moved Output Swing', REGION_LAYER_LABEL]);
     } },
 ];
 
@@ -590,7 +590,7 @@ const logistic: JobCheck[] = [
         name: 'the 2-swing clock meets the target rate',
         run: ({ generated }) => { expect(byMaker(generated, 'swings-2').ranking.meets_target_rate).toBe(true); },
     },
-    { name: 'leaves two searches out by default (#527 runs observed and shifted searches past a stable short clock)', run: ({ generated }) => { expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups']); } },
+    { name: 'leaves one search out by default (#527 runs observed and shifted searches past a stable short clock, and Pitch Pickups runs past any with wakeups)', run: ({ generated }) => { expect(generated.skipped_searches).toEqual(['Moved Output Swing']); } },
 ];
 
 // The ore voider (IRON_ORE_VOIDER_400_EXACT_SPEED): a recycler at crafting speed 16.875 destroys 400 iron ore a second, brought in by four stack
