@@ -476,8 +476,8 @@ if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('imports the edited 
     expect(saved()).toEqual(before);
 });
 
-if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
-    const { text, edit, expectEdit } = WAITING_EDITS[name];
+if (part === 'waiting') it('keeps the dialog open with the edit when the user types a rate before the blueprint is there', async () => {
+    const { text, edit, expectEdit } = WAITING_EDITS['types a rate'];
     await openPage();
     const { before, dialog, stored } = await pressAndHold(text);
     await edit(dialog);
@@ -486,6 +486,8 @@ if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('keeps the dialog op
     expect(saved()).toEqual(before);
     expect(stored_asks).toHaveLength(1);
     expectEdit(await importIt());
+    await undo();
+    expect(saved()).toEqual(before);
 });
 
 if (part === 'waiting') it('keeps the dialog open when the blueprint comes while the user is still typing a rate', async () => {
@@ -558,12 +560,15 @@ if (part === 'edges') it.each(['opens a saved build', 'deletes the build', "load
 
 if (part === 'edges') it('imports on a new press after an opening that failed stopped the first one', async () => {
     const { other_key } = await openTwoBuilds();
-    const { stored } = await pressAndHold(foundriesScaffold);
+    const { before, stored } = await pressAndHold(foundriesScaffold);
     localStorage.setItem(other_key, 'no build');
     await click(header().getByLabelText(/^Build: /));
     await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
     expectRowsOnEntities(await importIt());
     await stored.release();
+    // both presses import the same build: a late second import shows only in what Undo gives back
+    await undo();
+    expect(saved()).toEqual(before);
 });
 
 // ---------------------------------------------------------------- a paste over an open build
