@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import { itemRef } from "../../data/item-ref";
@@ -11,7 +11,7 @@ import { validateConfig } from "../plan/validate-config";
 import { EntityId } from "../../entities";
 import { OpenRange } from "../../data-types";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
-import { buildAsBuiltConfig, runClockOnBuild, withExportedWiring } from "../trial/trial-core";
+import { buildAsBuiltConfig, runClockOnBuild, withExportedWiring, type WindowsCutAway } from "../trial/trial-core";
 import { stockSeriesOf } from "../wake-ups/machine-stock";
 
 type End = `${"chest" | "machine"} ${number}`;
@@ -74,28 +74,28 @@ const generated = async (build: object) => {
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     return { config, alternatives, selected: alternatives[selected_index] };
 };
-const refuseWrite = () => { throw new TypeError("a shared generation is read-only"); };
-/** Freezes everything the value holds: a frozen Map or Set still takes writes, so they are refused, and a typed array cannot be frozen */
-const deepFreeze = <T>(value: T, seen = new WeakSet<object>()): T => {
-    if (typeof value !== "object" || value === null || ArrayBuffer.isView(value) || seen.has(value)) return value;
-    seen.add(value);
-    if (value instanceof Map || value instanceof Set) {
-        for (const [key, entry] of value.entries()) [key, entry].forEach(it => deepFreeze(it, seen));
-        for (const write of ["set", "add", "delete", "clear"]) Object.defineProperty(value, write, { value: refuseWrite });
-    }
-    for (const member of Object.values(value)) deepFreeze(member, seen);
-    return Object.freeze(value);
+type Generated = Awaited<ReturnType<typeof generated>>;
+/** What the tests of a shared build read of its result: plain data, with none of the histories, Maps and typed arrays of a full one */
+type KeptResult = Pick<BlueprintGenerationResult & WindowsCutAway, "clock_windows" | "schedule" | "subtick" | "unplanned_inserter_clocks" | "unused_machines" | "windows_cut_away"> & {
+    simulation_duration: Pick<BlueprintGenerationResult["simulation_duration"], "ticks" | "exact_ticks">;
+    stability_check: Pick<BlueprintGenerationResult["stability_check"], "expected_output_items">;
 };
-/** Generates the build when a test first asks for it, and hands every later test the same frozen result */
-const generatedOnce = (build: object) => {
-    let shared: ReturnType<typeof generated> | undefined;
-    return () => shared ??= generated(build).then(result => deepFreeze(result));
+type Kept = { config: Generated["config"]; selected: Pick<Generated["selected"], "verdict" | "insights"> & { result: KeptResult } };
+/** The part of a generation that a `beforeAll` keeps for its tests; each test takes a `structuredClone` of it, so none sees what another changed */
+const keptOf = ({ config, selected: { verdict, insights, result } }: Generated): Kept => {
+    const { clock_windows, schedule, subtick, unplanned_inserter_clocks, unused_machines, windows_cut_away }: KeptResult = result;
+    const { simulation_duration: { ticks, exact_ticks }, stability_check: { expected_output_items } } = result;
+    return { config, selected: { verdict, insights, result: {
+        clock_windows, schedule, subtick, unplanned_inserter_clocks, unused_machines, windows_cut_away,
+        simulation_duration: { ticks, exact_ticks }, stability_check: { expected_output_items },
+    } } };
 };
-const scienceOnce = generatedOnce(science()), groupsOnce = generatedOnce(groups()), uraniumOnce = generatedOnce(uranium());
-const ticksOf = (result: BlueprintGenerationResult) => result.simulation_duration.exact_ticks ?? result.simulation_duration.ticks;
+const ticksOf = (result: KeptResult) => result.simulation_duration.exact_ticks ?? result.simulation_duration.ticks;
+/** `withExportedWiring` reads the schedules, the unused machines and the windows cut away, which are all kept */
+const wiredAsExported = (config: Kept["config"], result: KeptResult) => withExportedWiring(config, result as BlueprintGenerationResult);
 /** The machines of the finished clock, run as its blueprint is wired */
-const machinesOf = (config: Awaited<ReturnType<typeof configOf>>, result: BlueprintGenerationResult, simulate_window_cycles = 5) =>
-    runClockOnBuild(withExportedWiring(config, result), windowMap(result.clock_windows), ticksOf(result), quiet, { simulate_window_cycles, machine_stock: true }).machine_stock!.machines;
+const machinesOf = (config: Kept["config"], result: KeptResult, simulate_window_cycles = 5) =>
+    runClockOnBuild(wiredAsExported(config, result), windowMap(result.clock_windows), ticksOf(result), quiet, { simulate_window_cycles, machine_stock: true }).machine_stock!.machines;
 /** Hands a cycle by inserter and item, as Check plans them */
 const handsOf = async (build: object): Promise<Record<string, Record<string, number>>> => {
     const { transfer_plan } = validateConfig(await configOf(build));
@@ -105,14 +105,18 @@ const handsOf = async (build: object): Promise<Record<string, Record<string, num
 const unusedNotes = (alternative: { insights: readonly { id: string; title: string }[] }) =>
     alternative.insights.filter(({ id }) => id.startsWith("unused-machine")).map(({ title }) => title);
 
+/** The clock of a build that Check accepts: stable, at the build's rate and on the plan that Check shows */
+const expectAsChecked = ({ config, selected }: Kept) => {
+    expect(selected.verdict).toBe("stable");
+    expect(selected.result.stability_check.expected_output_items / selected.result.simulation_duration.ticks * 60).toBeCloseTo(config.setpoint.items_per_second as number, 9);
+    expect(unclockedRun(config, { logger: quiet }).run.serializable_transfer_plan).toEqual(validateConfig(config).transfer_plan);
+};
+
 describe("a build that Check accepts gets clocks", () => {
-    it.each<[string, () => ReturnType<typeof generated>]>([
-        ["science", scienceOnce], ["plants", () => generated(plants(1))], ["gears", () => generated(gears(true))], ["groups", groupsOnce], ["uranium", uraniumOnce],
-    ])("%s, at its rate and on the plan that Check shows", async (_, generate) => {
-        const { config, selected } = await generate();
-        expect(selected.verdict).toBe("stable");
-        expect(selected.result.stability_check.expected_output_items / selected.result.simulation_duration.ticks * 60).toBeCloseTo(config.setpoint.items_per_second as number, 9);
-        expect(unclockedRun(config, { logger: quiet }).run.serializable_transfer_plan).toEqual(validateConfig(config).transfer_plan);
+    it.each<[string, object]>([
+        ["plants", plants(1)], ["gears", gears(true)],
+    ])("%s, at its rate and on the plan that Check shows", async (_, build) => {
+        expectAsChecked(await generated(build));
     });
 
     it.each<[string, object, string, [string, string, number][]]>([
@@ -138,24 +142,44 @@ describe("a build that Check accepts gets clocks", () => {
 describe("a machine that the target does not need", () => {
     const NOTE = "Machine 2 (automation science pack) is not needed for this setpoint";
 
-    it("never crafts, and the blueprint has a decider that never enables its inserters", async () => {
-        const { config, selected: { result, ...selected } } = await scienceOnce();
-        expect(unusedNotes(selected)).toEqual([`${NOTE}, so the clock keeps its inserters off.`]);
-        const [used, unused] = machinesOf(config, result);
-        expect(used.crafts_started.at(-1)).toBeGreaterThan(32);
-        expect(unused.crafts_started.at(-1)).toBe(0);
-        for (const id of [2, 4, 6]) expect(result.clock_windows[`inserter:${id}`]).toEqual([]);
+    describe("science build without user overrides", () => {
+        let shared: Kept;
+        beforeAll(async () => { shared = keptOf(await generated(science())); });
 
-        const { blueprint, schedule } = result.subtick!;
-        const wired = schedule.inserter_combinators.filter(({ inserter_ids }) => inserter_ids.some(id => [2, 4, 6].includes(id)));
-        expect(wired).toEqual([{ entity_number: expect.any(Number), inserter_ids: [2, 4, 6] }]);
-        const decider = blueprint.entities.find(({ entity_number }) => entity_number === wired[0].entity_number)!;
-        expect(decider.player_description).toMatch(/^3 inserters .*\(2, 4, 6\)/);
-        expect(decider.player_description).toMatch(/\n0 enable windows per 5485\.714-tick period$/);
-        expect(decider.tags!.clock_generator.inserters).toEqual([2, 4, 6]);
-        const conditions = decider.control_behavior!.decider_conditions!.conditions!;
-        expect(conditions).toEqual([expect.objectContaining({ first_signal: expect.objectContaining({ name: "signal-clock" }), comparator: "<", constant: 0 })]);
-        expect(decider.control_behavior!.decider_conditions!.outputs!.length).toBeGreaterThan(0);
+        it("science, at its rate and on the plan that Check shows", () => {
+            expectAsChecked(structuredClone(shared));
+        });
+
+        it("never crafts, and the blueprint has a decider that never enables its inserters", () => {
+            const { config, selected: { result, ...selected } } = structuredClone(shared);
+            expect(unusedNotes(selected)).toEqual([`${NOTE}, so the clock keeps its inserters off.`]);
+            const [used, unused] = machinesOf(config, result);
+            expect(used.crafts_started.at(-1)).toBeGreaterThan(32);
+            expect(unused.crafts_started.at(-1)).toBe(0);
+            for (const id of [2, 4, 6]) expect(result.clock_windows[`inserter:${id}`]).toEqual([]);
+
+            const { blueprint, schedule } = result.subtick!;
+            const wired = schedule.inserter_combinators.filter(({ inserter_ids }) => inserter_ids.some(id => [2, 4, 6].includes(id)));
+            expect(wired).toEqual([{ entity_number: expect.any(Number), inserter_ids: [2, 4, 6] }]);
+            const decider = blueprint.entities.find(({ entity_number }) => entity_number === wired[0].entity_number)!;
+            expect(decider.player_description).toMatch(/^3 inserters .*\(2, 4, 6\)/);
+            expect(decider.player_description).toMatch(/\n0 enable windows per 5485\.714-tick period$/);
+            expect(decider.tags!.clock_generator.inserters).toEqual([2, 4, 6]);
+            const conditions = decider.control_behavior!.decider_conditions!.conditions!;
+            expect(conditions).toEqual([expect.objectContaining({ first_signal: expect.objectContaining({ name: "signal-clock" }), comparator: "<", constant: 0 })]);
+            expect(decider.control_behavior!.decider_conditions!.outputs!.length).toBeGreaterThan(0);
+        });
+
+        it("still refuses the same build with empty windows after a build with the clock's off form has passed", () => {
+            /** A control without the mark of the clock's off form, with the same members */
+            const unmarked = (control: object) => Object.fromEntries(Object.entries(control));
+            const { config, selected: { result } } = structuredClone(shared);
+            const built = buildAsBuiltConfig(wiredAsExported(config, result), windowMap(result.clock_windows), result.simulation_duration.ticks);
+            expect(() => unclockedRun(built, { logger: quiet })).not.toThrow();
+            const user = { ...built, inserters: built.inserters.map(it => it.overrides?.enable_control?.mode === "CLOCKED"
+                ? { ...it, overrides: { ...it.overrides, enable_control: unmarked(it.overrides.enable_control) } } : it) };
+            expect(() => unclockedRun(user as typeof built, { logger: quiet })).toThrow("has its own enable windows, but none of them can open in the period");
+        });
     });
 
     const windows = { mode: "CLOCKED", ranges: [{ start: 1, end: 9 }] }, always = { mode: "ALWAYS" };
@@ -201,8 +225,6 @@ describe("a machine that the target does not need", () => {
 
 describe("a user's enable windows on an inserter of a machine that is not needed", () => {
     const never = (window_cycle_ticks: number) => ({ mode: "CLOCKED", ranges: [], window_cycle_ticks });
-    /** A control without the mark of the clock's off form, with the same members */
-    const unmarked = (control: object) => Object.fromEntries(Object.entries(control));
 
     it("refuses empty windows with a window cycle, as it does on any other inserter", async () => {
         // the loader refuses `ranges: []` in a file, so the empty list is made in memory, past the loader
@@ -215,24 +237,24 @@ describe("a user's enable windows on an inserter of a machine that is not needed
         const config = await configOf(science({ 6: { mode: "CLOCKED", ranges: [{ start: 2000, end: 2100 }], window_cycle_ticks: 1920 } }));
         expect(() => unclockedRun(config, { logger: quiet })).toThrow("Inserter 6 has its own enable windows, but none of them can open in the period of 1920 ticks: set a window within ticks 0 to 1919");
     });
-
-    it("still refuses the same build with empty windows after a build with the clock's off form has passed", async () => {
-        const { config, selected: { result } } = await scienceOnce();
-        const built = buildAsBuiltConfig(withExportedWiring(config, result), windowMap(result.clock_windows), result.simulation_duration.ticks);
-        expect(() => unclockedRun(built, { logger: quiet })).not.toThrow();
-        const user = { ...built, inserters: built.inserters.map(it => it.overrides?.enable_control?.mode === "CLOCKED"
-            ? { ...it, overrides: { ...it.overrides, enable_control: unmarked(it.overrides.enable_control) } } : it) };
-        expect(() => unclockedRun(user as typeof built, { logger: quiet })).toThrow("has its own enable windows, but none of them can open in the period");
-    });
 });
 
 describe("a machine that places its results into a container", () => {
-    it("is planned like its twin in each of two like groups", async () => {
-        const { selected: { result } } = await groupsOnce();
-        expect(result.clock_windows["inserter:2"].length).toBeGreaterThan(0);
-        expect(result.clock_windows["inserter:3"]).toEqual(result.clock_windows["inserter:2"]);
-        const { "inserter:2": second, "inserter:3": third } = await handsOf(groups());
-        expect(third).toEqual(second);
+    describe("two like groups", () => {
+        let shared: Kept;
+        beforeAll(async () => { shared = keptOf(await generated(groups())); });
+
+        it("groups, at its rate and on the plan that Check shows", () => {
+            expectAsChecked(structuredClone(shared));
+        });
+
+        it("is planned like its twin in each of two like groups", async () => {
+            const { selected: { result } } = structuredClone(shared);
+            expect(result.clock_windows["inserter:2"].length).toBeGreaterThan(0);
+            expect(result.clock_windows["inserter:3"]).toEqual(result.clock_windows["inserter:2"]);
+            const { "inserter:2": second, "inserter:3": third } = await handsOf(groups());
+            expect(third).toEqual(second);
+        });
     });
 
     it("shares each item evenly with the inserters that supply the item", async () => {
@@ -269,10 +291,8 @@ describe("a machine that places its results into a container", () => {
 });
 
 describe("a by-product that its own machine takes in", () => {
-    it.each([1, 2])("leaves each of %d centrifuges by the clock of a by-product inserter", async centrifuges => {
-        const build = uranium(centrifuges);
-        const { config, selected } = await (centrifuges === 1 ? uraniumOnce() : generated(build));
-        const hands = await handsOf(build);
+    const expectLeavesByItsClock = async (centrifuges: number, { config, selected }: Kept) => {
+        const hands = await handsOf(uranium(centrifuges));
         machinesOf(config, selected.result).forEach((machine, k) => {
             expect(selected.result.unplanned_inserter_clocks![`inserter:${10 * k + 3}`].kind).toBe("by-product");
             const held = stockSeriesOf(machine.outputs, itemRef("uranium-238"))!;
@@ -286,6 +306,23 @@ describe("a by-product that its own machine takes in", () => {
             // all 5 of a craft, which gives 41 uranium-235, come from the chest
             expect(hands[`inserter:${10 * k + 4}`]["uranium-238"]).toBeCloseTo(hands[`inserter:${10 * k + 2}`]["uranium-235"] * 5 / 41, 9);
         });
+    };
+
+    describe("one centrifuge", () => {
+        let shared: Kept;
+        beforeAll(async () => { shared = keptOf(await generated(uranium(1))); });
+
+        it("uranium, at its rate and on the plan that Check shows", () => {
+            expectAsChecked(structuredClone(shared));
+        });
+
+        it("leaves each of 1 centrifuges by the clock of a by-product inserter", async () => {
+            await expectLeavesByItsClock(1, structuredClone(shared));
+        });
+    });
+
+    it("leaves each of 2 centrifuges by the clock of a by-product inserter", async () => {
+        await expectLeavesByItsClock(2, await generated(uranium(2)));
     });
 
     it("gets no by-product clock where a buffer chest brings it back", async () => {
