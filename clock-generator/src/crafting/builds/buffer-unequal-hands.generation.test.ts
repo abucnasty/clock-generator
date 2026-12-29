@@ -21,6 +21,7 @@ it.each(buffers)("keeps the clocks of a %s filled and emptied by hands of 16", b
         { id: "takt_batches_observed", verdict: "stable", ticks: 960, meets_target_rate: true },
         { id: "time_division_windows", verdict: "unstable", ticks: 960, meets_target_rate: false },
         { id: "takt_batches_observed_swings_2", verdict: "unstable", ticks: 1920, meets_target_rate: false },
+        { id: "pitch_pickups", verdict: "stable", ticks: 960, meets_target_rate: true },
     ]);
 });
 

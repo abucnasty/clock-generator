@@ -53,13 +53,13 @@ async function stepOn(sample: keyof typeof config_paths, set: (config: Config) =
         ran: ticks.some(it => it.maker === "neighbour-clocks") };
 }
 
-it("does not shorten a clock that the search would not take, and goes on with the next", async () => {
+it("does not shorten a clock that the search would not take, beside one that it takes", async () => {
     const { tried, shortenings, selected } = await stepOn("LOGISTIC_SCIENCE_240");
     expect(tried).toEqual([
-        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
         { source: "belt:2", outcome: "made", reason: null },
+        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
     ]);
-    // that of the selected clock and that of the one candidate left
+    // that of the selected clock and that of the one candidate made
     expect(shortenings).toBe(2);
     expect(selected.id).toBe("takt_batches_observed");
 }, 120_000);
@@ -72,8 +72,8 @@ it("logs a clock whose windows no strategy can name as dropped, and leaves the s
     });
     const { tried, selected } = await stepOn("LOGISTIC_SCIENCE_240");
     expect(tried).toEqual([
-        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
         { source: "belt:2", outcome: "dropped", reason: { code: "other" } },
+        { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
     ]);
     expect(selected.id).toBe("takt_batches_observed");
 }, 120_000);

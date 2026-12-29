@@ -856,7 +856,7 @@ describe('tasks alongside the primary alternative', () => {
     const first_batch = task('one', 'One');
     const deferred_one = task('swings-100', 'Takt Batches: 100 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
     const deferred_two = task('swings-96', 'Takt Batches: 96 output swings in a row', { only_when_needed: true, deferred_lower_swings: true });
-    const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+    const search = task('uneven-output', 'Moved Output Swing', { only_when_needed: true });
 
     // Drive the hook's real dispatch loop. Read requests in post order across all workers.
     function startTasks(tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) {

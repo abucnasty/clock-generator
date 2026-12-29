@@ -63,9 +63,9 @@ it.each([
 }, 120_000);
 
 it("keeps the forced number of output swings", async () => {
-    // the generator picks six
-    const { made } = await madeWith("LDS_240", overall({ terminal_swing_count: 3 }));
-    for (const { result } of made) expect(result.used_terminal_swing_count).toBe(3);
+    // the generator picks three
+    const { made } = await madeWith("LDS_240", overall({ terminal_swing_count: 6 }));
+    for (const { result } of made) expect(result.used_terminal_swing_count).toBe(6);
 }, 120_000);
 
 it("judges from the start the user names, and from more starts where the user asks for them", async () => {

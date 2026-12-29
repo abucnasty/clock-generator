@@ -2491,6 +2491,76 @@
           },
           "clock_sha256": "4d6559bb326c95f56be68046ca9d103ff8b67a9c2f4c265f91646e6940350e72"
         }
+      },
+      {
+        "recorded": {
+          "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+          "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
+          "clock_sha256": "b321abac8893c0e8ea8eb259fdd842a3505d3ad9c30a42cd69d0bbdee59eae07",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 240,
+          "period": 96,
+          "window": 3600,
+          "expected": 14400,
+          "steady": 7152,
+          "baseline": {
+            "ticks": 3600,
+            "total": 14368,
+            "expected": 14400,
+            "min": 14368,
+            "max": 14432,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3552,
+              "items": 14208,
+              "expected": 14208,
+              "stock_start": 96,
+              "stock_end": 96,
+              "net": 14208
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut coal",
+              "start": 10752,
+              "drop": 11007,
+              "release": 11007,
+              "recovered": 14896
+            },
+            {
+              "kind": "block output",
+              "start": 14896,
+              "drop": 15040,
+              "release": 15040,
+              "recovered": 18832
+            }
+          ],
+          "stock": {
+            "lowest": 12,
+            "end": 148,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 18832
+        },
+        "generation": {
+          "period": 96,
+          "expected": 384,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 240,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "b321abac8893c0e8ea8eb259fdd842a3505d3ad9c30a42cd69d0bbdee59eae07"
+        }
       }
     ],
     "military-science-240": [

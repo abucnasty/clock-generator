@@ -231,6 +231,12 @@ export interface ClockAlternativeTask {
      */
     only_without_stable?: true;
     /**
+     * A search on a window cycle whose wake-ups the long run cannot count (`isWakeLessLongRunPeriod`): not run past a stable clock,
+     * where a search is there for fewer wake-ups and no clock can show fewer. It still runs where no clock made without a search
+     * can be selected as stable, and where the config asks for every search.
+     */
+    wake_ups_uncounted?: true;
+    /**
      * A swing count whose wake-ups the long run cannot count (`isWakeLessSwingsCandidate`), also a fallback: made after the
      * fallbacks, and only when no stable clock with counted wake-ups is on offer (`wakeLessFallbacksToRun`), which ranks above it.
      */
@@ -336,6 +342,8 @@ export interface AlternativeDefinition {
     fallback?: boolean;
     /** Not made beside a stable clock: see `only_without_stable` of ClockAlternativeTask */
     only_without_stable?: true;
+    /** A search not run past a stable clock: see `wake_ups_uncounted` of ClockAlternativeTask */
+    wake_ups_uncounted?: true;
     /** A swing count whose wake-ups the long run cannot count: see `wake_less_fallback` of ClockAlternativeTask */
     wake_less_fallback?: true;
     /** Internal: the lower output swing count this definition runs, used for shortest-first scheduling on long lists */

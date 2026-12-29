@@ -1473,20 +1473,20 @@
   },
   "lds-240": {
    "recorded": {
-    "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-    "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
+    "commit": "c0b511c4d43157a8071fe8eb78ef2cde62a3b991",
+    "frozen_head": "c0b511c4d43157a8071fe8eb78ef2cde62a3b991",
     "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-    "clock_sha256": "b321abac8893c0e8ea8eb259fdd842a3505d3ad9c30a42cd69d0bbdee59eae07",
+    "clock_sha256": "bc982c7c3362b21ac9730183e560a547a208cdae82f9a4c121db6c118533a254",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 240,
-    "period": 96,
+    "period": 384,
     "window": 3600,
     "expected": 14400,
-    "steady": 7152,
+    "steady": 7056,
     "baseline": {
      "ticks": 3600,
      "total": 14368,
@@ -1496,41 +1496,41 @@
      "held": false,
      "meets": true,
      "measured": {
-      "ticks": 3552,
-      "items": 14208,
-      "expected": 14208,
-      "stock_start": 96,
-      "stock_end": 96,
-      "net": 14208
+      "ticks": 3456,
+      "items": 13824,
+      "expected": 13824,
+      "stock_start": 88,
+      "stock_end": 88,
+      "net": 13824
      }
     },
     "disturbances": [
      {
       "kind": "cut coal",
-      "start": 10752,
-      "drop": 11007,
-      "release": 11007,
-      "recovered": 14896
+      "start": 10656,
+      "drop": 10891,
+      "release": 10891,
+      "recovered": 15479
      },
      {
       "kind": "block output",
-      "start": 14896,
-      "drop": 15040,
-      "release": 15040,
-      "recovered": 18832
+      "start": 15479,
+      "drop": 15524,
+      "release": 15524,
+      "recovered": 15575
      }
     ],
     "stock": {
-     "lowest": 12,
-     "end": 148,
+     "lowest": 8,
+     "end": 72,
      "holds": true
     },
     "result": "holds",
-    "ended": 18832
+    "ended": 15575
    },
    "generation": {
-    "period": 96,
-    "expected": 384,
+    "period": 384,
+    "expected": 1536,
     "verdict": "stable",
     "selection": {
      "id": "coordinated_sources",
@@ -1538,7 +1538,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "b321abac8893c0e8ea8eb259fdd842a3505d3ad9c30a42cd69d0bbdee59eae07"
+    "clock_sha256": "bc982c7c3362b21ac9730183e560a547a208cdae82f9a4c121db6c118533a254"
    }
   },
   "logistic-science-240": {
