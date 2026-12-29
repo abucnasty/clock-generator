@@ -14,7 +14,9 @@ import { circuitPlantChain } from "../../../tests/game/builds/advanced-circuit-2
 import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { timeStudyWindowsClock } from "../candidates/time-study-windows";
+import { generateClockForConfig } from "../generate/generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
 import { EVERY_START_LIMIT } from "./every-start-limit";
@@ -362,24 +364,35 @@ describe("the check of a finished clock on its config", () => {
         expect(checkFinishedClock({ ...config, machines: [] }, clock, quiet)).toEqual({ answer: "none" });
     });
 
-    it("runs a clock on the output cycles it was made on, where the plan has fewer", async () => {
+    const gearMachine = (items_per_second: number, hand_in: number, hand_out: number) => {
         const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
-        const config = await parseConfig(JSON.stringify({
+        return parseConfig(JSON.stringify({
             format: 2,
-            setpoint: { item: gear, items_per_second: 0.7, copies: 1 },
+            setpoint: { item: gear, items_per_second, copies: 1 },
             machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 2, productivity: 0 }],
             belts: [],
             chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
                 { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true }],
             inserters: [
-                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
-                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: hand_in, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: hand_out },
             ],
         }));
+    };
+
+    it("runs a clock on the output cycles it was made on, where the plan has fewer", async () => {
+        const config = await gearMachine(0.7, 2, 1);
         const result = timeStudyWindowsClock(withPlanningPeriod(config, 2), { logger: quiet }, "always");
         expect(result).toMatchObject({ used_lcm: 2, computed_lcm: 1, stability_check: { expected_output_items: 24 } });
         // 2057.14 ticks: a window cycle of whole ticks is told to the run, whatever the plan's cycles are
         expect(result.simulation_duration.ticks).toBeCloseTo(24 * 60 / 0.7, 6);
+        expect(checkFinishedClock(config, finishedClockOf({ result })!, quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("runs a clock of Euclidean Swings on the output swings it was planned with, which need not be whole", async () => {
+        const config = await gearMachine(1.1, 1, 3);
+        const result = generateClockForConfig(config, { logger: quiet, fractional_swings: true });
+        expect(plannedTerminalSwingCount(result.output_cycle_plan)).toBeCloseTo(7 / 3, 9);
         expect(checkFinishedClock(config, finishedClockOf({ result })!, quiet)).toEqual({ answer: "holds" });
     });
 });

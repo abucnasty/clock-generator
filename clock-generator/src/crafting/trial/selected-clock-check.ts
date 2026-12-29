@@ -14,6 +14,7 @@ import { isInternalError } from '../shared-lanes/copies-verdict';
 import { windowMap, withWitnessDeciderOrder } from '../installation';
 import { fractionalSwingsOf, withTrialWiring, type FractionalSwings } from '../plan/unclocked-run-types';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { plannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
 import { targetItemOf } from '../sequence/cycle/target-ends';
 import { quietLogger, runClockOnBuild, withWindowsCutAway, type ClockTrialOptions, type WindowsCutAway } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
@@ -97,7 +98,8 @@ export interface FinishedClock extends Omit<CheckedClock, "config" | "windows">,
     unused_machines?: UnusedMachine[];
     /**
      * The output swings the clock is verified on (`verificationPlanningConfigOf`), and the output cycles it was made on where a
-     * search set them (`withPlanningPeriod`). Without `lcm` the cycles are the plan's own.
+     * search set them (`withPlanningPeriod`). Without `lcm` the cycles are the plan's own, and without `terminal_swing_count`
+     * the swings are: a planned count that is not whole (Euclidean Swings) is left out.
      */
     planned: { terminal_swing_count?: number; lcm?: number };
 }
@@ -116,6 +118,9 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
     // the check plans the build from the user's config, which does not have the period that a search set
     const { terminal_swing_count, lcm = result.used_lcm === result.computed_lcm ? undefined : result.used_lcm } =
         verificationPlanningConfigOf({} as Config, result).overrides ?? {};
+    // a user and a search set whole counts only: one that is not whole is the plan's own, which finds it again, where the decimal
+    // number would be another fraction
+    const sets_count = terminal_swing_count !== undefined && Number.isInteger(plannedTerminalSwingCount(result.output_cycle_plan) ?? terminal_swing_count);
     return {
         clock_windows: result.clock_windows, window_cycle_ticks,
         counter: subtick === undefined ? { ticks: window_cycle_ticks, scale: 1 }
@@ -125,7 +130,7 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
         wired_inserters: (subtick ?? result).schedule.inserter_combinators.flatMap(decider => decider.inserter_ids),
         ...(result.unused_machines !== undefined && { unused_machines: result.unused_machines }),
         ...(windows_cut_away !== undefined && { windows_cut_away }),
-        planned: { ...(terminal_swing_count !== undefined && { terminal_swing_count }), ...(lcm !== undefined && { lcm }) },
+        planned: { ...(sets_count && { terminal_swing_count }), ...(lcm !== undefined && { lcm }) },
         ...(result.output_witness !== undefined && { witness_decider_order: true }),
     };
 }
