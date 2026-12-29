@@ -179,7 +179,7 @@ describe("shortest swing counts first", () => {
             { id: "fractional", label: "Euclidean Swings", only_when_needed: false },
             { id: "even-hands", label: "Time-Division Windows", only_when_needed: false },
             { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
-            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
+            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true, wake_ups_uncounted: true },
             { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
