@@ -240,6 +240,14 @@ describe("a machine that waits for the by-product of a machine that is full of i
         expect(stableRates(control(config))).toContain(0.05);
     }, 60_000);
 
+    it("asks for no crafts of its own for a by-product that also comes from outside", () => {
+        const config = seedBuild(soil, ground, 10);
+        const { transfer_plan } = validateConfig(ConfigSchema.parse({ ...config, chests: [...config.chests!, { id: 9, type: "infinity-chest", item_filter: [{ item_name: itemRef("jellynut-seed"), request_count: 200 }] }],
+            inserters: [...config.inserters, { ...arm(7, chest(9), machine(2), "jellynut-seed"), stack_size: 10 }] }));
+        // machine 1 brings 4 of the 8 seeds, asked of it as 4 jelly: one craft, which takes one jellynut
+        expect(transfer_plan.entities.find(it => it.entity_id === "inserter:1")?.item_transfers).toMatchObject([{ numerator: 1, denominator: 10 }]);
+    });
+
     const refuses = (config: Config, says: string) => {
         expect(errorOf(() => validateConfig(config))?.message).toBe(says);
         expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(says);
