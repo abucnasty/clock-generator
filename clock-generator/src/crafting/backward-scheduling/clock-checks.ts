@@ -12,6 +12,8 @@ const MAX_STOP_TICKS = 1800;
 /** Chosen: a clock whose window cycle has several periods is checked for its margin over this part of the window cycles */
 const MARGIN_SHARE = 4;
 const TICKS_PER_MINUTE = 3600;
+/** The window cycles for which the simulator warms a build up before it counts the output (`DEFAULT_WARMUP_WINDOW_CYCLES`) */
+const WARM_UP_CYCLES = 10;
 
 export type Windows = Record<string, TickRange[]>;
 type Starts = Parameters<typeof windowsOf>[0];
@@ -122,6 +124,24 @@ export function lastCyclesOf({ repeat, record }: WalkResult): number {
     return repeat || Math.max(1, record.length >> 2);
 }
 
+/** Whether each of the inserters makes its hands over the window cycles */
+function makesHands(cycles: WalkResult["record"], judged: readonly string[], hands: ReadonlyMap<string, number>): boolean {
+    return judged.every(id => cycles.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * cycles.length);
+}
+
+/**
+ * The window cycles right after the simulator's warm-up, as many as `lastCyclesOf` gives, since the simulator counts the output from
+ * there on. Null where the walk does not repeat and ends before them.
+ */
+function cyclesAfterWarmUp(run: WalkResult): WalkResult["record"] | null {
+    const { record, repeat } = run, last = lastCyclesOf(run);
+    if (!repeat && WARM_UP_CYCLES + last > record.length) return null;
+    // a walk that repeats ends there, and its last window cycles come again
+    const repeated = record.length - repeat;
+    return Array.from({ length: last }, (_, index) => WARM_UP_CYCLES + index)
+        .map(cycle => record[cycle < record.length ? cycle : repeated + (cycle - repeated) % repeat]);
+}
+
 /** The ticks in which every machine gets as much of its ingredients as it holds */
 export function fillTicksOf({ model, period_ticks, hands }: PeriodPlan): number {
     const fill_ticks = model.inserters.filter(it => hands.has(it.id)).flatMap(({ id, items }) => items.map(item => {
@@ -198,7 +218,10 @@ export class ClockChecks {
         this.kits = openKits(plan);
     }
 
-    /** Whether the output is kept over the last window cycles, from empty machines and with the clock `start` ticks on */
+    /**
+     * Whether the output is kept over the last window cycles, from empty machines and with the clock `start` ticks on. Without a stop it
+     * must also be there right after the simulator's warm-up. A walk that is too short to show that is judged by its last window cycles alone.
+     */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number,
         { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number } {
         const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
@@ -206,9 +229,9 @@ export class ClockChecks {
         const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
             { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop });
-        const last = lastCyclesOf(run), record = run.record.slice(-last);
+        const last = lastCyclesOf(run), after_warm_up = stop ? null : cyclesAfterWarmUp(run);
         return {
-            holds: judged.every(id => record.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * last),
+            holds: makesHands(run.record.slice(-last), judged, hands) && (!after_warm_up || makesHands(after_warm_up, judged, hands)),
             misses: missesAMinute(run, last, window_cycle_ticks),
         };
     }

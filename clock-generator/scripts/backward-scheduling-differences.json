@@ -70,7 +70,7 @@
   },
   "other_clocks_with_own_hands": {
    "status": "unexplained",
-   "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator over a long run or from another start, or do not recover from a stop of an ingredient, where the walk keeps the output from every start and after every stop that was tried. For IRON_BACTERIA_380_CULTIVATION the walk of one clock comes to a stand, and the simulator goes on. Not known."
+   "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator over a long run or from another start, or do not recover from a stop of an ingredient, where the walk keeps the output from every start and after every stop that was tried. Not known."
   }
  },
  "differences": [
@@ -155,7 +155,7 @@
    "cause": "fuel",
    "kind": "not_compared",
    "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 5,
+    "config-IRON_BACTERIA_380_CULTIVATION": 6,
     "config-ROCKET_FUEL_60": 6,
     "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 6
    }
@@ -305,15 +305,7 @@
     "pickup-same-item-turbo-underground-entrance-backed": 2,
     "pickup-same-item-turbo-underground-entrance-moving": 2,
     "pickup-same-item-turbo-underground-exit-backed": 2,
-    "pickup-same-item-turbo-underground-exit-moving": 2,
-    "config-IRON_BACTERIA_380_CULTIVATION": 1
-   }
-  },
-  {
-   "cause": "other_clocks_with_own_hands",
-   "kind": "output",
-   "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 1
+    "pickup-same-item-turbo-underground-exit-moving": 2
    }
   },
   {

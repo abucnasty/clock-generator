@@ -4,9 +4,11 @@ import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { DEFAULT_WARMUP_WINDOW_CYCLES } from "../plan/unclocked-run-build";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
 import { walk } from "./build-walk";
-import { openTicksOf } from "./clock-checks";
+import { openTicksOf, wiredPlacesOf } from "./clock-checks";
 import { DistinctClocks } from "./clock-parts";
 import { copiesModelOf } from "./copies-model";
 import { laneUsesOf } from "./lane-pace";
@@ -48,12 +50,18 @@ const withOutputAlwaysOn = (config: Config, ...outputs: number[]): Config => ({
         ? { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: EnableControlMode.ALWAYS } } } : inserter),
 });
 
-/** The starts that each inserter makes with the windows of a clock, once the walk repeats, and the window cycles that repeat */
-function startsWith(config: Config, { windows, window_cycle_ticks: cycle_ticks }: ProposedClock) {
+/** The hands of each inserter that the output needs in a window cycle */
+function plannedHands(config: Config, cycle_ticks: number) {
     const model = modelOf(config), flows = flowsOf(config);
     balance(model, flows.hands);
     const output_cycles = cycle_ticks * flows.ticks_denominator / flows.ticks_numerator;
     const planned = new Map(model.inserters.map(({ id }) => [id, [...flows.hands.get(id)!.values()].reduce((sum, hands) => sum + hands, 0) * output_cycles]));
+    return { model, planned };
+}
+
+/** The starts that each inserter makes with the windows of a clock, once the walk repeats, and the window cycles that repeat */
+function startsWith(config: Config, { windows, window_cycle_ticks: cycle_ticks }: ProposedClock) {
+    const { model, planned } = plannedHands(config, cycle_ticks);
     const opened = new Map(Object.entries(windows).filter(([id]) => id.startsWith("inserter")).map(([id, ranges]) => {
         const open = new Uint8Array(cycle_ticks);
         for (const [first, last] of ranges) for (let tick = first; tick <= last; tick++) open[(tick + 1) % cycle_ticks] = 1;
@@ -122,6 +130,24 @@ describe("the clocks of a build", () => {
         });
         expect(clocks.some(({ windows, window_cycle_ticks }) => Object.values(windows).some(ranges => ranges[0][0] === 0 && ranges.at(-1)![1] === window_cycle_ticks - 1))).toBe(true);
         expect(openings).toEqual([...openings].sort((a, b) => a - b));
+    });
+
+    it("are accepted only where they make their full output right after the simulator's warm-up, not a window cycle later", async () => {
+        const build = await loadBuild(config_paths.MILITARY_SCIENCE_240), entity_registry = createEntityRegistryFromConfig(build);
+        const accepted = clocksOf(build).filter(it => it.is_proven);
+        expect(accepted.length).toBeGreaterThan(0);
+        const items_per_second = accepted.map(({ windows, window_cycle_ticks: cycle_ticks }) => {
+            const { model, planned } = plannedHands(build, cycle_ticks);
+            const { record, repeat } = walk(model, { cycle_ticks, hands: planned, dues: new Map(), slack: 0 }, {
+                cold: true, cycles: DEFAULT_WARMUP_WINDOW_CYCLES + 1, windows: openTicksOf(windows, cycle_ticks), wired_places: wiredPlacesOf(entity_registry, windows),
+            }, { walks: 0, ticks: 0 });
+            // a walk that repeats before that stays as it is
+            const after_warm_up = record.slice(-(repeat || 1));
+            const hands = after_warm_up.flatMap(cycle => [...cycle.get("inserter:1")!, ...cycle.get("inserter:2")!]).length;
+            return hands * 16 / (after_warm_up.length * cycle_ticks) * 60;
+        });
+        // the sample makes 240 packs a second with five copies
+        expect(items_per_second).toEqual(accepted.map(() => 240 / 5));
     });
 
     it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
