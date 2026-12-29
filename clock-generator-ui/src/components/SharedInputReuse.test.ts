@@ -38,6 +38,7 @@ it.each(['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSele
 describe('the lint configuration', () => {
     const IMPORTS = '@typescript-eslint/no-restricted-imports';
     const SYNTAX = 'no-restricted-syntax';
+    const RAW_INPUT = 'standard/raw-input';
     const SHARED = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe, '
         + 'EntitySelector for an entity and QualityField for a quality.';
     const LISTED = 'raw_input_owners in eslint.config.js';
@@ -47,10 +48,10 @@ describe('the lint configuration', () => {
 
     const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
 
-    /** The problems of the two rules, and a parse error, which would hide them */
+    /** The problems of the three rules, and a parse error, which would hide them */
     async function problems(file: string, code: string) {
         const [result] = await eslint.lintText(code, { filePath: file });
-        return result.messages.filter(({ ruleId, fatal }) => fatal || ruleId === IMPORTS || ruleId === SYNTAX);
+        return result.messages.filter(({ ruleId, fatal }) => fatal || [IMPORTS, SYNTAX, RAW_INPUT].includes(ruleId ?? ''));
     }
 
     const problem = (rule: string, ...texts: string[]) => ({
@@ -62,6 +63,9 @@ describe('the lint configuration', () => {
 
     const lazy = problem(SYNTAX, 'import()', SHARED);
     const native = problem(SYNTAX, 'native', SHARED);
+    const aliased_native = problem(RAW_INPUT, 'native', SHARED);
+    const select_attribute = problem(RAW_INPUT, 'select attribute', SHARED);
+    const number_type = problem(RAW_INPUT, 'type="number"', SHARED);
     const engine = problem(SYNTAX, 'Only the simulation worker loads the engine.');
     const colour = problem(SYNTAX, 'Set the colour in sx');
 
@@ -84,6 +88,7 @@ export const Panel = () => <><LazySelect />${natives.map(() => '<input />').join
 
     const jsx = (element: string) => `export const Panel = () => ${element};`;
     const textField = (attribute: string) => `import { TextField as Field } from '@mui/material';\n${jsx(`<Field ${attribute} />`)}`;
+    const made = (field: string) => `import { TextField } from '@mui/material';\n${field}\n${jsx('<Field select />')}`;
     const lazyImport = (source: string) => `export const Panel = lazy(() => import(${source}));`;
     const styled = (call: string) => `export const Panel = ${call};`;
     const file_input = '<input type="file" />';
@@ -120,10 +125,28 @@ export const Panel = () => <><LazySelect />${natives.map(() => '<input />').join
         ['a lazy raw input in its owner', 'src/controls/SelectField.tsx', lazyImport("'@mui/material/Select'"), lazy],
         ['a lazy raw input in the worker', 'src/worker/simulation.worker.ts', lazyImport("'@mui/material/Select'"), lazy],
         ['the lazy engine in a template string', NEW, lazyImport('`clock-generator/browser`'), engine],
-        ['select on an aliased text field', TEXT_OWNER, textField('select'), problem(SYNTAX, 'select attribute', SHARED)],
-        ['select={true} on an aliased text field', TEXT_OWNER, textField('select={true}'), problem(SYNTAX, 'select attribute', SHARED)],
-        ['type="number" on an aliased text field', TEXT_OWNER, textField('type="number"'), problem(SYNTAX, 'type="number"', SHARED)],
-        ["type={'number'} on an aliased text field", TEXT_OWNER, textField("type={'number'}"), problem(SYNTAX, 'type="number"', SHARED)],
+        ['select on an aliased text field', TEXT_OWNER, textField('select'), select_attribute],
+        ['select={true} on an aliased text field', TEXT_OWNER, textField('select={true}'), select_attribute],
+        ['select={choice} on an aliased text field', TEXT_OWNER, textField('select={choice}'), select_attribute],
+        ['type="number" on an aliased text field', TEXT_OWNER, textField('type="number"'), number_type],
+        ["type={'number'} on an aliased text field", TEXT_OWNER, textField("type={'number'}"), number_type],
+        ['select on the default import', TEXT_OWNER, `import Field from '@mui/material/TextField';\n${jsx('<Field select />')}`, select_attribute],
+        ['select on a text field of a namespace', TEXT_OWNER, `import * as Text from '@mui/material/TextField';\n${jsx('<Text.default select />')}`, select_attribute],
+        ['select on a variable', TEXT_OWNER, made('const Field = TextField;'), select_attribute],
+        ['select on a styled text field', TEXT_OWNER, made('const Field = styled(TextField)({});'), select_attribute],
+        ['select on a wrapper', TEXT_OWNER, made('const Field = (props) => <TextField {...props} />;'), select_attribute],
+        ['select on a wrapper of a wrapper', TEXT_OWNER, made('function Inner(props) { return <TextField {...props} />; }\nconst Field = memo(Inner);'), select_attribute],
+        ['select on a text field in an object', TEXT_OWNER,
+            `import { TextField } from '@mui/material';\nconst parts = { Field: TextField };\n${jsx('<parts.Field select />')}`, select_attribute],
+        ['select on a text field as component', TEXT_OWNER, `import { TextField } from '@mui/material';\n${jsx('<Box component={TextField} select />')}`, select_attribute],
+        ['only the text field beside another component', TEXT_OWNER,
+            `import { TextField as Field } from '@mui/material';\n${jsx('<><Action select={select} /><Field type="number" /></>')}`, number_type],
+        ["an aliased styled('input')", NEW, `import { styled as css } from '@mui/material/styles';\n${styled("css('input')({})")}`, aliased_native],
+        ['an aliased styled.select', NEW, `import { styled as css } from '@mui/system';\n${styled('css.select({})')}`, aliased_native],
+        ['the default import of Emotion', NEW, `import css from '@emotion/styled';\n${styled("css('textarea')({})")}`, aliased_native],
+        ['an aliased createElement', NEW, `import { createElement as h } from 'react';\n${styled("h('input')")}`, aliased_native],
+        ['the plain styled once', NEW, `import styled from '@emotion/styled';\n${styled("styled('input')({})")}`, native],
+        ['an aliased styled in the worker', 'src/worker/simulation.worker.ts', `import { styled as css } from '@mui/material';\n${styled("css('input')({})")}`, aliased_native],
         ['a file input outside its file', NEW, jsx(file_input), native],
         ['a text input in the file with the file input', IMPORT_EXPORT, jsx('<input type="text" />'), native],
         ['an input without a type there', IMPORT_EXPORT, jsx('<input />'), native],
@@ -136,7 +159,9 @@ export const Panel = () => <><LazySelect />${natives.map(() => '<input />').join
         expect(await problems(file, `export const load = () => import('clock-generator/browser');
 export const Choice = lazy(() => import('@mui/material/Select'));
 export const Field = styled('input')({});
-export const Panel = () => <Box color="error"><select /></Box>;`)).toMatchObject([engine, lazy, native, colour, native]);
+export const Panel = () => <Box color="error"><select /></Box>;
+import { styled as css } from '@mui/material/styles';
+export const Aliased = css('input')({});`)).toMatchObject([engine, lazy, native, colour, native, aliased_native]);
     });
 
     it.each([
@@ -152,6 +177,16 @@ import { Box, type MenuItem } from '@mui/material';`],
         ['the file input in its file', IMPORT_EXPORT, jsx(file_input)],
         ['select on another component', NEW, jsx('<Action select={select} />')],
         ['type="number" on another component', NEW, jsx('<Column type="number" />')],
+        ['other components of another file beside a text field', TEXT_OWNER, `import { TextField as Field } from '@mui/material';
+import { Action, Column } from './Column';
+${jsx('<><Field label="Name" /><Action select={select} /><Column type="number" /></>')}`],
+        ['other components of the file beside a text field', TEXT_OWNER, `import { TextField as Field } from '@mui/material';
+const Action = ({ select }) => <button onClick={select} />;
+function Column({ type, label }: { type: string; label: ComponentProps<typeof Field>['label'] }) { return <td className={type}>{label}</td>; }
+export const Panel = ({ Extra }) => <><Field label="Name" /><Action select={select} /><Column type="number" /><Extra select /></>;`],
+        ["an aliased styled('div')", NEW, `import { styled as css } from '@mui/material/styles';\n${styled("css('div')({})")}`],
+        ["an aliased createElement('div')", NEW, `import { createElement as h } from 'react';\n${styled("h('div')")}`],
+        ["css('input') of a local function", NEW, `const css = (name: string) => name;\n${styled("css('input')")}`],
         ['a lazy label', NEW, lazyImport("'@mui/material/InputLabel'")],
         ['the lazy icon named Input', NEW, lazyImport("'@mui/icons-material/Input'")],
         ['a type query of the engine', NEW, "export type Entry = import('clock-generator/browser').FindPreviewEntry;"],
