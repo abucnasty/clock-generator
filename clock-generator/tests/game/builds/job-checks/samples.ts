@@ -46,6 +46,11 @@ const headerAndCounts = (description: string | undefined) => (description ?? '')
 const deciderDescriptions = (alternative: ClockAlternative) => alternative.result.blueprint.entities
     .filter(entity => entity.name === 'decider-combinator')
     .map(entity => headerAndCounts(entity.player_description));
+/** Every inserter and drill a clock leaves always on has a reason, on every clock of the job (`entityRouteProblemsOf`) */
+const always_on_reasons: JobCheck = {
+    name: 'names why every inserter and drill a clock leaves always on is',
+    run: ({ config, generated }) => { expect(entityRouteProblemsOf(config, generated)).toEqual([]); },
+};
 
 // The productivity module chain (PRODUCTIVITY_MODULE_80_CHEST_CHAIN) at 80 modules a second over 6 copies: nine machines with chests between them.
 // Windows made from the hands and the order of the chain hold in one cycle, so no search is run.
@@ -784,8 +789,41 @@ const military_science240: JobCheck[] = [{
     },
 }];
 
-// STONE_BRICK_120_DRILL_DIRECT_INSERT: seven and eight output swings exceed the planning hand allowance (352/336 and 400/384 items).
-const stone_brick: JobCheck[] = [{
+/** The windows of an inserter or a drill on the clock of a maker, as [start, end] */
+const windowsOf = (generated: ClockAlternativesResult, maker: string, entity_id: string) =>
+    byMaker(generated, maker).result.clock_windows[entity_id].map(window => [window.start, window.end]);
+
+// STONE_BRICK_120_DRILL_DIRECT_INSERT: three furnaces fed by mining drills that drop straight into them, 40 bricks a second each. A furnace
+// makes 43 a second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio: the clocks with 1, 3 and 6 output
+// swings each moved exactly their hands every window cycle for 10 window cycles, from every furnace. Seven and eight output swings exceed the
+// planning hand allowance (352/336 and 400/384 items).
+const stone_brick: JobCheck[] = [always_on_reasons, ...([
+    { maker: 'swings-1', window_cycle_ticks: 72, bricks: 48, windows: [[1, 10], [25, 34], [49, 58]] },
+    { maker: 'fractional', window_cycle_ticks: 72, bricks: 48, windows: [[1, 34]] },
+    { maker: 'planned-belt-slack', window_cycle_ticks: 144, bricks: 96, windows: [[1, 70]] },
+].map(({ maker, window_cycle_ticks, bricks, windows }): JobCheck => ({
+    name: `${maker} is stable as built with the windows that ran in game`,
+    run: ({ generated }) => {
+        const clock = byMaker(generated, maker);
+        expect(clock, maker).toBeDefined();
+        expect(clock.result.simulation_duration.ticks).toBe(window_cycle_ticks);
+        expect(windowsOf(generated, maker, 'inserter:1')).toEqual(windows);
+        expect(clock.verdict).toBe('stable');
+        expect(clock.result.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: bricks });
+    },
+}))), {
+    // a hand takes the inserter 12 ticks: a window for 3 hands is on for at least 2 of them, and off before a
+    // fourth can start, whether the furnace has bricks to spare or not
+    name: 'keeps a window for 3 hands shorter than 3 hands take',
+    run: ({ generated }) => {
+        const [[start, end]] = windowsOf(generated, 'fractional', 'inserter:1');
+        expect(end - start).toBeGreaterThanOrEqual(2 * 12);
+        expect(end - start).toBeLessThan(3 * 12);
+    },
+}, {
+    name: 'fills the furnace in two ticks when the furnace crafts before the drill refills it',
+    run: ({ generated }) => { expect(windowsOf(generated, 'fractional', 'drill:1')).toEqual([[1, 2]]); },
+}, {
     name: "refuses the seven- and eight-swing Takt clocks that exceed the planned output",
     run: ({ generated }) => {
         const ids = generated.alternatives.map(alternative => alternative.id);
@@ -980,12 +1018,6 @@ const automation240: JobCheck[] = [
         },
     },
 ];
-
-/** Every inserter and drill a clock leaves always on has a reason, on every clock of the job (`entityRouteProblemsOf`) */
-const always_on_reasons: JobCheck = {
-    name: 'names why every inserter and drill a clock leaves always on is',
-    run: ({ config, generated }) => { expect(entityRouteProblemsOf(config, generated)).toEqual([]); },
-};
 
 // The clocks of a rocket fuel sample whose three nutrient inserters and one seed inserter are outside the plan (ROCKET_FUEL_60)
 const rocket_fuel: JobCheck[] = [always_on_reasons, {
