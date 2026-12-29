@@ -14,6 +14,8 @@ use serde_json::Value;
 
 #[path = "output_shares.rs"]
 pub(crate) mod output_shares;
+#[path = "by_product_short.rs"]
+mod by_product_short;
 #[path = "unused_machines.rs"]
 mod unused_machines;
 pub use unused_machines::UnusedMachine;
@@ -107,6 +109,8 @@ pub struct PlanBuild {
     pub belt_lane_exports: Vec<(String, Vec<(Option<ItemRef>, Option<f64>)>)>,
     /// The mining drills, in the config's order (the graph's drill nodes)
     pub drills: Vec<PlanDrill>,
+    /// The setpoint's item, but for one that counts an item destroyed
+    pub made_target: Option<ItemRef>,
 }
 
 /// A slot chest's measure (exhaust.ts `containerMeasureOf`, "slots"): its free slots (the capacity) and each item's own
@@ -582,14 +586,21 @@ type MachineItems = Vec<(String, Fraction)>;
 struct Asked {
     /// What is taken straight from a machine, all of it added up
     machines: MachineItems,
-    /// What is taken of each result a machine places into a container, in items of its main product: a craft makes every
-    /// result, so the machine makes what the result that needs the most crafts asks (`solve_led`)
+    /// What is taken of each result a machine places into a container, and of each by-product that `taker` gets from machines
+    /// alone, in items of its main product: a craft makes every result, so the machine makes what the result that needs the most
+    /// crafts asks (`solve_led`)
     placed: Vec<(String, ItemRef, Fraction)>,
     /// Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing
     for_fuel: bool,
+    /// The machine that all of it is for; none for what leaves the build
+    taker: Option<String>,
 }
 
 impl Asked {
+    fn of(taker: &str) -> Asked {
+        Asked { taker: Some(taker.to_string()), ..Asked::default() }
+    }
+
     /// The sums, of the placed results only those `leads` names
     fn led(&self, leads: &[(String, ItemRef)]) -> Res<MachineItems> {
         let mut sums = self.machines.clone();
@@ -818,11 +829,49 @@ impl View<'_> {
         Ok(())
     }
 
-    /// fillersOf: a machine is asked for the items, in the hands of the first; a container's and a belt's fillers listed.
+    /// comesFromMachinesAlone: whether a machine gets an item from machines of the build alone, straight or through finite
+    /// containers. A belt can have it from outside too
+    fn comes_from_machines_alone(&self, taker: &str, item: &ItemRef) -> bool {
+        let mut places = vec![taker];
+        let mut at = 0;
+        while let Some(&place) = places.get(at) {
+            at += 1;
+            let mut fed = false;
+            for edge in self.into(place).filter(|edge| edge.item == *item) {
+                fed = true;
+                if edge.via == Via::Placement {
+                    if self.build.is_drill(&edge.entity) { return false; }
+                    continue;
+                }
+                match &edge.from {
+                    From::Machine(_) => {}
+                    From::Container(c) if self.build.finite_chests.contains(c) => if !places.contains(&c.as_str()) { places.push(c) },
+                    From::Container(_) | From::Lane(_) => return false,
+                }
+            }
+            if !fed { return false; }
+        }
+        true
+    }
+
+    /// fillersOf: a machine is asked for the items, in the hands of the first, but for a by-product that the machine it is for gets
+    /// from machines alone: that asks for the crafts that make it. A container's and a belt's fillers are listed.
     /// `path`: the containers and belts passed on the way from the machine
     fn fillers_of(&self, entity: &str, total: &Fraction, items: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
         match self.source_of(entity) {
-            From::Machine(m) => ask(&mut asked.machines, m, total.mul(&parse(self.hand_of(entity, &items[0].0)?)?)?),
+            From::Machine(m) => {
+                let maker = self.build.machine(m).expect("a machine");
+                let (needed, others): (Vec<_>, Vec<_>) = items.iter().partition(|(item, _)| maker.outputs[1..].iter().any(|o| o.item == *item)
+                    && asked.taker.as_ref().is_some_and(|taker| self.comes_from_machines_alone(taker, item)));
+                let mut rest = *total;
+                for (item, hands) in needed {
+                    let taken = hands.mul(&parse(self.hand_of(entity, item)?)?)?.mul(&self.per_craft_of(m, None)?)?.div(&self.per_craft_of(m, Some(item))?)?;
+                    asked.placed.push((m.clone(), item.clone(), taken));
+                    rest = rest.sub(hands)?;
+                }
+                let Some((first, _)) = others.first() else { return Ok(()) };
+                ask(&mut asked.machines, m, rest.mul(&parse(self.hand_of(entity, first)?)?)?)
+            }
             From::Container(c) if asked.for_fuel && self.build.is_constant_supply_of(c, &items[0].0) => Ok(()),
             From::Container(c) => self.container_fillers_of(c, entity, items, listing, asked, path),
             From::Lane(b) => self.belt_fillers_of(b, entity, items, listing, asked, path),
@@ -1071,7 +1120,7 @@ fn solve_made(machines: &[String], direct: &MachineItems, asks: &[(String, Machi
     Ok(made)
 }
 
-/// solveLed: `solve_made`, where a machine that places several results makes what the one that needs the most crafts asks.
+/// solveLed: `solve_made`, where a machine asked for several results makes what the one that needs the most crafts asks.
 /// Each round lets the result that asks the most lead, until none asks more than the one that leads.
 fn solve_led(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> Res<MachineItems> {
     let mut leads: Vec<(String, ItemRef)> = Vec::new();
@@ -1116,15 +1165,25 @@ fn solve_led(machines: &[String], direct: &Asked, asks: &[(String, Asked)]) -> R
 }
 
 /// machineLoaders: the machine rows solved, then each machine's loaders from the machines asked directly back
-fn machine_loaders(view: &View, direct: &Asked, include_fuel: bool) -> Res<(Listing, MachineItems)> {
+fn machine_loaders(view: &View, direct: &mut Asked, include_fuel: bool) -> Res<(Listing, MachineItems)> {
     let machines: Vec<String> = view.build.machines.iter().map(|m| m.key.clone()).collect();
     let mut asks: Vec<(String, Asked)> = Vec::new();
     for m in &machines {
-        let mut asked = Asked::default();
+        let mut asked = Asked::of(m);
         view.loaders_of(m, &parse(1.0)?, &mut Listing::default(), &mut asked, include_fuel, None)?;
         asks.push((m.clone(), asked));
     }
     let fueled = if include_fuel { fueled_from_outside(view, &mut asks)? } else { vec![] };
+    // what is taken straight from a machine that is asked for a by-product too is one more result that may need the most crafts
+    let mut all: Vec<&mut Asked> = std::iter::once(&mut *direct).chain(asks.iter_mut().map(|(_, asked)| asked)).collect();
+    let placed: Vec<String> = all.iter().flat_map(|asked| &asked.placed).map(|(m, _, _)| m.clone()).collect();
+    for m in placed.iter().filter_map(|m| view.build.machine(m)).filter(|m| m.target.is_none()) {
+        for asked in &mut all {
+            let Some(at) = asked.machines.iter().position(|(machine, _)| *machine == m.key) else { continue };
+            let (machine, items) = asked.machines.remove(at);
+            asked.placed.push((machine, m.main().clone(), items));
+        }
+    }
     let made = solve_led(&machines, direct, &asks)?;
     let mut listing = Listing::default();
     let mut listed: Vec<String> = Vec::new();
@@ -1283,8 +1342,8 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
     if direct.asked_machines().next().is_none() {
         return Ok(MadeBalance { transfers: listing.0, made: vec![] });
     }
-    let (without_fuel, _) = machine_loaders(view, &direct, false)?;
-    let (with_fuel, made) = machine_loaders(view, &direct, true)?;
+    let (without_fuel, _) = machine_loaders(view, &mut direct, false)?;
+    let (with_fuel, made) = machine_loaders(view, &mut direct, true)?;
     for planned in &with_fuel.0 {
         listing.add(fuel_rounded_up(planned, without_fuel.get(&planned.entity))?)?;
     }
@@ -1510,6 +1569,9 @@ pub fn plan_of(
         output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings,
             &balance)?
     };
+    if let Some(refusal) = by_product_short::refusal(b, &made, &transfers, &total_duration_ticks) {
+        return Err(refusal);
+    }
     let unused = unused_machines::unused_machines(b, &targets, &made, &transfers);
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
     // by entity in the transfers' order
@@ -2376,17 +2438,32 @@ fn belt_filler_refusal(view: &View, a: &PlanInserter, destroying: &[Transfer]) -
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes, or that only
-/// machines of the same recipe take while none gets it from where the inserter puts it
+/// machines of the same recipe take while none gets it from where the inserter puts it. A by-product that a machine burns counts too,
+/// but not straight into that machine, nor where the source works for it alone. Or `clears_main_product`
 pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     let Some(source) = b.machine(&a.source) else { return false };
     if a.items.is_empty() || source.outputs[0].stack.is_none() {
         return false;
     }
-    a.items.iter().all(|i| {
+    // a machine that also works for its main product makes the fuel whatever its inserter does
+    let supplies_fuel = b.machine(&a.sink).is_some() || b.inserters.iter().any(|o| o.source == source.key && clears_main_product(b, o, source));
+    clears_main_product(b, a, source) || a.items.iter().all(|i| {
         let mut takers = b.machines.iter().filter(|m| m.takes(i)).peekable();
+        let burned = supplies_fuel && b.machines.iter().any(|m| m.fuel.as_ref().is_some_and(|fuel| fuel.item == *i));
         source.outputs[1..].iter().any(|o| o.item == *i)
-            && (takers.peek().is_none() || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
+            && (takers.peek().is_none() && !burned || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
     })
+}
+
+/// clearsMainProduct: the inserter takes away the main product of a machine that works for its by-product alone
+fn clears_main_product(b: &PlanBuild, a: &PlanInserter, source: &PlanMachine) -> bool {
+    let from_source = || b.inserters.iter().filter(|o| o.source == source.key);
+    // an infinity chest that no inserter takes the item from
+    let ends = |o: &PlanInserter, item: &ItemRef| o.sink.starts_with("chest:") && !b.finite_chests.contains(&o.sink)
+        && !b.inserters.iter().any(|t| t.source == o.sink && t.carries(item));
+    a.carries(source.main()) && a.items.iter().all(|i| ends(a, i)) && b.made_target.as_ref() != Some(source.main())
+        && from_source().filter(|o| o.carries(source.main())).all(|o| ends(o, source.main()))
+        && from_source().any(|o| o.items.iter().any(|i| i != source.main() && !unused_machines::reach(b, &o.sink, Some(o), i).machines.is_empty()))
 }
 
 /// `Machine.isFuelOnly` of an inserter's sink: a burner whose fuel is every item the inserter carries, and no ingredient
@@ -2561,7 +2638,7 @@ fn several_window_starts(window_cycle_ticks: f64, interval: f64, swing_ticks: f6
 
 /// byProductClockFor with clockEvery on the window cycle's clock
 fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, index: usize) -> Res<InserterClock> {
-    let by_products: Vec<&PlanOutput> = m.outputs[1..].iter().filter(|o| a.carries(&o.item)).collect();
+    let by_products: Vec<&PlanOutput> = m.outputs.iter().filter(|o| a.carries(&o.item)).collect();
     if by_products.is_empty() {
         return Err(format!("{} does not take a by-product of {}", a.key, m.key));
     }

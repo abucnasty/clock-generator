@@ -55,11 +55,11 @@ import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { fillerViewOf, ringClosersOf, sourceOf, stepOf } from "./balance-rings";
 import { assertSomethingToBring, isListedOutput, sharesRest, type SeededView } from "./balance-shares";
+import { loopUsesAll, solveMade } from "./balance-solve";
 import { exportDemandOf } from "./export-demand";
 import { isConstantSupplyOf, nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
-import { strongComponents } from "../graph/components";
 
 /**
  * Items a mining drill's "swing" stands for. A drill drops what it mines straight into the machine it faces, with no
@@ -176,10 +176,6 @@ export interface Balance {
     readonly made: ReadonlyMap<string, Fraction>;
 }
 
-/** The named check of a singular loop: its machines use up everything they make */
-export const loopUsesAll = (machine: string): string =>
-    `Machine ${machine} is in a loop of machines that uses up everything it makes, so no amount of crafting meets the target.`;
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The graph as the rows read it
 // ---------------------------------------------------------------------------------------------------------------------
@@ -258,12 +254,15 @@ class Asked {
     /** What is taken straight from a machine, all of it added up */
     readonly machines: MachineItems = new Map();
     /**
-     * What is taken of each result a machine places into a container, in items of its main product: a craft makes every
-     * result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
+     * What is taken of each result a machine places into a container, and of each by-product that `taker` gets from machines alone, in
+     * items of its main product: a craft makes every result, so the machine makes what the result that needs the most crafts asks (`solveLed`)
      */
     readonly placed: { readonly machine: string; readonly item: ItemRef; readonly items: Fraction }[] = [];
     /** Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing */
     for_fuel = false;
+
+    /** `taker`: the machine that all of it is for; none for what leaves the build */
+    constructor(readonly taker?: string) {}
 
     /** The sums, of the placed results only those `leads` names */
     led(leads: ReadonlyMap<string, ItemRef>): MachineItems {
@@ -374,8 +373,28 @@ function loadersOf(
 }
 
 /**
- * The rows of what an inserter takes from: a machine is asked for its items, in the hands of the first; a container's
- * and a belt's fillers are listed for them. `path`: the containers and belts passed on the way from the machine
+ * Whether a machine gets an item from machines of the build alone, straight or through finite containers. A belt can have it
+ * from outside too
+ */
+function comesFromMachinesAlone(view: BalanceView, taker: string, item: ItemRef): boolean {
+    const places = new Set([taker]);
+    for (const place of places) {
+        const edges = (view.into.get(place) ?? []).filter(edge => sameItem(edge.item, item));
+        if (edges.length === 0) return false;
+        for (const edge of edges) {
+            const from = view.node.get(edge.via === "placement" ? edge.entity : nodeKeyOf(edge.from));
+            if (from?.kind === "machine") continue;
+            if (from?.kind !== "container" || from.storage.constant_supply) return false;
+            places.add(from.key);
+        }
+    }
+    return true;
+}
+
+/**
+ * The rows of what an inserter takes from: a machine is asked for its items, in the hands of the first, but for a by-product that
+ * the machine it is for gets from machines alone: that asks for the crafts that make it. A container's and a belt's fillers are
+ * listed. `path`: the containers and belts passed on the way from the machine
  */
 function fillersOf(
     view: BalanceView, entity: string, total: Fraction, items: readonly BalancedItem[], listing: Listing, asked: Asked, path: readonly string[],
@@ -383,7 +402,14 @@ function fillersOf(
     const source = sourceOf(view, entity);
     const hand = (item: ItemRef) => handOf(view, entity, item);
     if (source?.kind === "machine") {
-        ask(asked.machines, source.place, total.multiply(hand(items[0].item)));
+        const maker = view.node.get(source.place) as MachineNode;
+        const needed = items.filter(({ item }) => maker.yield.results.some(it => !it.main && sameItem(it.item, item))
+            && asked.taker !== undefined && comesFromMachinesAlone(view, asked.taker, item));
+        for (const { item, hands } of needed) {
+            asked.placed.push({ machine: maker.key, item, items: hands.multiply(hand(item)).multiply(perCraftOf(maker)).divide(perCraftOf(maker, item)) });
+        }
+        const first = items.find(it => !needed.includes(it));
+        if (first !== undefined) ask(asked.machines, maker.key, needed.reduce((rest, it) => rest.subtract(it.hands), total).multiply(hand(first.item)));
     } else if (source?.kind === "container") {
         if (asked.for_fuel && isConstantSupplyOf(view.node.get(source.place), items[0].item)) return;
         containerFillersOf(view, source.place, hand, items, listing, asked, path);
@@ -486,70 +512,7 @@ function beltFillersOf(
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * The strongly connected parts of the machine rows (Tarjan), each part after every part it is asked by: a machine
- * depends on the machines that ask of it (`asks.get(consumer).get(machine)`), so the consumers are solved first
- */
-function partsOf(machines: readonly string[], asks: ReadonlyMap<string, ReadonlyMap<string, Fraction>>): string[][] {
-    // the machines that ask of each machine
-    const askers = new Map<string, string[]>(machines.map(it => [it, []]));
-    for (const consumer of machines) {
-        for (const [machine, amount] of asks.get(consumer)!) {
-            if (amount.toDecimal() !== 0 && askers.has(machine)) askers.get(machine)!.push(consumer);
-        }
-    }
-    // Keep consumers first across parts, and the original machine rows in their given order within each part.
-    const part_of = new Map<string, string[]>();
-    const parts = strongComponents(machines, askers).map(component => {
-        const part: string[] = [];
-        for (const machine of component) part_of.set(machine, part);
-        return part;
-    });
-    for (const machine of machines) part_of.get(machine)!.push(machine);
-    return parts;
-}
-
-/**
- * Solves `made = asked directly + what the machines that take from it ask of it` for every machine: part by part, the
- * consumers first, a loop as its own sub-system by Gaussian elimination on exact fractions
- */
-function solveMade(machines: readonly string[], direct: MachineItems, asks: ReadonlyMap<string, ReadonlyMap<string, Fraction>>): Map<string, Fraction> {
-    const made = new Map<string, Fraction>();
-    const isZero = (value: Fraction) => value.toDecimal() === 0;
-    for (const part of partsOf(machines, asks)) {
-        const inside = new Set(part);
-        const n = part.length;
-        // row i: made[i] - sum over j in the part of (what an item of j asks of i) * made[j]
-        //      = asked directly of i + sum over j solved before of (what an item of j asks of i) * made[j]
-        const rows: Fraction[][] = part.map((row_id, i) => {
-            let rhs = direct.get(row_id) ?? fraction(0);
-            for (const [consumer, solved] of made) {
-                if (!inside.has(consumer)) {
-                    const amount = asks.get(consumer)!.get(row_id);
-                    if (amount !== undefined) rhs = rhs.add(amount.multiply(solved));
-                }
-            }
-            return [...part.map((column_id, j) => fraction(i === j ? 1 : 0).subtract(asks.get(column_id)!.get(row_id) ?? fraction(0))), rhs];
-        });
-        for (let column = 0; column < n; column++) {
-            const pivot = rows.findIndex((row, at) => at >= column && !isZero(row[column]));
-            assert(pivot !== -1, loopUsesAll(part[column]));
-            [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
-            const pivot_row = rows[column].map(value => value.divide(rows[column][column]));
-            rows[column] = pivot_row;
-            for (let at = 0; at < n; at++) {
-                if (at !== column && !isZero(rows[at][column])) {
-                    const factor = rows[at][column];
-                    rows[at] = rows[at].map((value, k) => value.subtract(pivot_row[k].multiply(factor)));
-                }
-            }
-        }
-        part.forEach((id, i) => made.set(id, rows[i][n]));
-    }
-    return made;
-}
-
-/**
- * `solveMade`, where a machine that places several results makes what the one that needs the most crafts asks. Each round
+ * `solveMade`, where a machine asked for several results makes what the one that needs the most crafts asks. Each round
  * lets the result that asks the most lead, until none asks more than the one that leads.
  */
 function solveLed(machines: readonly string[], direct: Asked, asks: ReadonlyMap<string, Asked>): MachineItems {
@@ -589,11 +552,18 @@ function machineLoaders(view: BalanceView, direct: Asked, include_fuel: boolean)
     // what one item made by each machine asks of the machines it takes from
     const asks = new Map<string, Asked>();
     for (const node of view.machines) {
-        const asked = new Asked();
+        const asked = new Asked(node.key);
         loadersOf(view, node, fraction(1), new Listing(), asked, include_fuel);
         asks.set(node.key, asked);
     }
     const fueled = include_fuel ? fueledFromOutside(view, asks) : [];
+    // what is taken straight from a machine that is asked for a by-product too is one more result that may need the most crafts
+    const all = [direct, ...asks.values()];
+    for (const { machine } of all.flatMap(it => it.placed)) for (const { machines: straight, placed } of all) {
+        if (view.edges_of.has(machine) || !straight.has(machine)) continue;
+        placed.push({ machine, item: (view.node.get(machine) as MachineNode).yield.results.find(it => it.main)!.item, items: straight.get(machine)! });
+        straight.delete(machine);
+    }
     const made = solveLed(machines, direct, asks);
 
     const listing = new Listing();
