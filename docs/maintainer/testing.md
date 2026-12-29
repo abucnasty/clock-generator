@@ -11,7 +11,7 @@ Use the highest existing interface that reliably shows that result. Add a second
 For example, the [search planner](../../clock-generator/src/crafting/search/ordinary/planner.test.ts) decides when to omit a fallback search.
 The same clock can win even if a worker runs that search unnecessarily.
 The [worker tests](../../clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) inspect the actual `task` requests.
-When the first search gives a stable clock with no wake-ups, the worker must receive no request for the belt fallback.
+When the first search gives a stable clock with no wakeups, the worker must receive no request for the belt fallback.
 
 In another example, a task on a second worker produces the recommended clock.
 Only that worker must receive the `priced-proof` request, and only once.
@@ -23,7 +23,7 @@ The correct reply must add the proof to the recommended clock and leave the user
 Prefer a pure function for a decision. Give it the current state and the new input, then verify its return value.
 Keep the function in its module. Avoid exports just for tests. Mock only an external effect you need to control, such as the arrival of a reply.
 
-Consider a user who edits a rate while a blueprint is on its way and presses **Import** again.
+Consider a user who edits a rate while a blueprint is on its way and presses **Import Selected** again.
 The [dialog tests](../../clock-generator-ui/src/features/import/ConfigImportExport.test.tsx) deliver the two replies in both orders.
 Only the second request can apply. The [cuts entry point](../../clock-generator-ui/src/features/import/ConfigImportExport.cuts.test.tsx) runs these cases.
 Another case restores the original research profile after an edit. The first request must still stay invalid.
