@@ -265,6 +265,17 @@ describe("a machine that waits for the by-product of a machine that is full of i
         expect(alternatives[0].result.unplanned_inserter_clocks!["inserter:4"].kind).toBe("by-product");
     }, 60_000);
 
+    it("gives a by-product that goes over a belt to a burner its short windows where the main product is the target", () => {
+        const config = seedBuild(furnace, ore, 16), target = jellyTarget(config);
+        const { alternatives, selected_index } = generateClockAlternatives(ConfigSchema.parse({ ...target,
+            belts: [...target.belts, { id: 5, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("jellynut-seed"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: [...target.inserters.map(it => it.id === 4 ? { ...it, sink: belt(5) } : it), arm(7, belt(5), machine(2), "jellynut-seed")] }), { logger: quiet });
+        const { verdict, assessment, ranking, result } = alternatives[selected_index];
+        expect([verdict, assessment.items_per_second, result.unplanned_inserter_clocks!["inserter:4"]?.kind]).toEqual(["stable", 4, "by-product"]);
+        // it woke 60 times a minute more with the window of a planned inserter
+        expect(ranking.wake_ups_per_minute).toBeLessThan(10);
+    }, 60_000);
+
     const refuses = (config: Config, says: string) => {
         expect(errorOf(() => validateConfig(config))?.message).toBe(says);
         expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(says);

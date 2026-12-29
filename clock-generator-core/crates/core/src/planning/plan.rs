@@ -2438,15 +2438,18 @@ fn belt_filler_refusal(view: &View, a: &PlanInserter, destroying: &[Transfer]) -
 }
 
 /// isByProductOnlyInserter: from a machine, every item it carries a by-product that no machine takes, or that only
-/// machines of the same recipe take while none gets it from where the inserter puts it. Or `clears_main_product`
+/// machines of the same recipe take while none gets it from where the inserter puts it. A by-product that a machine burns counts too,
+/// but not straight into that machine, nor where the source works for it alone. Or `clears_main_product`
 pub(crate) fn by_product_only(b: &PlanBuild, a: &PlanInserter) -> bool {
     let Some(source) = b.machine(&a.source) else { return false };
     if a.items.is_empty() || source.outputs[0].stack.is_none() {
         return false;
     }
+    // a machine that also works for its main product makes the fuel whatever its inserter does
+    let supplies_fuel = b.machine(&a.sink).is_some() || b.inserters.iter().any(|o| o.source == source.key && clears_main_product(b, o, source));
     clears_main_product(b, a, source) || a.items.iter().all(|i| {
         let mut takers = b.machines.iter().filter(|m| m.takes(i)).peekable();
-        let burned = b.machines.iter().any(|m| m.fuel.as_ref().is_some_and(|fuel| fuel.item == *i));
+        let burned = supplies_fuel && b.machines.iter().any(|m| m.fuel.as_ref().is_some_and(|fuel| fuel.item == *i));
         source.outputs[1..].iter().any(|o| o.item == *i)
             && (takers.peek().is_none() && !burned || takers.all(|m| m.recipe == source.recipe) && unused_machines::reach(b, &a.sink, Some(a), i).machines.is_empty())
     })
