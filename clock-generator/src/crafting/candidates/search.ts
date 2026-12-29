@@ -63,6 +63,13 @@ interface Search<C, Q extends QuickTrial, R> {
      * at the pick.
      */
     in_order?: boolean;
+    /**
+     * True for a tried candidate that no other can come before in `tieBreak`, whatever its trial finds, but one before it
+     * in the list. The candidates are then tried in the list's order, and one that passes with this and has the margin
+     * wanted is confirmed at once: it is the one the whole search confirms first, so the rest need no trial. `tried` then
+     * holds only the candidates that were tried.
+     */
+    unbeatable?: (tried: Tried<C, Q>) => boolean;
 }
 
 interface SearchResult<C, Q extends QuickTrial, R> {
@@ -130,6 +137,31 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
             const result = confirmOnce(middle);
             if (result !== null) {
                 return { picked: result, pick: middle, tried };
+            }
+        }
+    }
+    if (it.unbeatable !== undefined && MARGIN_WANTED === 1) {
+        // Candidates that pass, are unbeatable and have the margin wanted head the ranking below in the list's order. So
+        // they are confirmed here in that order, each after the trial of its two neighbours only. One confirmed ends the
+        // search with the pick of the whole search; so does the last confirmation the ranking allows. Where neither comes,
+        // the rest are tried and ranked below, and the confirmations made here are not made again.
+        const sideOf = (index: number, direction: 1 | -1): number | undefined => {
+            const here = it.candidates[index];
+            const next = it.candidates[index + direction];
+            if (next !== undefined && it.neighbours(next, here)) return index + direction;
+            if (it.wraps !== true) return undefined;
+            let end = index;
+            while (it.candidates[end - direction] !== undefined && it.neighbours(it.candidates[end - direction], here)) end -= direction;
+            return end === index ? undefined : end;
+        };
+        const passes = (index: number | undefined) => index !== undefined && tryAt(index).quick.holds;
+        for (let index = 0; index < it.candidates.length; index++) {
+            const here = tryAt(index);
+            if (!here.quick.holds || !(it.eligible?.(here.candidate) ?? true) || !it.unbeatable(here)) continue;
+            if (!passes(sideOf(index, 1)) || !passes(sideOf(index, -1))) continue;
+            const result = confirmOnce(here);
+            if (result !== null || confirmed.size >= MAX_CONFIRMATIONS) {
+                return { picked: result, pick: result === null ? null : here, tried: tried.filter(t => t !== undefined) };
             }
         }
     }

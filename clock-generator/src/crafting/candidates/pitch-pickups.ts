@@ -216,6 +216,8 @@ function pitchPickupsOutputWindows(
         neighbours: (a, b) => a.length === b.length,
         wraps: true,
         tieBreak: (a, b) => a.quick.output_full - b.quick.output_full || a.quick.slow - b.quick.slow || a.candidate.length - b.candidate.length,
+        // no timing has fewer than no output-full ticks and no slow pickups, nor a shorter window than the first length
+        unbeatable: ({ candidate, quick }) => quick.output_full === 0 && quick.slow === 0 && candidate.length === timings[0].length,
         // this search's own check first: the timing has to get back from full output machines, with spare windows if need be
         confirm: ({ candidate: timing, quick }) => {
             let label = `Pitch Pickups (offset ${timing.offset}, ${timing.length}-tick enable windows)`;
