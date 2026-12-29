@@ -476,8 +476,10 @@ if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('imports the edited 
     expect(saved()).toEqual(before);
 });
 
-if (part === 'waiting') it('keeps the dialog open with the edit when the user types a rate before the blueprint is there', async () => {
-    const { text, edit, expectEdit } = WAITING_EDITS['types a rate'];
+// one edit of each state that a late reply could set back: the ticks are in `import_selections`, a split is in `planned`, and a rate,
+// like a section or a typed speed, is in `pending_import`
+if (part === 'waiting') it.each(['unticks a list', 'picks a split', 'types a rate'])('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
+    const { text, edit, expectEdit } = WAITING_EDITS[name];
     await openPage();
     const { before, dialog, stored } = await pressAndHold(text);
     await edit(dialog);
