@@ -1,6 +1,7 @@
 import { lastCyclesOf, type LimitedWalks, type PeriodPlan, type WorkSize } from "./clock-checks";
 import { answersOf, mod } from "./clock-parts";
 import type { HandTake } from "./place-hands";
+import type { WalkResult } from "./walk-state";
 
 /** The starts of each inserter in the order of their ticks */
 export type PlannedStarts = Map<string, HandTake[]>;
@@ -11,12 +12,63 @@ const furtherOf = (takes: readonly HandTake[]): ReadonlySet<number> =>
 
 export const inOrder = (takes: readonly HandTake[]) => [...takes].sort((a, b) => a.tick - b.tick);
 
-/** Walks with latched starts and moves each start by the ticks that its hand came late, until none is late. Gives the best round. */
+/** Puts ticks into the widest gaps of the period until there are as many as hands */
+function filledUp(ticks: number[], count: number, period_ticks: number): number[] {
+    let filled = ticks;
+    while (filled.length && filled.length < count) {
+        let widest = 0, at = 0;
+        filled.forEach((tick, index) => {
+            const gap = (index + 1 < filled.length ? filled[index + 1] : filled[0] + period_ticks) - tick;
+            if (gap > widest) {
+                widest = gap;
+                at = index;
+            }
+        });
+        filled = [...filled, mod(filled[at] + (widest >> 1), period_ticks)].sort((a, b) => a - b);
+    }
+    return filled;
+}
+
+/**
+ * The starts that a walk on demand made in the window cycle with the most planned hands. Where an inserter makes more or fewer hands
+ * than planned, the starts that are filled up are spare: each goes with the hand after it.
+ */
+export function startsOnDemand({ hands: planned, period_ticks }: Pick<PeriodPlan, "hands" | "period_ticks">, run: WalkResult): PlannedStarts {
+    const cycles = lastCyclesOf(run), last = run.record.slice(-cycles), hands = new Map(planned), has_spare = new Set<string>();
+    for (const [id, count] of planned) {
+        const made = last.map(cycle => cycle.get(id)?.length ?? 0);
+        // an inserter whose hands were filled only in part makes more of them than planned, and one whose items another one brings fewer
+        if (Math.abs(made.reduce((sum, it) => sum + it, 0) - count * cycles) > cycles / 2) {
+            hands.set(id, Math.max(...made) + 1);
+            has_spare.add(id);
+        }
+    }
+    let fullest = last[last.length - 1], most = -1;
+    for (const cycle of [...last].reverse()) {
+        const made = [...hands].reduce((sum, [id, count]) => sum + Math.min(count, cycle.get(id)?.length ?? 0), 0);
+        if (made > most) {
+            most = made;
+            fullest = cycle;
+        }
+    }
+    const starts: PlannedStarts = new Map();
+    for (const [id, count] of hands) {
+        const made = (fullest.get(id) ?? []).map(hand => mod(hand.topped ? hand.end : hand.start, period_ticks));
+        const own = [...new Set(made)].slice(0, count).sort((a, b) => a - b), ticks = filledUp(own, count, period_ticks);
+        if (ticks.length) starts.set(id, ticks.map(tick => ({ tick, ends_hand: !has_spare.has(id) || own.includes(tick) })));
+    }
+    return starts;
+}
+
+/**
+ * Walks with latched starts and moves each start by the ticks that its hand came late, until none is late. Gives the round
+ * with the least delay of those in which every start that ends a hand has a hand of its own, null where there is none.
+ */
 export function settle(plan: Pick<PeriodPlan, "period_ticks" | "hands" | "dues">, walks: LimitedWalks,
-    first: PlannedStarts, slack: number, size: Pick<WorkSize, "rounds" | "settle_cycles">): Map<string, number[]> {
+    first: PlannedStarts, slack: number, size: Pick<WorkSize, "rounds" | "settle_cycles">): Map<string, number[]> | null {
     const { period_ticks, hands, dues } = plan;
     let planned = first;
-    let best: { cost: number; starts: Map<string, number[]> } | null = null;
+    let best: { late: number; starts: Map<string, number[]> } | null = null;
     for (let round = 0; round < size.rounds; round++) {
         const starts = new Map([...planned].map(([id, takes]) => [id, takes.map(it => it.tick)]));
         const further = new Map([...planned].map(([id, takes]) => [id, furtherOf(takes)]));
@@ -38,10 +90,9 @@ export function settle(plan: Pick<PeriodPlan, "period_ticks" | "hands" | "dues">
             late += delays.reduce((sum, delay) => sum + delay, 0);
             next.set(id, inOrder(planned.get(id)!.map(({ tick, ends_hand }, start) => ({ tick: mod(tick + delays[start], period_ticks), ends_hand }))));
         }
-        const cost = missing / last * period_ticks + late;
-        if (!best || cost < best.cost) best = { cost, starts };
+        if (missing === 0 && (!best || late < best.late)) best = { late, starts };
         if (late === 0) break;
         planned = next;
     }
-    return best!.starts;
+    return best?.starts ?? null;
 }

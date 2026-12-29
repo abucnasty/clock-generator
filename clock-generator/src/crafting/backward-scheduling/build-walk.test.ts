@@ -10,7 +10,7 @@ import { modelOf, type BuildModel } from "./build-model";
 import { walk } from "./build-walk";
 import { LimitedWalks, wiredPlacesOf } from "./clock-checks";
 import { windowsOf, type TickRange } from "./clock-parts";
-import { settle } from "./settle";
+import { settle, startsOnDemand } from "./settle";
 
 type Windows = Record<string, TickRange[]>;
 type Starts = Record<string, number[]>;
@@ -207,8 +207,28 @@ describe("the settled starts give every planned hand in the simulator", () => {
         }
         const plan = { period_ticks, hands: new Map(Object.entries(hands)), dues: new Map([["inserter:2", 0]]) };
         const walks = new LimitedWalks(model, 1e6);
-        expect(made(settle(plan, walks, planned, 1, { rounds: 24, settle_cycles: 40 }))).toEqual(hands);
+        expect(made(settle(plan, walks, planned, 1, { rounds: 24, settle_cycles: 40 })!)).toEqual(hands);
         // it goes on to the last round where a planned hand is still late
         expect(walks.count.walks).toBeLessThanOrEqual(most_rounds);
+    });
+});
+
+describe("a planned start without a hand", () => {
+    const oneHandEach = (...ticks: number[]) => ticks.map(tick => ({ tick, ends_hand: true }));
+
+    it("leaves no settled starts where the build cannot make that hand", async () => {
+        // the machine makes two full hands in a period, and three are planned
+        const model = modelOf(await loadBuild(config_paths.LOGISTIC_SCIENCE_240));
+        const plan = { period_ticks: 88, hands: new Map([["inserter:1", 2], ["inserter:2", 3]]), dues: new Map([["inserter:2", 0]]) };
+        const first = new Map([["inserter:1", oneHandEach(3, 14)], ["inserter:2", oneHandEach(10, 41, 61)]]);
+        expect(settle(plan, new LimitedWalks(model, 1e6), first, 1, { rounds: 24, settle_cycles: 40 })).toBeNull();
+    });
+
+    it("is spare where another inserter makes the hand on demand", () => {
+        const handsAt = (...ticks: number[]) => ticks.map(tick => ({ start: tick, end: tick, item: "iron-plate", topped: undefined }));
+        const cycle = new Map([["inserter:1", handsAt(0, 60)], ["inserter:2", handsAt(10, 30, 50, 70)]]);
+        const starts = startsOnDemand({ period_ticks: 100, hands: new Map([["inserter:1", 3], ["inserter:2", 3]]) }, { record: [cycle], cycles: 1, repeat: 1, misses: [0] });
+        expect(starts.get("inserter:1")).toEqual([{ tick: 0, ends_hand: true }, { tick: 30, ends_hand: false }, { tick: 60, ends_hand: true }]);
+        expect(starts.get("inserter:2")!.filter(it => it.ends_hand)).toHaveLength(4);
     });
 });

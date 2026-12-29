@@ -10,9 +10,8 @@ import { DistinctClocks, duesOf, envelope, gcd, judgedOf, merged, mod, terminals
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
-import { inOrder, settle, type PlannedStarts } from "./settle";
+import { inOrder, settle, startsOnDemand, type PlannedStarts } from "./settle";
 import { joinedHands } from "./spare-starts";
-import type { WalkResult } from "./walk-state";
 
 /** Chosen, not derived: it counts the ticks that all walks of a build make. Of 171 builds that were measured, the largest needs 1,355 million. */
 const DEFAULT_TICK_LIMIT = 1_500_000_000;
@@ -118,52 +117,6 @@ function planOf(config: Config): PeriodPlan {
 
 const startsAt = (hands: ReadonlyMap<string, number[]>): Place["starts"] => new Map([...hands].map(([id, ticks]) => [id, { hands: ticks, parts: [] }]));
 
-/** Puts ticks into the widest gaps of the period until there are as many as hands */
-function filledUp(ticks: number[], count: number, period_ticks: number): number[] {
-    let filled = ticks;
-    while (filled.length && filled.length < count) {
-        let widest = 0, at = 0;
-        filled.forEach((tick, index) => {
-            const gap = (index + 1 < filled.length ? filled[index + 1] : filled[0] + period_ticks) - tick;
-            if (gap > widest) {
-                widest = gap;
-                at = index;
-            }
-        });
-        filled = [...filled, mod(filled[at] + (widest >> 1), period_ticks)].sort((a, b) => a - b);
-    }
-    return filled;
-}
-
-/**
- * The starts that a walk on demand made in the window cycle with the most planned hands. Where an inserter makes more hands than
- * planned, the starts that are filled up are spare: each goes with the hand after it.
- */
-function startsOnDemand({ hands: planned, period_ticks }: PeriodPlan, run: WalkResult): PlannedStarts {
-    const cycles = lastCyclesOf(run), last = run.record.slice(-cycles), hands = new Map(planned);
-    for (const [id, count] of planned) {
-        const made = last.map(cycle => cycle.get(id)?.length ?? 0);
-        // an inserter whose hands were filled only in part makes more of them than planned
-        if (Math.abs(made.reduce((sum, it) => sum + it, 0) - count * cycles) > cycles / 2) hands.set(id, Math.max(...made) + 1);
-    }
-    let fullest = last[last.length - 1], most = -1;
-    for (const cycle of [...last].reverse()) {
-        const made = [...hands].reduce((sum, [id, count]) => sum + Math.min(count, cycle.get(id)?.length ?? 0), 0);
-        if (made > most) {
-            most = made;
-            fullest = cycle;
-        }
-    }
-    const starts: PlannedStarts = new Map();
-    for (const [id, count] of hands) {
-        const made = (fullest.get(id) ?? []).map(hand => mod(hand.topped ? hand.end : hand.start, period_ticks));
-        const own = [...new Set(made)].slice(0, count).sort((a, b) => a - b), ticks = filledUp(own, count, period_ticks);
-        const has_spare = count > planned.get(id)!;
-        if (ticks.length) starts.set(id, ticks.map(tick => ({ tick, ends_hand: !has_spare || own.includes(tick) })));
-    }
-    return starts;
-}
-
 /** The hands by calculation, null where the build has none that can be placed */
 function handPlanOrNull(config: Config, { model, flows }: PeriodPlan): HandPlan | null {
     try {
@@ -204,11 +157,15 @@ function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: 
         const planned = calculatedStarts(plan, hand_plan!, with_drain);
         if (!planned) continue;
         if (!with_drain) yield { starts: startsAt(new Map([...planned].map(([id, takes]) => [id, takes.map(it => it.tick)]))), source: "calculated" };
-        for (const slack of [1, 2]) yield { starts: startsAt(settle(plan, walks, planned, slack, size)), source: "settled" };
+        for (const slack of [1, 2]) {
+            const settled = settle(plan, walks, planned, slack, size);
+            if (settled) yield { starts: startsAt(settled), source: "settled" };
+        }
     }
     for (const cold of [true, false]) {
         const run = walks.walk({ cycle_ticks: period_ticks, hands, dues, slack: 2 }, { cold, cycles: size.demand_cycles });
-        yield { starts: startsAt(settle(plan, walks, startsOnDemand(plan, run), 2, size)), source: "demand" };
+        const settled = settle(plan, walks, startsOnDemand(plan, run), 2, size);
+        if (settled) yield { starts: startsAt(settled), source: "demand" };
         yield { starts: envelope(run, model, hands, period_ticks, lastCyclesOf(run)), source: "latest" };
     }
 }
