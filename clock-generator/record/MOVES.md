@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: give machines of unequal speed output swings that hold
+
+The planner opened the output inserters of all machines of one recipe at the same interval, also where the machines work at different speeds. Now each machine whose share of the output differs gets an interval of its own. One build has such machines. Its selected clock did not move.
+
+- variants-SUPERCAPACITOR_960_11_WITNESS: only two clocks that are not selected, both unstable before and after: `takt_batches_observed` 74.801 -> 76.905 a second, `takt_batches_observed_swings_1` 74.831 -> 77.295 a second
+
 ## fix: let the inserter wired last to a decider act first
 
 Of two inserters on one decider that switch on in the same tick, the simulator let the one with the lower number act first. Now the one that is wired last to the decider's output acts first, as in the game. The count of the wakeups follows the same order, also at chests, wagons and other containers. One build selects another clock. No verdict, no rate and no other selected clock moved.
