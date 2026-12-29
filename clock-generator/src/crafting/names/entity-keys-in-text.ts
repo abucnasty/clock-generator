@@ -1,8 +1,9 @@
 import { entityLabel, type LabelKind } from "../../common/entity-label";
 import type { Config } from "../../config";
+import { UnknownRecipeError } from "../../config/unknown-recipe";
 
-/** An entity's key (`EntityId.id`), a lane's with it, and the kind or "chest" that a sentence says before it anyway */
-const ENTITY_KEY = /(^|[.!?] |)(?:\b(machine|inserter|drill|belt|chest) )?\b(machine|inserter|drill|belt|chest):(\d+)\b(?:\/lane:([12]))?/gi;
+/** An entity's key (`EntityId.id`), a lane's with it, and the kind or "chest" that a sentence says before it anyway; not the end of an item's name ("mod-belt:3") */
+const ENTITY_KEY = /(^|[.!?] |)(?:\b(machine|inserter|drill|belt|chest) )?(?<![\w-])(machine|inserter|drill|belt|chest):(\d+)\b(?:\/lane:([12]))?/gi;
 
 /**
  * `text` with each entity named as the page names it, and not by its key: "machine 1" for "machine:1" and for "machine
@@ -17,8 +18,11 @@ export function withEntityNames(text: string, chests: Config["chests"]): string 
     });
 }
 
-/** `error` itself, its text with each entity named as the page names it: for where a refusal leaves Check or Generate, as code inside reads the text */
+/**
+ * `error` itself, its text with each entity named as the page names it: for where a refusal leaves Check or Generate, as
+ * code inside reads the text. An unknown recipe's refusal names its machines so already, and a recipe as the build does
+ */
 export function errorWithEntityNames(error: unknown, chests: Config["chests"]): unknown {
-    if (error instanceof Error) error.message = withEntityNames(error.message, chests);
+    if (error instanceof Error && !(error instanceof UnknownRecipeError)) error.message = withEntityNames(error.message, chests);
     return error;
 }

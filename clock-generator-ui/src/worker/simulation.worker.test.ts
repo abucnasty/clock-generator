@@ -496,8 +496,8 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
 
 if (part === 'main') it('names every machine with an unknown recipe in Check and Generate, each once with its live problem', async () => {
     const sample = sampleConfig(utilityMeteredSample);
-    // heavy-oil is a fluid with a game name, and no recipe
-    const names: Record<number, string> = { 3: 'foobar-mod', 7: 'heavy-oil' };
+    // heavy-oil is a fluid with a game name, and no recipe; the mod's recipe looks like the key of a belt
+    const names: Record<number, string> = { 3: 'belt:03', 7: 'heavy-oil' };
     const config = { ...sample, machines: sample.machines.map(machine => names[machine.id] ? { ...machine, recipe: fixtureItem(names[machine.id], 'rare') } : machine) };
     const texts = Object.entries(names).map(([id, name]) => `Machine ${id} recipe: ${name} is not in the game data. Choose another recipe.`);
     const refused = await send({ type: 'validate', requestId: 1, config });
