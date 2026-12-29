@@ -426,7 +426,7 @@ function alternativeDefinitionsFor(
             run: () => generateClockWithSwingBackoff(base_config, quiet, timeDivisionWindowsClock),
         }];
     }
-    const doubled_period = swings_forced || secondary !== undefined ? undefined : doubledPeriodOf(base_config);
+    const doubled_period = secondary !== undefined ? undefined : doubledPeriodOf(base_config);
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
     const observedWindows = (options: GenerateClockOptions, mode: "ordinary" | "wider") =>
         generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => {

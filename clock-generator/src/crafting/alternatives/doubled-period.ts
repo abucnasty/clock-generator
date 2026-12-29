@@ -3,16 +3,18 @@ import { withPlanningPeriod } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import { Entity, EntityId, type ReadableEntityRegistry } from "../../entities";
 import { swingCountOf } from "../candidates/backward-scheduling";
-import { withInternalTerminalSwingCount } from "../generate/output-swing-pass";
+import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "../generate/output-swing-pass";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { observedWindowCycleExceedsLimit } from "./alternatives-types";
 
 /**
  * The build planned with one output swing on twice the window cycle that its whole hands need, with the output cycles in it. Only
  * where inserters bring different items into a container that an inserter takes from: each fills it at its own pace, and with more
- * swings in a window cycle they can meet without waiting. Undefined on any other build, and where the cycle gets too long.
+ * swings in a window cycle they can meet without waiting. Undefined on any other build, where the cycle gets too long, and where the
+ * user asks for another count of output swings.
  */
 export function doubledPeriodOf(config: Config): { config: Config; cycles: number } | undefined {
+    if (userForcedTerminalSwingCount(config) && config.overrides?.terminal_swing_count !== 1) return undefined;
     if (config.setpoint.counts === "destroyed" || !hasContainerOfSeveralBringers(createEntityRegistryFromConfig(config))) return undefined;
     const count = swingCountOf(config, 1);
     if (count === undefined) return undefined;
@@ -21,9 +23,9 @@ export function doubledPeriodOf(config: Config): { config: Config; cycles: numbe
     return { config: withInternalTerminalSwingCount(withPlanningPeriod(config, cycles), 1), cycles };
 }
 
-/** Whether an inserter takes from a container into which two inserters bring different items */
+/** Whether an inserter takes from a container into which two inserters bring different items; one that moves no item counts as none */
 function hasContainerOfSeveralBringers(registry: ReadableEntityRegistry): boolean {
-    const inserters = registry.getAll().filter(Entity.isInserter);
+    const inserters = registry.getAll().filter(Entity.isInserter).filter(({ filtered_items }) => [...filtered_items].length > 0);
     const taken_from = new Set(inserters.map(({ source }) => source.entity_id.id));
     const brought = new Map<string, string>();
     return inserters.some(({ sink, filtered_items }) => {
