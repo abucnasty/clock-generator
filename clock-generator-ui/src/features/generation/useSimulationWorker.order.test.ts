@@ -450,8 +450,8 @@ describe('the end of a run', () => {
 describe('a late answer to a check', () => {
     /** A validation with a mark, to see whose answer was taken */
     const marked = (used_lcm: number) => ({ used_lcm }) as ConfigValidation;
-    const answer = (worker: WorkerTransport, requestId: number, mark: number) =>
-        worker.send({ type: 'validated', requestId, validation: marked(mark) });
+    const answer = (worker: WorkerTransport, request_id: number, mark: number) =>
+        worker.send({ type: 'validated', requestId: request_id, validation: marked(mark) });
     const numbersOf = (worker: WorkerTransport) => worker.requests('validate').map(request => request.requestId);
     /** Checks this build; `gave` is what its promise gave so far */
     function startCheck(build: Build) {
