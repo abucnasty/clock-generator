@@ -17,23 +17,27 @@ type Starts = Record<string, number[]>;
 
 const loadBuild = async (path: string): Promise<Config> => withoutOutsideSupply(await loadConfigFromFile(path));
 
-/**
- * The ticks on which each inserter of the walk starts a hand, from empty machines, with a hand planned for each window. A
- * window opens a tick after its signal. The walk ends where its state comes back, and its last cycles then go on as they were.
- */
-function startsInWalk(model: BuildModel, windows: Windows, cycle_ticks: number, cycles: number, wired_places?: Map<string, number>): Starts {
-    const ids = Object.keys(windows).filter(id => id.startsWith("inserter"));
+const inserterIdsOf = (windows: Windows) => Object.keys(windows).filter(id => id.startsWith("inserter"));
+
+/** A walk from empty machines, with a hand planned for each window. A window opens a tick after its signal. */
+function walkOf(model: BuildModel, windows: Windows, cycle_ticks: number, cycles: number, wired_places?: Map<string, number>) {
+    const ids = inserterIdsOf(windows);
     const opened = new Map(ids.map(id => {
         const open = new Uint8Array(cycle_ticks);
         for (const [first, last] of windows[id]) for (let tick = first; tick <= last; tick++) open[(tick + 1) % cycle_ticks] = 1;
         return [id, open];
     }));
     const hands = new Map(ids.map(id => [id, windows[id].length]));
-    const { record, repeat } = walk(model, { cycle_ticks, hands, dues: new Map(), slack: 0 },
+    return walk(model, { cycle_ticks, hands, dues: new Map(), slack: 0 },
         { cold: true, cycles, windows: opened, wired_places }, { walks: 0, ticks: 0 });
+}
+
+/** The ticks on which each inserter of the walk starts a hand. The walk ends where its state comes back, and its last cycles then go on as they were. */
+function startsInWalk(model: BuildModel, windows: Windows, cycle_ticks: number, cycles: number, wired_places?: Map<string, number>): Starts {
+    const { record, repeat } = walkOf(model, windows, cycle_ticks, cycles, wired_places);
     const whole = [...record];
     while (repeat > 0 && whole.length < cycles) whole.push(whole[whole.length - repeat]);
-    return Object.fromEntries(ids.map(id =>
+    return Object.fromEntries(inserterIdsOf(windows).map(id =>
         [id, whole.flatMap((made, cycle) => made.get(id)!.map(hand => cycle * cycle_ticks + hand.start))]));
 }
 
@@ -44,6 +48,8 @@ function startsInSimulator(config: Config, windows: Windows, cycle_ticks: number
     return Object.fromEntries(stock.inserters.map(({ inserter_id, held }) =>
         [inserter_id, held.flatMap((amount, tick) => amount > 0 && !(tick > 0 && held[tick - 1] > 0) ? [tick] : [])]));
 }
+
+const startsBefore = (starts: Starts, end: number): Starts => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.filter(tick => tick < end)]));
 
 const countsOf = (starts: Starts) => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.length]));
 
@@ -115,11 +121,35 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
         const feeds = Array.from({ length: 4 }, (_, k): TickRange[] => [[22 + k * 88, 32 + k * 88], [40 + k * 88, 50 + k * 88]]).flat();
         const windows: Windows = { "inserter:1": feeds, "inserter:2": takes, "inserter:3": takes };
         // the walk notes a hand when it is full, so the second cycle is run for the last hands of the first
-        const inFirst = (starts: Starts) => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.filter(tick => tick < cycle_ticks)]));
-        const walked = inFirst(startsInWalk(modelOf(config), windows, cycle_ticks, 2, wiredPlacesOf(createEntityRegistryFromConfig(config), windows)));
+        const walked = startsBefore(startsInWalk(modelOf(config), windows, cycle_ticks, 2, wiredPlacesOf(createEntityRegistryFromConfig(config), windows)), cycle_ticks);
         // its window opens on tick 287, and the machine is emptied on tick 289
         expect(walked["inserter:1"]).toContain(290);
-        expect(walked).toEqual(inFirst(startsInSimulator(config, windows, cycle_ticks, 2)));
+        expect(walked).toEqual(startsBefore(startsInSimulator(config, windows, cycle_ticks, 2), cycle_ticks));
+    });
+
+    it.each([
+        {
+            hand: "slept at the full machine: a tick after the take", path: config_paths.LOGISTIC_SCIENCE_240, cycle_ticks: 88, take: 186, rest: 187,
+            windows: { "inserter:1": [[5, 13], [58, 66]], "inserter:2": [[9, 9], [55, 55]] } as Windows,
+        },
+        {
+            hand: "took items on the tick before: on the tick of the take", path: config_paths.LOGISTIC_SCIENCE_240, cycle_ticks: 88, take: 111, rest: 111,
+            windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } as Windows,
+        },
+        {
+            hand: "is woken by a craft on the tick before: on the tick of the take", path: config_paths.AUTOMATION_SCIENCE_240, cycle_ticks: 72, take: 397, rest: 397,
+            windows: { "inserter:1": [[29, 39], [47, 57]], "inserter:2": [[0, 0], [36, 36]] } as Windows,
+        },
+    ])("where a take opens the machine for the rest of a hand from a belt that $hand", async ({ path, windows, cycle_ticks, take, rest }) => {
+        const config = await loadBuild(path), cycles = 7;
+        const wired_places = wiredPlacesOf(createEntityRegistryFromConfig(config), windows);
+        const { record } = walkOf(modelOf(config), windows, cycle_ticks, cycles, wired_places);
+        const fullIn = (id: string) => record.flatMap((made, cycle) => made.get(id)!.map(hand => cycle * cycle_ticks + hand.end));
+        expect(fullIn("inserter:2")).toContain(take);
+        expect(fullIn("inserter:1")).toContain(rest);
+        // the walk notes a hand when it is full, so the last cycle is run for the last hands of those before it
+        expect(startsBefore(startsInWalk(modelOf(config), windows, cycle_ticks, cycles, wired_places), 6 * cycle_ticks))
+            .toEqual(startsBefore(startsInSimulator(config, windows, cycle_ticks, cycles), 6 * cycle_ticks));
     });
 
     it("over a long stop of the output inserter", async () => {

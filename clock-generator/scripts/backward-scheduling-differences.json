@@ -32,10 +32,6 @@
    "status": "fault",
    "text": "In the walk an inserter takes from a store what another one puts there on the same tick. In the simulator it takes it on the next one."
   },
-  "rest_of_a_belt_hand": {
-   "status": "fault",
-   "text": "In the walk an inserter that waits with a part of its hand takes the rest from a belt on the same tick on which its machine has room again. In the simulator it does so on the next tick. The crafts of the walk then end a tick too early, so the walk accepts clocks that lose output in the simulator. With the rest taken a tick later the walk refuses them too."
-  },
   "windows_that_open_together": {
    "status": "fault",
    "text": "Where the windows of two inserters at one machine open on the same tick, the walk lets the one go first that asked first. In the simulator the one wired last goes first. With the wiring order first the walk makes the same hands as the simulator and loses the output too, from a start that the check does not try."
@@ -74,11 +70,15 @@
   },
   "other_clocks_by_wiring_order": {
    "status": "unexplained",
-   "text": "The wiring order decides between inserters that waited equally long, and with it the strategy offers other clocks here. One copy that starts empty makes the same hands in the walk and in the simulator. With all copies some hands start on other ticks, and in the simulator two clocks are short of the output in the first window cycle, or from another start. The cause is not known."
+   "text": "The wiring order decides between inserters that waited equally long, and with it the strategy offers other clocks here. One copy that starts empty makes the same hands in the walk and in the simulator. With all copies some hands start on other ticks, and in the simulator three clocks are short of the output: in the first window cycle, from another start, or on one of the copies. The cause is not known."
   },
   "other_clocks_with_own_hands": {
    "status": "unexplained",
    "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator over a long run or from another start, or do not recover from a stop of an ingredient, where the walk keeps the output from every start and after every stop that was tried. For IRON_BACTERIA_380_CULTIVATION the walk of one clock comes to a stand, and the simulator goes on. Not known."
+  },
+  "long_repeat_with_copies": {
+   "status": "unexplained",
+   "text": "The walk of all copies comes back to a state after 168 window cycles, which is more than is compared. Over a longer run the copies make the same number of items as in the simulator, and some hands start on other ticks. Why they do is not known."
   }
  },
  "differences": [
@@ -226,14 +226,14 @@
    "clocks": {
     "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 3,
     "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 3,
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 5
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 4
    }
   },
   {
    "cause": "starts_of_circuits",
    "kind": "copies_starts",
    "clocks": {
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 5
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 4
    }
   },
   {
@@ -266,15 +266,16 @@
    "kind": "verdict",
    "clocks": {
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 1,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
+    "config-AUTOMATION_SCIENCE_240": 1,
+    "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1
    }
   },
   {
    "cause": "starts_with_copies",
    "kind": "copies_starts",
    "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 3,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 3,
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 4,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
     "config-FLYING_ROBOT_FRAME_80": 1,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3
@@ -291,14 +292,14 @@
    "cause": "other_clocks_by_wiring_order",
    "kind": "verdict",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 2
+    "config-LOGISTIC_SCIENCE_240": 3
    }
   },
   {
    "cause": "other_clocks_by_wiring_order",
    "kind": "copies_starts",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 3
+    "config-LOGISTIC_SCIENCE_240": 2
    }
   },
   {
@@ -328,52 +329,10 @@
   },
   {
    "cause": "other_clocks_with_own_hands",
-   "kind": "copies_starts",
-   "clocks": {
-    "config-MILITARY_SCIENCE_240": 1
-   }
-  },
-  {
-   "cause": "other_clocks_with_own_hands",
    "kind": "not_compared",
    "clocks": {
     "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 1,
     "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 1
-   }
-  },
-  {
-   "cause": "rest_of_a_belt_hand",
-   "kind": "verdict",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 2
-   }
-  },
-  {
-   "cause": "rest_of_a_belt_hand",
-   "kind": "starts",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 1
-   }
-  },
-  {
-   "cause": "rest_of_a_belt_hand",
-   "kind": "copies_starts",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 1
-   }
-  },
-  {
-   "cause": "rest_of_a_belt_hand",
-   "kind": "copies_output",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 1
-   }
-  },
-  {
-   "cause": "rest_of_a_belt_hand",
-   "kind": "output",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 1
    }
   },
   {
@@ -402,6 +361,21 @@
    "kind": "output",
    "clocks": {
     "config-IRON_BACTERIA_380_CULTIVATION": 1
+   }
+  },
+  {
+   "cause": "other_clocks_by_wiring_order",
+   "kind": "copies_output",
+   "clocks": {
+    "config-LOGISTIC_SCIENCE_240": 1
+   }
+  },
+  {
+   "cause": "long_repeat_with_copies",
+   "kind": "copies_not_compared",
+   "clocks": {
+    "config-AUTOMATION_SCIENCE_240": 1,
+    "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1
    }
   }
  ]

@@ -111,12 +111,14 @@ function stepMachine(machine: WalkMachine): void {
     payFullBars(machine);
     const { energy_required, bonus_per_craft } = machine;
     let energy = machine.speed / 60, crafts = 0;
+    machine.has_started = false;
     while (energy > 0 && crafts++ < MAX_CRAFTS_PER_TICK) {
         if (isHeldUp(machine)) break;
         if (machine.progress <= 0) {
             if (!canStartCraft(machine)) break;
             for (const slot of machine.slots) slot.amount -= slot.per_craft;
             machine.progress = 0;
+            machine.has_started = true;
         }
         const rest = energy_required - machine.progress;
         if (rest > energy) {
@@ -143,10 +145,7 @@ function blocksWithin(machine: WalkMachine, ticks: number): boolean {
 
 /**
  * Whether the sink of an item takes a hand now. A machine whose output stopped it at the start of the tick opens again
- * only on the next one, except for `same_tick`: the rest of a hand from a belt, or an inserter whose window opens on the same
- * tick as that of the taker and that is wired before it.
- * That case is recorded in the game (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand
- * waits a tick as in the simulator, and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ * only on the next one, except for `same_tick`: an inserter that acts on this tick after the take (`actsAfterTake`).
  */
 function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: boolean): boolean {
     if (slot) {
@@ -196,15 +195,36 @@ function isOpening({ now, cycle_ticks }: WalkState, { windows }: WalkInserter): 
     return windows !== null && windows[(now + cycle_ticks - 1) % cycle_ticks] === 0;
 }
 
+/**
+ * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
+ * window opens on this tick too and the taker is wired after it. That case is recorded in the game
+ * (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits a tick as in the simulator,
+ * and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ */
+function opensBehindTaker({ wired_place }: WalkInserter, { sink_machine }: WalkItem): boolean {
+    return (sink_machine?.opener_place ?? -1) > wired_place;
+}
+
+/**
+ * Whether an inserter with a part of its hand acts on this tick after the take that opened the machine. One that has found the
+ * machine full sleeps, and the take wakes it for the next tick. It is awake on this tick where it has not looked in vain yet, or
+ * where a craft that began at the end of the last tick has woken it; the taker then goes first if its window opens now.
+ */
+function actsAfterTake(state: WalkState, inserter: WalkInserter, item: WalkItem): boolean {
+    if (isOpening(state, inserter)) return opensBehindTaker(inserter, item);
+    const machine = item.sink_machine;
+    return !inserter.is_asleep || machine !== null && machine.has_started && machine.opener_place >= 0;
+}
+
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
 function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
     const { held_item, items } = inserter;
     if (held_item) {
-        const goes_on = inserter.from_belt ? isAccepted(held_item, true) : firstAccepted(items) !== null;
+        const goes_on = inserter.from_belt ? isAccepted(held_item, actsAfterTake(state, inserter, held_item)) : firstAccepted(items) !== null;
         return goes_on ? held_item : null;
     }
     const is_opening = isOpening(state, inserter);
-    for (const item of items) if (isAccepted(item, is_opening && (item.sink_machine?.opener_place ?? -1) > inserter.wired_place) && amountAvailable(state, item) >= 1) return item;
+    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(inserter, item)) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
