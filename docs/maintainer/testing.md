@@ -8,9 +8,15 @@ id: testing
 Start with a fault a user could notice. Which input and action expose it? What result would show the fault?
 
 Use the highest existing interface that reliably shows that result. Add a second test at another level only if it catches a different fault.
-For example, the [search planner](../../clock-generator/src/crafting/search/ordinary/planner.test.ts) can choose the correct search
-and the [worker](../../clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) can still receive an extra request.
-Test the choice in the search planner and the requests at the worker.
+For example, the [search planner](../../clock-generator/src/crafting/search/ordinary/planner.test.ts) decides when to omit a fallback search.
+The same clock can win even if a worker runs that search unnecessarily.
+The [worker tests](../../clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) inspect the actual `task` requests.
+When the first search gives a stable clock with no wake-ups, the worker must receive no request for the belt fallback.
+
+In another example, a task on a second worker produces the recommended clock.
+Only that worker must receive the `priced-proof` request, and only once.
+Select another clock before the reply arrives. A reply from the wrong worker or an earlier run must have no effect.
+The correct reply must add the proof to the recommended clock and leave the user's selection alone.
 
 ## Separate a decision from its effects
 
@@ -58,7 +64,7 @@ A [frozen answer](../../clock-generator/tests/core/README.md) shows whether the 
 Keep the original evidence when you change a test. Never let a test write its own expected answer.
 
 Keep assertions about the recording alone in the ordinary suite so they can run without the add-on.
-Put tests that need a native answer in `tests/core/replays/`.
+Put replays that need a native answer in [the replay folder](../../clock-generator/tests/core/replays/).
 For example, the [pickup replay](../../clock-generator/tests/core/replays/belt-hand-pickup.test.ts) asks the Rust core for a sequence of pickups and verifies the contents of the hand.
 
 ## Run a focused check
@@ -83,13 +89,14 @@ npm run test:generation -- src/crafting/builds/unused-machine-and-supplies.gener
 For the replay, use a new output file each time. The runner appends one line per test.
 
 ```sh
-results=$(mktemp)
-CLOCK_CORE_REQUIRED=1 CLOCK_CORE_TESTS_OUT="$results" npm test -- tests/core/replays/belt-hand-pickup.test.ts
+results=$(mktemp) &&
+CLOCK_CORE_REQUIRED=1 CLOCK_CORE_TESTS_OUT="$results" npm test -- tests/core/replays/belt-hand-pickup.test.ts &&
 cat "$results"
 ```
 
 Find each pickup case in the output. Its line must show both `"state":"pass"` and `"verdict":"core"`.
 The verdict tells you that the core answered. Without `CLOCK_CORE_REQUIRED=1`, a missing add-on can cause a local skip.
+Add `--reporter=verbose` after the file name to see the reason.
 
 From `clock-generator-ui/`, use the engine and WebAssembly module from the same revision.
 The [UI build](../../clock-generator-ui/README.md#commands) prepares both. The waiting cases have their own entry point.
@@ -99,5 +106,12 @@ npm run build
 npm run test:fast -- src/app/App.pastedBuild.waiting.test.tsx
 ```
 
-Verify the file and test names in the run. Each expected suite must run at least one test and the intended cases must pass.
+## Read the result
+
+Verify the file and test names in the run. Look for a positive test count and a pass for each case you meant to run.
 A filter that selects nothing, a skipped case or a green summary for a documentation change gives no evidence about that case.
+
+The [CI workflow](../../.github/workflows/test.yml) sets `TESTS_REQUIRED=1` for the unit, generation, UI unit and UI sample shards.
+Each selected project must have a file before the [runner](../../clock-generator/ci/shards.cjs) divides the work.
+If a shard receives files for a project, it fails when the project skips every test there.
+Leave this setting unset for the focused commands above. A file filter can omit entire projects.

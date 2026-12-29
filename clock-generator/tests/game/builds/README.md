@@ -276,15 +276,16 @@ or later stock are fed back into the simulator.
 
 ### Clocked cold starts
 
-[pickup-clock-start-controls.json](pickup-clock-start-controls.json) (`cold_start`) records 57 clocked cold starts in
-Factorio 2.1.21 (#273, 2026-10-20, frozen head `98f362ce`), each 16 periods from the harness's staged start, with nothing written to a
+[pickup-clock-start-controls.json](pickup-clock-start-controls.json) separates the current `cold_start.runs` from `cold_start.historical_runs`.
+The original series covered 57 clocked cold starts in Factorio 2.1.21 (#273, 2026-10-20, frozen head `98f362ce`),
+each 16 periods from the harness's staged start, with nothing written to a
 belt: the game's own lane phase at placement, read off the pickup tile. The four normal backed-up side underground runs (entrance and
 exit, near lanes 1 and 2) were recorded again on the clock #456 selects for them (#479, frozen head `99fb9812`: swings-1,
 every belt-fed window as long as a hand takes from the lanes at rest); the game follows the simulator tick for tick from
 placement on it, as it did on the two clocks before (the subtick clock, then the one planned with the belts moving).
 The six turbo `-backed` side runs started at the period's beginning (straight belt, underground entrance and exit,
 near lanes 1 and 2) were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`) on the clock the
-selection makes for them now (`takt_batches_swings_1`, 352 ticks, `e1564393c273`), in place of `0d084222cf32`; the
+selection made for them then (`takt_batches_swings_1`, 352 ticks, `e1564393c273`), in place of `0d084222cf32`; the
 simulator follows the game tick for tick on it from placement.
 
 - **The matrix, 48:** every electromagnetic side pickup fixture at 4 tiers × straight belt, underground entrance and
@@ -300,13 +301,14 @@ simulator follows the game tick for tick on it from placement.
 Each run keeps its clock (windows, period, terminal swings and the hash of the exported clock), the lane phases at
 placement and in the model's frame (native - 4 × the tier's speed), and what the game's output and input inserters
 moved in each period and held in each tick of the model's frame (model `held[i]` = sample `i + 4`), as sha256.
-`pickup-clock-cold-start.game.test.ts` records them again: the same clock, a build at a cold start, the clock a tick behind the
+`pickup-clock-cold-start.game.test.ts` records the current runs again: the same clock, a build at a cold start, the clock a tick behind the
 probe, every period on the placement lattice, and both series as kept. Its probe
 (`pickup-clock-cold-start-probe.lua`) only observes. The raw runs, the scratch fixture they came from and their
 analyses were not kept in the repository.
 
-The [cold-start replay](../../core/replays/pickup-clock-cold-start-mechanics.test.ts) runs the simulator from each cold start and holds both clocked inserters'
-counts in every tick and their items in every period: 57 of 57, the input of one held only by its output (a hand back
+The [cold-start replay](../../core/replays/pickup-clock-cold-start-mechanics.test.ts) runs both sets through the simulator.
+It compares the inserters' held counts in each tick and the items they move in each period.
+In the original series, 57 of 57 passed, the input of one held only by its output (a hand back
 from its swing as the output block is lifted, a tick early in the simulator, once). On the engine before the clock's
 start rule the 11 runs where a window the latency carries over the period's end reaches ticks 0-1 fail, and the
 other 46 pass.
@@ -318,7 +320,7 @@ beginning (a side pickup fixture on near lane 1, and the over-the-hood run) agai
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/belt-clock-cold-start-new \
-  npm run test:game -- tests/game/builds/pickup-clock-cold-start.game.test.ts -t 'express-underground-entrance-moving-l1'
+  npm run test:game -- tests/game/builds/pickup-clock-cold-start.game.test.ts -t 'turbo-underground-entrance-moving-l1'
 ```
 
 ## A recording belongs to one clock

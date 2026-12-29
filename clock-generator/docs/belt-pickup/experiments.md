@@ -414,7 +414,7 @@ the period's end (or a start inside a window) into ticks 0-1; in the 11 such run
 simulator without it in none. A near-lane-2 crafting build needs its machine mirrored as well as the reflection
 (`reflectOrdinaryPickup` turns it half a turn, leaving its fluid inputs off the pipes).
 The [cold-start replay](../../tests/core/replays/pickup-clock-cold-start-mechanics.test.ts) runs the simulator from placement
-against the 57 clocked runs in `tests/game/builds/pickup-clock-start-controls.json` (`cold_start`).
+against the current and historical runs in [the cold-start controls](../../tests/game/builds/pickup-clock-start-controls.json).
 Where the stored windows can rebuild the clock, the replay compares its hash with the recorded hash.
 
 One later hand differs: on the backed turbo entrance started inside a window, a hand that comes back from its swing in
