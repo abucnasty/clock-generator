@@ -110,6 +110,20 @@ describe("the clocks of a build", () => {
         expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
+    it("come with the fewest openings first, where a window that goes on over the end of the window cycle opens once", async () => {
+        const clocks = clocksOf(await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK));
+        const openings = clocks.map(({ windows, window_cycle_ticks }) => {
+            const signals = new Set(Object.values(windows).map(ranges => {
+                const open = new Array<boolean>(window_cycle_ticks).fill(false);
+                for (const [first, last] of ranges) open.fill(true, first, last + 1);
+                return open.flatMap((is_open, tick) => is_open && !open.at(tick - 1) ? [tick] : []).join();
+            }));
+            return [...signals].reduce((sum, ticks) => sum + (ticks ? ticks.split(",").length : 0), 0);
+        });
+        expect(clocks.some(({ windows, window_cycle_ticks }) => Object.values(windows).some(ranges => ranges[0][0] === 0 && ranges.at(-1)![1] === window_cycle_ticks - 1))).toBe(true);
+        expect(openings).toEqual([...openings].sort((a, b) => a - b));
+    });
+
     it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
         const build = await loadBuild(config_paths.AUTOMATION_SCIENCE_240);
         // the sample with the numbers of its two inserters swapped: the one that puts packs on the belt is wired first, so it acts last when both open together

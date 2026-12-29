@@ -33,12 +33,20 @@ export function wrap(start: number, length: number, cycle_ticks: number): TickRa
     return last < cycle_ticks ? [[first, last]] : [[first, cycle_ticks - 1], [0, last - cycle_ticks]];
 }
 
+/**
+ * Whether the last of the ranges goes on over the end of the window cycle in the first one, so that both are one window. A window that
+ * covers the whole window cycle goes on in itself.
+ */
+export function goesOverEnd(ranges: readonly TickRange[], cycle_ticks: number): boolean {
+    return ranges.length > 0 && ranges[0][0] === 0 && ranges[ranges.length - 1][1] === cycle_ticks - 1;
+}
+
 /** The first tick on which windows open or close, and all of these changes with the ticks to the next one, over the shortest span that repeats */
 function changesOf(windows: Readonly<Record<string, readonly TickRange[]>>, cycle_ticks: number): string {
     const changes = new Map<number, string>();
     const add = (tick: number, change: string) => changes.set(tick, (changes.get(tick) ?? "") + change);
     for (const id of Object.keys(windows).sort()) {
-        const ranges = windows[id], goes_over = ranges.length > 0 && ranges[0][0] === 0 && ranges[ranges.length - 1][1] === cycle_ticks - 1;
+        const ranges = windows[id], goes_over = goesOverEnd(ranges, cycle_ticks);
         ranges.forEach(([first, last], index) => {
             if (!goes_over || index > 0) add(first, `+${id}`);
             if (!goes_over || index < ranges.length - 1) add(last + 1 === cycle_ticks ? 0 : last + 1, `-${id}`);
