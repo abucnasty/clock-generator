@@ -1,19 +1,11 @@
-import { beforeAll, expect, it } from "vitest";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { expect, it } from "vitest";
 import { clockProofOf, recordRecoveryProof, type RecoveryProof } from "../../assessment";
 import type { StartTrace } from "./coverage";
 import { bindJudgment } from "./provenance";
+import * as api from "./ordinary-plan";
 import type { OrdinaryPlan, OrdinaryObservation } from "./ordinary-plan";
 
-let api: typeof import("./ordinary-plan");
 const compareStarts = (...args: Parameters<typeof api.startDiagnostics>) => api.startDiagnostics(...args).coverage;
-const present = existsSync(resolve(__dirname, "ordinary-plan.ts"));
-beforeAll(async () => {
-    // Exercise the existing ledger on the predecessor before the plan module exists.
-    const module_path = "./ordinary-plan";
-    if (present) api = await import(module_path);
-});
 
 const request = { prove_start_phases: false, prove_selected_clock: false, confirmation_cut: true };
 const pass = { kind: "confirm", wait: 3 } as const;
@@ -29,9 +21,10 @@ const dozen = [0,18,36,54,72,90,108,126,144,162,180,198];
 it("detects a duplicated loss replacing a required supply even with an unchanged proof summary", () => {
     const bad = { proof_ledger: [span, none, none] };
     expect(clockProofOf(bad)).toEqual(clockProofOf({ proof_ledger: [span, none, supply] }));
-    const plan = present && assessed();
-    const result = plan ? api.compareAssessment(plan, { plan, ...bad }) : clockProofOf(bad);
+    const plan = assessed();
+    const result = api.compareAssessment(plan, { plan, ...bad });
     expect(result).toMatchObject({ losses: "different" });
+    expect(api.compareAssessment(plan, { plan, proof_ledger: [span, none, supply] }).losses).toBe("covered");
 });
 
 function observation(plan: OrdinaryPlan, change: Partial<StartTrace> = {}, cut = false): OrdinaryObservation {
@@ -52,7 +45,7 @@ function observation(plan: OrdinaryPlan, change: Partial<StartTrace> = {}, cut =
 const sample = { requested_phases: 12, requested_offsets: dozen, effective_phases: 12, judged_offsets: dozen };
 const early = { judged_offsets: [0], effective_phases: undefined, exhaustive_requested: undefined };
 
-it.runIf(present)("compares exact fractional shifts and distinguishes absent pickup requirements", () => {
+it("compares exact fractional shifts and distinguishes absent pickup requirements", () => {
     const p = api.ordinaryPlan(request, "find", { kind: "quick" }, { ...proposal, cycle: { numerator: 49, denominator: 2 } });
     expect(p.offsets).toEqual([0,2,4,6,8,10,12.5,14.5,16.5,18.5,20.5,22.5]);
     expect(p.ticks).toBe(0);
@@ -64,7 +57,7 @@ it.runIf(present)("compares exact fractional shifts and distinguishes absent pic
     expect(compareStarts(plan, observation(plan, { ...early, mode: "long_run_only" }))).toBe("different");
 });
 
-it.runIf(present)("continues only the same capture and validates the unshifted source", () => {
+it("continues only the same capture and validates the unshifted source", () => {
     const capture = api.ordinaryPlan(request, "full", { kind: "capture", phases: 12, ticks: 36000 }, proposal);
     const source = observation(capture, { ...sample, ...early, mode: "long_run_only" });
     expect(compareStarts(capture, source)).toBe("long_run_only");
@@ -77,7 +70,7 @@ it.runIf(present)("continues only the same capture and validates the unshifted s
     expect(compareStarts(finish, { ...row, run: source.run })).toBe("different");
 });
 
-it.runIf(present)("requires retained shifted evidence and obeys local cut suppression", () => {
+it("requires retained shifted evidence and obeys local cut suppression", () => {
     const planned = api.ordinaryPlan(request, "find", { kind: "planned", wait: 3 }, proposal);
     const prior = observation(planned, sample);
     const plan = api.ordinaryPlan(request, "find", pass, proposal, prior);
@@ -91,7 +84,7 @@ it.runIf(present)("requires retained shifted evidence and obeys local cut suppre
     expect(compareStarts(plan, retained)).toBe("different");
 });
 
-it.runIf(present)("rechecks strict pickups following quick trials", () => {
+it("rechecks strict pickups following quick trials", () => {
     const moving = { ...proposal, pickups: () => [new Map([["arm", [1,2] as const]])] };
     const pickups = [{ phases: { arm: [1,2] as const }, reused: false }];
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", wait: 3 }, moving);
@@ -102,7 +95,7 @@ it.runIf(present)("rechecks strict pickups following quick trials", () => {
     expect(compareStarts(plan, observation(plan, { reused_long_run: true, pickups }))).toBe("different");
 });
 
-it.runIf(present)("keeps complete exhaustive evidence after a cut", () => {
+it("keeps complete exhaustive evidence after a cut", () => {
     const plan = api.ordinaryPlan({ ...request, prove_start_phases: true }, "full", pass, proposal);
     const exhaustive = { phases_checked: 224, holds: true, proven: true, unresolved_phases: 0, merged_phases: 0, ticks: 800 };
     const row = observation(plan, { mode: "exhaustive", exhaustive_requested: true, effective_phases: 12,
@@ -110,13 +103,17 @@ it.runIf(present)("keeps complete exhaustive evidence after a cut", () => {
     expect(compareStarts(plan, row)).toBe("proved");
     exhaustive.unresolved_phases = 1;
     expect(compareStarts(plan, row)).toBe("different");
+    row.run.check.unresolved_start_phases = 1;
+    expect(compareStarts(plan, row)).toBe("different");
     exhaustive.proven = false;
     row.run.check.start_phases_proven = false;
+    row.run.check.unresolved_start_phases = 2;
+    expect(compareStarts(plan, row)).toBe("different");
     row.run.check.unresolved_start_phases = 1;
     expect(compareStarts(plan, row)).toBe("sampled");
 });
 
-it.runIf(present)("checks loss and layout order even without native slot indices", () => {
+it("checks loss and layout order even without native slot indices", () => {
     const layout = { reading: 1, layout_index: 2, copies_run: 3 };
     const plan = api.ordinaryPlan(request, "default", pass, { ...proposal,
         recovery: () => [...groups.map(({ loss }) => ({ loss })), { loss: "none", ...layout }] });
@@ -131,7 +128,7 @@ it.runIf(present)("checks loss and layout order even without native slot indices
     expect(check(none, supply, copy)).toBe("different");
 });
 
-it.runIf(present)("separates missing, stopped, skipped and untried evidence", () => {
+it("separates missing, stopped, skipped and untried evidence", () => {
     const plan = assessed();
     const row = { plan, proof_ledger: [span, none] };
     expect(api.compareAssessment(plan, row).losses).toBe("unknown");
@@ -141,11 +138,11 @@ it.runIf(present)("separates missing, stopped, skipped and untried evidence", ()
     expect(api.compareAssessment(plan, { plan, proof_ledger: [span, none, supply] }).losses).toBe("covered");
 });
 
-it.runIf(present)("checks wait, span and proof separately", () => {
+it("checks wait, span and proof separately", () => {
     const plan = assessed();
     const quick = api.ordinaryPlan(request, "find", { kind: "quick" }, proposal);
     const first = { ...span, part: "first_span" } as const;
-    expect(api.compareAssessment(plan, { plan })).toMatchObject({ wait: "missing", span: "unknown" });
+    expect(api.compareAssessment(plan, { plan })).toMatchObject({ wait: "missing", losses: "unknown", span: "unknown" });
     expect(api.compareAssessment(plan, { plan: quick }).wait).toBe("unbound");
     expect(api.compareAssessment(quick, { plan: quick, proof_ledger: [first] })).toMatchObject({ wait: "none", span: "first_span" });
     expect(api.compareAssessment(quick, { plan: quick, proof_ledger: [span] }).span).toBe("different");
@@ -155,7 +152,7 @@ it.runIf(present)("checks wait, span and proof separately", () => {
     expect(api.compareAssessment(plan, { plan, verdict: "stable", judged_output_wait: 3 }).wait).toBe(true);
 });
 
-it.runIf(present)("distinguishes explicit Improve proof from an implicit override", () => {
+it("distinguishes explicit Improve proof from an implicit override", () => {
     const options = { ...request, search_for_fewer_wake_ups: true };
     const explicit = { ...options, prove_selected_clock: true };
     expect(api.ordinaryPlan(explicit, "find", pass, proposal).price_selected).toBe(false);
@@ -164,7 +161,7 @@ it.runIf(present)("distinguishes explicit Improve proof from an implicit overrid
     expect(api.ordinaryPlan(options, "full", pass, proposal).price_selected).toBe(true);
 });
 
-it.runIf(present)("keeps contradictions visible and incomplete indices unknown", () => {
+it("keeps contradictions visible and incomplete indices unknown", () => {
     const evidence = {
         first_bin: 0, closing_bin: 3, repeat_ticks: 648, observed_repeats: 1,
         epsilon: 1e-10, margin: null, margin_below: null, margin_above: null, drift_per_repeat: 0,
@@ -179,7 +176,7 @@ it.runIf(present)("keeps contradictions visible and incomplete indices unknown",
     expect(lazy.next().value).toMatchObject({ loss: "excess:" });
 });
 
-it.runIf(present)("keeps failed, discarded, suppressed and cut outcomes distinct", () => {
+it("keeps failed, discarded, suppressed and cut outcomes distinct", () => {
     const plan = assessed();
     const failed = observation(plan);
     failed.run.check.holds = false;
@@ -191,7 +188,7 @@ it.runIf(present)("keeps failed, discarded, suppressed and cut outcomes distinct
     expect(compareStarts(wrong, { ...cut, plan: wrong })).toBe("different");
 });
 
-it.runIf(present)("rejects a retained full check without its source or with extra judgments", () => {
+it("rejects a retained full check without its source or with extra judgments", () => {
     const plan = assessed();
     const retained = observation(plan, { ...early, mode: "retained", effective_phases: 12 }, true);
     expect(compareStarts(plan, retained)).toBe("different");
@@ -206,7 +203,7 @@ it.runIf(present)("rejects a retained full check without its source or with extr
     expect(compareStarts(next, stale)).toBe("different");
 });
 
-it.runIf(present)("treats missing proof, lost layout and skipped suffix separately from wrong rows", () => {
+it("treats missing proof, lost layout and skipped suffix separately from wrong rows", () => {
     const plan = assessed();
     const row = { plan, proof_ledger: [span, supply] };
     expect(api.compareAssessment(plan, { ...row, early_stop: true }).losses).toBe("different");
@@ -227,7 +224,7 @@ function failure(plan: OrdinaryPlan, changes: Partial<StartTrace>, offset: numbe
     return row;
 }
 
-it.runIf(present)("records a first-span failure before pickups even during capture", () => {
+it("records a first-span failure before pickups even during capture", () => {
     const p = api.ordinaryPlan(request, "full", { kind: "capture", phases: 12, ticks: 36000 },
         { ...proposal, pickups: () => { throw Error("unreached pickup plan"); } });
     const row = failure(p, { ...sample, mode: "initial", judged_offsets: [0] }, 0);
@@ -243,7 +240,7 @@ it.runIf(present)("records a first-span failure before pickups even during captu
     expect(compareStarts(p, row)).toBe("different");
 });
 
-it.runIf(present)("stops at the failing pickup and verifies its exact unreused phases", () => {
+it("stops at the failing pickup and verifies its exact unreused phases", () => {
     const p = api.ordinaryPlan(request, "find", pass, { ...proposal, pickups: function* () {
         yield new Map([["arm", [1,2] as const]]);
         throw Error("past failed pickup");
@@ -259,7 +256,7 @@ it.runIf(present)("stops at the failing pickup and verifies its exact unreused p
     expect(compareStarts(p, row)).toBe("different");
 });
 
-it.runIf(present)("requires the exact sampled failure prefix", () => {
+it("requires the exact sampled failure prefix", () => {
     const p = assessed();
     const row = failure(p, { judged_offsets: [0,2,4] }, 4);
     expect(compareStarts(p, row)).toBe("failed");
@@ -270,7 +267,7 @@ it.runIf(present)("requires the exact sampled failure prefix", () => {
     expect(compareStarts(p, row)).toBe("different");
 });
 
-it.runIf(present)("validates a counter proof that stopped at the first failing physical tick", () => {
+it("validates a counter proof that stopped at the first failing physical tick", () => {
     const plan = api.ordinaryPlan({ ...request, prove_start_phases: true }, "full", pass, proposal);
     const exhaustive = { holds: false, proven: true, phases_checked: 3, failed_start_offset: 2,
         merged_phases: 0, unresolved_phases: 0, ticks: 60 };
@@ -286,7 +283,7 @@ it.runIf(present)("validates a counter proof that stopped at the first failing p
     expect(compareStarts(plan, row)).toBe("different");
 });
 
-it.runIf(present)("requires a strict nullable screen with complete pickups before discard", () => {
+it("requires a strict nullable screen with complete pickups before discard", () => {
     const plan = api.ordinaryPlan(request, "full", { kind: "screen", ticks: 36000, phases: 12, discard_after_long_run: true },
         { ...proposal, pickups: () => [new Map([["arm", [1,2] as const]])] });
     const trace = observation(plan, { ...sample, ...early, mode: "discarded", interval: { first_tick: 1, end_tick: 100 },
@@ -302,7 +299,7 @@ it.runIf(present)("requires a strict nullable screen with complete pickups befor
     expect(compareStarts(quick, { plan: quick, run: null, trace: { ...trace, long_run_ticks: 0 } })).toBe("different");
 });
 
-it.runIf(present)("separates an inherited cut marker and reports cross-proposal reuse without borrowing proof", () => {
+it("separates an inherited cut marker and reports cross-proposal reuse without borrowing proof", () => {
     const source = api.ordinaryPlan(request, "find", pass, proposal);
     const prior = observation(source, { effective_phases: 12, judged_offsets: dozen }, true);
     expect(compareStarts(source, prior)).toBe("cut");
@@ -317,7 +314,7 @@ it.runIf(present)("separates an inherited cut marker and reports cross-proposal 
     expect(api.startDiagnostics(other, foreign)).toMatchObject({ cross_proposal: true, observed: "sampled", coverage: "different" });
 });
 
-it.runIf(present)("traces prior proposal changes through a later same-proposal check", () => {
+it("traces prior proposal changes through a later same-proposal check", () => {
     const planned = { kind: "planned", wait: 3 } as const;
     const first = observation(api.ordinaryPlan(request, "find", planned, proposal), sample);
     const second = { ...proposal };
@@ -329,7 +326,7 @@ it.runIf(present)("traces prior proposal changes through a later same-proposal c
     expect(api.startDiagnostics(last, row)).toEqual({ cross_proposal: true, observed: "different", coverage: "different" });
 });
 
-it.runIf(present)("checks the original offsets through successive retained confirmations", () => {
+it("checks the original offsets through successive retained confirmations", () => {
     const planned = api.ordinaryPlan(request, "find", { kind: "planned", wait: 3 }, proposal);
     const original = observation(planned, sample);
     function retain(source: OrdinaryObservation) {
@@ -344,13 +341,13 @@ it.runIf(present)("checks the original offsets through successive retained confi
     expect(compareStarts(kept.plan, kept)).toBe("different");
 });
 
-it.runIf(present)("validates a failure in the long run before shifted starts", () => {
+it("validates a failure in the long run before shifted starts", () => {
     const plan = assessed();
     const row = failure(plan, { mode: "initial", judged_offsets: [0], interval: { first_tick: 1, end_tick: 100 } }, 0);
     expect(compareStarts(plan, row)).toBe("failed");
 });
 
-it.runIf(present)("a requested proof can still yield only sampled starts", () => {
+it("a requested proof can still yield only sampled starts", () => {
     const plan = api.ordinaryPlan({ ...request, prove_start_phases: true }, "full", pass, proposal);
     const row = observation(plan, { exhaustive_requested: true });
     expect(compareStarts(plan, row)).toBe("sampled");
@@ -358,7 +355,7 @@ it.runIf(present)("a requested proof can still yield only sampled starts", () =>
     expect(compareStarts(plan, row)).toBe("different");
 });
 
-it.runIf(present)("checks numeric waits against the active pass and verdict", () => {
+it("checks numeric waits against the active pass and verdict", () => {
     const plan = assessed();
     const at = (verdict: string, judged_output_wait: number) => api.compareAssessment(plan, { plan, verdict, judged_output_wait }).wait;
     expect(at("stable", 2)).toBe(true);
@@ -367,7 +364,7 @@ it.runIf(present)("checks numeric waits against the active pass and verdict", ()
     expect(at("unstable", 4)).toBe(false);
 });
 
-it.runIf(present)("distinguishes skipped planned copies, unknown layout and last-loss failure", () => {
+it("distinguishes skipped planned copies, unknown layout and last-loss failure", () => {
     const layout = { copies_run: 1, reading: 0, layout_index: 0 };
     const plan = api.ordinaryPlan(request, "full", pass, { ...proposal, recovery: () => [
         ...groups, ...groups.map(g => ({ ...g, ...layout }))] });
@@ -390,14 +387,14 @@ it.runIf(present)("distinguishes skipped planned copies, unknown layout and last
     expect(api.compareAssessment(missing, { ...base, plan: missing, early_stop: true }).losses).toBe("unknown");
 });
 
-it.runIf(present)("consumes no rows for an explicitly empty index set", () => {
+it("consumes no rows for an explicitly empty index set", () => {
     const plan = api.ordinaryPlan(request, "full", pass, { ...proposal,
         recovery: () => [{ loss: "none", indices: [0] }, { loss: supply.loss, indices: [] }] });
     expect(api.compareAssessment(plan, { plan, proof_ledger: [span, none] }).losses).toBe("covered");
     expect(api.compareAssessment(plan, { plan, proof_ledger: [span, none, supply] }).losses).toBe("different");
 });
 
-it.runIf(present)("allows a strict pickup failure after a quick pass but not a failed reused pickup", () => {
+it("allows a strict pickup failure after a quick pass but not a failed reused pickup", () => {
     const phases = { arm: [1,2] as const };
     const moving = { ...proposal, pickups: () => [new Map(Object.entries(phases))] };
     const pickups = [{ phases, reused: false }];
@@ -413,7 +410,7 @@ it.runIf(present)("allows a strict pickup failure after a quick pass but not a f
     expect(compareStarts(quick, bad)).toBe("different");
 });
 
-it.runIf(present)("keeps an original failed capture when completion returns it unchanged", () => {
+it("keeps an original failed capture when completion returns it unchanged", () => {
     const plan = api.ordinaryPlan(request, "full", { kind: "capture", ticks: 36000, phases: 12 }, proposal);
     const prior = failure(plan, { ...sample, mode: "initial", judged_offsets: [0] }, 0);
     expect(compareStarts(plan, prior)).toBe("failed");
@@ -421,7 +418,7 @@ it.runIf(present)("keeps an original failed capture when completion returns it u
     expect(compareStarts(continuation, observation(continuation, sample))).toBe("different");
 });
 
-it.runIf(present)("rejects one-copy rows with a layout and impossible early-stop prefixes", () => {
+it("rejects one-copy rows with a layout and impossible early-stop prefixes", () => {
     const plan = assessed();
     const wrong = { ...none };
     recordRecoveryProof(wrong, { reading: 0, layout_index: 0 });
