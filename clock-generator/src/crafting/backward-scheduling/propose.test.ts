@@ -118,6 +118,19 @@ describe("the clocks of a build", () => {
         expect(clocks.map(it => it.refused_for)).toEqual([null, null, null, null, null, "output"]);
     });
 
+    it("keep the windows that the user sets for an inserter, also at the pace of a shared lane", async () => {
+        const config = await loadBuild(config_paths.FLYING_ROBOT_FRAME_80), id = "inserter:2";
+        const [{ windows: { [id]: own }, window_cycle_ticks }] = clocksOf(config);
+        const with_own: Config = { ...config, inserters: config.inserters.map((inserter, index) => `inserter:${inserter.id ?? index + 1}` !== id ? inserter : {
+            ...inserter,
+            overrides: { ...inserter.overrides, enable_control: { mode: EnableControlMode.CLOCKED, ranges: own.map(([start, end]) => ({ start, end })), window_cycle_ticks } },
+        }) };
+        // the first clocks of this build are at the pace of the lanes: they left the inserter without windows, so always enabled
+        const clocks = clocksOf(with_own);
+        expect(clocks[0].is_proven).toBe(true);
+        expect(clocks.map(it => [it.window_cycle_ticks, it.windows[id]])).toEqual(clocks.map(() => [window_cycle_ticks, own]));
+    });
+
     it("are repeated until a planning run can be made on them", () => {
         const [once] = clocksOf(from_belt), ticks = once.window_cycle_ticks;
         const [three_times] = clocksOf(from_belt, asked => asked >= 3 * ticks);
@@ -277,6 +290,12 @@ describe("a build is refused", () => {
         expect(work).toEqual({ walks: 0, ticks: 0 });
         // a clock with spare starts can cover up to eight periods
         expect(asked).toEqual([1, 2, 3, 4, 5, 6, 8].map(it => it * period_ticks));
+    });
+
+    it("with the error where the lanes that its copies share cannot be laid out, and not checked as one copy", async () => {
+        const config = await loadBuild(config_paths.FLYING_ROBOT_FRAME_80);
+        const without_distance: Config = { ...config, setpoint: { ...config.setpoint, copy_offset: { x: 0, y: 0 } } };
+        expect(() => proposeClocks(without_distance, always)).toThrow("The copies on lane 1 of belt 2 need copy_offset along the lane");
     });
 
     it("where no clock is proven", () => {
