@@ -747,7 +747,7 @@ ORE_VOIDER_CAPTURE_DIR=.scratch/judged-start-7-voider npm run test:game -- tests
 the steel build (`STEEL_PLATE_26_WAGON_CHEST`, its README in the sample's folder): one cargo wagon is a hub that a big
 mining drill fills with iron ore, a furnace takes the ore from and puts plates back into, a second takes the plates from
 and puts steel back into, and one inserter empties of steel onto the output belt, 26 steel a second. The harness puts the
-ore under the drill and builds the wagon after its rails. The planned clock (with belt slack, a subtick clock of
+ore under the drill and builds the wagon after its rails. The planned clock (with room for one more hand, a subtick clock of
 5,760 ticks for 13 periods) is recorded as built and with the two inserters that put into the wagon built after every
 other entity: the capture exports a clock as its subtick clock where it has one. Each clock enables the drill a window of two positions a period, 1.08 ticks on average, before
 the inserter that takes the ore; the harness wires it with its resource reading off. The probe ([steel-plate-26-wagon-chest-clock-probe.lua](steel-plate-26-wagon-chest-clock-probe.lua)) counts the drops of the
