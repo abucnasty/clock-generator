@@ -74,6 +74,24 @@ const generated = async (build: object) => {
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     return { config, alternatives, selected: alternatives[selected_index] };
 };
+const refuseWrite = () => { throw new TypeError("a shared generation is read-only"); };
+/** Freezes everything the value holds: a frozen Map or Set still takes writes, so they are refused, and a typed array cannot be frozen */
+const deepFreeze = <T>(value: T, seen = new WeakSet<object>()): T => {
+    if (typeof value !== "object" || value === null || ArrayBuffer.isView(value) || seen.has(value)) return value;
+    seen.add(value);
+    if (value instanceof Map || value instanceof Set) {
+        for (const [key, entry] of value.entries()) [key, entry].forEach(it => deepFreeze(it, seen));
+        for (const write of ["set", "add", "delete", "clear"]) Object.defineProperty(value, write, { value: refuseWrite });
+    }
+    for (const member of Object.values(value)) deepFreeze(member, seen);
+    return Object.freeze(value);
+};
+/** Generates the build when a test first asks for it, and hands every later test the same frozen result */
+const generatedOnce = (build: object) => {
+    let shared: ReturnType<typeof generated> | undefined;
+    return () => shared ??= generated(build).then(result => deepFreeze(result));
+};
+const scienceOnce = generatedOnce(science()), groupsOnce = generatedOnce(groups()), uraniumOnce = generatedOnce(uranium());
 const ticksOf = (result: BlueprintGenerationResult) => result.simulation_duration.exact_ticks ?? result.simulation_duration.ticks;
 /** The machines of the finished clock, run as its blueprint is wired */
 const machinesOf = (config: Awaited<ReturnType<typeof configOf>>, result: BlueprintGenerationResult, simulate_window_cycles = 5) =>
@@ -88,10 +106,10 @@ const unusedNotes = (alternative: { insights: readonly { id: string; title: stri
     alternative.insights.filter(({ id }) => id.startsWith("unused-machine")).map(({ title }) => title);
 
 describe("a build that Check accepts gets clocks", () => {
-    it.each<[string, object]>([
-        ["science", science()], ["plants", plants(1)], ["gears", gears(true)], ["groups", groups()], ["uranium", uranium()],
-    ])("%s, at its rate and on the plan that Check shows", async (_, build) => {
-        const { config, selected } = await generated(build);
+    it.each<[string, () => ReturnType<typeof generated>]>([
+        ["science", scienceOnce], ["plants", () => generated(plants(1))], ["gears", () => generated(gears(true))], ["groups", groupsOnce], ["uranium", uraniumOnce],
+    ])("%s, at its rate and on the plan that Check shows", async (_, generate) => {
+        const { config, selected } = await generate();
         expect(selected.verdict).toBe("stable");
         expect(selected.result.stability_check.expected_output_items / selected.result.simulation_duration.ticks * 60).toBeCloseTo(config.setpoint.items_per_second as number, 9);
         expect(unclockedRun(config, { logger: quiet }).run.serializable_transfer_plan).toEqual(validateConfig(config).transfer_plan);
@@ -121,7 +139,7 @@ describe("a machine that the target does not need", () => {
     const NOTE = "Machine 2 (automation science pack) is not needed for this setpoint";
 
     it("never crafts, and the blueprint has a decider that never enables its inserters", async () => {
-        const { config, selected: { result, ...selected } } = await generated(science());
+        const { config, selected: { result, ...selected } } = await scienceOnce();
         expect(unusedNotes(selected)).toEqual([`${NOTE}, so the clock keeps its inserters off.`]);
         const [used, unused] = machinesOf(config, result);
         expect(used.crafts_started.at(-1)).toBeGreaterThan(32);
@@ -199,7 +217,7 @@ describe("a user's enable windows on an inserter of a machine that is not needed
     });
 
     it("still refuses the same build with empty windows after a build with the clock's off form has passed", async () => {
-        const { config, selected: { result } } = await generated(science());
+        const { config, selected: { result } } = await scienceOnce();
         const built = buildAsBuiltConfig(withExportedWiring(config, result), windowMap(result.clock_windows), result.simulation_duration.ticks);
         expect(() => unclockedRun(built, { logger: quiet })).not.toThrow();
         const user = { ...built, inserters: built.inserters.map(it => it.overrides?.enable_control?.mode === "CLOCKED"
@@ -210,7 +228,7 @@ describe("a user's enable windows on an inserter of a machine that is not needed
 
 describe("a machine that places its results into a container", () => {
     it("is planned like its twin in each of two like groups", async () => {
-        const { selected: { result } } = await generated(groups());
+        const { selected: { result } } = await groupsOnce();
         expect(result.clock_windows["inserter:2"].length).toBeGreaterThan(0);
         expect(result.clock_windows["inserter:3"]).toEqual(result.clock_windows["inserter:2"]);
         const { "inserter:2": second, "inserter:3": third } = await handsOf(groups());
@@ -253,7 +271,7 @@ describe("a machine that places its results into a container", () => {
 describe("a by-product that its own machine takes in", () => {
     it.each([1, 2])("leaves each of %d centrifuges by the clock of a by-product inserter", async centrifuges => {
         const build = uranium(centrifuges);
-        const { config, selected } = await generated(build);
+        const { config, selected } = await (centrifuges === 1 ? uraniumOnce() : generated(build));
         const hands = await handsOf(build);
         machinesOf(config, selected.result).forEach((machine, k) => {
             expect(selected.result.unplanned_inserter_clocks![`inserter:${10 * k + 3}`].kind).toBe("by-product");
