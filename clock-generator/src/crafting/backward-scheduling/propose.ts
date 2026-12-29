@@ -5,7 +5,7 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, duesOf, envelope, gcd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
@@ -48,7 +48,12 @@ export interface ProposedClock {
      * a lane. The simulator can still refuse the clock.
      */
     readonly is_proven: boolean;
+    /** What the walk found against the clock, null where it is proven */
+    readonly refused_for: ClockFault | null;
 }
+
+/** The output falls short, or it does not come back after a stop, or a machine can stand for good with a part of its ingredients */
+type ClockFault = "output" | "stop" | "open_kit";
 
 /** Why no clock was made */
 export type ProposalRefusal =
@@ -276,15 +281,16 @@ function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | 
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
     }
-    return joined.filter(it => checks.isGood(it) && Math.round(it.misses) <= misses && checks.hasMargin(it) && (!copies || copies.accepts(it)));
+    return joined.filter(it => checks.isGood(it) && Math.round(it.misses) <= misses && checks.hasMargin(it))
+        .flatMap(it => copies ? copies.asked(it) ?? [] : it).filter(it => faultOf(it) === null);
 }
 
-/** The best clocks that are good, marked as proven. The kits are asked down the list until there are enough. */
+/** The best clocks that are good, each once, marked as proven. The kits are asked down the list until there are enough. */
 function provenOf(checks: ClockChecks): Candidate[] {
-    const proven: Candidate[] = [];
+    const proven: Candidate[] = [], distinct = new DistinctClocks();
     for (const candidate of checks.candidates.filter(isKept).sort(compareCandidates)) {
         if (proven.length >= MAX_CLOCKS) break;
-        if (!checks.isGood(candidate)) continue;
+        if (!distinct.add(candidate) || !checks.isGood(candidate)) continue;
         candidate.is_proven = true;
         proven.push(candidate);
     }
@@ -294,21 +300,37 @@ function provenOf(checks: ClockChecks): Candidate[] {
 /** Whether the walk of all copies found nothing against a clock, or none was made */
 const isKeptOnCopies = ({ on_copies }: Candidate) => !on_copies || on_copies.holds && on_copies.recovers === true;
 
+/** What the walks found against a clock, null where they found nothing. A clock at the pace of the lanes says it in `on_copies` only. */
+function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate): ClockFault | null {
+    if (place.source !== "lane") {
+        if (!holds) return "output";
+        if (!recovers) return "stop";
+        if (!closes_kits) return "open_kit";
+    }
+    if (!on_copies || on_copies.holds && on_copies.recovers) return null;
+    return on_copies.holds && on_copies.holds_alone ? "stop" : "output";
+}
+
 /**
  * The clocks that are offered, the first one first, none where none is proven. Once the walks are at their limit only proven
  * clocks are offered, since the check of another one can be unfinished. `copies_at_belts` says whether the build has copies that
- * take from belts, and `copies` checks those that share a lane there.
+ * take from belts, and `copies` checks those that share a lane there. No clock is offered twice, and each was checked until
+ * something was found against it.
  */
-function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): Candidate[] {
+function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): (Candidate & { refused_for: ClockFault | null })[] {
     const proven = provenOf(checks), chosen: Candidate[] = copies ? copies.choose(proven) : copies_at_belts ? [...proven] : [];
     // the pace of the lanes can give a clock where no other one is proven
     if (copies ? !chosen.some(isKeptOnCopies) : proven.length === 0) return [];
-    const ranked = walks.is_at_limit ? proven : [...proven, ...checks.candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
+    // with copies on shared lanes the clocks that one copy accepts are among those that all copies were asked for
+    const good = copies ? [...chosen] : proven;
+    const ranked = walks.is_at_limit ? good : [...good, ...checks.candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
 
     const margin_limit = walks.count.ticks + MARGIN_TICKS;
     const hasMargin = (it: Candidate) => walks.count.ticks < margin_limit && checks.hasMargin(it);
+    const distinct = new DistinctClocks();
+    chosen.forEach(it => distinct.add(it));
     const take = (it: Candidate | undefined) => {
-        if (it && !chosen.includes(it) && chosen.length < MAX_CLOCKS) chosen.push(it);
+        if (it && chosen.length < MAX_CLOCKS && distinct.add(it)) chosen.push(it);
     };
     if (copies_at_belts) {
         const with_margin = chosen.filter(it => isKeptOnCopies(it) && hasMargin(it));
@@ -319,24 +341,26 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     take(ranked[0]);
     take(ranked.find(it => it.window_length !== ranked[0].window_length));
     // one of each way to find the starts, since the simulator can refuse all clocks of one way
-    for (const source of ["settled", "demand", "latest", "calculated"]) take(proven.find(it => it.place.source === source && !chosen.includes(it)));
+    for (const source of ["settled", "demand", "latest", "calculated"]) take(good.find(it => it.place.source === source && !chosen.includes(it)));
     ranked.forEach(take);
 
     // of the clocks that are as good as the first, those that open the fewest windows come first
     const misses = Math.round(chosen[0].misses);
     const equal = chosen[0].is_proven ? chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && isKeptOnCopies(it) && hasMargin(it)) : [];
     const joined = joinedOf(checks, plan, copies, equal, misses);
-    // the clocks that all copies were asked for stand in the list as copies of the first ones, with the same windows
-    const accepted = new Set([...joined, ...(copies ? chosen.filter(it => it.on_copies && isKeptOnCopies(it)) : proven)].map(it => it.windows));
-    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))].slice(0, MAX_CLOCKS)
-        .map(it => ({ ...it, is_proven: accepted.has(it.windows) }));
+    const once = new DistinctClocks();
+    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))]
+        .filter(it => once.add(it)).slice(0, MAX_CLOCKS)
+        // a clock that was taken beside enough proven ones was not asked for its kits yet, nor walked on all copies
+        .flatMap(it => checks.isGood(it) && copies && !it.on_copies ? copies.asked(it) ?? [] : it)
+        .map(it => ({ ...it, refused_for: faultOf(it), is_proven: faultOf(it) === null }));
     // the checks of the margin can reach the limit too
     return walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
 }
 
 /** The clock over several of its window cycles */
-function repeated({ windows, window_cycle_ticks: ticks, is_proven }: Candidate, times: number): ProposedClock {
-    return { window_cycle_ticks: times * ticks, is_proven, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * ticks - 1]]
+function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }: Candidate & Pick<ProposedClock, "refused_for">, times: number): ProposedClock {
+    return { window_cycle_ticks: times * ticks, is_proven, refused_for, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * ticks - 1]]
         : merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * ticks, last + cycle * ticks])).flat())])) };
 }
 

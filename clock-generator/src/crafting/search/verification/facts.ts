@@ -68,8 +68,8 @@ export function trialFactsOf(clock: Omit<ClockAlternative, "ranking">, observati
         events: {
             wake_ups: wakes === undefined ? null : event(wakes.wake_ups_per_minute, "wakeups/minute", wakes.ticks),
             counters: counters === undefined ? null : event(counters.inserters, "per-minute by inserter", counters.ticks),
-            // signalsPerMinuteOf combines measured inserter switch-ons with static chest-drill
-            // windows per period. The interval describes the counters, never observed drill edges.
+            // signalsPerMinuteOf combines measured inserter switch-ons with the static windows of
+            // every drill per period. The interval describes the counters, never observed drill edges.
             signals: counters === undefined || a.signals_per_minute == null ? null
                 : { ...event(a.signals_per_minute, "derived decider openings/minute", counters.ticks),
                     basis: "inserter counters and static drill schedule" as const },

@@ -28,10 +28,6 @@
    "status": "fault",
    "text": "The walk loses output too, but only after a stop of another length or place than the few that the check of a clock tries."
   },
-  "never_repeats": {
-   "status": "fault",
-   "text": "One of the walks of the check ends before it comes back to a state, and the check then judges the last quarter of it, which here is not yet settled. A longer walk keeps the output."
-  },
   "long_handed_return": {
    "status": "fault",
    "text": "In the walk a long-handed inserter is back a tick sooner than in the simulator. It shows only where several hands start in one window. With one tick more the starts agree."
@@ -43,14 +39,6 @@
   "reopened_machine": {
    "status": "fault",
    "text": "A machine that was full of its product opens again within a tick. The walk lets an inserter with several items bring the later ones on that tick and the first one only on the next. When it waits for all of them, the starts agree with the simulator."
-  },
-  "kits_not_asked": {
-   "status": "fault",
-   "text": "The walk finds nothing against the clock. It is offered as one with another length of its windows, and the check was not asked about open kits, since six clocks were proven before. When it is asked, it accepts the clock."
-  },
-  "stops_not_asked": {
-   "status": "fault",
-   "text": "The walk of all copies keeps the output, but the clock was not asked about stops: at most five clocks are, and only one of those that were made alike. When it is asked, it keeps the output after every stop."
   },
   "uneven_window_cycles": {
    "status": "fault",
@@ -203,23 +191,15 @@
     "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1,
     "config-IRON_BACTERIA_380_CULTIVATION": 1,
     "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY": 1,
-    "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 1,
-    "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT": 1,
-    "variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS": 1
-   }
-  },
-  {
-   "cause": "never_repeats",
-   "kind": "verdict",
-   "clocks": {
-    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1
+    "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 1
    }
   },
   {
    "cause": "start_of_iron_ore",
    "kind": "starts",
    "clocks": {
-    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
+    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1,
+    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2
    }
   },
   {
@@ -242,7 +222,7 @@
    "clocks": {
     "config-IRON_PLATE_80_CAR_CHEST": 6,
     "config-STEEL_PLATE_26_WAGON_CHEST": 6,
-    "config-STONE_BRICK_120_DRILL_DIRECT_INSERT": 4,
+    "config-STONE_BRICK_120_DRILL_DIRECT_INSERT": 2,
     "variants-STEEL_HUB_26_CONTAINER_OUTPUT": 6,
     "config-GRENADE_240_FILLS_BELT_EXACTLY": 6,
     "config-ELECTRIC_FURNACE_20": 6,
@@ -273,13 +253,6 @@
     "variants-SUPERCAPACITOR_960_11_WITNESS": 1,
     "config-FLYING_ROBOT_FRAME_80": 1,
     "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
-   }
-  },
-  {
-   "cause": "kits_not_asked",
-   "kind": "verdict",
-   "clocks": {
-    "config-LDS_240": 1
    }
   },
   {
@@ -314,26 +287,6 @@
    }
   },
   {
-   "cause": "stops_not_asked",
-   "kind": "verdict",
-   "clocks": {
-    "config-ADVANCED_CIRCUIT_230": 1,
-    "config-ELECTRIC_FURNACE_20": 1,
-    "config-FLYING_ROBOT_FRAME_80": 1,
-    "config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK": 1,
-    "config-LOGISTIC_SCIENCE_240": 1,
-    "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT": 1,
-    "config-MILITARY_SCIENCE_240": 1,
-    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1,
-    "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 1,
-    "variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP": 1,
-    "variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS": 1
-   }
-  },
-  {
    "cause": "uneven_window_cycles",
    "kind": "verdict",
    "clocks": {
@@ -359,7 +312,7 @@
    "cause": "reopened_machine",
    "kind": "verdict",
    "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 1
+    "config-FLYING_ROBOT_FRAME_80": 2
    }
   },
   {
@@ -368,7 +321,7 @@
    "clocks": {
     "config-AUTOMATION_SCIENCE_240": 1,
     "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1,
-    "config-ELECTROMAGNETIC_SCIENCE_330": 1,
+    "config-ELECTROMAGNETIC_SCIENCE_330": 2,
     "config-FLYING_ROBOT_FRAME_80": 3,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
@@ -393,8 +346,9 @@
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 1,
     "config-AUTOMATION_SCIENCE_240": 1,
     "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 1,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
+    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2,
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
+    "config-ELECTRIC_FURNACE_20": 1
    }
   },
   {
@@ -425,7 +379,7 @@
    "clocks": {
     "config-AUTOMATION_SCIENCE_240": 2,
     "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 2,
-    "config-ELECTROMAGNETIC_SCIENCE_330": 1,
+    "config-ELECTROMAGNETIC_SCIENCE_330": 2,
     "config-LOGISTIC_SCIENCE_240": 3,
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
     "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2,
