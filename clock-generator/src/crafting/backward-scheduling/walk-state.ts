@@ -159,8 +159,8 @@ export interface WalkMachine {
     pending: number;
     /** Whether its output stopped its ingredients at the start of the tick */
     is_blocked: boolean;
-    /** The `wired_place` of the inserter whose take ended the stop on this tick, where its window opens on this tick too, else -1 */
-    opener_place: number;
+    /** Whether a take on this tick ended the stop, by an inserter whose window opens on this tick too */
+    is_just_opened: boolean;
     /** Whether it began a craft on the last tick */
     has_started: boolean;
 }
@@ -195,7 +195,7 @@ export interface WalkInserter {
     readonly id: string;
     /** Its place in the model */
     readonly index: number;
-    /** Its place in the wiring order: of two inserters that have waited equally long, the one wired last goes first. -1 where it is not known. */
+    /** Its place in the wiring order: of two inserters whose windows open together, or that have waited equally long, the one wired last goes first. -1 where it is not known. */
     readonly wired_place: number;
     readonly items: readonly WalkItem[];
     readonly rotation_ticks: number;
@@ -308,7 +308,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
         energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
-        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1, has_started: false,
+        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, is_just_opened: false, has_started: false,
     };
 }
 
@@ -464,7 +464,7 @@ export function startState(model: BuildModel, plan: WalkPlan, options: WalkOptio
     };
 }
 
-/** All that decides how the build goes on, as a text, to see whether a state comes back */
+/** All that decides how the build goes on, as a text, to see whether a state comes back. It is asked for at the start of a window cycle. */
 export function stateKey({ machines, buffers, shared_lanes, inserters, now }: WalkState): string {
     const parts: (number | string)[] = [];
     for (const machine of machines) {
@@ -476,7 +476,9 @@ export function stateKey({ machines, buffers, shared_lanes, inserters, now }: Wa
     for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
         const turn = it.starts ? it.asked.map(start => start.index).join("/") : it.due !== undefined ? it.made - it.wanted : 0;
-        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
+        // where its window is open now it matters whether it comes back on this very tick or was back before (`isSwitchedOn`, `itemToPick`)
+        const is_open = it.windows !== null && it.windows[0] > 0;
+        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, is_open ? -1 : 0), turn, it.drops.map(drop => drop.at - now).join("/"));
     }
     return parts.join(",");
 }

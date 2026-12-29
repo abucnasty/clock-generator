@@ -89,30 +89,88 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
         expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
     });
 
-    it("where the inserter at a full machine is wired after a taker that puts into another machine", async () => {
+    /** Copper cables for electronic circuits. Inserter 1 takes the cables to the circuits, and inserter 5, where there is one, to a belt. */
+    async function loadCablesAndCircuits(with_belt_taker: boolean): Promise<Config> {
         const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
         const item = (name: string) => ({ name, quality: "normal" as const });
-        // the circuits need cables on every tick, so in the walk their inserter goes first whatever the wiring
-        const config: Config = {
+        return {
             ...cable,
             machines: [...cable.machines, { ...cable.machines[0], id: 2, recipe: item("electronic-circuit") }],
             belts: [
                 { ...plates, lanes: [plates.lanes[0], { ...plates.lanes[1], ingredient: item("iron-plate") }] },
-                { ...out, lanes: [out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
+                { ...out, lanes: [with_belt_taker ? { ...out.lanes[0], ingredient: item("copper-cable"), consumption_per_second: 1 } : out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
             ] as Config["belts"],
             inserters: [
                 { ...take, id: 1, sink: { type: "machine", id: 2 } },
                 { ...feed, id: 2 },
                 { ...feed, id: 3, sink: { type: "machine", id: 2 }, filters: [item("iron-plate")] },
                 { ...take, id: 4, source: { type: "machine", id: 2 }, filters: [item("electronic-circuit")] },
+                ...with_belt_taker ? [{ ...take, id: 5 }] : [],
             ] as Config["inserters"],
             setpoint: { ...cable.setpoint, item: item("electronic-circuit"), items_per_second: 1 },
         };
+    }
+
+    it("where the inserter at a full machine is wired after a taker that puts into another machine", async () => {
+        const config = await loadCablesAndCircuits(false);
         const windows: Windows = { "inserter:1": [[150, 170]], "inserter:2": [[2, 8], [150, 170]], "inserter:3": [[0, 239]], "inserter:4": [[0, 239]] };
         const walked = startsInWalk(modelOf(config), windows, 240, 1, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
         const simulated = startsInSimulator(config, windows, 240, 1);
         const after = (starts: Starts) => [starts["inserter:1"][0], starts["inserter:2"].find(tick => tick > 150)];
         expect([after(walked), after(simulated)]).toEqual([[151, 152], [151, 152]]);
+    });
+
+    it("where the windows of two takers open together and the machine holds the last items", async () => {
+        const config = await loadCablesAndCircuits(true);
+        // the circuits have waited for cables longer, but the inserter at the belt is wired last
+        const windows: Windows = { "inserter:1": [[150, 170]], "inserter:2": [[2, 3]], "inserter:3": [[0, 239]], "inserter:4": [[0, 239]], "inserter:5": [[80, 85], [150, 170]] };
+        const wired_places = wiredPlacesOf(createEntityRegistryFromConfig(config), windows);
+        expect(wired_places.get("inserter:5")).toBeGreaterThan(wired_places.get("inserter:1")!);
+        const ofTakers = (starts: Starts) => [starts["inserter:1"], starts["inserter:5"]];
+        expect([ofTakers(startsInWalk(modelOf(config), windows, 240, 1, wired_places)), ofTakers(startsInSimulator(config, windows, 240, 1))])
+            .toEqual([[[], [81, 151]], [[], [81, 151]]]);
+    });
+
+    it("where the windows of two takers open on the tick on which one of them comes back, or later", async () => {
+        const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
+        const config = {
+            ...cable, machines: [{ ...cable.machines[0], crafting_speed: 4 }],
+            belts: [plates, { ...out, lanes: [out.lanes[1], out.lanes[1]] }],
+            inserters: [
+                { ...feed, stack_size: 1 }, { ...take, stack_size: 2 },
+                { ...take, id: 3, stack_size: 2, sink: { ...take.sink, drop: { lane: 1, position: 0 } } },
+            ],
+        } as Config;
+        const windows: Windows = { "inserter:1": [[0, 3]], "inserter:2": [[8, 8]], "inserter:3": [[8, 8]] }, cycle_ticks = 9, cycles = 12;
+        const walked = startsInWalk(modelOf(config), windows, cycle_ticks, cycles, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        // the two take turns: each time one of them has just come back, and the other one was back before
+        expect([walked["inserter:3"].slice(0, 3), walked["inserter:2"].slice(0, 2)]).toEqual([[18, 36, 54], [27, 45]]);
+        expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
+    });
+
+    it.each([
+        { opens: "opens too", feeds: [[80, 80], [88, 88]] as TickRange[], start: 89 },
+        { opens: "is open", feeds: [[80, 88]] as TickRange[], start: 89 },
+        { opens: "is open and stays so", feeds: [[80, 90]] as TickRange[], start: 89 },
+    ])("where an inserter comes back to a full machine on the tick on which the taker's window opens, and its own $opens", async ({ feeds, start }) => {
+        const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters;
+        const config = { ...cable, machines: [{ ...cable.machines[0], crafting_speed: 3.75 }], inserters: [{ ...take, id: 1 }, { ...feed, id: 2, stack_size: 1 }] } as Config;
+        const windows: Windows = { "inserter:1": [[88, 90]], "inserter:2": [...Array.from({ length: 10 }, (_, k): TickRange => [k * 8, k * 8]), ...feeds] };
+        const walked = startsInWalk(modelOf(config), windows, 120, 1, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        expect([walked["inserter:1"], walked["inserter:2"].at(-1)]).toEqual([[89], start]);
+        expect(walked).toEqual(startsInSimulator(config, windows, 120, 1));
+    });
+
+    it("where a craft wakes an inserter with an empty hand a tick before the taker's window opens", async () => {
+        const config = await loadBuild(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT);
+        const windows: Windows = {
+            "inserter:1": [[19, 27]],
+            "inserter:2": [[12, 14], [17, 22], [57, 62], [117, 122], [177, 182], [217, 222], [293, 298]],
+            "inserter:3": [[19, 38], [119, 127], [170, 178], [226, 234]],
+        };
+        const walked = startsInWalk(modelOf(config), windows, 336, 3, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        expect([walked["inserter:2"].includes(178), walked["inserter:3"].includes(178)]).toEqual([true, true]);
+        expect(walked).toEqual(startsInSimulator(config, windows, 336, 3));
     });
 
     it("where an inserter waits with several items at a full machine", async () => {
@@ -140,13 +198,19 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
             hand: "is woken by a craft on the tick before: on the tick of the take", path: config_paths.AUTOMATION_SCIENCE_240, cycle_ticks: 72, take: 397, rest: 397,
             windows: { "inserter:1": [[29, 39], [47, 57]], "inserter:2": [[0, 0], [36, 36]] } as Windows,
         },
-    ])("where a take opens the machine for the rest of a hand from a belt that $hand", async ({ path, windows, cycle_ticks, take, rest }) => {
-        const config = await loadBuild(path), cycles = 7;
+        {
+            hand: "took items on the tick before and is wired after the taker: on the tick of the take", path: config_paths.LOGISTIC_SCIENCE_240, cycle_ticks: 88, take: 111, rest: 111,
+            windows: { "inserter:1": [[22, 27], [68, 73]], "inserter:2": [[2, 10], [19, 27]] } as Windows, taker_is_first: true,
+        },
+    ])("where a take opens the machine for the rest of a hand from a belt that $hand", async ({ path, windows, cycle_ticks, take, rest, taker_is_first = false }) => {
+        const build = await loadBuild(path), cycles = 7;
+        const config = taker_is_first ? { ...build, inserters: build.inserters.map(it => ({ ...it, id: 3 - it.id! })) } : build;
+        const [hand, taker] = taker_is_first ? ["inserter:2", "inserter:1"] : ["inserter:1", "inserter:2"];
         const wired_places = wiredPlacesOf(createEntityRegistryFromConfig(config), windows);
         const { record } = walkOf(modelOf(config), windows, cycle_ticks, cycles, wired_places);
         const fullIn = (id: string) => record.flatMap((made, cycle) => made.get(id)!.map(hand => cycle * cycle_ticks + hand.end));
-        expect(fullIn("inserter:2")).toContain(take);
-        expect(fullIn("inserter:1")).toContain(rest);
+        expect(fullIn(taker)).toContain(take);
+        expect(fullIn(hand)).toContain(rest);
         // the walk notes a hand when it is full, so the last cycle is run for the last hands of those before it
         expect(startsBefore(startsInWalk(modelOf(config), windows, cycle_ticks, cycles, wired_places), 6 * cycle_ticks))
             .toEqual(startsBefore(startsInSimulator(config, windows, cycle_ticks, cycles), 6 * cycle_ticks));

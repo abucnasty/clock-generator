@@ -206,11 +206,11 @@ describe("a build worked out by hand", () => {
         };
     };
 
-    it("keeps its clock with eleven copies on two full lanes, where the longest wait for a hand is four ticks", async () => {
+    it("keeps its clock with eleven copies on two full lanes, where the longest pickup from a belt takes three ticks", async () => {
         const config = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), [first] = clocksOf(config);
         expect(first).toEqual({ window_cycle_ticks: 88, is_proven: true, refused_for: null, windows: { "inserter:1": [[2, 10], [19, 27]], "inserter:2": [[22, 27], [68, 73]] } });
         const { copies, repeat, lanes, output_hands, longest_pickup } = onAllCopies(config, first, "inserter:2");
-        expect({ copies, output_hands, longest_pickup }).toEqual({ copies: 11, output_hands: Array.from({ length: 11 }, () => 2), longest_pickup: 4 });
+        expect({ copies, output_hands, longest_pickup }).toEqual({ copies: 11, output_hands: Array.from({ length: 11 }, () => 2), longest_pickup: 3 });
         expect(repeat).toBeGreaterThan(0);
         expect(lanes).toHaveLength(2);
         for (const { lane, takers } of lanes) {

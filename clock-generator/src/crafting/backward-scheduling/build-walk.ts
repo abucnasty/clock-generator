@@ -195,36 +195,32 @@ function isOpening({ now, cycle_ticks }: WalkState, { windows }: WalkInserter): 
     return windows !== null && windows[(now + cycle_ticks - 1) % cycle_ticks] === 0;
 }
 
-/**
- * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
- * window opens on this tick too and the taker is wired after it. That case is recorded in the game
- * (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits a tick as in the simulator,
- * and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
- */
-function opensBehindTaker({ wired_place }: WalkInserter, { sink_machine }: WalkItem): boolean {
-    return (sink_machine?.opener_place ?? -1) > wired_place;
+/** Whether the clock switches an inserter on for this tick. One that comes back to its source on this very tick is awake already. */
+function isSwitchedOn(state: WalkState, inserter: WalkInserter): boolean {
+    return isOpening(state, inserter) && inserter.home_at < state.now;
 }
 
 /**
- * Whether an inserter with a part of its hand acts on this tick after the take that opened the machine. One that has found the
- * machine full sleeps, and the take wakes it for the next tick. It is awake on this tick where it has not looked in vain yet, or
- * where a craft that began at the end of the last tick has woken it; the taker then goes first if its window opens now.
+ * Whether an inserter acts on this tick after the take that opened the machine. One that has found the machine full sleeps, and
+ * the take wakes it for the next tick. It is awake on this tick where its window opens now, where it has just come back to its
+ * source, or where a craft that began at the end of the last tick has woken it. The taker goes first if its window opens now. With
+ * a part of its hand from a belt it is also awake where it has not looked in vain yet.
  */
-function actsAfterTake(state: WalkState, inserter: WalkInserter, item: WalkItem): boolean {
-    if (isOpening(state, inserter)) return opensBehindTaker(inserter, item);
-    const machine = item.sink_machine;
-    return !inserter.is_asleep || machine !== null && machine.has_started && machine.opener_place >= 0;
+function actsAfterTake(state: WalkState, inserter: WalkInserter, { sink_machine }: WalkItem): boolean {
+    if (!sink_machine) return false;
+    const is_opening = isOpening(state, inserter);
+    if (inserter.from_belt && inserter.held > 0 && !is_opening && !inserter.is_asleep) return true;
+    return sink_machine.is_just_opened && (is_opening || sink_machine.has_started || inserter.home_at === state.now);
 }
 
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
 function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
     const { held_item, items } = inserter;
     if (held_item) {
-        const goes_on = inserter.from_belt ? isAccepted(held_item, actsAfterTake(state, inserter, held_item)) : firstAccepted(items) !== null;
+        const goes_on = isAccepted(held_item, actsAfterTake(state, inserter, held_item)) || !inserter.from_belt && firstAccepted(items) !== null;
         return goes_on ? held_item : null;
     }
-    const is_opening = isOpening(state, inserter);
-    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(inserter, item)) && amountAvailable(state, item) >= 1) return item;
+    for (const item of items) if (isAccepted(item, actsAfterTake(state, inserter, item)) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
@@ -271,7 +267,7 @@ function pickUp(state: WalkState, inserter: WalkInserter, item: WalkItem, amount
     } else if (item.output) {
         const machine = item.source_machine!, was_blocked = isOutputBlocked(machine);
         item.output.held -= amount;
-        if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.opener_place = inserter.wired_place;
+        if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.is_just_opened = true;
     } else if (item.source_buffer) item.source_buffer.amount -= amount;
     inserter.held += amount;
     inserter.held_item = item;
@@ -378,6 +374,17 @@ function requestAge({ items, due }: WalkInserter): number {
     return oldest;
 }
 
+/**
+ * Puts the inserters of a tick in the order in which they act. As in the simulator (docs/simulator.md, "The update list"), those
+ * that are switched on now go before all that are awake, and of them the one wired last goes first. The others go by the age of
+ * their request. For inserters that a machine or a take has woken this is not always the order of the simulator.
+ */
+function sortByTurn(state: WalkState, acting: WalkInserter[]): void {
+    const switched_on = new Set(acting.filter(it => isSwitchedOn(state, it)));
+    acting.sort((a, b) => Number(switched_on.has(b)) - Number(switched_on.has(a))
+        || (switched_on.has(a) ? 0 : requestAge(b) - requestAge(a)) || b.wired_place - a.wired_place || a.index - b.index);
+}
+
 function fillFromDrills({ drills }: WalkState): void {
     for (const { slot, buffer, slot_stop, rate } of drills) {
         if (slot && slot.amount < slot_stop) slot.amount = Math.min(slot_stop, slot.amount + rate);
@@ -399,15 +406,16 @@ function openSlots({ machines }: WalkState): void {
     for (const machine of machines) {
         const is_blocked = isOutputBlocked(machine);
         machine.is_blocked = is_blocked;
-        machine.opener_place = -1;
+        machine.is_just_opened = false;
         for (const slot of machine.slots) {
             slot.open_ticks = slot.amount < slot.limit - EPS && (slot.is_fuel || !is_blocked) ? slot.open_ticks + 1 : 0;
         }
     }
 }
 
-/** Puts down what has arrived, asks for the latched starts of this tick, and returns the inserters that may act on it */
-function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkInserter[] {
+/** Puts down what has arrived, asks for the latched starts of this tick, and returns the inserters that may act on it, in the order in which they do */
+function insertersThatMayAct(state: WalkState, tick: number): WalkInserter[] {
+    const { inserters, now } = state;
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
         dropArrived(inserter, now);
@@ -417,7 +425,7 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;
         acting.push(inserter);
     }
-    if (acting.length > 1) acting.sort((a, b) => requestAge(b) - requestAge(a) || b.wired_place - a.wired_place || a.index - b.index);
+    if (acting.length > 1) sortByTurn(state, acting);
     return acting;
 }
 
