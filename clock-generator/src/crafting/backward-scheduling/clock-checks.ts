@@ -1,3 +1,6 @@
+import { OpenRange } from "../../data-types";
+import type { ReadableEntityRegistry } from "../../entities";
+import { deciderBuildOrder } from "../installation/decider-order";
 import { itemKey, type BuildModel, type HandsByItem } from "./build-model";
 import { walk, type WalkCount } from "./build-walk";
 import { CYCLES_BEFORE_STOP, kitMoments, lossesOf, merged, mod, openKits, windowsOf, wrap, type OpenKit, type TickRange } from "./clock-parts";
@@ -40,6 +43,7 @@ export class LimitedWalks {
 /** What the clocks of a build have in common */
 export interface PeriodPlan {
     readonly model: BuildModel;
+    readonly entity_registry: ReadableEntityRegistry;
     /** The ticks of the shortest period in which every inserter makes whole hands */
     readonly period_ticks: number;
     /** The hands of each inserter in the period, without those that have windows of their own */
@@ -148,6 +152,11 @@ export function openTicksOf(windows: Readonly<Windows>, window_cycle_ticks: numb
     return opened;
 }
 
+/** The place of each entity with windows in the order in which the clock's entities are wired to their deciders, as the simulator has it */
+export function wiredPlacesOf(entity_registry: ReadableEntityRegistry, windows: Readonly<Windows>): Map<string, number> {
+    return deciderBuildOrder(new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(([first, last]) => OpenRange.from(first, last))])), entity_registry);
+}
+
 /** The looks a minute that found no hand, over the last window cycles of a walk */
 export function missesAMinute({ misses }: WalkResult, last_cycles: number, window_cycle_ticks: number): number {
     return misses.slice(-last_cycles).reduce((sum, it) => sum + it, 0) / last_cycles * TICKS_PER_MINUTE / window_cycle_ticks;
@@ -195,7 +204,8 @@ export class ClockChecks {
         const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
-        const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, windows: opened, cycles, stop });
+        const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
+            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop });
         const last = lastCyclesOf(run), record = run.record.slice(-last);
         return {
             holds: judged.every(id => record.reduce((sum, cycle) => sum + (cycle.get(id)?.length ?? 0), 0) >= hands.get(id)! * last),

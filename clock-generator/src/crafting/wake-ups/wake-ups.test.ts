@@ -287,6 +287,17 @@ describe("the rule \"kept-lists\" against a period of the game", () => {
         expect(woken.get("inserter:3")).toEqual(expect.arrayContaining([76, 267, 460]));
         expect(wokenIn(CHESTS)).toEqual(woken);
     });
+
+    it("fills the hand of the one wired last first where one decider switches both takers on and the items do not fill both", () => {
+        const { clock } = readCommittedJson(path.join(__dirname, "..", "fixtures", CHESTS)) as { clock: CapturedClock };
+        const place = decidersOf(clock);
+        expect(place["inserter:2"]).toBe(place["inserter:3"] + 1);
+        const { inserters } = capture(CHESTS);
+        const [second, third] = ["inserter:2", "inserter:3"].map(id => inserters.find(it => it.inserter_id === id)!.held!);
+        // their first items are in their hands 4 ticks after the window's start
+        const hands = clock.windows["inserter:2"].map(({ start }) => [second[start + 4], third[start + 4]]).filter(([a, b]) => b > 0 && a !== b);
+        expect(hands).toEqual([[16, 15], [16, 15], [16, 15], [16, 15], [16, 15], [16, 15], [16, 14]]);
+    });
 });
 
 /**

@@ -38,7 +38,7 @@ export type GraphEdgeVia = "inserter" | "placement" | "loader";
  * - "export-lane": onto either side of a belt that consumers outside the build empty of the item
  *   (`lane.export_per_second` of a lane of the belt that carries it): that demand, per belt and item;
  * - "destroyed": into a machine that destroys the target item (`target.counts` "destroyed"), from a container or a lane
- *   the build puts nothing into: the target.
+ *   that the build does not put the item into, or from an infinity chest that gives it: the target.
  */
 export type TerminalKind = "storage" | "output-lane" | "export-lane" | "destroyed";
 

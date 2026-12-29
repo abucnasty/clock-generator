@@ -8,6 +8,23 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: let the inserter wired last to a decider act first
+
+Of two inserters on one decider that switch on in the same tick, the simulator let the one with the lower number act first. Now the one that is wired last to the decider's output acts first, as in the game. The count of the wakeups follows the same order, also at chests, wagons and other containers. One build selects another clock. No verdict, no rate and no other selected clock moved.
+
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT and variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP: `coordinated_sources` stays selected and gets other windows, 2,261.25 -> 2,276.25 wakeups a minute, stable at 80 a second. In the new order one trial of the search holds that did not hold before, and the search goes on from there. Before the windows are shortened the new clock has fewer wakeups (3,298 against 3,518), after that 0.7 % more. It is accepted because the old clock was found with an order that the game does not have. In the game the new clock holds 80 a second and recovers from a plastic cut and a blocked output.
+- Only `results_sha256`: config-ACCUMULATOR_320, config-ADVANCED_CIRCUIT_240, config-AGRICULTURAL_SCIENCE_250, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-ELECTROMAGNETIC_SCIENCE_330, config-GRENADE_240_FILLS_BELT_EXACTLY, config-IRON_BACTERIA_380_CULTIVATION, config-IRON_ORE_VOIDER_400_EXACT_SPEED, config-IRON_ORE_VOIDER_400_OVERBEACONED, config-IRON_PLATE_80_CAR_CHEST, config-LDS_240, config-LITHIUM_PLATE_80_SILO_CHEST, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-MILITARY_SCIENCE_240, config-ROCKET_FUEL_60, config-UTILITY_SCIENCE_320_METERED_TAKERS, config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, variants-ADVANCED_CIRCUIT_240_BACKED_UP, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP, variants-SUPERCAPACITOR_960_11_WITNESS. The hash covers what each inserter takes and its place in the wiring order. In the jobs that were looked at, inserters that share a decider swap their parts. The other jobs were not looked at one by one.
+
+## fix: use the item's hand size, count drill signals, replace blacklists
+
+The signals a minute of a clock left out the drills that feed a machine or a belt. Now they count each time a window of these drills opens. The assessment of a clock holds this figure, so the clocks of five builds with such drills have a new `results_sha256`. No selected clock moved, and the clock hash, the windows, the verdict, the rate and the wakeups of every clock are the same. The signals of the selected clock:
+
+- config-ELECTRIC_FURNACE_20: 150 -> 262.5 a minute
+- config-GRENADE_240_FILLS_BELT_EXACTLY: 160.714 -> 225 a minute
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS: 182.143 -> 246.429 a minute
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT: 25 -> 75 a minute
+- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: 182.143 -> 246.429 a minute
+
 ## fix: count wakeups in the order in which inserters switch on (#1585)
 
 Of two inserters that switch on in the same tick at a machine, the count always took the other one first. Now it takes the order from the simulator, so it no longer misses the wakeups that the later one causes. Every count that moved on an unchanged clock rose. The verdict and the rate of each selected clock are the same, and each of them holds.

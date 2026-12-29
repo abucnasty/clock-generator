@@ -31,7 +31,22 @@ async function metallurgic(): Promise<{ built: Config; window_cycle_ticks: numbe
     const sample = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
     const config = { ...sample, overrides: { ...sample.overrides, lcm: controls.lcm, terminal_swing_count: controls.terminal_swing_count } };
     const windows = new Map(Object.entries(controls.clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    return { built: buildAsBuiltConfig(config, windows, controls.window_cycle_ticks), window_cycle_ticks: controls.window_cycle_ticks };
+    const built = withCapturedPlaces(buildAsBuiltConfig(config, windows, controls.window_cycle_ticks));
+    return { built, window_cycle_ticks: controls.window_cycle_ticks };
+}
+
+/** The build with one place for the inserters of one decider in the order of the switch-ons, as the captured runs had it */
+function withCapturedPlaces(built: Config): Config {
+    const deciders: string[] = [];
+    const places = new Map<number, number>();
+    const clocked = built.inserters.flatMap(({ overrides }, index) => overrides?.enable_control?.mode === "CLOCKED" ? [{ index, control: overrides.enable_control }] : []);
+    for (const { index, control } of clocked.sort((a, b) => a.control.decider_build_order! - b.control.decider_build_order!)) {
+        const windows = JSON.stringify(control.ranges);
+        if (!deciders.includes(windows)) deciders.push(windows);
+        places.set(index, deciders.indexOf(windows));
+    }
+    return { ...built, inserters: built.inserters.map((inserter, index) => !places.has(index) ? inserter : { ...inserter,
+        overrides: { ...inserter.overrides, enable_control: { ...inserter.overrides!.enable_control!, decider_build_order: places.get(index) } as EnableControlOverrideConfig } }) };
 }
 
 /** The build with its output inserter (machine 3 into the chest) on a control of its own instead of its clock */
@@ -123,7 +138,7 @@ describe("the warm-up's stop on a repeated state", () => {
             expect([config, window_cycle_ticks, warmup]).toEqual([historical_input.built, historical_input.window_cycle_ticks, historical_input.warmup]);
         }
         // In the original forty-cycle run the start tick was 8534. Its stock series was never captured.
-        expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
+        expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/^Choose another mode for inserter \d+: it uses a Conditional rule\. The clock generator cannot clock that yet\.$/);
     });
 
     it("stops a planning run where its state and its controls' counts and latches repeat, with the plan the full warm-up gives", async () => {

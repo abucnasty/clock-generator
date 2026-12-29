@@ -36,17 +36,9 @@
    "status": "fault",
    "text": "In the walk an inserter takes from a store what another one puts there on the same tick. In the simulator it takes it on the next one."
   },
-  "reopened_machine": {
-   "status": "fault",
-   "text": "A machine that was full of its product opens again within a tick. The walk lets an inserter with several items bring the later ones on that tick and the first one only on the next. When it waits for all of them, the starts agree with the simulator."
-  },
   "uneven_window_cycles": {
    "status": "fault",
    "text": "From some starts the clock moves a little more in one window cycle and as much less in the next one. The simulator asks for the whole output in each window cycle, and the check of the walk counts the mean."
-  },
-  "order_of_equal_requests": {
-   "status": "fault",
-   "text": "Two inserters ask the same machine on the same tick. The walk serves the first one of the build and the simulator the last one. With that order, and with the starts of the cause reopened_machine, the starts agree."
   },
   "room_on_a_filled_lane": {
    "status": "fault",
@@ -82,11 +74,15 @@
   },
   "starts_with_copies": {
    "status": "unexplained",
-   "text": "Some hands start a few ticks earlier or later than in the simulator, stay longer in the hand, or start in another window. No change to the walk that was tried makes all of them agree. For two clocks of LOGISTIC_SCIENCE_240 the order of the cause order_of_equal_requests does so alone, and one tick more for each hand from a belt of two items does so too, but the first not together with the starts of the cause reopened_machine. With those starts, all agree in the clocks of UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT but the output inserter of the last copy. Not known."
+   "text": "Some hands start a few ticks earlier or later than in the simulator, stay longer in the hand, or start in another window. No change to the walk that was tried makes all of them agree. In the clocks of UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT only the output inserter of the last copy differs. Not known."
   },
   "verdict_with_copies": {
    "status": "unexplained",
    "text": "The walk keeps the output from every start and after every stop that was tried. In the simulator the output is short from some starts, or one copy does not recover from a stop of a lane that the copies share. Not known."
+  },
+  "other_clocks_by_wiring_order": {
+   "status": "unexplained",
+   "text": "The wiring order decides between inserters that waited equally long, and with it the strategy offers other clocks here. In two of them the walk accepts what the simulator finds unstable: inserter 1 brings its two items in the other order. In a third one all starts agree and only the verdict differs. The cause is not known."
   }
  },
  "differences": [
@@ -157,7 +153,7 @@
    "cause": "own_ingredient_from_store",
    "kind": "starts",
    "clocks": {
-    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 1,
+    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2,
     "config-IRON_ORE_VOIDER_400_OVERBEACONED": 2
    }
   },
@@ -188,7 +184,6 @@
    "cause": "few_stops_tried",
    "kind": "verdict",
    "clocks": {
-    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1,
     "config-IRON_BACTERIA_380_CULTIVATION": 1,
     "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY": 1,
     "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 1
@@ -198,8 +193,7 @@
    "cause": "start_of_iron_ore",
    "kind": "starts",
    "clocks": {
-    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1,
-    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2
+    "config-IRON_ORE_VOIDER_400_OVERBEACONED": 1
    }
   },
   {
@@ -247,15 +241,6 @@
    }
   },
   {
-   "cause": "reopened_machine",
-   "kind": "starts",
-   "clocks": {
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 1,
-    "config-FLYING_ROBOT_FRAME_80": 1,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
-   }
-  },
-  {
    "cause": "starts_of_circuits",
    "kind": "starts",
    "clocks": {
@@ -268,7 +253,7 @@
    "cause": "starts_of_circuits",
    "kind": "copies_starts",
    "clocks": {
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 4
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 5
    }
   },
   {
@@ -290,15 +275,7 @@
    "cause": "uneven_window_cycles",
    "kind": "verdict",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 1,
     "config-MILITARY_SCIENCE_240": 1
-   }
-  },
-  {
-   "cause": "order_of_equal_requests",
-   "kind": "starts",
-   "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 3
    }
   },
   {
@@ -309,83 +286,35 @@
    }
   },
   {
-   "cause": "reopened_machine",
-   "kind": "verdict",
-   "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 2
-   }
-  },
-  {
    "cause": "starts_with_copies",
    "kind": "starts",
    "clocks": {
-    "config-AUTOMATION_SCIENCE_240": 1,
-    "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1,
-    "config-ELECTROMAGNETIC_SCIENCE_330": 2,
+    "config-ELECTROMAGNETIC_SCIENCE_330": 1,
     "config-FLYING_ROBOT_FRAME_80": 3,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
     "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 1,
-    "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 5,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2
-   }
-  },
-  {
-   "cause": "starts_with_copies",
-   "kind": "output",
-   "clocks": {
-    "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1
+    "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 5
    }
   },
   {
    "cause": "verdict_with_copies",
    "kind": "verdict",
    "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 1,
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 1,
-    "config-AUTOMATION_SCIENCE_240": 1,
-    "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 1,
     "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2,
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
     "config-ELECTRIC_FURNACE_20": 1
    }
   },
   {
-   "cause": "reopened_machine",
-   "kind": "copies_starts",
-   "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 2,
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 1
-   }
-  },
-  {
-   "cause": "reopened_machine",
-   "kind": "copies_output",
-   "clocks": {
-    "config-FLYING_ROBOT_FRAME_80": 2
-   }
-  },
-  {
-   "cause": "order_of_equal_requests",
-   "kind": "copies_starts",
-   "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 3
-   }
-  },
-  {
    "cause": "starts_with_copies",
    "kind": "copies_starts",
    "clocks": {
-    "config-AUTOMATION_SCIENCE_240": 2,
-    "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 2,
-    "config-ELECTROMAGNETIC_SCIENCE_330": 2,
-    "config-LOGISTIC_SCIENCE_240": 3,
+    "config-ELECTROMAGNETIC_SCIENCE_330": 5,
     "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 2,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
     "config-FLYING_ROBOT_FRAME_80": 2,
-    "config-MILITARY_SCIENCE_240": 1,
     "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
     "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
    }
@@ -394,8 +323,35 @@
    "cause": "starts_with_copies",
    "kind": "copies_output",
    "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN": 1
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
+   }
+  },
+  {
+   "cause": "other_clocks_by_wiring_order",
+   "kind": "starts",
+   "clocks": {
+    "config-LOGISTIC_SCIENCE_240": 2
+   }
+  },
+  {
+   "cause": "other_clocks_by_wiring_order",
+   "kind": "verdict",
+   "clocks": {
+    "config-LOGISTIC_SCIENCE_240": 3
+   }
+  },
+  {
+   "cause": "other_clocks_by_wiring_order",
+   "kind": "copies_starts",
+   "clocks": {
+    "config-LOGISTIC_SCIENCE_240": 2
+   }
+  },
+  {
+   "cause": "other_clocks_by_wiring_order",
+   "kind": "copies_output",
+   "clocks": {
+    "config-LOGISTIC_SCIENCE_240": 2
    }
   }
  ]

@@ -403,3 +403,66 @@ test.each([
     const [answer] = answersTo(requestsOf(() => runBuild(built, { ...options, wake_count })));
     expectSameCount(config, answer);
 });
+
+/**
+ * Two inserters switched on in one tick at a full steel chest, a full cargo wagon and a machine at its output block, one that fills it
+ * and one that takes from it, on one decider and with a decider each. As in the game (tests/game/mechanics/same-tick-switch), the one
+ * wired last to a decider's output acts first. On one decider the recorder wires them in the order of the clock's windows
+ */
+const MIDDLES = {
+    'steel chest': { type: 'buffer-chest', storage_size: 1, item_filter: itemRef('iron-plate') },
+    'cargo wagon': { type: 'cargo-wagon', ...blockedAfterFirst(40) },
+    machine: null,
+};
+test.each((Object.keys(MIDDLES) as (keyof typeof MIDDLES)[]).flatMap(middle => [true, false].flatMap(one_decider =>
+    [[1, 2], [2, 1]].flatMap(([feeder, taker]) => (['feeder', 'taker'] as const)
+        // with a decider each, that of the lower number is built and wired first
+        .filter(last => one_decider || last === (feeder > taker ? 'feeder' : 'taker'))
+        .map(wired_last => ({ middle, one_decider, feeder, taker, wired_last }))))))(
+    'at a $middle, one decider: $one_decider, feeder $feeder, taker $taker: the $wired_last is wired last and acts first', ({ middle, one_decider, feeder, taker, wired_last }) => {
+        const gear = itemRef('iron-gear-wheel'), plate = itemRef('iron-plate'), ALWAYS = { enable_control: { mode: 'ALWAYS' } };
+        const chest = (id: number) => ({ type: 'chest', id }), machine = { type: 'machine', id: 1 }, between = MIDDLES[middle] === null ? machine : chest(3);
+        const config = ConfigSchema.parse({
+            setpoint: { item: gear, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: gear, crafting_speed: 2, productivity: 0 }],
+            chests: [
+                { id: 1, type: 'infinity-chest', item_filter: [{ item_name: plate, request_count: 200 }] },
+                { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+                ...(MIDDLES[middle] === null ? [] : [{ id: 3, ...MIDDLES[middle] }]),
+            ],
+            inserters: [
+                { id: feeder, source: chest(1), sink: between, stack_size: 4, filters: [plate] },
+                { id: taker, source: between, sink: chest(2), stack_size: 16, filters: [MIDDLES[middle] === null ? gear : plate] },
+                ...(MIDDLES[middle] === null ? [] : [
+                    { id: 3, source: chest(1), sink: machine, stack_size: 12, filters: [plate], overrides: ALWAYS },
+                    { id: 4, source: machine, sink: chest(2), stack_size: 16, overrides: ALWAYS },
+                ]),
+                { id: 5, source: chest(1), sink: between, stack_size: 4, filters: [plate] },
+            ],
+            belts: [],
+        });
+        const both = { [`inserter:${feeder}`]: [{ start: 0, end: 3 }], [`inserter:${taker}`]: [{ start: 0, end: one_decider ? 3 : 4 }] };
+        const order = wired_last === 'feeder' ? [taker, feeder] : [feeder, taker];
+        // inserter 5 has filled it up again long before both are switched on
+        const windows = { ...Object.fromEntries(order.map(id => [`inserter:${id}`, both[`inserter:${id}`]])), 'inserter:5': [{ start: 100, end: 420 }] };
+        const [built, options] = clockBuildInputs({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windowMap(windows), 600, quiet,
+            { simulate_window_cycles: 40, machine_stock: true, factorio_states: false });
+        const by_simulator: [number, string][] = [];
+        const stock = askingMembers({ wake_activations: true }, answer => {
+            for (const [tick, id, cause] of answer.stock === undefined ? [] : answer.wake_activations) {
+                if (cause !== 'control-finish-enable-edge') by_simulator.push([tick, id]);
+            }
+        }, () => runBuild(built, options).machine_stock!);
+        const heldBy = (id: number) => stock.inserters.find(it => it.inserter_id === `inserter:${id}`)!.held;
+        const firstRise = (held: readonly number[]) => held.findIndex((items, tick) => tick > 600 * 38 && items > held[tick - 1]);
+        // one that acts before the take finds no room, and the take wakes it for the next tick
+        expect(firstRise(heldBy(feeder)) - firstRise(heldBy(taker))).toBe(wired_last === 'feeder' ? 1 : 0);
+
+        const inOrder = (woken: [number, string][]) => woken.filter(([, id]) => [feeder, taker].some(it => id === `inserter:${it}`))
+            .sort(([a, one], [b, other]) => a - b || one.localeCompare(other));
+        const counted: [number, string][] = [];
+        wakeUpsOfStock(stock, inserterEnds(config), 1, (id, tick) => counted.push([tick, id]));
+        expect(inOrder(counted)).toEqual(inOrder(by_simulator));
+        const [answer] = answersTo(requestsOf(() => runBuild(built, { ...options, wake_count: wakeCountRequestOf(countedInserters(config)) })));
+        expectSameCount(config, answer);
+    });

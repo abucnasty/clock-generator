@@ -1971,7 +1971,7 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
                 { id: 4, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
             ],
         });
-        expect(() => generateQuietClockAlternatives(config)).toThrow(`chest:2: Item "Low density structure" (${quality} quality) into a rocket silo's input slots (not ported)`);
+        expect(() => generateQuietClockAlternatives(config)).toThrow(`Rocket silo 2: Item "Low density structure" (${quality} quality) into a rocket silo's input slots (not ported)`);
     });
 });
 
