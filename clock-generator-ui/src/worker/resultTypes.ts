@@ -98,6 +98,8 @@ export interface ClockAlternativeView {
     /** What the requests that made the clock simulated, for "Stats for nerds"; set on the page, never by the worker */
     madeBy?: RequestStats[];
     tightenInput?: TightenSelectedInput;
+    /** Of a clock on twice the period: what it is shortened from where it ties with the selected clock */
+    doubledInput?: TightenSelectedInput;
     /** What the check of the selected clock reads of this one */
     finished?: FinishedClock;
     /** Sent by the worker for verified merges so tightening can compare against the clock that would ship. */

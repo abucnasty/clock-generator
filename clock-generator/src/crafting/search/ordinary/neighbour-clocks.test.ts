@@ -213,6 +213,85 @@ describe("the clock the step selects", () => {
     });
 });
 
+const DOUBLED = "doubled-period";
+/** A clock on twice the period with a clock listed after it in its slot. Its own mark lets the step shorten it, and no other tightening */
+const doubled = (wake_ups: number, more: Partial<Row> = {}) => row("doubled", wake_ups,
+    { doubled_input: { id: "doubled", period: 240, as_built_holds: true, wake_ups, clock_windows: windows } as unknown as NonNullable<Row["doubled_input"]>, ...more });
+
+/** The search of a build with a clock on twice the period, up to the step: "other" has 20 wakeups, and 10 once it is shortened */
+function besideDoubled(clock: Row, { more = {}, ends }: { more?: Partial<Request>; ends?: SourcesEnd } = {}): State {
+    const s = open({ ...request, tasks: [task(DOUBLED), ...request.tasks], ...more });
+    while (s.pending.length && !s.pending.some(it => it.id === STEP)) {
+        const { id, finished: checked, input } = s.pending[0];
+        if (checked) check(s, holds);
+        else if (input) reply(s, id, run("t", row(input.id ?? "other", 10)));
+        else if (id === DOUBLED) reply(s, id, { ...run("d", clock), also: [run("d2", row("beside", 40))] });
+        else reply(s, id, id === COMPOSITION ? run("c", row("sources", 30)) : run("p", { ...tightenable("other", 20),
+            tightenInput: { ...tightenable("other", 20).tightenInput!, id: "other" } }), { sources_end: ends });
+    }
+    return s;
+}
+const listed = (s: State) => s.result!.alternatives.map(it => [it.id, it.ranking.wake_ups_per_minute]);
+
+describe("the clock on twice the period that ties with the selected clock before the shortening", () => {
+    it("is asked for alone, and beside the settings of Coordinated Sources where there are some", () => {
+        const tied = { slot: 1, offset: 0, input: { id: "doubled", period: 240 } };
+        const [alone] = besideDoubled(doubled(20)).pending;
+        expect(alone).toMatchObject({ id: STEP, neighbours: { selected_wake_ups: 10_000, tied } });
+        expect(alone.neighbours).not.toHaveProperty("end");
+        expect(besideDoubled(doubled(20), { ends: end }).pending[0].neighbours).toMatchObject({ end, tied });
+    });
+
+    it.each<[string, Row, Partial<Request>]>([
+        ["has more wakeups", doubled(20.001), {}],
+        ["is selected itself, with fewer wakeups", doubled(19), {}],
+        ["is selected itself at a tie, by its signals", doubled(20, { ranking: { ...doubled(20).ranking, signals_per_minute: 0 } }), {}],
+        ["is not stable", doubled(20, { verdict: "no recovery" }), {}],
+        ["may not be shortened", row("doubled", 20), {}],
+        ["is in Find", doubled(20), { stage: "find" }],
+        ["is in Improve", doubled(20), { stage: "improve" }],
+        ["is in a nested search", doubled(20), { nested: true }],
+        ["is in an exhaustive search", doubled(20), { exhaustive: true }],
+    ])("is not asked for where it %s", (_, clock, more) => {
+        const s = besideDoubled(clock, { more });
+        expect(s.status).toBe("complete");
+        expect(s.receipts.map(it => "ticket" in it && it.ticket.id)).not.toContain(STEP);
+        if (clock.ranking.wake_ups_per_minute! < 20 || clock.ranking.signals_per_minute === 0) expect(selected(s)).toEqual(["doubled", clock.ranking.wake_ups_per_minute]);
+    });
+
+    it.each(["node", "browser"] as const)("takes its own slot, and the clocks beside it and that of Coordinated Sources stay, on %s", host => {
+        const s = besideDoubled(doubled(20), { more: { host }, ends: end });
+        reply(s, STEP, null, { neighbours: [run("a", row("sources", 7)), run("e", row("doubled", 5))] });
+        expect(check(s, holds)).toBe(5);
+        expect(s.changes).toEqual([{ kind: "neighbour", slot: 1, index: 1, offset: 0 }]);
+        expect(selected(s)).toEqual(["doubled", 5]);
+        expect(listed(s)).toEqual([["other", 10], ["doubled", 5], ["beside", 40], ["sources", 30]]);
+    });
+
+    it("gives way to a neighbour of Coordinated Sources with fewer wakeups, and is next where that one falls short", () => {
+        const neighbours = [run("a", row("sources", 4)), run("e", row("doubled", 5))];
+        const first = besideDoubled(doubled(20), { ends: end });
+        reply(first, STEP, null, { neighbours });
+        expect(check(first, holds)).toBe(4);
+        expect(listed(first)).toEqual([["other", 10], ["doubled", 20], ["beside", 40], ["sources", 4]]);
+        const next = besideDoubled(doubled(20), { ends: end });
+        reply(next, STEP, null, { neighbours });
+        check(next, short);
+        expect(check(next, holds)).toBe(5);
+        expect(listed(next)).toEqual([["other", 10], ["doubled", 5], ["beside", 40], ["sources", 30]]);
+    });
+
+    it("leaves the selected clock and the list as they are where its longer run falls short", () => {
+        const s = besideDoubled(doubled(20));
+        const before = structuredClone(s.runs);
+        reply(s, STEP, null, { neighbours: [run("e", row("doubled", 5))] });
+        expect(check(s, short)).toBe(5);
+        expect(s).toMatchObject({ status: "complete", changes: [], neighbours: { outcomes: [{ outcome: "falls_short" }] } });
+        expect(s.runs).toEqual(before);
+        expect(selected(s)).toEqual(["other", 10]);
+    });
+});
+
 it("puts a host's own clock where the planner put its row", () => {
     const own_runs = [{ signature: "p", alternatives: ["other"] }, null, { signature: "c", alternatives: ["sources"] }];
     const neighbours = [{ signature: "a", alternatives: ["first"] }, { signature: "b", alternatives: ["second"] }];

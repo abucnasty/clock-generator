@@ -168,7 +168,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const swings = { fractional_swings: selected.fractional_swings, equal_output_shares: selected.equal_output_shares,
         exact_window_cycle: selected.exact_window_cycle };
     const planned: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-        terminal_swing_count: selected.used_terminal_swing_count, lcm: planningPeriodOf(config) ?? selected.used_lcm } };
+        terminal_swing_count: selected.used_terminal_swing_count,
+        lcm: selected.secondary_planning?.effective_lcm ?? planningPeriodOf(config) ?? selected.used_lcm } };
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
     const build = withTrialWiring(planned, () => wired, selected.unused_machines);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
@@ -285,6 +286,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
                     metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
                     window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
                     chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons,
+                    // the checks after this one plan the build on the period that this names
+                    ...(selected.secondary_planning && { secondary_planning: selected.secondary_planning }),
                     // the decisions of the steps that made the windows: the tightened clock keeps their shape (see `repeatClassesOf`)
                     ...(selected.metered_input_windows && { metered_input_windows: selected.metered_input_windows }),
                     ...(selected.metered_output_windows && { metered_output_windows: selected.metered_output_windows }),

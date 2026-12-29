@@ -248,11 +248,12 @@ A way that failed its margin check before it was offered is a `refused` part of 
 ### `neighbour`, `neighbour_outcome`: the settings next to those where Coordinated Sources stopped
 
 After the check of the selected clock, the generator shortens the enable windows of the clocks next to the settings Coordinated Sources ended on
-([Clock candidates](../../docs/clock-candidates.md#coordinated-sources)). `neighbour` is one for each clock it tried, in the order it made them:
+([Clock candidates](../../docs/clock-candidates.md#coordinated-sources)), and those of a clock on twice the period that tied with the selected clock
+before the shortening. `neighbour` is one for each clock it tried, in the order it made them:
 
 | Field | Meaning |
 | --- | --- |
-| `source`, `part` | the source whose setting is another, and the part that gives it; both null for the clock where the search stopped |
+| `source`, `part` | the source whose setting is another, and the part that gives it; both null for the clock where the search stopped. For the clock on twice the period `source` is null and `part` is its id |
 | `count`, `wake_ups` | the wakeups a minute before and after its windows were shortened; `wake_ups` is null where it was dropped before that. Where the shortening could not give fewer wakeups than the selected clock has, it is the number of the clock as it was made |
 | `outcome`, `reason` | `made`, or `dropped` with the code of the check that refused it |
 

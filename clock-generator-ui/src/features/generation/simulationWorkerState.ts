@@ -520,8 +520,8 @@ export function followChecks(generation: Generation): void {
     for (; generation.followed_changes < changes.length; generation.followed_changes++) {
         const change = changes[generation.followed_changes];
         const { runs, untightened } = followChange(generation, change, withLongerRun);
-        // Coordinated Sources has a clock now, whether or not it had one before
-        if (change.kind === 'neighbour') generation.not_made[change.slot] = [];
+        // Coordinated Sources has a clock now, whether or not it had one before; a shortened clock of another strategy was listed before
+        if (change.kind === 'neighbour' && change.offset === undefined) generation.not_made[change.slot] = [];
         generation.runs = runs;
         generation.untightened = untightened;
     }

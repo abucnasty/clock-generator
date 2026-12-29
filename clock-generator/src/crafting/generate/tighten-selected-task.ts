@@ -20,7 +20,7 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
         | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "unused_machines" | "derived_clock_windows"
         | "metered_takers" | "metered_input_windows" | "metered_output_windows" | "staggered_input_windows" | "region_copies"
-        | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
+        | "round_robin_polling" | "window_maker" | "pickups_from_entry" | "secondary_planning">, FractionalSwings {
     period: number;
     wake_ups: number;
     output_swing_wait?: number;
@@ -47,13 +47,28 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     fewer_wake_ups_than?: number;
 }
 
+type TightenedListing = Pick<ClockAlternative, "result" | "assessment" | "rounded">;
+
+/** The selected clock keeps the windows its maker checked where its checks need another period than the plan's own. */
+export function canTightenSelected(clock: TightenedListing): boolean {
+    return clock.result.secondary_planning === undefined && canTighten(clock);
+}
+
+/**
+ * A clock on twice the period (alternatives/doubled-period.ts), which is shortened only where it ties with the selected clock
+ * (search/ordinary/neighbour-clocks.ts). Selected before any shortening, it stays as it is.
+ */
+export function canTightenDoubledPeriod(clock: TightenedListing): boolean {
+    return clock.result.secondary_planning?.source === "doubled-period" && canTighten(clock);
+}
+
 /** Protocols with their own clock controls keep the windows their maker checked. */
-export function canTightenSelected({ result, assessment, rounded }: Pick<ClockAlternative, "result" | "assessment" | "rounded">): boolean {
+function canTighten({ result, assessment, rounded }: TightenedListing): boolean {
     const { ticks, exact_ticks } = result.simulation_duration;
     return (assessment.wake_ups_per_minute ?? 0) > 0 && Number.isInteger(ticks) && (exact_ticks?.denominator ?? 1) === 1
         && assessment.product_kind !== "fluid" && result.subtick === undefined && rounded === undefined
         && result.loop_windows === undefined && result.output_witness === undefined && result.output_cycle_plan.exhaust === undefined
-        && result.secondary_planning === undefined && result.primitive_round_robin_polling === undefined
+        && result.primitive_round_robin_polling === undefined
         && result.stability_check.as_built?.holds === true;
 }
 
@@ -95,13 +110,21 @@ export function replaceAlternativeInRuns<T extends { id: string }>(
 ): (ClockAlternativeRun<T> | null)[] {
     const [clock] = replacement.alternatives;
     if (clock === undefined || (selected !== undefined && selected.id !== clock.id)) return runs;
+    return replaceClockInRuns(runs, replacement, it => selected === undefined ? it.id === clock.id : it === selected);
+}
+
+/** Puts the clock of `replacement` in the place of the first clock that `isReplaced` names. The other clocks of its run stay. */
+export function replaceClockInRuns<T>(
+    runs: (ClockAlternativeRun<T> | null)[], replacement: ClockAlternativeRun<T>, isReplaced: (clock: T) => boolean,
+): (ClockAlternativeRun<T> | null)[] {
+    const [clock] = replacement.alternatives;
     let replaced_signature: string | undefined;
     const seen = new Set<string>();
     const replace = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> => {
         if (seen.has(run.signature)) return run;
         seen.add(run.signature);
         const index = replaced_signature === undefined
-            ? run.alternatives.findIndex(it => selected === undefined ? it.id === clock.id : it === selected) : -1;
+            ? run.alternatives.findIndex(isReplaced) : -1;
         if (index >= 0) {
             replaced_signature = run.signature;
             const { merged_windows, ...original } = run;

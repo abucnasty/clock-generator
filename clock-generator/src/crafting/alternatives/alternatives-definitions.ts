@@ -24,7 +24,7 @@ import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobin
 import { meteredTakersClock } from '../candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from '../candidates/round-robin-polling-primitive';
 import { otherSwingCountsOffered } from '../plan/allocation';
-import { doubledPeriodOf } from './doubled-period';
+import { DOUBLED_PERIOD_FRACTIONAL_MAKER, doubledPeriodDescription, doubledPeriodOf } from './doubled-period';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from '../candidates/round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import type { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
@@ -398,8 +398,6 @@ function isCountOfEachMachine(config: Config, count: number): boolean {
 
 
 
-const DOUBLED_PERIOD_REASON = "Inserters bring different items into one container of this build. With more swings in a period, some of them can wait for fewer wakeups.";
-
 /**
  * Whether an inserter brings a machine an item it holds fewer of than its whole hand, because the item stacks to less. The
  * searches skipped where Euclidean Swings is stable can find a clock with fewer wake-ups in such a build: promethium science
@@ -559,7 +557,7 @@ function alternativeDefinitionsFor(
             label: `${outputCountLabel(doubled_period.swings, isCountOfEachMachine(base_config, doubled_period.swings))}, twice the period`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with ${doubled_period.swings} output swing${doubled_period.swings === 1 ? "" : "s"} in a row, on twice the period that the hands need. ${DOUBLED_PERIOD_REASON}`,
+            description: doubledPeriodDescription(doubled_period.swings),
             planned_on: doubled_period.config,
             repeat_lcm: doubled_period.cycles,
             run: () => withSecondaryPlanningProvenance((context.planned_swings ?? swings) === doubled_period.swings
@@ -569,10 +567,10 @@ function alternativeDefinitionsFor(
         }]),
         // no other count is offered beside a forced one, so its fractional swings are tried on the doubled period too
         ...(doubled_period === undefined || !swings_forced || context.fractional_is_primary === true ? [] : [{
-            id: "doubled-period-fractional",
+            id: DOUBLED_PERIOD_FRACTIONAL_MAKER,
             label: `${nameOf("euclidean_swings")}, twice the period`,
             strategy: "euclidean_swings" as const,
-            description: `${TAKT_BATCHES} with fractional swings turned on, on twice the period that the hands need. ${DOUBLED_PERIOD_REASON}`,
+            description: doubledPeriodDescription(null),
             planned_on: doubled_period.config,
             repeat_lcm: doubled_period.cycles,
             run: () => withSecondaryPlanningProvenance(generateClockWithSwingBackoff(doubled_period.config, { ...quiet, fractional_swings: true },

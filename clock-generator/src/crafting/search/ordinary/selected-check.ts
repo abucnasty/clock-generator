@@ -1,6 +1,7 @@
 // What the check of the selected clock changes in the runs of a search. The planner decides, and each host follows its changes
 // with the clocks it holds, so that both always list the same clocks.
 import type { ClockAlternativeRun } from "../../alternatives/alternatives-types";
+import { replaceClockInRuns } from "../../generate/tighten-selected-task";
 import type { LongerRunResult } from "../../trial/selected-clock-check";
 import { eachRun } from "../rank";
 
@@ -9,10 +10,11 @@ export const CHECK_SELECTED_LABEL = "Check the selected clock over a longer run"
 
 /**
  * `marked`: the clock at `offset` of a slot's run (`rowsOf`) did not pass. `untightened`: the runs go back to what they were before the
- * tightening. `neighbour`: the clock at `index` of the step of neighbour-clocks.ts takes the slot of Coordinated Sources.
+ * tightening. `neighbour`: the clock at `index` of the step of neighbour-clocks.ts takes the slot of Coordinated Sources,
+ * or with `offset` the place of the clock at that offset, whose shortened version it is: the other clocks of that slot stay.
  */
 export type CheckChange = { kind: "marked"; slot: number; offset: number; longer_run: LongerRunResult } | { kind: "untightened" }
-    | { kind: "neighbour"; slot: number; index: number };
+    | { kind: "neighbour"; slot: number; index: number; offset?: number };
 
 /** Every clock of a run, in the order the planner's listing counts their offsets */
 export function rowsOf<T>(run: ClockAlternativeRun<T> | null): T[] {
@@ -50,6 +52,11 @@ export function followChange<T>({ runs, untightened, neighbours }: CheckedRuns<T
     if (change.kind === "neighbour") {
         const taken = neighbours?.[change.index];
         if (taken === undefined) throw Error("No clock was made for a neighbour");
+        if (change.offset !== undefined) {
+            const before = rowsOf(runs[index])[change.offset];
+            if (before === undefined) throw Error("Missing the clock that was shortened");
+            return { runs: replaceClockInRuns(runs, taken, clock => clock === before) };
+        }
         return { runs: runs.map((it, i) => i === index ? taken : it) };
     }
     const run = runs[index];

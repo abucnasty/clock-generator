@@ -108,6 +108,14 @@ its place. The others first go through the same steps as the clock of the search
 it, and passes the same longer run. The generator tries the clock with the fewest wakeups first. Otherwise the selected clock stays as it
 was. The new clock is in the list in the place of the clock of Coordinated Sources.
 
+The same step can also shorten one clock on twice the period (`src/crafting/alternatives/doubled-period.ts`). This clock exists only
+where inserters bring different items into one container. The generator shortens it when it is stable and had exactly as many wakeups
+as the selected clock before that one was shortened. No other clock that ties is shortened, because that would take time in every
+build. The shortened clock is planned and checked on twice the period, and it becomes the selected clock under the same conditions as a
+neighbour. It is then in the list in the place of its longer version. When clocks of Coordinated Sources are tried too, the clock with
+the fewest wakeups that passes everything is taken. A clock on twice the period that is selected without this step keeps its enable
+windows as they are.
+
 The generator first gives each version of a clock with shorter windows a short check, then the best versions the full check. When no
 version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It always makes the full
 check in two cases, because the count can still become lower: the wakeups are a mean over several starts, or two inserters have almost

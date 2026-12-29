@@ -24,7 +24,7 @@ import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktSte
 import { ClockWindowCycleLimitError } from '../plan/clock-window-cycle-limit';
 import { outputWitnessClock } from '../plan/takt-output-witness';
 import { witnessRefusal } from '../plan/takt-output-witness-helpers';
-import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
+import { canTightenDoubledPeriod, canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { tightenInPasses } from '../generate/tighten-verified-clock';
 import { checkFinishedClock, everyStartCheck, type FinishedClock } from '../trial/selected-clock-check';
 import type { SerializableClockWindows } from '../clock/clock';
@@ -47,6 +47,7 @@ import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { regressesAgainst } from './alternatives-plan';
+import { onPeriod } from './doubled-period';
 
 /**
  * Makes the per-branch clock (candidates/coordinated-sources.ts) from the parts of the runs before it and the clock they recommend
@@ -319,20 +320,28 @@ export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOpti
 /** The signatures of every run and the runs listed after it, for a run that must not make one of their clocks again */
 /** Build the same small task input for an in-process run or a worker listing. */
 export function tightenSelectedInputOf(alternative: ClockAlternative, output_swing_wait?: number): TightenSelectedInput | undefined {
-    if (!canTightenSelected(alternative)) return undefined;
+    return canTightenSelected(alternative) ? tightenInputOf(alternative, output_swing_wait) : undefined;
+}
+
+/** `tightenSelectedInputOf` for a clock on twice the period, which no first tightening may be given (`canTightenDoubledPeriod`) */
+export function tightenDoubledPeriodInputOf(alternative: ClockAlternative, output_swing_wait?: number): TightenSelectedInput | undefined {
+    return canTightenDoubledPeriod(alternative) ? tightenInputOf(alternative, output_swing_wait) : undefined;
+}
+
+function tightenInputOf(alternative: ClockAlternative, output_swing_wait?: number): TightenSelectedInput {
     const { result, assessment, id, maker, label, description, verdict, strategy, belt } = alternative;
     const wake_ups = assessment.wake_ups_per_minute!;
     const { ticks: period, exact_ticks } = result.simulation_duration;
     const { clock_windows, used_terminal_swing_count, used_lcm, always_on_reasons, coordinated_sources, region_layer,
         search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks, unused_machines, derived_clock_windows, metered_takers,
         round_robin_polling, window_maker, pickups_from_entry, metered_input_windows, metered_output_windows, staggered_input_windows,
-        region_copies } = result;
+        region_copies, secondary_planning } = result;
     return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
         used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
         ...(unused_machines !== undefined && { unused_machines }),
         derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
         ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }),
-        ...(staggered_input_windows && { staggered_input_windows }), ...(region_copies && { region_copies }),
+        ...(staggered_input_windows && { staggered_input_windows }), ...(region_copies && { region_copies }), ...(secondary_planning && { secondary_planning }),
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
@@ -416,6 +425,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
+        const { secondary_planning } = selected;
         let baseline_blueprint = selected.baseline_blueprint;
         const checks = selected.checked_as && checksOfSecondTightening(config, selected.checked_as, logger);
         try {
@@ -424,6 +434,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
             return tightenInPasses({ config, selected, options, logger, legacy_export, refuses: checks?.refuses }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOfWithModel(model, {
                     id: selected.maker, label: selected.label, description: selected.described_as ?? selected.description,
+                    ...(secondary_planning && { planned_on: onPeriod(config, secondary_planning.effective_lcm, selected.used_terminal_swing_count) }),
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected.described_as === undefined ? selected : { ...selected, description: undefined }, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: checks?.refuses, run: () => result,
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
@@ -445,7 +456,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                 if (checks?.holdsFromEveryStart(shipped.result.clock_windows) === false) return null;
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
                 return run;
-            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),
+            }, run => (secondary_planning ? tightenDoubledPeriodInputOf : tightenSelectedInputOf)(run.alternatives[0], selected.output_swing_wait),
             run => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined);
         } catch (error) {
             if (error instanceof EntityRouteError) return null;

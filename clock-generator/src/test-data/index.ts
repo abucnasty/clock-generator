@@ -20,3 +20,4 @@ export {
     separatedAutomationWindows,
 } from './mergeable-automation-row';
 export { siloWithoutDrill } from './silo-builds';
+export { wagonOfTwoItems } from './wagon-of-two-items';

@@ -110,7 +110,7 @@ export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategy
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/single-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
-export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
+export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenDoubledPeriodInputOf, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
 export { runCheckSelectedTask } from '../crafting/alternatives/selected-check-task';
 export { runNeighbourClocksTask } from '../crafting/alternatives/neighbour-clocks-task';
 export { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER } from '../crafting/search';

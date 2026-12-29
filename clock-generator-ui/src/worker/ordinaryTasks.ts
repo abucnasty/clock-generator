@@ -30,7 +30,7 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
         origin: JSON.stringify(clock.strategy ?? clock.id), lineage: parent,
         proof: clock.proofIdentity && JSON.stringify(clock.proofIdentity),
         finished: clock.finished, confirmation_cut: clock.asBuilt?.confirmation_cut !== undefined,
-        tightenInput: clock.tightenInput, blueprintString: clock.blueprintString, window_merge_cost: clock.windowMergeCost, outputSwingQualified: clock.outputSwingQualified,
+        tightenInput: clock.tightenInput, doubled_input: clock.doubledInput, blueprintString: clock.blueprintString, window_merge_cost: clock.windowMergeCost, outputSwingQualified: clock.outputSwingQualified,
     });
     return {
         signature: run.signature, alternatives: run.alternatives.map(project),

@@ -2,7 +2,7 @@ import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import type { ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask } from "../alternatives/alternatives-types";
 import { active_smaller_time_study_allowance, searchesEverywhere, windowMergeCostOf } from "../alternatives/alternatives-types";
-import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { tightenDoubledPeriodInputOf, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
@@ -80,7 +80,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
             qualification: clock.qualification, ranking: clock.ranking, verdict: clock.verdict,
             judged_output_wait: clock.judged_output_wait, assessment: { holds: clock.assessment.holds },
             ...(can_tighten && (merged ? { window_merge_cost: windowMergeCostOf(clock) }
-                : { tightenInput: tightenSelectedInputOf(clock, plan.output?.wait) })),
+                : { tightenInput: tightenSelectedInputOf(clock, plan.output?.wait), doubled_input: tightenDoubledPeriodInputOf(clock, plan.output?.wait) })),
             ...(can_check && { finished: finishedClockOf(clock), confirmation_cut: clock.result.stability_check.as_built?.confirmation_cut !== undefined }),
         });
         return { signature: run.signature, alternatives: run.alternatives.map(clock => row(clock, false)),

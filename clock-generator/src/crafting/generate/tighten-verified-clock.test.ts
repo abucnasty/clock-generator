@@ -1,6 +1,6 @@
 import type { AsBuiltStabilityCheck } from "../assessment";
 import { describe, expect, it, vi } from "vitest";
-import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { acceptsTightenedClock, runTightenSelectedTask, tightenDoubledPeriodInputOf, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import { type ClockAlternative } from "../alternatives/alternatives-types";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -832,6 +832,20 @@ it("skips zero wakes, fractional periods, fluids and specialized clock protocols
     }
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, wake_ups_per_minute: 0 } })).toBeUndefined();
     expect(tightenSelectedInputOf({ ...clock, assessment: { ...clock.assessment, product_kind: "fluid" } })).toBeUndefined();
+});
+
+it("gives a clock on twice the period an input of its own, and none for the tightening of the selected clock", () => {
+    const secondary_planning = { source: "doubled-period", terminal_swing_count: 1, effective_lcm: 2 };
+    const clock = (more: object) => ({
+        strategy: { routing: { router: "single" } }, assessment: { wake_ups_per_minute: 100 },
+        result: { simulation_duration: { ticks: 72 }, output_cycle_plan: {}, schedule: { inserter_combinators: [] },
+            stability_check: { as_built: { holds: true } }, ...more },
+    }) as unknown as ClockAlternative;
+    expect(tightenSelectedInputOf(clock({ secondary_planning }))).toBeUndefined();
+    expect(tightenDoubledPeriodInputOf(clock({ secondary_planning }))).toMatchObject({ period: 72, secondary_planning });
+    for (const other of [{}, { secondary_planning: { ...secondary_planning, source: "primitive-primary" } }, { secondary_planning, loop_windows: {} }]) {
+        expect(tightenDoubledPeriodInputOf(clock(other))).toBeUndefined();
+    }
 });
 
 it("carries the decisions of the steps that made the windows into the tightener's input", () => {

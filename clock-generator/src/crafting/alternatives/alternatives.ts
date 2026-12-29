@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, rowsOf, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -616,12 +616,13 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         tighten(true);
         settle();
         const task = pending(NEIGHBOUR_CLOCKS_MAKER);
-        if (task?.neighbours === undefined) noteSlot(NEIGHBOUR_CLOCKS_MAKER, "inapplicable", "no other setting of Coordinated Sources can save wakeups of the selected clock");
+        if (task?.neighbours === undefined) noteSlot(NEIGHBOUR_CLOCKS_MAKER, "inapplicable", "no other setting of Coordinated Sources can save wakeups of the selected clock, and no clock on twice the period tied with it");
         else {
             const input = task.neighbours;
             current_step = NEIGHBOUR_CLOCKS_LABEL;
             report();
-            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, input, options));
+            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, input, options,
+                input.tied && primaryExportBlueprint(rowsOf(runs[position(input.tied.slot)])[input.tied.offset].result).entities.length));
             noteSlot(NEIGHBOUR_CLOCKS_MAKER, "attempted", null, neighbours.length > 0);
             reply(task, null, undefined, { neighbours });
         }
@@ -633,8 +634,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (taken !== undefined) {
         const clock = neighbours![taken.index];
         withoutFindPreview(() => reportClockArrival(clock, onArrival));
-        // the search may have ended on a clock that is not listed, and now a clock of Coordinated Sources is
-        not_made.splice(0, not_made.length, ...not_made.filter(it => it.id !== COORDINATED_SOURCES_MAKER));
+        // the search may have ended on a clock that is not listed, and now a clock of Coordinated Sources is. The tied clock was listed before
+        if (state.changes.some(it => it.kind === "neighbour" && it.offset === undefined)) not_made.splice(0, not_made.length, ...not_made.filter(it => it.id !== COORDINATED_SOURCES_MAKER));
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
