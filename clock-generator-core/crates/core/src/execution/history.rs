@@ -45,7 +45,8 @@ pub type FinalHistory = Vec<(String, Vec<Window>)>;
 /// runs a build made anew, whose ids are other objects: there no inserter is found, and none is trimmed (read off the
 /// histories of every run of a sample's generation). Each entity's windows end sorted by their start, as the history's
 /// print sorts them in place (inventory-transfer-history.ts 268), whether the logger writes or not.
-pub fn final_history(raw: &TransferHistory, world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, w: f64, planned_build: bool) -> Res<FinalHistory> {
+#[allow(clippy::too_many_arguments)]
+pub fn final_history(raw: &TransferHistory, world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, w: f64, planned_build: bool, one_output_cycle: bool) -> Res<FinalHistory> {
     let free = always_enabled(b);
     if let (Some(id), true) = (free.first(), plan.counts_destroyed()) {
         return Err(format!("windowsOfThePlanWhereInsertersRunFree: {id} is left always enabled under a destroyed target"));
@@ -70,7 +71,7 @@ pub fn final_history(raw: &TransferHistory, world: &World, labels: &Labels, b: &
             windows
         } else {
             let a = b.inserters.iter().find(|a| a.key == id).ok_or(format!("{id}: a transfer of an entity that is not an inserter or drill of the build"))?;
-            let windows = if planned_build { trim_ends(world, labels, b, plan, &id, windows, w)? } else { windows };
+            let windows = if planned_build { trim_ends(world, labels, b, plan, &id, windows, w, one_output_cycle)? } else { windows };
             clip_belt_filler(a, plan, windows)
         };
         windows.sort_by(|x, y| x.start.total_cmp(&y.start));
@@ -206,7 +207,8 @@ fn correct_negative_offsets(history: FinalHistory) -> FinalHistory {
 
 /// `trimEndsToAvoidBackSwingWakeLists` for one inserter: its ends pulled back by its return swing where it takes from a
 /// chest, or from a machine in the normal mode; a pickup before the run given a window at the end of the window cycle
-fn trim_ends(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, id: &str, windows: Vec<Window>, w: f64) -> Res<Vec<Window>> {
+#[allow(clippy::too_many_arguments)]
+fn trim_ends(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, id: &str, windows: Vec<Window>, w: f64, one_output_cycle: bool) -> Res<Vec<Window>> {
     let a = b.inserters.iter().find(|a| a.key == id).ok_or(format!("{id}: not an inserter of the build"))?;
     // a belt-fed inserter, one outside the plan, and one dropping into a chest stay whole
     if kind(&a.source) == "belt" || !plan.transfers.iter().any(|t| t.entity == id) || kind(&a.sink) == "chest" {
@@ -214,7 +216,7 @@ fn trim_ends(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, id: &st
     }
     let offset = match kind(&a.source) {
         "chest" => -a.swing_ticks,
-        "machine" if output_mode_is_normal(world, labels, b, plan, a)? => -a.swing_ticks,
+        "machine" if output_mode_is_normal(world, labels, b, plan, a, one_output_cycle)? => -a.swing_ticks,
         "machine" => 0.0,
         other => return Err(format!("{id}: a source of the kind {other}")),
     };

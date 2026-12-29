@@ -14,7 +14,12 @@ import { circuitPlantChain } from "../../../tests/game/builds/advanced-circuit-2
 import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { timeStudyWindowsClock } from "../candidates/time-study-windows";
-import { quiet } from "../generate-blueprint-test-helpers";
+import { generateClockForConfig } from "../generate/generate-clock";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { clocksOfTasks, quiet } from "../generate-blueprint-test-helpers";
+import { markPlannedWithFractionalSwings, plannedTerminalSwingCount, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
+import { clockVerificationSignature, disturbanceTrialKey } from "./trial";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { longRunOfFreeRunningBuild } from "./trial-long-run";
 import { EVERY_START_LIMIT } from "./every-start-limit";
@@ -362,25 +367,76 @@ describe("the check of a finished clock on its config", () => {
         expect(checkFinishedClock({ ...config, machines: [] }, clock, quiet)).toEqual({ answer: "none" });
     });
 
-    it("runs a clock on the output cycles it was made on, where the plan has fewer", async () => {
+    const gearMachine = (items_per_second: number, hand_in: number, hand_out: number) => {
         const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
-        const config = await parseConfig(JSON.stringify({
+        return parseConfig(JSON.stringify({
             format: 2,
-            setpoint: { item: gear, items_per_second: 0.7, copies: 1 },
+            setpoint: { item: gear, items_per_second, copies: 1 },
             machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 2, productivity: 0 }],
             belts: [],
             chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
                 { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true }],
             inserters: [
-                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
-                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: hand_in, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: hand_out },
             ],
         }));
+    };
+
+    it("runs a clock on the output cycles it was made on, where the plan has fewer", async () => {
+        const config = await gearMachine(0.7, 2, 1);
         const result = timeStudyWindowsClock(withPlanningPeriod(config, 2), { logger: quiet }, "always");
         expect(result).toMatchObject({ used_lcm: 2, computed_lcm: 1, stability_check: { expected_output_items: 24 } });
         // 2057.14 ticks: a window cycle of whole ticks is told to the run, whatever the plan's cycles are
         expect(result.simulation_duration.ticks).toBeCloseTo(24 * 60 / 0.7, 6);
         expect(checkFinishedClock(config, finishedClockOf({ result })!, quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("runs a clock of Euclidean Swings on the output swings it was planned with, which need not be whole", async () => {
+        const config = await gearMachine(1.1, 1, 3);
+        const result = generateClockForConfig(config, { logger: quiet, fractional_swings: true });
+        expect(plannedTerminalSwingCount(result.output_cycle_plan)).toBeCloseTo(7 / 3, 9);
+        expect(checkFinishedClock(config, finishedClockOf({ result })!, quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("lists a clock of Euclidean Swings rounded down to whole ticks as stable, and one that loses items as unstable", async () => {
+        // 7/4 output swings planned, reported as 2, on 1526.86 ticks, which no subtick clock counts
+        const config = await gearMachine(1.1003, 1, 4);
+        const clock = clocksOfTasks(config, ["fractional"]).find(it => it.id === "euclidean_swings")!;
+        expect(plannedTerminalSwingCount(clock.result.output_cycle_plan)).toBe(7 / 4);
+        expect(clock).toMatchObject({ rounded: { window_cycle_ticks: 1526, tried_on_its_window_cycle: true }, result: { used_terminal_swing_count: 2 },
+            verdict: "stable", assessment: { disturbance_trial: { survives: true } } });
+        const starved = { ...clock.result, clock_windows: { ...clock.result.clock_windows, "inserter:1": [{ start: 1, end: 700 }] } };
+        const listed = runAlternativeOf({ id: "starved", label: "", description: "", strategy: "euclidean_swings", run: () => starved }, config, quiet)!;
+        expect(listed.alternatives.map(it => [it.rounded?.tried_on_its_window_cycle, it.verdict])).toEqual([[true, "unstable"]]);
+    });
+
+    it("tightens the enable windows of a clock of Euclidean Swings", async () => {
+        // the gear machine with its plates on a belt, 11/3 output swings planned on 1980 ticks
+        const chest_fed = await gearMachine(1, 2, 3), ingredient = itemRef("iron-plate");
+        const lane = { ingredient, stack_size: 1, lane_end: { kind: "infinite" } };
+        const config = await parseConfig(JSON.stringify({ ...chest_fed, format: 2, belts: [{ id: 1, type: "transport-belt", lanes: [lane, lane] }],
+            chests: chest_fed.chests!.slice(1), inserters: chest_fed.inserters.map(it => it.source.type === "chest" ? { ...it, source: { type: "belt", id: 1 } } : it) }));
+        const clock = clocksOfTasks(config, ["fractional"]).find(it => it.id === "euclidean_swings")!;
+        expect(plannedTerminalSwingCount(clock.result.output_cycle_plan)).toBeCloseTo(11 / 3, 9);
+        const tightened = runTightenSelectedTask(config, tightenSelectedInputOf(clock)!, { logger: quiet })?.alternatives[0];
+        expect(tightened?.verdict).toBe("stable");
+        expect(tightened!.assessment.wake_ups_per_minute).toBeLessThan(clock.assessment.wake_ups_per_minute!);
+    });
+
+    it("keeps the checks of two clocks apart that differ only in the output swings they were planned with", async () => {
+        const config = await gearMachine(1.1, 1, 3);
+        const result = generateClockForConfig(config, { logger: quiet, fractional_swings: true });
+        const plannedWith = (count: number) => {
+            const output_cycle_plan = { ...result.output_cycle_plan };
+            setPlannedTerminalSwingCount(output_cycle_plan, count);
+            markPlannedWithFractionalSwings(output_cycle_plan);
+            return { ...result, output_cycle_plan };
+        };
+        for (const keyOf of [clockVerificationSignature, disturbanceTrialKey]) {
+            expect(keyOf(config, plannedWith(7 / 3))).toBe(keyOf(config, result));
+            expect(keyOf(config, plannedWith(9 / 4))).not.toBe(keyOf(config, result));
+        }
     });
 });
 

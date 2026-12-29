@@ -13,12 +13,12 @@ import { fractionalSwingsOf, type BlueprintGenerationResult } from '../plan/uncl
 import { alwaysEnabledByConfig, clockedByConfig } from '../plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
-import { plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
+import { plannedTerminalSwingCount, plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import { canonicalVerificationJson } from '../search/verification/verification-signature';
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import { ExhaustPlan, resultLossTrialOf } from '../candidates/exhaust';
 import { excessLossOf } from '../candidates/random-margins';
-import { verificationPlanningConfigOf, verificationTerminalCountOf } from '../candidates/round-robin-polling-primitive-policy';
+import { checkedSwingsOf, verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 import { timedCheck } from '../run-log/maker-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
@@ -262,7 +262,7 @@ function verificationConfigOf(config: Config, result: BlueprintGenerationResult)
     config = withExportedWiring(verificationPlanningConfigOf(config, result), result);
     const windows = windowMap(result.clock_windows);
     const verification_config = buildAsBuiltConfig({ ...config, overrides: { ...config.overrides,
-        derive_clock_windows: false, terminal_swing_count: verificationTerminalCountOf(result) } }, windows, result.simulation_duration.ticks);
+        derive_clock_windows: false, ...checkedSwingsOf(result) } }, windows, result.simulation_duration.ticks);
     const fractional_swings = fractionalSwingsChangeChecksOn(verification_config, result) && plannedWithFractionalSwings(result.output_cycle_plan);
     return { config: verification_config, fractional_swings };
 }
@@ -275,7 +275,12 @@ function verificationConfigOf(config: Config, result: BlueprintGenerationResult)
 function fractionalSwingsChangeChecksOn(verification_config: Config, result: BlueprintGenerationResult): boolean {
     const fully_controlled = verification_config.inserters.every(inserter => inserter.overrides?.enable_control?.mode !== "AUTO")
         && (verification_config.drills?.configs.every(drill => drill.overrides?.enable_control?.mode !== "AUTO") ?? true);
-    return !(fully_controlled && Number.isInteger(verificationTerminalCountOf(result)));
+    return !(fully_controlled && checkedSwingsOf(result).terminal_swing_count !== undefined);
+}
+
+/** For the key of a check that sets no output swings: the count that its plan finds, so that two clocks planned on two counts have two keys */
+function foundSwingsOf(result: BlueprintGenerationResult): { planned_swings?: number } {
+    return checkedSwingsOf(result).terminal_swing_count === undefined ? { planned_swings: plannedTerminalSwingCount(result.output_cycle_plan) } : {};
 }
 
 /** Whether planning the checks of a clock with fractional swings can change them (`fractionalSwingsChangeChecksOn`) */
@@ -285,12 +290,13 @@ export function fractionalSwingsChangeChecksOf(planned_on: Config, result: Bluep
 
 /**
  * Identity of a candidate's verification, not its planning strategy or export object order.
- * Recovery forces the actual output swing count and turns off window derivation. All physical config, including
+ * Recovery sets the output swing count where it is whole (`checkedSwingsOf`) and turns off window derivation. All physical config, including
  * supply, geometry, seeds, entity order and overrides, stays in the key, along with the observed clock-only check.
  */
 export function clockVerificationSignature(config: Config, result: BlueprintGenerationResult): string {
     const verification = verificationConfigOf(config, result);
     return canonicalVerificationJson({ config: verification.config, fractional_swings: verification.fractional_swings, window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+        ...foundSwingsOf(result),
         ...(usesEqualOutputShares(result.output_cycle_plan) && { equal_output_shares: true }),
         belt_kind: result.belt?.kind ?? null,
         expected_output: result.stability_check.expected_output_items,
@@ -325,6 +331,7 @@ export function disturbanceTrialKey(planned_on: Config, result: BlueprintGenerat
     // the excess trial is of the margins: two clocks of the same windows are tried alike only with the same one
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
     return canonicalVerificationJson({ trial: "one_copy", config, fractional_swings, window_cycle_ticks, windows: result.clock_windows, expected_output: result.stability_check.expected_output_items,
+        ...foundSwingsOf(result),
         ...(usesEqualOutputShares(result.output_cycle_plan) && { equal_output_shares: true }),
         ...(excess !== null && { excess }) });
 }

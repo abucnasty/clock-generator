@@ -18,7 +18,8 @@ import { outputPathOf } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { validateConfig } from "./validate-config";
 import { TargetProductionRate } from "../generate/target-production-rate";
-import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "./balance";
+import { balanceBuildOf, balanceOf, windowCycleCyclesOf } from "./balance";
+import { loopUsesAll } from "./balance-solve";
 
 /** The balance of a config at so many output swings a cycle in hands of 16, with the cycle's exact ticks */
 function madeBalanceAt(config: Config, swings: Fraction) {

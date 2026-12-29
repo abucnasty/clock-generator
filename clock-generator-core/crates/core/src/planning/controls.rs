@@ -32,9 +32,19 @@ fn from_start_and_duration(start: f64, duration: f64) -> Range {
     (start, start + duration - 1.0)
 }
 
+/// The options of a planning run that change its controls (`RunOptions`)
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PlanningOptions {
+    pub fill_late_output_hands: bool,
+    pub belt_inputs_on_latch: bool,
+    pub exact_output_hands: bool,
+    pub one_output_cycle: bool,
+}
+
 /// `computeSimulationMode` of an inserter that takes from a machine is NORMAL (`trimEndsToAvoidBackSwingWakeLists`)
-pub(crate) fn output_mode_is_normal(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, a: &PlanInserter) -> Res<bool> {
-    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
+pub(crate) fn output_mode_is_normal(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, a: &PlanInserter, one_output_cycle: bool) -> Res<bool> {
+    let asked = PlanningOptions { one_output_cycle, ..Default::default() };
+    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan, asked)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, asked };
     let (mi, m) = f.machine(&a.source).ok_or(format!("{}: its source {} is not a machine of the build", a.key, a.source))?;
     Ok(f.output_mode(a, mi, m)? == Mode::Normal)
 }
@@ -87,10 +97,10 @@ impl OutputCycle {
 /// whole hands, so one whose share is not the plan's swings a cycle makes that many in another time: the period over the
 /// smallest number of such cycles that holds all its hands. That time is not rounded to whole ticks. A machine that can
 /// hold its share of a plan's cycle works on while it lies there, so it keeps the plan's cycle. So does every machine
-/// where another one is not needed: `output_ranges` spreads the hands of those.
-fn own_output_cycles(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, OutputCycle)>> {
+/// where another one is not needed: `output_ranges` spreads the hands of those. With `one_output_cycle` no machine has one.
+fn own_output_cycles(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, asked: PlanningOptions) -> Res<Vec<(String, OutputCycle)>> {
     let mut own = Vec::new();
-    if !plan.has_output_shares || plan.cycle_multiplier.is_some() || !plan.unused.is_empty() {
+    if asked.one_output_cycle || !plan.has_output_shares || plan.cycle_multiplier.is_some() || !plan.unused.is_empty() {
         return Ok(own);
     }
     let period = parse(plan.recipe_lcm)?;
@@ -124,10 +134,7 @@ struct Factory<'a> {
     /// `own_output_cycles`, read through `output_cycle`
     own_cycles: Vec<(String, OutputCycle)>,
     fractional: bool,
-    /// `RunOptions.fill_late_output_hands`
-    fill_late: bool,
-    /// `RunOptions.belt_inputs_on_latch`
-    belt_inputs_on_latch: bool,
+    asked: PlanningOptions,
 }
 
 impl<'a> Factory<'a> {
@@ -159,6 +166,14 @@ impl<'a> Factory<'a> {
         }
         let fuel = only_fuel(m).filter(|fuel| fuel.item == *name)?;
         Some(SinkInput { input: MachineInput::Fuel, item, per_craft: fuel.per_craft, limit: fuel.slot_limit })
+    }
+
+    /// The amount of an item in machine `m` below which its refill starts: two crafts of it. With `exact_output_hands` an
+    /// ingredient of a terminal machine starts below its insertion limit, before the machine's results stop its intake
+    fn refill_below(&self, m: &PlanMachine, sink: &SinkInput) -> f64 {
+        let two_crafts = sink.per_craft * 2.0;
+        let early = self.asked.exact_output_hands && sink.input != MachineInput::Fuel && self.plan.output_machines.contains(&m.key);
+        if early { two_crafts.max(sink.limit) } else { two_crafts }
     }
 
     /// `transferCountOf`
@@ -300,7 +315,10 @@ impl<'a> Factory<'a> {
         let mut ranges = Vec::new();
         for (id, _) in &self.labels.inserters {
             let o = self.inserter(id)?;
-            if o.source != m.key || crate::plan::by_product_only(self.b, o) {
+            // an inserter with only the fuel of another machine has a clock of its own too, and no transfer
+            let own_clock = || crate::plan::by_product_only(self.b, o)
+                || crate::plan::fuel_only(self.b, o) && !self.plan.transfers.iter().any(|t| t.entity == o.key);
+            if o.source != m.key || own_clock() {
                 continue;
             }
             ranges.extend(self.output_ranges(o, mi, m)?);
@@ -399,9 +417,11 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
     let counter = tree.push(Node::HandsDropped { held: None, counts: Vec::new() });
     let mut refills = Vec::new();
     for name in items {
-        let Some(SinkInput { input, item, per_craft, limit }) = f.sink_input(mi, m, name) else {
+        let Some(sink) = f.sink_input(mi, m, name) else {
             return Err(format!("{}: belt-fed {} is no ingredient of {} (getInsertableInputOrThrow)", a.key, crate::export::item_label_in_error(&serde_json::Value::Null, name), m.key));
         };
+        let below = f.refill_below(m, &sink);
+        let SinkInput { input, item, per_craft, limit } = sink;
         // the fuel slot starts to fill at its own threshold, as from a chest: what burns until the drop is not taken off
         let minus = if input == MachineInput::Fuel { 0.0 } else { (consumption_per_tick(m, per_craft)? * to_drop).ceil() };
         let planned = t.items.iter().find(|(i, _)| i == name).map_or(f64::INFINITY, |(_, x)| x.numerator());
@@ -412,7 +432,7 @@ fn from_belt_to_machine(f: &Factory, a: &PlanInserter, t: &Transfer, mi: usize, 
             item,
             limit,
             minus,
-            below: per_craft * 2.0,
+            below,
             planned,
             refilling: false,
             before: 0.0,
@@ -574,12 +594,11 @@ pub fn controls_of(
     plan: &Plan,
     unplanned: &[crate::plan::InserterClock],
     relative_start: i64,
-    fill_late: bool,
-    belt_inputs_on_latch: bool,
+    asked: PlanningOptions,
     configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
-    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
+    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan, asked)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, asked };
     // `alwaysEnabledInserters`: the inserters between the machines of a loop of machines
     let free = always_enabled(b);
     let mut inserters = Vec::new();
@@ -718,7 +737,7 @@ fn output_hand_filled_late(f: &Factory, key: &str) -> Res<(String, bool)> {
 /// output inserter of that machine whose hand is filled late; never under a target that counts an item destroyed (the
 /// core makes no exhaust plan)
 fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMachine) -> Res<bool> {
-    if !f.fill_late || t.items.len() != 1 || f.plan.counts_destroyed() {
+    if !f.asked.fill_late_output_hands || t.items.len() != 1 || f.plan.counts_destroyed() {
         return Ok(false);
     }
     let (name, count) = &t.items[0];
@@ -762,7 +781,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let budget = |hands: f64, span_ticks: f64, slack: f64| Node::SpanBudget { items: hands * hand, span_ticks, exact_span: None, slack, span: None, allowed: 0.0, start: relative_start };
         if !f.fractional && fills_its_hand_after_its_window(f, a, t, mode, m, held)? {
             late.push(a.key.clone());
-            if f.fill_late {
+            if f.asked.fill_late_output_hands {
                 // `fill_late_output_hands`: open the whole output cycle, held to its planned hand with no slack
                 return Ok(tree.push(budget(1.0, f.output_cycle(m).ticks, 0.0)));
             }
@@ -800,8 +819,9 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         if f.fractional {
             return Ok(by_clock);
         }
-        // plannedItemsAndNoMore, a hand of slack
-        let budget = tree.push(budget(t.total.numerator(), f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal(), hand - 1.0));
+        // plannedItemsAndNoMore, a hand of slack; none with `exact_output_hands`
+        let slack = if f.asked.exact_output_hands { 0.0 } else { hand - 1.0 };
+        let budget = tree.push(budget(t.total.numerator(), f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal(), slack));
         return Ok(tree.all_or_any(true, vec![budget, by_clock]));
     }
     // an inserter into a burner that is not fuel-only (that one took its clock in `controls_of`) goes on as into any
@@ -816,8 +836,11 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let t = f.transfer(a)?;
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
+        // a machine that stops with less than a hand of a by-product fills the rest of the hand as it makes it, longer than
+        // the window into a terminal machine
+        let waits_for_a_hand = !a.items.contains(sm.main()) && sm.outputs.iter().any(|o| a.items.contains(&o.item) && o.blocked_at < a.hand_for(&o.item));
         let mut children = Vec::new();
-        if !f.fractional && terminal && !fractional_items {
+        if !f.fractional && terminal && !fractional_items && !waits_for_a_hand {
             children.push(to_machine_window(f, a, mi, m, tree)?);
         }
         children.push(from_machine_to_machine(f, a, (si, sm), (mi, m), tree)?);
@@ -835,7 +858,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
         let mut children = Vec::new();
-        let on_latch = f.belt_inputs_on_latch && feeds_a_late_output_hand_on_its_latch(f, t, m)?;
+        let on_latch = f.asked.belt_inputs_on_latch && feeds_a_late_output_hand_on_its_latch(f, t, m)?;
         if !f.fractional && terminal && !fractional_items && !on_latch {
             children.push(to_machine_window(f, a, mi, m, tree)?);
         }
@@ -857,9 +880,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     }
     if let (Some((smi, sm)), Some(c)) = (f.machine(&a.source), sink_chest) {
         // fromMachineToChest: a latch set where the chest has room for a hand of the machine's main product and the
-        // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`)
-        let item = f.world.machines[smi].output_item.ok_or("no item product")?;
-        let stack = a.hand_for(sm.main());
+        // machine holds one, released where the chest is full for it (any storage: `Container::space_for`, `is_full_for`).
+        // An inserter without the main product goes by its by-product, of which the machine may hold less than a hand
+        let main = f.world.machines[smi].output_item.ok_or("no item product")?;
+        let by_product = if a.items.is_empty() || a.items.contains(sm.main()) { None } else { sm.outputs.iter().find(|o| a.items.contains(&o.item)) };
+        let (item, stack) = match by_product.and_then(|o| Some((f.world.items.iter().position(|i| *i == o.item)?, o))) {
+            Some((item, o)) => (item, a.hand_for(&o.item).min(o.blocked_at)),
+            None => (main, a.hand_for(sm.main())),
+        };
         let base = tree.push(Node::ChestRoomAndHeld { container: c, machine: smi, item, stack });
         let release = tree.push(Node::ChestFullFor { container: c, item, trunk: false });
         return Ok(tree.push(Node::Latched { latched: false, base, release }));
@@ -886,12 +914,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     }
     let source_chest = f.labels.containers.iter().position(|(c, _)| *c == a.source);
     if let (Some(c), Some(_)) = (source_chest, sink_chest) {
-        // fromChestToChest: the source chest holds a stack of the inserter's in all, its items summed. An infinity chest
-        // never runs out, so its other takers change nothing
+        // fromChestToChest: the source chest holds a hand of the inserter in all, its items summed. The sum can be all of one
+        // item, and a small chest may never hold more than the smallest hand, so that one is enough. An infinity chest never
+        // runs out, so its other takers change nothing
         let takers = f.b.inserters.iter().filter(|o| o.source == a.source);
         let every_hand: f64 = takers.clone().map(|o| o.stack_size).sum();
         if takers.count() == 1 || matches!(f.world.containers[c].kind, ContainerKind::Constant) {
-            return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size }));
+            let smallest_hand = a.items.iter().map(|item| a.hand_for(item)).fold(a.stack_size, libm::fminimum);
+            return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: smallest_hand }));
         }
         // a chest that can run out keeps a full hand for each other taker, unless it has no room left for an item of this
         // inserter: a small chest, or one that other items fill, may never hold that many. A hand holds at most one stack
@@ -928,8 +958,9 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         if !a.items.contains(name) {
             continue;
         }
-        let Some(SinkInput { input, per_craft, limit, .. }) = f.sink_input(mi, m, name) else { continue };
-        let base = tree.push(Node::ChestFeeds { container: c, machine: mi, input, item, below: per_craft * 2.0 });
+        let Some(sink) = f.sink_input(mi, m, name) else { continue };
+        let (input, limit, below) = (sink.input, sink.limit, f.refill_below(m, &sink));
+        let base = tree.push(Node::ChestFeeds { container: c, machine: mi, input, item, below });
         let release = tree.push(Node::ChestStops { container: c, machine: mi, input, item, limit });
         latches.push(tree.push(Node::Latched { latched: false, base, release }));
     }

@@ -103,9 +103,12 @@ export function primaryTaktDefinition(run: () => BlueprintGenerationResult): Alt
 
 
 export function primaryDefinition(config: Config, options: GenerateClockOptions, report?: (detail: string) => void): AlternativeDefinition {
+    // The insertion limit of a machine that makes the target stops the hand that the room lets in. A recycler's can be too high
+    // for that, so every second window brings two hands
+    const lane_hand_room = config.setpoint.counts === "destroyed" ? "trial" : "always";
     const generate = (belt_config: Config, fuel_hand_room: boolean = false) => generateClockWithSwingBackoff(
         { ...belt_config, overrides: { ...belt_config.overrides, derive_clock_windows: false } },
-        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, onProgressDetail: report, takt_window_room: { call: "primary" } });
+        { ...options, verify_as_built: true, lane_hand_room, fuel_hand_room, onProgressDetail: report, takt_window_room: { call: "primary" } });
     const result = withFuelHandRoomWhereNeeded(() => generate(config), () => takesFuelOffABelt(config) ? generate(config, true) : undefined);
     if (result.exhaust !== undefined) {
         return { id: RESULTS_IN_TURN_ID, label: nameOf("exhaust"), description: RESULTS_IN_TURN_DESCRIPTION, strategy: "exhaust", run: () => result };
@@ -632,6 +635,43 @@ function alternativeDefinitionsFor(
             run: () => meteredTakersClock(config, quiet.logger ?? default_logger),
             fallback: true,
         },
+        // only for machines of unequal speed or productivity: exact hands gain some of those builds a stable clock and cost
+        // others theirs, so these are fallbacks too, and not made beside a stable clock
+        ...(context.machine_output_shares !== true ? [] : [{
+            id: "exact-hands",
+            label: `${TAKT_BATCHES}, exact hands`,
+            strategy: "batched_swings" as const,
+            description: `${TAKT_BATCHES} planned so that each output inserter moves its planned hands and no more, and the machines that make the item are refilled from the insertion limit on, not only when they run low. `
+                + "For machines of different speed or productivity that make the same item. Only made when no other clock is stable.",
+            run: () => generateClockWithSwingBackoff(base_config,
+                { ...quiet, exact_output_hands: true, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } }),
+            exact_hands: "own_cycles" as const,
+            no_shared_windows: true as const,
+            fallback: true,
+            only_without_stable: true as const,
+        }]),
+        ...(context.machine_output_shares !== true || observed_windows_over_limit ? [] : [{
+            id: "exact-hands-observed",
+            label: `${TIME_STUDY_WINDOWS_MAKER.label}, exact hands`,
+            strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands. Only made when no other clock is stable.`,
+            run: () => observedWindows({ ...quiet, exact_output_hands: true }, "ordinary"),
+            exact_hands: "own_cycles" as const,
+            no_shared_windows: true as const,
+            fallback: true,
+            only_without_stable: true as const,
+        }, {
+            id: "exact-hands-one-cycle",
+            label: `${TIME_STUDY_WINDOWS_MAKER.label}, exact hands, machines together`,
+            strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands, where the output inserters of all these machines open at the same interval. `
+                + "Only made when no other clock is stable.",
+            run: () => observedWindows({ ...quiet, exact_output_hands: true, one_output_cycle: true }, "ordinary"),
+            exact_hands: "one_cycle" as const,
+            no_shared_windows: true as const,
+            fallback: true,
+            only_without_stable: true as const,
+        }]),
     ];
 }
 

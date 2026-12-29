@@ -2,12 +2,29 @@ import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import type { PlannerNode } from "../../data-types/planner-facts";
 import type { BuildModel, ModelInserter } from "./build-model";
-import { DistinctClocks, merged, openKits, terminalsOf, wrap, type TickRange } from "./clock-parts";
+import { answersOf, DistinctClocks, merged, openKits, terminalsOf, wrap, type TickRange } from "./clock-parts";
 
 describe("merged", () => {
     it("joins ranges that overlap or touch, in any order", () => {
         expect(merged([[20, 25], [0, 3], [4, 6], [22, 23], [8, 9]])).toEqual([[0, 6], [8, 9], [20, 25]]);
         expect(merged([])).toEqual([]);
+    });
+});
+
+describe("the start that a hand answers", () => {
+    const ticks = [10, 24, 43], answers = (...late: number[]) => answersOf(ticks, late.map((it, latched_start) => ({ latched_start, late: it })), 100);
+
+    it("is the next one where every hand begins on it", () => {
+        expect(answers(14, 19, 67)).toEqual([{ start: 1, late: 0 }, { start: 2, late: 0 }, { start: 0, late: 0 }]);
+    });
+
+    it("stays its own where one hand comes before the next one", () => {
+        expect(answers(14, 18, 67)).toEqual([{ start: 0, late: 14 }, { start: 1, late: 18 }, { start: 2, late: 67 }]);
+    });
+
+    it("is the last start of the next hand that had come, where a hand has several", () => {
+        const late = [{ latched_start: 0, late: 40 }, { latched_start: 2, late: 70 }];
+        expect(answersOf(ticks, late, 100, new Set([2]))).toEqual([{ start: 2, late: 7 }, { start: 0, late: 3 }]);
     });
 });
 

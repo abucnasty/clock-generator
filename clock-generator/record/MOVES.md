@@ -15,6 +15,18 @@ Pitch Pickups now runs also where a clock made without a search is stable, on a 
 - config-LDS_240: `coordinated_sources` stays selected and gets other windows, 225 -> 75 wakeups a minute, period 96 -> 384 ticks, stable at 240 a second. It now takes windows from the Pitch Pickups clock, which was not made before (stable, 234.375 wakeups a minute).
 - Only a `pitch_pickups` clock more in the list, the same selected clock: blocked-blocked-output-turbo-stack-1, config-ADVANCED_CIRCUIT_240, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-GRENADE_240_FILLS_BELT_EXACTLY, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-LITHIUM_PLATE_80_SILO_CHEST, config-LOGISTIC_SCIENCE_240, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-unmirrored-backed-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed, variants-ADVANCED_CIRCUIT_240_BACKED_UP, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP
 
+## fix: check Euclidean Swings on its planned output swings in every check (#1630)
+
+Euclidean Swings can plan a number of output swings that is not whole. The checks before the selection used the rounded number, so on some periods they ran another period than the clock's. Now they use the planned number. No selected clock and no verdict moved.
+
+- config-ADVANCED_CIRCUIT_230: only a clock that is not selected: `euclidean_swings_subtick`, unstable before and after, 119.779 -> 114.909 a second, and with it its `results_sha256`. It plans 3.4375 output swings, and its rate was measured on 3.
+
+## fix: find a clock for more machines of unequal speed
+
+Where machines of unequal speed make one item and no clock so far is stable, the generator now tries up to three more clocks. One build has such machines. Its selected clock did not move.
+
+- variants-SUPERCAPACITOR_960_11_WITNESS: only a clock that is not selected: `takt_batches_observed_exact_hands` comes (unstable, 75.312 a second). The other clocks are the same.
+
 ## fix: give machines of unequal speed output swings that hold
 
 The planner opened the output inserters of all machines of one recipe at the same interval, also where the machines work at different speeds. Now a machine whose share of the output differs, and which cannot hold that share, gets an interval of its own. One build has such machines. Its selected clock did not move.

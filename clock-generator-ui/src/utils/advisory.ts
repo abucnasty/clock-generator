@@ -3,8 +3,10 @@ import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-genera
 import { OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from 'clock-generator/light';
 import { groundInsertersHeading } from './blueprintPaste';
 import { CHEST_TYPE_LABELS, type GroundInserterNote } from './configForm/formData';
-import { nameInSentence } from './entityLabel';
+import { nameInSentence, sentenceStart } from './entityLabel';
 import type { SharedDrillSlots } from './sharedDrillSlots';
+import type { SharedItemSlots } from './sharedItemSlots';
+import type { SharedItem, SharedSlots } from './sharedSlots';
 
 /**
  * The advisories of the Build check, as the engine gives each kind: its data (the inserters and numbers), or its words with
@@ -18,6 +20,7 @@ export type Advisory =
     | { kind: 'output-line-fallback' | 'output-line-blocked'; groups: readonly OutputLineAdvisoryGroup[] }
     | { kind: 'splitter-route-unchecked'; text: string }
     | { kind: 'shared-drill-slots'; shared: SharedDrillSlots }
+    | { kind: 'shared-item-slots'; shared: SharedItemSlots }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
@@ -26,6 +29,8 @@ export type Advisory =
     | { kind: 'copy-gap-needed'; text: string }
     /** The engine's words for each machine with one kind of prototype warning */
     | { kind: 'machine-prototype'; problem: MachinePrototypeIssue['kind']; machines: readonly { machine_id: number; message: string }[] };
+
+type SharedNoun = 'ore' | 'item';
 
 /** Every string of the advisories, in one place for the glossary and for review */
 export const ADVISORY_COPY = {
@@ -38,6 +43,7 @@ export const ADVISORY_COPY = {
         'output-line-blocked': OUTPUT_LINE_ADVISORY_COPY['shut-lane'].title,
         'splitter-route-unchecked': 'Clock unchecked across the splitter',
         'shared-drill-slots': 'Two ores share the free slots of one container',
+        'shared-item-slots': 'Two items share the free slots of one container',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
         'side-overfilled': 'Inserters drop more than one side of a belt carries',
@@ -79,10 +85,6 @@ export const ADVISORY_COPY = {
                 `The ${ores.map(({ name, drills }) => `mining ${drills === 1 ? 'drill' : 'drills'} for ${name}`).join(' and the ')} all drop into ${container}.`,
             several: (ores: string[], container: string) => `The mining drills for ${listed(ores)} all drop into ${container}.`,
         },
-        free: (count: number) => count === 1 ? '1 of its slots has no filter, so it takes the first ore that reaches it.'
-            : `${count} of its slots have no filter, so each slot takes the first ore that reaches it.`,
-        only_filtered: (ores: string[]) => `Only ${listed(ores)} ${ores.length === 1 ? 'has' : 'have'} filtered slots.`,
-        one_kind: 'A slot holds one kind of item.',
         shut_out: {
             two: 'When one ore fills all free slots, the other ore has no room, and the machine that needs it stops.',
             two_one_free: 'When one ore fills the free slot, the other ore has no room, and the machine that needs it stops.',
@@ -93,14 +95,34 @@ export const ADVISORY_COPY = {
             several_some_filtered: 'When other ores fill all free slots, an ore without filtered slots has no room, and the machine that needs it stops.',
             several_some_filtered_one_free: 'When another ore fills the free slot, an ore without filtered slots has no room, and the machine that needs it stops.',
         },
+    },
+    /** Each part is chosen on its own by what is true of the case (`sharedItemSlotsRows`); `room` is the container's free slots */
+    sharedItemSlots: {
+        title_several: 'Several items share the free slots of one container',
+        go_into: (items: string[], container: string) => `${sentenceStart(listed(items))} ${items.length === 2 ? 'both' : 'all'} go into ${container}.`,
+        room: (free: number) => free === 1 ? 'the free slot' : 'all free slots',
+        shut_out: {
+            two: (room: string) => `When one item stops for a while, the other can fill ${room}. The first item then has no room when it comes back,`,
+            two_one_filtered: (filtered: string, other: string, room: string) =>
+                `When ${other} stops for a while, ${filtered} can fill ${room}. ${sentenceStart(other)} then has no room when it comes back,`,
+            several: (room: string) => `When an item without a filtered slot stops for a while, the others can fill ${room}. That item then has no room when it comes back,`,
+        },
+        no_recovery: 'and the build does not go back to its rate by itself.',
+    },
+    /** What the advisories about ores and about items share, with the word for what goes into the container (`sharedSlotsWords`) */
+    sharedSlots: {
+        free: (count: number, noun: SharedNoun) => count === 1 ? `1 of its slots has no filter, so it takes the first ${noun} that reaches it.`
+            : `${count} of its slots have no filter, so each slot takes the first ${noun} that reaches it.`,
+        only_filtered: (names: string[]) => `Only ${listed(names)} ${names.length === 1 ? 'has' : 'have'} filtered slots.`,
+        one_kind: 'A slot holds one kind of item.',
         filter: {
-            two: (ores: string[], container: string) => `In the game, filter slots of ${container} for ${ores[0]} and other slots for ${ores[1]}, then import the build again.`,
-            one_free: (container: string) => `In the game, give each ore a filtered slot of its own in ${container}, then import the build again.`,
+            two: (names: string[], container: string) => `In the game, filter slots of ${container} for ${names[0]} and other slots for ${names[1]}, then import the build again.`,
+            one_free: (container: string, noun: SharedNoun) => `In the game, give each ${noun} a filtered slot of its own in ${container}, then import the build again.`,
             two_one_filtered: (other: string, container: string) => `In the game, filter slots of ${container} for ${other} too, then import the build again.`,
             two_one_filtered_one_free: (other: string, container: string) => `In the game, filter the free slot of ${container} for ${other}, then import the build again.`,
-            several: (container: string) => `In the game, filter slots of ${container} for each of these ores, then import the build again.`,
+            several: (container: string, noun: SharedNoun) => `In the game, filter slots of ${container} for each of these ${noun}s, then import the build again.`,
         },
-        other_ways: 'You can also set the filters here, under Filtered slots. Or use one container for each ore.',
+        other_ways: (noun: SharedNoun) => `You can also set the filters here, under Filtered slots. Or use one container for each ${noun}.`,
     },
     pickupNotTested: {
         why: 'The timing of this belt pickup is not tested in the game.',
@@ -110,38 +132,50 @@ export const ADVISORY_COPY = {
     },
 };
 
-/** What, why and what to do of an advisory about shared slots, with the ores and the container of the build */
-export function sharedDrillSlotsRows({ chest_id, type, ores, free, one_of_several }: SharedDrillSlots, itemLabel: (item: ItemRef) => string): [string, string][] {
-    const words = ADVISORY_COPY.sharedDrillSlots;
-    const named = ores.map(ore => ({ ...ore, name: nameInSentence(itemLabel(ore.item)) }));
-    const names = named.map(ore => ore.name);
-    const filtered = named.filter(ore => ore.has_filtered_slot).map(ore => ore.name);
-    const unfiltered = named.filter(ore => !ore.has_filtered_slot).map(ore => ore.name);
+/** What the advisories about shared slots say alike: the names in a sentence, and the three rows around the sentences of their own */
+function sharedSlotsWords({ chest_id, type, free, one_of_several }: SharedSlots, items: readonly SharedItem[], noun: SharedNoun, itemLabel: (item: ItemRef) => string) {
+    const words = ADVISORY_COPY.sharedSlots;
+    const nameOf = ({ item }: SharedItem) => nameInSentence(itemLabel(item));
+    const names = items.map(nameOf);
+    const filtered = items.filter(row => row.has_filtered_slot).map(nameOf);
+    const unfiltered = items.filter(row => !row.has_filtered_slot).map(nameOf);
     const kind = CHEST_TYPE_LABELS[type].toLowerCase();
     const container = one_of_several ? `${kind} ${chest_id}` : `the ${kind}`;
-    const what = [words.free(free), ...(filtered.length > 0 ? [words.only_filtered(filtered)] : [])].join(' ');
-    let drops: string, shut_out: string, filter: string;
-    if (ores.length > 2) {
-        drops = words.drops.several(names, container);
-        shut_out = filtered.length > 0
-            ? free === 1 ? words.shut_out.several_some_filtered_one_free : words.shut_out.several_some_filtered
-            : free === 1 ? words.shut_out.several_one_free : words.shut_out.several;
-        filter = free === 1 ? words.filter.one_free(container) : words.filter.several(container);
-    } else {
-        drops = ores.some(ore => ore.drills > 1) ? words.drops.two_several_drills(named, container) : words.drops.two(names, container);
-        if (filtered.length > 0) {
-            shut_out = (free === 1 ? words.shut_out.two_one_filtered_one_free : words.shut_out.two_one_filtered)(filtered[0], unfiltered[0]);
-            filter = (free === 1 ? words.filter.two_one_filtered_one_free : words.filter.two_one_filtered)(unfiltered[0], container);
-        } else {
-            shut_out = free === 1 ? words.shut_out.two_one_free : words.shut_out.two;
-            filter = free === 1 ? words.filter.one_free(container) : words.filter.two(names, container);
-        }
-    }
-    return [
-        [ADVISORY_COPY.labels.what, `${drops} ${what}`],
+    const two_one_filtered = items.length === 2 && filtered.length > 0;
+    const filter = two_one_filtered ? (free === 1 ? words.filter.two_one_filtered_one_free : words.filter.two_one_filtered)(unfiltered[0], container)
+        : free === 1 ? words.filter.one_free(container, noun)
+            : items.length > 2 ? words.filter.several(container, noun) : words.filter.two(names, container);
+    const rows = (brought: string, shut_out: string): [string, string][] => [
+        [ADVISORY_COPY.labels.what, [brought, words.free(free, noun), ...(filtered.length > 0 ? [words.only_filtered(filtered)] : [])].join(' ')],
         [ADVISORY_COPY.labels.why, `${words.one_kind} ${shut_out}`],
-        [ADVISORY_COPY.labels.fix, `${filter} ${words.other_ways}`],
+        [ADVISORY_COPY.labels.fix, `${filter} ${words.other_ways(noun)}`],
     ];
+    return { names, filtered, unfiltered, container, rows };
+}
+
+/** What, why and what to do of an advisory about slots that ores share, with the ores and the container of the build */
+export function sharedDrillSlotsRows(shared: SharedDrillSlots, itemLabel: (item: ItemRef) => string): [string, string][] {
+    const { ores, free } = shared;
+    const { drops, shut_out } = ADVISORY_COPY.sharedDrillSlots;
+    const { names, filtered, unfiltered, container, rows } = sharedSlotsWords(shared, ores, 'ore', itemLabel);
+    if (ores.length > 2) {
+        return rows(drops.several(names, container), filtered.length > 0
+            ? free === 1 ? shut_out.several_some_filtered_one_free : shut_out.several_some_filtered
+            : free === 1 ? shut_out.several_one_free : shut_out.several);
+    }
+    return rows(ores.some(ore => ore.drills > 1) ? drops.two_several_drills(ores.map(({ drills }, index) => ({ name: names[index], drills })), container) : drops.two(names, container),
+        filtered.length > 0 ? (free === 1 ? shut_out.two_one_filtered_one_free : shut_out.two_one_filtered)(filtered[0], unfiltered[0])
+            : free === 1 ? shut_out.two_one_free : shut_out.two);
+}
+
+/** What, why and what to do of an advisory about slots that items share, with the items and the container of the build */
+export function sharedItemSlotsRows(shared: SharedItemSlots, itemLabel: (item: ItemRef) => string): [string, string][] {
+    const words = ADVISORY_COPY.sharedItemSlots;
+    const { names, filtered, unfiltered, container, rows } = sharedSlotsWords(shared, shared.items, 'item', itemLabel);
+    const room = words.room(shared.free);
+    const shut_out = names.length > 2 ? words.shut_out.several(room)
+        : filtered.length > 0 ? words.shut_out.two_one_filtered(filtered[0], unfiltered[0], room) : words.shut_out.two(room);
+    return rows(words.go_into(names, container), `${shut_out} ${words.no_recovery}`);
 }
 
 /** "11", "11 and 12", "11, 12 and 13" */
@@ -156,6 +190,7 @@ export function advisoryLine(advisory: Advisory): string {
     if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
     if (advisory.kind === 'side-loaded-drop' && advisory.drops.some(drop => drop.unmapped_copies !== undefined)) return UNMAPPED_SIDE_LOAD_TITLE;
     if (advisory.kind === 'shared-drill-slots' && advisory.shared.ores.length > 2) return ADVISORY_COPY.sharedDrillSlots.title_several;
+    if (advisory.kind === 'shared-item-slots' && advisory.shared.items.length > 2) return ADVISORY_COPY.sharedItemSlots.title_several;
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 

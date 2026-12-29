@@ -77,7 +77,7 @@ export function sourceItemsOf(
 }
 
 /** The parts of the build that bring items into a container */
-interface Suppliers {
+export interface Suppliers {
     machines: MachineFormData[];
     belts: BeltFormData[];
     chests: ChestFormData[];
@@ -89,7 +89,7 @@ interface Suppliers {
 const isContainer = (chest: ChestFormData): chest is ContainerChestFormData => !isBufferChest(chest) && !isInfinityChest(chest);
 
 /** What the build puts into a container, also through other containers, as the engine's `itemsPutInto` follows them */
-function itemsPutInto(container: ContainerChestFormData, suppliers: Suppliers): ItemRef[] {
+export function itemsPutInto(container: ContainerChestFormData, suppliers: Suppliers): ItemRef[] {
     const { machines, chests, getRecipeInfo, inserters, drills } = suppliers;
     const sourceContainer = ({ source, filters }: InserterFormData) => filters?.length || source.type !== 'chest' ? undefined
         : chests.find((chest): chest is ContainerChestFormData => chest.id === source.id && isContainer(chest));
@@ -155,7 +155,7 @@ function removedBy(source: EntityRef, chests: ChestFormData[]): ItemRef[] {
 }
 
 /** Whether an inserter's filters let the item through; no filters take every item */
-function filtersTake(inserter: InserterFormData, item: ItemRef): boolean {
+export function filtersTake(inserter: InserterFormData, item: ItemRef): boolean {
     const filters = inserter.filters?.filter(isItemRef) ?? [];
     return filters.length === 0 || filters.some(entry => sameItem(entry, item)) === (inserter.filter_mode !== 'blacklist');
 }

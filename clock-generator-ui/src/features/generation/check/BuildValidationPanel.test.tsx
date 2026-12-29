@@ -72,6 +72,29 @@ it.each([
     ]);
 });
 
+it('says what, why and what to do when inserters bring two items into the free slots of a car', async () => {
+    const supplies = ['iron-plate', 'copper-cable'].map((item, index) => infinityChest(index + 3, { item_filter: [{ item_name: fixtureItem(item), request_count: 200 }] }));
+    const chests = [containerChest(2, 'car'), ...supplies];
+    const machines = [machine(1, { recipe: recipeRef('electronic-circuit') })];
+    const inserters = [
+        ...supplies.map(({ id }, index) => inserter(index + 1, { source: { type: 'chest', id }, sink: { type: 'chest', id: 2 } })),
+        inserter(3, { source: { type: 'chest', id: 2 }, sink: { type: 'machine', id: 1 } }),
+    ];
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests, inserters, machines, belts: [], chest_issues: [], coverageText: () => '',
+        getRecipeInfo: () => ({ ingredients: ['iron-plate', 'copper-cable'].map(name => fixtureItem(name)), results: [fixtureItem('electronic-circuit')] }) });
+    expect(issues).toMatchObject([{ severity: 'warning', blocks_generation: false }]);
+    const { user } = show(<BuildValidationPanel issues={issues} machines={machines} belts={[]} chests={chests} inserters={inserters}
+        onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />, { names: names({ 'iron-plate': 'Iron plate', 'copper-cable': 'Copper cable' }) });
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Two items share the free slots of one container' });
+    expect(within(dialog).getAllByRole('term').map(term => term.textContent)).toEqual(['What', 'Why', 'What to do']);
+    expect(within(dialog).getAllByRole('definition').map(row => row.textContent)).toEqual([
+        'Iron plate and copper cable both go into the car. 80 of its slots have no filter, so each slot takes the first item that reaches it.',
+        'A slot holds one kind of item. When one item stops for a while, the other can fill all free slots. The first item then has no room when it comes back, and the build does not go back to its rate by itself.',
+        'In the game, filter slots of the car for iron plate and other slots for copper cable, then import the build again. You can also set the filters here, under Filtered slots. Or use one container for each item.',
+    ]);
+});
+
 it.each([
     { to: 'the empty-infinity-chest repair that subsumes a rejected recycler output', chests: [chest],
         inserters: [inserter(3, { source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })],

@@ -228,5 +228,7 @@ it.each(['shown', 'opened but not shown yet'])('writes no late research profile 
     cleanup();
     await openPage();
     await waitFor(() => expect(document.body.textContent).toContain('Inserters (2)'), { timeout: 5000 });
+    expect(activeKey()).toBe(other_key);
     expect(stored()).toEqual(other);
+    expect(JSON.parse(localStorage.getItem(left_key)!)).toEqual(left);
 });

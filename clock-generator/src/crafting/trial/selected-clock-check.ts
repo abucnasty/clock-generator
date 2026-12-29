@@ -97,7 +97,8 @@ export interface FinishedClock extends Omit<CheckedClock, "config" | "windows">,
     unused_machines?: UnusedMachine[];
     /**
      * The output swings the clock is verified on (`verificationPlanningConfigOf`), and the output cycles it was made on where a
-     * search set them (`withPlanningPeriod`). Without `lcm` the cycles are the plan's own.
+     * search set them (`withPlanningPeriod`). Without `lcm` the cycles are the plan's own, and without `terminal_swing_count`
+     * the swings are: a planned count that is not whole (Euclidean Swings) is left out.
      */
     planned: { terminal_swing_count?: number; lcm?: number };
 }
