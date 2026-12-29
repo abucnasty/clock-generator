@@ -253,10 +253,16 @@ describe("a machine that waits for the by-product of a machine that is full of i
         "Machine 2 needs 0.01 jellynut seed a second, but machine 1 makes only 0.005: it stops when it is full of jelly, and only 1 jelly a second are taken away. Take more jelly away from machine 1.");
     });
 
+    const cannot_clock = "Machine 2 waits for jellynut seed, which machine 1 makes only as a by-product, and machine 1 is full of jelly before it makes enough. The clock generator cannot clock that yet.";
     it("is refused where the by-product goes through a car that the main product fills", () => {
         const config = seedBuild(furnace, ore, 16);
         refuses(ConfigSchema.parse({ ...config, chests: [...config.chests!, { id: 14, type: "car" }],
-            inserters: [...config.inserters.filter(it => it.id !== 4), arm(4, machine(1), chest(14), "jellynut-seed", "jelly"), arm(7, chest(14), machine(2), "jellynut-seed")] }),
-        "Machine 2 waits for jellynut seed, which machine 1 makes only as a by-product, and machine 1 is full of jelly before it makes enough. The clock generator cannot clock that yet.");
+            inserters: [...config.inserters.filter(it => it.id !== 4), arm(4, machine(1), chest(14), "jellynut-seed", "jelly"), arm(7, chest(14), machine(2), "jellynut-seed")] }), cannot_clock);
     });
+
+    it.each([["its fuel", furnace, ore, 16], ["an ingredient", soil, ground, 10]])(
+        "is refused where the inserter that removes the main product removes the by-product too, which is %s", (_as, second, ingredients, hand) => {
+            const config = seedBuild(second, ingredients, hand);
+            refuses(ConfigSchema.parse({ ...config, inserters: config.inserters.map(it => it.id === 3 ? { ...it, filters: [itemRef("jelly"), itemRef("jellynut-seed")] } : it) }), cannot_clock);
+        });
 });

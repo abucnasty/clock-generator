@@ -83,7 +83,11 @@ impl ByProductWait {
             found.is_some() && at_limit || self.watch.came_back(world, found)?
         };
         if begins {
-            (self.empties, self.refusal) = (true, refusal(world, labels));
+            self.refusal = refusal(world, labels);
+            if waiting.iter().any(|&at| is_thrown_away(world, &self.needs[at])) {
+                if let Some(refusal) = self.refusal.take() { return Err(refusal); }
+            }
+            self.empties = true;
         }
         for need in waiting.iter().filter(|_| self.empties).map(|&at| &self.needs[at]) {
             for &maker in &need.makers {
@@ -92,6 +96,15 @@ impl ByProductWait {
         }
         Ok(begins)
     }
+}
+
+/// Whether an inserter also takes the item from one of its makers into an infinity chest that no inserter takes it from: no
+/// plan says how much that is, so none can say what is left for the place
+fn is_thrown_away(world: &World, need: &Need) -> bool {
+    let carries = || world.inserters.iter().filter(|ins| ins.items.contains(&need.item));
+    carries().any(|ins| matches!((&ins.pickup, &ins.drop), (Pickup::Machine { machine, .. }, Drop::Container { container })
+        if need.makers.contains(machine) && matches!(world.containers[*container].kind, ContainerKind::Constant)
+            && !carries().any(|o| matches!(&o.pickup, Pickup::Container { container: from, .. } if from == container))))
 }
 
 /// Every machine that the item can come from, straight or through chests; none where it can also come from elsewhere
