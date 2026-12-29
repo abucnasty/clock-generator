@@ -43,7 +43,7 @@ describe("tightening of a selected Coordinated Sources clock", () => {
     let priced: Parameters<typeof pricing.priceClockLedger>[];
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.LDS_240);
+        config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
         const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
         try {
             const captured = captureTightenSelectedInput(() => generateClockAlternatives(config, { ...options, prove_selected_clock: true }));
