@@ -102,24 +102,7 @@ function itemsPerWindowCycle(check: SimulationStabilityCheck): number {
         : check.actual_output_items;
 }
 
-const cached_slot_clocks = new Map<number, ReturnType<typeof generateClockAlternatives>>();
-const generateSlotClock = (storage_size: number) => {
-    let result = cached_slot_clocks.get(storage_size);
-    if (!result) {
-        result = generateClockAlternatives(beltThroughChest(storage_size), { logger: quiet });
-        cached_slot_clocks.set(storage_size, result);
-    }
-    return result;
-};
-
 describe("a belt that feeds a machine through a steel chest with a slot limit of 4", () => {
-    // red today: the selected clock is the unstable 0.75 a second clock
-    it("clocks: the selected clock is stable at 2 a second", () => {
-        const selected = selectedAlternativeOf(generateSlotClock(4));
-        expect({ verdict: selected.verdict, items_per_second: selected.assessment.items_per_second })
-            .toEqual({ verdict: "stable", items_per_second: 2 });
-    });
-
     // red today: inserter 4 drops 48 circuits in the 11 window cycles of the planning run, a hand of 16 every third
     // window cycle: its window opens for 12 ticks a window cycle, and the machine holds no more than 6 circuits
     it("plans its output: the planning run's output inserter drops its 16 circuits a window cycle", () => {
@@ -138,7 +121,7 @@ describe("a belt that feeds a machine through a steel chest with a slot limit of
 describe("a belt that feeds a machine through a steel chest, at every slot limit", () => {
     // red today at 1 to 32 slots: the selected clock is the unstable 0.75 a second clock
     it.each([1, 4, 8, 16, 32, 36, 48])("clocks a chest of %i slots: the selected clock is stable at 2 a second", storage_size => {
-        const selected = selectedAlternativeOf(generateSlotClock(storage_size));
+        const selected = selectedAlternativeOf(generateClockAlternatives(beltThroughChest(storage_size), { logger: quiet }));
         expect({ verdict: selected.verdict, items_per_second: selected.assessment.items_per_second })
             .toEqual({ verdict: "stable", items_per_second: 2 });
     });

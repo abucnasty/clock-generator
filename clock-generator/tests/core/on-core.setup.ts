@@ -7,6 +7,13 @@ import { coreMissing, openCoreForTests, verdictOf } from './core-backend';
 const ROOT = path.resolve(__dirname, '../..');
 const missing = coreMissing();
 const out = process.env.CLOCK_CORE_TESTS_OUT;
+declare module 'vitest' {
+    interface TaskMeta {
+        /** Why the test was skipped: the JSON reporter writes a test's meta, and not the note of its skip */
+        skip_reason?: string;
+    }
+}
+
 let core: ReturnType<typeof openCoreForTests> | undefined;
 beforeAll(() => {
     if (missing === undefined) core = openCoreForTests();
@@ -20,7 +27,9 @@ afterAll(() => {
 beforeEach(context => {
     const open = core;
     if (open === undefined) {
-        context.skip(missing ?? 'the core is not open');
+        const reason = missing ?? 'the core is not open';
+        context.task.meta.skip_reason = reason;
+        context.skip(reason);
         return;
     }
     const { task } = context;
