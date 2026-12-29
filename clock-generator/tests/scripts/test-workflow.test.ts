@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { folderOf, readWorkflow, vitestOptions, type Job, type Step } from '../ci/workflow';
+import { assignsTestsRequired, folderOf, readWorkflow, setsTestsRequired, vitestOptions, type Job, type Step } from '../ci/workflow';
 import { python } from './python';
 
 const repository = path.resolve(__dirname, '../../..');
@@ -15,18 +16,6 @@ const action = parse(read('.github/actions/rust-core/action.yml')) as {
     outputs: Record<string, { value: string }>;
     runs: { steps: { name: string; id?: string; if?: string; uses?: string; run?: string; 'continue-on-error'?: boolean; env?: Record<string, string>; with?: Record<string, string> }[] };
 };
-/** The sections of a TOML file with their `key = value` pairs, each value as it is written: enough for the files read here */
-function tomlSections(text: string): Record<string, Record<string, string>> {
-    const sections: Record<string, Record<string, string>> = {};
-    let section: Record<string, string> = {};
-    for (const line of text.split(/\r?\n/)) {
-        const header = /^\s*\[(.+)\]\s*(?:#.*)?$/.exec(line);
-        const pair = /^\s*([\w-]+)\s*=\s*("[^"]*"|[^\s#]+)\s*(?:#.*)?$/.exec(line);
-        if (header) section = sections[header[1].trim()] ??= {};
-        else if (pair) section[pair[1]] = pair[2];
-    }
-    return sections;
-}
 const actionStep = (name: string) => action.runs.steps.find(step => step.name === name)!;
 
 type Context = Record<string, string | boolean>;
@@ -244,11 +233,10 @@ const docs_step = 'docs / Bold labels of the user topics';
 
 /** Every way in which the variable that makes tests required is not on exactly the steps that run a suite, each on the step itself */
 function wrongRequirements({ jobs, ...rest }: { jobs: Record<string, Job> }): string[] {
-    const named = (value: unknown) => JSON.stringify(value).includes('TESTS_REQUIRED');
     return [
-        ...named(rest) ? ['the workflow names it'] : [],
+        ...setsTestsRequired(rest) ? ['the workflow sets it'] : [],
         ...Object.entries(jobs).flatMap(([id, { steps = [], ...job }]) => [
-            ...named(job) ? [`the job ${id} names it`] : [],
+            ...setsTestsRequired(job) ? [`the job ${id} sets it`] : [],
             ...steps.flatMap(step => {
                 const name = `${id} / ${label(step)}`;
                 const { TESTS_REQUIRED: value, ...env } = step.env ?? {};
@@ -256,11 +244,25 @@ function wrongRequirements({ jobs, ...rest }: { jobs: Record<string, Job> }): st
                 return [
                     ...suite && value !== '1' ? [`${name} runs a suite and sets ${value}`] : [],
                     ...!suite && value !== undefined ? [`${name} runs no suite and sets it`] : [],
-                    ...named({ ...step, env }) ? [`${name} names it elsewhere`] : [],
+                    ...setsTestsRequired({ ...step, env }) ? [`${name} sets it elsewhere`] : [],
                 ];
             }),
         ]),
     ];
+}
+
+// what else could set the variable for those steps: the other workflows, the actions, the scripts, and the npm scripts that two of them run through
+const other_files = [
+    ...['.github/workflows', '.github/actions', '.github/scripts'].flatMap(folder => readdirSync(path.join(repository, folder), { recursive: true, withFileTypes: true })
+        .filter(entry => entry.isFile()).map(entry => path.relative(repository, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))),
+    'clock-generator/package.json', 'clock-generator-ui/package.json',
+].filter(file => file !== '.github/workflows/test.yml');
+
+/** Whether a file of these sets the variable. A file of another kind than YAML and package.json is read as shell text */
+function fileSetsIt(file: string, text: string): boolean {
+    if (/\.ya?ml$/.test(file)) return setsTestsRequired(parse(text));
+    if (!file.endsWith('/package.json')) return assignsTestsRequired(text);
+    return Object.values((JSON.parse(text) as { scripts: Record<string, string> }).scripts).some(assignsTestsRequired);
 }
 
 describe('the runs that must execute tests', () => {
@@ -272,25 +274,24 @@ describe('the runs that must execute tests', () => {
         // it filters by folder: what else those projects have is not missing there
         expect(vitestRuns(workflow.step('docs', 'Bold labels of the user topics').run!, 'clock-generator'))
             .toEqual([['run', '--project', 'unit', '--project', 'unit-shared', 'tests/docs', '--reporter=default']]);
-        // no other workflow and no action sets it for them
-        const others = ['.github/workflows', '.github/actions', '.github/scripts'].flatMap(folder => readdirSync(path.join(repository, folder), { recursive: true, withFileTypes: true }))
-            .filter(entry => entry.isFile()).map(entry => path.relative(repository, path.join(entry.parentPath, entry.name))).filter(file => file !== path.normalize('.github/workflows/test.yml'));
-        expect(others.length).toBeGreaterThan(0);
-        expect(others.filter(file => read(file).includes('TESTS_REQUIRED'))).toEqual([]);
+        for (const kind of [/^\.github\/workflows\//, /^\.github\/actions\//, /^\.github\/scripts\/.+\.sh$/]) expect(other_files.some(file => kind.test(file)), String(kind)).toBe(true);
+        expect(other_files.filter(file => fileSetsIt(file, read(file)))).toEqual([]);
     });
 
-    const change = (name: string, edit: (step: Step, job: Job) => void) => {
+    const change = (name: string, edit: (step: Step, job: Job, whole: { env: Record<string, string> }) => void) => {
         const [id, step_name] = name.split(' / ');
         const changed = structuredClone({ env: workflow.env, jobs: workflow.jobs });
-        edit(changed.jobs[id].steps!.find(step => step.name === step_name)!, changed.jobs[id]);
+        edit(changed.jobs[id].steps!.find(step => step.name === step_name)!, changed.jobs[id], changed);
         return wrongRequirements(changed);
     };
 
-    it.each(suite_steps)('finds the variable missing, off or on the job of %s', name => {
+    it.each(suite_steps)('finds the variable missing, off, on the job or on the workflow of %s', name => {
         expect(change(name, step => { delete step.env!.TESTS_REQUIRED; })).toEqual([`${name} runs a suite and sets undefined`]);
         expect(change(name, step => { step.env!.TESTS_REQUIRED = '0'; })).toEqual([`${name} runs a suite and sets 0`]);
         expect(change(name, (step, job) => { delete step.env!.TESTS_REQUIRED; job.env = { TESTS_REQUIRED: '1' }; }))
-            .toEqual([`the job ${name.split(' / ')[0]} names it`, `${name} runs a suite and sets undefined`]);
+            .toEqual([`the job ${name.split(' / ')[0]} sets it`, `${name} runs a suite and sets undefined`]);
+        expect(change(name, (step, _, whole) => { delete step.env!.TESTS_REQUIRED; whole.env.TESTS_REQUIRED = '1'; }))
+            .toEqual(['the workflow sets it', `${name} runs a suite and sets undefined`]);
     });
 
     it.each([
@@ -303,7 +304,84 @@ describe('the runs that must execute tests', () => {
 
     it('finds the variable on a step that runs no suite, on the docs checks and in a command', () => {
         for (const name of ['unit-shards / Build', docs_step]) expect(change(name, step => { step.env = { TESTS_REQUIRED: '1' }; })).toEqual([`${name} runs no suite and sets it`]);
-        expect(change('unit-shards / Unit tests', step => { step.run = `TESTS_REQUIRED=0 ${step.run}`; })).toEqual(['unit-shards / Unit tests names it elsewhere']);
+        expect(change('unit-shards / Unit tests', step => { step.run = `TESTS_REQUIRED=0 ${step.run}`; })).toEqual(['unit-shards / Unit tests sets it elsewhere']);
+        expect(change('unit-shards / Build', step => { step.run = `echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n${step.run}`; })).toEqual(['unit-shards / Build sets it elsewhere']);
+    });
+
+    it('finds the variable on a container and in the shell of a job', () => {
+        for (const more of [{ container: { image: 'node', env: { TESTS_REQUIRED: '0' } } }, { defaults: { run: { shell: 'env TESTS_REQUIRED=0 bash {0}' } } }]) {
+            expect(change('core / Tests', (_, job) => { Object.assign(job, more); })).toEqual(['the job core sets it']);
+        }
+    });
+
+    it('takes comments, messages and names in test.yml that only mention the variable', () => {
+        const text = read('.github/workflows/test.yml');
+        for (const [from, to] of [
+            ['jobs:\n', '# TESTS_REQUIRED=0 would let a shard without tests pass\njobs:\n'],
+            ['- name: Runner\n', '- name: Runner, without TESTS_REQUIRED\n'],
+            ['          TREE=$(git', '          # the steps with TESTS_REQUIRED are in other jobs\n          echo "TESTS_REQUIRED decides this"\n          TREE=$(git'],
+        ]) {
+            const changed = text.replace(from, to);
+            expect(changed).not.toBe(text);
+            expect(wrongRequirements(readWorkflow(changed))).toEqual([]);
+        }
+    });
+
+    it.each([
+        ['TESTS_REQUIRED=0 npx vitest run'], ['npm ci && TESTS_REQUIRED= npm test'], ['CI=1 TESTS_REQUIRED="0" npm test'], ['export TESTS_REQUIRED=0'], ['export CI TESTS_REQUIRED'],
+        ['env CI=1 TESTS_REQUIRED=0 npm test'], ['env -u TESTS_REQUIRED npm test'], ['env \'TESTS_REQUIRED=0\' npm test'], ['cross-env TESTS_REQUIRED=0 vitest run'],
+        ['unset TESTS_REQUIRED'], ['unset \\\n  TESTS_REQUIRED'], [': "${TESTS_REQUIRED:=0}"'],
+        ['echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"'], ['echo TESTS_REQUIRED=0 >> $GITHUB_ENV'], ["echo 'TESTS_REQUIRED=0' | tee -a ${GITHUB_ENV}"],
+        ['{ echo "CI=1"; echo "TESTS_REQUIRED=0"; } >> "$GITHUB_ENV"'], ['echo "TESTS_REQUIRED<<END" >> "$GITHUB_ENV"'],
+        ["printf 'CI=1\\nTESTS_REQUIRED=0\\n' >> \"$GITHUB_ENV\""], ["printf '%s=%s\\n' TESTS_REQUIRED 0 >> \"$GITHUB_ENV\""],
+        ['cat >> "$GITHUB_ENV" <<END\nTESTS_REQUIRED=0\nEND'], ["cat <<'END' >> $GITHUB_ENV\nCI=1\nTESTS_REQUIRED=0\nEND"],
+        // a comment or a message does not hide what comes before or after it
+        ['echo "a # b"; export TESTS_REQUIRED=0'], ["echo 'it # is' && unset TESTS_REQUIRED"], ['echo "$(echo " # ")"; export TESTS_REQUIRED=0'], ['# why \\\nexport TESTS_REQUIRED=0'],
+        ['export TESTS_REQUIRED=0 # why'], ['echo "TESTS_REQUIRED decides this"; unset TESTS_REQUIRED'], ['echo "TESTS_REQUIRED" | xargs unset'],
+    ])('finds the assignment in %j', text => {
+        expect(assignsTestsRequired(text)).toBe(true);
+    });
+
+    it.each([
+        ['# TESTS_REQUIRED=0 would let it pass'], ['npm ci # GitHub\'s step sets "TESTS_REQUIRED"'], ['cat "$(ls "$DIR")" # not TESTS_REQUIRED'], ['if true; then\n  # TESTS_REQUIRED\n  npm ci\nfi'],
+        ['echo "TESTS_REQUIRED decides this"'], ['echo TESTS_REQUIRED decides this >&2'], ['[ -d dist ] || { echo "::error::see TESTS_REQUIRED" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }'],
+        ['[ "$TESTS_REQUIRED" = 1 ] && echo "$TESTS_REQUIRED"'], ['if [ -n "${TESTS_REQUIRED:-}" ]; then npm test; fi'], ['echo "required=$TESTS_REQUIRED" >> "$GITHUB_ENV"'],
+        ['echo "${{ env.TESTS_REQUIRED }}"'], ['MY_TESTS_REQUIRED=0 TESTS_REQUIRED_BY=me npm test'], ['echo "tree=$TREE" >> "$GITHUB_ENV"'],
+    ])('finds none in %j', text => {
+        expect(assignsTestsRequired(text)).toBe(false);
+    });
+
+    // each a change of a real file, as [file, text, text in its place]
+    const release_yml = '.github/workflows/release.yml';
+    const action_yml = '.github/actions/rust-core/action.yml';
+    const job_due = '.github/scripts/job-due.sh';
+    const edited = (file: string, from: string, to: string) => {
+        const text = read(file);
+        const changed = text.replace(from, () => to);
+        expect(changed).not.toBe(text);
+        return fileSetsIt(file, changed);
+    };
+
+    it.each([
+        ['another workflow', release_yml, '\nenv:\n', "\nenv:\n  TESTS_REQUIRED: '0'\n"],
+        ['a run block of another workflow', release_yml, 'run: |\n', 'run: |\n          export TESTS_REQUIRED=0\n'],
+        ['an action', action_yml, 'env:\n', "env:\n        TESTS_REQUIRED: '0'\n"],
+        ['a run block of an action', action_yml, 'run: |\n', 'run: |\n        echo "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n'],
+        ['a script', job_due, 'set -euo pipefail\n', 'set -euo pipefail\necho "TESTS_REQUIRED=0" >> "$GITHUB_ENV"\n'],
+        ['an npm script of the engine', 'clock-generator/package.json', '"npm run compile && vitest run"', '"npm run compile && TESTS_REQUIRED=0 vitest run"'],
+        ['an npm script of the page', 'clock-generator-ui/package.json', '"vitest run samples"', '"TESTS_REQUIRED=0 vitest run samples"'],
+    ])('finds the variable in %s', (_, file, from, to) => {
+        expect(edited(file, from, to)).toBe(true);
+    });
+
+    it.each([
+        ['a comment of another workflow', release_yml, 'jobs:\n', '# the steps of test.yml set TESTS_REQUIRED: 1\njobs:\n'],
+        ['a comment in a run block', release_yml, 'run: |\n', 'run: |\n          # test.yml sets TESTS_REQUIRED=1\n'],
+        ['the name of a step', action_yml, '- name: Cache keys\n', '- name: Cache keys, whatever TESTS_REQUIRED is\n'],
+        ['a comment of a script', job_due, 'set -euo pipefail\n', "# the job's steps set TESTS_REQUIRED=1\nset -euo pipefail\n"],
+        ['a message of a script', job_due, 'set -euo pipefail\n', 'set -euo pipefail\necho "TESTS_REQUIRED decides this"\n'],
+    ])('takes %s that only names the variable', (_, file, from, to) => {
+        expect(edited(file, from, to)).toBe(false);
     });
 });
 
@@ -683,10 +761,10 @@ describe('the compiled Rust core in test.yml', () => {
 
     // what ships is compiled with these
     const expectShippingProfiles = (cargo: string) => {
-        const sections = tomlSections(cargo);
-        expect(sections['profile.release']).toMatchObject({ lto: 'true', 'codegen-units': '1' });
+        const { profile } = parseToml(cargo) as { profile: Record<string, unknown> };
+        expect(profile.release).toMatchObject({ lto: true, 'codegen-units': 1 });
         // nothing else, which would change the release settings it takes over
-        expect(sections['profile.addon']).toEqual({ inherits: '"release"', panic: '"unwind"' });
+        expect(profile.addon).toEqual({ inherits: 'release', panic: 'unwind' });
     };
     // the same settings in another order and with comments: how the real file is laid out makes no difference
     const other_layout = '[profile.addon] # the add-on\n\npanic = "unwind"\n# why\ninherits="release"\n[profile.release]\ncodegen-units = 1 # one\n\n  lto = true\n';
@@ -694,6 +772,18 @@ describe('the compiled Rust core in test.yml', () => {
     it('compiles what ships with the whole program in view, and an add-on that catches a panic', () => {
         expectShippingProfiles(read('clock-generator-core/Cargo.toml'));
         expectShippingProfiles(other_layout);
+    });
+
+    it.each([
+        ['single quotes', [['"release"', "'release'"], ['"unwind"', "'unwind'"]]],
+        ['quoted keys', [['inherits=', '"inherits"='], ['panic =', "'panic' ="], ['lto =', '"lto" ='], ['codegen-units =', '"codegen-units" =']]],
+        ['dotted keys', [['[profile.addon]', '[profile]'], ['panic =', 'addon.panic ='], ['inherits=', 'addon.inherits=']]],
+    ])('takes the same profiles with %s', (_, changes) => {
+        const changed = changes.reduce((text, [from, to]) => {
+            expect(text).toContain(from);
+            return text.replace(from, to);
+        }, other_layout);
+        expectShippingProfiles(changed);
     });
 
     it.each([
@@ -705,9 +795,27 @@ describe('the compiled Rust core in test.yml', () => {
         ['panic = "unwind"', 'panic = "abort"'],
         ['panic = "unwind"', 'panic = "unwind"\nlto = "thin"'],
         ['[profile.release]', '[profile.other]'],
+        ['panic = "unwind"', 'panic = "unwind"\n"lto" = "thin"'],
+        // the dotted form is valid TOML only where no header opens the profile as well
+        ['[profile.addon] # the add-on\n\npanic = "unwind"\n# why\ninherits="release"',
+            'profile.addon.inherits = "release"\nprofile.addon.panic = "unwind"\nprofile.addon.lto = "thin"'],
+        ['[profile.addon]', 'profile.addon.lto = "thin"\n[profile.addon]'],
+        ['lto = true', 'lto = "true"'],
+        ['# why', 'this is no TOML'],
     ])('refuses the profiles with %j as %j', (from, to) => {
         const changed = other_layout.replace(from, to);
         expect(changed).not.toBe(other_layout);
+        expect(() => expectShippingProfiles(changed)).toThrow();
+    });
+
+    it.each([
+        ['a quoted key', (text: string) => text.replace(/^\[profile\.addon\].*$/m, '$&\n"lto" = "thin"')],
+        ['a dotted key before the sections', (text: string) => `profile.addon.lto = "thin"\n${text}`],
+        ['a line that is no TOML', (text: string) => `${text}\nthis is no TOML\n`],
+    ])('refuses the real Cargo.toml with %s', (_, change) => {
+        const cargo = read('clock-generator-core/Cargo.toml');
+        const changed = change(cargo);
+        expect(changed).not.toBe(cargo);
         expect(() => expectShippingProfiles(changed)).toThrow();
     });
 
@@ -910,8 +1018,31 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.step('record-shards', 'Generate the jobs of the shard').run).toContain(' --no-build ');
     });
 
+    const expectToolchain = (text: string) => {
+        expect(parseToml(text)).toHaveProperty('toolchain.channel', workflow.env.RUST_VERSION);
+    };
+
     it('installs the version of rust-toolchain.toml, which .tool-versions gives asdf too', () => {
-        expect(tomlSections(read('clock-generator-core/rust-toolchain.toml')).toolchain.channel).toBe(`"${workflow.env.RUST_VERSION}"`);
+        expectToolchain(read('clock-generator-core/rust-toolchain.toml'));
         expect(read('.tool-versions').split('\n')).toContain(`rust ${workflow.env.RUST_VERSION}`);
+    });
+
+    // an example and not the real file, which may write its channel in any of these ways
+    const withChannel = (line: string) => `# the Rust of the core\n[toolchain]\n${line}\nprofile = "minimal"\n`;
+
+    it.each([
+        ['in single quotes', `channel = '${workflow.env.RUST_VERSION}'`],
+        ['with a quoted key', `"channel" = "${workflow.env.RUST_VERSION}"`],
+    ])('takes the same toolchain %s', (_, line) => {
+        expectToolchain(withChannel(line));
+    });
+
+    it.each([
+        ['another version', 'channel = "1.0.0"'],
+        ['another version with a quoted key', '"channel" = "1.0.0"'],
+        ['a commented channel', `# channel = "${workflow.env.RUST_VERSION}"`],
+        ['a second channel, which is no valid TOML', `channel = "1.0.0"\nchannel = "${workflow.env.RUST_VERSION}"`],
+    ])('refuses a toolchain with %s', (_, line) => {
+        expect(() => expectToolchain(withChannel(line))).toThrow();
     });
 });
