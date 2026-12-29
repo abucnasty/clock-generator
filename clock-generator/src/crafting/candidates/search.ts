@@ -1,7 +1,7 @@
 import { verifiedCheck, AsBuiltRun } from "../trial/trial-as-built";
 import { type ItemRef } from "../../data/item-ref";
 import { withFindProductionTrial } from "../run-log/find-production-preview";
-import { type WindowCycle } from "../../common/subtick-window-cycle";
+import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
@@ -9,14 +9,15 @@ import { Logger } from "../../common/logger";
 import { StockRecording } from "../wake-ups/machine-stock";
 import { TrialRun } from "../plan/unclocked-run-build";
 import type { AsBuiltStabilityCheck } from "../assessment";
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial/trial-core";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, firstClockSpan } from "../trial/trial-core";
+import { withChestDrillWindows } from "../generate/chest-drill-windows";
 import { withTickPurpose } from "../run-log/tick-ledger";
 
 /**
  * The one search every transform of a clock's windows goes through, with the one policy for trying its candidates.
  *
  * A candidate is one setting of a transform (a padding, a shift, an offset). Every candidate gets the quick trial
- * (but see `unbeatable`, which ends the search early): the
+ * (but see screened-search.ts, which picks by the same policy without trying them all): the
  * clock-only check of the candidate's windows from a dozen start phases, without the long run. Of the candidates that
  * pass it, one whose neighbours on both sides pass too is confirmed before one whose do not: its neighbours in the
  * candidate list are neighbours in time or in size, so its timing has room to slip a step either way, which is margin
@@ -29,10 +30,10 @@ import { withTickPurpose } from "../run-log/tick-ledger";
  */
 
 /** How many of the ranked candidates are confirmed before the search gives up */
-const MAX_CONFIRMATIONS = 5;
+export const MAX_CONFIRMATIONS = 5;
 
 /** One candidate with what its quick trial found */
-interface Tried<C, Q extends QuickTrial> {
+export interface Tried<C, Q extends QuickTrial> {
     candidate: C;
     index: number;
     quick: Q;
@@ -51,29 +52,20 @@ interface Search<C, Q extends QuickTrial, R> {
     neighbours: (a: C, b: C) => boolean;
     /** Whether a candidate may be picked (default: every one); whether it counts as a neighbour is for `neighbours` to say */
     eligible?: (candidate: C) => boolean;
-    /** True when the settings of a row go round: the last offset of a window length is next to the first (default: false) */
-    wraps?: boolean;
     /** The search's own order between candidates of the same margin: negative when `a` comes first */
     tieBreak: (a: Tried<C, Q>, b: Tried<C, Q>) => number;
     /** The confirming trial (see `confirm`); null when the candidate does not pass it */
     confirm: (pick: Tried<C, Q>) => R | null;
     /**
-     * True when `tieBreak` orders candidates of the same margin as the list does and the rows do not wrap: the candidates
+     * True when `tieBreak` orders candidates of the same margin as the list does: the candidates
      * are then tried in the list's order and the search stops at the first pick confirmed, which is the one the whole
      * search confirms first (see `search`). Only for a search whose untried candidates nobody reads: `tried` then ends
      * at the pick.
      */
     in_order?: boolean;
-    /**
-     * True for a tried candidate that no other can come before in `tieBreak`, whatever its trial finds, but one before it
-     * in the list. The candidates are then tried in the list's order, and one that passes with this and has the margin
-     * wanted is confirmed at once: it is the one the whole search confirms first, so the rest need no trial. `tried` then
-     * holds only the candidates that were tried.
-     */
-    unbeatable?: (tried: Tried<C, Q>) => boolean;
 }
 
-interface SearchResult<C, Q extends QuickTrial, R> {
+export interface SearchResult<C, Q extends QuickTrial, R> {
     /** What the first confirmed candidate yielded, or null when none passed */
     picked: R | null;
     /** The candidate that was picked, when one was */
@@ -91,17 +83,14 @@ function rowOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: nu
     return { first, last };
 }
 
-/** The passing neighbours a candidate has on one side, counted along its row of the candidate list, round the row when it wraps */
-function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1, neighbours: (a: C, b: C) => boolean, wraps: boolean): number {
+/** The passing neighbours a candidate has on one side, counted along its row of the candidate list */
+function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1, neighbours: (a: C, b: C) => boolean): number {
     const row = rowOf(tried, index, neighbours);
     const size = row.last - row.first + 1;
     let run = 0;
     for (let step = 1; step < size; step++) {
-        let next = index + direction * step;
-        if (next < row.first || next > row.last) {
-            if (!wraps) break;
-            next = row.first + ((next - row.first) % size + size) % size;
-        }
+        const next = index + direction * step;
+        if (next < row.first || next > row.last) break;
         if (!tried[next].quick.holds) break;
         run++;
     }
@@ -109,8 +98,8 @@ function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[
 }
 
 /** The margin of a candidate: the fewer of its passing neighbours on either side */
-function marginOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean, wraps = false): number {
-    return Math.min(neighboursPassing(tried, index, 1, neighbours, wraps), neighboursPassing(tried, index, -1, neighbours, wraps));
+function marginOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean): number {
+    return Math.min(neighboursPassing(tried, index, 1, neighbours), neighboursPassing(tried, index, -1, neighbours));
 }
 
 /** The passing neighbours on each side a candidate needs to come before one without them; more are not preferred */
@@ -124,7 +113,7 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
         if (!confirmed.has(pick.index)) confirmed.set(pick.index, it.confirm(pick));
         return confirmed.get(pick.index)!;
     };
-    if (it.in_order === true && it.wraps !== true && MARGIN_WANTED === 1) {
+    if (it.in_order === true && MARGIN_WANTED === 1) {
         // A candidate has the margin wanted once it and its neighbours on both sides of its row pass. Those come first in
         // the ranking below, in the list's order, so the first found here is the first the ranking confirms, the next found
         // the next; one confirmed ends the search with the same pick as trying every candidate first. Where none is
@@ -141,33 +130,8 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
             }
         }
     }
-    if (it.unbeatable !== undefined && MARGIN_WANTED === 1) {
-        // Candidates that pass, are unbeatable and have the margin wanted head the ranking below in the list's order. So
-        // they are confirmed here in that order, each after the trial of its two neighbours only. One confirmed ends the
-        // search with the pick of the whole search; so does the last confirmation the ranking allows. Where neither comes,
-        // the rest are tried and ranked below, and the confirmations made here are not made again.
-        const sideOf = (index: number, direction: 1 | -1): number | undefined => {
-            const here = it.candidates[index];
-            const next = it.candidates[index + direction];
-            if (next !== undefined && it.neighbours(next, here)) return index + direction;
-            if (it.wraps !== true) return undefined;
-            let end = index;
-            while (it.candidates[end - direction] !== undefined && it.neighbours(it.candidates[end - direction], here)) end -= direction;
-            return end === index ? undefined : end;
-        };
-        const passes = (index: number | undefined) => index !== undefined && tryAt(index).quick.holds;
-        for (let index = 0; index < it.candidates.length; index++) {
-            const here = tryAt(index);
-            if (!here.quick.holds || !(it.eligible?.(here.candidate) ?? true) || !it.unbeatable(here)) continue;
-            if (!passes(sideOf(index, 1)) || !passes(sideOf(index, -1))) continue;
-            const result = confirmOnce(here);
-            if (result !== null || confirmed.size >= MAX_CONFIRMATIONS) {
-                return { picked: result, pick: result === null ? null : here, tried: tried.filter(t => t !== undefined) };
-            }
-        }
-    }
     it.candidates.forEach((_, index) => tryAt(index));
-    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours, it.wraps ?? false));
+    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours));
     const ranked = tried.filter(t => t.quick.holds && (it.eligible?.(t.candidate) ?? true))
         .sort((a, b) => rank(b) - rank(a) || it.tieBreak(a, b));
     for (const pick of ranked.slice(0, MAX_CONFIRMATIONS)) {
@@ -192,6 +156,16 @@ export function quickTrial(config: Config, windows: Map<string, OpenRange[]>, wi
 ): QuickTrial & { result: TrialRun; run: AsBuiltRun } {
     const run = withTickPurpose("quick_trial", () => verifiedCheck("quick", config, windows, window_cycle, logger, AS_BUILT_START_PHASES, undefined, 0, undefined, pickup_phase_cycles), { claim: true });
     return { holds: run.check.holds, result: run.result, run };
+}
+
+/**
+ * The first run of `quickTrial` on its own, as the screen of a search (screened-search.ts): where it does not hold, neither
+ * does the quick trial, whose `result` this run is.
+ */
+export function firstRunOfQuickTrial(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, logger: Logger): TrialRun {
+    const ticks = windowCycleTicks(window_cycle);
+    return withTickPurpose("quick_trial", () => firstClockSpan(config, withChestDrillWindows(config, windows, ticks), ticks, logger,
+        typeof window_cycle === "number" ? {} : { exact_window_cycle: window_cycle }), { claim: true });
 }
 
 /** What a confirmation yields: the clock-only check that passed, with its run and the long run's stock */

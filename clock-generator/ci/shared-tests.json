@@ -84,6 +84,7 @@
  "src/crafting/candidates/region-copies.test.ts",
  "src/crafting/candidates/round-robin-polling-primitive-verified.test.ts",
  "src/crafting/candidates/round-robin-polling-primitive.test.ts",
+ "src/crafting/candidates/screened-search.test.ts",
  "src/crafting/candidates/search.test.ts",
  "src/crafting/candidates/staggered-gate-scope.test.ts",
  "src/crafting/candidates/staggered-input-windows.test.ts",
