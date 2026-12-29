@@ -27,6 +27,14 @@ export interface Job {
     steps?: Step[];
 }
 
+/** An expression of GitHub. A quoted text in it may hold the braces that would end it */
+const expression = /\$\{\{\s*((?:'[^']*'|[^'])*?)\s*\}\}/g;
+
+/**
+ * Reads a workflow, with what GitHub treats alike in one form: an expression in a value has one space inside its braces, and the `run` text of a
+ * step has no whitespace around it, such as the final line break of a block. Everything else stays as it is written. `source` gives the
+ * text of the file, because its callers look for a name in comments and commands alike.
+ */
 export function readWorkflow(text: string) {
     const doc = parseDocument(text);
     if (doc.errors.length) throw doc.errors[0];
@@ -36,7 +44,10 @@ export function readWorkflow(text: string) {
         env: Record<string, string>;
         concurrency: { group: string; 'cancel-in-progress': boolean };
         jobs: Record<string, Job>;
-    } = doc.toJS();
+    } = doc.toJS({ reviver: (_, value) => typeof value === 'string' ? value.replace(expression, '${{ $1 }}') : value });
+    for (const step of Object.values(data.jobs).flatMap(job => job.steps ?? [])) {
+        if (step.run !== undefined) step.run = step.run.trim();
+    }
 
     const steps = (job: string) => data.jobs[job].steps ?? [];
     const step = (job: string, name: string) => {
@@ -94,13 +105,17 @@ export function setsTestsRequired(node: unknown): boolean {
 }
 
 /**
- * The options of a step that runs Vitest, an expression of GitHub as `<expression>`. Throws on anything else in the command: a file
- * filter, a second command and an option such as `--passWithNoTests` could each leave out tests or hide their failure.
+ * The options of a step that runs Vitest, by itself or through the npm script that `start` names, an expression of GitHub as `<expression>`.
+ * Throws on anything else in the command: a file filter, a second command and an option such as `--passWithNoTests` could each leave out
+ * tests or hide their failure.
  */
-export function vitestOptions(command: string) {
-    const start = 'npx --no-install vitest run ';
-    if (!command.startsWith(start)) throw new Error(`Expected a run of Vitest, found ${command}`);
-    const args = command.slice(start.length).replace(/\$\{\{\s*(.*?)\s*\}\}/g, '<$1>').trim().split(/\s+/);
+export function vitestOptions(command: string, start = 'npx --no-install vitest run') {
+    // the shell needs no space around these, so they could hide in a word. A line break ends the command, and `<` could pass for an expression
+    if (/[|;&<>\n]/.test(command.trim())) throw new Error(`Expected one command, found ${command}`);
+    const words = command.trim().replace(expression, '<$1>').split(/[ \t]+/);
+    const first = start.split(' ');
+    const args = words.slice(first.length);
+    if (!args.length || first.some((word, index) => word !== words[index])) throw new Error(`Expected ${start} with options, found ${command}`);
     const { values } = parseArgs({
         args,
         options: {

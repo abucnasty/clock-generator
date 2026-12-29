@@ -168,6 +168,25 @@ function hiddenFailures(id: string, job: Job): string[] {
     return [...new Set(found)];
 }
 
+// GitHub's shell has no `pipefail` and gives the exit code of the last command
+const second_command = /[|;&\n]/;
+
+const part = '${{ matrix.shard }}/${{ strategy.job-total }}';
+// how the command of each suite starts, before the options of Vitest
+const suite_starts: Record<string, string> = {
+    'unit-shards': 'npx --no-install vitest run', 'generation-shards': 'npx --no-install vitest run',
+    'ui-shards': 'npm run test:fast --', 'ui-samples-shards': 'npm run test:samples --',
+};
+// the sharded steps that do not run Vitest directly, with the words that give them their part
+const other_parts: Record<string, string> = { 'record-shards': `--shard ${part}`, 'browser-shards': `npm run test:browser -- --part ${part}` };
+
+/** Fails unless a shard takes its own part of the tests. The command of a suite may hold nothing else that chooses among them */
+function expectOwnPart(id: string, { run }: Step) {
+    const start = suite_starts[id];
+    if (start) expect(vitestOptions(run!, start).shard).toBe('<matrix.shard>/<strategy.job-total>');
+    else expect(` ${run!.replace(/[ \t]+/g, ' ')} `).toContain(` ${other_parts[id]} `);
+}
+
 /** Every step that a shard leaves out although its job is due. Full caches leave out more, but never the tests */
 function lostSteps(id: string, job: Job): string[] {
     const found = [1, 2].flatMap(shard => ['true', '', 'unknown'].flatMap(answer => [false, true].flatMap(cached => {
@@ -524,8 +543,7 @@ describe('test.yml on master pushes', () => {
         for (const id of suites) {
             expect.soft(hiddenFailures(id, workflow.jobs[id]), id).toEqual([]);
             for (const step of workflow.steps(id)) {
-                // GitHub's shell has no `pipefail` and gives the exit code of the last command
-                expect.soft(step.run ?? '', `${id} / ${label(step)}`).not.toMatch(/[|;&\n]/);
+                expect.soft(step.run ?? '', `${id} / ${label(step)}`).not.toMatch(second_command);
                 expect.soft(step, `${id} / ${label(step)}`).not.toHaveProperty('shell');
             }
         }
@@ -595,29 +613,84 @@ describe('test.yml on master pushes', () => {
     });
 
     it('runs each suite in two shards that take one part of it each, and starts the next run with the durations of the same part', () => {
-        const part = '${{ matrix.shard }}/${{ strategy.job-total }}';
-        const runs: Record<string, [option: string, durations?: string]> = {
-            'unit-shards': [`--shard=${part}`, 'Durations of the last unit tests'],
-            'generation-shards': [`--shard=${part}`, 'Durations of the last generation tests'],
-            'record-shards': [`--shard ${part}`],
-            'ui-shards': [`npm run test:fast -- --shard=${part}`, 'Durations of the last unit tests'],
-            'ui-samples-shards': [`npm run test:samples -- --shard=${part}`, 'Durations of the last sample tests'],
-            'browser-shards': [`npm run test:browser -- --part ${part}`],
+        const runs: Record<string, string | undefined> = {
+            'unit-shards': 'Durations of the last unit tests',
+            'generation-shards': 'Durations of the last generation tests',
+            'record-shards': undefined,
+            'ui-shards': 'Durations of the last unit tests',
+            'ui-samples-shards': 'Durations of the last sample tests',
+            'browser-shards': undefined,
         };
         const sharded = Object.keys(workflow.jobs).filter(id => workflow.jobs[id].strategy);
         expect(sharded.sort()).toEqual(Object.keys(runs).sort());
-        for (const [id, [option, durations]] of Object.entries(runs)) {
+        for (const [id, durations] of Object.entries(runs)) {
             // a shard that is cancelled by the failure of the other would hide its own failures
             expect.soft(workflow.jobs[id].strategy, id).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2] } });
             expect.soft(workflow.jobs[id].name, id).toContain(part);
-            expect.soft(workflow.step(id, test_steps[id]).run, id).toContain(option);
+            expect.soft(() => expectOwnPart(id, workflow.step(id, test_steps[id])), id).not.toThrow();
             if (!durations) continue;
             const cache = workflow.step(id, durations).with!;
             expect.soft(cache['restore-keys'], id).toMatch(/-shard-durations-\$\{\{ strategy\.job-total \}\}-\$\{\{ matrix\.shard \}\}-$/);
             expect.soft(cache.key, id).toBe(`${cache['restore-keys']}\${{ github.run_id }}-\${{ github.run_attempt }}`);
         }
-        const series = Object.entries(runs).flatMap(([id, [, durations]]) => durations ? [workflow.step(id, durations).with!['restore-keys']] : []);
+        const series = Object.entries(runs).flatMap(([id, durations]) => durations ? [workflow.step(id, durations).with!['restore-keys']] : []);
         expect(new Set(series).size).toBe(series.length);
+    });
+
+    describe.each(Object.entries(suite_starts))('the command of %s', (id, start) => {
+        const options = start.startsWith('npx') ? '--project unit --reporter=default' : '--reporter=default';
+        const command = `${start} --shard=${part} ${options}`;
+        // a small workflow of its own, which goes through the same reading as the real one
+        const readStep = (run: string) => readWorkflow(JSON.stringify({ jobs: { [id]: { steps: [{ name: test_steps[id], run }] } } })).step(id, test_steps[id]);
+
+        it.each([
+            ['one space between the words', command],
+            ['a final line break', `${command}\n`],
+            ['two spaces between the words', command.replaceAll(' ', '  ')],
+            ['a tab between the words', command.replaceAll(' ', '\t')],
+            ['no spaces in the braces', command.replaceAll('{{ ', '{{').replaceAll(' }}', '}}')],
+        ])('is taken with %s', (_, run) => {
+            const step = readStep(run);
+            expect(step.run).not.toMatch(second_command);
+            expectOwnPart(id, step);
+        });
+
+        const other_script = { 'npm run test:fast --': 'npm run test:samples --', 'npm run test:samples --': 'npm run test:fast --' }[start];
+        it.each([
+            ...['\ntrue', '\n--reporter=json', '; true', ';true', ' && true', '&&true', ' & true', '&true', ' &', ' || true', '||true', ' | tee log', '|tee log', ' src/one.test.ts', ' --passWithNoTests']
+                .map(end => command + end),
+            ...['--shard=1/2', '--shard=${{ matrix.shard }}/3', '--shard=<matrix.shard>/<strategy.job-total>', ''].map(shard => `${start} ${shard} ${options}`),
+            ...other_script ? [command.replace(start, other_script)] : [],
+        ])('is refused as %j', run => {
+            expect(() => expectOwnPart(id, readStep(run))).toThrow();
+        });
+    });
+
+    it('reads the spaces inside the braces of an expression as one, and every other character as it is written', () => {
+        const { jobs, step, source } = readWorkflow([
+            'jobs:',
+            '  a:',
+            '    name: Unit  ${{matrix.shard}}/${{   strategy.job-total}}',
+            '    steps:',
+            '      - name: Two  words',
+            '        run: |',
+            '',
+            '          echo "a  b"  ${{matrix.shard}}',
+            "          echo ${{  format('}}  {0}',  github.ref)  }}",
+            '        with:',
+            '          key: a -${{matrix.shard }}- b',
+            '          path: |',
+            '            one',
+            '            two  three',
+        ].join('\n') + '\n');
+        expect(jobs.a.name).toBe('Unit  ${{ matrix.shard }}/${{ strategy.job-total }}');
+        expect(step('a', 'Two  words')).toEqual({
+            name: 'Two  words',
+            run: 'echo "a  b"  ${{ matrix.shard }}\necho ${{ format(\'}}  {0}\',  github.ref) }}',
+            with: { key: 'a -${{ matrix.shard }}- b', path: 'one\ntwo  three\n' },
+        });
+        // the checks of what a job does not mention read the text of the file
+        expect(source('a').body).toContain('${{   strategy.job-total}}');
     });
 
     it('runs the summary of the shards wherever the shards run, and nowhere else', () => {

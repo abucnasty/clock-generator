@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type { TestProjectInlineConfiguration } from 'vitest/config';
 import type { TestSpecification } from 'vitest/node';
 import { runVitest } from './run-vitest';
-import { readWorkflow, vitestOptions } from './workflow';
+import { readWorkflow, vitestOptions, type Step } from './workflow';
 import DurationSequencer from '../../ci/duration-sequencer';
 import { assignShards, estimatedSeconds, secondsOf } from '../../ci/shards.cjs';
 import unit_config from '../../vitest.config';
@@ -149,7 +149,12 @@ const unit = vitestOptions(workflow.step('unit-shards', 'Unit tests').run!);
 const generation = vitestOptions(workflow.step('generation-shards', 'Generation tests').run!);
 
 describe('.github/workflows/test.yml generation-shards wiring', () => {
-    const upload = workflow.step('generation-shards', 'Generation timing report').with!;
+    const expectUpload = (step: Step) => {
+        // the action trims its inputs, so the final line break of a block text makes no difference
+        const input = (key: string) => String(step.with![key]).replace(/\n$/, '');
+        expect(input('name')).toBe('generation-test-results-${{ matrix.shard }}');
+        expect(input('path')).toBe('clock-generator/.scratch/test-results/generation.*');
+    };
 
     it('writes a report for people and two files', () => {
         // test-workflow.test.ts checks the shard, which the matrix decides, and that the upload takes these files
@@ -160,8 +165,34 @@ describe('.github/workflows/test.yml generation-shards wiring', () => {
             'outputFile.json': '.scratch/test-results/generation.json',
             'outputFile.junit': '.scratch/test-results/generation.xml',
         });
-        expect(upload.name).toBe('generation-test-results-${{ matrix.shard }}');
-        expect(upload.path).toBe('clock-generator/.scratch/test-results/generation.*');
+        expectUpload(workflow.step('generation-shards', 'Generation timing report'));
+    });
+
+    const name = 'generation-test-results-${{ matrix.shard }}';
+    const files = 'clock-generator/.scratch/test-results/generation.*';
+    // a small workflow of its own, which goes through the same reading as the real one
+    const readUpload = (inputs: Step['with']) => readWorkflow(JSON.stringify({ jobs: { a: { steps: [{ name: 'Upload', with: inputs }] } } })).step('a', 'Upload');
+
+    it.each([
+        ['its own name and files', name, files],
+        ['no spaces in the braces', 'generation-test-results-${{matrix.shard}}', files],
+        ['a final line break of the path', name, `${files}\n`],
+        ['a final line break of the name', `${name}\n`, files],
+    ])('takes the upload with %s', (_, name, path) => {
+        expectUpload(readUpload({ name, path }));
+    });
+
+    it.each([
+        ['a name without the matrix', 'generation-test-results', files],
+        ['another name for each shard', 'generation-results-${{ matrix.shard }}', files],
+        ['a space before the expression', 'generation-test-results- ${{ matrix.shard }}', files],
+        ['a space after the name', `${name} `, files],
+        ['another folder', name, 'clock-generator/.scratch/results/generation.*'],
+        ['another file pattern', name, 'clock-generator/.scratch/test-results/generation.json'],
+        ['a space in the path', name, 'clock-generator/.scratch/test-results/ generation.*'],
+        ['a second path', name, `${files}\nclock-generator/dist`],
+    ])('refuses the upload with %s', (_, name, path) => {
+        expect(() => expectUpload(readUpload({ name, path }))).toThrow();
     });
 
     it.each(['src/one.test.ts', '--passWithNoTests', '|| true', '| tee log'])('does not read a command that ends with %s', end => {
@@ -172,9 +203,25 @@ describe('.github/workflows/test.yml generation-shards wiring', () => {
 describe('the projects that the shards of test.yml select', () => {
     const configured = (unit_config.test!.projects as TestProjectInlineConfiguration[]).map(project => String(project.test!.name));
 
-    it('are those of vitest.config.ts, each in one suite', () => {
+    const expectEveryProject = (...suites: ReturnType<typeof vitestOptions>[]) => {
         // Vitest passes over a name that no project has when another one is there
-        expect([...unit.project!, ...generation.project!].sort()).toEqual([...configured].sort());
+        expect(suites.flatMap(({ project }) => project ?? []).sort()).toEqual([...configured].sort());
+    };
+
+    it('are those of vitest.config.ts, each in one suite', () => {
+        expectEveryProject(unit, generation);
+    });
+
+    // the other suite has the rest of the projects
+    describe.each([['unit tests', configured.filter(name => name !== 'generation')], ['generation tests', ['generation']]])('of the %s', (_, own) => {
+        const read = (names: string[]) => vitestOptions(['npx --no-install vitest run --reporter=default', ...names.map(name => `--project ${name}`)].join(' '));
+        const rest = read(configured.filter(name => !own.includes(name)));
+
+        it('are taken as they are, and refused with another or a missing one', () => {
+            expectEveryProject(read(own), rest);
+            expect(() => expectEveryProject(read([...own.slice(1), 'other']), rest)).toThrow();
+            expect(() => expectEveryProject(read(own.slice(1)), rest)).toThrow();
+        });
     });
 
     it('have a test file each', () => {
