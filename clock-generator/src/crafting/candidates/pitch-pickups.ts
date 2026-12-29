@@ -215,6 +215,7 @@ function pitchPickupsOutputWindows(
     });
     // of a timing that fails too: the search reads from it where the timings between two others may differ from them
     const useOf = (holds: boolean, result: TrialRun) => ({ holds, output_full: outputFullTicks(result.serializable_state_transition_history, output_machine_ids), slow: slowPickups(result) });
+    let timings_run = 0;
     const { picked, pick, tried } = screenedSearch<Timing, TimingTrial, Confirmed & { windows: Map<string, OpenRange[]> }, TimingScreen>({
         candidates: timings,
         quick: timing => {
@@ -223,8 +224,9 @@ function pitchPickupsOutputWindows(
             return { ...useOf(trial.holds, trial.result), windows: timing_windows, run: trial.run };
         },
         // the first run of the quick trial says how the windows are used, so the other starts are only run for the best timings
-        screen: (timing, index) => {
-            report?.(`Searching Pitch Pickups timing (${index + 1}/${timings.length})`);
+        screen: timing => {
+            // the timings are not tried in the list's order: the count goes up, and ends early where the rest are skipped
+            report?.(`Searching Pitch Pickups timing (${++timings_run}/${timings.length})`);
             const result = firstRunOfQuickTrial(config, build(timing), window_cycle, logger);
             return useOf(result.stability_check.holds, result);
         },
