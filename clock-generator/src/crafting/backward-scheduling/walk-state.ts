@@ -161,6 +161,8 @@ export interface WalkMachine {
     is_blocked: boolean;
     /** The `wired_place` of the inserter whose take ended the stop on this tick, where its window opens on this tick too, else -1 */
     opener_place: number;
+    /** Whether it began a craft on the last tick */
+    has_started: boolean;
 }
 
 interface WalkDrill {
@@ -221,7 +223,7 @@ export interface WalkInserter {
     /** The tick of the first pickup of the hand, and the pickups that did not fill it */
     first_pickup: number;
     partial_pickups: number[] | undefined;
-    /** Whether it has looked for a hand and found none, so that it does not count again */
+    /** Whether it has looked for a hand and found none, so that it does not count again, and a take wakes it for the next tick */
     is_asleep: boolean;
     /** Those that do the same work from the same source to the same machine */
     siblings: readonly WalkInserter[];
@@ -306,7 +308,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
         energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
-        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1,
+        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1, has_started: false,
     };
 }
 
@@ -468,13 +470,13 @@ export function stateKey({ machines, buffers, shared_lanes, inserters, now }: Wa
     for (const machine of machines) {
         for (const slot of machine.slots) parts.push(Math.round(slot.amount * 100));
         for (const output of machine.outputs) parts.push(output.held, Math.round(output.fraction * 1000));
-        parts.push(machine.progress > 0 ? Math.round(machine.progress * 1e5) : -1, Math.round(machine.bonus_bar * 1e4), machine.pending);
+        parts.push(machine.progress > 0 ? Math.round(machine.progress * 1e5) : -1, Math.round(machine.bonus_bar * 1e4), machine.pending, +machine.has_started);
     }
     for (const buffer of buffers) parts.push(buffer.amount);
     for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
         const turn = it.starts ? it.asked.map(start => start.index).join("/") : it.due !== undefined ? it.made - it.wanted : 0;
-        parts.push(it.held, Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
+        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
     }
     return parts.join(",");
 }
