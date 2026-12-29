@@ -94,11 +94,12 @@ export function exhaustDecisionOf(
     assertSeparateResultHands(machines, entity_registry);
     const craftsOf = (machine: Machine, hands: number) => destroyedTargetCrafts(machine, entity_registry, item, fraction(hands * hand_of.get(machine)!)).toDecimal();
     const whole_hands = forced ?? base_hands;
+    const whole_ticks = composedPeriod(ticks_per_hand, whole_hands, target_production_rate.exact_setpoint);
     const whole_transfers = transfersOfBalance(destroyedTargetBalance([...machines], entity_registry, config, item, fraction(whole_hands),
-        (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought)), entity_registry);
+        (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought), whole_ticks), entity_registry);
     const cycle_ticks = composedPeriod(ticks_per_hand, base_hands, target_production_rate.exact_setpoint).toDecimal();
     const craftsPerCycle = (machine: Machine) => craftsOf(machine, base_hands);
-    const whole_fits = wholeHandsFit(whole_transfers, composedPeriod(ticks_per_hand, whole_hands, target_production_rate.exact_setpoint).toDecimal(), machines, entity_registry,
+    const whole_fits = wholeHandsFit(whole_transfers, whole_ticks.toDecimal(), machines, entity_registry,
         machine => craftsOf(machine, whole_hands));
     // asked only where whole hands do not fit, as the plan asks it
     const feasible = whole_fits ? null

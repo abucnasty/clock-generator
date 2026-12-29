@@ -57,6 +57,39 @@ describe("a biochamber whose nutrients another machine of the build makes", () =
     });
 });
 
+describe("a recycler that destroys electronic circuits", () => {
+    const stock = (id: number, items: string[], removes = false) =>
+        ({ id, type: "infinity-chest", item_filter: items.map(it => ({ item_name: itemRef(it), request_count: 100 })), remove_unfiltered_items: removes });
+    /** Machine 1 recycles 1 circuit a second from chest 1 into car 14, whose plates and cables go into the chest `results`, or the plates to `plates` */
+    const recycling = (results: number, chests: object[], more: { plates?: object; machines?: object[]; belts?: object[]; inserters?: object[] } = {}): Config => ConfigSchema.parse({
+        setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1, counts: "destroyed" }, belts: more.belts ?? [],
+        machines: [{ ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }, ...(more.machines ?? [])],
+        chests: [...chests, { id: 14, type: "car" }],
+        inserters: [arm(1, chest(1), machine(1), "electronic-circuit"), arm(2, chest(14), more.plates ?? chest(results), "iron-plate"), arm(3, chest(14), chest(results), "copper-cable"), ...(more.inserters ?? [])],
+    });
+    const stableRates = (config: Config) => generateClockAlternatives(config, { logger: quiet }).alternatives
+        .filter(it => it.verdict === "stable").map(it => it.assessment.items_per_second);
+
+    it("is planned the same where the chest that supplies the circuits also removes the results", () => {
+        const shared = recycling(1, [stock(1, ["electronic-circuit"], true)]);
+        expect(validateConfig(shared)).toEqual(validateConfig(recycling(2, [stock(1, ["electronic-circuit"]), stock(2, [], true)])));
+        expect(stableRates(shared)).toContain(1);
+    }, 60_000);
+
+    it("is planned beside a furnace that burns coal, which brings what the recycler's plates leave of an export lane's rate", () => {
+        const config = recycling(2, [stock(1, ["electronic-circuit", "iron-ore", "coal"]), stock(2, [], true)], {
+            plates: belt(2), machines: [maker(2, "iron-plate", "stone-furnace", 1, "coal")],
+            belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: itemRef("iron-plate"), stack_size: 4, consumption_per_second: 0.375 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: [arm(4, chest(1), machine(2), "iron-ore"), arm(5, machine(2), belt(2), "iron-plate"), arm(6, chest(1), machine(2), "coal")],
+        });
+        const { transfer_plan, cycle_ticks } = validateConfig(config);
+        const platesPerSecond = (id: number) => transfer_plan.entities.filter(it => it.entity_id === `inserter:${id}`).flatMap(it => it.item_transfers)
+            .reduce((sum, it) => sum + it.numerator / it.denominator, 0) * 16 / (cycle_ticks / 60);
+        expect([platesPerSecond(2), platesPerSecond(5)]).toEqual([0.25, 0.125]);
+        expect(stableRates(config)).toContain(1);
+    }, 60_000);
+});
+
 describe("what the controls of a generation refuse", () => {
     // machine 2 fills a chest that needs nothing, so nothing asks for its spoilage
     const unasked = [arm(2, machine(2), chest(1), "nutrients"), arm(6, chest(1), machine(1), "nutrients")];
