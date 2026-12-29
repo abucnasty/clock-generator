@@ -77,19 +77,21 @@ function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work
 }
 
 function swingCountsOf(config: Config): SwingCount[] {
-    return Array.from({ length: MAX_SWINGS }, (_, index) => index + 1).flatMap(swings => {
-        try {
-            const candidate = withInternalTerminalSwingCount(config, swings), target = TargetProductionRate.fromConfig(candidate.setpoint);
-            const cycle = OutputCyclePlan.create(target, createEntityRegistryFromConfig(candidate), candidate, fraction(swings), candidate.overrides);
-            const ignored = ignoredLcmItemsOf(cycle);
-            const whole_hand_cycles = EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
-            const { get_numerator: numerator, get_denominator: denominator } = composedPeriod(cycle.total_duration_ticks, 1, target.exact_setpoint);
-            return [{ swings, cycle_ticks: { numerator, denominator }, whole_hand_cycles }];
-        } catch {
-            // the build does not allow this count
-            return [];
-        }
-    });
+    return Array.from({ length: MAX_SWINGS }, (_, index) => swingCountOf(config, index + 1) ?? []).flat();
+}
+
+/** The output cycle of a count of output swings, and how many of them give whole hands; undefined where the build does not allow the count */
+export function swingCountOf(config: Config, swings: number): SwingCount | undefined {
+    try {
+        const candidate = withInternalTerminalSwingCount(config, swings), target = TargetProductionRate.fromConfig(candidate.setpoint);
+        const cycle = OutputCyclePlan.create(target, createEntityRegistryFromConfig(candidate), candidate, fraction(swings), candidate.overrides);
+        const ignored = ignoredLcmItemsOf(cycle);
+        const whole_hand_cycles = EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
+        const { get_numerator: numerator, get_denominator: denominator } = composedPeriod(cycle.total_duration_ticks, 1, target.exact_setpoint);
+        return { swings, cycle_ticks: { numerator, denominator }, whole_hand_cycles };
+    } catch {
+        return undefined;
+    }
 }
 
 /** The planning runs of a build by their window cycle in whole ticks, each made once */

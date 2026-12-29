@@ -10,9 +10,16 @@ request adds to this file.
 
 ## fix: give machines of unequal speed output swings that hold
 
-The planner opened the output inserters of all machines of one recipe at the same interval, also where the machines work at different speeds. Now each machine whose share of the output differs gets an interval of its own. One build has such machines. Its selected clock did not move.
+The planner opened the output inserters of all machines of one recipe at the same interval, also where the machines work at different speeds. Now a machine whose share of the output differs, and which cannot hold that share, gets an interval of its own. One build has such machines. Its selected clock did not move.
 
 - variants-SUPERCAPACITOR_960_11_WITNESS: only two clocks that are not selected, both unstable before and after: `takt_batches_observed` 74.801 -> 76.905 a second, `takt_batches_observed_swings_1` 74.831 -> 77.295 a second
+
+## fix: ask each inserter only for the items it brings into a container (#1600)
+
+Where two inserters bring different items into one container, the plan counted the hands of each as if it brought all the items. Now each inserter is asked only for its own items. In five builds this halves the period of the plan, and most of the strategies make their clocks on the shorter period. The generator also offers a clock on twice that period, which is the period from before. The selected clock of each build keeps its windows, period, rate, verdict and wakeups a minute, and gets a new id.
+
+- config-STEEL_PLATE_26_WAGON_CHEST and variants-STEEL_HUB_26_CONTAINER_OUTPUT: selected `takt_batches_observed_swings_1_subtick` -> `takt_batches_observed_swings_1_lcm_24_subtick`, 145.058 wakeups a minute, stable at 26 a second. Its `results_sha256` is new, because an insight now gives 20 hands of iron ore a period, not 10; the simulated run is the same. Not selected: `takt_batches_observed_swings_1_subtick` 145.058 -> 179.093 and `takt_batches_observed_subtick` 1,010.503 -> 1,015.556 wakeups a minute, both stable. `takt_batches_observed_swings_2_subtick` and `takt_batches_observed_swings_6_subtick` stay unstable, 23.417 -> 23.333 and 15.583 -> 17.333 a second. `takt_batches_observed_swings_4_subtick` (unstable) goes. `takt_batches_observed_swings_7_subtick` (unstable) and `time_study_windows_subtick` (stable, 1,470.647) come.
+- containers-container-car-mixed, containers-container-tank-mixed and containers-container-wagon-legendary-mixed: selected `takt_batches_observed` -> `takt_batches_observed_swings_1_lcm_2`, 18.70 wakeups a minute, stable at 5 a second. Not selected: `takt_batches_observed` 18.70 -> 18.75 and `time_study_windows` 154.089, 154.089 and 206.25 -> 18.75, all stable. `time_division_windows` stays unstable, 2.5 -> 3 a second. `phase_shifted_batch` (stable, 18.70) goes.
 
 ## fix: let the inserter wired last to a decider act first
 

@@ -16,6 +16,8 @@
 // Waking an inserter that sleeps on a told output list and a told input list with the outputs moves thirteen answers of the recycler-fed
 // electromagnetic build, IRON_ORE_VOIDER_400_EXACT_SPEED, the circuit export builds and UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN.
 // Taking a by-product before more than one hand of it builds up moves eleven answers of config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED.
+// Asking each inserter only for the items it brings into a container halves the period of the two steel plate wagon builds, and with it what
+// is counted by the period in twelve answers.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for

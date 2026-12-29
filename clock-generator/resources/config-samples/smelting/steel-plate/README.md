@@ -49,3 +49,6 @@ has been blocked the steel slots are full too and the steel furnace waits 18 tic
 moves the clock's full count.
 
 The simulator counts 81.6 wakeups a minute for the recommended clock; the game's states give 83.1.
+
+These runs are of the clocks at that time. The planned clock now has half the period (5,760 ticks for 13 periods). It moved 2,496 steel in its period in the game, in both build orders,
+and recovered from the same losses ([its runs](../../../../tests/game/mechanics/shared-container-clocks/README.md)).

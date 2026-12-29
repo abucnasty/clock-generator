@@ -3,58 +3,58 @@
   "cases": {
     "steel-wagon-belt-slack": {
       "recorded": {
-        "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24",
-        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
+        "commit": "a4e3964a77da92a76a4e84ab5d46251647e194f2",
+        "frozen_head": "a4e3964a77da92a76a4e84ab5d46251647e194f2",
+        "note": "recorded once under the protocol in game ticks, in Factorio 2.1.24",
+        "clock_sha256": "815e12d5e1b342d6dc7e5bffccaf2694f82c0617ded56d15473a8b3f610fda8b",
         "clock_basis": "capture"
       },
       "native": {
         "protocol": "trailing-minute",
         "generationVerdict": "stable",
         "target": 26,
-        "period": 11520,
+        "period": 5760,
         "window": 3600,
         "expected": 1560,
-        "steady": 15120,
+        "steady": 9362,
         "baseline": {
-          "ticks": 11520,
-          "total": 4992,
-          "expected": 4992,
-          "min": 1556,
+          "ticks": 5760,
+          "total": 2496,
+          "expected": 2496,
+          "min": 1557,
           "max": 1562,
           "held": false,
           "meets": true,
           "measured": {
-            "ticks": 11520,
-            "items": 4992,
-            "expected": 4992,
-            "stock_start": 0,
-            "stock_end": 0,
-            "net": 4992
+            "ticks": 5760,
+            "items": 2496,
+            "expected": 2496,
+            "stock_start": 2,
+            "stock_end": 2,
+            "net": 2496
           }
         },
         "disturbances": [
           {
             "kind": "stop drill",
-            "start": 26640,
-            "drop": 27274,
-            "release": 27274,
-            "recovered": 32098
+            "start": 15122,
+            "drop": 15850,
+            "release": 15850,
+            "recovered": 20475
           },
           {
             "kind": "block output",
-            "start": 32098,
-            "drop": 33834,
-            "release": 33834,
-            "recovered": 37858
+            "start": 20475,
+            "drop": 22174,
+            "release": 22174,
+            "recovered": 26383
           },
           {
             "kind": "stop drill",
-            "start": 37858,
-            "drop": 38135,
-            "release": 38135,
-            "recovered": 42732
+            "start": 26383,
+            "drop": 26778,
+            "release": 26778,
+            "recovered": 31109
           }
         ],
         "stock": {
@@ -63,11 +63,11 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 42732
+        "ended": 31109
       },
       "generation": {
-        "period": 11520,
-        "expected": 4992,
+        "period": 5760,
+        "expected": 2496,
         "verdict": "stable",
         "selection": {
           "id": "takt_batches_observed_subtick",
@@ -75,63 +75,63 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c"
+        "clock_sha256": "815e12d5e1b342d6dc7e5bffccaf2694f82c0617ded56d15473a8b3f610fda8b"
       }
     },
     "steel-wagon-belt-slack-fill-last": {
       "recorded": {
-        "commit": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "frozen_head": "01319e6cc7c1de560c4795f2c94b449ed22f8e15",
-        "note": "recorded under the protocol in game ticks, in Factorio 2.1.24",
-        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c",
+        "commit": "a4e3964a77da92a76a4e84ab5d46251647e194f2",
+        "frozen_head": "a4e3964a77da92a76a4e84ab5d46251647e194f2",
+        "note": "recorded once under the protocol in game ticks, in Factorio 2.1.24",
+        "clock_sha256": "815e12d5e1b342d6dc7e5bffccaf2694f82c0617ded56d15473a8b3f610fda8b",
         "clock_basis": "capture"
       },
       "native": {
         "protocol": "trailing-minute",
         "generationVerdict": "stable",
         "target": 26,
-        "period": 11520,
+        "period": 5760,
         "window": 3600,
         "expected": 1560,
-        "steady": 15120,
+        "steady": 9362,
         "baseline": {
-          "ticks": 11520,
-          "total": 4992,
-          "expected": 4992,
-          "min": 1556,
+          "ticks": 5760,
+          "total": 2496,
+          "expected": 2496,
+          "min": 1557,
           "max": 1562,
           "held": false,
           "meets": true,
           "measured": {
-            "ticks": 11520,
-            "items": 4992,
-            "expected": 4992,
-            "stock_start": 0,
-            "stock_end": 0,
-            "net": 4992
+            "ticks": 5760,
+            "items": 2496,
+            "expected": 2496,
+            "stock_start": 2,
+            "stock_end": 2,
+            "net": 2496
           }
         },
         "disturbances": [
           {
             "kind": "stop drill",
-            "start": 26640,
-            "drop": 27274,
-            "release": 27274,
-            "recovered": 32098
+            "start": 15122,
+            "drop": 15850,
+            "release": 15850,
+            "recovered": 20475
           },
           {
             "kind": "block output",
-            "start": 32098,
-            "drop": 33834,
-            "release": 33834,
-            "recovered": 37858
+            "start": 20475,
+            "drop": 22174,
+            "release": 22174,
+            "recovered": 26383
           },
           {
             "kind": "stop drill",
-            "start": 37858,
-            "drop": 38135,
-            "release": 38135,
-            "recovered": 42732
+            "start": 26383,
+            "drop": 26778,
+            "release": 26778,
+            "recovered": 31109
           }
         ],
         "stock": {
@@ -140,11 +140,11 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 42732
+        "ended": 31109
       },
       "generation": {
-        "period": 11520,
-        "expected": 4992,
+        "period": 5760,
+        "expected": 2496,
         "verdict": "stable",
         "selection": {
           "id": "takt_batches_observed_subtick",
@@ -152,7 +152,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "7a3b0da6c75ca15a41e82947ddaed1cca1727d0e30f6ed492005e93aaa1cba5c"
+        "clock_sha256": "815e12d5e1b342d6dc7e5bffccaf2694f82c0617ded56d15473a8b3f610fda8b"
       }
     },
     "steel-wagon-selected-staged": {
@@ -224,7 +224,7 @@
         "expected": 4992,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed_swings_1_subtick",
+          "id": "takt_batches_observed_swings_1_lcm_24_subtick",
           "holds": true,
           "rate": 26,
           "supply": null
@@ -301,7 +301,7 @@
         "expected": 4992,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed_swings_1_subtick",
+          "id": "takt_batches_observed_swings_1_lcm_24_subtick",
           "holds": true,
           "rate": 26,
           "supply": null

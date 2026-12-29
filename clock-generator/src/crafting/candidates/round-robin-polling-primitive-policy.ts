@@ -13,7 +13,9 @@ export interface SecondaryPlanningCount {
 }
 
 /** Each secondary retains its own final plan's count and LCM, never the primitive's completed verification. */
-export interface SecondaryPlanningProvenance extends SecondaryPlanningCount {
+export interface SecondaryPlanningProvenance extends Omit<SecondaryPlanningCount, "source"> {
+    /** `doubled-period`: a clock planned on twice the window cycle of its hands (doubled-period.ts), whose checks need that period too */
+    source: SecondaryPlanningCount["source"] | "doubled-period";
     effective_lcm: number;
 }
 
@@ -33,12 +35,12 @@ export function secondaryPlanningCountOf(config: Config, context: { secondary_pl
     return policy;
 }
 
-export function withSecondaryPlanningProvenance<T extends BlueprintGenerationResult>(result: T): T {
+export function withSecondaryPlanningProvenance<T extends BlueprintGenerationResult>(result: T, source: SecondaryPlanningProvenance["source"] = "primitive-primary"): T {
     const count = plannedTerminalSwingCount(result.output_cycle_plan);
     if (count === undefined || !Number.isFinite(count) || count <= 0) throw new SecondaryPlanningInvariantError("secondary result has no actual planner count");
     if (!Number.isFinite(result.used_lcm) || result.used_lcm <= 0) throw new SecondaryPlanningInvariantError("secondary result has no actual LCM");
     if (result.primitive_round_robin_polling !== undefined) throw new SecondaryPlanningInvariantError("a secondary result cannot borrow primitive verification");
-    return { ...result, secondary_planning: { source: "primitive-primary", terminal_swing_count: count, effective_lcm: result.used_lcm } };
+    return { ...result, secondary_planning: { source, terminal_swing_count: count, effective_lcm: result.used_lcm } };
 }
 
 /** Recovery observations travel with the verification without changing its serialized verdict. */

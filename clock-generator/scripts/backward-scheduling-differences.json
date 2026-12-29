@@ -235,9 +235,9 @@
    "cause": "same_tick_store",
    "kind": "starts",
    "clocks": {
-    "containers-container-car-mixed": 2,
-    "containers-container-tank-mixed": 2,
-    "containers-container-wagon-legendary-mixed": 2
+    "containers-container-car-mixed": 4,
+    "containers-container-tank-mixed": 4,
+    "containers-container-wagon-legendary-mixed": 4
    }
   },
   {
