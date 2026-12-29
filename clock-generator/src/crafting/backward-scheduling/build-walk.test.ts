@@ -89,30 +89,46 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
         expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
     });
 
-    it("where the inserter at a full machine is wired after a taker that puts into another machine", async () => {
+    /** Copper cables for electronic circuits. Inserter 1 takes the cables to the circuits, and inserter 5, where there is one, to a belt. */
+    async function loadCablesAndCircuits(with_belt_taker: boolean): Promise<Config> {
         const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
         const item = (name: string) => ({ name, quality: "normal" as const });
-        // the circuits need cables on every tick, so in the walk their inserter goes first whatever the wiring
-        const config: Config = {
+        return {
             ...cable,
             machines: [...cable.machines, { ...cable.machines[0], id: 2, recipe: item("electronic-circuit") }],
             belts: [
                 { ...plates, lanes: [plates.lanes[0], { ...plates.lanes[1], ingredient: item("iron-plate") }] },
-                { ...out, lanes: [out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
+                { ...out, lanes: [with_belt_taker ? { ...out.lanes[0], ingredient: item("copper-cable"), consumption_per_second: 1 } : out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
             ] as Config["belts"],
             inserters: [
                 { ...take, id: 1, sink: { type: "machine", id: 2 } },
                 { ...feed, id: 2 },
                 { ...feed, id: 3, sink: { type: "machine", id: 2 }, filters: [item("iron-plate")] },
                 { ...take, id: 4, source: { type: "machine", id: 2 }, filters: [item("electronic-circuit")] },
+                ...with_belt_taker ? [{ ...take, id: 5 }] : [],
             ] as Config["inserters"],
             setpoint: { ...cable.setpoint, item: item("electronic-circuit"), items_per_second: 1 },
         };
+    }
+
+    it("where the inserter at a full machine is wired after a taker that puts into another machine", async () => {
+        const config = await loadCablesAndCircuits(false);
         const windows: Windows = { "inserter:1": [[150, 170]], "inserter:2": [[2, 8], [150, 170]], "inserter:3": [[0, 239]], "inserter:4": [[0, 239]] };
         const walked = startsInWalk(modelOf(config), windows, 240, 1, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
         const simulated = startsInSimulator(config, windows, 240, 1);
         const after = (starts: Starts) => [starts["inserter:1"][0], starts["inserter:2"].find(tick => tick > 150)];
         expect([after(walked), after(simulated)]).toEqual([[151, 152], [151, 152]]);
+    });
+
+    it("where the windows of two takers open together and the machine holds the last items", async () => {
+        const config = await loadCablesAndCircuits(true);
+        // the circuits have waited for cables longer, but the inserter at the belt is wired last
+        const windows: Windows = { "inserter:1": [[150, 170]], "inserter:2": [[2, 3]], "inserter:3": [[0, 239]], "inserter:4": [[0, 239]], "inserter:5": [[80, 85], [150, 170]] };
+        const wired_places = wiredPlacesOf(createEntityRegistryFromConfig(config), windows);
+        expect(wired_places.get("inserter:5")).toBeGreaterThan(wired_places.get("inserter:1")!);
+        const ofTakers = (starts: Starts) => [starts["inserter:1"], starts["inserter:5"]];
+        expect([ofTakers(startsInWalk(modelOf(config), windows, 240, 1, wired_places)), ofTakers(startsInSimulator(config, windows, 240, 1))])
+            .toEqual([[[], [81, 151]], [[], [81, 151]]]);
     });
 
     it("where an inserter waits with several items at a full machine", async () => {
@@ -140,13 +156,19 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
             hand: "is woken by a craft on the tick before: on the tick of the take", path: config_paths.AUTOMATION_SCIENCE_240, cycle_ticks: 72, take: 397, rest: 397,
             windows: { "inserter:1": [[29, 39], [47, 57]], "inserter:2": [[0, 0], [36, 36]] } as Windows,
         },
-    ])("where a take opens the machine for the rest of a hand from a belt that $hand", async ({ path, windows, cycle_ticks, take, rest }) => {
-        const config = await loadBuild(path), cycles = 7;
+        {
+            hand: "took items on the tick before and is wired after the taker: on the tick of the take", path: config_paths.LOGISTIC_SCIENCE_240, cycle_ticks: 88, take: 111, rest: 111,
+            windows: { "inserter:1": [[22, 27], [68, 73]], "inserter:2": [[2, 10], [19, 27]] } as Windows, taker_is_first: true,
+        },
+    ])("where a take opens the machine for the rest of a hand from a belt that $hand", async ({ path, windows, cycle_ticks, take, rest, taker_is_first = false }) => {
+        const build = await loadBuild(path), cycles = 7;
+        const config = taker_is_first ? { ...build, inserters: build.inserters.map(it => ({ ...it, id: 3 - it.id! })) } : build;
+        const [hand, taker] = taker_is_first ? ["inserter:2", "inserter:1"] : ["inserter:1", "inserter:2"];
         const wired_places = wiredPlacesOf(createEntityRegistryFromConfig(config), windows);
         const { record } = walkOf(modelOf(config), windows, cycle_ticks, cycles, wired_places);
         const fullIn = (id: string) => record.flatMap((made, cycle) => made.get(id)!.map(hand => cycle * cycle_ticks + hand.end));
-        expect(fullIn("inserter:2")).toContain(take);
-        expect(fullIn("inserter:1")).toContain(rest);
+        expect(fullIn(taker)).toContain(take);
+        expect(fullIn(hand)).toContain(rest);
         // the walk notes a hand when it is full, so the last cycle is run for the last hands of those before it
         expect(startsBefore(startsInWalk(modelOf(config), windows, cycle_ticks, cycles, wired_places), 6 * cycle_ticks))
             .toEqual(startsBefore(startsInSimulator(config, windows, cycle_ticks, cycles), 6 * cycle_ticks));

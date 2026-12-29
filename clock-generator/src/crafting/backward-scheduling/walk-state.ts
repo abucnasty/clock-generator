@@ -195,7 +195,7 @@ export interface WalkInserter {
     readonly id: string;
     /** Its place in the model */
     readonly index: number;
-    /** Its place in the wiring order: of two inserters that have waited equally long, the one wired last goes first. -1 where it is not known. */
+    /** Its place in the wiring order: of two inserters whose windows open together, or that have waited equally long, the one wired last goes first. -1 where it is not known. */
     readonly wired_place: number;
     readonly items: readonly WalkItem[];
     readonly rotation_ticks: number;

@@ -195,6 +195,11 @@ function isOpening({ now, cycle_ticks }: WalkState, { windows }: WalkInserter): 
     return windows !== null && windows[(now + cycle_ticks - 1) % cycle_ticks] === 0;
 }
 
+/** Whether the clock switches an inserter on for this tick. One that comes back to its source on this very tick is awake already. */
+function isSwitchedOn(state: WalkState, inserter: WalkInserter): boolean {
+    return isOpening(state, inserter) && inserter.home_at < state.now;
+}
+
 /**
  * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
  * window opens on this tick too and the taker is wired after it. That case is recorded in the game
@@ -378,6 +383,17 @@ function requestAge({ items, due }: WalkInserter): number {
     return oldest;
 }
 
+/**
+ * Puts the inserters of a tick in the order in which they act. As in the simulator (docs/simulator.md, "The update list"), those
+ * that are switched on now go before all that are awake, and of them the one wired last goes first. The others go by the age of
+ * their request. For inserters that a machine or a take has woken this is not always the order of the simulator.
+ */
+function sortByTurn(state: WalkState, acting: WalkInserter[]): void {
+    const switched_on = new Set(acting.filter(it => isSwitchedOn(state, it)));
+    acting.sort((a, b) => Number(switched_on.has(b)) - Number(switched_on.has(a))
+        || (switched_on.has(a) ? 0 : requestAge(b) - requestAge(a)) || b.wired_place - a.wired_place || a.index - b.index);
+}
+
 function fillFromDrills({ drills }: WalkState): void {
     for (const { slot, buffer, slot_stop, rate } of drills) {
         if (slot && slot.amount < slot_stop) slot.amount = Math.min(slot_stop, slot.amount + rate);
@@ -406,8 +422,9 @@ function openSlots({ machines }: WalkState): void {
     }
 }
 
-/** Puts down what has arrived, asks for the latched starts of this tick, and returns the inserters that may act on it */
-function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkInserter[] {
+/** Puts down what has arrived, asks for the latched starts of this tick, and returns the inserters that may act on it, in the order in which they do */
+function insertersThatMayAct(state: WalkState, tick: number): WalkInserter[] {
+    const { inserters, now } = state;
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
         dropArrived(inserter, now);
@@ -417,7 +434,7 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;
         acting.push(inserter);
     }
-    if (acting.length > 1) acting.sort((a, b) => requestAge(b) - requestAge(a) || b.wired_place - a.wired_place || a.index - b.index);
+    if (acting.length > 1) sortByTurn(state, acting);
     return acting;
 }
 
