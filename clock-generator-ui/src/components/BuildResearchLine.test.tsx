@@ -85,8 +85,8 @@ const line = () => screen.getByText((_, element) => element?.hasAttribute('data-
 const settled = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 
 describe('the research line of an open build', () => {
-    let onApply: ReturnType<typeof vi.fn<(next: ConfigFormData, message: string) => void>>;
-    beforeEach(() => { onApply = vi.fn<(next: ConfigFormData, message: string) => void>(); });
+    let onApply: ReturnType<typeof vi.fn<(next: ConfigFormData, message: string, asked: ConfigFormData) => void>>;
+    beforeEach(() => { onApply = vi.fn<(next: ConfigFormData, message: string, asked: ConfigFormData) => void>(); });
 
     it('pastes a drill-to-machine margin from the selected research profile', () => {
         const pasted = pastedStone({ profile: 'No research', template: 'no-research', bonuses: none });
@@ -275,10 +275,21 @@ describe('the research line of an open build', () => {
         const view = show(<BuildResearchLine form={form} onApply={onApply} storage={storage} />);
         await settled();
         const release = await pickHeld(view.user, /^All research/);
-        view.rerender(<BuildResearchLine form={{ ...form, setpoint: { ...form.setpoint, copies: 2 } }} onApply={onApply} storage={storage} />);
+        const edited = { ...form, setpoint: { ...form.setpoint, copies: 2 } };
+        view.rerender(<BuildResearchLine form={edited} onApply={onApply} storage={storage} />);
         await release();
         expect(onApply).not.toHaveBeenCalled();
         expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('No research');
+
+        // a choice made on the edited build still goes on it
+        await view.user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
+        await view.user.click(await screen.findByRole('option', { name: /^All research/ }));
+        await settled();
+        expect(onApply).toHaveBeenCalledOnce();
+        const [next, , asked] = onApply.mock.calls[0];
+        expect(next.research).toMatchObject({ profile: 'All research', template: 'all-finite-research' });
+        expect(next.setpoint.copies).toBe(2);
+        expect(asked).toBe(edited);
     });
 
     it.each(['first', 'last'])('uses the last of two choices when its answer comes %s', async order => {
