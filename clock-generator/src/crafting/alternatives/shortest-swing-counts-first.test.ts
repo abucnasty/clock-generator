@@ -179,7 +179,7 @@ describe("shortest swing counts first", () => {
             { id: "fractional", label: "Euclidean Swings", only_when_needed: false },
             { id: "even-hands", label: "Time-Division Windows", only_when_needed: false },
             { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
-            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true, fallback: true },
+            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
             { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
@@ -234,6 +234,8 @@ describe("shortest swing counts first", () => {
             const deeper: Config = { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } };
             const tasks = planClockAlternatives(deeper, options).tasks;
             expect(tasks.filter(task => task.deferred_lower_swings === true)).toEqual([]);
+            // the search for every search runs Pitch Pickups too, on this window cycle whose wake-ups the long run cannot count
+            expect(tasks.find(task => task.id === "full-hand")).toMatchObject({ only_when_needed: false });
             const eligible = tasks
                 .filter(task => /^swings-\d+$/.test(task.id) && task.wake_less_fallback !== true);
             expect(eligible).toHaveLength(61);

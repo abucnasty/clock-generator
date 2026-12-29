@@ -664,6 +664,10 @@ describe("searchesToRun", () => {
         expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 144)).toEqual(["derived", "shifted-swings", "full-hand"]);
         expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 480)).toEqual(["derived", "shifted-swings", "full-hand"]);
         expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 481)).toEqual(["full-hand"]);
+        // a window cycle whose wake-ups the long run cannot count: no clock can show fewer, so Pitch Pickups does not run either
+        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 120_000)).toEqual([]);
+        // one of part ticks is not decided here
+        expect(toRun([clock("stable", { wake_ups_per_minute: 197.5 })], 120_000.5)).toEqual(["full-hand"]);
     });
 
     it("runs none past a stable clock of no wake-ups", () => {
