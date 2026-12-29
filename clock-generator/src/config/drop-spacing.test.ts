@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Config } from "./index";
 import { config_paths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
-import { copyGapNeededNote, describeDropRoom, describeDropSpacing, dropRoom, dropSpacing, dropSpacingTable, dropTieBreak } from "./drop-spacing";
+import { collisionsOf, copyGapNeededNote, describeDropRoom, describeDropSpacing, dropRoom, dropSpacing, dropSpacingTable, dropTieBreak, handsFit, type LaneHand } from "./drop-spacing";
 import { DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "./drop-spacing-lines";
-import { LaneTraffic } from "./lane-traffic";
+import { BeltSpeed } from "../entities/belt";
 import { partCopiesOf } from "../harness/factorio-harness-blueprint";
 import { dropRoomNote } from "../crafting/explain/drop-room-note";
 import { dropSpacingInsights } from "../crafting/explain/insights";
@@ -459,56 +459,131 @@ describe("what the result says of the wait it shows", () => {
     });
 });
 
-/** The lane model alone: hands of 4 stacks started at tick t of every window cycle, 14 window cycles, then whether the last three all land at +0, +1, +2, +4 */
-function replayFits(hands: { place: number; tick: number }[], window_cycle_ticks: number): boolean {
-    const lane = new LaneTraffic();
-    const spots = hands.map(hand => hand.place * 8);
-    spots.forEach(spot => lane.registerSpot(spot));
-    const active: { hand: number; start: number; placed: number[] }[] = [];
-    let late = 0;
-    for (let tick = 0; tick < 15 * window_cycle_ticks; tick++) {
-        const n = Math.floor(tick / window_cycle_ticks);
-        if (n < 14) hands.forEach((hand, index) => { if (tick === n * window_cycle_ticks + hand.tick) active.push({ hand: index, start: tick, placed: [] }); });
-        for (const entry of [...active]) {
-            if (lane.tryPlace(tick, spots[entry.hand])) entry.placed.push(tick - entry.start);
-            if (entry.placed.length === 4) {
-                active.splice(active.indexOf(entry), 1);
-                if (Math.floor(entry.start / window_cycle_ticks) >= 11 && entry.placed.join() !== "0,1,2,4") late++;
-            }
+// The lane as the game was recorded to run it, worked out here so that no fault of the simulator's lane model can hide in the answer
+// expected of the code that asks it. Lengths are whole units of 1/256 tile.
+const TILE = 256;
+const STACK_ROOM = 64;
+/** The units each belt moves in a tick */
+const BELTS = [
+    { type: "transport-belt", speed: BeltSpeed.TRANSPORT_BELT, units: 8 },
+    { type: "fast-transport-belt", speed: BeltSpeed.FAST_TRANSPORT_BELT, units: 16 },
+    { type: "express-transport-belt", speed: BeltSpeed.EXPRESS_TRANSPORT_BELT, units: 24 },
+    { type: "turbo-transport-belt", speed: BeltSpeed.TURBO_TRANSPORT_BELT, units: 32 },
+] as const;
+const TURBO = BELTS[3];
+/** The most window cycles a lane is given to settle: one that takes all its hands does so well within them */
+const MAX_WINDOW_CYCLES = 40;
+
+/**
+ * The ticks from the start of each hand to its last stack, once the lane repeats: a window cycle that starts with the stacks and the
+ * hands in progress of the one before it runs as that one did, and so does every later one. Null where the lane does not settle.
+ * Hands that start in one tick take their turns in the order given.
+ */
+function lastStackTicks(hands: readonly LaneHand[], units: number, window_cycle_ticks: number): number[] | null {
+    const lowest = Math.min(...hands.map(hand => hand.place));
+    const spots = hands.map(hand => (hand.place - lowest) * TILE);
+    // a stack a tile past the last spot is out of reach of every landing
+    const end = Math.max(...spots) + TILE;
+    const last_stack = hands.map(() => 0);
+    // the stacks on the lane, the front one first
+    let lane: number[] = [];
+    let in_progress: { hand: number; start: number; down: number }[] = [];
+    let state = "";
+    for (let tick = 0; tick < MAX_WINDOW_CYCLES * window_cycle_ticks; tick++) {
+        if (tick % window_cycle_ticks === 0) {
+            const before = state;
+            state = JSON.stringify([lane, in_progress.map(entry => [entry.hand, tick - entry.start, entry.down])]);
+            if (state === before) return last_stack;
         }
+        for (let i = 0; i < lane.length; i++) {
+            const furthest = i === 0 ? Infinity : lane[i - 1] - STACK_ROOM;
+            lane[i] = Math.max(lane[i], Math.min(lane[i] + units, furthest));
+        }
+        lane = lane.filter(at => at <= end);
+        hands.forEach((hand, index) => { if (hand.tick === tick % window_cycle_ticks) in_progress.push({ hand: index, start: tick, down: 0 }); });
+        for (const entry of in_progress) {
+            const spot = spots[entry.hand];
+            const ahead = lane.filter(at => at >= spot);
+            const nearest = ahead.at(-1) ?? Infinity, behind = lane[ahead.length] ?? -Infinity;
+            const landing = Math.min(spot + units, nearest - STACK_ROOM);
+            if (nearest === spot || behind >= landing) continue;
+            lane.splice(ahead.length, 0, landing);
+            if (++entry.down === hands[entry.hand].stacks) last_stack[entry.hand] = tick - entry.start;
+        }
+        in_progress = in_progress.filter(entry => entry.down < hands[entry.hand].stacks);
     }
-    return late === 0;
+    return null;
 }
 
+/**
+ * What the lane does with the hands, in the form of collisionsOf: the wait of each hand, and the pairs that overlap seen from the belt
+ * and hold a hand that waits. Two hands can overlap by so little that both go down in time and still leave their stacks further back,
+ * where only a third hand meets them: no overlapping pair holds the one that waits, so all of them are the answer (`pushed`).
+ * Null where the lane does not settle.
+ */
+function onTheLane(hands: readonly LaneHand[], units: number, window_cycle_ticks: number): { pairs: [number, number][]; waits: number[]; pushed: boolean } | null {
+    const last_stack = lastStackTicks(hands, units, window_cycle_ticks);
+    if (last_stack === null) return null;
+    const waits = hands.map((hand, index) => last_stack[index] - lastStackTicks([hand], units, window_cycle_ticks)![0]);
+    if (waits.every(wait => wait === 0)) return { pairs: [], waits: [], pushed: false };
+    const loop = units * window_cycle_ticks;
+    const reaches = (one: LaneHand, other: LaneHand) => {
+        const ahead = (other.place - one.place) * TILE - units * (other.tick - one.tick);
+        return ((ahead % loop) + loop) % loop < one.stacks * STACK_ROOM;
+    };
+    const overlaps = hands.flatMap((one, i) => hands.flatMap((other, j): [number, number][] => j > i && (reaches(one, other) || reaches(other, one)) ? [[i, j]] : []));
+    const waiting = overlaps.filter(([i, j]) => waits[i] > 0 || waits[j] > 0);
+    return { pairs: waiting.length > 0 ? waiting : overlaps, waits, pushed: waiting.length === 0 };
+}
+
+/** The hands of `copies` copies of two inserters. The belt runs west, as in the grenade build: places grow toward smaller x */
+const handsOfCopies = (copies: number, gap: number, apart: number, ticks: readonly [number, number], stacks: number): LaneHand[] =>
+    Array.from({ length: copies }, (_, copy) => ticks.map((tick, index) => ({ place: -(copy * gap + index * apart), tick, stacks }))).flat();
+
 describe("the test of whether hands fit", () => {
-    it("says what the simulator's lane model does with the same hands, for 300 layouts of a line of inserters and copies", async () => {
+    it("says what the lane does with the same hands by the rule recorded from the game, for 300 layouts of a line of inserters and copies", () => {
         let seed = 7;
         const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
         let fitting = 0;
+        const pushed: string[] = [];
         for (let trial = 0; trial < 300; trial++) {
             const gap = 1 + Math.floor(random() * 30) * 0.5, apart = Math.floor(random() * 7), copies = 2 + Math.floor(random() * 5);
             const ticks = [Math.floor(random() * 112), random() < 0.5 ? -1 : Math.floor(random() * 112)];
-            const config = await grenade(it => {
-                it.setpoint.copies = copies;
-                it.setpoint.copy_offset = { x: gap, y: 0 };
-                it.inserters[1].position = { x: it.inserters[0].position!.x + apart, y: it.inserters[0].position!.y };
-            });
             const tick2 = ticks[1] < 0 ? ticks[0] : ticks[1];
-            const spacing = dropSpacing(config, starts({ 1: ticks[0], 2: tick2 }), 112);
-            if (spacing === null) continue;
-            // belt runs west: places grow toward smaller x
-            const hands = [];
-            for (let copy = 0; copy < copies; copy++) {
-                hands.push({ place: -(config.inserters[0].position!.x + copy * gap), tick: ticks[0] });
-                hands.push({ place: -(config.inserters[1].position!.x + copy * gap), tick: tick2 });
-            }
-            const lowest = Math.min(...hands.map(hand => hand.place));
-            const fits = replayFits(hands.map(hand => ({ ...hand, place: hand.place - lowest })), 112);
-            expect(spacing.lines[0].fits, JSON.stringify({ gap, apart, copies, ticks: [ticks[0], tick2] })).toBe(fits);
+            const layout = JSON.stringify({ gap, apart, copies, ticks: [ticks[0], tick2] });
+            const hands = handsOfCopies(copies, gap, apart, [ticks[0], tick2], 4);
+            const lane = onTheLane(hands, TURBO.units, 112);
+            // at most 12 hands of a tile on 14 tiles: every one of these lanes settles
+            if (lane === null) throw new Error(`the lane does not settle: ${layout}`);
+            const fits = lane.pairs.length === 0;
+            expect(collisionsOf(hands, TURBO.speed, TURBO.units / TILE, 112), layout).toEqual({ pairs: lane.pairs, waits: lane.waits });
+            expect(handsFit(hands, TURBO.speed, TURBO.units / TILE, 112), layout).toBe(fits);
             if (fits) fitting++;
+            if (lane.pushed) pushed.push(layout);
         }
         expect(fitting).toBeGreaterThan(20);
         expect(fitting).toBeLessThan(280);
+        // in every other layout each reported pair holds a hand that waits
+        expect(pushed).toEqual(['{"gap":6.5,"apart":2,"copies":5,"ticks":[92,53]}']);
+    });
+
+    // The layouts above are hands made here: these go from the config to its hands. Each would get the other answer if the belt ran east.
+    it.each([
+        ["transport-belt", 3, 8.5, 2, 99, true], ["transport-belt", 2, 2.5, 3, 82, false],
+        ["fast-transport-belt", 2, 9.5, 3, 4, true], ["fast-transport-belt", 4, 9.5, 2, 67, false],
+        ["express-transport-belt", 3, 6.5, 3, 61, true], ["express-transport-belt", 4, 9.5, 2, 73, false],
+        ["turbo-transport-belt", 4, 6.5, 2, 80, true], ["turbo-transport-belt", 3, 8.5, 3, 41, false],
+    ] as const)("says the same of the hands it makes of a config: %s, hands of %i stacks, %d tiles from copy to copy, %i copies, the second inserter %i ticks later, fit %s", async (type, stacks, gap, copies, delay, fits) => {
+        const config = await grenade(it => {
+            it.belts[0].type = type;
+            it.setpoint.copies = copies;
+            it.setpoint.copy_offset = { x: gap, y: 0 };
+            it.inserters.forEach(inserter => { inserter.stack_size = 4 * stacks; });
+        });
+        const lane = onTheLane(handsOfCopies(copies, gap, 3, [0, delay], stacks), BELTS.find(belt => belt.type === type)!.units, 112)!;
+        expect(lane.pairs.length === 0).toBe(fits);
+        expect(dropSpacing(config, starts({ 1: 0, 2: delay }), 112)!.lines[0])
+            .toMatchObject({ hands: 2 * copies, fits, pairs: lane.pairs.length, longest_wait: Math.max(0, ...lane.waits) });
     });
 
     it("lets hands that overlap by a little fit where the lane model has none of them wait, and says \"1 tick\" for a wait of one", async () => {
@@ -523,31 +598,46 @@ describe("the test of whether hands fit", () => {
         expect(describeDropSpacing(await at(2, 66)).what).toContain("the longest 2 ticks.");
     });
 
-    // the check takes this for granted where it only asks whether hands fit (SURE_WAIT_TILES)
-    it("finds a hand that waits in every line with hands that overlap by half a tile or more, on every belt", async () => {
+    // the check takes the wait from half a tile on for granted where it only asks whether hands fit (SURE_WAIT_TILES)
+    it("finds a hand that waits in every line with hands that overlap by half a tile or more, on every belt, and what the lane does with those that overlap by less", () => {
         let seed = 11;
         const random = (below: number) => { seed = (seed * 1664525 + 1013904223) % 4294967296; return Math.floor(seed / 4294967296 * below); };
-        const belts = [["transport-belt", 1 / 32], ["fast-transport-belt", 1 / 16], ["express-transport-belt", 3 / 32], ["turbo-transport-belt", 1 / 8]] as const;
-        let near = 0;
+        let near = 0, short_and_fitting = 0;
+        const pushed: string[] = [];
         for (let trial = 0; trial < 1200; trial++) {
-            const [type, tiles_per_tick] = belts[trial % 4];
+            const { type, speed, units } = BELTS[trial % 4];
+            const tiles_per_tick = units / TILE;
             const stacks = 2 + random(3), gap = 1 + random(24) * 0.5, copies = 2 + random(2), delay = random(112);
-            const config = await grenade(it => {
-                it.belts[0].type = type;
-                it.setpoint.copies = copies;
-                it.setpoint.copy_offset = { x: gap, y: 0 };
-                it.inserters.forEach(inserter => { inserter.stack_size = 4 * stacks; });
-            });
+            const hands = handsOfCopies(copies, gap, 3, [0, delay], stacks);
             const loop = tiles_per_tick * 112;
-            // the belt runs west: places grow toward smaller x
-            const at = Array.from({ length: copies }, (_, copy) => [0, delay].map((tick, index) => -(config.inserters[index].position!.x + copy * gap) - tiles_per_tick * tick)).flat();
+            const at = hands.map(hand => hand.place - tiles_per_tick * hand.tick);
             const overlap = Math.max(...at.flatMap((one, i) => at.filter((_, j) => j !== i).map(other => stacks / 4 - (((one - other) % loop) + loop) % loop)));
-            if (overlap < 0.5) continue;
-            if (overlap < 0.75) near++;
-            const line = dropSpacing(config, starts({ 1: 0, 2: delay }), 112)!.lines[0];
-            expect(line.fits, JSON.stringify({ type, stacks, gap, copies, delay, overlap })).toBe(false);
+            const layout = JSON.stringify({ type, stacks, gap, copies, delay, overlap });
+            const found = collisionsOf(hands, speed, tiles_per_tick, 112);
+            const fits = handsFit(hands, speed, tiles_per_tick, 112);
+            if (overlap >= 0.5) {
+                expect([found.pairs.length > 0, Math.max(0, ...found.waits) > 0, fits], layout).toEqual([true, true, false]);
+                if (overlap < 0.75) near++;
+                continue;
+            }
+            const lane = onTheLane(hands, units, 112);
+            // hands that take more of the lane than the belt moves in a window cycle wait longer in each: there is no wait to compare, only that there is one
+            expect(lane === null, layout).toBe(hands.length * stacks / 4 > loop);
+            if (lane === null) {
+                expect([found.pairs.length > 0, Math.max(0, ...found.waits) > 0, fits], layout).toEqual([true, true, false]);
+                continue;
+            }
+            expect(found, layout).toEqual({ pairs: lane.pairs, waits: lane.waits });
+            expect(fits, layout).toBe(lane.pairs.length === 0);
+            if (overlap > 0 && fits) short_and_fitting++;
+            if (lane.pushed) pushed.push(layout);
         }
         expect(near).toBeGreaterThan(50);
+        expect(short_and_fitting).toBeGreaterThan(20);
+        expect(pushed).toEqual([
+            '{"type":"fast-transport-belt","stacks":4,"gap":6,"copies":2,"delay":34,"overlap":0.125}',
+            '{"type":"fast-transport-belt","stacks":4,"gap":10,"copies":3,"delay":35,"overlap":0.1875}',
+        ]);
     });
 
     it("gives the same answer for the start delays that fit as for a clock with that delay, for hands of one to four stacks", async () => {
