@@ -42,6 +42,7 @@ describe('the lint configuration', () => {
         + 'EntitySelector for an entity and QualityField for a quality.';
     const LISTED = 'raw_input_owners in eslint.config.js';
     const NEW = 'src/components/NewPanel.tsx';
+    const TEXT_OWNER = 'src/components/ManualBlueprintDialog.tsx';
     const IMPORT_EXPORT = 'src/features/import/ConfigImportExport.tsx';
 
     const eslint = new ESLint({ cwd: fileURLToPath(new URL('../..', import.meta.url)) });
@@ -59,8 +60,13 @@ describe('the lint configuration', () => {
 
     const rawImport = (name: string) => problem(IMPORTS, `'${name}' import from '@mui/material'`, SHARED, LISTED);
 
+    const lazy = problem(SYNTAX, 'import()', SHARED);
+    const native = problem(SYNTAX, 'native', SHARED);
+    const engine = problem(SYNTAX, 'Only the simulation worker loads the engine.');
+    const colour = problem(SYNTAX, 'Set the colour in sx');
+
     const NO_FIELD_OF_ITS_OWN = ['TextField', 'Select', 'NativeSelect', 'Autocomplete', 'MenuItem', '<input>'];
-    const NO_DROPDOWN_OF_ITS_OWN = ['Select', 'MenuItem', '<TextField select>'];
+    const NO_DROPDOWN_OF_ITS_OWN = ['Select', 'MenuItem', 'TextField'];
     it.each([
         ...['BlueprintImportPanel', 'ImportPairedEditor', 'ImportPanelParts', 'ImportReviewPanel', 'ImportSettingsPanel', 'PartPicker']
             .map(file => ({ file, forbidden: NO_FIELD_OF_ITS_OWN })),
@@ -68,18 +74,18 @@ describe('the lint configuration', () => {
             'timing/TimingResults', 'FlowReplay'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),
     ])('forbids $file an input of its own', async ({ file, forbidden }) => {
         const path = onlyMatch(file).replace(/^\.\.\//, 'src/').replace(/^\.\//, 'src/components/');
-        const names = forbidden.filter(name => !name.startsWith('<'));
-        const elements = forbidden.filter(name => name.startsWith('<'));
-        const code = `import { ${names.join(', ')} } from '@mui/material';\n`
-            + `export const Panel = () => <>${elements.map(element => element.replace('>', ' />')).join('')}</>;\n`;
-        expect(await problems(path, code)).toMatchObject([
-            ...names.map(rawImport),
-            ...elements.map(element => problem(SYNTAX, element === '<input>' ? 'native' : 'select attribute', SHARED)),
-        ]);
+        const names = forbidden.filter(name => name !== '<input>');
+        const natives = forbidden.filter(name => name === '<input>');
+        const code = `import { ${names.join(', ')} } from '@mui/material';
+const LazySelect = lazy(() => import('@mui/material/Select'));
+export const Panel = () => <><LazySelect />${natives.map(() => '<input />').join('')}</>;`;
+        expect(await problems(path, code)).toMatchObject([...names.map(rawImport), lazy, ...natives.map(() => native)]);
     });
 
     const jsx = (element: string) => `export const Panel = () => ${element};`;
-    const native = problem(SYNTAX, 'native', SHARED);
+    const textField = (attribute: string) => `import { TextField as Field } from '@mui/material';\n${jsx(`<Field ${attribute} />`)}`;
+    const lazyImport = (source: string) => `export const Panel = lazy(() => import(${source}));`;
+    const styled = (call: string) => `export const Panel = ${call};`;
     const file_input = '<input type="file" />';
 
     it.each([
@@ -101,18 +107,36 @@ describe('the lint configuration', () => {
         ['a native input as component', NEW, jsx('<Box component="input" />'), native],
         ['a native input as component in braces', NEW, jsx("<Box component={'input'} />"), native],
         ['a native input by createElement', NEW, "export const field = React.createElement('input');", native],
-        ['select on a text field', NEW, jsx('<Field select />'), problem(SYNTAX, 'select attribute', SHARED)],
-        ['select={true} on a text field', NEW, jsx('<Field select={true} />'), problem(SYNTAX, 'select attribute', SHARED)],
-        ['type="number" on a text field', NEW, jsx('<Field type="number" />'), problem(SYNTAX, 'type="number"', SHARED)],
-        ["type={'number'} on a text field", NEW, jsx("<Field type={'number'} />"), problem(SYNTAX, 'type="number"', SHARED)],
+        ["styled('input')", NEW, styled("styled('input')({ width: 1 })"), native],
+        ["styled('select') with options", NEW, styled("styled('select', { label: 'x' })({ width: 1 })"), native],
+        ["styled('textarea') of a namespace", NEW, styled("Mui.styled('textarea')({ width: 1 })"), native],
+        ['styled.input', NEW, styled('styled.input`width: 1px`'), native],
+        ['a lazy raw input', NEW, lazyImport("'@mui/material/Select'"), lazy],
+        ['a deeper lazy raw input', NEW, lazyImport("'@mui/material/Select/Select'"), lazy],
+        ['a lazy Base UI select', NEW, lazyImport("'@base-ui/react/select'"), lazy],
+        ['the lazy index of MUI', NEW, lazyImport("'@mui/material'"), lazy],
+        ['the lazy index of Base UI', NEW, lazyImport("'@base-ui/react'"), lazy],
+        ['a lazy raw input in a template string', NEW, lazyImport('`@mui/material/TextField`'), lazy],
+        ['a lazy raw input in its owner', 'src/controls/SelectField.tsx', lazyImport("'@mui/material/Select'"), lazy],
+        ['a lazy raw input in the worker', 'src/worker/simulation.worker.ts', lazyImport("'@mui/material/Select'"), lazy],
+        ['the lazy engine in a template string', NEW, lazyImport('`clock-generator/browser`'), engine],
+        ['select on an aliased text field', TEXT_OWNER, textField('select'), problem(SYNTAX, 'select attribute', SHARED)],
+        ['select={true} on an aliased text field', TEXT_OWNER, textField('select={true}'), problem(SYNTAX, 'select attribute', SHARED)],
+        ['type="number" on an aliased text field', TEXT_OWNER, textField('type="number"'), problem(SYNTAX, 'type="number"', SHARED)],
+        ["type={'number'} on an aliased text field", TEXT_OWNER, textField("type={'number'}"), problem(SYNTAX, 'type="number"', SHARED)],
         ['a file input outside its file', NEW, jsx(file_input), native],
         ['a text input in the file with the file input', IMPORT_EXPORT, jsx('<input type="text" />'), native],
         ['an input without a type there', IMPORT_EXPORT, jsx('<input />'), native],
         ['a native select there', IMPORT_EXPORT, jsx('<select />'), native],
-        ['the engine there', IMPORT_EXPORT, "export const engine = import('clock-generator/browser');", problem(SYNTAX, 'Only the simulation worker loads the engine.')],
-        ['a colour that MUI ignores there', IMPORT_EXPORT, jsx('<Box color="error" />'), problem(SYNTAX, 'Set the colour in sx')],
     ])('reports %s', async (_, file, code, expected) => {
         expect(await problems(file, code)).toMatchObject([expected]);
+    });
+
+    it.each([TEXT_OWNER, 'src/components/ConfigFlowDiagram.tsx', IMPORT_EXPORT])('keeps the other limits in %s, which has options of its own', async file => {
+        expect(await problems(file, `export const load = () => import('clock-generator/browser');
+export const Choice = lazy(() => import('@mui/material/Select'));
+export const Field = styled('input')({});
+export const Panel = () => <Box color="error"><select /></Box>;`)).toMatchObject([engine, lazy, native, colour, native]);
     });
 
     it.each([
@@ -126,6 +150,12 @@ import { Box, type MenuItem } from '@mui/material';`],
         ['a menu and a label', NEW, "import { FormControl, InputAdornment, InputLabel, Menu } from '@mui/material';\nimport Label from '@mui/material/InputLabel';"],
         ['the icon named Input', NEW, "import Input from '@mui/icons-material/Input';"],
         ['the file input in its file', IMPORT_EXPORT, jsx(file_input)],
+        ['select on another component', NEW, jsx('<Action select={select} />')],
+        ['type="number" on another component', NEW, jsx('<Column type="number" />')],
+        ['a lazy label', NEW, lazyImport("'@mui/material/InputLabel'")],
+        ['the lazy icon named Input', NEW, lazyImport("'@mui/icons-material/Input'")],
+        ['a type query of the engine', NEW, "export type Entry = import('clock-generator/browser').FindPreviewEntry;"],
+        ['other styled elements', NEW, styled("[styled('div')({}), styled(Box)({}), styled.div({})]")],
         ['a raw input in a test', 'src/components/NewPanel.test.tsx', "import { MenuItem } from '@mui/material';"],
         ['the engine in the worker', 'src/worker/simulation.worker.ts', "import { importBlueprint } from 'clock-generator/browser';"],
     ])('accepts %s', async (_, file, code) => {

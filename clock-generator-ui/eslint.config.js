@@ -142,6 +142,7 @@ function lightBlock(block) {
 
 // Each kind of input has one shared component (CONTRIBUTING.md, "Reuse shared UI components"), so only the files listed here
 // import the raw inputs. `mui` holds names of @mui/material, `base_ui` paths of @base-ui/react. What a file does not name stays forbidden in it.
+// `file_input` allows a native <input type="file">.
 const free_text = { mui: ['TextField'] }
 const action_menu = { mui: ['MenuItem'] }
 const raw_input_owners = {
@@ -151,6 +152,8 @@ const raw_input_owners = {
   'src/controls/FilterItemPicker.tsx': { mui: ['TextField'] },
   'src/controls/SetpointRateField.tsx': { mui: ['TextField'] },
   'src/components/EntitySelector.tsx': { mui: ['Autocomplete', 'TextField'] },
+  // the hidden file input of the import
+  'src/features/import/ConfigImportExport.tsx': { file_input: true },
   // a name or a blueprint string
   'src/components/ManualBlueprintDialog.tsx': free_text,
   'src/components/ResearchProfilesDialog.tsx': free_text,
@@ -211,8 +214,14 @@ function importLimits(owned) {
   return ['error', { paths: [...engine_paths, ...paths], patterns }]
 }
 
+// An import() of a plain string, or of a template string without expressions. A regular expression in a selector takes a slash as [/].
+const lazyImport = (pattern) => {
+  const source = `/^(?:${pattern.replaceAll('/', '[/]')})$/`
+  return `ImportExpression[source.value=${source}], ImportExpression[source.expressions.length=0][source.quasis.0.value.cooked=${source}]`
+}
+
 const native_input = '/^(input|select|textarea)$/'
-const pageSyntaxLimits = ({ file_input = false } = {}) => [{
+const pageSyntaxLimits = ({ mui = [], file_input = false } = {}) => [{
   // both compile, and neither gives the text a colour
   selector: "JSXOpeningElement[name.name=/^(Typography|DialogContentText)$/] > JSXAttribute[name.name='color'] Literal[value=/[.]/]",
   message: "Name the colour as MUI does (color=\"textSecondary\", \"error\"), or set a palette path in sx.",
@@ -224,21 +233,27 @@ const pageSyntaxLimits = ({ file_input = false } = {}) => [{
     `JSXOpeningElement[name.name=${native_input}]${file_input ? ":not([name.name='input']:has(> JSXAttribute[name.name='type'][value.value='file']))" : ''}`,
     `JSXAttribute[name.name='component'] > Literal[value=${native_input}]`,
     `JSXAttribute[name.name='component'] > JSXExpressionContainer > Literal[value=${native_input}]`,
-    `CallExpression[arguments.0.value=${native_input}]:matches([callee.name='createElement'], [callee.property.name='createElement'])`,
+    `CallExpression[arguments.0.value=${native_input}]:matches([callee.name=/^(createElement|styled)$/], [callee.property.name=/^(createElement|styled)$/])`,
+    `MemberExpression[object.name='styled'][property.name=${native_input}]`,
   ].join(', '),
   message: `Do not build a native input, select or textarea. ${use_shared_input}`,
 }, {
+  selector: lazyImport(`@mui/material(?:/(?:${mui_inputs.join('|')})(?:/.*)?)?|@base-ui/react(?:/(?:${Object.keys(base_ui_inputs).join('|')})(?:/.*)?)?`),
+  message: `Do not load a raw input with import(). ${use_shared_input}`,
+},
+// only a text field becomes another input by these attributes, and only its owners can import one
+...(mui.includes('TextField') ? [{
   selector: "JSXAttribute[name.name='select']",
   message: `The select attribute makes a text field a dropdown. ${use_shared_input}`,
 }, {
   selector: "JSXAttribute[name.name='type'] > Literal[value='number'], JSXAttribute[name.name='type'] > JSXExpressionContainer > Literal[value='number']",
   message: `type="number" makes a text field a number field. ${use_shared_input}`,
-}]
+}] : [])]
 
-const syntaxLimits = (options) => ['error', {
-  selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='clock-generator/worker-engine']",
+const syntaxLimits = (owned) => ['error', {
+  selector: lazyImport('clock-generator(?:/browser|/worker-engine)?'),
   message: 'Only the simulation worker loads the engine.',
-}, ...pageSyntaxLimits(options)]
+}, ...pageSyntaxLimits(owned)]
 
 const config = defineConfig([
   globalIgnores(['dist']),
@@ -547,13 +562,11 @@ const config = defineConfig([
   },
   ...Object.entries(raw_input_owners).map(([file, owned]) => ({
     files: [file],
-    rules: { '@typescript-eslint/no-restricted-imports': importLimits(owned) },
+    rules: {
+      '@typescript-eslint/no-restricted-imports': importLimits(owned),
+      'no-restricted-syntax': syntaxLimits(owned),
+    },
   })),
-  {
-    // the hidden file input of the import
-    files: ['src/features/import/ConfigImportExport.tsx'],
-    rules: { 'no-restricted-syntax': syntaxLimits({ file_input: true }) },
-  },
 ])
 
 export default withTypes
