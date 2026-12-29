@@ -226,14 +226,14 @@ function expanded<T>(changes: [number, T][], ticks: number): T[] {
  * science packs to a belt (inserter:1) and the one that feeds it from a belt (inserter:2);
  * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-.json.zst, the sample electromagnetic science build): the
  * inserter that feeds the plant from a belt (inserter:1) and two that take its science packs into a chest each
- * (inserter:2 and inserter:3, the one the game updates first).
+ * (inserter:2, the one the game updates first, and inserter:3).
  */
 const FRONT_EXIT = "wake-ups-capture-2.1.24.json.zst";
 const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
 
 interface CapturedClock { config: Config; windows: SerializableClockWindows; period: number }
 
-/** The place of each inserter's decider in the order the blueprint of the captured clock builds them */
+/** The place of each inserter in the order in which the recorder wires those of the captured clock to their deciders */
 const decidersOf = ({ config, windows, period }: CapturedClock) => deciderBuildOrderOf(config, windowMap(windows), period);
 
 function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; woken: Map<string, number[]> } {

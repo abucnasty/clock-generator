@@ -156,7 +156,7 @@ function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: bo
     return sink_buffer ? sink_buffer.amount < sink_buffer.target : true;
 }
 
-/** The first item that its sink takes. For those after the first, a machine counts as open on the tick on which it opens. */
+/** The first item that its sink takes. A machine counts as open only on the tick after the one on which it opens. */
 function firstAccepted(items: readonly WalkItem[]): WalkItem | null {
     return items.find(item => isAccepted(item, false)) ?? null;
 }
