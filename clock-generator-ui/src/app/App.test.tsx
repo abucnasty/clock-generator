@@ -248,6 +248,30 @@ if (part === 'main') describe('a build whose two drills drop different ores into
     });
 });
 
+if (part === 'main') it('warns of inserters that bring two items into the free slots of one car, lets it generate, and shows the warning in Results beside the error', async () => {
+    const linesIn = (view: string) => within(document.querySelector<HTMLElement>(`[data-build-view="${view}"]`)!)
+        .queryAllByText('Two items share the free slots of one container');
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+        setpoint: { item: fixtureItem('electronic-circuit'), items_per_second: 1, copies: 1 },
+        machines: [machine(1, { recipe: recipeRef('electronic-circuit') })], belts: [],
+        chests: [infinityChest(1), containerChest(2, 'car'), ...['iron-plate', 'copper-cable'].map((item, index) =>
+            infinityChest(index + 3, { item_filter: [{ item_name: fixtureItem(item), request_count: 200 }] }))],
+        inserters: [
+            ...[1, 2].map(id => inserter(id, { source: { type: 'chest', id: id + 2 }, sink: { type: 'chest', id: 2 } })),
+            inserter(3, { source: { type: 'chest', id: 2 }, sink: { type: 'machine', id: 1 } }), inserter(4),
+        ],
+    })));
+    await mountApp();
+    expect(linesIn('configure')).toHaveLength(1);
+    await generate();
+    expect(planBuild).toHaveBeenCalledOnce();
+    const error = 'Simulation exceeded 1,000,000 ticks without reaching ready state';
+    await act(async () => failPlan!(error));
+    await showResults();
+    expect(document.querySelector('[data-build-view="results"]')!.textContent).toContain(error);
+    expect(linesIn('results')).toHaveLength(1);
+});
+
 const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });
 const copyAction = () => Array.from(document.querySelectorAll('button, [role="button"]'))
     .filter(button => /^Copy/.test(button.textContent ?? '') && !isInaccessible(button));

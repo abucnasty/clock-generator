@@ -486,7 +486,8 @@ pub(super) fn kick_start_allowed(looping: &[(usize, Item, f64, f64)], asked: f64
 
 /// `PrepareStep.execute`, `after_tick` told after every tick (a reader: the proof's record). Before each tick a
 /// machine low on a looping ingredient is topped up to its limit (`kickStartLoopingRecipes` of prepare-step.ts). Refused as
-/// soon as it is proven that what fills a rocket silo keeps a machine from its item for ever (`SiloWatch`)
+/// soon as it is proven that what fills a rocket silo keeps a machine from its item for ever (`SiloWatch`). Where a machine
+/// waits for ever for a by-product, its maker is emptied of its main product until nobody waits (`ByProductWait`)
 pub fn prepare_ticks(world: &mut World, labels: &Labels, mut after_tick: impl FnMut(&World)) -> Res<u64> {
     let looping = looping_of(world);
     // ContainerStorage.isFinite, with an inserter taking from it and one dropping into it
@@ -497,6 +498,8 @@ pub fn prepare_ticks(world: &mut World, labels: &Labels, mut after_tick: impl Fn
         .collect();
     let start = world.tick;
     let mut watch = SiloWatch::default();
+    let mut by_products = by_product_wait::ByProductWait::of(world, &buffers);
+    let mut limit = PREPARE_TICK_LIMIT;
     loop {
         for &(mi, item, limit, _) in &looping {
             if world.machines[mi].self_inventory.get(item) < limit {
@@ -505,21 +508,26 @@ pub fn prepare_ticks(world: &mut World, labels: &Labels, mut after_tick: impl Fn
         }
         crate::step(world)?;
         after_tick(world);
-        if world.tick > PREPARE_TICK_LIMIT {
-            return Err(by_product_wait::refusal(world, labels)
-                .unwrap_or_else(|| "Simulation exceeded 1,000,000 ticks without reaching ready state".into()));
-        }
         if world.machines.iter().any(|m| m.output_item.is_some() && !m.output_is_full()) {
             if let Some(found) = watch.stuck(world)? {
                 return Err(filled_silo::refusal(world, labels, found));
             }
-            continue;
-        }
-        if buffers.iter().any(|&c| !world.containers[c].is_full()) {
+        } else if buffers.iter().any(|&c| !world.containers[c].is_full()) {
             watch = SiloWatch::default();
-            continue;
+        } else {
+            return Ok((world.tick - start) as u64);
         }
-        return Ok((world.tick - start) as u64);
+        let at_limit = world.tick > limit;
+        if let Some(by_products) = &mut by_products {
+            if by_products.go_on(world, labels, at_limit)? {
+                limit = world.tick + PREPARE_TICK_LIMIT;
+                continue;
+            }
+        }
+        if at_limit {
+            return Err(by_products.and_then(|it| it.refusal)
+                .unwrap_or_else(|| "Simulation exceeded 1,000,000 ticks without reaching ready state".into()));
+        }
     }
 }
 
@@ -589,5 +597,39 @@ mod tests {
         };
         assert_eq!(ticks("coal", true).unwrap(), ticks("copper-plate", true).unwrap());
         assert!(ticks("coal", false).is_ok());
+    }
+
+    /// Machine 1 is full of jelly after 16 crafts, which make a third of a seed. A furnace burns seeds, from an infinity chest or
+    /// from machine 1 alone
+    #[test]
+    fn a_machine_full_of_its_main_product_is_emptied_only_for_one_that_waits_for_its_by_product() {
+        let named = |name: &str| serde_json::json!({"name": name, "quality": "normal"});
+        let end = |kind: &str, id: u32| serde_json::json!({"type": kind, "id": id});
+        let prepared = |seeds_from: serde_json::Value| {
+            let gives: Vec<_> = ["jellynut", "nutrients", "iron-ore", "jellynut-seed"].map(|it| serde_json::json!({"item_name": named(it), "request_count": 200})).into();
+            let config = config::config_of_value(serde_json::json!({
+                "setpoint": {"item": named("iron-plate"), "items_per_second": 0.05, "copies": 1}, "belts": [],
+                "machines": [
+                    {"id": 1, "recipe": named("jellynut-processing"), "prototype": "biochamber", "fuel": named("nutrients"), "crafting_speed": 2, "productivity": 0},
+                    {"id": 2, "recipe": named("iron-plate"), "prototype": "steel-furnace", "fuel": named("jellynut-seed"), "crafting_speed": 2, "productivity": 0}
+                ],
+                "chests": [{"id": 1, "type": "infinity-chest", "item_filter": gives}, {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}],
+                "inserters": [
+                    {"id": 1, "source": end("chest", 1), "sink": end("machine", 1), "stack_size": 16, "filters": [named("jellynut")]},
+                    {"id": 2, "source": end("chest", 1), "sink": end("machine", 1), "stack_size": 16, "filters": [named("nutrients")]},
+                    {"id": 3, "source": end("machine", 1), "sink": end("chest", 2), "stack_size": 16, "filters": [named("jelly")]},
+                    {"id": 4, "source": seeds_from, "sink": end("machine", 2), "stack_size": 16, "filters": [named("jellynut-seed")]},
+                    {"id": 5, "source": end("chest", 1), "sink": end("machine", 2), "stack_size": 16, "filters": [named("iron-ore")]},
+                    {"id": 6, "source": end("machine", 2), "sink": end("chest", 2), "stack_size": 16, "filters": [named("iron-plate")]}
+                ]
+            })).unwrap();
+            let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+            prepare_only(&config, &data, &RadiusTable::builtin(), false)
+        };
+        let crafts = |of_first, of_second| vec![("machine:1".to_string(), of_first), ("machine:2".to_string(), of_second)];
+        assert_eq!(prepared(end("chest", 1)), Ok((9703, crafts(16, 101))));
+        // the crafts whose jelly was taken away do not count
+        let (_, made) = prepared(end("machine", 1)).unwrap();
+        assert_eq!(made, crafts(16, 101));
     }
 }
