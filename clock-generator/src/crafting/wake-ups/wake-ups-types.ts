@@ -75,7 +75,7 @@ export interface WatchingInserter {
      * from no container, and in a recording of the game: its state is read then
      */
     waits_for_room?: readonly boolean[];
-    /** The place of its decider in the order the deciders were built, 0 the first (see InserterHandSeries). Absent where it is not known */
+    /** Its place in the order in which the inserters are wired to their deciders, 0 the first (see InserterHandSeries). Absent where it is not known */
     decider_build_order?: number;
     /** Its place among the members of the simulator's update list (see InserterHandSeries). Absent on a recording of the game */
     scheduler_place?: number;
@@ -342,7 +342,7 @@ export interface KeptListsAlarms {
      * the latest joined first, so a take by an inserter that joined before another is made after that one's update
      */
     joined?: ReadonlyMap<string, Int32Array>;
-    /** The keys of `joined` for a switch-on in a tick that also switches on an inserter whose decider's place is not known: the simulator sorts none of them by their deciders */
+    /** The keys of `joined` for a switch-on in a tick that also switches on an inserter whose place in the order of the wires is not known: the simulator sorts none of them by the wires */
     unsorted?: ReadonlySet<number>;
     /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
     readonly hands: ReadonlyMap<string, TakerHand>;

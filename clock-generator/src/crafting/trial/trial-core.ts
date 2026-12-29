@@ -264,7 +264,7 @@ export function buildAsBuiltConfig(
         const shifted = shift === 0 ? ranges : rotateRanges(ranges, shift, window_cycle_ticks);
         windows.set(key, shiftRangesForCircuitLatency(shifted, window_cycle_ticks));
     }
-    // the order the blueprint builds the deciders in, which decides which of two windows that open together goes first
+    // the order in which the entities are wired to the blueprint's deciders, which decides which of two windows that open together goes first
     const settled = new Map(Array.from(inserter_clocks, ([key, clock]) => [key, (clock.own_clock ? fuel_clocks?.get(key) : undefined) ?? clock] as const));
     // an inserter that is not wired has no decider, and it does not stand for a wired one with the same windows
     const with_decider = wired === undefined ? clocked : new Map(Array.from(clocked).filter(([key]) => !key.startsWith("inserter:") || wired.has(key)));
@@ -337,8 +337,8 @@ export function buildAsBuiltConfig(
 }
 
 /**
- * Where the window decider of each inserter and drill stands in the order a run of the clock's windows on `config` builds them
- * (`buildAsBuiltConfig`, the blueprint's order), by entity key; an entity with no decider is left out
+ * Where each inserter and drill stands in the order in which a run of the clock's windows on `config` wires them to their
+ * deciders (`buildAsBuiltConfig`), by entity key; an entity with no decider is left out
  */
 export function deciderBuildOrderOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number): Record<string, number> {
     const built = buildAsBuiltConfig(config, windows, window_cycle_ticks);

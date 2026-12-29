@@ -55,8 +55,8 @@ pub struct InserterSeries {
     /// An inserter that takes from a container and puts into one that keeps its slots, not in the "hand" details: whether its
     /// hand is empty and that one has no room for anything it carries. It sleeps there for room then, and shows another state
     pub waits_for_room: Option<Runs<bool>>,
-    /// Not in the "hand" details: its decider's place in the order the deciders were built, by which the World updates the
-    /// inserters it switches on in one tick
+    /// Not in the "hand" details: its place in the order in which the inserters are wired to their deciders, by which the World
+    /// updates those it switches on in one tick
     pub decider_build_order: Option<f64>,
     /// Not in the "hand" details: its place among the members of the update list, for one that a clock switches on. The World
     /// updates the later of two first where it does not sort a tick's switch-ons by their deciders
