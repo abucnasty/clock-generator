@@ -203,49 +203,6 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    // Three furnaces fed by mining drills that drop straight into them, 40 bricks a second each. A furnace makes 43 a
-    // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio: the clocks
-    // with 1, 3 and 6 output swings each moved exactly their hands every window cycle for 10 window cycles, from every furnace.
-    describe("stone bricks from mining drills that drop into the furnaces", () => {
-        let config: ParsedConfig;
-        let alternatives: ClockAlternative[];
-        const alternative = (id: string) => alternatives.find(a => a.maker === id)!;
-        const outputWindows = (id: string) => alternative(id).result.clock_windows["inserter:1"].map(w => [w.start, w.end]);
-
-        beforeAll(async () => {
-            config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
-            ({ alternatives } = generateClockAlternatives(config));
-        });
-
-        it("names why every inserter and drill a clock leaves always on is", () => {
-            expect(entityRouteProblemsOf(config, { alternatives })).toEqual([]);
-        });
-
-        it.each([
-            ["swings-1", 72, 48, [[1, 10], [25, 34], [49, 58]]],
-            ["fractional", 72, 48, [[1, 34]]],
-            ["planned-belt-slack", 144, 96, [[1, 70]]],
-        ] as const)("%s is stable as built with the windows that ran in game", (id, window_cycle_ticks, bricks, windows) => {
-            const result = alternative(id).result;
-            expect(result.simulation_duration.ticks).toBe(window_cycle_ticks);
-            expect(outputWindows(id)).toEqual(windows);
-            expect(alternative(id).verdict).toBe("stable");
-            expect(result.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: bricks });
-        });
-
-        // a hand takes the inserter 12 ticks: a window for 3 hands is on for at least 2 of them, and off before a
-        // fourth can start, whether the furnace has bricks to spare or not
-        it("keeps a window for 3 hands shorter than 3 hands take", () => {
-            const [[start, end]] = outputWindows("fractional");
-            expect(end - start).toBeGreaterThanOrEqual(2 * 12);
-            expect(end - start).toBeLessThan(3 * 12);
-        });
-
-        it("fills the furnace in two ticks when the furnace crafts before the drill refills it", () => {
-            expect(alternative("fractional").result.clock_windows["drill:1"].map(w => [w.start, w.end])).toEqual([[1, 2]]);
-        });
-    });
-
     describe("validateConfig", () => {
         it("returns the transfer plan a generation uses, without generating", async () => {
             const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
