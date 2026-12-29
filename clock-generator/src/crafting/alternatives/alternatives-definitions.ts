@@ -640,6 +640,7 @@ function alternativeDefinitionsFor(
                 + "For machines of different speeds that make the same item. Only made when no other clock passes every check.",
             run: () => generateClockWithSwingBackoff(base_config,
                 { ...quiet, exact_output_hands: true, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } }),
+            exact_hands: "own_cycles" as const,
             no_shared_windows: true as const,
             fallback: true,
         }]),
@@ -649,6 +650,7 @@ function alternativeDefinitionsFor(
             strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
             description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands. Only made when no other clock passes every check.`,
             run: () => observedWindows({ ...quiet, exact_output_hands: true }, "ordinary"),
+            exact_hands: "own_cycles" as const,
             no_shared_windows: true as const,
             fallback: true,
         }, {
@@ -658,6 +660,7 @@ function alternativeDefinitionsFor(
             description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands, with the output inserters of all machines enabled together. `
                 + "Only made when no other clock passes every check.",
             run: () => observedWindows({ ...quiet, exact_output_hands: true, one_output_cycle: true }, "ordinary"),
+            exact_hands: "one_cycle" as const,
             no_shared_windows: true as const,
             fallback: true,
         }]),

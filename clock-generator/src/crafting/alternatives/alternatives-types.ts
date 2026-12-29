@@ -303,6 +303,8 @@ export interface AlternativeDefinition {
     repeat_lcm?: number;
     /** The place of its clock among those of a strategy that makes several, from 1: the clock's id says it from the second on */
     clock_number?: number;
+    /** The clock is planned with exact hands (`exact_output_hands`), with output cycles for each machine or one for all: its id names it */
+    exact_hands?: "own_cycles" | "one_cycle";
     /** The strategy's own calculation accepted its clock. The simulator can still refuse it, and another verdict than stable is noted (`proven_not_stable`) */
     is_proven?: true;
     /**

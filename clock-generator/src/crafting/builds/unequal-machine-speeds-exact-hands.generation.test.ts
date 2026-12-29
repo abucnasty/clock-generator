@@ -34,4 +34,7 @@ it.each([
 
     expect(recommended.verdict).toBe("stable");
     expect(recommended.assessment.items_per_second).toBeCloseTo(rate, 9);
+    const ids = alternatives.map(it => it.id);
+    expect(ids).toContainEqual(expect.stringContaining("_exact_hands"));
+    expect(ids).toEqual([...new Set(ids)]);
 });

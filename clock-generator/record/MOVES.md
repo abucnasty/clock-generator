@@ -12,7 +12,7 @@ request adds to this file.
 
 Where machines of unequal speed make one item and no clock so far qualifies, the generator now tries up to three more clocks. One build has such machines. Its selected clock did not move.
 
-- variants-SUPERCAPACITOR_960_11_WITNESS: only a clock that is not selected: a second `takt_batches_observed` comes (unstable, 75.312 a second). The other clocks are the same.
+- variants-SUPERCAPACITOR_960_11_WITNESS: only a clock that is not selected: `takt_batches_observed_exact_hands` comes (unstable, 75.312 a second). The other clocks are the same.
 
 ## fix: give machines of unequal speed output swings that hold
 
