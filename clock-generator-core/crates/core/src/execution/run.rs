@@ -195,9 +195,9 @@ fn cold_inserter_clocks(b: &plan::PlanBuild, plan: &plan::Plan) -> Res<Vec<plan:
 
 /// The controls that a planning run sets on its prepared build: the configured ones and the planner's
 #[allow(clippy::too_many_arguments)]
-fn planning_controls(build: &config::Build, world: &World, labels: &config::Labels, plan: &plan::Plan, clocks: &[plan::InserterClock], exact: Option<crate::fraction::Fraction>, window_cycle: config::WindowCycle, relative_start: i64, fill_late: bool, belt_inputs_on_latch: bool) -> Res<planning::PlannerControls> {
+fn planning_controls(build: &config::Build, world: &World, labels: &config::Labels, plan: &plan::Plan, clocks: &[plan::InserterClock], exact: Option<crate::fraction::Fraction>, window_cycle: config::WindowCycle, relative_start: i64, asked: planning::PlanningOptions) -> Res<planning::PlannerControls> {
     let configured = build.configured_controls(exact, window_cycle)?;
-    planning::controls_of(world, labels, &build.plan_build(), plan, clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)
+    planning::controls_of(world, labels, &build.plan_build(), plan, clocks, relative_start, asked, &configured)
 }
 
 /// `prepare_only`, and why a planning run with no options refuses the build on that preparation: at its plan, its inserter
@@ -221,7 +221,7 @@ pub fn prepare_with_controls(config: &Config, data: &config::FactorioGameData, r
         let clocks = cold_inserter_clocks(&b, &plan)?;
         let period = plan.ticks_of_cycles(plan.recipe_lcm)?;
         let window_cycle = (period.to_decimal(), plan.exact.map(|_| period));
-        planning_controls(&build, &world, &labels, &plan, &clocks, None, window_cycle, world.tick, false, false)
+        planning_controls(&build, &world, &labels, &plan, &clocks, None, window_cycle, world.tick, Default::default())
     };
     let refused = controls().err();
     Ok((prepared, refused))
@@ -582,6 +582,15 @@ fn run_clock(
     if belt_inputs_on_latch && !fill_late {
         return Err("run option belt_inputs_on_latch without fill_late_output_hands".into());
     }
+    let exact_output_hands = o.exact_output_hands == Some(true);
+    if exact_output_hands && !planning {
+        return Err("run option exact_output_hands outside a planning run".into());
+    }
+    let one_output_cycle = o.one_output_cycle == Some(true);
+    if one_output_cycle && !exact_output_hands {
+        return Err("run option one_output_cycle without exact_output_hands".into());
+    }
+    let planning_options = planning::PlanningOptions { fill_late_output_hands: fill_late, belt_inputs_on_latch, exact_output_hands, one_output_cycle };
     // runWindowCyclesOf: the window cycle stated, else the ratio's decimal (the option's, or under a rate pair the composed
     // period, whose ratio the run's duration carries), else the plan's cycles
     // the timeline's window cycle where the run states none (`options.window_cycle_ticks ?? timeline_recording.window_cycle_ticks`)
@@ -785,7 +794,7 @@ fn run_clock(
                 }
                 // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
                 let exact = exact_period.filter(|_| o.exact_window_cycle.is_some());
-                let planned = planning_controls(&build, &world, &labels, plan, &inserter_clocks, exact, window_cycle, relative_start, fill_late, belt_inputs_on_latch)?;
+                let planned = planning_controls(&build, &world, &labels, plan, &inserter_clocks, exact, window_cycle, relative_start, planning_options)?;
                 late_output_hands = planned.late_output_hands;
                 for (k, control) in planned.inserters.into_iter().enumerate() {
                     use_control(&mut world.inserters[k], control, false);
@@ -1254,7 +1263,7 @@ fn run_clock(
                 vec![]
             } else {
                 let history = export_transfer_snapshot(&world)?.map(|raw| {
-                    crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))
+                    crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)
                 });
                 export_check(history.as_ref())?
             };
@@ -1415,7 +1424,7 @@ fn run_clock(
     // the history as `finalHistoryOf` takes it: before the output check's second span
     let transfer_history = transfer_snapshot(&world)?;
     let final_history = match (&transfer_history, input.members.final_history || (recording_histories && !exported.is_empty())) {
-        (Some(raw), true) => Some(crate::history::final_history(raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))),
+        (Some(raw), true) => Some(crate::history::final_history(raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)),
         _ => None,
     };
     // `exportedLanesShortOfConsumption` over the final history, by inserter and item
@@ -1425,7 +1434,7 @@ fn run_clock(
         export_check(final_history.as_ref())?
     } else {
         let history = export_transfer_snapshot(&world)?.map(|raw| {
-            crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))
+            crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)
         });
         export_check(history.as_ref())?
     };

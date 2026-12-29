@@ -1641,6 +1641,7 @@ impl Build {
         inserters.sort_by_key(|a| a.listed);
         PlanBuild {
             fluid_layout: self.fluid_layout.clone(),
+            made_target: self.made_target.clone(),
             machines: self
                 .machines
                 .iter()

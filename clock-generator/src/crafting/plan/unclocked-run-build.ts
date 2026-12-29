@@ -416,7 +416,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
 
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
-type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings">
+type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings" | "exact_output_hands" | "one_output_cycle">
     & Pick<RunOptions, "equal_output_shares"> & { pickup_start?: PickupStart; final_hand_drops?: string };
 
 
@@ -464,6 +464,8 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
         ...(options.equal_output_shares === true && { equal_output_shares: true }),
+        ...(options.exact_output_hands === true && { exact_output_hands: true }),
+        ...(options.one_output_cycle === true && { one_output_cycle: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const first = withTickPurpose("planning", () => runBuild(config, asked));
     const { run, planning_inputs } = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));

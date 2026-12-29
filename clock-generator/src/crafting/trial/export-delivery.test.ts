@@ -87,6 +87,20 @@ describe("what a belt with a consumption rate receives", () => {
             { first_tick: 1600, bin_ticks: 160, ticks: 4800, count: 20, proven });
         const none = new Array<number>(4800).fill(0);
 
+        it("is short when a bin lacks more than the hand holds of an item that stacks low, though less than the inserter's stack size", () => {
+            const lane = { ingredient: itemRef("barrel"), stack_size: 4 as const };
+            const registry = createEntityRegistryFromConfig({ ...config,
+                chests: [{ type: "infinity-chest", id: 9, item_filter: [{ item_name: itemRef("barrel"), request_count: 100 }] }],
+                belts: config.belts.map(belt => belt.id === 2 ? { ...belt, lanes: [{ ...lane, consumption_per_second: 4.5 }, lane] } : belt),
+                inserters: [...config.inserters.filter(it => it.id! < 4), { ...config.inserters[3], source: { type: "chest", id: 9 }, prototype: "stack-inserter", filters: [itemRef("barrel")] }],
+            } as Config);
+            const [exported] = exportedItemsOf(registry, new Set());
+            // the lane takes 12 a bin and gets three hands of 8 in every second one
+            const in_hand = Array.from({ length: 4800 }, (_, t) => (t % 320 < 60 && t % 20 >= 10 ? 8 : 0));
+            const short = exportShortfallsOfRun([exported], new Map([["inserter:4", in_hand]]), { first_tick: 1600, bin_ticks: 160, ticks: 4800, count: 20, proven: true });
+            expect(short).toMatchObject([{ belt_id: 2, item_label: "barrel", inserter_ids: [4] }]);
+        });
+
         it("is not short when each bin gets its 16", () => {
             expect(run(held(160), none, true)).toEqual([]);
             expect(run(held(160), held(160), true)).toEqual([]);

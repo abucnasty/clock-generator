@@ -102,13 +102,26 @@ describe("the clocks of a build", () => {
     });
 
     it("are each another one, and each that holds was asked whether it comes back after a stop", async () => {
-        // it had the third clock in its list a second time, and a clock in it that was not asked whether it holds after a stop
-        const clocks = clocksOf(await loadBuild(config_paths.ELECTRIC_FURNACE_20)), distinct = new DistinctClocks();
+        // without the last question the fourth clock counts as one that leaves a kit open
+        const lds = await loadBuild(config_paths.LDS_240);
+        const clocks = clocksOf({ ...lds, setpoint: { ...lds.setpoint, items_per_second: 160 } }), distinct = new DistinctClocks();
         expect(clocks).toHaveLength(6);
         expect(clocks.map(it => distinct.add(it))).toEqual(clocks.map(() => true));
-        const short_windows = { "inserter:2": [2, 74], "inserter:3": [2, 26], "inserter:6": [0, 0] };
-        const not_asked = clocks.find(({ windows }) => windows["inserter:1"].length > 9 && Object.entries(short_windows).every(([id, first]) => windows[id][0].join() === first.join()));
-        expect(not_asked).toMatchObject({ is_proven: true, refused_for: null });
+        expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+    });
+
+    it("come with the fewest openings first, where a window that goes on over the end of the window cycle opens once", async () => {
+        const clocks = clocksOf(await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK));
+        const openings = clocks.map(({ windows, window_cycle_ticks }) => {
+            const signals = new Set(Object.values(windows).map(ranges => {
+                const open = new Array<boolean>(window_cycle_ticks).fill(false);
+                for (const [first, last] of ranges) open.fill(true, first, last + 1);
+                return open.flatMap((is_open, tick) => is_open && !open.at(tick - 1) ? [tick] : []).join();
+            }));
+            return [...signals].reduce((sum, ticks) => sum + (ticks ? ticks.split(",").length : 0), 0);
+        });
+        expect(clocks.some(({ windows, window_cycle_ticks }) => Object.values(windows).some(ranges => ranges[0][0] === 0 && ranges.at(-1)![1] === window_cycle_ticks - 1))).toBe(true);
+        expect(openings).toEqual([...openings].sort((a, b) => a - b));
     });
 
     it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
@@ -153,7 +166,7 @@ describe("a build worked out by hand", () => {
         balance(model, flows.hands);
         const plan = handPlanOf(config, model.facts, flows.hands);
         const placed = placeHands(plan, Math.round(period_ticks / plan.output_cycle.toDecimal()), false);
-        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(Math.floor)]));
+        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(it => Math.floor(it.tick))]));
     };
 
     it("gets its period, its hands and its windows, where one machine makes logistic science", async () => {

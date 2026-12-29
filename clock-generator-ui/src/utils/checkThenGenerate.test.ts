@@ -208,17 +208,22 @@ describe('PendingChecks', () => {
 
     it('keeps the current check pending when an unrelated answer arrives', async () => {
         const pending = new PendingChecks<string>();
+        const config = configOf();
+        const passedBy = (used_lcm: number): CheckOutcome => ({ kind: 'valid', validation: { used_lcm } as ConfigValidation });
         let settled = false;
-        const check = pending.begin('owner', configOf()).outcome.then(outcome => { settled = true; return outcome; });
+        const check = pending.begin('owner', config).outcome.then(outcome => { settled = true; return outcome; });
         pending.settle('owner', 2, passed);
         expect(pending.transfer('owner')).toBeNull();
         expect(pending.transfer('replacement')).toMatchObject({ worker: 'replacement', request_id: 1 });
-        pending.settle('owner', 1, passed);
+        // the worker that was replaced has the right number, but no longer the check
+        expect(pending.settle('owner', 1, passedBy(1))).toBeUndefined();
+        expect(pending.settle('owner', 1, { kind: 'invalid', message: CHECK_TEXT.crashText })).toBeUndefined();
         await Promise.resolve();
         expect(settled).toBe(false);
-        pending.settle('replacement', 1, passed);
+        expect(pending.settle('replacement', 1, passedBy(2))).toBe(config);
+        expect(pending.settle('replacement', 1, passedBy(3))).toBeUndefined();
         expect(pending.transfer('owner')).toBeNull();
-        await expect(check).resolves.toEqual(passed);
+        await expect(check).resolves.toEqual(passedBy(2));
     });
 
     it('resolves a cancelled check as dropped, and ignores its late answer', async () => {

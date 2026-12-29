@@ -2,16 +2,19 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
+import { loadConfigFromFile, parseConfig } from "../../config/loader";
+import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
+import { judgeProvenCycle } from "../assessment/long-run";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { StockDetail } from "../wake-ups/machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "../run-log/maker-log";
 import { runBuild } from "../plan/unclocked-run-build";
 import { currentRunBackend } from "../plan/run-backend";
 import type { RunOptions } from "../plan/unclocked-run-types";
 import { runAsBuiltCheck, verifiedCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, stopOffOutputOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
+import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, stopOffOutputOf, targetOutputOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
 import type { InserterTimetableRecord } from "../run-log/timetable";
 import { wakeUpsAndCountersOfStock } from "../wake-ups/inserter-counters";
 import { longRunCounts, wakeCountOver } from "../wake-ups/wake-count";
@@ -244,4 +247,23 @@ describe("the long run of a clock that is only screened", () => {
         expect([first[0], second[0]]).toEqual([false, true]);
         expect(seen([screened, whole, screened, whole])).toEqual([second, first, second, first]);
     });
+});
+
+it("the output may be off by a hand of the target, not by the stack size of the inserter that puts it out", async () => {
+    const barrel = itemRef("barrel"), lane = { ingredient: barrel, stack_size: 4 };
+    const config = await parseConfig(JSON.stringify({
+        setpoint: { item: barrel, items_per_second: 6, copies: 1 },
+        machines: [{ id: 1, recipe: barrel, productivity: 0, crafting_speed: 20, prototype: "assembling-machine-3" }],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane, lane] }],
+        chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: itemRef("steel-plate"), request_count: 100 }] }],
+        inserters: [
+            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16 },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype: "stack-inserter", stack_size: 16 },
+        ],
+    }));
+    const { hand } = targetOutputOf({ item: barrel, counts: "made" }, createEntityRegistryFromConfig(config));
+    // 12 are expected in each window cycle of 120 ticks, and three hands of 8 are dropped in every second one
+    const held = Array.from({ length: 240 }, (_, t) => (t < 60 && t % 20 >= 10 ? 8 : 0));
+    const verdict = judgeProvenCycle([held], 240, { bin_ticks: 120, window_cycles_per_bin: 1, from_bin: 0, cycle_bins: 2 }, 12, hand);
+    expect([verdict.judged, verdict.keeps_up]).toEqual([[24, 0], false]);
 });

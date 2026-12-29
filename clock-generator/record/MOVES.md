@@ -8,6 +8,18 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: check Euclidean Swings on its planned output swings in every check (#1630)
+
+Euclidean Swings can plan a number of output swings that is not whole. The checks before the selection used the rounded number, so on some periods they ran another period than the clock's. Now they use the planned number. No selected clock and no verdict moved.
+
+- config-ADVANCED_CIRCUIT_230: only a clock that is not selected: `euclidean_swings_subtick`, unstable before and after, 119.779 -> 114.909 a second, and with it its `results_sha256`. It plans 3.4375 output swings, and its rate was measured on 3.
+
+## fix: find a clock for more machines of unequal speed
+
+Where machines of unequal speed make one item and no clock so far is stable, the generator now tries up to three more clocks. One build has such machines. Its selected clock did not move.
+
+- variants-SUPERCAPACITOR_960_11_WITNESS: only a clock that is not selected: `takt_batches_observed_exact_hands` comes (unstable, 75.312 a second). The other clocks are the same.
+
 ## fix: give machines of unequal speed output swings that hold
 
 The planner opened the output inserters of all machines of one recipe at the same interval, also where the machines work at different speeds. Now a machine whose share of the output differs, and which cannot hold that share, gets an interval of its own. One build has such machines. Its selected clock did not move.

@@ -52,7 +52,7 @@ fn planned(item: &str, swings: u32, stock: &[&str], machines: &[Value], inserter
     let plan = plan_of(&b, &target, &overrides, &vec![1; machines.len()], false, &mut || unreachable!()).unwrap();
     let cycle = plan.total_duration_ticks.to_decimal();
     let unplanned = unplanned_inserter_clocks(&b, cycle, None, &[]).unwrap();
-    let controls = controls_of(&world, &labels, &b, &plan, &unplanned, 0, false, false, &Default::default()).unwrap().inserters;
+    let controls = controls_of(&world, &labels, &b, &plan, &unplanned, 0, Default::default(), &Default::default()).unwrap().inserters;
     Planned { world, labels, controls, cycle: cycle as i64 }
 }
 
@@ -129,7 +129,7 @@ fn an_inserter_with_ore_and_coal_from_one_belt_works_when_either_runs_low() {
 #[test]
 fn an_inserter_between_machines_waits_on_the_by_products_it_carries() {
     let mut build = planned("speed-module", 1, &["bulk-inserter"],
-        &[machine(1, "bulk-inserter-recycling", "recycler", 2.0, 0.0), machine(2, "speed-module", "assembling-machine-3", 2.0, 0.0)],
+        &[machine(1, "bulk-inserter-recycling", "recycler", 0.05, 0.0), machine(2, "speed-module", "assembling-machine-3", 2.0, 0.0)],
         &[arm(1, "chest:1", "machine:1", 2, &[]), arm(2, "machine:1", "machine:2", 4, &["electronic-circuit", "advanced-circuit"]),
             arm(3, "machine:1", "chest:9", 2, &["iron-gear-wheel", "fast-inserter"]), arm(4, "machine:2", "chest:9", 2, &[])]);
     let [gear, green, red] = ["iron-gear-wheel", "electronic-circuit", "advanced-circuit"].map(|name| build.item(name));
@@ -186,7 +186,7 @@ fn an_inserter_between_machines_waits_on_the_fuel_and_on_the_by_product_it_carri
     furnace["fuel"] = normal("carbon");
     let mut build = planned("explosives", 1, &["carbonic-asteroid-chunk", "coal"], &[machine(1, "advanced-carbonic-asteroid-crushing", "crusher", 2.0, 0.0), furnace],
         &[arm(1, "chest:1", "machine:1", 2, &[]), arm(2, "machine:1", "machine:2", 2, &["carbon", "sulfur"]),
-            arm(3, "chest:1", "machine:2", 2, &["coal"]), arm(4, "machine:2", "chest:9", 2, &[])]);
+            arm(3, "chest:1", "machine:2", 2, &["coal"]), arm(4, "machine:2", "chest:9", 2, &[]), arm(5, "machine:1", "chest:9", 2, &["carbon"])]);
     let [carbon, sulfur] = ["carbon", "sulfur"].map(|name| build.item(name));
     let mut works = |carbon_held: f64, sulfur_held: f64| {
         build.works(2, |machines| {

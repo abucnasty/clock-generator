@@ -1,7 +1,7 @@
 import type { BuildModel } from "./build-model";
 import {
     EPS, startState, stateKey,
-    type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
+    type AskedStart, type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
 } from "./walk-state";
 
 /** The walks that a caller has made and their ticks, to limit its work */
@@ -111,12 +111,14 @@ function stepMachine(machine: WalkMachine): void {
     payFullBars(machine);
     const { energy_required, bonus_per_craft } = machine;
     let energy = machine.speed / 60, crafts = 0;
+    machine.has_started = false;
     while (energy > 0 && crafts++ < MAX_CRAFTS_PER_TICK) {
         if (isHeldUp(machine)) break;
         if (machine.progress <= 0) {
             if (!canStartCraft(machine)) break;
             for (const slot of machine.slots) slot.amount -= slot.per_craft;
             machine.progress = 0;
+            machine.has_started = true;
         }
         const rest = energy_required - machine.progress;
         if (rest > energy) {
@@ -143,10 +145,7 @@ function blocksWithin(machine: WalkMachine, ticks: number): boolean {
 
 /**
  * Whether the sink of an item takes a hand now. A machine whose output stopped it at the start of the tick opens again
- * only on the next one, except for `same_tick`: the rest of a hand from a belt, or an inserter whose window opens on the same
- * tick as that of the taker and that is wired before it.
- * That case is recorded in the game (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand
- * waits a tick as in the simulator, and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ * only on the next one, except for `same_tick`: an inserter that acts on this tick after the take (`actsAfterTake`).
  */
 function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: boolean): boolean {
     if (slot) {
@@ -196,15 +195,36 @@ function isOpening({ now, cycle_ticks }: WalkState, { windows }: WalkInserter): 
     return windows !== null && windows[(now + cycle_ticks - 1) % cycle_ticks] === 0;
 }
 
+/**
+ * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
+ * window opens on this tick too and the taker is wired after it. That case is recorded in the game
+ * (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits a tick as in the simulator,
+ * and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ */
+function opensBehindTaker({ wired_place }: WalkInserter, { sink_machine }: WalkItem): boolean {
+    return (sink_machine?.opener_place ?? -1) > wired_place;
+}
+
+/**
+ * Whether an inserter with a part of its hand acts on this tick after the take that opened the machine. One that has found the
+ * machine full sleeps, and the take wakes it for the next tick. It is awake on this tick where it has not looked in vain yet, or
+ * where a craft that began at the end of the last tick has woken it; the taker then goes first if its window opens now.
+ */
+function actsAfterTake(state: WalkState, inserter: WalkInserter, item: WalkItem): boolean {
+    if (isOpening(state, inserter)) return opensBehindTaker(inserter, item);
+    const machine = item.sink_machine;
+    return !inserter.is_asleep || machine !== null && machine.has_started && machine.opener_place >= 0;
+}
+
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
 function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
     const { held_item, items } = inserter;
     if (held_item) {
-        const goes_on = inserter.from_belt ? isAccepted(held_item, true) : firstAccepted(items) !== null;
+        const goes_on = inserter.from_belt ? isAccepted(held_item, actsAfterTake(state, inserter, held_item)) : firstAccepted(items) !== null;
         return goes_on ? held_item : null;
     }
     const is_opening = isOpening(state, inserter);
-    for (const item of items) if (isAccepted(item, is_opening && (item.sink_machine?.opener_place ?? -1) > inserter.wired_place) && amountAvailable(state, item) >= 1) return item;
+    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(inserter, item)) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
@@ -295,6 +315,24 @@ function recordOf(inserter: WalkInserter, item: WalkItem, now: number, tick: num
     return record;
 }
 
+/** Takes the oldest hand that is asked for off the list. Gives the last of its starts that have come, null where none waits. */
+function nextAsked({ asked, further }: WalkInserter): AskedStart | null {
+    let start = asked.shift() ?? null;
+    while (start && asked.length && further?.has(asked[0].index)) start = asked.shift()!;
+    return start;
+}
+
+/** Notes a latched start on its tick. One that goes on with a hand is lost where that hand has left already. */
+function askFor(inserter: WalkInserter, start: AskedStart): void {
+    if (inserter.further?.has(start.index) && inserter.asked.length === 0) {
+        if (inserter.serving) inserter.serving = start;
+        return;
+    }
+    // a hand that still waits when its tick comes again is lost
+    if (inserter.asked[0]?.index === start.index) nextAsked(inserter);
+    inserter.asked.push(start);
+}
+
 /** Lets an inserter at its source look for a hand and pick up what it can */
 function act(state: WalkState, inserter: WalkInserter, tick: number, hands: HandRecord[]): void {
     const { now, has_windows } = state;
@@ -303,7 +341,7 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
         && now < inserter.due + inserter.made * state.cycle_ticks / inserter.planned) return;
     const item = itemToPick(state, inserter);
     if (!item) return countMiss(state, inserter);
-    if (inserter.starts && !is_topping && !inserter.asked) return;
+    if (inserter.starts && !is_topping && !inserter.asked.length) return;
 
     const needed = item.hand - inserter.held, available = amountAvailable(state, item);
     if (!has_windows && waitsOnDemand(state, inserter, item, available, needed)) return;
@@ -318,10 +356,8 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
     inserter.is_asleep = false;
     if (!is_topping) inserter.first_pickup = now;
     const swings = pickUp(state, inserter, item, amount);
-    if (inserter.asked) {
-        inserter.serving = inserter.asked;
-        inserter.asked = null;
-    }
+    // a start that comes while the hand fills waits for a hand of its own
+    if (!is_topping) inserter.serving = nextAsked(inserter);
     if (swings) {
         hands.push(recordOf(inserter, item, now, tick));
         inserter.partial_pickups = undefined;
@@ -375,9 +411,7 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
         dropArrived(inserter, now);
-        const start = inserter.starts?.get(tick);
-        // a start that was not begun until the next one is lost
-        if (start !== undefined) inserter.asked = { index: start, since: now };
+        for (const index of inserter.starts?.get(tick) ?? []) askFor(inserter, { index, since: now });
         if (now < inserter.home_at) continue;
         // on the first tick of all no window is open yet
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;

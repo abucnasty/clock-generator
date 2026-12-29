@@ -78,7 +78,7 @@ export interface PrimitiveRoundRobinPollingAttemptReport {
 /** Preserve the historical reporting alias; only the new policy supplies a different verification unit. */
 interface VerificationPlanningResult {
     used_terminal_swing_count: number;
-    output_cycle_plan?: Pick<BlueprintGenerationResult["output_cycle_plan"], "fluid_per_cycle">;
+    output_cycle_plan?: BlueprintGenerationResult["output_cycle_plan"];
     primitive_round_robin_polling?: PrimitiveRoundRobinPollingPolicy;
     secondary_planning?: SecondaryPlanningProvenance;
 }
@@ -87,9 +87,19 @@ export function verificationTerminalCountOf(result: VerificationPlanningResult):
     return result.primitive_round_robin_polling?.terminal_swing_count ?? result.secondary_planning?.terminal_swing_count ?? result.used_terminal_swing_count;
 }
 
+/**
+ * The output swings that a check of a clock sets, for its overrides: `count`, or nothing where the clock was planned on a count that
+ * is not whole (Euclidean Swings), of which `count` is the rounding. The plan of the check finds that count again, so the check has
+ * to plan with fractional swings (`fractionalSwingsOf`). The decimal number would be another fraction.
+ */
+export function checkedSwingsOf(result: VerificationPlanningResult, count = verificationTerminalCountOf(result)): { terminal_swing_count?: number } {
+    const planned = result.output_cycle_plan && plannedTerminalSwingCount(result.output_cycle_plan);
+    return [count, planned ?? count].every(Number.isInteger) ? { terminal_swing_count: count } : {};
+}
+
 export function verificationPlanningConfigOf(config: Config, result: VerificationPlanningResult): PlanningConfig {
     if (result.output_cycle_plan?.fluid_per_cycle !== undefined) return config;
     const cycles = result.primitive_round_robin_polling?.grouped_cycles ?? result.secondary_planning?.effective_lcm;
-    return { ...config, overrides: { ...config.overrides, terminal_swing_count: verificationTerminalCountOf(result),
+    return { ...config, overrides: { ...config.overrides, ...checkedSwingsOf(result),
         ...(cycles === undefined ? {} : { lcm: cycles }) } };
 }

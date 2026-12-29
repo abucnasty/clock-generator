@@ -77,7 +77,8 @@ interface PitchPickupsWindows {
 /**
  * Output windows with one swing each, evenly spaced so each grab finds a full hand already in the machine
  * instead of picking up a few items at a time while the machine crafts. The start offset and window length are
- * searched (see search.ts): every timing gets the quick trial, and of those that keep the expected output one whose
+ * searched (see search.ts): the timings get the quick trial, all of them unless one is found early that none can
+ * beat, and of those that keep the expected output one whose
  * neighbouring offsets pass too is confirmed before one whose do not; of those, the one whose output machines sit
  * output full the least (at the input block, a delayed input drop in game starves the machine), then the fewest output
  * pickups that waited for items, then the shortest windows.
@@ -216,6 +217,9 @@ function pitchPickupsOutputWindows(
         neighbours: (a, b) => a.length === b.length,
         wraps: true,
         tieBreak: (a, b) => a.quick.output_full - b.quick.output_full || a.quick.slow - b.quick.slow || a.candidate.length - b.candidate.length,
+        // no timing has fewer than no output-full ticks and no slow pickups, nor a shorter window than the first length;
+        // only on a period of whole ticks, where the count of output-full ticks cannot go below zero
+        unbeatable: ({ candidate, quick }) => Number.isInteger(window_cycle_ticks) && quick.output_full === 0 && quick.slow === 0 && candidate.length === timings[0].length,
         // this search's own check first: the timing has to get back from full output machines, with spare windows if need be
         confirm: ({ candidate: timing, quick }) => {
             let label = `Pitch Pickups (offset ${timing.offset}, ${timing.length}-tick enable windows)`;

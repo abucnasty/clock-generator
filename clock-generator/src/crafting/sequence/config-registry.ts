@@ -26,6 +26,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     const config = withBeltBuffers(withBurnedFuels(withGameSpeeds(withByProductLanes(given))));
     const made = config.setpoint.counts === "destroyed" ? undefined : config.setpoint.item;
     const entity_registry = new EntityRegistry();
+    entity_registry.made_target = made;
 
     const facts = laneFactsOfConfig(config);
     const inserter_factory = new InserterFactory(entity_registry, facts);

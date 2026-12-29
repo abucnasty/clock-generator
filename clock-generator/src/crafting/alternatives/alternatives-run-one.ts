@@ -21,7 +21,7 @@ import type { ChestDrillClock } from '../generate/chest-drill-windows';
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from '../clock/enable-control-router';
 import { clockBeltLabel } from '../clock/clock';
 import { OpenRange } from '../../data-types';
-import { primitive_recovery_rows, verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
+import { checkedSwingsOf, primitive_recovery_rows, verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
 import { verifiedCheck } from '../trial/trial-as-built';
 import { withConfirmationCut } from '../trial/confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from '../plan/unclocked-run';
@@ -419,7 +419,7 @@ export function runAlternativeOfWithModel(
             let made: WakeUpsFromStarts | null;
             try {
                 made = remembered !== undefined ? remembered : wakeUpsFromStartsOf(
-                    withExportedWiring({ ...(used.planned_on ?? config), overrides: { ...(used.planned_on ?? config).overrides, terminal_swing_count: trial.result.used_terminal_swing_count } }, trial.result, !exact),
+                    withExportedWiring({ ...(used.planned_on ?? config), overrides: { ...(used.planned_on ?? config).overrides, ...checkedSwingsOf(trial.result, trial.result.used_terminal_swing_count) } }, trial.result, !exact),
                     trial.result.clock_windows, trial.clock_window_cycle, expected_output_items,
                     exact && trial.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS, logger,
                     fractionalSwingsOf(trial.result.output_cycle_plan, trial.exact_window_cycle));
@@ -442,7 +442,11 @@ export function runAlternativeOfWithModel(
      * them already.
      */
     const verdicts_with_copies_of = new Map<Trial, VerdictWithCopies>();
-    /** The clock a trial runs, as its checks with the copies judge it: on the config it is verified on, with its output swings and its wiring */
+    /**
+     * The clock a trial runs, as its checks with the copies judge it: on the config it is verified on, with its output swings and its wiring.
+     * Those runs do not plan with fractional swings, so they get the rounded count (`checkedSwingsOf`). They judge the items that the
+     * clock expects. The count sets only their length, where the period has no whole ticks and no exact ratio, and the clocks of fuel inserters.
+     */
     const judgedClockOf = (trial: Trial): ClockOnCopies => {
         const on = used.planned_on ?? config;
         return { config: withExportedWiring(withInternalTerminalSwingCount(on, trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial),
@@ -580,7 +584,7 @@ export function runAlternativeOfWithModel(
             // how its run of one copy is made, as the wakeups from the starts make it (`fromStarts`), for the repeat check
             const planned_on = used.planned_on ?? config;
             noteClockRun(clock.result, { config: withExportedWiring(
-                { ...planned_on, overrides: { ...planned_on.overrides, terminal_swing_count: tried_as.result.used_terminal_swing_count } }, tried_as.result, row.rounded !== undefined),
+                { ...planned_on, overrides: { ...planned_on.overrides, ...checkedSwingsOf(tried_as.result, tried_as.result.used_terminal_swing_count) } }, tried_as.result, row.rounded !== undefined),
                 windows: tried_as.result.clock_windows, window_cycle_ticks: tried_as.clock_window_cycle, expected_output_items,
                 long_run_ticks: row.rounded === undefined && tried_as.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS,
                 swings: fractionalSwingsOf(tried_as.result.output_cycle_plan, tried_as.exact_window_cycle) });

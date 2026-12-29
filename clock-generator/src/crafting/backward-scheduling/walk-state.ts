@@ -65,6 +65,8 @@ interface LatchedWalk {
     readonly cold: true;
     readonly cycles: number;
     readonly starts: ReadonlyMap<string, readonly number[]>;
+    /** The starts that go on with the hand of the start before them, by their index. Each other start begins a hand. */
+    readonly further?: ReadonlyMap<string, ReadonlySet<number>>;
 }
 
 /** Each inserter swings when its machine needs it, from empty (`cold`) or from full machines */
@@ -159,6 +161,8 @@ export interface WalkMachine {
     is_blocked: boolean;
     /** The `wired_place` of the inserter whose take ended the stop on this tick, where its window opens on this tick too, else -1 */
     opener_place: number;
+    /** Whether it began a craft on the last tick */
+    has_started: boolean;
 }
 
 interface WalkDrill {
@@ -182,7 +186,7 @@ export interface WalkItem extends InserterItem {
     readonly sink_buffer: Buffer | null;
 }
 
-interface AskedStart {
+export interface AskedStart {
     readonly index: number;
     readonly since: number;
 }
@@ -204,9 +208,11 @@ export interface WalkInserter {
     wanted: number;
     readonly due: number | undefined;
     readonly windows: Uint8Array | null;
-    /** The latched starts by their tick, and the one that is asked for and not begun yet */
-    readonly starts: ReadonlyMap<number, number> | null;
-    asked: AskedStart | null;
+    /** The latched starts by their tick, and those that are asked for and not begun yet, the oldest first */
+    readonly starts: ReadonlyMap<number, readonly number[]> | null;
+    asked: AskedStart[];
+    /** The starts that go on with the hand of the start before them */
+    readonly further: ReadonlySet<number> | undefined;
     /** The latched start that the hand it is filling answers */
     serving: AskedStart | null;
     /** The tick on which it is back at its source */
@@ -217,7 +223,7 @@ export interface WalkInserter {
     /** The tick of the first pickup of the hand, and the pickups that did not fill it */
     first_pickup: number;
     partial_pickups: number[] | undefined;
-    /** Whether it has looked for a hand and found none, so that it does not count again */
+    /** Whether it has looked for a hand and found none, so that it does not count again, and a take wakes it for the next tick */
     is_asleep: boolean;
     /** Those that do the same work from the same source to the same machine */
     siblings: readonly WalkInserter[];
@@ -302,7 +308,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
         energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
-        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1,
+        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1, has_started: false,
     };
 }
 
@@ -369,6 +375,17 @@ function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: Buffer
     };
 }
 
+/** The indexes of the latched starts by their tick. Several can have the same one, and each asks for a hand. */
+function startsByTick(starts: readonly number[], cycle_ticks: number): Map<number, number[]> {
+    const by_tick = new Map<number, number[]>();
+    starts.forEach((start, index) => {
+        const tick = mod(start, cycle_ticks), same = by_tick.get(tick);
+        if (same) same.push(index);
+        else by_tick.set(tick, [index]);
+    });
+    return by_tick;
+}
+
 function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], plan: WalkPlan, options: WalkOptions): WalkInserter {
     const starts = "starts" in options ? options.starts.get(inserter.id) : undefined;
     return {
@@ -376,7 +393,8 @@ function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], p
         rotation_ticks: inserter.rotation_ticks, from_belt: inserter.source.kind === "lane", waits_for_full_hand: inserter.wait_for_full_hand,
         planned: plan.hands.get(inserter.id) ?? 0, made: 0, wanted: 0, due: plan.dues.get(inserter.id),
         windows: "windows" in options ? options.windows.get(inserter.id) ?? null : null,
-        starts: starts ? new Map(starts.map((tick, start) => [mod(tick, plan.cycle_ticks), start])) : null, asked: null, serving: null,
+        starts: starts ? startsByTick(starts, plan.cycle_ticks) : null, asked: [], serving: null,
+        further: "starts" in options ? options.further?.get(inserter.id) : undefined,
         home_at: 0, drops: [], held: 0, held_item: null, first_pickup: 0, partial_pickups: undefined, is_asleep: false,
         siblings: [], rivals: [], loop_hand: 0, loop_feeder: undefined,
     };
@@ -452,13 +470,13 @@ export function stateKey({ machines, buffers, shared_lanes, inserters, now }: Wa
     for (const machine of machines) {
         for (const slot of machine.slots) parts.push(Math.round(slot.amount * 100));
         for (const output of machine.outputs) parts.push(output.held, Math.round(output.fraction * 1000));
-        parts.push(machine.progress > 0 ? Math.round(machine.progress * 1e5) : -1, Math.round(machine.bonus_bar * 1e4), machine.pending);
+        parts.push(machine.progress > 0 ? Math.round(machine.progress * 1e5) : -1, Math.round(machine.bonus_bar * 1e4), machine.pending, +machine.has_started);
     }
     for (const buffer of buffers) parts.push(buffer.amount);
     for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
-        const turn = it.starts ? (it.asked ? it.asked.index + 1 : 0) : it.due !== undefined ? it.made - it.wanted : 0;
-        parts.push(it.held, Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
+        const turn = it.starts ? it.asked.map(start => start.index).join("/") : it.due !== undefined ? it.made - it.wanted : 0;
+        parts.push(it.held, +(it.held > 0 && it.is_asleep), Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
     }
     return parts.join(",");
 }

@@ -96,14 +96,13 @@ describe("Backward Scheduling", () => {
     });
 
     it("does not list a clock as stable that its calculation accepted and the simulator refuses, and lists the later ones", async () => {
-        const furnaces = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-        // one of the two copies, so half of the rate
-        const config = { ...furnaces, setpoint: { ...furnaces.setpoint, items_per_second: 10, copies: 1 } };
+        const config = await loadConfigFromFile(config_paths.LDS_240);
         const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
         const verdicts = explored!.alternatives.map(it => [it.id, it.verdict]);
-        expect(verdicts).toContainEqual(["backward_scheduling_5", "no recovery"]);
+        expect(verdicts).toContainEqual(["backward_scheduling_4", "unstable"]);
+        expect(verdicts).toContainEqual(["backward_scheduling_5", "stable"]);
         expect(verdicts).toContainEqual(["backward_scheduling_6", "stable"]);
-        expect(explored!.not_made).toEqual([{ id: "backward-scheduling-5", code: "proven_not_stable",
+        expect(explored!.not_made).toEqual([{ id: "backward-scheduling-4", code: "proven_not_stable",
             sentence: "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable." }]);
         expect(explored!.alternatives[explored!.best_index!].verdict).toBe("stable");
     }, 120_000);
