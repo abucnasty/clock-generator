@@ -4,7 +4,7 @@ import { composedPeriod } from '../../config/setpoint-rate';
 import { planningPeriodOf } from '../../config/planning-period';
 import { fraction } from '../../data-types/fraction';
 import type { Config } from '../../config';
-import { EntityId } from '../../entities';
+import { Entity, EntityId } from '../../entities';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { default_logger } from '../../common/logger';
 import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
@@ -394,6 +394,17 @@ function isCountOfEachMachine(config: Config, count: number): boolean {
 
 
 
+/**
+ * Whether an inserter brings a machine an item it holds fewer of than its whole hand, because the item stacks to less. The
+ * searches skipped where Euclidean Swings is stable can find a clock with fewer wake-ups in such a build: promethium science
+ * at 1.5 a second has 0.56 a minute with Pitch Pickups and 3.4 with Euclidean Swings. So there it is a fallback.
+ */
+function bringsLessThanAFullHand(config: Config): boolean {
+    const registry = createEntityRegistryFromConfig(config);
+    return registry.getAll().filter(Entity.isInserter).some(({ sink, hand_sizes, metadata }) => EntityId.isMachine(sink.entity_id)
+        && Array.from(hand_sizes?.values() ?? []).some(hand => hand < metadata.stack_size));
+}
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -455,6 +466,7 @@ function alternativeDefinitionsFor(
             // chest drill fallbacks, whose own configs would otherwise take its place (withChestDrillFallbacks)
             planned_on: config,
             no_shared_windows: true as const,
+            ...(bringsLessThanAFullHand(config) && { fallback: true }),
         }]),
         {
             id: "even-hands",

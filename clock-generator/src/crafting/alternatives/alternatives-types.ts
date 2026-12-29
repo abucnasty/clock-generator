@@ -219,7 +219,7 @@ export interface ClockAlternativeTask {
      */
     deferred_lower_swings?: true;
     /**
-     * A clock for a belt other than the one the config describes: it waits for the searches too, and only runs when
+     * A clock that is only for a build with no other stable one: it waits for the searches too, and only runs when
      * `nothingQualifies` says so of every run before it, theirs included. It is not listed among the skipped searches.
      */
     fallback?: boolean;
@@ -321,7 +321,7 @@ export interface AlternativeDefinition {
     /** One of the four searches: it makes its clock by trying many, which takes most of the time of a generation */
     search?: boolean;
     /**
-     * A clock for a belt other than the one the config describes: it waits for the searches as well, and is only made
+     * A clock that is only for a build with no other stable one: it waits for the searches as well, and is only made
      * when no clock made before it, theirs included, can be selected as stable. It is not one of the searches.
      */
     fallback?: boolean;
