@@ -34,7 +34,7 @@ fn from_start_and_duration(start: f64, duration: f64) -> Range {
 
 /// `computeSimulationMode` of an inserter that takes from a machine is NORMAL (`trimEndsToAvoidBackSwingWakeLists`)
 pub(crate) fn output_mode_is_normal(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, a: &PlanInserter) -> Res<bool> {
-    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
+    let f = Factory { own_cycles: own_output_cycles(b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
     let (mi, m) = f.machine(&a.source).ok_or(format!("{}: its source {} is not a machine of the build", a.key, a.source))?;
     Ok(f.output_mode(a, mi, m)? == Mode::Normal)
 }
@@ -66,6 +66,49 @@ struct SinkInput {
     limit: f64,
 }
 
+/// The time in which a machine makes the plan's number of output swings
+#[derive(Clone, Copy)]
+struct OutputCycle {
+    ticks: f64,
+    /// Its length in cycles of the plan
+    plan_cycles: Fraction,
+    /// How many of them the period holds, where the cycle is the machine's own and not the plan's
+    own_count: Option<f64>,
+}
+
+impl OutputCycle {
+    /// The hands of a transfer in this cycle, from its hands in a cycle of the plan
+    fn hands(&self, in_plan_cycle: &Fraction) -> Res<Fraction> {
+        in_plan_cycle.mul(&self.plan_cycles)
+    }
+}
+
+/// The output machines with an output cycle of their own. Machines of one recipe and unequal speeds share the output in
+/// whole hands, so one whose share is not the plan's swings a cycle makes that many in another time: the period over the
+/// smallest number of such cycles that holds all its hands. That time is not rounded to whole ticks.
+fn own_output_cycles(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, OutputCycle)>> {
+    let mut own = Vec::new();
+    if !plan.has_output_shares || plan.cycle_multiplier.is_some() {
+        return Ok(own);
+    }
+    let period = parse(plan.recipe_lcm)?;
+    for machine in &plan.output_machines {
+        let mut hands = Fraction::whole(0);
+        for key in &plan.all_output_inserters {
+            let from_machine = b.output_source_of(&plan.output_machines, key)?.is_some_and(|(source, _)| source == *machine);
+            if let Some(t) = plan.transfers.iter().find(|t| from_machine && t.entity == *key) {
+                hands = hands.add(&plan.output_hands(t))?;
+            }
+        }
+        let count = hands.mul(&period)?.div(&plan.swings)?.to_decimal().ceil();
+        if count >= 1.0 && count != plan.recipe_lcm {
+            let cycle = OutputCycle { ticks: plan.window_cycle_ticks()? / count, plan_cycles: period.div(&parse(count)?)?, own_count: Some(count) };
+            own.push((machine.clone(), cycle));
+        }
+    }
+    Ok(own)
+}
+
 struct Factory<'a> {
     world: &'a World,
     labels: &'a Labels,
@@ -73,6 +116,8 @@ struct Factory<'a> {
     plan: &'a Plan,
     /// `total_duration.ticks`
     cycle: f64,
+    /// `own_output_cycles`, read through `output_cycle`
+    own_cycles: Vec<(String, OutputCycle)>,
     fractional: bool,
     /// `RunOptions.fill_late_output_hands`
     fill_late: bool,
@@ -88,6 +133,12 @@ impl<'a> Factory<'a> {
     fn machine(&self, key: &str) -> Option<(usize, &'a PlanMachine)> {
         let m = self.b.machines.iter().find(|m| m.key == key)?;
         Some((self.labels.machines.iter().position(|l| l == key)?, m))
+    }
+
+    /// The output cycle of a machine: its own, else the plan's
+    fn output_cycle(&self, m: &PlanMachine) -> OutputCycle {
+        let own = self.own_cycles.iter().find(|(key, _)| *key == m.key);
+        own.map_or(OutputCycle { ticks: self.cycle, plan_cycles: Fraction::whole(1), own_count: None }, |(_, cycle)| *cycle)
     }
 
     /// Where machine `mi` keeps an ingredient of its recipe (`quantityPutInOf`)
@@ -126,7 +177,7 @@ impl<'a> Factory<'a> {
         }
         let wm = &self.world.machines[mi];
         let hand = a.hand_for(m.main());
-        let expected = self.transfer(a)?.total.mul(&parse(hand)?)?.to_decimal();
+        let expected = self.output_cycle(m).hands(&self.transfer(a)?.total)?.mul(&parse(hand)?)?.to_decimal();
         let held = libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at);
         if expected > held {
             return Ok(Mode::PreventDesyncs);
@@ -161,31 +212,33 @@ impl<'a> Factory<'a> {
         let ticks_to_stack = self.ticks_to_produce_stack(m, stack)?;
         let amount = per_craft(&m.outputs[0], m.productivity)?.to_decimal();
         let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?.to_decimal();
-        let made_per_cycle = (amount / ticks_per_craft) * self.cycle;
-        if made_per_cycle >= stack && ticks_to_stack <= self.cycle * 1.2 {
+        let cycle = self.output_cycle(m).ticks;
+        let made_per_cycle = (amount / ticks_per_craft) * cycle;
+        if made_per_cycle >= stack && ticks_to_stack <= cycle * 1.2 {
             return Ok(false);
         }
         if made_per_cycle < stack {
             return Ok(false);
         }
         if total_transfer_count <= 1.0 {
-            return Ok(ticks_to_stack > self.cycle);
+            return Ok(ticks_to_stack > cycle);
         }
         Ok(made_per_cycle < stack * total_transfer_count)
     }
 
     /// `computeEnableRangeFromMachine`
     fn range_from_machine(&self, a: &PlanInserter, mi: usize, m: &PlanMachine) -> Res<Range> {
-        let n = self.transfer(a)?.total.to_decimal().ceil();
+        let cycle = self.output_cycle(m);
+        let n = cycle.hands(&self.transfer(a)?.total)?.to_decimal().ceil();
         let total = animation_total(a)?;
         Ok(match self.output_mode(a, mi, m)? {
             Mode::LowInsertionLimits => from_start_and_duration(0.0, total * n + 4.0),
             Mode::PreventDesyncs => {
                 if self.is_slow_machine(m, a, n)? {
                     let ticks_to_stack = self.ticks_to_produce_stack(m, a.hand_for(m.main()))?;
-                    let pickup_start = 0f64.max(ticks_to_stack + 1.0) % self.cycle;
+                    let pickup_start = 0f64.max(ticks_to_stack + 1.0) % cycle.ticks;
                     let per_swing = total.max(ticks_to_stack);
-                    from_start_and_duration(pickup_start, libm::fminimum(per_swing * n + 4.0, self.cycle))
+                    from_start_and_duration(pickup_start, libm::fminimum(per_swing * n + 4.0, cycle.ticks))
                 } else {
                     from_start_and_duration(0.0, total * n + 4.0)
                 }
@@ -194,13 +247,15 @@ impl<'a> Factory<'a> {
         })
     }
 
-    /// The windows of an output inserter: the one of `computeEnableRangeFromMachine`; or, where a machine does the work of
-    /// one the plan leaves without any, one a hand spread over the window cycle, as it cannot hold its hands at once
+    /// The windows of an output inserter in one output cycle of its machine: the one of `computeEnableRangeFromMachine`; or,
+    /// where a machine on the plan's cycle does the work of one the plan leaves without any, one a hand spread over that
+    /// cycle, as it cannot hold its hands at once
     fn output_ranges(&self, a: &PlanInserter, mi: usize, m: &PlanMachine) -> Res<Vec<Range>> {
         let hands = self.transfer(a)?.total.to_decimal().ceil();
         // with no time to spare a hand is ready only as its window closes
         let spare = self.ticks_to_produce_stack(m, a.hand_for(m.main()))? * hands < self.cycle;
-        if self.plan.unused.is_empty() || hands < 2.0 || !spare || self.output_mode(a, mi, m)? != Mode::PreventDesyncs {
+        let is_own = self.output_cycle(m).own_count.is_some();
+        if is_own || self.plan.unused.is_empty() || hands < 2.0 || !spare || self.output_mode(a, mi, m)? != Mode::PreventDesyncs {
             return Ok(vec![self.range_from_machine(a, mi, m)?]);
         }
         let ticks = animation_total(a)? + 4.0;
@@ -214,6 +269,15 @@ impl<'a> Factory<'a> {
             _ => self.plan.total_duration_ticks,
         };
         self.clock_on(duration, ranges)
+    }
+
+    /// The clock of windows in one output cycle of machine `m`: they repeat in an own cycle until the period ends
+    fn output_cycle_clock(&self, m: &PlanMachine, ranges: &[Range]) -> Res<Node> {
+        let Some(count) = self.output_cycle(m).own_count else { return self.clock(ranges) };
+        let period = self.plan.ticks_of_cycles(self.plan.recipe_lcm)?;
+        let starts = (0..count as usize).map(|k| k as f64 * period.to_decimal() / count);
+        let repeated: Vec<Range> = starts.flat_map(|from| ranges.iter().map(move |r| (from + r.0, from + r.1))).collect();
+        self.clock_on(period, &repeated)
     }
 
     fn clock_on(&self, duration: Fraction, ranges: &[Range]) -> Res<Node> {
@@ -241,10 +305,10 @@ impl<'a> Factory<'a> {
     }
 
     /// `computeEnableRangesToMachineNonFractional`: after each output window of the machine, the input's swings, moved
-    /// back to end at the window cycle's end where they would pass it
+    /// back to end at the output cycle's end where they would pass it
     fn ranges_to_machine(&self, a: &PlanInserter, mi: usize, m: &PlanMachine) -> Res<Vec<Range>> {
-        let duration = animation_total(a)? * self.transfer(a)?.total.to_decimal().ceil();
-        let cycle = self.cycle;
+        let cycle = self.output_cycle(m).ticks;
+        let duration = animation_total(a)? * self.output_cycle(m).hands(&self.transfer(a)?.total)?.to_decimal().ceil();
         self.ranges_after_output_inserters(mi, m, |r| {
             let (mut start, mut end) = (r.1, r.1 + duration);
             if end > cycle {
@@ -290,7 +354,7 @@ fn should_use_clocked_control_for_inputs(f: &Factory, a: &PlanInserter, t: &Tran
 
 /// `transferCountToMachine` (the factory 664-693) on a whole-swing window cycle: the input's window into a terminal
 /// machine, by its input mode. The normal mode: after the output windows; the low one: the same where
-/// `shouldUseClockedControlForInputs`, else `enabledAfterOutputInserter` (each output window's end less 2 to the window
+/// `shouldUseClockedControlForInputs`, else `enabledAfterOutputInserter` (each output window's end less 2 to the output
 /// cycle's end; none: always)
 fn to_machine_window(f: &Factory, a: &PlanInserter, mi: usize, m: &PlanMachine, tree: &mut Tree) -> Res<usize> {
     let t = f.transfer(a)?;
@@ -300,14 +364,14 @@ fn to_machine_window(f: &Factory, a: &PlanInserter, mi: usize, m: &PlanMachine, 
     };
     if clocked {
         let ranges = f.ranges_to_machine(a, mi, m)?;
-        return Ok(tree.push(f.clock(&ranges)?));
+        return Ok(tree.push(f.output_cycle_clock(m, &ranges)?));
     }
-    let cycle = f.cycle;
+    let cycle = f.output_cycle(m).ticks;
     let ranges = f.ranges_after_output_inserters(mi, m, |r| (r.1 - 2.0, cycle))?;
     if ranges.is_empty() {
         return Ok(tree.push(Node::Fixed(true)));
     }
-    Ok(tree.push(f.clock(&ranges)?))
+    Ok(tree.push(f.output_cycle_clock(m, &ranges)?))
 }
 
 /// `fromBeltToMachine` (the factory 295-373): always in the low mode; else, for each item of the belt's lanes (in lane
@@ -510,7 +574,7 @@ pub fn controls_of(
     configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
-    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
+    let f = Factory { own_cycles: own_output_cycles(b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
     // `alwaysEnabledInserters`: the inserters between the machines of a loop of machines
     let free = always_enabled(b);
     let mut inserters = Vec::new();
@@ -616,11 +680,11 @@ fn drill_control_of(f: &Factory, d: usize, pd: &PlanDrill, tree: &mut Tree) -> R
     Ok(tree.push(Node::Latched { latched: false, base, release }))
 }
 
-/// `fillsItsHandAfterItsWindow`: an output inserter moving one whole hand a window cycle, in the desync-preventing mode,
+/// `fillsItsHandAfterItsWindow`: an output inserter moving one whole hand an output cycle, in the desync-preventing mode,
 /// from a machine that is not slow, whose hand is over what the machine holds at its output block and whose rest takes
 /// longer to make than the animation and the 4 ticks of its window
 fn fills_its_hand_after_its_window(f: &Factory, a: &PlanInserter, t: &Transfer, mode: Mode, m: &PlanMachine, held: f64) -> Res<bool> {
-    if t.total.numerator() != 1.0 || t.total.denominator() != 1.0 {
+    if f.output_cycle(m).hands(&t.total)? != Fraction::whole(1) {
         return Ok(false);
     }
     if mode != Mode::PreventDesyncs || f.is_slow_machine(m, a, 1.0)? {
@@ -659,7 +723,7 @@ fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMach
         }
         return Ok(false);
     };
-    if count.to_decimal() * t.stack <= m.limits[k] + t.stack {
+    if f.output_cycle(m).hands(count)?.to_decimal() * t.stack <= m.limits[k] + t.stack {
         return Ok(false);
     }
     for key in &f.plan.all_output_inserters {
@@ -688,17 +752,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
         let mode = f.output_mode(a, mi, m)?;
         let wm = &f.world.machines[mi];
         let held = libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at);
-        // plannedItemsAndNoMore: the planned hands of a span of cycles, with `slack`
+        // plannedItemsAndNoMore: the planned hands of a span of ticks, with `slack`
         let hand = a.hand_for(m.main());
-        let budget = |slack: f64| -> Res<Node> {
-            let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
-            Ok(Node::SpanBudget { items: t.total.numerator() * hand, span_ticks, exact_span: None, slack, span: None, allowed: 0.0, start: relative_start })
-        };
+        let budget = |hands: f64, span_ticks: f64, slack: f64| Node::SpanBudget { items: hands * hand, span_ticks, exact_span: None, slack, span: None, allowed: 0.0, start: relative_start };
         if !f.fractional && fills_its_hand_after_its_window(f, a, t, mode, m, held)? {
             late.push(a.key.clone());
             if f.fill_late {
-                // `fill_late_output_hands`: open the whole window cycle, held to its planned hand with no slack
-                return Ok(tree.push(budget(0.0)?));
+                // `fill_late_output_hands`: open the whole output cycle, held to its planned hand with no slack
+                return Ok(tree.push(budget(1.0, f.output_cycle(m).ticks, 0.0)));
             }
         }
         if f.fractional {
@@ -719,7 +780,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
                 return Ok(tree.push(f.clock(&ranges)?));
             }
         }
-        let clock = tree.push(f.clock(&f.output_ranges(a, mi, m)?)?);
+        let clock = tree.push(f.output_cycle_clock(m, &f.output_ranges(a, mi, m)?)?);
         // transferCountFromMachine: in the normal mode a hand ready at the source too (sourceIsGreaterThanStackSize)
         let by_clock = if mode == Mode::Normal {
             let (item, hand) = (f.world.machines[mi].output_item.ok_or("no item product")?, a.hand_for(m.main()));
@@ -735,7 +796,7 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
             return Ok(by_clock);
         }
         // plannedItemsAndNoMore, a hand of slack
-        let budget = tree.push(budget(hand - 1.0)?);
+        let budget = tree.push(budget(t.total.numerator(), f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal(), hand - 1.0));
         return Ok(tree.all_or_any(true, vec![budget, by_clock]));
     }
     // an inserter into a burner that is not fuel-only (that one took its clock in `controls_of`) goes on as into any
