@@ -22,7 +22,7 @@ export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAl
 }
 
 /** Source of truth for which ordinary task groups may run given the clocks already found. */
-export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string; only_without_stable?: true }>(
+export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string; only_without_stable?: true; wake_ups_uncounted?: true }>(
     model: PreferenceModel, group: Exclude<Group, "region" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
     ranking: (row: T) => ClockRanking, cycle: number, exhaustive: boolean,
 ): { tasks: S[]; reason: string | null; incumbent?: StableClockOnOffer } {

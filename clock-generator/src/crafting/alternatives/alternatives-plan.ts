@@ -517,6 +517,7 @@ function planPrimaryAndTasks(
             ...(deferred.has(definition) && { deferred_lower_swings: true as const }),
             ...(definition.fallback === true ? { fallback: true } : {}),
             ...(definition.only_without_stable === true ? { only_without_stable: true as const } : {}),
+            ...(definition.wake_ups_uncounted === true ? { wake_ups_uncounted: true as const } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),
         })), ...(options.explore_strategies === true || !isExplored("coordinated_sources") ? [{

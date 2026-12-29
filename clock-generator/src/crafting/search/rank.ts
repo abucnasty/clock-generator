@@ -4,7 +4,6 @@ import type { SerializableClockWindows } from "../clock/clock";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../generate/output-swing-pass";
 import { selectableAsStable, type ClockRanking, type FindQualification } from "./verification/eligibility";
-import { isWakeLessLongRunPeriod } from "../trial/trial-long-run";
 
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
@@ -131,7 +130,7 @@ const PITCH_PICKUPS_SEARCH = "full-hand";
  * clock of no wakeups); else Pitch Pickups, and with it those of SEARCHES_THAT_CAN_IMPROVE where the primary window cycle is at
  * most IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS.
  */
-export function searchesToRun<T, S extends { id: string }>(
+export function searchesToRun<T, S extends { id: string; wake_ups_uncounted?: true }>(
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
     searches: readonly S[],
@@ -140,7 +139,7 @@ export function searchesToRun<T, S extends { id: string }>(
     return searchesToRunWithModel(openOrdinaryModel(), runs, rankingOf, searches, primary_window_cycle_ticks);
 }
 
-export function searchesToRunWithModel<T, S extends { id: string }>(
+export function searchesToRunWithModel<T, S extends { id: string; wake_ups_uncounted?: true }>(
     model: PreferenceModel,
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
@@ -158,9 +157,8 @@ export function searchesToRunWithModel<T, S extends { id: string }>(
     const long_window_cycle = primary_window_cycle_ticks > IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS;
     // past a stable clock Pitch Pickups is there for fewer wake-ups, and on a window cycle whose wake-ups the long run cannot
     // count no clock can show fewer. It tries every start tick between two output swings, so there it also costs the most.
-    // Decided on a window cycle of whole ticks only: the exact ratio of a fractional one is not known here
-    const uncountable = Number.isInteger(primary_window_cycle_ticks) && isWakeLessLongRunPeriod(primary_window_cycle_ticks);
-    return searches.filter(search => (search.id === PITCH_PICKUPS_SEARCH && !uncountable)
+    // The search carries `wake_ups_uncounted` there (alternatives-definitions.ts)
+    return searches.filter(search => (search.id === PITCH_PICKUPS_SEARCH && search.wake_ups_uncounted !== true)
         || (!long_window_cycle && SEARCHES_THAT_CAN_IMPROVE.includes(search.id)));
 }
 
