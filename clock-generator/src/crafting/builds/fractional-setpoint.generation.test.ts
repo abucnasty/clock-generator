@@ -5,9 +5,12 @@ import { currentRunBackend } from "../plan/run-backend";
 import { encodeCorpus } from "../plan/run-corpus";
 import { automationRow } from "../../test-data/automation-row";
 import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import { OpenRange } from "../../data-types";
 import { ratioOf } from "../../entities/traits/ratio";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { pitchPickupsClock } from "../candidates/pitch-pickups";
 import { generateClockForConfig } from "../generate/generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-layout";
@@ -78,4 +81,17 @@ it("prints the requested total and the exact share of each copy on the exported 
     const result = generateClockForConfig(config, { logger: quiet });
     const clock = result.blueprint.entities.find(entity => entity.player_description?.startsWith("Clock for"));
     expect(clock?.player_description).toContain("16/7/s over 2.25 copies (64/63/s each)");
+});
+
+it("picks a Pitch Pickups timing by output-full ticks counted over all periods of the counter", async () => {
+    const config = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
+    // a period of 3840/41 ticks
+    config.setpoint.items_per_second = 369;
+    const lines: string[] = [];
+    const logger = { ...quiet, log: (line: string) => { lines.push(line); } };
+    const result = pitchPickupsClock(config, { logger, verify_as_built: true, lane_hand_room: "always" });
+    expect(result.search).toMatchObject({ kind: "full-hand timing", picked: { row: 4, setting: 0 } });
+    const output_full = lines.flatMap(line => Array.from(line.matchAll(/(-?\d+) output-full ticks/g), match => Number(match[1])));
+    expect(output_full.length).toBeGreaterThan(0);
+    expect(output_full.filter(ticks => ticks < 0)).toEqual([]);
 });
