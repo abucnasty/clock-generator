@@ -15,7 +15,8 @@ import { withTickPurpose } from "../run-log/tick-ledger";
 /**
  * The one search every transform of a clock's windows goes through, with the one policy for trying its candidates.
  *
- * A candidate is one setting of a transform (a padding, a shift, an offset). Every candidate gets the quick trial: the
+ * A candidate is one setting of a transform (a padding, a shift, an offset). Every candidate gets the quick trial
+ * (but see `unbeatable`, which ends the search early): the
  * clock-only check of the candidate's windows from a dozen start phases, without the long run. Of the candidates that
  * pass it, one whose neighbours on both sides pass too is confirmed before one whose do not: its neighbours in the
  * candidate list are neighbours in time or in size, so its timing has room to slip a step either way, which is margin
