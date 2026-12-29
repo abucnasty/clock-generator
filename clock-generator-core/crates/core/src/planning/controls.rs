@@ -34,7 +34,7 @@ fn from_start_and_duration(start: f64, duration: f64) -> Range {
 
 /// `computeSimulationMode` of an inserter that takes from a machine is NORMAL (`trimEndsToAvoidBackSwingWakeLists`)
 pub(crate) fn output_mode_is_normal(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, a: &PlanInserter) -> Res<bool> {
-    let f = Factory { own_cycles: own_output_cycles(b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
+    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
     let (mi, m) = f.machine(&a.source).ok_or(format!("{}: its source {} is not a machine of the build", a.key, a.source))?;
     Ok(f.output_mode(a, mi, m)? == Mode::Normal)
 }
@@ -85,23 +85,28 @@ impl OutputCycle {
 
 /// The output machines with an output cycle of their own. Machines of one recipe and unequal speeds share the output in
 /// whole hands, so one whose share is not the plan's swings a cycle makes that many in another time: the period over the
-/// smallest number of such cycles that holds all its hands. That time is not rounded to whole ticks.
-fn own_output_cycles(b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, OutputCycle)>> {
+/// smallest number of such cycles that holds all its hands. That time is not rounded to whole ticks. A machine that can
+/// hold its share of a plan's cycle works on while it lies there, so it keeps the plan's cycle. So does every machine
+/// where another one is not needed: `output_ranges` spreads the hands of those.
+fn own_output_cycles(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan) -> Res<Vec<(String, OutputCycle)>> {
     let mut own = Vec::new();
     if !plan.has_output_shares || plan.cycle_multiplier.is_some() || !plan.unused.is_empty() {
         return Ok(own);
     }
     let period = parse(plan.recipe_lcm)?;
     for machine in &plan.output_machines {
-        let mut hands = Fraction::whole(0);
+        let Some(wm) = labels.machines.iter().position(|l| l == machine).map(|mi| &world.machines[mi]) else { continue };
+        let (mut hands, mut items) = (Fraction::whole(0), 0.0);
         for key in &plan.all_output_inserters {
             let from_machine = b.output_source_of(&plan.output_machines, key)?.is_some_and(|(source, _)| source == *machine);
             if let Some(t) = plan.transfers.iter().find(|t| from_machine && t.entity == *key) {
                 hands = hands.add(&plan.output_hands(t))?;
+                items += plan.output_hands(t).to_decimal() * t.stack;
             }
         }
         let count = hands.mul(&period)?.div(&plan.swings)?.to_decimal().ceil();
-        if count >= 1.0 && count != plan.recipe_lcm {
+        let holds_its_share = items <= libm::fminimum(wm.output_stack_size, wm.ingredients_blocked_at);
+        if count >= 1.0 && count != plan.recipe_lcm && !holds_its_share {
             let cycle = OutputCycle { ticks: plan.window_cycle_ticks()? / count, plan_cycles: period.div(&parse(count)?)?, own_count: Some(count) };
             own.push((machine.clone(), cycle));
         }
@@ -574,7 +579,7 @@ pub fn controls_of(
     configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
-    let f = Factory { own_cycles: own_output_cycles(b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
+    let f = Factory { own_cycles: own_output_cycles(world, labels, b, plan)?, world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
     // `alwaysEnabledInserters`: the inserters between the machines of a loop of machines
     let free = always_enabled(b);
     let mut inserters = Vec::new();
