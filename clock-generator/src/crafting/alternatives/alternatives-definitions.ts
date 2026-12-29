@@ -627,6 +627,37 @@ function alternativeDefinitionsFor(
             run: () => meteredTakersClock(config, quiet.logger ?? default_logger),
             fallback: true,
         },
+        // only for machines of unequal speed or productivity: exact hands gain some of those builds a stable clock and cost
+        // others theirs, so these are fallbacks too
+        ...(context.machine_output_shares !== true ? [] : [{
+            id: "exact-hands",
+            label: `${TAKT_BATCHES}, exact hands`,
+            strategy: "batched_swings" as const,
+            description: `${TAKT_BATCHES} planned so that each output inserter moves its planned hands and no more, and each input inserter refills its machine as soon as the insertion limit allows. `
+                + "For machines of different speeds that make the same item. Only made when no other clock passes every check.",
+            run: () => generateClockWithSwingBackoff(base_config,
+                { ...quiet, exact_output_hands: true, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } }),
+            no_shared_windows: true as const,
+            fallback: true,
+        }]),
+        ...(context.machine_output_shares !== true || observed_windows_over_limit ? [] : [{
+            id: "exact-hands-observed",
+            label: `${TIME_STUDY_WINDOWS_MAKER.label}, exact hands`,
+            strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands. Only made when no other clock passes every check.`,
+            run: () => observedWindows({ ...quiet, exact_output_hands: true }, "ordinary"),
+            no_shared_windows: true as const,
+            fallback: true,
+        }, {
+            id: "exact-hands-one-cycle",
+            label: `${TIME_STUDY_WINDOWS_MAKER.label}, exact hands, machines together`,
+            strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands, with the output inserters of all machines enabled together. `
+                + "Only made when no other clock passes every check.",
+            run: () => observedWindows({ ...quiet, exact_output_hands: true, one_output_cycle: true }, "ordinary"),
+            no_shared_windows: true as const,
+            fallback: true,
+        }]),
     ];
 }
 

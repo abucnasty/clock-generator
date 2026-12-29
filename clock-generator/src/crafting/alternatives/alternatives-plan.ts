@@ -21,6 +21,7 @@ import { isFluidSetpoint } from '../../config/setpoint-check';
 import { collectingParts, type CheckedGroupedPart, type CoordinatedSourcesPart } from '../candidates/coordinated-sources-parts';
 import { fractionalStartOf } from '../plan/fractional-starts';
 import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from '../plan/unclocked-run-types';
+import { usesMachineOutputShares } from '../sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { withRunMemo } from '../plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, reasonOfError, timedMaker, type MakerReason } from '../run-log/maker-log';
@@ -491,6 +492,7 @@ function planPrimaryAndTasks(
         window_cycle_ticks: result === null ? hand_refusal.window_cycle_ticks : result.simulation_duration.ticks,
         ...((result?.primitive_round_robin_polling !== undefined || result?.swing_backoff_report?.primitive_grouped_attempt !== undefined) && { primitive_tried: true }),
         ...(result?.exhaust !== undefined && { exhaust: true }),
+        ...(result !== null && usesMachineOutputShares(result.output_cycle_plan) && { machine_output_shares: true as const }),
         ...(result !== null && !refused && withOutputSwingPass(config, undefined, () => fractionalMakesThePrimary(config, definition, result)) && { fractional_is_primary: true as const }),
         ...(pass !== undefined && { output_swing_pass: pass }),
         regions,

@@ -35,8 +35,8 @@ sort_options! {
         cold_start, output_block_trace, phase_crossings, fill_start, output_belt,
         window_cycle_ticks, fractional_swings, equal_output_shares, competing_takers_order, align_fill, orbit_judging,
         counter_runs_through, moving_pickup_phases, build_copies, shared_lanes, exact_window_cycle, go_on_at, pickup_start,
-        // `belt_inputs_on_latch` changes the controls a planning run warms up on
-        fill_late_output_hands, belt_inputs_on_latch,
+        // these change the controls a planning run warms up on
+        fill_late_output_hands, belt_inputs_on_latch, exact_output_hands, one_output_cycle,
         keep_output_buffers, warmup_window_cycles, decider_order, start_stock, start_hands, start_containers,
         output_swing_wait, internal_terminal_swing_count
     ],

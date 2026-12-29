@@ -190,6 +190,8 @@ export interface ClockAlternativeContext {
     window_cycle_ticks: number;
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
+    /** The machines that share the primary alternative's output have unequal speeds or productivity (`usesMachineOutputShares`) */
+    machine_output_shares?: true;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
     primitive_tried?: boolean;
     /** The "Euclidean Swings" alternative would make the primary clock again (see fractionalMakesThePrimary): it is not made */
