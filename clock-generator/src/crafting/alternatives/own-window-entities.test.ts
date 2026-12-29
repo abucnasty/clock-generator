@@ -230,7 +230,7 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
 
     it.each<[string, () => unknown, string, string]>([
         ["fuel", () => jelly({ crafting_speed: 56.122, productivity: 150, energy_consumption_bonus: 100_000 }, {}, 60), "inserter:2", "Inserter 2 cannot keep up"],
-        ["a by-product", () => jelly({ crafting_speed: 400 }, { prototype: "inserter", quality: "normal", stack_size: 1 }, 60), "inserter:4", "Inserter inserter:4 cannot keep up"],
+        ["a by-product", () => jelly({ crafting_speed: 400 }, { prototype: "inserter", quality: "normal", stack_size: 1 }, 60), "inserter:4", "Inserter 4 cannot keep up"],
     ])("where the generator can make no clock for its %s", async (_, make, key, refusal) => {
         expect(() => generated(ConfigSchema.parse(make()))).toThrow(refusal);
         const { alternatives } = generated(await controlled(make, key, user(0, 9, 20)));

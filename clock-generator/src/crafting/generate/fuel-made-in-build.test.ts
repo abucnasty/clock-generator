@@ -5,6 +5,7 @@ import { openNativeSession } from "../../node";
 import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { withEntityNames } from "../names/entity-keys-in-text";
 import { validateConfig } from "../plan/validate-config";
 
 const chest = (id: number) => ({ type: "chest", id }), machine = (id: number) => ({ type: "machine", id }), belt = (id: number) => ({ type: "belt", id });
@@ -37,7 +38,8 @@ describe("a biochamber whose nutrients another machine of the build makes", () =
             { belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("nutrients"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] }],
     ])("gets a stable clock with the spoilage in the plan, where they come %s", (_way, inserters, more) => {
         const config = nutrients(inserters, more);
-        // 0.23 nutrients a second at most, which 2.3 spoilage make: 2 hands of 16 in the 16 seconds of a window cycle leave room
+        // 64 jelly keep the biochamber busy for 8 of the 16 seconds of a window cycle. At 500 kW it burns 4 MJ in them: 2 nutrients,
+        // which 20 spoilage make. One hand of 16 is too few, and 2 hands bring 32
         const { transfer_plan, window_cycle_ticks } = validateConfig(config);
         expect(window_cycle_ticks).toBe(960);
         expect(transfer_plan.entities.find(it => it.entity_id === "inserter:5")?.item_transfers).toMatchObject([{ numerator: 2, denominator: 1 }]);
@@ -124,7 +126,7 @@ describe("what the controls of a generation refuse", () => {
     ])("Check refuses in words for the user: %s", (_which, made) => {
         const config = made(), error = errorOf(() => validateConfig(config));
         expect(error?.message).toBe("The plan has no enable windows for inserter 5. The clock generator cannot clock that yet.");
-        expect((error?.cause as Error).message).toBe(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message);
+        expect(errorOf(() => generateClockAlternatives(config, { logger: quiet }))?.message).toBe(withEntityNames((error?.cause as Error).message, config.chests));
     }, 60_000);
 
     const alone = (setpoint: object, first: object, inserters: object[], supply: string, chests: object[] = []) => ConfigSchema.parse({ setpoint: { copies: 1, ...setpoint }, belts: [], machines: [first],

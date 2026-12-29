@@ -103,5 +103,5 @@ it("names the whole ticks of a rounded clock whose line fits, at 6.967 a second"
 it("still refuses an inserter that a hand is made faster than it swings", async () => {
     const config = await jellyConfig(7, 2_400);
     expect(() => generateClockAlternatives(config, { logger: quiet }))
-        .toThrow("Inserter inserter:4 cannot keep up: a hand the machine makes lasts 8 ticks and a swing takes 9");
+        .toThrow("Inserter 4 cannot keep up: a hand the machine makes lasts 8 ticks and a swing takes 9");
 });

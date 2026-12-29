@@ -768,7 +768,7 @@ async function checkFurnace(browser, url) {
             overrides: {enable_control: {mode: 'CONDITIONAL', rule_set: {operator: 'AND',
                 rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
-        await page.getByText(/explicit CONDITIONAL rule_set is unsupported/).first().waitFor();
+        await page.getByText('Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.').first().waitFor();
         console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
         return [];
     } catch (error) {

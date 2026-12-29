@@ -123,7 +123,7 @@ describe("the warm-up's stop on a repeated state", () => {
             expect([config, window_cycle_ticks, warmup]).toEqual([historical_input.built, historical_input.window_cycle_ticks, historical_input.warmup]);
         }
         // In the original forty-cycle run the start tick was 8534. Its stock series was never captured.
-        expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
+        expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/^Choose another mode for inserter \d+: it uses a Conditional rule\. The clock generator cannot clock that yet\.$/);
     });
 
     it("stops a planning run where its state and its controls' counts and latches repeat, with the plan the full warm-up gives", async () => {

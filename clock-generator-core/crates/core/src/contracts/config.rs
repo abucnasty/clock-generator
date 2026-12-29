@@ -403,7 +403,7 @@ fn check_conditions(value: &OrderedJsonValue) -> Res<()> {
             let control = inserter.field("overrides").field("enable_control");
             if control.member("mode").as_str() == Some("CONDITIONAL") {
                 let id = inserter.member("id").as_u64().unwrap_or(i as u64 + 1);
-                return Err(format!("inserter:{id}: an explicit CONDITIONAL rule_set is unsupported"));
+                return Err(format!("Choose another mode for inserter {id}: it uses a Conditional rule. The clock generator cannot clock that yet."));
             }
         }
     }
