@@ -160,4 +160,16 @@ describe("a walk without windows", () => {
         const { record } = walk(model, plan, { cold: true, cycles: 6, starts }, { walks: 0, ticks: 0 });
         expect(record[0].get("inserter:1")![0]).toMatchObject({ start: 10, latched_start: 0, late: 0 });
     });
+
+    it("gives a start that comes while the hand before still fills a hand of its own, and the simulator makes both from their new ticks", async () => {
+        const config = await loadBuild(config_paths.LOGISTIC_SCIENCE_240), cycle_ticks = 880, feed = Array.from({ length: 40 }, (_, k) => k * 22);
+        const starts = new Map([["inserter:1", feed], ["inserter:2", [41, 61]]]);
+        const hands = new Map([...starts].map(([id, ticks]) => [id, ticks.length]));
+        const { record } = walk(modelOf(config), { cycle_ticks, hands, dues: new Map(), slack: 0 }, { cold: true, cycles: 1, starts }, { walks: 0, ticks: 0 });
+        const made = record[0].get("inserter:2")!;
+        expect(made.map(hand => hand.latched_start)).toEqual([0, 1]);
+        const outputHands = (ticks: number[]) => startsInSimulator(config, { "inserter:1": [[0, 879]], "inserter:2": ticks.map((tick): TickRange => [tick - 1, tick - 1]) }, cycle_ticks, 1)["inserter:2"];
+        expect(outputHands([41, 61])).toHaveLength(1);
+        expect(outputHands(made.map((hand, start) => [41, 61][start] + hand.late!))).toHaveLength(2);
+    });
 });

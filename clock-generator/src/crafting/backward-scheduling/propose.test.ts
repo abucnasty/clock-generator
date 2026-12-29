@@ -102,13 +102,12 @@ describe("the clocks of a build", () => {
     });
 
     it("are each another one, and each that holds was asked whether it comes back after a stop", async () => {
-        // it had the third clock in its list a second time, and a clock in it that was not asked whether it holds after a stop
-        const clocks = clocksOf(await loadBuild(config_paths.ELECTRIC_FURNACE_20)), distinct = new DistinctClocks();
+        // without the last question the fourth clock counts as one that leaves a kit open
+        const lds = await loadBuild(config_paths.LDS_240);
+        const clocks = clocksOf({ ...lds, setpoint: { ...lds.setpoint, items_per_second: 160 } }), distinct = new DistinctClocks();
         expect(clocks).toHaveLength(6);
         expect(clocks.map(it => distinct.add(it))).toEqual(clocks.map(() => true));
-        const short_windows = { "inserter:2": [2, 74], "inserter:3": [2, 26], "inserter:6": [0, 0] };
-        const not_asked = clocks.find(({ windows }) => windows["inserter:1"].length > 9 && Object.entries(short_windows).every(([id, first]) => windows[id][0].join() === first.join()));
-        expect(not_asked).toMatchObject({ is_proven: true, refused_for: null });
+        expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
     it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {

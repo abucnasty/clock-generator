@@ -12,10 +12,6 @@
    "status": "fault",
    "text": "A machine that makes an ingredient of its own craft begins the walk with some of it, also where a chest brings the first of it. In the simulator it begins with none."
   },
-  "order_at_one_machine": {
-   "status": "fault",
-   "text": "Where several inserters wait for the same machine, the walk serves the one that has waited longest. The simulator goes by their order in the build."
-  },
   "room_on_a_drilled_lane": {
    "status": "fault",
    "text": "The walk gives a lane that a drill fills endless room, so the items on it grow without end and the walk never comes back to a state. With room for 64 items it does, and agrees with the simulator."
@@ -23,10 +19,6 @@
   "fuel": {
    "status": "fault",
    "text": "The walk burns fuel in fractions, so a hand of fuel lasts for no whole number of window cycles, and the walk does not come back to a state in 400 window cycles. Without fuel it does."
-  },
-  "few_stops_tried": {
-   "status": "fault",
-   "text": "The walk loses output too, but only after a stop of another length or place than the few that the check of a clock tries."
   },
   "long_handed_return": {
    "status": "fault",
@@ -52,10 +44,6 @@
    "status": "unexplained",
    "text": "The simulator loses the output from two of the places at which the items on the belt can begin. The walk has no such places. Why the output stops there is not known."
   },
-  "nutrients_stop": {
-   "status": "unexplained",
-   "text": "After a stop of the nutrients one of the two biochambers does not start again in the simulator. The walk recovers from every stop that was tried. Not known."
-  },
   "state_with_a_drill": {
    "status": "unexplained",
    "text": "No difference was found, but over a part of the run only. Each of the builds has a drill, and what their machines and inserters hold does come back in the simulator. Which part of the state does not is not known."
@@ -66,15 +54,11 @@
   },
   "verdict_of_supercapacitors": {
    "status": "unexplained",
-   "text": "The walk keeps the output. In the simulator one clock is short of it, and one does not recover from a stop of the batteries, from which the walk recovers wherever it was tried. Not known."
-  },
-  "verdict_of_rocket_fuel": {
-   "status": "unexplained",
-   "text": "In the simulator one clock does not recover from a stop of the jellynuts, and one is short of the output. The walk accepts both. Not known."
+   "text": "The walk keeps the output. In the simulator one clock does not recover from a stop of the batteries, from which the walk recovers wherever it was tried. Not known."
   },
   "starts_with_copies": {
    "status": "unexplained",
-   "text": "Some hands start a few ticks earlier or later than in the simulator, stay longer in the hand, or start in another window. No change to the walk that was tried makes all of them agree. In the clocks of UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT only the output inserter of the last copy differs. Not known."
+   "text": "Some hands start a few ticks earlier or later than in the simulator, stay longer in the hand, or start in another window. No change to the walk that was tried makes all of them agree. Not known."
   },
   "verdict_with_copies": {
    "status": "unexplained",
@@ -82,7 +66,11 @@
   },
   "other_clocks_by_wiring_order": {
    "status": "unexplained",
-   "text": "The wiring order decides between inserters that waited equally long, and with it the strategy offers other clocks here. In two of them the walk accepts what the simulator finds unstable: inserter 1 brings its two items in the other order. In a third one all starts agree and only the verdict differs. The cause is not known."
+   "text": "The wiring order decides between inserters that waited equally long, and with it the strategy offers other clocks here. In one of them all starts agree, and the walk accepts what the simulator finds unstable. In another one some hands start on other ticks with all copies. The cause is not known."
+  },
+  "other_clocks_with_own_hands": {
+   "status": "unexplained",
+   "text": "Every planned start gets a hand of its own in the calculation, and with it the strategy offers other clocks here. Some hands start a few ticks earlier or later than in the simulator, or in another window. Some clocks are short of the output in the simulator when they start at another tick than those that the walk tries, or do not recover from a stop on copies that share a lane. For IRON_BACTERIA_380_CULTIVATION the walk of one clock comes to a stand, and the simulator goes on. Not known."
   }
  },
  "differences": [
@@ -133,35 +121,27 @@
    "cause": "moving_belt",
    "kind": "output",
    "clocks": {
-    "front-front-exit-turbo-mirrored-moving-config-different-items": 3,
-    "front-front-exit-turbo-unmirrored-moving-config-different-items": 3,
-    "pickup-electromagnetic-turbo-underground-entrance-moving": 3,
-    "pickup-electromagnetic-turbo-underground-exit-moving": 3
+    "front-front-exit-turbo-mirrored-moving-config-different-items": 1,
+    "front-front-exit-turbo-unmirrored-moving-config-different-items": 1,
+    "pickup-electromagnetic-turbo-underground-entrance-moving": 1,
+    "pickup-electromagnetic-turbo-underground-exit-moving": 1
    }
   },
   {
    "cause": "moving_belt",
    "kind": "verdict",
    "clocks": {
-    "front-front-exit-turbo-mirrored-moving-config-different-items": 4,
-    "front-front-exit-turbo-unmirrored-moving-config-different-items": 4,
-    "pickup-electromagnetic-turbo-underground-entrance-moving": 4,
-    "pickup-electromagnetic-turbo-underground-exit-moving": 4
+    "front-front-exit-turbo-mirrored-moving-config-different-items": 2,
+    "front-front-exit-turbo-unmirrored-moving-config-different-items": 2,
+    "pickup-electromagnetic-turbo-underground-entrance-moving": 2,
+    "pickup-electromagnetic-turbo-underground-exit-moving": 2
    }
   },
   {
    "cause": "own_ingredient_from_store",
    "kind": "starts",
    "clocks": {
-    "config-IRON_ORE_VOIDER_400_EXACT_SPEED": 2,
     "config-IRON_ORE_VOIDER_400_OVERBEACONED": 2
-   }
-  },
-  {
-   "cause": "order_at_one_machine",
-   "kind": "starts",
-   "clocks": {
-    "config-LDS_240": 1
    }
   },
   {
@@ -175,18 +155,9 @@
    "cause": "fuel",
    "kind": "not_compared",
    "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 6,
+    "config-IRON_BACTERIA_380_CULTIVATION": 5,
     "config-ROCKET_FUEL_60": 6,
     "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 6
-   }
-  },
-  {
-   "cause": "few_stops_tried",
-   "kind": "verdict",
-   "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 1,
-    "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY": 1,
-    "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 1
    }
   },
   {
@@ -201,13 +172,6 @@
    "kind": "verdict",
    "clocks": {
     "front-front-entrance-turbo-mirrored-moving-different-items": 1
-   }
-  },
-  {
-   "cause": "nutrients_stop",
-   "kind": "verdict",
-   "clocks": {
-    "config-IRON_BACTERIA_380_CULTIVATION": 3
    }
   },
   {
@@ -244,9 +208,9 @@
    "cause": "starts_of_circuits",
    "kind": "starts",
    "clocks": {
-    "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 6,
-    "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 6,
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 4
+    "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 2,
+    "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 2,
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 5
    }
   },
   {
@@ -260,22 +224,14 @@
    "cause": "verdict_of_supercapacitors",
    "kind": "verdict",
    "clocks": {
-    "variants-SUPERCAPACITOR_960_11_WITNESS": 2
-   }
-  },
-  {
-   "cause": "verdict_of_rocket_fuel",
-   "kind": "verdict",
-   "clocks": {
-    "config-ROCKET_FUEL_60": 1,
-    "variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP": 1
+    "variants-SUPERCAPACITOR_960_11_WITNESS": 1
    }
   },
   {
    "cause": "uneven_window_cycles",
    "kind": "verdict",
    "clocks": {
-    "config-MILITARY_SCIENCE_240": 1
+    "config-MILITARY_SCIENCE_240": 2
    }
   },
   {
@@ -289,12 +245,11 @@
    "cause": "starts_with_copies",
    "kind": "starts",
    "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 1,
-    "config-FLYING_ROBOT_FRAME_80": 3,
+    "config-FLYING_ROBOT_FRAME_80": 1,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
-    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
-    "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 1,
-    "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 5
+    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3,
+    "variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP": 3,
+    "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 2
    }
   },
   {
@@ -302,56 +257,89 @@
    "kind": "verdict",
    "clocks": {
     "config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN": 1,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
-    "config-ELECTRIC_FURNACE_20": 1
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 2
    }
   },
   {
    "cause": "starts_with_copies",
    "kind": "copies_starts",
    "clocks": {
-    "config-ELECTROMAGNETIC_SCIENCE_330": 5,
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1,
+    "config-ELECTROMAGNETIC_SCIENCE_330": 3,
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 4,
     "variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS": 6,
-    "config-FLYING_ROBOT_FRAME_80": 2,
-    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 1,
-    "config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT": 2
+    "config-FLYING_ROBOT_FRAME_80": 1,
+    "config-PRODUCTION_SCIENCE_120_TWO_BELTS": 3
    }
   },
   {
    "cause": "starts_with_copies",
    "kind": "copies_output",
    "clocks": {
-    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 1
-   }
-  },
-  {
-   "cause": "other_clocks_by_wiring_order",
-   "kind": "starts",
-   "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 2
+    "config-UTILITY_SCIENCE_320_METERED_TAKERS": 3
    }
   },
   {
    "cause": "other_clocks_by_wiring_order",
    "kind": "verdict",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 3
+    "config-LOGISTIC_SCIENCE_240": 1
    }
   },
   {
    "cause": "other_clocks_by_wiring_order",
    "kind": "copies_starts",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 2
+    "config-LOGISTIC_SCIENCE_240": 1
    }
   },
   {
-   "cause": "other_clocks_by_wiring_order",
-   "kind": "copies_output",
+   "cause": "other_clocks_with_own_hands",
+   "kind": "verdict",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240": 2
+    "config-ACCUMULATOR_320": 1,
+    "config-LDS_240": 1,
+    "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT": 1,
+    "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 1,
+    "variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS": 1,
+    "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 1
+   }
+  },
+  {
+   "cause": "other_clocks_with_own_hands",
+   "kind": "output",
+   "clocks": {
+    "config-IRON_BACTERIA_380_CULTIVATION": 1
+   }
+  },
+  {
+   "cause": "other_clocks_with_own_hands",
+   "kind": "starts",
+   "clocks": {
+    "config-IRON_BACTERIA_380_CULTIVATION": 1,
+    "config-LITHIUM_PLATE_80_SILO_CHEST": 2,
+    "config-MILITARY_SCIENCE_240": 1,
+    "pickup-same-item-turbo-straight-belt-backed": 2,
+    "pickup-same-item-turbo-straight-belt-moving": 2,
+    "pickup-same-item-turbo-underground-entrance-backed": 2,
+    "pickup-same-item-turbo-underground-entrance-moving": 2,
+    "pickup-same-item-turbo-underground-exit-backed": 2,
+    "pickup-same-item-turbo-underground-exit-moving": 2,
+    "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 1
+   }
+  },
+  {
+   "cause": "other_clocks_with_own_hands",
+   "kind": "copies_starts",
+   "clocks": {
+    "config-MILITARY_SCIENCE_240": 2
+   }
+  },
+  {
+   "cause": "other_clocks_with_own_hands",
+   "kind": "not_compared",
+   "clocks": {
+    "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT": 1,
+    "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP": 1
    }
   }
  ]

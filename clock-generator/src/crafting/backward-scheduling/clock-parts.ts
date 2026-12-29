@@ -1,6 +1,6 @@
 import type { PlannerNode } from "../../data-types/planner-facts";
 import { itemKey, mainResultOf, type BuildModel, type ModelInserter } from "./build-model";
-import type { SupplyStop, WalkResult } from "./walk-state";
+import type { HandRecord, SupplyStop, WalkResult } from "./walk-state";
 
 /** The first and the last tick of a window, both inside */
 export type TickRange = [first: number, last: number];
@@ -113,6 +113,20 @@ export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<s
         inserters.forEach((it, turn) => dues.set(it.id, Math.floor(turn * cycle_ticks / hands.get(it.id)! / inserters.length)));
     }
     return dues;
+}
+
+/**
+ * The latched start of each hand of an inserter, and by how many ticks the hand came late. One hand that is late from the empty
+ * machines on makes every later one answer the start before its own. Where all of them are late enough for the next start, they
+ * answer that one.
+ */
+export function answersOf(ticks: readonly number[], hands: readonly Pick<HandRecord, "latched_start" | "late">[], period_ticks: number): { start: number; late: number }[] {
+    let answers = hands.flatMap(({ latched_start, late = 0 }) => latched_start === undefined ? [] : [{ start: latched_start, late }]);
+    const gaps = ticks.map((tick, start) => mod(ticks[(start + 1) % ticks.length] - tick, period_ticks));
+    for (let turn = 1; turn < ticks.length && answers.every(({ start, late }) => late >= gaps[start]); turn++) {
+        answers = answers.map(({ start, late }) => ({ start: (start + 1) % ticks.length, late: late - gaps[start] }));
+    }
+    return answers;
 }
 
 /** The ticks on which an inserter needs its window, counted from the start of the window cycle */
