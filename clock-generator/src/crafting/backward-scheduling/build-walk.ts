@@ -1,7 +1,7 @@
 import type { BuildModel } from "./build-model";
 import {
     EPS, startState, stateKey,
-    type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
+    type AskedStart, type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
 } from "./walk-state";
 
 /** The walks that a caller has made and their ticks, to limit its work */
@@ -295,6 +295,24 @@ function recordOf(inserter: WalkInserter, item: WalkItem, now: number, tick: num
     return record;
 }
 
+/** Takes the oldest hand that is asked for off the list. Gives the last of its starts that have come, null where none waits. */
+function nextAsked({ asked, further }: WalkInserter): AskedStart | null {
+    let start = asked.shift() ?? null;
+    while (start && asked.length && further?.has(asked[0].index)) start = asked.shift()!;
+    return start;
+}
+
+/** Notes a latched start on its tick. One that goes on with a hand is lost where that hand has left already. */
+function askFor(inserter: WalkInserter, start: AskedStart): void {
+    if (inserter.further?.has(start.index) && inserter.asked.length === 0) {
+        if (inserter.serving) inserter.serving = start;
+        return;
+    }
+    // a hand that still waits when its tick comes again is lost
+    if (inserter.asked[0]?.index === start.index) nextAsked(inserter);
+    inserter.asked.push(start);
+}
+
 /** Lets an inserter at its source look for a hand and pick up what it can */
 function act(state: WalkState, inserter: WalkInserter, tick: number, hands: HandRecord[]): void {
     const { now, has_windows } = state;
@@ -303,7 +321,7 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
         && now < inserter.due + inserter.made * state.cycle_ticks / inserter.planned) return;
     const item = itemToPick(state, inserter);
     if (!item) return countMiss(state, inserter);
-    if (inserter.starts && !is_topping && !inserter.asked) return;
+    if (inserter.starts && !is_topping && !inserter.asked.length) return;
 
     const needed = item.hand - inserter.held, available = amountAvailable(state, item);
     if (!has_windows && waitsOnDemand(state, inserter, item, available, needed)) return;
@@ -318,10 +336,8 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
     inserter.is_asleep = false;
     if (!is_topping) inserter.first_pickup = now;
     const swings = pickUp(state, inserter, item, amount);
-    if (inserter.asked) {
-        inserter.serving = inserter.asked;
-        inserter.asked = null;
-    }
+    // a start that comes while the hand fills waits for a hand of its own
+    if (!is_topping) inserter.serving = nextAsked(inserter);
     if (swings) {
         hands.push(recordOf(inserter, item, now, tick));
         inserter.partial_pickups = undefined;
@@ -375,9 +391,7 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
         dropArrived(inserter, now);
-        const start = inserter.starts?.get(tick);
-        // a start that was not begun until the next one is lost
-        if (start !== undefined) inserter.asked = { index: start, since: now };
+        for (const index of inserter.starts?.get(tick) ?? []) askFor(inserter, { index, since: now });
         if (now < inserter.home_at) continue;
         // on the first tick of all no window is open yet
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;
