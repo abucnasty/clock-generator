@@ -572,7 +572,7 @@ pub fn args_of(
     starts.dedup();
     let clock_counts_one_at = (starts.len() == 1).then(|| starts[0]);
     // neverBlockingBranchesOf: every output inserter drops into an infinity chest (`neverRefuses`) and has a planned share
-    let planned = |id: &str| plan.transfers.iter().rev().find(|t| t.entity == id).map(|t| (plan.output_hands(t) * t.stack * plan.recipe_lcm, t.stack));
+    let planned = |id: &str| plan.transfers.iter().rev().find(|t| t.entity == id).map(|t| (plan.output_hands(t).to_decimal() * t.stack * plan.recipe_lcm, t.stack));
     let fluid_output = plan.fluid_per_cycle.is_some();
     let output_ids: Vec<String> = if fluid_output { plan.output_machines.clone() }
         else { outputs.iter().map(|&k| labels.inserters[k].0.clone()).collect() };
@@ -583,7 +583,7 @@ pub fn args_of(
     let output_arms: Vec<OutputArm> = if fluid_output { vec![] } else {
         output_ids.iter().filter_map(|id| b.inserters.iter().find(|a| &a.key == id)).map(|a| OutputArm {
             id: a.key.clone(), sink: a.sink.clone(), product: product_of(a),
-            plan: plan.transfers.iter().rev().find(|t| t.entity == a.key).map(|t| (plan.output_hands(t) * plan.recipe_lcm, t.stack)),
+            plan: plan.transfers.iter().rev().find(|t| t.entity == a.key).map(|t| (plan.output_hands(t).to_decimal() * plan.recipe_lcm, t.stack)),
         }).collect()
     };
     let never_refuses = |sink: &str| labels.containers.iter().position(|(id, _)| id == sink).is_some_and(|c| matches!(world.containers[c].kind, ContainerKind::Constant));
