@@ -16,10 +16,12 @@ describe("the period doubled where inserters bring different items into one cont
         expect(doubled!.config.overrides?.terminal_swing_count).toBe(1);
     });
 
-    it("is made where the user asks for its one output swing, and for no other count", async () => {
+    it("keeps the count of output swings that the user asks for", async () => {
         const config = await loadConfigFromFile(config_paths.STEEL_PLATE_26_WAGON_CHEST);
         expect(doubledPeriodOf(withSwings(config, 1))?.cycles).toBe(24);
-        expect(doubledPeriodOf(withSwings(config, 2))).toBeUndefined();
+        // the plan's own period holds 6 output cycles at two swings and 4 at three
+        expect(doubledPeriodOf(withSwings(config, 2))).toMatchObject({ cycles: 12, swings: 2 });
+        expect(doubledPeriodOf(withSwings(config, 3))).toMatchObject({ cycles: 8, swings: 3 });
     });
 
     it("is not made where the second inserter into the chest brings nothing", () => {

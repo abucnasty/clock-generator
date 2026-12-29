@@ -7,20 +7,26 @@ import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "..
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { observedWindowCycleExceedsLimit } from "./alternatives-types";
 
+/** The build as it is planned on the doubled window cycle, with the output cycles and the output swings in it */
+export interface DoubledPeriod {
+    config: Config;
+    cycles: number;
+    swings: number;
+}
+
 /**
- * The build planned with one output swing on twice the window cycle that its whole hands need, with the output cycles in it. Only
+ * The build planned with one output swing, or the count the user asks for, on twice the window cycle that its whole hands need. Only
  * where inserters bring different items into a container that an inserter takes from: each fills it at its own pace, and with more
- * swings in a window cycle they can meet without waiting. Undefined on any other build, where the cycle gets too long, and where the
- * user asks for another count of output swings.
+ * swings in a window cycle they can meet without waiting. Undefined on any other build, and where the cycle gets too long.
  */
-export function doubledPeriodOf(config: Config): { config: Config; cycles: number } | undefined {
-    if (userForcedTerminalSwingCount(config) && config.overrides?.terminal_swing_count !== 1) return undefined;
+export function doubledPeriodOf(config: Config): DoubledPeriod | undefined {
     if (config.setpoint.counts === "destroyed" || !hasContainerOfSeveralBringers(createEntityRegistryFromConfig(config))) return undefined;
-    const count = swingCountOf(config, 1);
+    const swings = userForcedTerminalSwingCount(config) ? config.overrides!.terminal_swing_count! : 1;
+    const count = swingCountOf(config, swings);
     if (count === undefined) return undefined;
     const cycles = 2 * count.whole_hand_cycles;
     if (observedWindowCycleExceedsLimit(cycles * count.cycle_ticks.numerator / count.cycle_ticks.denominator)) return undefined;
-    return { config: withInternalTerminalSwingCount(withPlanningPeriod(config, cycles), 1), cycles };
+    return { config: withInternalTerminalSwingCount(withPlanningPeriod(config, cycles), swings), cycles, swings };
 }
 
 /** Whether an inserter takes from a container into which two inserters bring different items; one that moves no item counts as none */

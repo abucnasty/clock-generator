@@ -395,6 +395,8 @@ function isCountOfEachMachine(config: Config, count: number): boolean {
 
 
 
+const DOUBLED_PERIOD_REASON = "Inserters bring different items into one container of this build. With more swings in a period, some of them can wait for fewer wakeups.";
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -537,16 +539,27 @@ function alternativeDefinitionsFor(
         })),
         ...(doubled_period === undefined ? [] : [{
             id: "doubled-period",
-            label: `${outputCountLabel(1, isCountOfEachMachine(base_config, 1))}, twice the period`,
+            label: `${outputCountLabel(doubled_period.swings, isCountOfEachMachine(base_config, doubled_period.swings))}, twice the period`,
             strategy: "batched_swings" as const,
             offers_output_count: true as const,
-            description: `${TAKT_BATCHES} with one output swing in a row, on twice the period that the hands need. `
-                + "Inserters bring different items into one container of this build. With more swings in a period, some of them can wait for fewer wakeups.",
+            description: `${TAKT_BATCHES} with ${doubled_period.swings} output swing${doubled_period.swings === 1 ? "" : "s"} in a row, on twice the period that the hands need. ${DOUBLED_PERIOD_REASON}`,
             planned_on: doubled_period.config,
             repeat_lcm: doubled_period.cycles,
-            run: () => withSecondaryPlanningProvenance((context.planned_swings ?? swings) === 1
+            run: () => withSecondaryPlanningProvenance((context.planned_swings ?? swings) === doubled_period.swings
                 ? generateClockWithSwingBackoff(doubled_period.config, { ...quiet, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } })
-                : generateClockForConfig(doubled_period.config, { ...quiet, takt_window_room: { call: "lower_swings", swings: 1 } }), "doubled-period"),
+                : generateClockForConfig(doubled_period.config, { ...quiet, takt_window_room: { call: "lower_swings", swings: doubled_period.swings } }), "doubled-period"),
+            no_shared_windows: true as const,
+        }]),
+        // no other count is offered beside a forced one, so its fractional swings are tried on the doubled period too
+        ...(doubled_period === undefined || !swings_forced || context.fractional_is_primary === true ? [] : [{
+            id: "doubled-period-fractional",
+            label: `${nameOf("euclidean_swings")}, twice the period`,
+            strategy: "euclidean_swings" as const,
+            description: `${TAKT_BATCHES} with fractional swings turned on, on twice the period that the hands need. ${DOUBLED_PERIOD_REASON}`,
+            planned_on: doubled_period.config,
+            repeat_lcm: doubled_period.cycles,
+            run: () => withSecondaryPlanningProvenance(generateClockWithSwingBackoff(doubled_period.config, { ...quiet, fractional_swings: true },
+                quiet[quiet_fractional_generator]), "doubled-period"),
             no_shared_windows: true as const,
         }]),
         {
