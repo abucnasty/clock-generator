@@ -431,9 +431,11 @@ describe("the checked equal-share Takt fallback", () => {
     it("refuses the weighted overage when an eligible equal clock fails the duty check", async () => {
         const config = await atSpeed(23);
         const lines: string[] = [];
+        // The target of 800 items is 50 hands. Inserter 9 has 30 of them in 4800 ticks, so it opens every 160 ticks. The hand
+        // over the target is that of its opening at 28 x 160 = 4480, and a hand starts to drop in the 5th tick of an opening.
         expect(() => generateClockForConfig(config, primary({ ...STEP, logger: { ...quiet, log: line => lines.push(line) } })))
             .toThrow(expect.objectContaining({ reason: expect.objectContaining({
-                code: "takt_output_hands", stage: "planning", item: "supercapacitor", first_excess_tick: 4433,
+                code: "takt_output_hands", stage: "planning", item: "supercapacitor", first_excess_tick: 28 * 160 + 5,
             }) }));
         expect(lines).toContain("Takt window room: primary, count 1, steady period 1, transform hand_rest, equal shares, not kept: inserter:10 over ceiling");
     }, 120_000);

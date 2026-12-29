@@ -63,6 +63,7 @@
  "src/crafting/builds/tighten-worker-parity.generation.test.ts": 17.4,
  "src/crafting/builds/time-study-missing-window.generation.test.ts": 5.2,
  "src/crafting/builds/time-study-smaller.generation.test.ts": 66.1,
+ "src/crafting/builds/unequal-machine-speeds.generation.test.ts": 2.1,
  "src/crafting/builds/utility-science-480-lds-foundry-chain-saved-windows.generation.test.ts": 1.2,
  "src/crafting/builds/utility-science.generation.test.ts": 4,
  "src/crafting/builds/whole-build-copies.generation.test.ts": 4.9,

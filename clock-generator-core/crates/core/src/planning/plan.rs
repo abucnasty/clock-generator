@@ -254,10 +254,10 @@ impl Plan {
     }
 
     /// The hands a cycle of the target that an output inserter's transfer holds: for a destroyed target, all of them
-    pub fn output_hands(&self, t: &Transfer) -> f64 {
+    pub fn output_hands(&self, t: &Transfer) -> Fraction {
         match &self.made_item {
-            Some(item) if t.items.len() > 1 => t.items.iter().find(|(i, _)| i == item).map_or(0.0, |(_, hands)| hands.to_decimal()),
-            _ => t.total.to_decimal(),
+            Some(item) if t.items.len() > 1 => t.items.iter().find(|(i, _)| i == item).map_or(Fraction::whole(0), |(_, hands)| *hands),
+            _ => t.total,
         }
     }
 
@@ -269,7 +269,7 @@ impl Plan {
         let mut expected = 0.0;
         for t in &self.transfers {
             if self.all_output_inserters.contains(&t.entity) {
-                expected += self.output_hands(t) * t.stack * self.recipe_lcm;
+                expected += self.output_hands(t).to_decimal() * t.stack * self.recipe_lcm;
             }
         }
         expected
@@ -307,7 +307,7 @@ impl Plan {
             let end = |a: &PlanInserter| if self.counted_at_sink { a.sink == self.first_output_end } else { a.source == self.first_output_end };
             let from_first = b.inserters.iter().any(|a| a.key == t.entity && end(a));
             if self.all_output_inserters.contains(&t.entity) && from_first {
-                swings += self.output_hands(t);
+                swings += self.output_hands(t).to_decimal();
             }
         }
         swings
