@@ -349,20 +349,9 @@ fn a_put_a_step_from_the_start_of_a_line_with_no_feed_keeps_a_gap_from_the_stack
 /// put is refused, or one tick later every two stacks stand a gap apart
 #[test]
 fn a_put_near_the_start_of_a_line_with_no_feed_is_refused_or_leaves_the_stacks_a_gap_apart() {
-    let mut bad = vec![];
-    for spot in 0..=4 * STEP {
-        for other in 0..=8 * STEP {
-            let mut belt = belt_of(vec![line(512, None, End::Shut)], &[(0, &[other])], vec![], vec![0], (1, 0, spot));
-            if !belt.put_down(1, 0) {
-                continue;
-            }
-            belt.advance_to(1);
-            let positions: Vec<i64> = belt.lines[0].stacks.iter().map(|s| s.position).collect();
-            if positions.windows(2).any(|w| w[1] - w[0] < GAP) {
-                bad.push((spot, other, positions));
-            }
-        }
-    }
+    let bad = puts_less_than_a_gap_apart(0, |spot, other| {
+        belt_of(vec![line(512, None, End::Shut)], &[(0, &[other])], vec![], vec![0], (1, 0, spot))
+    });
     assert!(bad.is_empty(), "{} puts leave two stacks less than a gap apart, the first: {:?}", bad.len(), bad.first());
 }
 
@@ -447,8 +436,10 @@ fn the_evidence_drops_the_slowed_stacks_a_loader_takes() {
 }
 
 /// The puts near the start of `line` on belts made by `belt` (one other stack at `other` on that line, a drop at `spot` on
-/// it) that leave two stacks of the line less than a gap apart one tick later
+/// it) that leave two stacks of the line less than a gap apart one tick later. At least one put must be taken: a belt that
+/// refuses every put leaves no such stacks either
 fn puts_less_than_a_gap_apart(line: usize, belt: impl Fn(i64, i64) -> OutputBelt) -> Vec<(i64, i64, Vec<i64>)> {
+    let mut accepted = 0;
     let mut bad = vec![];
     for spot in 0..=4 * STEP {
         for other in 0..=8 * STEP {
@@ -456,6 +447,7 @@ fn puts_less_than_a_gap_apart(line: usize, belt: impl Fn(i64, i64) -> OutputBelt
             if !belt.put_down(1, 0) {
                 continue;
             }
+            accepted += 1;
             belt.advance_to(1);
             let positions: Vec<i64> = belt.lines[line].stacks.iter().map(|s| s.position).collect();
             if positions.windows(2).any(|w| w[1] - w[0] < GAP) {
@@ -463,6 +455,7 @@ fn puts_less_than_a_gap_apart(line: usize, belt: impl Fn(i64, i64) -> OutputBelt
             }
         }
     }
+    assert!(accepted > 0, "every put near the start of line {line} is refused");
     bad
 }
 

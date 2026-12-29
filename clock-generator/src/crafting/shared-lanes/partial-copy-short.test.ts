@@ -46,4 +46,23 @@ describe("a partial copy that is not back at its share after a loss", () => {
         // Find fails such a clock on `copies_recovery`: the copies do not survive
         expect(findClauseWithCopies(row(), verdict, 72)).toBe("copies_recovery");
     });
+
+    it("fails the copies with the inserter array reversed too: copy 2 alone is short, judged at 64", () => {
+        const config = row();
+        const reversed = { ...config, inserters: [...config.inserters].reverse() };
+        expect(reversed.inserters.map(inserter => inserter.id)).toEqual([6, 5, 4, 3, 2, 1]);
+        const verdict = copiesDisturbanceTrial(reversed, windows, 72, 96, quiet)!;
+        expect(verdict.survives).toBe(false);
+        expect(verdict.broken_by).toBe("copper plate stops arriving");
+        expect(verdict.copies_not_judged).toBeUndefined();
+        expect(verdict.short?.map(it => it.copy)).toEqual([2]);
+        expect(Math.min(...verdict.short![0].items_per_window_cycle)).toBeLessThan(64);
+        expect(verdict.partial_copies).toMatchObject([{
+            copy: 2,
+            members: [{ lane: "1/1", takers: ["inserter:1", "inserter:3"] }, { lane: "1/2", takers: ["inserter:1", "inserter:3"] }],
+            judged_at: { outputs: ["inserter:2", "inserter:4"], expected_per_bin: 64, shares: [{ share: 2 / 3, per_bin: 64 }] },
+            recovers: false,
+            evidence: { loss: "supply:copper-plate" },
+        }]);
+    });
 });

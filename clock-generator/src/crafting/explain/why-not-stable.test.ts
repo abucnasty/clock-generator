@@ -217,48 +217,82 @@ describe("why no clock is stable, where a clock with no enable windows is listed
         });
     });
 
-    /** The message for a selected clock with no enable windows whose unclocked run moves `rate` a second */
-    const noWindowsMessage = (rate: number, overrides: Partial<WhyNotStableClock> = {}) => whyNotStable([at("Euclidean Swings", rate, NO_WINDOWS, overrides)], 0, target)?.message;
+    const SETPOINT = "No clock holds the setpoint of 10 a second. ";
+    const NONE_MADE = "No clock with enable windows was made";
+    /** The explanation of the only clock listed: its cause, what it says after the setpoint, and every figure in that part, in order */
+    const explain = (only: WhyNotStableClock) => {
+        const { cause, message } = whyNotStable([only], 0, target)!;
+        expect(message.startsWith(SETPOINT), message).toBe(true);
+        const reason = message.slice(SETPOINT.length);
+        return { cause, reason, figures: reason.match(/\d+(?:\.\d+)?%?/g) ?? [] };
+    };
+    /** A clock with no enable windows whose unclocked run moves `rate` a second */
+    const unclocked = (rate: number, overrides: Partial<WhyNotStableClock> = {}) => at("Euclidean Swings", rate, NO_WINDOWS, overrides);
 
     it("says that no clock with enable windows was made and gives no rate, where the unclocked run was not checked", () => {
-        expect(noWindowsMessage(12.34, { as_built_output: undefined })).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made, "
-            + "and the unclocked run was not checked.");
-        expect(noWindowsMessage(12.34, { as_built_output: undefined })).not.toMatch(/12\.34|2\.34|23\.4/);
+        const unchecked = unclocked(12.34, { as_built_output: undefined });
+        expect(whyNotStable([unchecked], 0, target)).toEqual({
+            cause: "nothing holds",
+            message: "No clock holds the setpoint of 10 a second. No clock with enable windows was made, and the unclocked run was not checked.",
+        });
+        const { reason, figures } = explain(unchecked);
+        expect(figures).toEqual([]);
+        expect(reason).not.toMatch(/moves|(?:at|over|under) the target/);
     });
 
     it("says that no clock with enable windows was made, with the unclocked run at the target", () => {
-        expect(noWindowsMessage(10)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 10 a second, "
-            + "at the target, but does not hold it.");
+        const { cause, reason, figures } = explain(unclocked(10));
+        expect(cause).toBe("nothing holds");
+        expect(reason).toContain(NONE_MADE);
+        expect(reason).toContain("The unclocked run moves 10 a second, at the target, but does not hold it.");
+        expect(figures).toEqual(["10"]);
+        expect(reason).not.toMatch(/(?:over|under) the target/);
     });
 
-    it("says that no clock with enable windows was made, with the unclocked run over the target", () => {
-        expect(noWindowsMessage(11.66)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 11.66 a second, "
-            + "1.66 over the target.");
+    it.each([
+        { direction: "over", wrong: "under", rate: 11.66, difference: "1.66" },
+        { direction: "under", wrong: "over", rate: 7.5, difference: "2.5" },
+    ])("says that no clock with enable windows was made, with the unclocked run $direction the target", ({ direction, wrong, rate, difference }) => {
+        const { cause, reason, figures } = explain(unclocked(rate));
+        expect(cause).toBe("nothing holds");
+        expect(reason).toContain(NONE_MADE);
+        expect(reason).toContain(`The unclocked run moves ${rate} a second, ${difference} ${direction} the target.`);
+        expect(figures).toEqual([`${rate}`, difference]);
+        expect(reason).not.toMatch(new RegExp(`(?:at|${wrong}) the target`));
     });
 
-    it("says that no clock with enable windows was made, with the unclocked run under the target", () => {
-        expect(noWindowsMessage(7.5)).toBe("No clock holds the setpoint of 10 a second. No clock with enable windows was made. The unclocked run moves 7.5 a second, "
-            + "2.5 under the target.");
-    });
+    describe("a stable clock over the target with no enable windows", () => {
+        const SELECTED_BECAUSE = ": a stable clock over the target is picked before a clock nearer to it that is unstable or runs under it.";
+        const stableOver = (overrides: Partial<WhyNotStableClock> = {}) => at("Euclidean Swings", 12.34, { ...NO_WINDOWS, stable_above_target: true, holds_expected_output: true },
+            { verdict: "stable", stable_above_target: true, assessment: { holds: true, items_per_second: 12.34, disturbance_trial: { survives: true, broken_by: [] } }, ...overrides });
 
-    it("gives no rate of a stable clock over the target with no enable windows whose unclocked run was not checked", () => {
-        const stable = { verdict: "stable" as const, stable_above_target: true, assessment: { holds: true, items_per_second: 12.34, disturbance_trial: { survives: true, broken_by: [] } } };
-        const over = at("Euclidean Swings", 12.34, { ...NO_WINDOWS, stable_above_target: true, holds_expected_output: true }, { ...stable, as_built_output: undefined });
-        const message = whyNotStable([over], 0, target)?.message;
-        expect(message).toBe("No clock holds the setpoint of 10 a second. The recommended one, Euclidean Swings, is stable: a stable clock over the target is "
-            + "picked before a clock nearer to it that is unstable or runs under it.");
-        expect(message).not.toMatch(/12\.34|2\.34|23\.4/);
-        // control: with its as-built check, today's sentence and its rate
-        expect(whyNotStable([{ ...over, as_built_output: { items: 176 } }], 0, target)?.message).toBe("No clock holds the setpoint of 10 a second. The recommended "
-            + "one, Euclidean Swings, is stable and moves 12.34 a second, 2.34 (23.4%) over the target: a stable clock over the target is picked before a clock "
-            + "nearer to it that is unstable or runs under it.");
+        it("is told as stable with why it is selected and no rate, where its unclocked run was not checked", () => {
+            const { cause, reason, figures } = explain(stableOver({ as_built_output: undefined }));
+            expect(cause).toBe("nothing holds");
+            expect(reason).toContain(`The recommended one, Euclidean Swings, is stable${SELECTED_BECAUSE}`);
+            expect(figures).toEqual([]);
+            expect(reason).not.toContain("moves");
+        });
+
+        // control
+        it("is told with its rate, difference and percentage, where its unclocked run was checked", () => {
+            const { cause, reason, figures } = explain(stableOver({ as_built_output: { items: 176 } }));
+            expect(cause).toBe("nothing holds");
+            expect(reason).toContain("The recommended one, Euclidean Swings, is stable and moves 12.34 a second, 2.34 (23.4%) over the target");
+            expect(reason).toContain(SELECTED_BECAUSE);
+            expect(figures).toEqual(["12.34", "2.34", "23.4%"]);
+        });
     });
 
     // control
-    it("keeps today's text where the nearer clock has enable windows too", () => {
+    it("names the selected clock as the closest of all, where the nearer clock has enable windows too", () => {
         const windowed = at("Takt Batches: 1 output swing in a row", 7.81);
-        expect(whyNotStable([at("Pitch Pickups", 11.66), windowed], 1, target)?.message).toBe("No clock holds the setpoint of 10 a second. The closest, "
-            + "Takt Batches: 1 output swing in a row, moves 7.81 a second, 2.19 under the target.");
+        const told = whyNotStable([at("Pitch Pickups", 11.66), windowed], 1, target);
+        expect(told).toEqual({
+            cause: "nothing holds",
+            message: "No clock holds the setpoint of 10 a second. The closest, Takt Batches: 1 output swing in a row, moves 7.81 a second, 2.19 under the target.",
+        });
+        expect(told?.message).not.toContain("The closest clock with enable windows");
     });
 });
 
