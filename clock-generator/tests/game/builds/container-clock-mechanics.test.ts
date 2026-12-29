@@ -84,9 +84,10 @@ describe("the recorded clock controls of the container fixtures", () => {
 
     test("the selection and the window cycle time depend on the recipe, not on the container, and the clock too but for a wagon that fills up", () => {
         const clocks = (recipe: string) => new Set(variants.filter(variant => variant.recipe === recipe).map(variant => controls[variant.name].generation!.clock_sha256));
-        for (const recipe of ["iron-gear-wheel", "electronic-circuit"]) {
+        // the circuits take two inputs from one container, so their clock is planned on twice the period
+        for (const [recipe, id] of [["iron-gear-wheel", "takt_batches_observed"], ["electronic-circuit", "takt_batches_observed_swings_1_lcm_2"]]) {
             const family = variants.filter(variant => variant.recipe === recipe).map(variant => controls[variant.name]);
-            expect(new Set(family.map(control => control.generation!.selection.id)), recipe).toEqual(new Set(["takt_batches_observed"]));
+            expect(new Set(family.map(control => control.generation!.selection.id)), recipe).toEqual(new Set([id]));
             expect(new Set(family.map(control => control.generation!.period)).size, recipe).toBe(1);
         }
         expect(clocks("electronic-circuit").size).toBe(1);

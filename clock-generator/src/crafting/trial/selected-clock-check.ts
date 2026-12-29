@@ -95,7 +95,10 @@ export interface FinishedClock extends Omit<CheckedClock, "config" | "windows">,
     wired_inserters: number[];
     /** The machines that the target does not need; absent where there are none */
     unused_machines?: UnusedMachine[];
-    /** The output swings and crafting cycles the clock is verified on (`verificationPlanningConfigOf`) */
+    /**
+     * The output swings the clock is verified on (`verificationPlanningConfigOf`), and the output cycles it was made on where a
+     * search set them (`withPlanningPeriod`). Without `lcm` the cycles are the plan's own.
+     */
     planned: { terminal_swing_count?: number; lcm?: number };
 }
 
@@ -110,7 +113,9 @@ export function finishedClockOf({ result, rounded }: Pick<ClockAlternative, "res
     const window_cycle_ticks = rounded?.window_cycle_ticks ?? ticks;
     const subtick = rounded === undefined ? result.subtick : undefined;
     if (subtick === undefined && !Number.isInteger(window_cycle_ticks)) return undefined;
-    const { terminal_swing_count, lcm } = verificationPlanningConfigOf({} as Config, result).overrides ?? {};
+    // the check plans the build from the user's config, which does not have the period that a search set
+    const { terminal_swing_count, lcm = result.used_lcm === result.computed_lcm ? undefined : result.used_lcm } =
+        verificationPlanningConfigOf({} as Config, result).overrides ?? {};
     return {
         clock_windows: result.clock_windows, window_cycle_ticks,
         counter: subtick === undefined ? { ticks: window_cycle_ticks, scale: 1 }

@@ -297,7 +297,7 @@ export interface AlternativeDefinition {
     beside_sources?: StrategyRef;
     /** It offers another output count than the plan's: its clock's id says which (`_swings_N`) */
     offers_output_count?: true;
-    /** The effective LCM the smaller Time-Study clock was planned at. */
+    /** The effective LCM a clock was planned at: the smaller Time-Study clock, and the one on twice the period */
     repeat_lcm?: number;
     /** The place of its clock among those of a strategy that makes several, from 1: the clock's id says it from the second on */
     clock_number?: number;

@@ -88,7 +88,7 @@ export interface CopiesResult {
     readonly longest_pickup: number;
     /** Whether one copy alone keeps its output from every start, null while it was not asked */
     holds_alone: boolean | null;
-    /** Whether every copy also keeps its output after a stop, null while it was not asked. No where one copy alone falls short. */
+    /** Whether every copy also keeps its output after a stop, null while it was not asked, so also where one copy alone fails. */
     recovers: boolean | null;
 }
 
@@ -172,6 +172,12 @@ export function unlessLimited(check: () => boolean): boolean {
     }
 }
 
+/** Where a walk of a clock begins, and the stop in it. The clock begins `start` ticks on. */
+export interface WalkStart {
+    readonly start?: number;
+    readonly stop?: SupplyStop;
+}
+
 /** Checks clocks by walking through the build with their windows */
 export class ClockChecks {
     readonly candidates: Candidate[] = [];
@@ -194,7 +200,7 @@ export class ClockChecks {
 
     /** Whether the output is kept over the last window cycles, from empty machines and with the clock `start` ticks on */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number,
-        { start = 0, stop }: { start?: number; stop?: SupplyStop } = {}): { holds: boolean; misses: number } {
+        { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number } {
         const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
@@ -240,21 +246,22 @@ export class ClockChecks {
     /** Whether a clock holds, recovers and leaves no open kit standing. The kits are asked last, since they take the most work. No where the limit comes first. */
     isGood(candidate: Candidate): boolean {
         if (!candidate.holds || !candidate.recovers) return false;
-        candidate.closes_kits ??= unlessLimited(() => this.closesKits(candidate));
+        candidate.closes_kits ??= unlessLimited(() => this.closesKits(candidate, ({ start, stop }) =>
+            stop ? this.recoversFrom(candidate, stop) : this.run(candidate, candidate.cycles, { start }).holds));
         return candidate.closes_kits;
     }
 
-    /** Starts the clock just after each hand of the open kits, and ends a stop of the output and one of the item there */
-    private closesKits(candidate: Candidate): boolean {
-        const { model, judged } = this.plan, { windows, window_cycle_ticks } = candidate;
+    /** Starts the clock just after each hand of the open kits, and ends a stop of the output and one of the item there. `holds` walks the clock so. */
+    closesKits({ windows, window_cycle_ticks }: Candidate, holds: (from: WalkStart) => boolean): boolean {
+        const { model, judged } = this.plan;
         const from = CYCLES_BEFORE_STOP * window_cycle_ticks, earliest = from + this.stop_ticks, inserters = new Set(judged), asked = new Set<number>();
         return kitMoments(model, this.kits, windows, window_cycle_ticks, this.size.kit_moments).every(({ item, tick }) => {
             const stop = { from, to: earliest + mod(tick - earliest, window_cycle_ticks) };
             if (!asked.has(tick)) {
                 asked.add(tick);
-                if (!this.run(candidate, candidate.cycles, { start: tick }).holds || !this.recoversFrom(candidate, { ...stop, inserters })) return false;
+                if (!holds({ start: tick }) || !holds({ stop: { ...stop, inserters } })) return false;
             }
-            return this.recoversFrom(candidate, { ...stop, item });
+            return holds({ stop: { ...stop, item } });
         });
     }
 

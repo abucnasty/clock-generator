@@ -254,10 +254,10 @@ impl Plan {
     }
 
     /// The hands a cycle of the target that an output inserter's transfer holds: for a destroyed target, all of them
-    pub fn output_hands(&self, t: &Transfer) -> f64 {
+    pub fn output_hands(&self, t: &Transfer) -> Fraction {
         match &self.made_item {
-            Some(item) if t.items.len() > 1 => t.items.iter().find(|(i, _)| i == item).map_or(0.0, |(_, hands)| hands.to_decimal()),
-            _ => t.total.to_decimal(),
+            Some(item) if t.items.len() > 1 => t.items.iter().find(|(i, _)| i == item).map_or(Fraction::whole(0), |(_, hands)| *hands),
+            _ => t.total,
         }
     }
 
@@ -269,7 +269,7 @@ impl Plan {
         let mut expected = 0.0;
         for t in &self.transfers {
             if self.all_output_inserters.contains(&t.entity) {
-                expected += self.output_hands(t) * t.stack * self.recipe_lcm;
+                expected += self.output_hands(t).to_decimal() * t.stack * self.recipe_lcm;
             }
         }
         expected
@@ -307,7 +307,7 @@ impl Plan {
             let end = |a: &PlanInserter| if self.counted_at_sink { a.sink == self.first_output_end } else { a.source == self.first_output_end };
             let from_first = b.inserters.iter().any(|a| a.key == t.entity && end(a));
             if self.all_output_inserters.contains(&t.entity) && from_first {
-                swings += self.output_hands(t);
+                swings += self.output_hands(t).to_decimal();
             }
         }
         swings
@@ -533,8 +533,6 @@ struct Edge {
 struct View<'a> {
     build: &'a PlanBuild,
     edges: Vec<Edge>,
-    /// Inserters with no item, by the node they drop into
-    idle_fillers: Vec<(String, usize)>,
     /// The machines of the target, whose own work the cycle sets
     targets: Vec<&'a str>,
     /// What the seed has listed in full, each item with its inserters: for a made target its takers and feeders, set while
@@ -642,14 +640,7 @@ impl View<'_> {
         for d in &build.drills {
             edges.push(Edge { entity: d.key.clone(), item: d.item.clone(), via: Via::Placement, from: From::Machine(d.key.clone()), into: d.target.clone(), hand: f64::NAN });
         }
-        let mut idle_fillers: Vec<(String, usize)> = Vec::new();
-        for a in build.inserters.iter().filter(|a| a.items.is_empty()) {
-            match idle_fillers.iter_mut().find(|(k, _)| *k == a.sink) {
-                Some((_, n)) => *n += 1,
-                None => idle_fillers.push((a.sink.clone(), 1)),
-            }
-        }
-        View { build, edges, idle_fillers, targets: targets.iter().map(|m| m.key.as_str()).collect(), listed_output: &[] }
+        View { build, edges, targets: targets.iter().map(|m| m.key.as_str()).collect(), listed_output: &[] }
     }
 
     fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
@@ -797,30 +788,22 @@ impl View<'_> {
     }
 
     /// The machines that place their results into the container, one entry a result. None where a drill drops into it too:
-    /// such a container keeps the shares of one that only inserters fill.
+    /// in such a container only the inserters share an item.
     fn placers<'s>(&'s self, container: &'s str) -> Vec<(&'s str, &'s ItemRef)> {
         let placements: Vec<&Edge> = self.into(container).filter(|e| e.via == Via::Placement).collect();
         if placements.iter().any(|e| self.build.is_drill(&e.entity)) { vec![] } else { placements.iter().map(|e| (e.entity.as_str(), &e.item)).collect() }
     }
 
-    /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too. Where machines
-    /// place results into it, an even share of each item among the machines and the inserters that supply the item; the
-    /// machines of the target are asked for nothing more.
+    /// containerFillersOf: item by item, an even share among the inserters that bring the item into the container and the
+    /// machines that place it there; the machines of the target are asked for nothing more.
     fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, path: &[&str]) -> Res<()> {
         let path = &[path, &[container]].concat();
         let fillers = self.fillers(container);
-        let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
         let placers = self.placers(container);
         let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
         let closers_of = |item: &ItemRef| &closers[taken.iter().position(|(i, _)| i == item).expect("an item taken")];
-        // on the way to an export belt, an inserter that brings the target into the container of the output path fills no other item
-        let brings_target_alone = |filler: &str, item: &ItemRef| self.listed_output.iter().any(|(listed, _)| self.is_listed_output(filler, listed)) && !self.carries(filler, item);
         let sharing = |item: &ItemRef| -> Res<Fraction> {
-            let all = if placers.is_empty() {
-                fillers.iter().filter(|f| !brings_target_alone(f, item)).count() + idle
-            } else {
-                placers.iter().filter(|(_, placed)| *placed == item).count() + fillers.iter().filter(|f| self.carries(f, item)).count()
-            };
+            let all = placers.iter().filter(|(_, placed)| *placed == item).count() + fillers.iter().filter(|f| self.carries(f, item)).count();
             parse((all - closers_of(item).len()) as f64)
         };
         for (machine, item) in placers.iter().filter(|(m, _)| !self.targets.contains(m)) {
