@@ -276,6 +276,8 @@ shared component. In review, treat a one-off duplicate as a defect.
 
 ## Choose checks for the change
 
+See [Testing](docs/maintainer/testing.md) to decide where a test belongs and how to check that a replacement catches the same fault.
+
 Run commands from the package they belong to. Engine commands below run from `clock-generator/`.
 
 | Change | Verification | Blast |
