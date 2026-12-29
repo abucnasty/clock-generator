@@ -60,12 +60,12 @@ describe("a biochamber whose nutrients another machine of the build makes", () =
 describe("a recycler that destroys electronic circuits", () => {
     const stock = (id: number, items: string[], removes = false) =>
         ({ id, type: "infinity-chest", item_filter: items.map(it => ({ item_name: itemRef(it), request_count: 100 })), remove_unfiltered_items: removes });
-    /** Machine 1 recycles 1 circuit a second from chest 1 into car 14, whose plates and cables go into the chest `results`, or the plates to `plates` */
-    const recycling = (results: number, chests: object[], more: { plates?: object; machines?: object[]; belts?: object[]; inserters?: object[] } = {}): Config => ConfigSchema.parse({
+    /** Machine 1 recycles 1 circuit a second from chest 1, or from `circuits`, into car 14, whose plates and cables go into the chest `results`, or the plates to `plates` */
+    const recycling = (results: number, chests: object[], more: { circuits?: object; plates?: object; machines?: object[]; belts?: object[]; inserters?: object[] } = {}): Config => ConfigSchema.parse({
         setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1, counts: "destroyed" }, belts: more.belts ?? [],
         machines: [{ ...maker(1, "electronic-circuit-recycling", "recycler", 1), result_target: chest(14) }, ...(more.machines ?? [])],
         chests: [...chests, { id: 14, type: "car" }],
-        inserters: [arm(1, chest(1), machine(1), "electronic-circuit"), arm(2, chest(14), more.plates ?? chest(results), "iron-plate"), arm(3, chest(14), chest(results), "copper-cable"), ...(more.inserters ?? [])],
+        inserters: [arm(1, more.circuits ?? chest(1), machine(1), "electronic-circuit"), arm(2, chest(14), more.plates ?? chest(results), "iron-plate"), arm(3, chest(14), chest(results), "copper-cable"), ...(more.inserters ?? [])],
     });
     const stableRates = (config: Config) => generateClockAlternatives(config, { logger: quiet }).alternatives
         .filter(it => it.verdict === "stable").map(it => it.assessment.items_per_second);
@@ -86,6 +86,38 @@ describe("a recycler that destroys electronic circuits", () => {
         const platesPerSecond = (id: number) => transfer_plan.entities.filter(it => it.entity_id === `inserter:${id}`).flatMap(it => it.item_transfers)
             .reduce((sum, it) => sum + it.numerator / it.denominator, 0) * 16 / (cycle_ticks / 60);
         expect([platesPerSecond(2), platesPerSecond(5)]).toEqual([0.25, 0.125]);
+        expect(stableRates(config)).toContain(1);
+    }, 60_000);
+
+    /** Machine 2 makes plates beside the recycler, and inserter 5 brings them to where inserter 2 brings the recycler's */
+    const besideFurnace = (plates: object, items_per_second: number, inserters: object[] = []) => recycling(2, [stock(1, ["electronic-circuit", "iron-ore"]), stock(2, [], true), { id: 3, type: "car" }], {
+        plates, machines: [maker(2, "iron-plate", "electric-furnace", 4)],
+        belts: [{ id: 2, type: "turbo-transport-belt", strategy: "export", lanes: [{ ingredient: itemRef("iron-plate"), stack_size: 4, consumption_per_second: items_per_second }, { ingredient: null, stack_size: 4 }] }],
+        inserters: [arm(4, chest(1), machine(2), "iron-ore"), arm(5, machine(2), plates, "iron-plate"), ...inserters],
+    });
+    const car_to_belt = arm(7, chest(3), belt(2), "iron-plate");
+
+    it("leaves a furnace that fills the same car what the recycler's plates do not cover", () => {
+        const config = besideFurnace(chest(3), 1, [car_to_belt]);
+        const { transfer_plan, cycle_ticks } = validateConfig(config);
+        expect(cycle_ticks).toBe(960);
+        expect(transfer_plan.entities.find(it => it.entity_id === "inserter:5")?.item_transfers).toMatchObject([{ numerator: 3, denominator: 4 }]);
+        expect(stableRates(config)).toContain(1);
+    }, 60_000);
+
+    it("leaves a furnace nothing to bring where the recycler's plates cover all that is taken", () => {
+        const refusals = (config: Config) => [() => validateConfig(config), () => generateClockAlternatives(config, { logger: quiet })].map(it => errorOf(it)?.message);
+        const onto_belt = "Inserter 5 has nothing to bring onto belt 2: the results that other inserters put there already meet the consumption rate of iron-plate. "
+            + "Raise the consumption rate (items/s) on that lane or remove inserter 5.";
+        const into_car = "Inserter 5 has nothing to bring into car 3: the results that other inserters put there already cover all the iron-plate that is taken out. "
+            + "Take more iron-plate out or remove inserter 5.";
+        expect(refusals(besideFurnace(belt(2), 0.25))).toEqual([onto_belt, onto_belt]);
+        expect(refusals(besideFurnace(chest(3), 0.25, [car_to_belt]))).toEqual([into_car, into_car]);
+    }, 60_000);
+
+    it("gets a stable clock where a belt supplies the circuits", () => {
+        const config = recycling(2, [stock(2, [], true)], { circuits: belt(1),
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("electronic-circuit"), stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }] });
         expect(stableRates(config)).toContain(1);
     }, 60_000);
 });
