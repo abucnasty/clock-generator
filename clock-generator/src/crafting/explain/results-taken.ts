@@ -1,6 +1,6 @@
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
-import { Entity, Machine, ReadableEntityRegistry } from "../../entities";
+import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../entities";
 import { StockRecording } from "../wake-ups/machine-stock";
 import { machineNameOf } from "../names/machine-name";
 import { textWords } from "../names/entity-name";
@@ -59,7 +59,7 @@ export function resultTakersOf(registry: Pick<ReadableEntityRegistry, "getAll">)
                 group.inserter_ids.push(taker.entity_id.id);
             } else {
                 const per_craft = items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
-                groups.push({ items, inserter_ids: [taker.entity_id.id], hand: taker.metadata.stack_size, per_craft });
+                groups.push({ items, inserter_ids: [taker.entity_id.id], hand: Math.max(0, ...items.map(item => handSizeFor(taker, item))), per_craft });
             }
         }
         return { machine_id: machine.entity_id.id, machine_name: machineNameOf(machine.entity_id.number, all_machines), groups };

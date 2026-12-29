@@ -903,12 +903,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
     }
     let source_chest = f.labels.containers.iter().position(|(c, _)| *c == a.source);
     if let (Some(c), Some(_)) = (source_chest, sink_chest) {
-        // fromChestToChest: the source chest holds a stack of the inserter's in all, its items summed. An infinity chest
-        // never runs out, so its other takers change nothing
+        // fromChestToChest: the source chest holds a hand of the inserter in all, its items summed. The sum can be all of one
+        // item, and a small chest may never hold more than the smallest hand, so that one is enough. An infinity chest never
+        // runs out, so its other takers change nothing
         let takers = f.b.inserters.iter().filter(|o| o.source == a.source);
         let every_hand: f64 = takers.clone().map(|o| o.stack_size).sum();
         if takers.count() == 1 || matches!(f.world.containers[c].kind, ContainerKind::Constant) {
-            return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: a.stack_size }));
+            let smallest_hand = a.items.iter().map(|item| a.hand_for(item)).fold(a.stack_size, libm::fminimum);
+            return Ok(tree.push(Node::ChestHoldsInAll { container: c, at_least: smallest_hand }));
         }
         // a chest that can run out keeps a full hand for each other taker, unless it has no room left for an item of this
         // inserter: a small chest, or one that other items fill, may never hold that many. A hand holds at most one stack
