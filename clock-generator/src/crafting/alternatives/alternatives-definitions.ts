@@ -636,8 +636,8 @@ function alternativeDefinitionsFor(
             id: "exact-hands",
             label: `${TAKT_BATCHES}, exact hands`,
             strategy: "batched_swings" as const,
-            description: `${TAKT_BATCHES} planned so that each output inserter moves its planned hands and no more, and each input inserter refills its machine as soon as the insertion limit allows. `
-                + "For machines of different speeds that make the same item. Only made when no other clock passes every check.",
+            description: `${TAKT_BATCHES} planned so that each output inserter moves its planned hands and no more, and the machines that make the item are refilled from the insertion limit on, not only when they run low. `
+                + "For machines of different speed or productivity that make the same item. Only made when no other clock passes every check.",
             run: () => generateClockWithSwingBackoff(base_config,
                 { ...quiet, exact_output_hands: true, verify_as_built: true, lane_hand_room: "always", takt_window_room: { call: "primary" } }),
             exact_hands: "own_cycles" as const,
@@ -657,7 +657,7 @@ function alternativeDefinitionsFor(
             id: "exact-hands-one-cycle",
             label: `${TIME_STUDY_WINDOWS_MAKER.label}, exact hands, machines together`,
             strategy: TIME_STUDY_WINDOWS_MAKER.strategy,
-            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands, with the output inserters of all machines enabled together. `
+            description: `${TIME_STUDY_WINDOWS_MAKER.label} on the plan of ${TAKT_BATCHES}, exact hands, where the output inserters of all these machines open at the same interval. `
                 + "Only made when no other clock passes every check.",
             run: () => observedWindows({ ...quiet, exact_output_hands: true, one_output_cycle: true }, "ordinary"),
             exact_hands: "one_cycle" as const,
