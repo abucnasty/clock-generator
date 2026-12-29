@@ -592,6 +592,10 @@ function alternativeDefinitionsFor(
             // row of nine automation science assemblers on their line, which lost the full-hand windows Coordinated Sources is built from
             run: () => generateClockWithSwingBackoff(base_config, { ...quiet, lane_hand_room: "always" }, pitchPickupsClock),
             search: true,
+            // past a stable clock the search is there for fewer wake-ups, and on a window cycle whose wake-ups the long run cannot
+            // count no clock can show fewer: there it is made only where no other clock can be selected as stable. It tries every
+            // start tick between two output swings, each for some window cycles, so on these window cycles it also costs the most
+            ...(isWakeLessLongRunPeriod(context.window_cycle_ticks) && { fallback: true }),
         },
         // Round-Robin Polling with a shorter window cycle, where its first plan's window cycle was not too long, so the primary did not try it: a fallback, made
         // only where no clock made before it can be selected as stable, so it never moves a clock that was selected

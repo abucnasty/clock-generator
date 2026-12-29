@@ -119,7 +119,8 @@ export const IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS = 480;
 /**
  * The search of Pitch Pickups. It runs past a stable clock on a window cycle of any length: its own clock was the selected one
  * on no sample, but Coordinated Sources takes windows from it, and with them has fewer wake-ups on LDS_240 (75 a minute, not
- * 225). Running it on every sample whose selected clock has wake-ups costs 4.8% more simulated ticks.
+ * 225). Running it on every sample whose selected clock has wake-ups costs 4.8% more simulated ticks. On a window cycle whose
+ * wake-ups the long run cannot count it is not one of the searches given here, but a fallback (alternatives-definitions.ts).
  */
 const PITCH_PICKUPS_SEARCH = "full-hand";
 
