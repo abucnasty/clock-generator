@@ -190,6 +190,8 @@ export interface ClockAlternativeContext {
     window_cycle_ticks: number;
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
+    /** The machines that share the primary alternative's output have unequal speeds or productivity (`usesMachineOutputShares`) */
+    machine_output_shares?: true;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
     primitive_tried?: boolean;
     /** The "Euclidean Swings" alternative would make the primary clock again (see fractionalMakesThePrimary): it is not made */
@@ -223,6 +225,11 @@ export interface ClockAlternativeTask {
      * `nothingQualifies` says so of every run before it, theirs included. It is not listed among the skipped searches.
      */
     fallback?: boolean;
+    /**
+     * A fallback that is not made either where a stable clock with counted wake-ups is on offer (`stableClockOnOffer`) that does not
+     * qualify for Find, as on a belt whose lanes cannot be checked: it would cost time and change the clocks made after it.
+     */
+    only_without_stable?: true;
     /**
      * A swing count whose wake-ups the long run cannot count (`isWakeLessSwingsCandidate`), also a fallback: made after the
      * fallbacks, and only when no stable clock with counted wake-ups is on offer (`wakeLessFallbacksToRun`), which ranks above it.
@@ -301,6 +308,8 @@ export interface AlternativeDefinition {
     repeat_lcm?: number;
     /** The place of its clock among those of a strategy that makes several, from 1: the clock's id says it from the second on */
     clock_number?: number;
+    /** The clock is planned with exact hands (`exact_output_hands`), with output cycles for each machine or one for all: its id names it */
+    exact_hands?: "own_cycles" | "one_cycle";
     /** The strategy's own calculation accepted its clock. The simulator can still refuse it, and another verdict than stable is noted (`proven_not_stable`) */
     is_proven?: true;
     /**
@@ -325,6 +334,8 @@ export interface AlternativeDefinition {
      * when no clock made before it, theirs included, can be selected as stable. It is not one of the searches.
      */
     fallback?: boolean;
+    /** Not made beside a stable clock: see `only_without_stable` of ClockAlternativeTask */
+    only_without_stable?: true;
     /** A swing count whose wake-ups the long run cannot count: see `wake_less_fallback` of ClockAlternativeTask */
     wake_less_fallback?: true;
     /** Internal: the lower output swing count this definition runs, used for shortest-first scheduling on long lists */

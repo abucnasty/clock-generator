@@ -114,6 +114,23 @@ describe("ordinary decisions across hosts", () => {
         expect(s.batches.at(-1)).toMatchObject({ skipped: [{ id: "belt", status: "deferred", reason: "a clock made so far qualifies for Find" }] });
     });
 
+    it.each(["node", "browser"] as const)("makes a fallback for builds without a stable clock only where none is stable on %s", host => {
+        const tasks = [task("belt", { only_when_needed: true, fallback: true }),
+            task("exact", { only_when_needed: true, fallback: true, only_without_stable: true })];
+        // stable, but it does not qualify for Find: the other fallbacks are still made
+        const stable = open({ ...request, host, tasks });
+        reply(stable, ticket(stable, "primary"), row("stable", false));
+        expect(ids(stable)).toEqual(["belt"]);
+        expect(stable.omissions).toContainEqual({ id: "exact", status: "deferred", reason: "fallback" });
+        expect(stable.batches.at(-1)).toMatchObject({ skipped: [{ id: "exact", reason: "a clock made so far is stable (stableClockOnOffer)" }] });
+
+        const unstable = open({ ...request, host, tasks });
+        const short = row("short", false);
+        short.ranking.meets_target_rate = false;
+        reply(unstable, ticket(unstable, "primary"), short);
+        expect(ids(unstable).sort()).toEqual(["belt", "exact"]);
+    });
+
     it("issues one swing first to the browser without changing the slot used for display", () => {
         const s = open({ ...request, host: "browser", tasks: [task("other"), task("derived"), task("swings-1")] });
         expect(ids(s)).toEqual(["primary", "swings-1", "derived", "other"]);

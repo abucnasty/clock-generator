@@ -222,7 +222,9 @@ fn every_option_of_the_key_tells_warm_ups_apart() {
     for &name in LEFT_OUT {
         assert_eq!(inputs(&base), inputs(&with(&base, json!({name: "asked otherwise"}))), "{name}");
     }
-    assert!(IN_THE_KEY.contains(&"belt_inputs_on_latch"));
+    for name in ["belt_inputs_on_latch", "exact_output_hands", "one_output_cycle"] {
+        assert!(IN_THE_KEY.contains(&name), "{name}");
+    }
     assert_eq!(inputs(&with(&base, json!({"align_fill": true}))), inputs(&with(&base, json!({"on_context": {}}))));
     // the order of the options and an option that says nothing are no difference
     assert_eq!(inputs(&base), WarmUpInputs::of("{}", r#"{"window_cycle_ticks":240,"fill_start":null,"cold_start":true}"#, None, Members::default()).unwrap());

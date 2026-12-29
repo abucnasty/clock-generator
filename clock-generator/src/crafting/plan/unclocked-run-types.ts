@@ -372,7 +372,7 @@ export interface BlueprintGenerationResult {
 /**
  * Options for blueprint generation.
  */
-export interface GenerateClockOptions {
+export interface GenerateClockOptions extends Pick<RunOptions, "exact_output_hands" | "one_output_cycle"> {
     /** Internal search boundary. Nested region runs inherit the search mode but never stop early. */
     search_stage?: "find" | "improve" | "full";
     /** Observes provisional production while the complete generation continues. */
@@ -577,6 +577,13 @@ export interface RunOptions {
     fill_late_output_hands?: true;
     /** With `fill_late_output_hands`, free the belt-fed inputs too: asked for where a run without it is not kept */
     belt_inputs_on_latch?: true;
+    /**
+     * For a planning run: hold each output inserter to its planned hands alone, and refill the output machines from below
+     * the insertion limit. It changes only that run's controls, not the planned hands: a replay of its windows needs none.
+     */
+    exact_output_hands?: true;
+    /** With `exact_output_hands`, give no machine an output cycle of its own: all open on the plan's */
+    one_output_cycle?: true;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /**

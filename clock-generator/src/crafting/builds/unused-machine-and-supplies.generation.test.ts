@@ -121,7 +121,7 @@ describe("a build that Check accepts gets clocks", () => {
 
     it.each<[string, object, string, [string, string, number][]]>([
         ["plants at a rate that needs both machines", plants(1.2), "inserter:3",
-            [["takt_batches_observed", "unstable", 4800], ["time_division_windows", "unstable", 4800]]],
+            [["takt_batches_observed", "unstable", 4800], ["time_division_windows", "unstable", 4800], ["takt_batches_observed_exact_hands", "unstable", 4800]]],
         ["gears with an inserter that fills the car", gears(false), "inserter:4",
             [["takt_batches_observed", "stable", 1920], ["time_division_windows", "unstable", 1920], ["takt_batches_observed_swings_2", "unstable", 3840]]],
     ])("%s keeps its clocks", async (_, build, inserter, clocks) => {

@@ -52,7 +52,7 @@ fn planned(item: &str, swings: u32, stock: &[&str], machines: &[Value], inserter
     let plan = plan_of(&b, &target, &overrides, &vec![1; machines.len()], false, &mut || unreachable!()).unwrap();
     let cycle = plan.total_duration_ticks.to_decimal();
     let unplanned = unplanned_inserter_clocks(&b, cycle, None, &[]).unwrap();
-    let controls = controls_of(&world, &labels, &b, &plan, &unplanned, 0, false, false, &Default::default()).unwrap().inserters;
+    let controls = controls_of(&world, &labels, &b, &plan, &unplanned, 0, Default::default(), &Default::default()).unwrap().inserters;
     Planned { world, labels, controls, cycle: cycle as i64 }
 }
 
