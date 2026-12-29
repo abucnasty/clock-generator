@@ -70,7 +70,7 @@
         "expected": 32,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed",
+          "id": "takt_batches_observed_swings_1_lcm_2",
           "holds": true,
           "rate": 5,
           "supply": null
@@ -147,7 +147,7 @@
         "expected": 32,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed",
+          "id": "takt_batches_observed_swings_1_lcm_2",
           "holds": true,
           "rate": 5,
           "supply": null
@@ -378,7 +378,7 @@
         "expected": 32,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed",
+          "id": "takt_batches_observed_swings_1_lcm_2",
           "holds": true,
           "rate": 5,
           "supply": null

@@ -224,7 +224,7 @@
         "expected": 4992,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed_swings_1_subtick",
+          "id": "takt_batches_observed_swings_1_lcm_24_subtick",
           "holds": true,
           "rate": 26,
           "supply": null
@@ -301,7 +301,7 @@
         "expected": 4992,
         "verdict": "stable",
         "selection": {
-          "id": "takt_batches_observed_swings_1_subtick",
+          "id": "takt_batches_observed_swings_1_lcm_24_subtick",
           "holds": true,
           "rate": 26,
           "supply": null
