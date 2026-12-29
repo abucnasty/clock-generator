@@ -94,7 +94,7 @@ The engine supplies the value of an omitted field with a default.
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the period, counting from 0. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The period of these enable windows, in ticks; the default is the period of each clock. |
-| `drills.configs[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
+| `drills.configs[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the entity in the order in which the entities of the clock are wired to their decider combinators. |
 | `drills.configs[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | object | yes | The rule set that enables the entity when it is true. |
 | `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set.operator` | one of `AND`, `OR` | yes | AND: all rules must be true. OR: one rule must be true. |
@@ -219,7 +219,7 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].start` | integer ≥ 0 | yes | First enabled tick in the period, counting from 0. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.ranges[].end` | integer ≥ 0 | yes | Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.window_cycle_ticks` | integer > 0 | no | The period of these enable windows, in ticks; the default is the period of each clock. |
-| `inserters[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint. |
+| `inserters[].overrides.enable_control{mode=CLOCKED}.decider_build_order` | integer ≥ 0 | no | The position, from 0, of the entity in the order in which the entities of the clock are wired to their decider combinators. |
 | `inserters[].overrides.enable_control{mode=CLOCKED}.latency_ticks` | integer ≥ 0 | no | The circuit latency of these enable windows, in ticks. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | the same as `drills.configs[].overrides.enable_control{mode=CONDITIONAL}.rule_set` | yes | The rule set that enables the entity when it is true. |
 | `inserters[].overrides.enable_control{mode=CONDITIONAL}.latch` | object | no | Keeps the entity enabled after its rule set is true, until the release rule set is true. |

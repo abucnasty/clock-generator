@@ -214,7 +214,7 @@ const EnableControlOverrideClockedSchema = z.object({
      * of two such inserters, the one that waits for the other's take goes a tick after it, the later of the two ticks
      * the game can have.
      */
-    decider_build_order: z.number().int().nonnegative().optional().describe("The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint."),
+    decider_build_order: z.number().int().nonnegative().optional().describe("The position, from 0, of the entity in the order in which the entities of the clock are wired to their decider combinators."),
     /**
      * Ticks of circuit latency the ranges carry: set by the check of an exported clock, which moves the windows of its
      * deciders by the latency. A clock of the game counts from its start, so in that many ticks after it starts no

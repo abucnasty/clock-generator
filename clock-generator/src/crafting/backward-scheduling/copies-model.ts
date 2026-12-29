@@ -96,14 +96,9 @@ function laneRunOf(under: Config, layout: SharedLaneLayout, model: AllCopies, co
     return { copies, lanes, takers: [...takers.values()], reaches: new Map([...takers].map(([key, { reaches }]) => [key, reaches])) };
 }
 
-/** The build with all its copies, null where they share no lane that can be laid out */
+/** The build with all its copies, null where they share no lane that is modelled. Throws where a shared lane cannot be laid out. */
 export function copiesModelOf(config: Config, model: BuildModel): CopiesModel | null {
-    let runs: ReturnType<typeof sharedLaneRunsOf>;
-    try {
-        runs = sharedLaneRunsOf(config);
-    } catch {
-        return null;
-    }
+    const runs = sharedLaneRunsOf(config);
     if (!runs.lanes.some(it => it.shared)) return null;
     // every way has the same copies
     const { later } = runs.readings[0].layouts[0].copies, copies = 1 + later.length;
