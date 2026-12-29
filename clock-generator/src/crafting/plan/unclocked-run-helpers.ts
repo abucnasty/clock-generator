@@ -204,6 +204,16 @@ function assertBeltFillersPlanned(config: Config, entity_registry: ReadableEntit
             throw new Error(`Inserter ${inserter.entity_id.number} passes ${items} around a ring, and the clock generator cannot clock it there. `
                 + `Remove an inserter of that ring or let one drop into another place.`);
         }
+        // a destroyed item's results are planned first: where they reach the rate of a lane, the others have no share
+        const belt = inserter.sink.entity_id;
+        const met = config.setpoint.counts !== "destroyed" ? undefined : Array.from(inserter.filtered_items).find(item =>
+            facts.nodes.some(node => node.kind === "lane" && node.entity === belt.id && node.lane.item !== null && sameItem(node.lane.item, item) && (node.lane.export_per_second ?? 0) > 0)
+            && Array.from(swing_counts.values()).some(({ entity, item_transfers }) => Entity.isInserter(entity) && entity.sink.entity_id.id === belt.id
+                && item_transfers.some(it => sameItem(it.item_name, item))));
+        if (met !== undefined) {
+            throw new Error(`Inserter ${inserter.entity_id.number} has nothing to bring onto belt ${belt.number}: the results that other inserters put there already meet the consumption rate of ${itemLabel(met)}. `
+                + `Raise the consumption rate (items/s) on that lane or remove inserter ${inserter.entity_id.number}.`);
+        }
         throw new Error(
             `Inserter ${inserter.entity_id.number} puts ${items} onto belt ${inserter.sink.entity_id.number}, `
             + `but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.`

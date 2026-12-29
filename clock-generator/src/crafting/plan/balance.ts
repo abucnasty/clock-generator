@@ -11,7 +11,8 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  *   the edge's hand (a drill's in DRILL_ITEMS_PER_SWING items). A machine that places a result into the machine supplies
  *   all of that item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
  * - an edge that fills a container moves its share of what every edge taking from the container moves, split evenly among
- *   the inserters that drop into the container, each at its own hand. Where machines place results into the container (and
+ *   the inserters that drop into the container, each at its own hand. What the takers of a destroyed target's results bring
+ *   there is set, and the others share the rest. Where machines place results into the container (and
  *   no drill does), each item is split evenly among the machines and the inserters that supply it, and a machine that
  *   places several results that are taken makes what the one that needs the most crafts asks;
  * - an edge that fills a lane moves its share of what every edge taking off the belt moves of its item, split evenly among
@@ -52,7 +53,8 @@ import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { fillerViewOf, ringClosersOf, sourceOf, stepOf, type FillerView } from "./balance-rings";
+import { fillerViewOf, ringClosersOf, sourceOf, stepOf } from "./balance-rings";
+import { assertSomethingToBring, isListedOutput, sharesRest, type SeededView } from "./balance-shares";
 import { exportDemandOf } from "./export-demand";
 import { isConstantSupplyOf, nodeKeyOf } from "./feasibility/demand";
 import { fractionOf } from "../../entities/traits/ratio";
@@ -182,19 +184,14 @@ export const loopUsesAll = (machine: string): string =>
 // The graph as the rows read it
 // ---------------------------------------------------------------------------------------------------------------------
 
-interface BalanceView extends FillerView {
+interface BalanceView extends SeededView {
     readonly machines: readonly MachineNode[];
     /** The machines of the target, whose own work the cycle sets */
     readonly targets: ReadonlySet<string>;
-    /**
-     * What the seed has listed in full, by item: for a made target its takers and feeders, set while the export belts are
-     * filled, and for a destroyed one the takers of its results
-     */
-    readonly listed_output?: readonly { readonly item: ItemRef; readonly takers: readonly string[] }[];
 }
 
 function viewOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): BalanceView {
-    return { ...fillerViewOf(facts, graph), machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"),
+    return { ...fillerViewOf(facts, graph), destroyed: seed.counts === "destroyed", machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"),
         targets: new Set((seed.counts === "destroyed" ? seed.machines : seed.outputs).map(it => it.machine)) };
 }
 
@@ -217,10 +214,6 @@ function handOf(view: BalanceView, entity: string, item: ItemRef): number {
 
 const carries = (view: BalanceView, entity: string, item: ItemRef): boolean =>
     (view.edges_of.get(entity) ?? []).some(edge => sameItem(edge.item, item));
-
-/** Whether the seed has already listed all that an inserter moves of an item (of any, where none is named) on its way out of the build */
-const isListedOutput = ({ listed_output = [] }: BalanceView, entity: string, item?: ItemRef): boolean =>
-    listed_output.some(listed => (item === undefined || sameItem(listed.item, item)) && listed.takers.includes(entity));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The transfers as they are listed
@@ -418,6 +411,7 @@ function placersOf(view: BalanceView, container: string): { machine: MachineNode
 /**
  * A container passes on what is taken from it, item by item: an even share among the inserters that bring the item into it,
  * each in its own hands, and the machines that place it there; the machines of the target are asked for nothing more.
+ * Listed inserters are not counted where the others share the rest: `askLessOf` takes off once what those bring.
  */
 function containerFillersOf(
     view: BalanceView, container: string, downstreamHand: (item: ItemRef) => number,
@@ -428,7 +422,8 @@ function containerFillersOf(
     const placers = placersOf(view, container);
     const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => carries(view, it, item)), item, path)]));
     const sharing = (item: ItemRef) => placers.filter(it => sameItem(it.item, item)).length
-        + fillers.filter(filler => carries(view, filler, item)).length - closers.get(item)!.length;
+        + fillers.filter(filler => carries(view, filler, item) && !closers.get(item)!.includes(filler)
+            && !(isListedOutput(view, filler, item) && sharesRest(view, container, item))).length;
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
@@ -677,17 +672,17 @@ function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransf
 
 /**
  * The rows of the export belts, from the fillers other than the target's own. An inserter that brings a made target out of
- * a container still counts among those that share the item, and moves no more. With `fixed`, the others share what the
- * listed takers that drop onto the belt leave
+ * a container still counts among those that share the item, and moves no more. For a destroyed target, the others share what
+ * the listed takers that drop onto the belt leave
  */
-function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, listing: Listing, direct: Asked, fixed = false): void {
+function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, listing: Listing, direct: Asked): void {
     if (cycle_ticks === undefined) return;
     const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
     for (const belt of belts) {
-        const set = !fixed ? [] : entitiesOf(view.into.get(belt) ?? []).filter(it => isListedOutput(view, it)).flatMap(it =>
+        const set = !view.destroyed ? [] : entitiesOf(view.into.get(belt) ?? []).filter(it => isListedOutput(view, it)).flatMap(it =>
             listing.by_entity.get(it)!.items.map(({ item, hands }) => ({ item, items: hands.multiply(handOf(view, it, item)) })));
         beltFillersOf(view, belt, () => 1, exportDemandOf(view.node, belt, cycle_ticks, set), listing, direct, [belt],
-            filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)) && !(fixed && isListedOutput(view, filler)));
+            filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)) && !(view.destroyed && isListedOutput(view, filler)));
     }
 }
 
@@ -780,11 +775,27 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
     // beside the destroyed item, export belts as for a made one. The machines that destroy it are asked for nothing more
     const direct = new Asked();
     const export_view = { ...view, listed_output: seed.machines.flatMap(it => it.results) };
-    exportFillersOf(export_view, seed.cycle_ticks, listing, direct, true);
+    // first, as an item that two lanes ask for is then added to one amount
+    askLessOf(export_view, listing, direct);
+    exportFillersOf(export_view, seed.cycle_ticks, listing, direct);
     if (direct.asked_machines.length > 0) {
         askedLoadersOf(export_view, listing, direct).forEach((items, machine) => { if (!view.targets.has(machine)) made.set(machine, items); });
     }
+    assertSomethingToBring(export_view, listing.values());
     return { transfers: listing.values(), made };
+}
+
+/**
+ * Asks once, as a negative amount, what the listed inserters bring into containers of the others that supply it there:
+ * the rows stay linear, and each of the others ends with its share of what is taken out less its share of this
+ */
+function askLessOf(view: BalanceView, listing: Listing, direct: Asked): void {
+    for (const { entity, items } of listing.values()) {
+        const place = nodeKeyOf(view.edges_of.get(entity)![0].to);
+        const set = items.filter(({ item }) => isListedOutput(view, entity, item) && sharesRest(view, place, item));
+        if (set.length === 0) continue;
+        containerFillersOf(view, place, item => handOf(view, entity, item), set.map(({ item, hands }) => ({ item, hands: hands.multiply(-1) })), listing, direct, []);
+    }
 }
 
 /** The balance of a cycle: what every edge moves and every machine makes for what the target's edges move */
