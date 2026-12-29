@@ -119,7 +119,7 @@ describe("the rules of the game", () => {
             chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }), backed ? "dead_end" : "infinite"))).get("inserter:1");
 
-        it("is the ticks one more hand takes at one lane stack a tick: 4 for a hand of 16 from stacks of 4", () => {
+        it("is the ticks one more hand takes at one lane stack a tick: 4 for a hand of 16 from stacks of 4, of two items, one on each lane", () => {
             expect(roomOf({ iron_stack: 4 })).toBe(4);
         });
 
@@ -182,10 +182,6 @@ describe("the rules of the game", () => {
             it("is given where the item is on one lane only", () => {
                 expect(roomOfLanes(["iron-plate", "coal"])).toBe(4);
                 expect(roomOfLanes(["coal", "iron-plate"])).toBe(4);
-            });
-
-            it("is given where it takes two items, one on each lane", () => {
-                expect(roomOf({ iron_stack: 4 })).toBe(4);
             });
 
             it("is given at a pickup that is not a side pickup, an underground exit picked up from the front", () => {

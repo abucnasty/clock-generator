@@ -513,9 +513,8 @@ describe('a pasted blueprint', () => {
     if (part === 'cuts') describe('the blueprint stored with an import', () => {
         const entitiesOf = (text: string) => decodeBlueprintFileBrowser(text).blueprint!.entities;
         const source = entitiesOf(two_units);
-        /** Presses Import while the worker holds its answer; the returned function lets it answer */
-        async function pressAndHold() {
-            const makeStored = stored.answer;
+        /** Presses Import while the worker holds its answer, made by `makeStored`; the returned function lets it answer */
+        async function pressAndHold(makeStored = stored.answer) {
             let release!: () => void;
             const held = new Promise<void>(resolve => { release = resolve; });
             stored.answer = async query => { await held; return makeStored(query); };
@@ -568,6 +567,74 @@ describe('a pasted blueprint', () => {
             expect(appliedForm().machines).toHaveLength(2);
             expect(appliedForm()).not.toHaveProperty('pasted_build');
             expect(appliedForm().machines.concat(appliedForm().inserters as never[]).filter(row => row.entity_number !== undefined)).toEqual([]);
+        });
+
+        type Step = 'reply 1' | 'press 2' | 'reply 2';
+        const calls = () => [props.onUndoable, props.onApplyPaste, props.onBuildReplaced].map(call => vi.mocked(call).mock.calls.length);
+        const canPress = () => vi.waitFor(() => expect(apply().disabled).toBe(false));
+        /** Pastes and presses Import, whose blueprint is held; each press gets a blueprint of its own, which tells whose reply is applied */
+        async function openAndPress() {
+            const view = await openPreview(two_units);
+            await canPress();
+            return { ...view, reply1: await pressAndHold(() => 'reply 1') };
+        }
+        /** Goes through the steps after something stopped the first press: only the second reply imports, once */
+        async function expectOnlyReply2(reply1: () => Promise<void>, steps: readonly Step[]) {
+            let reply2!: () => Promise<void>;
+            let imports = 0;
+            for (const step of steps) {
+                if (step === 'press 2') {
+                    await canPress();
+                    reply2 = await pressAndHold(() => 'reply 2');
+                    expect(stored.queries).toHaveLength(2);
+                } else if (step === 'reply 1') {
+                    await reply1();
+                } else {
+                    await reply2();
+                    imports = 1;
+                }
+                expect(calls(), `Undo offers, imports and replaced builds after ${step}`).toEqual([imports, imports, imports]);
+            }
+            expect(appliedForm().pasted_build!.blueprint).toBe('reply 2');
+        }
+        const REPLY_1_FIRST: Step[] = ['reply 1', 'press 2', 'reply 2'];
+        const PRESS_2_FIRST: Step[] = ['press 2', 'reply 1', 'reply 2'];
+        const REPLY_2_FIRST: Step[] = ['press 2', 'reply 2', 'reply 1'];
+
+        it.each([[REPLY_1_FIRST], [PRESS_2_FIRST], [REPLY_2_FIRST]])('is the one of the edited dialog after an edit: %j', async steps => {
+            const { dialog, reply1 } = await openAndPress();
+            fill(setpointRow(dialog).getByRole('textbox', { name: 'Items per Second' }), '0.5');
+            await expectOnlyReply2(reply1, steps);
+            expect(appliedForm().setpoint.items_per_second).toBe(0.5);
+        });
+
+        // a pick in this list gives no change event: only the comparison after a render sees it
+        it.each([[REPLY_1_FIRST], [PRESS_2_FIRST]])('is not the one of the first press after an edit that is set back: %j', async steps => {
+            const { dialog, reply1 } = await openAndPress();
+            for (const template of ['all-finite-research', 'no-research'] as const) {
+                await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+                await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf(template)!.name}`) })); });
+                await vi.waitFor(() => expect(lastBlueprintQuery().inputs.research).toMatchObject({ template }));
+                await canPress();
+            }
+            await expectOnlyReply2(reply1, steps);
+        });
+
+        it.each([
+            ['pastes again', async () => { await pasteText(two_units); await dialogOpen(); await canPress(); }],
+            ['goes to another build', async () => { act(() => entry.current!.stopImport()); }],
+        ])('is not the one of the first press when the user %s', async (_name, leave) => {
+            const { reply1 } = await openAndPress();
+            await leave();
+            await expectOnlyReply2(reply1, REPLY_1_FIRST);
+        });
+
+        it('is still applied, once, after a render that changes nothing', async () => {
+            const { rerender, reply1 } = await openAndPress();
+            rerender({});
+            await reply1();
+            expect(calls()).toEqual([1, 1, 1]);
+            expect(appliedForm().pasted_build!.blueprint).toBe('reply 1');
         });
     });
 

@@ -3,7 +3,7 @@ import {
     CLOCK_STARTS, COLD_START_SHIFTS, cycleOf, startDependenceNote, startsReachingTarget, startVerdictOf,
     type StartDependence, type StartOutcome,
 } from "./start-dependence";
-import { clockVerdictOf, type ClockAssessment } from "../assessment";
+import { aggregateRecoveryCoverage, clockVerdictOf, type ClockAssessment } from "../assessment";
 import { startDependenceSummary } from "../alternatives/alternatives-tasks";
 import { startDependenceInsight } from "../explain/insights";
 import type { Config } from "../../config";
@@ -63,6 +63,17 @@ describe("the verdict of a clock tried from several starts", () => {
         expect(clockVerdictOf(assessment(dependence("stable")))).toBe("stable");
         expect(clockVerdictOf(assessment(dependence("start-dependent")))).toBe("unstable");
         expect(clockVerdictOf({ ...assessment(dependence("stable")), disturbance_trial: { survives: false, broken_by: ["coal stops arriving"], recovered_after_window_cycles: null } })).toBe("no recovery");
+    });
+
+    it("holds apart a trial that failed, one that was never made and one that recovered", () => {
+        const reported = (trial: Pick<ClockAssessment, "disturbance_trial" | "disturbance_trial_not_tried">) => {
+            const assessment: ClockAssessment = { holds: true, items_per_second: 480, wake_ups_per_minute: 100, start_dependence: null, ...trial };
+            return [clockVerdictOf(assessment), aggregateRecoveryCoverage(assessment)];
+        };
+        expect(reported({ disturbance_trial: { survives: false, broken_by: ["coal stops arriving"], recovered_after_window_cycles: null } })).toEqual(["no recovery", "failed"]);
+        // a clock the losses could not be tried on keeps the word of what it holds (`ClockVerdict`): the coverage says it was not tried
+        expect(reported({ disturbance_trial: null, disturbance_trial_not_tried: "the window cycle does not repeat in whole ticks" })).toEqual(["stable", "not_tried"]);
+        expect(reported({ disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 } })).toEqual(["stable", "complete"]);
     });
 });
 

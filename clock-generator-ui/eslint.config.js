@@ -60,6 +60,71 @@ const featureEntryRule = {
   },
 }
 
+const use_shared_input = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe, EntitySelector for an entity and QualityField for a quality.'
+const native_input_message = `Do not build a native input, select or textarea. ${use_shared_input}`
+
+// A file may give a raw input or a helper any name, and a selector cannot follow a name to its import. This rule can, within one file.
+const rawInputRule = {
+  create(context) {
+    const { sourceCode } = context
+    const seen = new Set()
+
+    function checkTextField(element) {
+      if (seen.has(element)) return
+      seen.add(element)
+      for (const node of element.attributes) {
+        if (node.name?.name === 'select') {
+          context.report({ node, message: `The select attribute makes a text field a dropdown. ${use_shared_input}` })
+        } else if (node.name?.name === 'type' && (node.value?.expression ?? node.value)?.value === 'number') {
+          context.report({ node, message: `type="number" makes a text field a number field. ${use_shared_input}` })
+        }
+      }
+    }
+
+    function followTextField(variable) {
+      if (seen.has(variable)) return
+      seen.add(variable)
+      for (const { identifier } of variable.references) {
+        let user = identifier.parent
+        // the type of a text field makes no text field
+        if (user.type === 'TSTypeQuery') continue
+        while (user.type === 'JSXMemberExpression') user = user.parent
+        if (user.type === 'JSXExpressionContainer' && user.parent.name?.name === 'component') user = user.parent.parent
+        if (user.type === 'JSXOpeningElement') checkTextField(user)
+        // what is made with a text field counts as one: a copy, a styled one, a wrapper; its parameters do not
+        for (let node = identifier.parent; node; node = node.parent) {
+          sourceCode.getDeclaredVariables(node)
+            .filter(({ defs }) => defs.some(def => def.node === node && def.type !== 'Parameter')).forEach(followTextField)
+        }
+      }
+    }
+
+    function checkHelper({ name, references }) {
+      // no-restricted-syntax reports the plain names
+      if (name === 'styled' || name === 'createElement') return
+      for (const { identifier } of references) {
+        const { parent } = identifier
+        const element = parent.callee === identifier ? parent.arguments[0]?.value
+          : parent.object === identifier && !parent.computed ? parent.property.name : undefined
+        if (['input', 'select', 'textarea'].includes(element)) context.report({ node: parent, message: native_input_message })
+      }
+    }
+
+    return {
+      'ImportDeclaration > *.specifiers'(specifier) {
+        const from = specifier.parent.source.value
+        const name = specifier.imported?.name ?? (specifier.type === 'ImportDefaultSpecifier' ? 'default' : '*')
+        const [variable] = sourceCode.getDeclaredVariables(specifier)
+        const is_text_field = from === '@mui/material' ? name === 'TextField'
+          : /^@mui\/material\/TextField(\/|$)/.test(from) && ['TextField', 'default', '*'].includes(name)
+        if (is_text_field) followTextField(variable)
+        const is_styled = name === 'styled' && ['@mui/material', '@mui/material/styles', '@mui/system', '@emotion/styled'].includes(from)
+        if (is_styled || (name === 'default' && from === '@emotion/styled') || (name === 'createElement' && from === 'react')) checkHelper(variable)
+      },
+    }
+  },
+}
+
 function baseNamingRules({ isTsx = false } = {}) {
   const constFormats = isTsx ? ['snake_case', 'UPPER_CASE', 'PascalCase'] : ['snake_case', 'UPPER_CASE']
   const rules = [
@@ -140,6 +205,112 @@ function lightBlock(block) {
   return { ...block, rules: { ...block.rules, '@typescript-eslint/naming-convention': [level, ...withoutTypes(options)] } }
 }
 
+// Each kind of input has one shared component (CONTRIBUTING.md, "Reuse shared UI components"), so only the files listed here
+// import the raw inputs. `mui` holds names of @mui/material, `base_ui` paths of @base-ui/react. What a file does not name stays forbidden in it.
+// `file_input` allows a native <input type="file">.
+const free_text = { mui: ['TextField'] }
+const action_menu = { mui: ['MenuItem'] }
+const raw_input_owners = {
+  'src/controls/SelectField.tsx': { mui: ['Select', 'MenuItem'] },
+  'src/controls/NumberField.tsx': { mui: ['OutlinedInput'], base_ui: ['number-field'] },
+  'src/controls/ItemPickerField.tsx': { mui: ['OutlinedInput'] },
+  'src/controls/FilterItemPicker.tsx': { mui: ['TextField'] },
+  'src/controls/SetpointRateField.tsx': { mui: ['TextField'] },
+  'src/components/EntitySelector.tsx': { mui: ['Autocomplete', 'TextField'] },
+  // the hidden file input of the import
+  'src/features/import/ConfigImportExport.tsx': { file_input: true },
+  // a name or a blueprint string
+  'src/components/ManualBlueprintDialog.tsx': free_text,
+  'src/components/ResearchProfilesDialog.tsx': free_text,
+  'src/features/configuration/library/BuildLibraryDialogs.tsx': free_text,
+  'src/features/import/PasteFromFactorioDialog.tsx': free_text,
+  'src/features/results/copy/BlueprintOutput.tsx': free_text,
+  // menus of actions, not of choices
+  'src/components/ConfigFlowDiagram.tsx': action_menu,
+  'src/features/configuration/library/BuildSwitcher.tsx': action_menu,
+  'src/features/configuration/list/AddRow.tsx': action_menu,
+  'src/features/configuration/list/RowActionsMenu.tsx': action_menu,
+  'src/features/generation/check/MissingInserterAlert.tsx': action_menu,
+  'src/features/import/ConfigImportExportMenu.tsx': action_menu,
+}
+
+const mui_inputs = [
+  'Autocomplete', 'FilledInput', 'Input', 'InputBase', 'MenuItem', 'NativeSelect', 'OutlinedInput', 'Select', 'TextField', 'TextareaAutosize',
+]
+// the path of each Base UI input and its name in the index of the package
+const base_ui_inputs = {
+  autocomplete: 'Autocomplete',
+  combobox: 'Combobox',
+  field: 'Field',
+  input: 'Input',
+  'number-field': 'NumberField',
+  select: 'Select',
+}
+
+function rawInputLimits({ mui = [], base_ui = [] } = {}) {
+  const limit = {
+    allowTypeImports: true,
+    message: `${use_shared_input} A file that really owns a raw input is added to raw_input_owners in eslint.config.js.`,
+  }
+  const mui_names = mui_inputs.filter(name => !mui.includes(name))
+  const base_ui_paths = Object.keys(base_ui_inputs).filter(path => !base_ui.includes(path))
+  return {
+    paths: [
+      { ...limit, name: '@mui/material', importNames: mui_names },
+      { ...limit, name: '@base-ui/react', importNames: base_ui_paths.map(path => base_ui_inputs[path]) },
+    ],
+    patterns: [
+      { ...limit, regex: `^@mui/material/(?:${mui_names.join('|')})(?:/|$)`, caseSensitive: true },
+      { ...limit, regex: `^@base-ui/react/(?:${base_ui_paths.join('|')})(?:/|$)`, caseSensitive: true },
+    ],
+  }
+}
+
+// A later block replaces the options of a rule and does not merge them, so a block that sets one of these two rules
+// takes all of its options from importLimits or syntaxLimits: the engine limits are always in them.
+function importLimits(owned) {
+  const { paths, patterns } = rawInputLimits(owned)
+  const engine_paths = ['clock-generator', 'clock-generator/browser', 'clock-generator/worker-engine'].map((name) => ({
+    name,
+    allowTypeImports: true,
+    message: 'Import only types from the engine here; take values from clock-generator/light or ask the worker.',
+  }))
+  return ['error', { paths: [...engine_paths, ...paths], patterns }]
+}
+
+// An import() of a plain string, or of a template string without expressions. A regular expression in a selector takes a slash as [/].
+const lazyImport = (pattern) => {
+  const source = `/^(?:${pattern.replaceAll('/', '[/]')})$/`
+  return `ImportExpression[source.value=${source}], ImportExpression[source.expressions.length=0][source.quasis.0.value.cooked=${source}]`
+}
+
+const native_input = '/^(input|select|textarea)$/'
+const pageSyntaxLimits = ({ file_input = false } = {}) => [{
+  // both compile, and neither gives the text a colour
+  selector: "JSXOpeningElement[name.name=/^(Typography|DialogContentText)$/] > JSXAttribute[name.name='color'] Literal[value=/[.]/]",
+  message: "Name the colour as MUI does (color=\"textSecondary\", \"error\"), or set a palette path in sx.",
+}, {
+  selector: "JSXOpeningElement[name.name=/^(Box|Stack)$/] > JSXAttribute[name.name='color']",
+  message: "Set the colour in sx: MUI passes this prop on as an HTML attribute.",
+}, {
+  selector: [
+    `JSXOpeningElement[name.name=${native_input}]${file_input ? ":not([name.name='input']:has(> JSXAttribute[name.name='type'][value.value='file']))" : ''}`,
+    `JSXAttribute[name.name='component'] > Literal[value=${native_input}]`,
+    `JSXAttribute[name.name='component'] > JSXExpressionContainer > Literal[value=${native_input}]`,
+    `CallExpression[arguments.0.value=${native_input}]:matches([callee.name=/^(createElement|styled)$/], [callee.property.name=/^(createElement|styled)$/])`,
+    `MemberExpression[object.name='styled'][property.name=${native_input}]`,
+  ].join(', '),
+  message: native_input_message,
+}, {
+  selector: lazyImport(`@mui/material(?:/(?:${mui_inputs.join('|')})(?:/.*)?)?|@base-ui/react(?:/(?:${Object.keys(base_ui_inputs).join('|')})(?:/.*)?)?`),
+  message: `Do not load a raw input with import(). ${use_shared_input}`,
+}]
+
+const syntaxLimits = (owned) => ['error', {
+  selector: lazyImport('clock-generator(?:/browser|/worker-engine)?'),
+  message: 'Only the simulation worker loads the engine.',
+}, ...pageSyntaxLimits(owned)]
+
 const config = defineConfig([
   globalIgnores(['dist']),
   {
@@ -161,7 +332,7 @@ const config = defineConfig([
       },
     },
     plugins: {
-      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule } },
+      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule, 'raw-input': rawInputRule } },
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
@@ -433,26 +604,30 @@ const config = defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/worker/simulation.worker.ts', 'src/**/*.test.{ts,tsx}'],
     rules: {
-      '@typescript-eslint/no-restricted-imports': ['error', {
-        paths: ['clock-generator', 'clock-generator/browser', 'clock-generator/worker-engine'].map((name) => ({
-          name,
-          allowTypeImports: true,
-          message: 'Import only types from the engine here; take values from clock-generator/light or ask the worker.',
-        })),
-      }],
-      'no-restricted-syntax': ['error', {
-        selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='clock-generator/worker-engine']",
-        message: 'Only the simulation worker loads the engine.',
-      }, {
-        // both compile, and neither gives the text a colour
-        selector: "JSXOpeningElement[name.name=/^(Typography|DialogContentText)$/] > JSXAttribute[name.name='color'] Literal[value=/[.]/]",
-        message: "Name the colour as MUI does (color=\"textSecondary\", \"error\"), or set a palette path in sx.",
-      }, {
-        selector: "JSXOpeningElement[name.name=/^(Box|Stack)$/] > JSXAttribute[name.name='color']",
-        message: "Set the colour in sx: MUI passes this prop on as an HTML attribute.",
-      }],
+      '@typescript-eslint/no-restricted-imports': importLimits(),
+      'no-restricted-syntax': syntaxLimits(),
     },
   },
+  {
+    // the one file that may load the engine: only the limits of the page's inputs and colours
+    files: ['src/worker/simulation.worker.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', rawInputLimits()],
+      'no-restricted-syntax': ['error', ...pageSyntaxLimits()],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: { 'standard/raw-input': 'error' },
+  },
+  ...Object.entries(raw_input_owners).map(([file, owned]) => ({
+    files: [file],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': importLimits(owned),
+      'no-restricted-syntax': syntaxLimits(owned),
+    },
+  })),
 ])
 
 export default withTypes

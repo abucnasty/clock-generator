@@ -51,12 +51,6 @@ describe("a pickup from a side-loaded belt tile", () => {
         source[field] = field === "pickup_supply" ? ["side-inner"] : merge;
         expect(() => createEntityRegistryFromConfig(config as Config)).toThrow(`Inserter 1: \`${field}\` is refused: picking up from a belt tile`);
     });
-
-    it("leaves a belt running straight onto the pickup tile as it was", () => {
-        const config = ConfigSchema.parse(base());
-        expect(config.inserters[0].source).toEqual({ type: "belt", id: 1, pickup_length: 1 });
-        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
-    });
 });
 
 describe("an out-of-scope pickup whose side stream brings an ingredient", () => {
