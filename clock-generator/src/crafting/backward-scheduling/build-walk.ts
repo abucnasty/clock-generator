@@ -202,12 +202,12 @@ function isSwitchedOn(state: WalkState, inserter: WalkInserter): boolean {
 
 /**
  * Whether an inserter with a window that opens now acts after the one whose take opened the machine, which is so where the taker's
- * window opens on this tick too and the taker is wired after it. That case is recorded in the game
- * (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits a tick as in the simulator,
- * and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
+ * window opens on this tick too and the taker's turn came first (`sortByTurn`). For two that the clock switches on, that is the one
+ * wired last, as recorded in the game (tests/game/mechanics/same-tick-switch). For a taker whose window opened earlier the hand waits
+ * a tick as in the simulator, and no recording of it is in the repository (docs/simulator.md, "When a waiting inserter acts").
  */
-function opensBehindTaker({ wired_place }: WalkInserter, { sink_machine }: WalkItem): boolean {
-    return (sink_machine?.opener_place ?? -1) > wired_place;
+function opensBehindTaker({ sink_machine }: WalkItem): boolean {
+    return sink_machine !== null && sink_machine.is_just_opened;
 }
 
 /**
@@ -216,9 +216,9 @@ function opensBehindTaker({ wired_place }: WalkInserter, { sink_machine }: WalkI
  * where a craft that began at the end of the last tick has woken it; the taker then goes first if its window opens now.
  */
 function actsAfterTake(state: WalkState, inserter: WalkInserter, item: WalkItem): boolean {
-    if (isOpening(state, inserter)) return opensBehindTaker(inserter, item);
+    if (isOpening(state, inserter)) return opensBehindTaker(item);
     const machine = item.sink_machine;
-    return !inserter.is_asleep || machine !== null && machine.has_started && machine.opener_place >= 0;
+    return !inserter.is_asleep || machine !== null && machine.has_started && machine.is_just_opened;
 }
 
 /** The item for the next pickup: the rest of the hand, or the first that is there and is wanted, or the first that is wanted */
@@ -229,7 +229,7 @@ function itemToPick(state: WalkState, inserter: WalkInserter): WalkItem | null {
         return goes_on ? held_item : null;
     }
     const is_opening = isOpening(state, inserter);
-    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(inserter, item)) && amountAvailable(state, item) >= 1) return item;
+    for (const item of items) if (isAccepted(item, is_opening && opensBehindTaker(item)) && amountAvailable(state, item) >= 1) return item;
     return firstAccepted(items);
 }
 
@@ -276,7 +276,7 @@ function pickUp(state: WalkState, inserter: WalkInserter, item: WalkItem, amount
     } else if (item.output) {
         const machine = item.source_machine!, was_blocked = isOutputBlocked(machine);
         item.output.held -= amount;
-        if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.opener_place = inserter.wired_place;
+        if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.is_just_opened = true;
     } else if (item.source_buffer) item.source_buffer.amount -= amount;
     inserter.held += amount;
     inserter.held_item = item;
@@ -415,7 +415,7 @@ function openSlots({ machines }: WalkState): void {
     for (const machine of machines) {
         const is_blocked = isOutputBlocked(machine);
         machine.is_blocked = is_blocked;
-        machine.opener_place = -1;
+        machine.is_just_opened = false;
         for (const slot of machine.slots) {
             slot.open_ticks = slot.amount < slot.limit - EPS && (slot.is_fuel || !is_blocked) ? slot.open_ticks + 1 : 0;
         }

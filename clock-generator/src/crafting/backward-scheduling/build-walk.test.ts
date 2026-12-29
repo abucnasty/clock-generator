@@ -131,6 +131,32 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
             .toEqual([[[], [81, 151]], [[], [81, 151]]]);
     });
 
+    it("where the windows of two takers open on the tick on which one of them comes back, or later", async () => {
+        const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
+        const config = {
+            ...cable, machines: [{ ...cable.machines[0], crafting_speed: 4 }],
+            belts: [plates, { ...out, lanes: [out.lanes[1], out.lanes[1]] }],
+            inserters: [
+                { ...feed, stack_size: 1 }, { ...take, stack_size: 2 },
+                { ...take, id: 3, stack_size: 2, sink: { ...take.sink, drop: { lane: 1, position: 0 } } },
+            ],
+        } as Config;
+        const windows: Windows = { "inserter:1": [[0, 3]], "inserter:2": [[8, 8]], "inserter:3": [[8, 8]] }, cycle_ticks = 9, cycles = 12;
+        const walked = startsInWalk(modelOf(config), windows, cycle_ticks, cycles, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        // the two take turns: each time one of them has just come back, and the other one was back before
+        expect([walked["inserter:3"].slice(0, 3), walked["inserter:2"].slice(0, 2)]).toEqual([[18, 36, 54], [27, 45]]);
+        expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
+    });
+
+    it("where an inserter comes back to a full machine on the tick on which its window and the taker's open", async () => {
+        const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters;
+        const config = { ...cable, machines: [{ ...cable.machines[0], crafting_speed: 3.75 }], inserters: [{ ...take, id: 1 }, { ...feed, id: 2, stack_size: 1 }] } as Config;
+        const windows: Windows = { "inserter:1": [[88, 90]], "inserter:2": Array.from({ length: 12 }, (_, k): TickRange => [k * 8, k * 8]) };
+        const walked = startsInWalk(modelOf(config), windows, 120, 1, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        expect([walked["inserter:1"], walked["inserter:2"].at(-1)]).toEqual([[89], 89]);
+        expect(walked).toEqual(startsInSimulator(config, windows, 120, 1));
+    });
+
     it("where an inserter waits with several items at a full machine", async () => {
         const config = await loadBuild(config_paths.ELECTROMAGNETIC_SCIENCE_330), cycle_ticks = 352;
         const takes = Array.from({ length: 11 }, (_, k): TickRange => [k * 32, k * 32]);
