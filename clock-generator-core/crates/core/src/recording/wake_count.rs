@@ -327,7 +327,7 @@ struct Hand<'a> {
     emptied: Vec<u32>,
     /// The hand it is full with, by the item's place in the recording's items
     full_at: Vec<f64>,
-    /// The place of its decider in the order the deciders were built (`InserterSeries`)
+    /// Its place in the order in which the inserters are wired to their deciders (`InserterSeries`)
     decider_build_order: Option<f64>,
     /// Its place among the members of the update list, for one that a clock switches on (`InserterSeries`)
     scheduler_place: Option<f64>,
@@ -466,8 +466,8 @@ struct Recorded<'a> {
     alarms: Vec<Alarms>,
     /// Per inserter, from a first pass of the rule in which every take comes after: made where one is read
     joins: Vec<OnceCell<Joins>>,
-    /// The ticks in which an inserter is switched on whose decider's place is not known: the World sorts none of that tick's
-    /// by their deciders
+    /// The ticks in which an inserter is switched on whose place in the order of the wires is not known: the World sorts none
+    /// of that tick's by the wires
     unsorted: Bits,
     to_tick: usize,
     ticks: usize,
@@ -622,7 +622,7 @@ impl<'a> Recorded<'a> {
             hand.find_events(&alarms, to_tick);
         }
         let joins = hands.iter().map(|_| OnceCell::new()).collect();
-        // needs the full list of inserters, also those without a known place of their decider: one left out leaves its ticks sorted
+        // needs the full list of inserters, also those without a known place in the order of the wires: one left out leaves its ticks sorted
         let mut unsorted = Bits::new(ticks);
         for hand in hands.iter().filter(|hand| hand.decider_build_order.is_none() && hand.scheduler_place.is_some()) {
             for (tick, before, after) in hand.shown.changes() {

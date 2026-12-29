@@ -269,8 +269,8 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * it went to sleep in: always by a machine or a drill, and by another inserter's take or fuel when that one is updated after it.
  * The game updates first the inserter that joined the update list last (`joinKey`). In a tick they join by an inserter's
  * alarm, then by a machine's craft start or fuel, then by a machine's result (also one asleep on a list of each, both alarmed), then by a
- * drill's drop, then by their clock's switch-on; of two switched on in one tick, at a machine the one wired last to its decider first, for
- * which the count takes the simulator's order of the deciders (`switchedOnFirst`), else the other first; of two woken in one part of a tick this one first (the 5 above are of this kind: the results of two machines, whose order a recording does not hold).
+ * drill's drop, then by their clock's switch-on; of two switched on in one tick, at a machine or a container the one wired last to its decider
+ * first, for which the count takes the simulator's order of the wires (`switchedOnFirst`), else the other first; of two woken in one part of a tick this one first (the 5 above are of this kind: the results of two machines, whose order a recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
  * until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
  * dropped and its arm is back. At a belt this is read with an empty hand, and taken the same with a part of one.
