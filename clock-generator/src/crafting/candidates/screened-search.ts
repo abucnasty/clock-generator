@@ -9,7 +9,8 @@ import type { QuickTrial, SearchResult, Tried } from "./search";
  * the window meets another event of the clock and it jumps. So a row is halved until both ends of a stretch and its middle
  * lie on one line (`between`), and the timings in it are expected on that line. The cost then follows the jumps, which are
  * events of the build, and not the ticks between two swings. A jump that lies wholly between three screens that agree is not
- * seen: the pick may then not be the very best, but it and both its neighbours passed the quick trial and it the confirmation.
+ * seen: the pick may then not be the very best, but it passed the quick trial and the confirmation. As in every search, one whose
+ * two neighbours pass too comes first, and one without them is picked only where no such one is confirmed.
  */
 export interface ScreenedSearch<C, Q extends S, R, S extends QuickTrial> {
     candidates: readonly C[];
@@ -100,13 +101,14 @@ export function screenedSearch<C, Q extends S, R, S extends QuickTrial>(it: Scre
 
     /**
      * Whether a candidate the search has come to passes. A stretch where one fails is tried at its ends and middle: it
-     * fails as a whole where all three do, and else each half is a stretch of its own.
+     * fails as a whole where all three do and none in it is known to pass, and else each half is a stretch of its own.
      */
     const passesInItsStretch = (index: number): boolean => {
         if (passes(index)) return true;
         for (let stretch = stretches[index]; stretch.last - stretch.first > 2; stretch = stretches[index]) {
             const middle = middleOf(stretch);
-            if (![stretch.first, middle, stretch.last].some(passes)) {
+            const known_pass = tried.slice(stretch.first, stretch.last + 1).some(t => t?.quick.holds);
+            if (!known_pass && ![stretch.first, middle, stretch.last].some(passes)) {
                 stretch.fails = true;
                 break;
             }
