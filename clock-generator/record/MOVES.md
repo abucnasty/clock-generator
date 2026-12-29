@@ -10,9 +10,9 @@ request adds to this file.
 
 ## feature: search with Pitch Pickups also when a stable clock is found
 
-Pitch Pickups now runs also where a clock made without a search is stable, on a window cycle of any length, unless that clock has no wakeups. One build selects another clock. No verdict and no rate of a selected clock moved, and no clock got more wakeups.
+Pitch Pickups now runs also where a clock made without a search is stable, on a period of any length, unless that clock has no wakeups. One build selects another clock. No verdict and no rate of a selected clock moved, and no clock got more wakeups.
 
-- config-LDS_240: `coordinated_sources` stays selected and gets other windows, 225 -> 75 wakeups a minute, window cycle 96 -> 384 ticks, stable at 240 a second. It now takes windows from the Pitch Pickups clock, which was not made before (stable, 234.375 wakeups a minute).
+- config-LDS_240: `coordinated_sources` stays selected and gets other windows, 225 -> 75 wakeups a minute, period 96 -> 384 ticks, stable at 240 a second. It now takes windows from the Pitch Pickups clock, which was not made before (stable, 234.375 wakeups a minute).
 - Only a `pitch_pickups` clock more in the list, the same selected clock: blocked-blocked-output-turbo-stack-1, config-ADVANCED_CIRCUIT_240, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-ELECTRIC_FURNACE_20, config-ELECTROMAGNETIC_SCIENCE_480, config-ELECTRONIC_CIRCUIT_2_BELT_CHEST, config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END, config-GRENADE_240_FILLS_BELT_EXACTLY, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-LITHIUM_PLATE_80_SILO_CHEST, config-LOGISTIC_SCIENCE_240, config-LOGISTIC_SCIENCE_240_DIRECT_INSERT, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-unmirrored-backed-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-exit-backed, variants-ADVANCED_CIRCUIT_240_BACKED_UP, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP
 
 ## fix: let the inserter wired last to a decider act first
