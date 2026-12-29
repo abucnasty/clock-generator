@@ -1,5 +1,6 @@
-//! Why a preparation never gets ready where a machine waits for an item that is made only as a by-product: nothing takes a
-//! main product away there, so what makes the by-product is full of its main product before it has made enough.
+//! A preparation that never gets ready by itself, since a machine waits for an item that is made only as a by-product:
+//! nothing takes a main product away there, so what makes the by-product is full of it before it has made enough.
+use super::filled_silo::StateWatch;
 use crate::config::Labels;
 use crate::world::{ContainerKind, Drop, Item, Machine, MachineStatus, Pickup, Target, World};
 
@@ -10,7 +11,7 @@ pub(super) fn refusal(world: &World, labels: &Labels) -> Option<String> {
         let fuel = m.burner.as_ref().filter(|_| m.status == MachineStatus::NoFuel).map(|burner| burner.fuel_item);
         let lacking = m.craft_needs.iter().filter(|need| m.inv(need.inventory).get(need.item) < need.required).map(|need| need.item);
         lacking.chain(fuel).find_map(|item| {
-            let makers = makers_of(world, machine, item)?;
+            let makers = makers_of(world, Place::Machine(machine), item)?;
             if !makers.iter().all(|&maker| is_full_of_its_main_product(&world.machines[maker], item)) { return None; }
             let maker = *makers.first()?;
             Some(format!("by_product_wait: {}", serde_json::json!({
@@ -26,18 +27,87 @@ fn is_full_of_its_main_product(maker: &Machine, by_product: Item) -> bool {
         && maker.output_views.iter().any(|view| view.item == main && maker.inventory.get(main) >= view.blocked_at))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Place { Machine(usize), Chest(usize) }
+
+/// A place that gets an item from these machines alone, of which one or more make it as a by-product
+struct Need { place: Place, item: Item, makers: Vec<usize> }
+
+impl Need {
+    /// Whether the place lacks the item, while what every maker holds of its other products keeps it from making more
+    fn waits(&self, world: &World) -> bool {
+        (match self.place {
+            Place::Chest(chest) => !world.containers[chest].is_full(),
+            Place::Machine(machine) => {
+                let m = &world.machines[machine];
+                !m.output_is_full() && (m.status == MachineStatus::NoFuel && m.burner.as_ref().is_some_and(|burner| burner.fuel_item == self.item)
+                    || m.craft_needs.iter().any(|need| need.item == self.item && m.inv(need.inventory).get(self.item) < need.required))
+            }
+        }) && self.makers.iter().all(|&maker| {
+            let m = &world.machines[maker];
+            m.status == MachineStatus::FullOutput
+                && !m.output_views.iter().any(|view| view.item == self.item && m.inventory.get(self.item) >= view.blocked_at)
+        })
+    }
+}
+
+/// Empties the makers of a by-product of their other products, once it is certain that the build never gets ready else
+pub(super) struct ByProductWait {
+    needs: Vec<Need>,
+    watch: StateWatch<Vec<usize>>,
+    empties: bool,
+    /// Of the build as it waited, for one that does not get ready now either
+    pub refusal: Option<String>,
+}
+
+impl ByProductWait {
+    /// None in a build where nothing can wait like that. `buffers`: the chests that a preparation fills
+    pub fn of(world: &World, buffers: &[usize]) -> Option<ByProductWait> {
+        let of_machines = world.machines.iter().enumerate().filter(|(_, m)| m.output_item.is_some()).flat_map(|(machine, m)|
+            m.craft_needs.iter().map(|need| need.item).chain(m.burner.as_ref().map(|burner| burner.fuel_item)).map(move |item| (Place::Machine(machine), item)));
+        let of_chests = buffers.iter().flat_map(|&chest| world.inserters.iter()
+            .filter(move |ins| matches!(ins.drop, Drop::Container { container } if container == chest))
+            .flat_map(move |ins| ins.items.iter().map(move |&item| (Place::Chest(chest), item))));
+        let needs: Vec<_> = of_machines.chain(of_chests).filter_map(|(place, item)| {
+            let makers = makers_of(world, place, item)?;
+            makers.iter().any(|&maker| world.machines[maker].output_item != Some(item)).then_some(Need { place, item, makers })
+        }).collect();
+        (!needs.is_empty()).then(|| ByProductWait { needs, watch: StateWatch::default(), empties: false, refusal: None })
+    }
+
+    /// Told after a tick that left the build not ready; whether it began to empty makers. `at_limit`: without more proof
+    pub fn go_on(&mut self, world: &mut World, labels: &Labels, at_limit: bool) -> Result<bool, String> {
+        let waiting: Vec<_> = (0..self.needs.len()).filter(|&at| self.needs[at].waits(world)).collect();
+        let begins = !self.empties && {
+            let found = (!waiting.is_empty()).then(|| waiting.clone());
+            found.is_some() && at_limit || self.watch.came_back(world, found)?
+        };
+        if begins {
+            (self.empties, self.refusal) = (true, refusal(world, labels));
+        }
+        for need in waiting.iter().filter(|_| self.empties).map(|&at| &self.needs[at]) {
+            for &maker in &need.makers {
+                world.machines[maker].empty_all_but(need.item, &mut world.sched);
+            }
+        }
+        Ok(begins)
+    }
+}
+
 /// Every machine that the item can come from, straight or through chests; none where it can also come from elsewhere
-fn makers_of(world: &World, machine: usize, item: Item) -> Option<Vec<usize>> {
+fn makers_of(world: &World, to: Place, item: Item) -> Option<Vec<usize>> {
     let mut makers = Vec::new();
-    let into_machine = |target: &Target| matches!(target, Target::Machine { machine: into, .. } if *into == machine);
-    let into_chest = |target: &Target, chest: usize| matches!(target, Target::Container { container, .. } if *container == chest);
-    // the machine, then the chests that the item reaches it through
-    let mut places = vec![None];
+    // the place, then the chests that the item reaches it through
+    let mut places = vec![to];
     let mut at = 0;
     while let Some(&place) = places.get(at) {
         at += 1;
-        let goes_in = |target: &Target| place.map_or_else(|| into_machine(target), |chest| into_chest(target, chest));
-        if place.is_some_and(|chest| matches!(world.containers[chest].kind, ContainerKind::Constant) || world.containers[chest].current_quantity(item) > 0.0)
+        let goes_in = |target: &Target| match *target {
+            Target::Machine { machine, .. } => place == Place::Machine(machine),
+            Target::Container { container, .. } => place == Place::Chest(container),
+            _ => false,
+        };
+        if matches!(place, Place::Chest(chest) if matches!(world.containers[chest].kind, ContainerKind::Constant))
             || world.drills.iter().any(|drill| drill.item == item && goes_in(&drill.target)) {
             return None;
         }
@@ -46,18 +116,18 @@ fn makers_of(world: &World, machine: usize, item: Item) -> Option<Vec<usize>> {
             m.target.as_ref().is_some_and(goes_in) && m.results.iter().any(|(result, _)| *result == item)
         }));
         for ins in world.inserters.iter().filter(|ins| ins.items.contains(&item)) {
-            if !match (&ins.drop, place) {
-                (Drop::Machine { machine: into, .. }, None) => *into == machine,
-                (Drop::Container { container }, Some(chest)) => *container == chest,
+            if !match ins.drop {
+                Drop::Machine { machine, .. } => place == Place::Machine(machine),
+                Drop::Container { container } => place == Place::Chest(container),
                 _ => false,
             } { continue; }
             match ins.pickup {
                 Pickup::Machine { machine: maker, .. } => makers.push(maker),
-                Pickup::Container { container, .. } => if !places.contains(&Some(container)) { places.push(Some(container)) },
+                Pickup::Container { container, .. } => if !places.contains(&Place::Chest(container)) { places.push(Place::Chest(container)) },
                 // a lane always has its item in a preparation
                 Pickup::Belt { .. } => return None,
             }
         }
     }
-    Some(makers)
+    (!makers.is_empty()).then_some(makers)
 }

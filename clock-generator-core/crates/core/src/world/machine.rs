@@ -130,6 +130,8 @@ pub struct Machine {
     // Crafting
     pub seconds: f64,
     pub craft_count: i64,
+    /// Those of `craft_count` whose products a preparation emptied out (`empty_all_but`)
+    pub crafts_emptied: i64,
     pub crafts_started: i64,
     pub total_crafted: f64,
     pub status: MachineStatus,
@@ -434,7 +436,15 @@ impl Machine {
 
     /// The crafts done, a held one too: what a plan reads after the machines filled up
     pub fn crafts_done(&self) -> i64 {
-        self.craft_count + i64::from(self.craft_held)
+        self.craft_count - self.crafts_emptied + i64::from(self.craft_held)
+    }
+
+    /// Takes every product but `kept` out of the machine, as no inserter does: a plan may not count on these crafts
+    pub(crate) fn empty_all_but(&mut self, kept: Item, sched: &mut Scheduling) {
+        for (item, _) in self.results.clone().into_iter().filter(|&(item, _)| item != kept) {
+            self.take_output(item, self.inventory.get(item), sched);
+        }
+        self.crafts_emptied = self.craft_count;
     }
 
     /// Without the held craft and its full bar, for a start that names what the machine holds
