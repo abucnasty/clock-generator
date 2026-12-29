@@ -152,17 +152,21 @@ export function destroyedTargetCrafts(machine: Machine, entity_registry: Pick<Re
 }
 
 /**
- * The inserters that bring an item into a machine from outside the build: from a chest or a belt the build puts nothing
- * into (no inserter puts into it, no drill drops into it, no machine places its results into it), an infinity chest
- * among them. A machine is always inside the build.
+ * The inserters that bring an item into a machine from outside the build: from an infinity chest that supplies it, whatever
+ * is put there, or from another chest or a belt that the build does not put the item into (no inserter, no drill, and no
+ * machine that places its results). A machine is always inside the build. `terminalOf` (build-graph.ts) has the same rule.
  */
 export function insertersBringingIn(machine: Machine, item: ItemRef, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
     const all = entity_registry.getAll();
     const filled = new Set([
-        ...all.filter(Entity.isInserter).map(inserter => inserter.sink.entity_id.id),
-        ...all.filter(Entity.isDrill).map(drill => drill.sink_id.id),
-        ...all.filter(Entity.isMachine).flatMap(it => it.result_target === undefined ? [] : [it.result_target.id]),
+        ...all.filter(Entity.isInserter).filter(inserter => inserter.filtered_items.has(item)).map(inserter => inserter.sink.entity_id.id),
+        ...all.filter(Entity.isDrill).filter(drill => sameItem(drill.item.name, item)).map(drill => drill.sink_id.id),
+        ...all.filter(Entity.isMachine).filter(it => it.outputs.some(output => sameItem(output.item_name, item)))
+            .flatMap(it => it.result_target === undefined ? [] : [it.result_target.id]),
     ]);
+    for (const chest of all.filter(Entity.isChest).filter(Chest.isInfinityChest)) {
+        if (chest.getItemFilters().some(it => sameItem(it, item))) filled.delete(chest.entity_id.id);
+    }
     return all.filter(Entity.isInserter).filter(inserter => inserter.sink.entity_id.id === machine.entity_id.id
         && inserter.filtered_items.has(item) && !EntityId.isMachine(inserter.source.entity_id) && !filled.has(inserter.source.entity_id.id));
 }

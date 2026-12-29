@@ -535,11 +535,10 @@ struct View<'a> {
     edges: Vec<Edge>,
     /// The machines of the target, whose own work the cycle sets
     targets: Vec<&'a str>,
-    /// Set while the export belts are filled: the target and its takers and feeders, which the seed has listed in full
-    listed_output: ListedOutput<'a>,
+    /// What the seed has listed in full, each item with its inserters: for a made target its takers and feeders, set while
+    /// the export belts are filled, and for a destroyed one the takers of its results
+    listed_output: &'a [(ItemRef, Vec<String>)],
 }
-
-type ListedOutput<'a> = Option<(&'a ItemRef, &'a [OutputSeed])>;
 
 /// Transfers by entity in the order first listed; what is listed again of an entity is added to it
 #[derive(Default)]
@@ -641,7 +640,7 @@ impl View<'_> {
         for d in &build.drills {
             edges.push(Edge { entity: d.key.clone(), item: d.item.clone(), via: Via::Placement, from: From::Machine(d.key.clone()), into: d.target.clone(), hand: f64::NAN });
         }
-        View { build, edges, targets: targets.iter().map(|m| m.key.as_str()).collect(), listed_output: None }
+        View { build, edges, targets: targets.iter().map(|m| m.key.as_str()).collect(), listed_output: &[] }
     }
 
     fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
@@ -673,8 +672,7 @@ impl View<'_> {
 
     /// isListedOutput: whether the seed has already listed all the inserter moves of the item
     fn is_listed_output(&self, entity: &str, item: &ItemRef) -> bool {
-        self.listed_output.is_some_and(|(target, outputs)| target == item
-            && outputs.iter().any(|o| o.takers.iter().chain(&o.feeders).any(|(key, _)| key == entity)))
+        self.listed_output.iter().any(|(listed, takers)| listed == item && takers.iter().any(|key| key == entity))
     }
 
     /// perCraftOf: of the main product, or of an item
@@ -879,10 +877,10 @@ impl View<'_> {
     /// beltFillersOf with the hand downstream 1 and the export step's filter (balanceMade): the belt's fillers whose
     /// first edge does not leave an output machine; item by item, an even share among those that drop the item, of which
     /// an inserter that brings the target out of a container is one, though the seed alone says what it moves
-    fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str]) -> Res<()> {
+    fn export_fillers_of(&self, belt: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked, output_machines: &[&str], set: &[&str]) -> Res<()> {
         let included = |filler: &str| match &self.edges_of(filler).next().expect("an edge").from {
             From::Machine(m) => !output_machines.contains(&m.as_str()),
-            From::Container(_) | From::Lane(_) => true,
+            From::Container(_) | From::Lane(_) => !set.contains(&filler),
         };
         let fillers: Vec<String> = self.fillers(belt).into_iter().filter(|f| included(f)).collect();
         let path = &[belt];
@@ -1196,25 +1194,46 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
         }
         ask(&mut direct.machines, &o.machine, swings.mul(&parse(hand)?)?)?;
     }
-    finish_made_balance(view, listing, direct, cycle_ticks, Some((item, outputs)))
+    let takers = outputs.iter().flat_map(|o| o.takers.iter().chain(&o.feeders)).map(|(key, _)| key.clone()).collect();
+    finish_balance(view, listing, direct, cycle_ticks, &[(item.clone(), takers)])
 }
 
-fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction, listed_output: ListedOutput) -> Res<MadeBalance> {
-    // export belts (balanceMade): what consumers outside the build take off them, one entry a listed lane with a
+/// exportFillersOf and askedLoadersOf: the export belts, then the loaders of every machine that something is asked of
+fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ticks: &Fraction, listed_output: &[(ItemRef, Vec<String>)]) -> Res<MadeBalance> {
+    // export belts: what consumers outside the build take off them, one entry a listed lane with a
     // consumption, from the fillers other than the target's own, in hands of 1 downstream
-    let output_machines: Vec<String> = direct.machines.iter().map(|(machine, _)| machine.clone()).collect();
+    let output_machines: Vec<String> = direct.machines.iter().map(|(machine, _)| machine.clone()).chain(view.targets.iter().map(|m| m.to_string())).collect();
     let output_machines: Vec<&str> = output_machines.iter().map(String::as_str).collect();
     for (belt, lanes) in &view.build.belt_lane_exports {
+        // the takers of a destroyed item's results that drop onto the belt: what they bring is set, the others share the rest
+        let set: Vec<&str> = view.listed_output.iter().flat_map(|(_, takers)| takers).map(String::as_str)
+            .filter(|key| view.build.inserters.iter().any(|a| a.key == *key && a.sink == *belt)).collect();
+        let mut left: Vec<(ItemRef, Fraction)> = Vec::new();
+        for t in listing.0.iter().filter(|t| set.contains(&t.entity.as_str())) {
+            for (item, hands) in &t.items {
+                left.push((item.clone(), hands.mul(&parse(view.hand_of(&t.entity, item)?)?)?));
+            }
+        }
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                consumed.push((lane_item.clone(), parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?));
+                let mut hands = parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
+                for (_, part) in left.iter_mut().filter(|(item, _)| item == lane_item) {
+                    let taken = if part.sub(&hands)?.numerator() > 0.0 { hands } else { *part };
+                    (*part, hands) = (part.sub(&taken)?, hands.sub(&taken)?);
+                }
+                if hands.numerator() > 0.0 {
+                    consumed.push((lane_item.clone(), hands));
+                }
             }
         }
         if !consumed.is_empty() {
             let export_view = View { listed_output, targets: view.targets.clone(), ..View::of(view.build, &[]) };
-            export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines)?;
+            export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines, &set)?;
         }
+    }
+    if direct.asked_machines().next().is_none() {
+        return Ok(MadeBalance { transfers: listing.0, made: vec![] });
     }
     let (without_fuel, _) = machine_loaders(view, &direct, false)?;
     let (with_fuel, made) = machine_loaders(view, &direct, true)?;
@@ -1534,7 +1553,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
         payout_cycles = exact_cycle_lcm(payout_cycles, total_duration_ticks.denominator(), s.exact.unwrap_or((s.items_per_second, 1.0)))?;
     }
-    let mut transfers = Listing(finish_made_balance(&View::of(b, targets), Listing::default(), direct, &total_duration_ticks, None)?.transfers);
+    let mut transfers = Listing(finish_balance(&View::of(b, targets), Listing::default(), direct, &total_duration_ticks, &[])?.transfers);
     for machine in targets {
         for item in &machine.outputs[1..] {
             let mut remaining = per_craft(item, machine.productivity)?;
@@ -1598,10 +1617,14 @@ const EXHAUST_WINDOW_CYCLE_BUDGET_TICKS: f64 = 24_000.0;
 const MAX_DESTROYED_CYCLE_HANDS: f64 = 1000.0;
 
 impl PlanBuild {
-    /// insertersBringingIn: into the machine, carrying the item, from no machine and from nothing the build fills
+    /// insertersBringingIn: into the machine, carrying the item, from an infinity chest that gives it or from another
+    /// chest or a belt that the build does not put the item into
     fn bringing_in(&self, m: &PlanMachine, item: &ItemRef) -> Vec<&PlanInserter> {
-        let filled = |key: &str| self.inserters.iter().any(|a| a.sink == key) || self.machines.iter().any(|x| x.target.as_deref() == Some(key));
-        self.inserters.iter().filter(|a| a.sink == m.key && a.carries(item) && !self.is_machine(&a.source) && !filled(&a.source)).collect()
+        let filled = |key: &str| self.inserters.iter().any(|a| a.sink == key && a.carries(item))
+            || self.drills.iter().any(|d| d.target == key && d.item == *item)
+            || self.machines.iter().any(|x| x.target.as_deref() == Some(key) && x.outputs.iter().any(|o| o.item == *item));
+        self.inserters.iter().filter(|a| a.sink == m.key && a.carries(item) && !self.is_machine(&a.source)
+            && (self.is_constant_supply_of(&a.source, item) || !filled(&a.source))).collect()
     }
 
     /// resultTakersOf: out of the machine's result target, carrying the item
@@ -1632,8 +1655,8 @@ impl PlanBuild {
 }
 
 /// destroyedTargetBalance and balanceDestroyed: each machine brought `hands` hands, its results taken out at what its
-/// crafts give, its other ingredients and fuel as any machine's
-fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, hands: &Fraction) -> Res<Vec<Transfer>> {
+/// crafts give, its other ingredients and fuel as any machine's; then the export belts of a cycle of `cycle_ticks`
+fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, hands: &Fraction, cycle_ticks: &Fraction) -> Res<Vec<Transfer>> {
     let b = view.build;
     struct Seed<'a> {
         machine: &'a PlanMachine,
@@ -1689,7 +1712,10 @@ fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, han
             listing.add(planned)?;
         }
     }
-    Ok(listing.0)
+    // the machines behind an export belt are asked for nothing that the takers of the results bring
+    let listed_output: Vec<(ItemRef, Vec<String>)> = seeds.into_iter().flat_map(|s| s.results).collect();
+    let export_view = View { listed_output: &listed_output, targets: view.targets.clone(), ..View::of(b, &[]) };
+    Ok(finish_balance(&export_view, listing, Asked::default(), cycle_ticks, &listed_output)?.transfers)
 }
 
 /// The top of countDistribution's support (random-margins.ts 73-122): the last count of the binomial's window
@@ -1832,9 +1858,10 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     }
     let view = View::of(b, &machines);
     let whole_hands = forced.unwrap_or(base_hands);
-    let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?)?;
+    let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
+    let transfers = balance_destroyed(&view, &machines, item, &parse(whole_hands)?, &total_duration_ticks)?;
     let cycle_ticks = ticks_per_hand.mul(&parse(base_hands)?)?.to_decimal();
-    let whole_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?.to_decimal();
+    let whole_ticks = total_duration_ticks.to_decimal();
     let crafts_of = |m: &PlanMachine, hands: f64| -> Res<f64> { Ok(b.destroyed_crafts(m, item, &parse(hands * hand_of(m))?)?.to_decimal()) };
     // wholeHandsFit: the first machine whose results do not come out in whole hands
     let mut too_slow: Option<&PlanMachine> = None;
@@ -1862,7 +1889,6 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
             }
         }
     }
-    let total_duration_ticks = ticks_per_hand.mul(&parse(whole_hands)?)?;
     for a in b.inserters.iter().filter(|a| a.sink.starts_with("belt:")) {
         if !transfers.iter().any(|t| t.entity == a.key) && !by_product_only(b, a) {
             return Err(belt_filler_refusal(&view, a));

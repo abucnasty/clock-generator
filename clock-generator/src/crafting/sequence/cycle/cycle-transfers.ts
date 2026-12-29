@@ -89,7 +89,8 @@ export function fluidTargetBalance(
  * the inserters that bring it. That sets its crafts (destroyedTargetCrafts). Every result the machine places into its
  * result target is taken out at its expected amount a cycle, split evenly among the inserters that take that item out of
  * it, whether they bring it back into the machine or take it out of the build; the machine's other ingredients are
- * planned as any machine's. Nothing here is simulated: the simulator checks the plan.
+ * planned as any machine's. With `cycle_ticks`, what consumers outside the build take off export belts comes on top.
+ * Nothing here is simulated: the simulator checks the plan.
  */
 export function destroyedTargetBalance(
     machines: readonly Machine[],
@@ -98,6 +99,7 @@ export function destroyedTargetBalance(
     item: ItemRef,
     hands_per_machine: Fraction,
     craftsOf: (machine: Machine, brought: Fraction) => Fraction,
+    cycle_ticks?: Fraction,
 ): Balance {
     assertMachineResultTargetsSupported(entity_registry);
     const seeds = machines.map(machine => {
@@ -126,5 +128,5 @@ export function destroyedTargetBalance(
         return { machine: machine.entity_id.id, bringing: bringing.map(it => it.entity_id.id), crafts, results };
     });
     const { facts, graph } = balanceBuildOf(config);
-    return balanceOf(facts, graph, { counts: "destroyed", item, hands: hands_per_machine, machines: seeds });
+    return balanceOf(facts, graph, { counts: "destroyed", item, hands: hands_per_machine, machines: seeds, cycle_ticks });
 }
