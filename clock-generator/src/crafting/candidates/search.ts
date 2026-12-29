@@ -52,14 +52,12 @@ interface Search<C, Q extends QuickTrial, R> {
     neighbours: (a: C, b: C) => boolean;
     /** Whether a candidate may be picked (default: every one); whether it counts as a neighbour is for `neighbours` to say */
     eligible?: (candidate: C) => boolean;
-    /** True when the settings of a row go round: the last offset of a window length is next to the first (default: false) */
-    wraps?: boolean;
     /** The search's own order between candidates of the same margin: negative when `a` comes first */
     tieBreak: (a: Tried<C, Q>, b: Tried<C, Q>) => number;
     /** The confirming trial (see `confirm`); null when the candidate does not pass it */
     confirm: (pick: Tried<C, Q>) => R | null;
     /**
-     * True when `tieBreak` orders candidates of the same margin as the list does and the rows do not wrap: the candidates
+     * True when `tieBreak` orders candidates of the same margin as the list does: the candidates
      * are then tried in the list's order and the search stops at the first pick confirmed, which is the one the whole
      * search confirms first (see `search`). Only for a search whose untried candidates nobody reads: `tried` then ends
      * at the pick.
@@ -85,17 +83,14 @@ function rowOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: nu
     return { first, last };
 }
 
-/** The passing neighbours a candidate has on one side, counted along its row of the candidate list, round the row when it wraps */
-function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1, neighbours: (a: C, b: C) => boolean, wraps: boolean): number {
+/** The passing neighbours a candidate has on one side, counted along its row of the candidate list */
+function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1, neighbours: (a: C, b: C) => boolean): number {
     const row = rowOf(tried, index, neighbours);
     const size = row.last - row.first + 1;
     let run = 0;
     for (let step = 1; step < size; step++) {
-        let next = index + direction * step;
-        if (next < row.first || next > row.last) {
-            if (!wraps) break;
-            next = row.first + ((next - row.first) % size + size) % size;
-        }
+        const next = index + direction * step;
+        if (next < row.first || next > row.last) break;
         if (!tried[next].quick.holds) break;
         run++;
     }
@@ -103,8 +98,8 @@ function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[
 }
 
 /** The margin of a candidate: the fewer of its passing neighbours on either side */
-function marginOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean, wraps = false): number {
-    return Math.min(neighboursPassing(tried, index, 1, neighbours, wraps), neighboursPassing(tried, index, -1, neighbours, wraps));
+function marginOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean): number {
+    return Math.min(neighboursPassing(tried, index, 1, neighbours), neighboursPassing(tried, index, -1, neighbours));
 }
 
 /** The passing neighbours on each side a candidate needs to come before one without them; more are not preferred */
@@ -118,7 +113,7 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
         if (!confirmed.has(pick.index)) confirmed.set(pick.index, it.confirm(pick));
         return confirmed.get(pick.index)!;
     };
-    if (it.in_order === true && it.wraps !== true && MARGIN_WANTED === 1) {
+    if (it.in_order === true && MARGIN_WANTED === 1) {
         // A candidate has the margin wanted once it and its neighbours on both sides of its row pass. Those come first in
         // the ranking below, in the list's order, so the first found here is the first the ranking confirms, the next found
         // the next; one confirmed ends the search with the same pick as trying every candidate first. Where none is
@@ -136,7 +131,7 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
         }
     }
     it.candidates.forEach((_, index) => tryAt(index));
-    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours, it.wraps ?? false));
+    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours));
     const ranked = tried.filter(t => t.quick.holds && (it.eligible?.(t.candidate) ?? true))
         .sort((a, b) => rank(b) - rank(a) || it.tieBreak(a, b));
     for (const pick of ranked.slice(0, MAX_CONFIRMATIONS)) {

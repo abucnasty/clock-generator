@@ -98,23 +98,8 @@ export function screenedSearch<C, Q extends S, R, S extends QuickTrial>(it: Scre
     const ended = (index: number | null, picked: R | null): SearchResult<C, Q, R> =>
         ({ picked, pick: picked === null || index === null ? null : tryAt(index), tried: tried.filter(t => t !== undefined) });
 
-    // Candidates that pass, are unbeatable and have a margin head the ranking in the list's order, so they are confirmed as
-    // soon as their row is screened: the rows after it are not needed where one is confirmed.
-    // Rows jump at nearly the same places, so each row but the first is cut where the one before it jumped.
-    let cuts: number[] = [];
-    for (const row of rows) {
-        const ends = [...cuts.map(cut => row.first + cut).filter(cut => cut > row.first && cut < row.last), row.last];
-        ends.forEach((end, place) => { screenStretch(place === 0 ? row.first : ends[place - 1], end); });
-        cuts = jumpsOf(row);
-        for (let index = row.first; index <= row.last; index++) {
-            if (!known[index].quick.holds || !it.unbeatable(known[index]) || !it.unbeatable(screenAt(index)) || !passes(index) || !hasMargin(index)) continue;
-            const result = confirmOnce(index);
-            if (result !== null || confirmed.size >= it.max_confirmations) return ended(index, result);
-        }
-    }
-
     /**
-     * Whether a candidate the ranking has come to passes. A stretch where one fails is tried at its ends and middle: it
+     * Whether a candidate the search has come to passes. A stretch where one fails is tried at its ends and middle: it
      * fails as a whole where all three do, and else each half is a stretch of its own.
      */
     const passesInItsStretch = (index: number): boolean => {
@@ -131,6 +116,22 @@ export function screenedSearch<C, Q extends S, R, S extends QuickTrial>(it: Scre
         }
         return false;
     };
+
+    // Candidates that pass, are unbeatable and have a margin head the ranking in the list's order, so they are confirmed as
+    // soon as their row is screened: the rows after it are not needed where one is confirmed.
+    // Rows jump at nearly the same places, so each row but the first is cut where the one before it jumped.
+    let cuts: number[] = [];
+    for (const row of rows) {
+        const ends = [...cuts.map(cut => row.first + cut).filter(cut => cut > row.first && cut < row.last), row.last];
+        ends.forEach((end, place) => { screenStretch(place === 0 ? row.first : ends[place - 1], end); });
+        cuts = jumpsOf(row);
+        for (let index = row.first; index <= row.last; index++) {
+            if (!known[index].quick.holds || !it.unbeatable(known[index]) || stretches[index].fails) continue;
+            if (!it.unbeatable(screenAt(index)) || !passesInItsStretch(index) || !hasMargin(index)) continue;
+            const result = confirmOnce(index);
+            if (result !== null || confirmed.size >= it.max_confirmations) return ended(index, result);
+        }
+    }
 
     /** The candidates that hold as far as is known, the best first */
     const inLine = () => known.filter(t => t.quick.holds).sort((a, b) => it.tieBreak(a, b) || a.index - b.index);

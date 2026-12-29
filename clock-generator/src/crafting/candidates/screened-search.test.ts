@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CONFIRMATIONS, search } from "./search";
+import { MAX_CONFIRMATIONS } from "./search";
 import { screenedSearch } from "./screened-search";
 
 interface Trial { holds: boolean; cost: number }
@@ -7,7 +7,7 @@ interface Trial { holds: boolean; cost: number }
 /** A line of candidates next to each other: what the first runs find moves by `slope` a step; `screens` and `holds` say which trials pass */
 interface Line { length: number; cost: number; slope: number; screens: boolean; holds: boolean }
 
-/** Searches rows of `row` candidates that go round, every one of them or by their screens; `trials` counts the runs made */
+/** Searches rows of `row` candidates that go round, by their screens or with a quick trial of every one; `trials` counts the runs made */
 function searches(lines: Line[], row: number, confirms: (candidate: number) => boolean) {
     const found = lines.flatMap(line => Array.from({ length: line.length }, (_, step) => ({
         screen: { holds: line.screens, cost: line.cost + step * line.slope },
@@ -22,8 +22,15 @@ function searches(lines: Line[], row: number, confirms: (candidate: number) => b
         const trials = { screens: 0, quick: 0 };
         const confirmed: number[] = [];
         const confirm = ({ candidate }: { candidate: number }) => { confirmed.push(candidate); return confirms(candidate) ? "picked" : null; };
-        const result = !screened ? search<number, Trial, string>({ candidates, quick, neighbours, wraps: true, tieBreak, confirm })
-            : screenedSearch<number, Trial, string, Trial>({
+        if (!screened) {
+            const holds = candidates.map(candidate => quick(candidate).holds);
+            const beside = (candidate: number, step: number) => Math.floor(candidate / row) * row + (candidate % row + step + row) % row;
+            const margin = (candidate: number) => row > 1 && holds[beside(candidate, 1)] && holds[beside(candidate, -1)] ? 1 : 0;
+            const ranked = candidates.filter(candidate => holds[candidate]).map(candidate => ({ candidate, quick: quick(candidate) }))
+                .sort((a, b) => margin(b.candidate) - margin(a.candidate) || tieBreak(a, b));
+            return { pick: ranked.slice(0, MAX_CONFIRMATIONS).find(it => confirm(it) !== null)?.candidate ?? null, confirmed, trials };
+        }
+        const result = screenedSearch<number, Trial, string, Trial>({
                 candidates, neighbours, tieBreak, confirm,
                 screen: candidate => { trials.screens++; return found[candidate].screen; },
                 quick: candidate => { trials.quick++; return quick(candidate); },
@@ -73,6 +80,11 @@ describe("a search that screens its candidates", () => {
             expect(screened.trials.quick).toBe(3);
             expect(screened.trials.screens).toBeLessThan(80);
         }
+    });
+
+    it("leaves a stretch that none can beat but whose other starts fail", () => {
+        const failing: Line = { length: 3000, cost: 0, slope: 0, screens: true, holds: false };
+        expect(searches([failing], 3000, () => true)(true)).toEqual({ pick: null, confirmed: [], trials: { screens: 3, quick: 3 } });
     });
 
     it("leaves a stretch whose ends and middle fail their other starts", () => {

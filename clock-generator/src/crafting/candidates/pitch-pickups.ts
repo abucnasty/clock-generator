@@ -18,7 +18,7 @@ import { withTickPurpose } from "../run-log/tick-ledger";
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */
 const runClockOnBuild: typeof runClockOnWindows = (...args) => withTickPurpose("pitch_pickups", () => runClockOnWindows(...args), { claim: true });
 import { StockRecording } from "../wake-ups/machine-stock";
-import { Confirmed, QuickTrial, SearchReport, confirm, MAX_CONFIRMATIONS, firstRunOfQuickTrial, quickTrial } from "./search";
+import { Confirmed, MAX_CONFIRMATIONS, QuickTrial, SearchReport, confirm, firstRunOfQuickTrial, quickTrial } from "./search";
 import { screenedSearch } from "./screened-search";
 import { SpareOutputWindows, withSingleSwingOutput } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";
@@ -82,8 +82,8 @@ interface PitchPickupsWindows {
 /**
  * Output windows with one swing each, evenly spaced so each grab finds a full hand already in the machine
  * instead of picking up a few items at a time while the machine crafts. The start offset and window length are
- * searched (see search.ts): the timings get the quick trial, all of them unless one is found early that none can
- * beat, and of those that keep the expected output one whose
+ * searched (see screened-search.ts): one run at each timing where the results leave a straight line says how its windows
+ * are used, and the best of them get the quick trial. Of those that keep the expected output, one whose
  * neighbouring offsets pass too is confirmed before one whose do not; of those, the one whose output machines sit
  * output full the least (at the input block, a delayed input drop in game starves the machine), then the fewest output
  * pickups that waited for items, then the shortest windows.
