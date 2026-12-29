@@ -204,9 +204,9 @@ export interface WalkInserter {
     wanted: number;
     readonly due: number | undefined;
     readonly windows: Uint8Array | null;
-    /** The latched starts by their tick, and the one that is asked for and not begun yet */
+    /** The latched starts by their tick, and those that are asked for and not begun yet, the oldest first */
     readonly starts: ReadonlyMap<number, number> | null;
-    asked: AskedStart | null;
+    asked: AskedStart[];
     /** The latched start that the hand it is filling answers */
     serving: AskedStart | null;
     /** The tick on which it is back at its source */
@@ -376,7 +376,7 @@ function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], p
         rotation_ticks: inserter.rotation_ticks, from_belt: inserter.source.kind === "lane", waits_for_full_hand: inserter.wait_for_full_hand,
         planned: plan.hands.get(inserter.id) ?? 0, made: 0, wanted: 0, due: plan.dues.get(inserter.id),
         windows: "windows" in options ? options.windows.get(inserter.id) ?? null : null,
-        starts: starts ? new Map(starts.map((tick, start) => [mod(tick, plan.cycle_ticks), start])) : null, asked: null, serving: null,
+        starts: starts ? new Map(starts.map((tick, start) => [mod(tick, plan.cycle_ticks), start])) : null, asked: [], serving: null,
         home_at: 0, drops: [], held: 0, held_item: null, first_pickup: 0, partial_pickups: undefined, is_asleep: false,
         siblings: [], rivals: [], loop_hand: 0, loop_feeder: undefined,
     };
@@ -457,7 +457,7 @@ export function stateKey({ machines, buffers, shared_lanes, inserters, now }: Wa
     for (const buffer of buffers) parts.push(buffer.amount);
     for (const lane of shared_lanes?.lanes.keys() ?? []) parts.push(lane.stateKey());
     for (const it of inserters) {
-        const turn = it.starts ? (it.asked ? it.asked.index + 1 : 0) : it.due !== undefined ? it.made - it.wanted : 0;
+        const turn = it.starts ? it.asked.map(start => start.index).join("/") : it.due !== undefined ? it.made - it.wanted : 0;
         parts.push(it.held, Math.max(it.home_at - now, 0), turn, it.drops.map(drop => drop.at - now).join("/"));
     }
     return parts.join(",");

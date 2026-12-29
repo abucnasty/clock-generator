@@ -303,7 +303,7 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
         && now < inserter.due + inserter.made * state.cycle_ticks / inserter.planned) return;
     const item = itemToPick(state, inserter);
     if (!item) return countMiss(state, inserter);
-    if (inserter.starts && !is_topping && !inserter.asked) return;
+    if (inserter.starts && !is_topping && !inserter.asked.length) return;
 
     const needed = item.hand - inserter.held, available = amountAvailable(state, item);
     if (!has_windows && waitsOnDemand(state, inserter, item, available, needed)) return;
@@ -318,10 +318,8 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
     inserter.is_asleep = false;
     if (!is_topping) inserter.first_pickup = now;
     const swings = pickUp(state, inserter, item, amount);
-    if (inserter.asked) {
-        inserter.serving = inserter.asked;
-        inserter.asked = null;
-    }
+    // a start that comes while the hand fills waits for a hand of its own
+    if (!is_topping) inserter.serving = inserter.asked.shift() ?? null;
     if (swings) {
         hands.push(recordOf(inserter, item, now, tick));
         inserter.partial_pickups = undefined;
@@ -376,8 +374,11 @@ function insertersThatMayAct({ inserters, now }: WalkState, tick: number): WalkI
     for (const inserter of inserters) {
         dropArrived(inserter, now);
         const start = inserter.starts?.get(tick);
-        // a start that was not begun until the next one is lost
-        if (start !== undefined) inserter.asked = { index: start, since: now };
+        if (start !== undefined) {
+            // a start that still waits when its tick comes again is lost
+            if (inserter.asked[0]?.index === start) inserter.asked.shift();
+            inserter.asked.push({ index: start, since: now });
+        }
         if (now < inserter.home_at) continue;
         // on the first tick of all no window is open yet
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;

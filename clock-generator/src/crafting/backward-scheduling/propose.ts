@@ -11,7 +11,7 @@ import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
 import { joinedHands } from "./spare-starts";
-import type { WalkResult } from "./walk-state";
+import type { HandRecord, WalkResult } from "./walk-state";
 
 /** Chosen, not derived: it counts the ticks that all walks of a build make. Of 171 builds that were measured, the largest needs 1,355 million. */
 const DEFAULT_TICK_LIMIT = 1_500_000_000;
@@ -117,6 +117,20 @@ function planOf(config: Config): PeriodPlan {
 
 const startsAt = (hands: ReadonlyMap<string, number[]>): Place["starts"] => new Map([...hands].map(([id, ticks]) => [id, { hands: ticks, parts: [] }]));
 
+/**
+ * The latched start of each hand of an inserter, and by how many ticks the hand came late. One hand that is late from the empty
+ * machines on makes every later one answer the start before its own. Where all of them are late enough for the next start, they
+ * answer that one.
+ */
+function answersOf(ticks: readonly number[], hands: readonly HandRecord[], period_ticks: number): { start: number; late: number }[] {
+    let answers = hands.flatMap(({ latched_start, late = 0 }) => latched_start === undefined ? [] : [{ start: latched_start, late }]);
+    const gaps = ticks.map((tick, start) => mod(ticks[(start + 1) % ticks.length] - tick, period_ticks));
+    for (let turn = 1; turn < ticks.length && answers.every(({ start, late }) => late >= gaps[start]); turn++) {
+        answers = answers.map(({ start, late }) => ({ start: (start + 1) % ticks.length, late: late - gaps[start] }));
+    }
+    return answers;
+}
+
 /** Walks with latched starts and moves each start by the ticks that its hand came late, until none is late. Gives the best round. */
 function settle(plan: PeriodPlan, walks: LimitedWalks, first: Map<string, number[]>, slack: number, size: WorkSize): Map<string, number[]> {
     const { period_ticks, hands, dues } = plan;
@@ -128,12 +142,10 @@ function settle(plan: PeriodPlan, walks: LimitedWalks, first: Map<string, number
         let late = 0, missing = 0;
         for (const [id, ticks] of starts) {
             const delays = ticks.map(() => 0), answered = ticks.map(() => 0);
-            for (const cycle of run.record.slice(run.record.length - last)) {
-                for (const { latched_start, late: delay = 0 } of cycle.get(id) ?? []) {
-                    if (latched_start === undefined) continue;
-                    delays[latched_start] = Math.max(delays[latched_start], delay);
-                    answered[latched_start]++;
-                }
+            const made = run.record.slice(run.record.length - last).flatMap(cycle => cycle.get(id) ?? []);
+            for (const { start, late: delay } of answersOf(ticks, made, period_ticks)) {
+                delays[start] = Math.max(delays[start], delay);
+                answered[start]++;
             }
             missing += answered.reduce((sum, count) => sum + Math.max(0, last - count), 0);
             late += delays.reduce((sum, delay) => sum + delay, 0);
