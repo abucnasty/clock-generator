@@ -111,7 +111,7 @@ npm run test:fast -- src/app/App.pastedBuild.waiting.test.tsx
 Verify the file and test names in the run. Look for a positive test count and a pass for each case you meant to run.
 A filter that selects nothing, a skipped case or a green summary for a documentation change gives no evidence about that case.
 
-The [CI workflow](../../.github/workflows/test.yml) sets `TESTS_REQUIRED=1` for the unit, generation, UI unit and UI sample shards.
+The [CI workflow](../../.github/workflows/test.yml) sets `TESTS_REQUIRED=1` for the `Unit`, `Gen`, `UI unit` and `UI samples` shards.
 Each selected project must have a file before the [runner](../../clock-generator/ci/shards.cjs) divides the work.
 If a shard receives files for a project, it fails when the project skips every test there.
 Leave this setting unset for the focused commands above. A file filter can omit entire projects.

@@ -352,7 +352,7 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
   (`pickup-clock-capture.ts`; `BELT_CLOCK_CALIBRATE=1` skips the check to record a new summary).
 - The cold starts (`pickup-clock-start-controls.json`, `cold_start`) keep the same pair per clock:
   `clock_sha256` and `recorded_clock_sha256`. The [controls test](pickup-clock-cold-start-mechanics.test.ts) compares the two
-  and verifies the fixture's pin for side pickups that start at the beginning of the window cycle in the original decider order.
+  and verifies the fixture's pin for side pickups that start at the beginning of the period in the original decider order.
   The [replay](../../core/replays/pickup-clock-cold-start-mechanics.test.ts) verifies the hash of each clock it rebuilds from windows.
 - Nine scaffold-recordings builds expect values that belong to one clock (agricultural science having the dips of its five copies
   after its staged start and no difference, agricultural science with backpressure on the belts the same (it is recorded from the
