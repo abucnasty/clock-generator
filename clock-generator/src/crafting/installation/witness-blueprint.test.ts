@@ -147,8 +147,9 @@ describe("the decider order of the as-built check", () => {
 
     it("keeps the order of every other clock outside the witness's scope", () => {
         const order = deciderBuildOrderOf(config, windows, 12);
-        expect(order["inserter:6"]).toBe(order["inserter:25"]);
-        expect(order["inserter:10"]).toBeLessThan(order["inserter:6"]);
+        // 25 and 6 share a decider, in the order of the windows
+        expect(order["inserter:10"]).toBeLessThan(Math.min(order["inserter:6"], order["inserter:25"]));
+        expect(Math.abs(order["inserter:6"] - order["inserter:25"])).toBe(1);
         expect(() => withWitnessDeciderOrder(true, () => { throw new Error("stop"); })).toThrow("stop");
         expect(witnessDeciderOrderOn()).toBe(false);
         expect(deciderBuildOrderOf(config, windows, 12)).toEqual(order);

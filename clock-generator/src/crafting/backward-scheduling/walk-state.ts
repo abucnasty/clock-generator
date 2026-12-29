@@ -54,6 +54,8 @@ interface WindowedWalk {
     readonly cold: true;
     readonly cycles: number;
     readonly windows: ReadonlyMap<string, Uint8Array>;
+    /** The place of each inserter in the wiring order of the clock (`wiredPlacesOf`). Without it the order of the model decides a tie. */
+    readonly wired_places?: ReadonlyMap<string, number>;
     readonly stop?: SupplyStop;
     readonly shared_lanes?: SharedLanes;
 }
@@ -155,6 +157,8 @@ export interface WalkMachine {
     pending: number;
     /** Whether its output stopped its ingredients at the start of the tick */
     is_blocked: boolean;
+    /** The `wired_place` of the inserter whose take ended the stop on this tick, where its window opens on this tick too, else -1 */
+    opener_place: number;
 }
 
 interface WalkDrill {
@@ -185,8 +189,10 @@ interface AskedStart {
 
 export interface WalkInserter {
     readonly id: string;
-    /** Its place in the model, which decides between inserters that act on the same tick */
+    /** Its place in the model */
     readonly index: number;
+    /** Its place in the wiring order: of two inserters that have waited equally long, the one wired last goes first. -1 where it is not known. */
+    readonly wired_place: number;
     readonly items: readonly WalkItem[];
     readonly rotation_ticks: number;
     readonly from_belt: boolean;
@@ -296,7 +302,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
         energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
-        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false,
+        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, opener_place: -1,
     };
 }
 
@@ -366,7 +372,7 @@ function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: Buffer
 function inserterOf(inserter: ModelInserter, index: number, items: WalkItem[], plan: WalkPlan, options: WalkOptions): WalkInserter {
     const starts = "starts" in options ? options.starts.get(inserter.id) : undefined;
     return {
-        id: inserter.id, index, items,
+        id: inserter.id, index, items, wired_place: "windows" in options ? options.wired_places?.get(inserter.id) ?? -1 : -1,
         rotation_ticks: inserter.rotation_ticks, from_belt: inserter.source.kind === "lane", waits_for_full_hand: inserter.wait_for_full_hand,
         planned: plan.hands.get(inserter.id) ?? 0, made: 0, wanted: 0, due: plan.dues.get(inserter.id),
         windows: "windows" in options ? options.windows.get(inserter.id) ?? null : null,

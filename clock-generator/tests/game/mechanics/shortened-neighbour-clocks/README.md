@@ -3,7 +3,8 @@
 The generator now compares
 [more clocks after it shortens enable windows](../../../../docs/clock-candidates.md#after-the-enable-windows-are-shortened). Seven recorded
 builds select another clock since then. Each test here ran one of these clocks once in Factorio 2.1.24. [recordings.test.ts](recordings.test.ts) reads the
-recordings without the game.
+recordings without the game. The processing unit clock has moved once more since, with
+[the order of the inserters on one decider](../../builds/README.md#the-clock-that-the-order-on-one-decider-moved), and `processing-unit` holds the run of the clock selected now.
 
 | Test | Build | Copies in the game |
 | --- | --- | --- |

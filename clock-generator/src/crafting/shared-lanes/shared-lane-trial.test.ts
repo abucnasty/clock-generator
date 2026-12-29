@@ -56,8 +56,8 @@ describe("the key of the trials on the copies", () => {
         const ranges = new Map([...inputs, ...outputs].map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))] as const));
         const orders = readings.map(({ under }) => deciderBuildOrderOf({ ...under, overrides: { ...under.overrides, derive_clock_windows: false } }, ranges, 72));
         // the nine input inserters share one decider, and the nine output inserters another
-        expect(new Set(Object.values(orders[0])).size).toBe(2);
-        expect(Object.keys(orders[0])).toHaveLength(18);
+        expect(Object.keys(orders[0]).sort((a, b) => orders[0][a] - orders[0][b])).toEqual([...inputs, ...outputs].map(([id]) => id));
+        expect(new Set(Object.values(orders[0])).size).toBe(18);
         expect(key).toContain(canonicalKey(orders)!);
     });
 

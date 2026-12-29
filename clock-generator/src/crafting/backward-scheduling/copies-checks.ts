@@ -1,6 +1,6 @@
 import type { Config } from "../../config/schema";
 import {
-    fillTicksOf, missesAMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited,
+    fillTicksOf, missesAMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited, wiredPlacesOf,
     type Candidate, type CopiesResult, type LimitedWalks, type PeriodPlan, type Place, type Windows,
 } from "./clock-checks";
 import { DistinctClocks, lossesOf, type TickRange } from "./clock-parts";
@@ -107,18 +107,19 @@ export class CopiesChecks {
 
     /** Walks a clock on all copies, for each way in which the lanes can lie until one does not hold */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number, stop?: SupplyStop): CopiesResult {
-        const { model, copies, ways } = this.copies, opened = openTicksOf(windows, window_cycle_ticks);
-        const own_windows = new Map<string, Uint8Array>(), hands = new Map<string, number>();
+        const { model, copies, ways } = this.copies, opened = openTicksOf(windows, window_cycle_ticks), places = wiredPlacesOf(this.plan.entity_registry, windows);
+        const own_windows = new Map<string, Uint8Array>(), wired_places = new Map<string, number>(), hands = new Map<string, number>();
         for (const { id, original_id } of model.inserters) {
             const open = opened.get(original_id), count = this.plan.hands.get(original_id);
             if (open) own_windows.set(id, open);
+            if (places.has(original_id)) wired_places.set(id, places.get(original_id)!);
             if (count !== undefined) hands.set(id, count * window_cycle_ticks / this.plan.period_ticks);
         }
         const at_lanes = model.inserters.filter(it => it.source.kind === "lane" && hands.has(it.id));
         let longest_pickup = 0, misses = 0;
         for (const newLanes of ways) {
             const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-                { cold: true, windows: own_windows, cycles, stop, shared_lanes: newLanes() }, model);
+                { cold: true, windows: own_windows, wired_places, cycles, stop, shared_lanes: newLanes() }, model);
             const last = lastHalfOf(run);
             for (const cycle of run.record.slice(-last)) {
                 for (const { id } of at_lanes) for (const { start, end } of cycle.get(id) ?? []) longest_pickup = Math.max(longest_pickup, end - start);

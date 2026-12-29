@@ -81,7 +81,7 @@ function entityRoutesTotal(config: Config, alternative: Alternative): string[] {
 
 /**
  * The order the check of a clock gives its deciders is the order the exported blueprint builds them in: of two inserters, the one
- * whose decider has the higher entity number stands later; a fuel inserter on a clock of its own has no window of the window cycle and its
+ * whose decider has the higher entity number stands later, and on one decider the one its schedule names later, as the recorder wires them; a fuel inserter on a clock of its own has no window of the window cycle and its
  * decider comes after them all (it decides which of two windows that open together the game updates first).
  * Null where the alternative has no schedule of deciders.
  */
@@ -92,17 +92,20 @@ function deciderOrder(registry: ReturnType<typeof createEntityRegistryFromConfig
         [key, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
     // a takt output witness's blueprint builds one decider per arm, in the order of the arms' numbers
     const derived = alternative.result.output_witness?.feed_gates !== undefined ? witnessDeciderBuildOrder(windows, registry) : deciderBuildOrder(windows, registry);
-    const built = new Map<string, number>();
-    for (const decider of deciders) {
-        decider.inserter_ids.forEach(id => built.set(EntityId.forInserter(id).id, decider.entity_number));
+    const built = new Map<string, number>(), wired = new Map<string, number>();
+    for (const decider of [...deciders].sort((a, b) => a.entity_number - b.entity_number)) {
+        for (const id of decider.inserter_ids) {
+            built.set(EntityId.forInserter(id).id, decider.entity_number);
+            wired.set(EntityId.forInserter(id).id, wired.size);
+        }
     }
     const problems: string[] = [];
     const window_deciders = Array.from(derived.keys()).filter(key => built.has(key));
     for (const a of window_deciders) {
         for (const b of window_deciders) {
-            const want = Math.sign(built.get(a)! - built.get(b)!);
+            const want = Math.sign(wired.get(a)! - wired.get(b)!);
             const got = Math.sign(derived.get(a)! - derived.get(b)!);
-            if (got !== want) problems.push(`${a} against ${b}: the check orders them ${got}, the blueprint builds them ${want} (decider numbers ${built.get(a)} and ${built.get(b)}, check positions ${derived.get(a)} and ${derived.get(b)})`);
+            if (got !== want) problems.push(`${a} against ${b}: the check orders them ${got}, the recorder wires them ${want} (decider numbers ${built.get(a)} and ${built.get(b)}, check positions ${derived.get(a)} and ${derived.get(b)})`);
         }
     }
     const last_window_decider = Math.max(...window_deciders.map(key => built.get(key)!));

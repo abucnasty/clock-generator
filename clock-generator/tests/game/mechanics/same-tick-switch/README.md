@@ -19,8 +19,8 @@ inserters are shown enabled in row 63 and the first items are in a hand in row 6
 
 - **Both take.** The place holds one hand of items or less. The first inserter takes everything in row 64, and the other
   never holds anything.
-- **A fills and B takes.** The place is full, or the machine is at its output block. B's hand is full in row 64 in every
-  build. A picks up plates from its supply only when it finds room. It has them in row 64 when it acts after B's take, and in
+- **A fills and B takes.** The place is full, or the machine is at its output block. B has its first items in row 64 in every
+  build: a full hand of 16 at the chest and the wagon, and at the machine the 12 gears that are there. A picks up plates from its supply only when it finds room. It has them in row 64 when it acts after B's take, and in
   row 65 when it acts before it, since the take then has to wake it.
 
 ## What the game does
@@ -41,14 +41,11 @@ always acts first, and a filling inserter picks up one tick after the take. An e
 
 ## Known differences
 
-- **The simulator** updates the inserter first whose decider was built last. That is the game's order for a clock whose
-  inserters are wired decider by decider in the order the deciders were built. The recorder wires a clock that way, so
-  recordings made through it cannot tell the two orders apart. A user can wire the inserters in any order. For two
-  inserters on one decider the simulator uses the order of its own list of inserters, which knows nothing of the wiring.
-- **The wakeup count** goes by the simulator's order of the deciders for two inserters at one machine with a decider each.
-  That is the game's order under the same condition as for the simulator. On one decider, and at containers, it takes the
-  other inserter as the first one for each of the two. That is right for the inserter wired first and wrong for the one
-  wired last.
+- **The wiring order is an assumption.** The simulator and the wakeup count use the order in which the recorder wires a
+  clock: decider by decider, and the inserters of one decider in the order in which the clock's schedule names them. A user
+  can wire the inserters in any order, and then another inserter can act first.
+- **At a belt** the wakeup count still takes the other inserter as the first one for each of two that are switched on in
+  one tick. Belts were not part of this recording.
 
 ## Not recorded
 

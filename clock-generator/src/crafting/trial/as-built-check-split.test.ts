@@ -19,6 +19,9 @@ const CLOCKS: [string, Record<string, string>][] = [
 const windowsOf = (clock: Record<string, string>) => new Map(Object.entries(clock).map(([id, ranges]) => [`inserter:${id}`,
     ranges.split(" ").map(range => { const [start, end] = range.split("-").map(Number); return OpenRange.from(start, end); })]));
 
+/** `CLOCKS[0]` with two more takers on the decider of tick 0: it fails its long run where that decider's inserters are wired from the highest id down */
+const failingLongRun = () => new Map([...windowsOf({ ...CLOCKS[0][1], "2": "0-0", "9": "0-0" })].reverse());
+
 it.each(CLOCKS)("a clock-only check stopped after its long run and finished gives the check run through: %s", async (_, clock) => {
     const config = await processingUnit();
     const windows = windowsOf(clock);
@@ -36,7 +39,7 @@ it.each(CLOCKS)("a clock-only check stopped after its long run and finished give
 
 it("a clock-only check that fails before its long run is the same stopped there or run through", async () => {
     const config = await processingUnit();
-    const windows = windowsOf({ ...CLOCKS[0][1], "2": "0-0", "9": "0-0" });
+    const windows = failingLongRun();
     const through = runAsBuiltCheck(config, windows, 24, quiet);
     const to_long_run = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
         "loop-windows", {}, "long-run");
@@ -134,7 +137,7 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
     }, 120_000);
 
     it("a check that fails its long run keeps what the long run judged", () => {
-        const { check } = runAsBuiltCheck(config, windowsOf({ ...CLOCKS[0][1], "2": "0-0", "9": "0-0" }), 24, quiet);
+        const { check } = runAsBuiltCheck(config, failingLongRun(), 24, quiet);
         expect(keysOf(check)).toEqual(["actual_output_items", "clock_tick_at_first_judged", "counters", ...orbit ? ["export_shortfalls"] : [],
             "failed_start_offset", "first_judged_tick", "holds", ...orbit ? ["long_run_limit"] : [], "long_run_proven", "output_basis",
             "repeat_output_items", "repeat_window_cycles", "start_phases_checked", "target_production", "wake_ups"]);

@@ -40,9 +40,9 @@ export function keepsDeciderGroups(before: readonly (readonly string[])[], after
 /** Unwired arms can have planning windows. Check that they do not change the relative order the model gives the wired arms. */
 export function deciderOrderMatches(candidate: BlueprintGenerationResult, order: Readonly<Record<string, number>>): boolean {
     let previous = -1;
-    for (const { inserter_ids } of candidate.schedule.inserter_combinators) {
-        const place = order[`inserter:${inserter_ids[0]}`];
-        if (place === undefined || place <= previous || inserter_ids.some(id => order[`inserter:${id}`] !== place)) return false;
+    for (const id of candidate.schedule.inserter_combinators.flatMap(decider => decider.inserter_ids)) {
+        const place = order[`inserter:${id}`];
+        if (place === undefined || place <= previous) return false;
         previous = place;
     }
     return true;
