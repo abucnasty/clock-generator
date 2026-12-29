@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { MAX_CONFIRMATIONS, search } from "./search";
+import { screenedSearch } from "./screened-search";
+
+interface Trial { holds: boolean; cost: number }
+
+/** A line of candidates next to each other: what the first runs find moves by `slope` a step; `screens` and `holds` say which trials pass */
+interface Line { length: number; cost: number; slope: number; screens: boolean; holds: boolean }
+
+/** Searches rows of `row` candidates that go round, every one of them or by their screens; `trials` counts the runs made */
+function searches(lines: Line[], row: number, confirms: (candidate: number) => boolean) {
+    const found = lines.flatMap(line => Array.from({ length: line.length }, (_, step) => ({
+        screen: { holds: line.screens, cost: line.cost + step * line.slope },
+        quick: line.screens && line.holds,
+    })));
+    const candidates = found.map((_, index) => index);
+    const neighbours = (a: number, b: number) => Math.floor(a / row) === Math.floor(b / row);
+    const tieBreak = (a: { candidate: number; quick: Trial }, b: { candidate: number; quick: Trial }) =>
+        a.quick.cost - b.quick.cost || Math.floor(a.candidate / row) - Math.floor(b.candidate / row);
+    const quick = (candidate: number): Trial => ({ ...found[candidate].screen, holds: found[candidate].quick });
+    return (screened: boolean) => {
+        const trials = { screens: 0, quick: 0 };
+        const confirmed: number[] = [];
+        const confirm = ({ candidate }: { candidate: number }) => { confirmed.push(candidate); return confirms(candidate) ? "picked" : null; };
+        const result = !screened ? search<number, Trial, string>({ candidates, quick, neighbours, wraps: true, tieBreak, confirm })
+            : screenedSearch<number, Trial, string, Trial>({
+                candidates, neighbours, tieBreak, confirm,
+                screen: candidate => { trials.screens++; return found[candidate].screen; },
+                quick: candidate => { trials.quick++; return quick(candidate); },
+                between: (first, last, step, steps) => first.holds !== last.holds ? null
+                    : { holds: first.holds, cost: first.cost + (last.cost - first.cost) * step / steps },
+                unbeatable: ({ candidate, quick: { cost } }) => cost === 0 && candidate < row,
+                max_confirmations: MAX_CONFIRMATIONS,
+            });
+        return { pick: result.pick?.candidate ?? null, confirmed, trials };
+    };
+}
+
+/** A small generator of the same numbers each run */
+function numbers(seed: number) {
+    return () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+}
+
+describe("a search that screens its candidates", () => {
+    it("picks and confirms what the search that tries every candidate does, on lines between jumps", () => {
+        const next = numbers(17);
+        for (let round = 0; round < 3000; round++) {
+            const row = 1 + Math.floor(next() * 40);
+            const rows = 1 + Math.floor(next() * 3);
+            const lines: Line[] = [];
+            for (let left = row * rows; left > 0;) {
+                const length = Math.min(left, 1 + Math.floor(next() * 15));
+                // now and then one line of candidates that none can beat
+                const perfect = next() < 0.1 && lines.every(line => line.cost > 0);
+                lines.push({ length, cost: perfect ? 0 : 1 + Math.floor(next() * 1e6), slope: perfect ? 0 : 1 + Math.floor(next() * 1e4),
+                    screens: next() < 0.8, holds: next() < 0.7 });
+                left -= length;
+            }
+            const refused = Array.from({ length: row * rows }, () => next() < 0.5);
+            const run = searches(lines, row, candidate => !refused[candidate]);
+            const whole = run(false), screened = run(true);
+            expect({ pick: screened.pick, confirmed: screened.confirmed }, `round ${round}`).toEqual({ pick: whole.pick, confirmed: whole.confirmed });
+        }
+    });
+
+    it("makes as many trials as there are jumps to find, not as there are candidates", () => {
+        const rowOf = (ticks: number): Line[] => [40, 25, 35].map((share, index) =>
+            ({ length: ticks * share / 100, cost: [5000, 100, 9000][index], slope: 13, screens: true, holds: true }));
+        for (const ticks of [3200, 32000]) {
+            const screened = searches([...rowOf(ticks), ...rowOf(ticks), ...rowOf(ticks)], ticks, () => true)(true);
+            // the first of the lowest line
+            expect(screened.pick).toBe(ticks * 40 / 100);
+            expect(screened.trials.quick).toBe(3);
+            expect(screened.trials.screens).toBeLessThan(80);
+        }
+    });
+
+    it("leaves a stretch whose ends and middle fail their other starts", () => {
+        const failing: Line = { length: 3000, cost: 100, slope: 1, screens: true, holds: false };
+        const screened = searches([failing, { ...failing, length: 200, cost: 9000, holds: true }], 3200, () => true)(true);
+        expect(screened.pick).toBe(3001);
+        expect(screened.trials.quick).toBeLessThan(40);
+        expect(searches([failing], 3000, () => true)(true)).toEqual({ pick: null, confirmed: [], trials: { screens: 3, quick: 3 } });
+    });
+});

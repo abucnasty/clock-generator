@@ -55,38 +55,3 @@ describe("a search in order", () => {
         expect(ordered.quick).toHaveLength(5);
     });
 });
-
-describe("a search that knows an unbeatable trial", () => {
-    it("picks what the whole search picks on every pattern of trials, and stops where the first such candidate with margin is confirmed", () => {
-        /** Rows of `row` candidates that go round, with a cost each; a cost of 0 in the first row is unbeatable */
-        const run = (holds: boolean[], cost: number[], confirms: boolean[], row: number, knows: boolean) => {
-            const quick: number[] = [];
-            const confirmed: number[] = [];
-            const result = search<number, { holds: boolean; cost: number }, string>({
-                candidates: holds.map((_, index) => index),
-                quick: candidate => { quick.push(candidate); return { holds: holds[candidate], cost: cost[candidate] }; },
-                neighbours: (a, b) => Math.floor(a / row) === Math.floor(b / row),
-                wraps: true,
-                tieBreak: (a, b) => a.quick.cost - b.quick.cost || Math.floor(a.candidate / row) - Math.floor(b.candidate / row),
-                confirm: ({ candidate }) => { confirmed.push(candidate); return confirms[candidate] ? `picked ${candidate}` : null; },
-                ...(knows && { unbeatable: ({ candidate, quick: found }) => found.cost === 0 && candidate < row }),
-            });
-            return { picked: result.picked, pick: result.pick?.candidate ?? null, quick, confirmed };
-        };
-        const next = numbers(11);
-        for (let round = 0; round < 3000; round++) {
-            const row = 1 + Math.floor(next() * 9);
-            const n = row * (1 + Math.floor(next() * 3));
-            const holds = Array.from({ length: n }, () => next() < 0.8);
-            const cost = Array.from({ length: n }, () => Math.floor(next() * 3));
-            const confirms = Array.from({ length: n }, () => next() < 0.5);
-            const whole = run(holds, cost, confirms, row, false);
-            const known = run(holds, cost, confirms, row, true);
-            expect({ picked: known.picked, pick: known.pick }, `round ${round}`).toEqual({ picked: whole.picked, pick: whole.pick });
-            expect(known.confirmed, `round ${round}`).toEqual(whole.confirmed);
-            expect(known.quick.length, `round ${round}`).toBeLessThanOrEqual(n);
-        }
-        const all = Array.from({ length: 12 }, () => true);
-        expect(run(all, all.map(() => 0), all, 12, true)).toEqual({ picked: "picked 0", pick: 0, quick: [0, 1, 11], confirmed: [0] });
-    });
-});

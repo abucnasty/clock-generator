@@ -18,7 +18,8 @@ import { withTickPurpose } from "../run-log/tick-ledger";
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */
 const runClockOnBuild: typeof runClockOnWindows = (...args) => withTickPurpose("pitch_pickups", () => runClockOnWindows(...args), { claim: true });
 import { StockRecording } from "../wake-ups/machine-stock";
-import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
+import { Confirmed, QuickTrial, SearchReport, confirm, MAX_CONFIRMATIONS, firstRunOfQuickTrial, quickTrial } from "./search";
+import { screenedSearch } from "./screened-search";
 import { SpareOutputWindows, withSingleSwingOutput } from "./transforms";
 import { transitionsOf } from "../sequence/compact-history";
 
@@ -52,12 +53,16 @@ interface Timing {
     length: number;
 }
 
-/** What the quick trial of a timing found: whether it holds, and how its windows are used when it does */
-interface TimingTrial extends QuickTrial {
+/** What the first run of a timing found: whether it holds, and how its windows are used */
+interface TimingScreen extends QuickTrial {
     /** Ticks the output machines sat output full */
     output_full: number;
     /** Pickups that waited at the machine for more items */
     slow: number;
+}
+
+/** What the quick trial of a timing found, which starts with that run */
+interface TimingTrial extends TimingScreen {
     /** The windows the quick trial ran on, which the confirmation reuses when no spare capacity is added */
     windows: Map<string, OpenRange[]>;
     /** The quick trial's check, whose early stages the confirmation takes over on the same windows */
@@ -202,20 +207,28 @@ function pitchPickupsOutputWindows(
         }
         return offsets;
     });
-    const { picked, pick, tried } = search<Timing, TimingTrial, Confirmed & { windows: Map<string, OpenRange[]> }>({
+    // of a timing that fails too: the search reads from it where the timings between two others may differ from them
+    const useOf = (holds: boolean, result: TrialRun) => ({ holds, output_full: outputFullTicks(result), slow: slowPickups(result) });
+    const { picked, pick, tried } = screenedSearch<Timing, TimingTrial, Confirmed & { windows: Map<string, OpenRange[]> }, TimingScreen>({
         candidates: timings,
-        quick: (timing, index) => {
-            report?.(`Searching Pitch Pickups timing (${index + 1}/${timings.length})`);
+        quick: timing => {
             const timing_windows = build(timing);
             const trial = quickTrial(config, timing_windows, window_cycle, logger, pickup_phase_cycles);
-            return trial.holds
-                ? { holds: true, output_full: outputFullTicks(trial.result), slow: slowPickups(trial.result), windows: timing_windows, run: trial.run }
-                : { holds: false, output_full: 0, slow: 0, windows: timing_windows, run: trial.run };
+            return { ...useOf(trial.holds, trial.result), windows: timing_windows, run: trial.run };
         },
+        // the first run of the quick trial says how the windows are used, so the other starts are only run for the best timings
+        screen: (timing, index) => {
+            report?.(`Searching Pitch Pickups timing (${index + 1}/${timings.length})`);
+            const result = firstRunOfQuickTrial(config, build(timing), window_cycle, logger);
+            return useOf(result.stability_check.holds, result);
+        },
+        // between two events of the clock the output-full ticks move by the same count with every tick of the offset
+        between: (first, last, step, steps) => first.holds !== last.holds || first.slow !== last.slow ? null
+            : { holds: first.holds, slow: first.slow, output_full: first.output_full + (last.output_full - first.output_full) * step / steps },
+        max_confirmations: MAX_CONFIRMATIONS,
         // the offsets of one window length are listed in order, so neighbours in the list are neighbours in time, and
         // the last offset is next to the first: the windows repeat every spacing
         neighbours: (a, b) => a.length === b.length,
-        wraps: true,
         tieBreak: (a, b) => a.quick.output_full - b.quick.output_full || a.quick.slow - b.quick.slow || a.candidate.length - b.candidate.length,
         // no timing has fewer than no output-full ticks and no slow pickups, nor a shorter window than the first length;
         // only on a period of whole ticks, where the count of output-full ticks cannot go below zero
