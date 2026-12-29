@@ -1454,6 +1454,7 @@ Each clock was recorded once on Factorio 2.1.24, from the backpressure start and
 | `ore-voider-overbeaconed` | Coordinated Sources (144, `fa0d547c`) | 7,200 | 24,000 of 24,000 | 6, 4 |
 | `lithium-silo-selected-staged` | Coordinated Sources (1,080, `d0c09aaa`) | 6,849 | 4,320 of 4,320 | 4,088, 344, 4,088 |
 
+The processing unit build has another clock since: [its new run](#the-clock-that-the-order-on-one-decider-moved).
 The runs, what they show and what they do not show are in [their own folder](../mechanics/shortened-neighbour-clocks/README.md). The summaries of the clocks before are in the
 `*-clock-history-controls.json` file of each family.
 
@@ -1470,3 +1471,16 @@ Each was recorded once on Factorio 2.1.24, uncached, from the backpressure start
 After the blocked output both take longer to recover than the clocks before: 4,138 ticks against 3,754, and 4,915 against 4,804.
 
 What the recordings do not show: the wakeups (nobody counted them in the game), a second run, another start or other losses. The summaries of the clocks before are in the `*-clock-history-controls.json` file of each family.
+
+## The clock that the order on one decider moved
+
+Of two inserters on one decider, the one wired last now acts first in the simulator too, as [the game does it](../mechanics/same-tick-switch/README.md). With that, the processing unit build got another clock.
+It was recorded once on Factorio 2.1.24, uncached, from the backpressure start and with the losses of the case. It holds.
+
+| Case | Clock (period) | Steady state | Baseline (net) | Ticks to recover after each release |
+| --- | --- | ---: | --- | --- |
+| `generated-as-is`, `generated-backed-up` (one run) | Coordinated Sources (24, `cc959dba`) | 7,204 | 4,800 of 4,800 | 4,072, 3,622 |
+
+The clock before took 4,253 and 3,621 ticks to recover.
+
+What the recording does not show: the wakeups (nobody counted them in the game), a second run, another start or other losses.

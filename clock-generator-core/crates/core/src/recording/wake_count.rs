@@ -327,7 +327,7 @@ struct Hand<'a> {
     emptied: Vec<u32>,
     /// The hand it is full with, by the item's place in the recording's items
     full_at: Vec<f64>,
-    /// The place of its decider in the order the deciders were built (`InserterSeries`)
+    /// Its place in the order in which the inserters are wired to their deciders (`InserterSeries`)
     decider_build_order: Option<f64>,
     /// Its place among the members of the update list, for one that a clock switches on (`InserterSeries`)
     scheduler_place: Option<f64>,
@@ -466,8 +466,8 @@ struct Recorded<'a> {
     alarms: Vec<Alarms>,
     /// Per inserter, from a first pass of the rule in which every take comes after: made where one is read
     joins: Vec<OnceCell<Joins>>,
-    /// The ticks in which an inserter is switched on whose decider's place is not known: the World sorts none of that tick's
-    /// by their deciders
+    /// The ticks in which an inserter is switched on whose place in the order of the wires is not known: the World sorts none
+    /// of that tick's by the wires
     unsorted: Bits,
     to_tick: usize,
     ticks: usize,
@@ -622,7 +622,7 @@ impl<'a> Recorded<'a> {
             hand.find_events(&alarms, to_tick);
         }
         let joins = hands.iter().map(|_| OnceCell::new()).collect();
-        // needs the full list of inserters, also those without a known place of their decider: one left out leaves its ticks sorted
+        // needs the full list of inserters, also those without a known place in the order of the wires: one left out leaves its ticks sorted
         let mut unsorted = Bits::new(ticks);
         for hand in hands.iter().filter(|hand| hand.decider_build_order.is_none() && hand.scheduler_place.is_some()) {
             for (tick, before, after) in hand.shown.changes() {
@@ -879,34 +879,31 @@ impl<'r, 'a> Pass<'r, 'a> {
         self.hand.away(tick, self.seen)
     }
 
-    /// Whether an inserter is updated after this one, at a container and a belt: of two switched on in one tick the other first
-    /// (at a container right for only one of the two: the game goes by the wires), of two woken in one part of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
+    /// Whether an inserter is updated after this one, at a belt: of two switched on in one tick the other first, of two woken in one part of a tick this one. A limit: which of two that joined in one part of a tick, or never joined, comes first is not recorded.
     /// Each of them asks for itself and gets the same answer, so a wakeup can be counted that is none, or one can be missed
     fn updated_after(&self, other: usize, tick: usize) -> bool {
         let join = self.recorded.joins_of(other).at(tick - 1);
         join < self.last_join || join == self.last_join && self.last_join % JOIN_PARTS != JOIN_SWITCH_ON
     }
 
-    /// The same of another at the same machine: of two switched on in one tick the one whose decider was built last comes first, as
-    /// the World updates them (`finish_controls`), and where the place of any switched on in that tick is not known, the one with the
-    /// later place in the update list's members. On one decider, or where neither order is known, the other first
-    fn updated_after_at_machine(&self, other: usize, tick: usize) -> bool {
+    /// The same of another at the same machine or container: of two switched on in one tick the one wired last comes first, as the
+    /// World updates them (`finish_controls`), and where the place of any switched on in that tick is not known, or both have one
+    /// place, the one with the later place in the update list's members. Where neither order is known, the other first
+    fn updated_after_by_wires(&self, other: usize, tick: usize) -> bool {
         self.updated_after(other, tick) || self.recorded.joins_of(other).at(tick - 1) == self.last_join
             && self.switched_on_first(&self.recorded.hands[other], self.recorded.unsorted.get((self.last_join / JOIN_PARTS) as usize))
     }
 
     fn switched_on_first(&self, other: &Hand, unsorted: bool) -> bool {
         let deciders = self.hand.decider_build_order.zip(other.decider_build_order);
-        if deciders.is_some_and(|(own, others)| own == others) {
-            return false;
-        }
-        let places = if unsorted { self.hand.scheduler_place.zip(other.scheduler_place) } else { deciders };
+        let one_place = deciders.is_some_and(|(own, others)| own == others);
+        let places = if unsorted || one_place { self.hand.scheduler_place.zip(other.scheduler_place) } else { deciders };
         places.is_some_and(|(own, others)| own > others)
     }
 
     fn taken_after(&self, tick: usize) -> bool {
         self.hand.taken_by.get(tick) && self.hand.sink_takers.iter()
-            .any(|&taker| self.recorded.hands[taker].grew.get(tick) && (!self.in_order || self.updated_after_at_machine(taker, tick)))
+            .any(|&taker| self.recorded.hands[taker].grew.get(tick) && (!self.in_order || self.updated_after_by_wires(taker, tick)))
     }
 
     fn fuel_put_in(&self, tick: usize) -> bool {
@@ -915,7 +912,7 @@ impl<'r, 'a> Pass<'r, 'a> {
 
     fn fuel_put_in_after(&self, tick: usize) -> bool {
         self.fuel_put_in(tick) && self.hand.source_feeders.iter()
-            .any(|&feeder| self.recorded.hands[feeder].fell.get(tick) && (!self.in_order || self.updated_after_at_machine(feeder, tick)))
+            .any(|&feeder| self.recorded.hands[feeder].fell.get(tick) && (!self.in_order || self.updated_after_by_wires(feeder, tick)))
     }
 
     /// A take of the tick by one of some inserters, updated after it
@@ -929,7 +926,7 @@ impl<'r, 'a> Pass<'r, 'a> {
     }
 
     fn may_come_after(&self, other: usize, tick: usize) -> bool {
-        !self.in_order || self.updated_after(other, tick)
+        !self.in_order || self.updated_after_by_wires(other, tick)
     }
 
     /// Whether another that moves items the same way moved another item than this hand waits with. One that moved the same item in
@@ -954,8 +951,8 @@ impl<'r, 'a> Pass<'r, 'a> {
     /// A take of the tick, from the machine or the container it puts into, by an inserter updated before it: its own update finds room
     fn room_came_before(&self, tick: usize) -> bool {
         let took = |other: usize| self.recorded.hands[other].grew.get(tick);
-        self.in_order && (self.hand.sink_takers.iter().any(|&taker| took(taker) && !self.updated_after_at_machine(taker, tick))
-            || self.hand.room_makers.iter().any(|&taker| took(taker) && !self.updated_after(taker, tick)))
+        self.in_order && (self.hand.sink_takers.iter().any(|&taker| took(taker) && !self.updated_after_by_wires(taker, tick))
+            || self.hand.room_makers.iter().any(|&taker| took(taker) && !self.updated_after_by_wires(taker, tick)))
     }
 
     /// What the other takers of its source, updated before it, took in the tick
@@ -963,7 +960,7 @@ impl<'r, 'a> Pass<'r, 'a> {
         if !self.in_order {
             return 0.0;
         }
-        self.hand.source_takers.iter().filter(|&&taker| self.recorded.hands[taker].grew.get(tick) && !self.updated_after_at_machine(taker, tick))
+        self.hand.source_takers.iter().filter(|&&taker| self.recorded.hands[taker].grew.get(tick) && !self.updated_after_by_wires(taker, tick))
             .fold(0.0, |items, &taker| items + self.recorded.hands[taker].taken(tick))
     }
 

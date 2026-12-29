@@ -109,7 +109,7 @@ describe('the property module', () => {
             expect([a.problems.length, b.problems.length].sort()).toEqual([0, 2]);
             const broken = a.problems.length > 0 ? a : b;
             expect(broken.problems[0]).toMatchObject({ property: 'decider-build-order', alternative: 'time_division_windows' });
-            expect(broken.problems[0].message).toMatch(/the check orders them -?1, the blueprint builds them -?1 \(decider numbers \d+ and \d+, check positions \d+ and \d+\)/);
+            expect(broken.problems[0].message).toMatch(/the check orders them -?1, the recorder wires them -?1 \(decider numbers \d+ and \d+, check positions \d+ and \d+\)/);
         });
 
         it('stable-holds-and-survives-loss: a stable verdict on a clock that does not survive the loss', () => {

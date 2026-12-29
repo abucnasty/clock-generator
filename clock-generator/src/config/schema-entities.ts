@@ -208,13 +208,13 @@ const EnableControlOverrideClockedSchema = z.object({
     ranges: z.array(EnableControlRangeSchema).min(1).describe("The enable windows of the entity, as tick ranges of the period."),
     window_cycle_ticks: z.number().int().positive().optional().describe("The period of these enable windows, in ticks; the default is the period of each clock."),
     /**
-     * Where the decider of these windows stands in the order the clock's deciders are built, 0 the first: set by the
-     * check of an exported clock, which builds them in the order of its blueprint. Of two inserters whose windows open
-     * in the same tick the game updates the one whose decider was built last first. Where it is left out on either
+     * Where the entity stands in the order in which the clock's entities are wired to their deciders, 0 the first: set by
+     * the check of an exported clock, which wires them as the recorder does. Of two inserters whose windows open
+     * in the same tick the game updates the one wired last to its decider first. Where it is left out on either
      * of two such inserters, the one that waits for the other's take goes a tick after it, the later of the two ticks
      * the game can have.
      */
-    decider_build_order: z.number().int().nonnegative().optional().describe("The position, from 0, of the decider combinator for these enable windows in the order of the clock's blueprint."),
+    decider_build_order: z.number().int().nonnegative().optional().describe("The position, from 0, of the entity in the order in which the entities of the clock are wired to their decider combinators."),
     /**
      * Ticks of circuit latency the ranges carry: set by the check of an exported clock, which moves the windows of its
      * deciders by the latency. A clock of the game counts from its start, so in that many ticks after it starts no

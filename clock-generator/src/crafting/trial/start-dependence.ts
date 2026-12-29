@@ -31,8 +31,8 @@ export interface ClockStart {
 /**
  * The judged start (`overrides.judged_start`: the backpressure start, or the cold start where it says "cold") with the clock
  * standing 0, 30, 300, 700 and 1000 ticks into its window cycle, the judged start with the competing inserters served in the
- * order of ascending config ids and in two random orders, and the judged start with the clock's window deciders built in
- * reverse order, as a build put down by robots can have them. The first is the one every clock is judged on. The ids and the
+ * order of ascending config ids and in two random orders, and the judged start with the clock's window deciders built, and
+ * the inserters wired to them, in reverse order, as a build put down by robots and wired by hand can have them. The first is the one every clock is judged on. The ids and the
  * labels keep the word cold for each judged start.
  */
 export const CLOCK_STARTS: readonly ClockStart[] = [

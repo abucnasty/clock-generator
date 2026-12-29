@@ -112,7 +112,9 @@ describe("the clocks of a build", () => {
     });
 
     it("say that the output falls short where one copy alone does not hold from every start, not that it does so after a stop", async () => {
-        const clocks = clocksOf(await loadBuild(config_paths.AUTOMATION_SCIENCE_240));
+        const build = await loadBuild(config_paths.AUTOMATION_SCIENCE_240);
+        // the sample with the numbers of its two inserters swapped: the one that puts packs on the belt is wired first, so it acts last when both open together
+        const clocks = clocksOf({ ...build, inserters: build.inserters.map(it => ({ ...it, id: 3 - it.id! })) });
         expect(clocks.map(it => it.refused_for)).toEqual([null, null, null, null, null, "output"]);
     });
 

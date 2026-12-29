@@ -226,14 +226,14 @@ function expanded<T>(changes: [number, T][], ticks: number): T[] {
  * science packs to a belt (inserter:1) and the one that feeds it from a belt (inserter:2);
  * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-.json.zst, the sample electromagnetic science build): the
  * inserter that feeds the plant from a belt (inserter:1) and two that take its science packs into a chest each
- * (inserter:2 and inserter:3, the one the game updates first).
+ * (inserter:2, the one the game updates first, and inserter:3).
  */
 const FRONT_EXIT = "wake-ups-capture-2.1.24.json.zst";
 const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
 
 interface CapturedClock { config: Config; windows: SerializableClockWindows; period: number }
 
-/** The place of each inserter's decider in the order the blueprint of the captured clock builds them */
+/** The place of each inserter in the order in which the recorder wires those of the captured clock to their deciders */
 const decidersOf = ({ config, windows, period }: CapturedClock) => deciderBuildOrderOf(config, windowMap(windows), period);
 
 function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; machines: WatchedMachine[]; ticks: number; woken: Map<string, number[]> } {
@@ -286,6 +286,17 @@ describe("the rule \"kept-lists\" against a period of the game", () => {
         expect(woken.get("inserter:1")).toContain(600);
         expect(woken.get("inserter:3")).toEqual(expect.arrayContaining([76, 267, 460]));
         expect(wokenIn(CHESTS)).toEqual(woken);
+    });
+
+    it("fills the hand of the one wired last first where one decider switches both takers on and the items do not fill both", () => {
+        const { clock } = readCommittedJson(path.join(__dirname, "..", "fixtures", CHESTS)) as { clock: CapturedClock };
+        const place = decidersOf(clock);
+        expect(place["inserter:2"]).toBe(place["inserter:3"] + 1);
+        const { inserters } = capture(CHESTS);
+        const [second, third] = ["inserter:2", "inserter:3"].map(id => inserters.find(it => it.inserter_id === id)!.held!);
+        // their first items are in their hands 4 ticks after the window's start
+        const hands = clock.windows["inserter:2"].map(({ start }) => [second[start + 4], third[start + 4]]).filter(([a, b]) => b > 0 && a !== b);
+        expect(hands).toEqual([[16, 15], [16, 15], [16, 15], [16, 15], [16, 15], [16, 15], [16, 14]]);
     });
 });
 
