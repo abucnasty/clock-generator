@@ -209,79 +209,89 @@ export default { test: { globals: true, sequence: { sequencer }, projects: ['ful
     // files of equal weight go to the shards in turn: the first shard has `half/a`, and each shard has one skipped file of `mixed`
     for (const file of ['half/a', 'skipped/a', 'mixed/a', 'mixed/b']) write(`${file}.test.ts`, `it.skip('is skipped', () => {});`);
     for (const file of ['half/b', 'mixed/c', 'mixed/d']) write(`${file}.test.ts`, `it('passes', () => {}); it.skip('is skipped', () => {});`);
-    const run = (projects: string[], ...args: string[]) => runVitest(dir, ['run', ...projects.flatMap(name => ['--project', name]), ...args]);
-
-    it.each([1, 2])('fails shard %i of 2 when a selected project has no test file, and names the project', index => {
-        const { status, output } = run(['full', 'empty'], `--shard=${index}/2`);
-        expect(output).toContain('No test file in the project empty');
-        expect(output).not.toContain('No test file in the project full');
-        expect(status).toBe(1);
-    });
-
-    it('passes when each selected project has a test file, also one that is in the other shard', () => {
-        for (const index of [1, 2]) expect(run(['full', 'other'], `--shard=${index}/2`), `shard ${index}`).toMatchObject({ status: 0 });
-    });
-
-    it('leaves a run without shards and one with a file filter as they are', () => {
-        expect(run(['full', 'empty'])).toMatchObject({ status: 0 });
-        expect(run(['full', 'empty'], '--shard=1/2', 'full/')).toMatchObject({ status: 0 });
-        expect(run(['full', 'other'], '--shard=1/2', 'full/')).toMatchObject({ status: 0 });
-    });
-
-    it('fails when there are fewer test files than shards', () => {
-        expect(run(['other'], '--shard=2/2')).toMatchObject({ status: 1 });
-    });
+    /** What the steps of test.yml that run a suite set, and a run on a developer's machine does not */
+    const required = { TESTS_REQUIRED: '1' };
+    const run = (env: Record<string, string>, projects: string[], ...args: string[]) => runVitest(dir, ['run', ...projects.flatMap(name => ['--project', name]), ...args], env);
 
     const report_files = [generation['outputFile.json']!, generation['outputFile.junit']!];
     /** A run with the reporters of the generation shards, and the text of the files they write */
-    const runWithReports = (projects: string[], ...args: string[]) => {
-        const done = run(projects, ...args, ...generation.reporter!.map(name => `--reporter=${name}`), `--outputFile.json=${report_files[0]}`, `--outputFile.junit=${report_files[1]}`);
+    const runWithReports = (env: Record<string, string>, projects: string[], ...args: string[]) => {
+        const done = run(env, projects, ...args, ...generation.reporter!.map(name => `--reporter=${name}`), `--outputFile.json=${report_files[0]}`, `--outputFile.junit=${report_files[1]}`);
         const reports = report_files.map(file => fs.readFileSync(path.join(dir, file), 'utf8'));
         for (const file of report_files) fs.rmSync(path.join(dir, file));
         return { ...done, reports };
     };
+    const no_file = 'No test file in the project';
     const no_test_ran = 'executed no test';
 
-    it('fails after a failed test and still writes the reports of the generation shards', () => {
-        const { status, output, reports } = runWithReports(['failing'], '--shard=1/2');
-        expect(status).toBe(1);
-        expect(output).not.toContain(no_test_ran);
-        for (const report of reports) expect(report).toContain('planted failure');
+    describe.each<[string, string[], string[], string]>([
+        ['an empty project in the first shard', ['full', 'empty'], ['--shard=1/2'], `${no_file} empty:`],
+        ['an empty project in the second shard', ['full', 'empty'], ['--shard=2/2'], `${no_file} empty:`],
+        ['an empty project without shards', ['full', 'empty'], [], `${no_file} empty:`],
+        ['a project that a file filter leaves without files', ['full', 'other'], ['--shard=1/2', 'full/'], `${no_file} other:`],
+        ['a shard with only skipped tests', ['half'], ['--shard=1/2'], `Shard 1 of 2 ${no_test_ran} of the project half:`],
+        ['a shard with only skipped tests, which a file filter selects', ['half'], ['--shard=1/2', 'half/'], `Shard 1 of 2 ${no_test_ran} of the project half:`],
+        ['a name filter that matches nothing', ['half'], ['--shard=2/2', '-t', 'no such test'], `Shard 2 of 2 ${no_test_ran} of the project half:`],
+        ['only skipped tests without shards', ['skipped'], [], `The run ${no_test_ran} of the project skipped:`],
+        ['a skipping project beside one that passes', ['full', 'skipped'], ['--shard=1/2'], `Shard 1 of 2 ${no_test_ran} of the project skipped:`],
+    ])('with %s', (_, projects, args, message) => {
+        it('fails where tests are required, names the project and writes the reports', () => {
+            const { status, output, reports } = runWithReports(required, projects, ...args);
+            expect(output).toContain(message);
+            // one message, about that project only
+            expect(output.match(new RegExp(`${no_file}|${no_test_ran}`, 'g'))).toHaveLength(1);
+            for (const report of reports) expect(report).toMatch(/passes|is skipped/);
+            expect(status).toBe(1);
+        });
+
+        it('passes where they are not, as Vitest alone does', () => {
+            const { status, output } = run({}, projects, ...args);
+            expect(output).not.toMatch(new RegExp(`${no_file}|${no_test_ran}`));
+            expect(status, output).toBe(0);
+        });
     });
 
-    it('fails a shard that has only skipped tests, says so and writes the reports', () => {
-        const { status, output, reports } = runWithReports(['half'], '--shard=1/2');
-        expect(output).toContain('Shard 1 of 2 executed no test of the project half');
-        for (const report of reports) expect(report).toContain('is skipped');
-        expect(status).toBe(1);
-        expect(run(['half'], '--shard=2/2')).toMatchObject({ status: 0 });
+    it('takes no other value of the variable for required', () => {
+        for (const value of ['', '0', 'true']) expect(run({ TESTS_REQUIRED: value }, ['skipped', 'empty']), value).toMatchObject({ status: 0 });
     });
 
-    it('fails a shard in which one project has only skipped tests, and names that one', () => {
-        const { status, output } = run(['full', 'skipped'], '--shard=1/2');
-        expect(output).toContain('Shard 1 of 2 executed no test of the project skipped');
-        expect(output).not.toContain('of the project full');
+    it('says why it fails whatever the reporter', () => {
+        const { status, output } = run(required, ['skipped', 'empty'], '--reporter=json', '--silent');
+        expect(output).toContain(`${no_file} empty:`);
+        expect(output).toContain(`${no_test_ran} of the project skipped:`);
         expect(status).toBe(1);
+    });
+
+    it('passes when each selected project has a test file, also one that is in the other shard', () => {
+        const outputs = [1, 2].map(index => {
+            const { status, output } = run(required, ['full', 'other'], `--shard=${index}/2`, '--reporter=verbose');
+            expect(status, output).toBe(0);
+            return output;
+        });
+        expect(outputs.filter(output => output.includes('✓ |other|'))).toHaveLength(1);
     });
 
     it('passes a shard in which some tests of a project are skipped and one runs', () => {
         for (const index of [1, 2]) {
-            const { status, output } = run(['mixed'], `--shard=${index}/2`);
+            const { status, output } = run(required, ['mixed'], `--shard=${index}/2`);
             expect(output, `shard ${index}`).toMatch(/Test Files +1 passed \| 1 skipped/);
             expect(status, `shard ${index}`).toBe(0);
         }
     });
 
-    it('lets skipped tests pass without shards, with a file filter and with a name filter', () => {
-        for (const args of [[], ['--shard=1/2', 'half/'], ['--shard=1/2', '-t', 'no such test']]) {
-            const { status, output } = run(['half'], ...args);
-            expect(output, args.join(' ')).toMatch(/Tests +.*skipped/);
-            expect(status, args.join(' ')).toBe(0);
-        }
+    it('fails when there are fewer test files than shards', () => {
+        expect(run({}, ['other'], '--shard=2/2')).toMatchObject({ status: 1 });
+    });
+
+    it('fails after a failed test and still writes the reports of the generation shards', () => {
+        const { status, output, reports } = runWithReports(required, ['failing'], '--shard=1/2');
+        expect(status).toBe(1);
+        expect(output).not.toContain(no_test_ran);
+        for (const report of reports) expect(report).toContain('planted failure');
     });
 
     it('leaves a file that cannot be loaded its own message', () => {
-        const { status, output } = run(['broken', 'full'], '--shard=1/2');
+        const { status, output } = run(required, ['broken', 'full'], '--shard=1/2');
         expect(output).toContain('planted import failure');
         expect(output).not.toContain(no_test_ran);
         expect(status).toBe(1);

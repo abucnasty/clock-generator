@@ -9,9 +9,10 @@ interface TestFile {
     project: { name: string };
 }
 
-/** What `mustRunTests` reads of Vitest */
+/** What `mustHaveFiles` and `mustRunTests` read of Vitest */
 interface VitestRun {
-    config: { shard?: Shard; testNamePattern?: RegExp };
+    config: { shard?: Shard };
+    projects: readonly { name: string }[];
     state: { getTestModules(): readonly { project: { name: string }; state(): string; children: { allTests(): Iterable<{ result(): { state: string } }> } }[] };
     logger: { error(message: string): void };
     onClose(run: () => void): void;
@@ -27,5 +28,5 @@ export function estimatedSeconds(shard: readonly ShardItem[], workers?: number):
 export function assignShards(items: readonly ShardItem[], count: number, workers?: number): ShardItem[][];
 export function secondsOf(keys: readonly string[], known: Readonly<Record<string, number>>): Map<string, number>;
 export function filesOfShard<File extends TestFile>(files: readonly File[], root: string, shard: Shard, durations: Readonly<Record<string, number>>, source: string): File[];
-export function hasFileFilter(config: object): boolean;
+export function mustHaveFiles(vitest: VitestRun, files: readonly TestFile[]): void;
 export function mustRunTests<File extends TestFile>(vitest: VitestRun, files: File[]): File[];

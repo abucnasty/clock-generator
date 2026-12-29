@@ -213,6 +213,100 @@ function lostReports(id: string, job: Job): string[] {
     ];
 }
 
+const packages = Object.fromEntries(['clock-generator', 'clock-generator-ui'].map(folder => [folder, JSON.parse(read(`${folder}/package.json`)) as { scripts: Record<string, string> }]));
+
+/** The runs of Vitest that a command starts, each as its arguments: by itself or through the npm scripts of the package in `folder` */
+function vitestRuns(command: string, folder: string): string[][] {
+    const wordsOf = (part: string) => (part.match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) ?? []).map(word => word.replace(/["']/g, ''));
+    return command.replace(/\$\{\{.*?\}\}/g, '<expression>').replace(/\\\n/g, ' ').split(/&&|\|\||[;|&\n]/).flatMap(part => {
+        const words = wordsOf(part);
+        const vitest = words.findIndex(word => /(^|\/)vitest(\.mjs)?$/.test(word));
+        if (vitest !== -1) return words[vitest + 1] === 'list' ? [] : [words.slice(vitest + 1)];
+        const npm = words.indexOf('npm');
+        if (npm === -1) return [];
+        const end = words.includes('--') ? words.indexOf('--') : words.length;
+        const own = words.slice(npm + 1, end);
+        const flag = own.findIndex(word => /^(-w|--workspace)$/.test(word));
+        const workspace = flag === -1 ? folder : own.splice(flag, 2)[1];
+        const name = /^(run|run-script)$/.test(own[0]) ? own[1] : /^(test|t)$/.test(own[0]) ? 'test' : undefined;
+        if (!name) return [];
+        const script = packages[workspace]?.scripts[name];
+        if (!script) throw new Error(`No script ${name} in ${workspace}`);
+        // npm gives the arguments to the last command of the script
+        return vitestRuns([script, ...words.slice(end + 1)].join(' '), workspace);
+    });
+}
+
+// the steps that run a whole suite, so that a test that nobody runs is a failure (clock-generator/ci/shards.cjs)
+const suite_steps = ['unit-shards / Unit tests', 'generation-shards / Generation tests', 'ui-shards / Unit tests', 'ui-samples-shards / Sample tests'];
+// the one run of Vitest that takes the tests of a folder out of the unit tests, which run whole beside it
+const docs_step = 'docs / Bold labels of the user topics';
+
+/** Every way in which the variable that makes tests required is not on exactly the steps that run a suite, each on the step itself */
+function wrongRequirements({ jobs, ...rest }: { jobs: Record<string, Job> }): string[] {
+    const named = (value: unknown) => JSON.stringify(value).includes('TESTS_REQUIRED');
+    return [
+        ...named(rest) ? ['the workflow names it'] : [],
+        ...Object.entries(jobs).flatMap(([id, { steps = [], ...job }]) => [
+            ...named(job) ? [`the job ${id} names it`] : [],
+            ...steps.flatMap(step => {
+                const name = `${id} / ${label(step)}`;
+                const { TESTS_REQUIRED: value, ...env } = step.env ?? {};
+                const suite = name !== docs_step && vitestRuns(step.run ?? '', folderOf(jobs[id], step)).length > 0;
+                return [
+                    ...suite && value !== '1' ? [`${name} runs a suite and sets ${value}`] : [],
+                    ...!suite && value !== undefined ? [`${name} runs no suite and sets it`] : [],
+                    ...named({ ...step, env }) ? [`${name} names it elsewhere`] : [],
+                ];
+            }),
+        ]),
+    ];
+}
+
+describe('the runs that must execute tests', () => {
+    it('are the four suites of test.yml, each by a variable of its own step', () => {
+        const running = Object.entries(workflow.jobs).flatMap(([id, job]) => job.steps!
+            .filter(step => vitestRuns(step.run ?? '', folderOf(job, step)).length > 0).map(step => `${id} / ${label(step)}`));
+        expect(running.sort()).toEqual([...suite_steps, docs_step].sort());
+        expect(wrongRequirements(workflow)).toEqual([]);
+        // it filters by folder: what else those projects have is not missing there
+        expect(vitestRuns(workflow.step('docs', 'Bold labels of the user topics').run!, 'clock-generator'))
+            .toEqual([['run', '--project', 'unit', '--project', 'unit-shared', 'tests/docs', '--reporter=default']]);
+        // no other workflow and no action sets it for them
+        const others = ['.github/workflows', '.github/actions', '.github/scripts'].flatMap(folder => readdirSync(path.join(repository, folder), { recursive: true, withFileTypes: true }))
+            .filter(entry => entry.isFile()).map(entry => path.relative(repository, path.join(entry.parentPath, entry.name))).filter(file => file !== path.normalize('.github/workflows/test.yml'));
+        expect(others.length).toBeGreaterThan(0);
+        expect(others.filter(file => read(file).includes('TESTS_REQUIRED'))).toEqual([]);
+    });
+
+    const change = (name: string, edit: (step: Step, job: Job) => void) => {
+        const [id, step_name] = name.split(' / ');
+        const changed = structuredClone({ env: workflow.env, jobs: workflow.jobs });
+        edit(changed.jobs[id].steps!.find(step => step.name === step_name)!, changed.jobs[id]);
+        return wrongRequirements(changed);
+    };
+
+    it.each(suite_steps)('finds the variable missing, off or on the job of %s', name => {
+        expect(change(name, step => { delete step.env!.TESTS_REQUIRED; })).toEqual([`${name} runs a suite and sets undefined`]);
+        expect(change(name, step => { step.env!.TESTS_REQUIRED = '0'; })).toEqual([`${name} runs a suite and sets 0`]);
+        expect(change(name, (step, job) => { delete step.env!.TESTS_REQUIRED; job.env = { TESTS_REQUIRED: '1' }; }))
+            .toEqual([`the job ${name.split(' / ')[0]} names it`, `${name} runs a suite and sets undefined`]);
+    });
+
+    it.each([
+        ['npx --no-install vitest run --project unit', 'clock-generator'], ['npm test', 'clock-generator-ui'], ['npm run test:generation -- --shard=1/2', 'clock-generator'],
+        ['npm ci && npm run -w clock-generator-ui test:fast', '.'], ['set -eu\nCI=1 node_modules/.bin/vitest run', '.'],
+    ])('finds a new step with %j that does not set it', (run, folder) => {
+        const step = { name: 'New', run, 'working-directory': folder };
+        expect(change('core / Tests', (_, job) => { job.steps!.push(step); })).toEqual(['core / New runs a suite and sets undefined']);
+    });
+
+    it('finds the variable on a step that runs no suite, on the docs checks and in a command', () => {
+        for (const name of ['unit-shards / Build', docs_step]) expect(change(name, step => { step.env = { TESTS_REQUIRED: '1' }; })).toEqual([`${name} runs no suite and sets it`]);
+        expect(change('unit-shards / Unit tests', step => { step.run = `TESTS_REQUIRED=0 ${step.run}`; })).toEqual(['unit-shards / Unit tests names it elsewhere']);
+    });
+});
+
 describe('test.yml on master pushes', () => {
     it('push-routing', () => {
         expect(workflow.on.push).toEqual({ branches: ['master'] });
@@ -514,7 +608,7 @@ describe('the compiled Rust core in test.yml', () => {
         }
         const loading = Object.keys(workflow.jobs).filter(id => workflow.steps(id).some(step => step.uses === './.github/actions/rust-core'));
         expect(loading.sort()).toEqual(Object.keys(loads).sort());
-        expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1' });
+        expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1', TESTS_REQUIRED: '1' });
     });
 
     it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master and prod', () => {

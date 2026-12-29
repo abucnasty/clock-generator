@@ -29,6 +29,36 @@ describe('the tests of the Rust core without its add-on', () => {
     });
 });
 
+// `--shard` alone asks for nothing: a run by hand may use it too
+describe('a shard of the tests of the Rust core on the source without the add-on', () => {
+    const run = (env: Record<string, string>) => runVitest(root,
+        ['run', '--project', 'core-replay-source', '--shard=1/1', '--reporter=verbose'], { CLOCK_CORE_ADDON: addon, ...env });
+    const no_test_ran = 'executed no test of the project core-replay-source';
+
+    it('skips with the reason where nothing is required', () => {
+        const { status, output } = run({});
+        expect(output).toMatch(/^ *Tests +\d+ skipped \(\d+\)$/m);
+        expect(output).toContain(`[no core add-on at ${addon}`);
+        expect(output).not.toContain(no_test_ran);
+        expect(status).toBe(0);
+    });
+
+    it('fails as executed no test where only tests are required', () => {
+        const { status, output } = run({ TESTS_REQUIRED: '1' });
+        expect(output).toContain(`[no core add-on at ${addon}`);
+        expect(output).not.toContain('Error: no core add-on');
+        expect(output).toContain(no_test_ran);
+        expect(status).toBe(1);
+    });
+
+    it('fails for the missing add-on where only that is required', () => {
+        const { status, output } = run({ CLOCK_CORE_REQUIRED: '1' });
+        expect(output).toContain(`Error: no core add-on at ${addon}`);
+        expect(output).not.toContain(no_test_ran);
+        expect(status).toBe(1);
+    });
+});
+
 it('the tests of the Rust core get their answers from the add-on', context => {
     // throws where the add-on is required
     const missing = coreMissing();

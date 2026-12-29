@@ -78,32 +78,51 @@ function filesOfShard(files, root, { index, count }, durations, source) {
     return mine.map(item => by_key.get(item.key));
 }
 
-/** Whether the command names test files. Vitest keeps the filters here for all its commands, but not in its types */
-const hasFileFilter = ({ _cliFilters }) => Boolean(_cliFilters?.length);
-
 /**
- * Gives the files back that a sequencer is about to sort, and lets the run fail when a project ran none of its tests in this shard: Vitest
- * passes a file whose tests are all skipped, so a suite that skips itself would look like one that passed. Only `--shard` (CI) asks for
- * this, and a file filter or a name filter leaves tests out on purpose. `vitest` is the instance the sequencer belongs to.
- *
- * It looks when Vitest closes, after the reporters wrote their files, whatever reporters the command line gives.
+ * Whether this run has to execute tests. Vitest passes over a selected project without a test file, and passes a file whose tests are all
+ * skipped, so a suite that is gone or skips itself would look like one that passed. TESTS_REQUIRED=1 makes the run fail then. The steps of
+ * test.yml that run a suite set it: a command does not tell what was meant, because a run by hand may use `--shard` or a filter as well.
  */
-function mustRunTests(vitest, files) {
-    const { shard, testNamePattern } = vitest.config;
-    if (!shard || testNamePattern || hasFileFilter(vitest.config)) return files;
-    const names = new Set(files.map(file => file.project.name));
+const testsRequired = () => process.env.TESTS_REQUIRED === '1';
+
+/** Lets the run fail with a message when Vitest closes, after the reporters wrote their files, whatever reporters the command line gives */
+function failAtClose(vitest, messages) {
     vitest.onClose(() => {
-        const modules = vitest.state.getTestModules();
-        for (const name of names) {
-            const own = modules.filter(module => module.project.name === name);
-            // a file that failed, or did not come to its end, made the run fail already, with a message of its own
-            if (own.some(module => !['passed', 'skipped'].includes(module.state()))) continue;
-            if (own.some(module => [...module.children.allTests()].some(test => test.result().state === 'passed'))) continue;
-            vitest.logger.error(`Shard ${shard.index} of ${shard.count} executed no test of the project${name && ` ${name}`}: every test of its files here is skipped`);
+        for (const message of messages()) {
+            vitest.logger.error(message);
             process.exitCode = 1;
         }
     });
+}
+
+/**
+ * Lets a run that has to execute tests fail when a selected project has none of `files`, the test files of the whole run before they are
+ * dealt out. `vitest` is the instance the sequencer belongs to.
+ */
+function mustHaveFiles(vitest, files) {
+    if (!testsRequired()) return;
+    const with_files = new Set(files.map(file => file.project.name));
+    const empty = vitest.projects.map(project => project.name).filter(name => !with_files.has(name));
+    if (empty.length > 0) failAtClose(vitest, () => [`No test file in the project ${empty.join(', ')}: with TESTS_REQUIRED=1 every selected project needs one`]);
+}
+
+/**
+ * Gives the files back that a sequencer is about to sort, those of the shard, and lets a run that has to execute tests fail when a project
+ * executed none of its tests in them. A project whose files all went to another shard is not looked for here.
+ */
+function mustRunTests(vitest, files) {
+    if (!testsRequired()) return files;
+    const { shard } = vitest.config;
+    // with shards the sequencer saw the files of the whole run when it dealt them out
+    if (!shard) mustHaveFiles(vitest, files);
+    const names = [...new Set(files.map(file => file.project.name))];
+    failAtClose(vitest, () => names.filter(name => {
+        const own = vitest.state.getTestModules().filter(module => module.project.name === name);
+        // a file that failed, or did not come to its end, made the run fail already, with a message of its own
+        return own.every(module => ['passed', 'skipped'].includes(module.state()))
+            && !own.some(module => [...module.children.allTests()].some(test => test.result().state === 'passed'));
+    }).map(name => `${shard ? `Shard ${shard.index} of ${shard.count}` : 'The run'} executed no test of the project${name && ` ${name}`}: every test of its files here is skipped`));
     return files;
 }
 
-module.exports = { estimatedSeconds, assignShards, secondsOf, filesOfShard, hasFileFilter, mustRunTests };
+module.exports = { estimatedSeconds, assignShards, secondsOf, filesOfShard, mustHaveFiles, mustRunTests };
