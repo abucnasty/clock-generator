@@ -29,12 +29,12 @@ const car = (slot_filters?: SlotFilterFormData[]) => containerChest(1, 'car', { 
 
 type Build = Pick<ConfigFormData, 'machines' | 'belts' | 'chests' | 'inserters'> & { drills?: NonNullable<ConfigFormData['drills']>['configs'] };
 const into_car = { type: 'chest', id: 1 } as const;
-const out_of_car = (sink: { type: 'machine' | 'belt' | 'chest'; id: number } = { type: 'machine', id: 1 }) => inserter(99, { source: into_car, sink });
+const outOfCar = (sink: { type: 'machine' | 'belt' | 'chest'; id: number } = { type: 'machine', id: 1 }) => inserter(99, { source: into_car, sink });
 /** An inserter for each item, from a belt of its own into container 1, and one that takes them to the circuit machine */
 const bring = (items: ItemRef[], fields: Partial<Build> = {}): Build => ({
     machines: [machine(1, { recipe: recipeRef('electronic-circuit') })],
     belts: items.map((item, index) => belt(index + 1, { lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: null, stack_size: 4 }] })),
-    inserters: [...items.map((_, index) => inserter(index + 1, { source: { type: 'belt', id: index + 1 }, sink: into_car })), out_of_car()],
+    inserters: [...items.map((_, index) => inserter(index + 1, { source: { type: 'belt', id: index + 1 }, sink: into_car })), outOfCar()],
     chests: [car()], ...fields,
 });
 
@@ -51,8 +51,8 @@ const wagon = (filtered: boolean): Build => {
     return { ...form, drills: drills?.configs, chests: form.chests.map(chest => filtered || chest.type !== 'cargo-wagon' ? chest : { ...chest, slot_filters: undefined }) };
 };
 const one_inserter = bring([], { belts: [belt(1, { lanes: [{ ingredient: iron, stack_size: 4 }, { ingredient: cable, stack_size: 4 }] })],
-    inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: into_car }), out_of_car()] });
-const drills_into_car = (...ores: ItemRef[]) => ores.map((item, index) => drill(index + 1, { mined_item_name: item, target: into_car }));
+    inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: into_car }), outOfCar()] });
+const drillsIntoCar = (...ores: ItemRef[]) => ores.map((item, index) => drill(index + 1, { mined_item_name: item, target: into_car }));
 /** Iron plate and copper cable in the car, moved on into the first and the last of `chests`, which feed the machine */
 const through = (chests: ChestFormData[], first = car()): Build => bring([iron, cable], { chests: [first, ...chests], inserters: [
     ...bring([iron, cable]).inserters.slice(0, 2),
@@ -71,8 +71,8 @@ describe('which containers get the warning', () => {
         { why: 'a machine places its results into it', items: names(iron, cable), build: bring([], { machines: [
             machine(1, { recipe: recipeRef('electronic-circuit') }), machine(2, { recipe: recipeRef('electronic-circuit-recycling'), result_target: into_car })] }) },
         { why: 'furnaces put iron plate and steel plate into a wagon that drills fill with ore', build: wagon(false), items: names(ore, steel, iron) },
-        { why: 'a drill brings one item and an inserter the other', items: names(coal, ore), build: bring([ore], { machines: [furnace], drills: drills_into_car(coal) }) },
-        { why: 'two drills and an inserter bring items', items: names(ore, coal, steel), build: bring([steel], { machines: [furnace], drills: drills_into_car(ore, coal) }) },
+        { why: 'a drill brings one item and an inserter the other', items: names(coal, ore), build: bring([ore], { machines: [furnace], drills: drillsIntoCar(coal) }) },
+        { why: 'two drills and an inserter bring items', items: names(ore, coal, steel), build: bring([steel], { machines: [furnace], drills: drillsIntoCar(ore, coal) }) },
         { why: 'the machine takes only its fuel', items: names(coal, steel), build: bring([coal, steel], { machines: [furnace] }) },
         { why: 'they reach the machine through a tank with a filtered slot for each', items: names(iron, cable), build: through([containerChest(2, 'tank', { slot_filters: [...slots(1, iron), ...slots(1, cable, 2)] })]) },
         { why: 'they reach the machine through a buffer chest for each', items: names(iron, cable), build: through([bufferChest(2, { item_filter: iron }), bufferChest(3, { item_filter: cable })]) },
@@ -90,15 +90,15 @@ describe('which containers get the warning', () => {
         { why: 'each item has a filtered slot, though others are free', build: bring([iron, cable], { chests: [car([...slots(1, iron), ...slots(1, cable, 2)])] }) },
         { why: 'each item has a filtered slot, and a tank stands before the machine', build: through([containerChest(2, 'tank', { slot_filters: [...slots(1, iron), ...slots(1, cable, 2)] })], car([...slots(1, iron), ...slots(1, cable, 2)])) },
         { why: 'the items leave to a tank that empties to a belt', build: bring([iron, cable], { chests: [car([...slots(1, iron)]), containerChest(2, 'tank', { slot_filters: [...slots(1, iron), ...slots(1, cable, 2)] })],
-            inserters: [...bring([iron, cable]).inserters.slice(0, 2), out_of_car({ type: 'chest', id: 2 }), inserter(5, { source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 3 } })] }) },
+            inserters: [...bring([iron, cable]).inserters.slice(0, 2), outOfCar({ type: 'chest', id: 2 }), inserter(5, { source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 3 } })] }) },
         { why: 'the items leave to an infinity chest that supplies a machine', build: through([infinityChest(2, { remove_unfiltered_items: true, item_filter: [{ item_name: iron, request_count: 200 }, { item_name: cable, request_count: 200 }] })]) },
         { why: 'every slot is filtered', build: bring([iron, cable], { chests: [car([...slots(40, iron), ...slots(40, cable, 41)])] }) },
         { why: 'every slot is filtered to one item or blocked', build: bring([iron, cable], { chests: [car([...slots(40, iron), ...slots(40, undefined, 41)])] }) },
-        { why: 'the items leave to a belt', build: bring([iron, cable], { inserters: [...bring([iron, cable]).inserters.slice(0, 2), out_of_car({ type: 'belt', id: 3 })] }) },
+        { why: 'the items leave to a belt', build: bring([iron, cable], { inserters: [...bring([iron, cable]).inserters.slice(0, 2), outOfCar({ type: 'belt', id: 3 })] }) },
         { why: 'the items leave to a chest', build: bring([iron, cable], { chests: [car(), infinityChest(2)],
-            inserters: [...bring([iron, cable]).inserters.slice(0, 2), out_of_car({ type: 'chest', id: 2 })] }) },
+            inserters: [...bring([iron, cable]).inserters.slice(0, 2), outOfCar({ type: 'chest', id: 2 })] }) },
         { why: 'the inserter into the machine is filtered to an item that nothing brings', build: bring([iron, cable], {
-            inserters: [...bring([iron, cable]).inserters.slice(0, 2), { ...out_of_car(), filters: [coal] }] }) },
+            inserters: [...bring([iron, cable]).inserters.slice(0, 2), { ...outOfCar(), filters: [coal] }] }) },
         { why: 'two inserters bring the same item', build: bring([iron, iron]) },
         { why: 'only a filter names the second item', build: bring([iron], { chests: [car(slots(1, cable))] }) },
         { why: 'the container is a rocket silo', build: bring([iron, cable], { chests: [containerChest(1, 'rocket-silo')] }) },
@@ -110,9 +110,9 @@ describe('which containers get the warning', () => {
     });
 
     it.each<{ why: string; build: Build }>([
-        { why: 'only they bring the items', build: bring([], { machines: [furnace], drills: drills_into_car(ore, coal) }) },
-        { why: 'an inserter brings an item too, and no machine takes any', build: bring([steel], { drills: drills_into_car(ore, coal),
-            inserters: [...bring([steel]).inserters.slice(0, 1), out_of_car({ type: 'belt', id: 3 })] }) },
+        { why: 'only they bring the items', build: bring([], { machines: [furnace], drills: drillsIntoCar(ore, coal) }) },
+        { why: 'an inserter brings an item too, and no machine takes any', build: bring([steel], { drills: drillsIntoCar(ore, coal),
+            inserters: [...bring([steel]).inserters.slice(0, 1), outOfCar({ type: 'belt', id: 3 })] }) },
     ])('keeps the advisory of the drills when $why', ({ build }) => {
         expect(found(build)).toEqual(['shared-drill-slots']);
     });
@@ -136,25 +136,25 @@ describe('the words, each part by what is true of the case', () => {
     const OTHER_WAYS = ' You can also set the filters here, under Filtered slots. Or use one container for each item.';
     const each_a_slot = `In the game, give each item a filtered slot of its own in the car, then import the build again.${OTHER_WAYS}`;
     const each_item = `In the game, filter slots of the car for each of these items, then import the build again.${OTHER_WAYS}`;
-    const no_filter = (room: string) => `A slot holds one kind of item. When one item stops for a while, the other can fill ${room}. The first item then has no room when it comes back, and the build does not go back to its rate by itself.`;
-    const cable_stops = (room: string) => `A slot holds one kind of item. When copper cable stops for a while, iron plate can fill ${room}. Copper cable then has no room when it comes back, and the build does not go back to its rate by itself.`;
+    const noFilter = (room: string) => `A slot holds one kind of item. When one item stops for a while, the other can fill ${room}. The first item then has no room when it comes back, and the build does not go back to its rate by itself.`;
+    const cableStops = (room: string) => `A slot holds one kind of item. When copper cable stops for a while, iron plate can fill ${room}. Copper cable then has no room when it comes back, and the build does not go back to its rate by itself.`;
     const several = (room: string) => `A slot holds one kind of item. When an item without a filtered slot stops for a while, the others can fill ${room}. That item then has no room when it comes back, and the build does not go back to its rate by itself.`;
     const ALL = 'all free slots', THE = 'the free slot';
     /** All but `count` slots blocked, after one slot filtered to each of `items` */
     const leaving = (count: number, ...items: ItemRef[]) => [...items.flatMap((item, index) => slots(1, item, index + 1)), ...slots(80 - count - items.length, undefined, items.length + 1)];
 
     it.each([
-        { why: 'two items', items: [iron, cable], filters: [], words: { title: TWO, what: both + free(80), why: no_filter(ALL),
+        { why: 'two items', items: [iron, cable], filters: [], words: { title: TWO, what: both + free(80), why: noFilter(ALL),
             fix: `In the game, filter slots of the car for iron plate and other slots for copper cable, then import the build again.${OTHER_WAYS}` } },
-        { why: 'two items and one free slot', items: [iron, cable], filters: leaving(1), words: { title: TWO, what: both + ONE_FREE, why: no_filter(THE), fix: each_a_slot } },
+        { why: 'two items and one free slot', items: [iron, cable], filters: leaving(1), words: { title: TWO, what: both + ONE_FREE, why: noFilter(THE), fix: each_a_slot } },
         { why: 'two items, the first filtered', items: [iron, cable], filters: slots(1, iron), words: { title: TWO,
-            what: `${both}${free(79)} Only iron plate has filtered slots.`, why: cable_stops(ALL),
+            what: `${both}${free(79)} Only iron plate has filtered slots.`, why: cableStops(ALL),
             fix: `In the game, filter slots of the car for copper cable too, then import the build again.${OTHER_WAYS}` } },
         { why: 'two items, the second filtered', items: [cable, iron], filters: slots(1, iron), words: { title: TWO,
-            what: `Copper cable and iron plate both go into the car.${free(79)} Only iron plate has filtered slots.`, why: cable_stops(ALL),
+            what: `Copper cable and iron plate both go into the car.${free(79)} Only iron plate has filtered slots.`, why: cableStops(ALL),
             fix: `In the game, filter slots of the car for copper cable too, then import the build again.${OTHER_WAYS}` } },
         { why: 'two items, one filtered, and one free slot', items: [iron, cable], filters: leaving(1, iron), words: { title: TWO,
-            what: `${both}${ONE_FREE} Only iron plate has filtered slots.`, why: cable_stops(THE),
+            what: `${both}${ONE_FREE} Only iron plate has filtered slots.`, why: cableStops(THE),
             fix: `In the game, filter the free slot of the car for copper cable, then import the build again.${OTHER_WAYS}` } },
         { why: 'three items', items: [iron, cable, coal], filters: [], words: { title: SEVERAL, what: all + free(80), why: several(ALL), fix: each_item } },
         { why: 'three items, two of them filtered', items: [iron, cable, coal], filters: leaving(4, iron, cable), words: { title: SEVERAL,
