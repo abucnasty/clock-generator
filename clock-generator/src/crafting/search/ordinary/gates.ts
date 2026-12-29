@@ -22,7 +22,7 @@ export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAl
 }
 
 /** Source of truth for which ordinary task groups may run given the clocks already found. */
-export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string }>(
+export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string; only_without_stable?: true }>(
     model: PreferenceModel, group: Exclude<Group, "region" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
     ranking: (row: T) => ClockRanking, cycle: number, exhaustive: boolean,
 ): { tasks: S[]; reason: string | null; incumbent?: StableClockOnOffer } {
@@ -32,8 +32,11 @@ export function gate<T extends { id: string; label: string; qualification?: Find
         incumbent: confirmationIncumbentWithModel(model, runs, ranking) };
     if (group === "uncounted") return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model),
         reason: "a stable clock with counted wake-ups ranks above every clock whose wake-ups the long run cannot count (wakeLessFallbacksToRun)" };
-    if (group === "fallback") return { tasks: nothingQualifiesWithModel(model, runs, ranking) ? tasks : [],
-        reason: "a clock made so far qualifies for Find" };
+    if (group === "fallback") {
+        if (!nothingQualifiesWithModel(model, runs, ranking)) return { tasks: [], reason: "a clock made so far qualifies for Find" };
+        const has_stable = stableClockOnOfferWithModel(model, runs, ranking) !== undefined;
+        return { tasks: tasks.filter(t => !has_stable || !t.only_without_stable), reason: "a clock made so far is stable (stableClockOnOffer)" };
+    }
     return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model), reason: "longer output swing count" };
 }
 
