@@ -3,6 +3,7 @@
 <map>
   <title>Clock generator: maintainer guide</title>
   <topicref href="glossary.md" format="mdita" type="reference"/>
+  <topicref href="testing.md" format="mdita" type="concept"/>
   <topicref href="site-and-sidecar-publishing.md" format="mdita" type="concept"/>
   <topicref href="run-the-ui-locally.md" format="mdita" type="task"/>
   <topicref href="release-a-version.md" format="mdita" type="task"/>
