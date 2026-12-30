@@ -257,8 +257,11 @@ An edit gives one of two results:
   (`belt_notices`)
 - `refused`, with a code, one sentence for the user and the entities that it is about. For `occupied` it also has the tile.
 
-The page gives each edit the `EditData`: the size, belt speed and module slots of each entity, and the modules that it takes.
-`editDataOf` makes it from the game data in the worker. It is plain JSON.
+The page gives each edit the `EditData`: the size, belt speed and module slots of each entity, the modules that it takes,
+and the reach of an inserter. `editDataOf` makes it from the game data in the worker. It is plain JSON.
+
+`inserterEndsIn` tells which entities an inserter would take from and drop into before it is placed. It uses the same rule as
+the import (`endFinderOf`), so the page shows what the read finds after the edit.
 
 `editInOneStep` makes one edit of several. They run one after the other, and each one gets the entity numbers that the earlier
 ones placed. The numbers and the notices are those of the whole step, so a notice follows its value to another tile. If one is refused, nothing changes, and `edit` tells which one. The page stores one build, so it is one step of **Undo**.

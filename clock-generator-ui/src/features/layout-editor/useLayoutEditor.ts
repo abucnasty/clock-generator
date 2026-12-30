@@ -114,19 +114,22 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
         if (edit_data === null) return null;
         return change(open => wanted(open, edit_data), joins);
     }, [edit_data, change]);
+    /** The edit as the parts change it before it is made */
+    const throughParts = useCallback((wanted: LayoutEdit) => parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted), [parts]);
+    const tryEdit = useCallback((wanted: LayoutEdit) => edit_data === null ? null : throughParts(wanted)(current.current.build, edit_data), [edit_data, throughParts]);
     // the setpoint, the research and the Advanced settings are edited outside the editor, and go through the parts all the same
     useLayoutEffect(() => {
         const onRefused = (text: string) => notify({ severity: 'warning', text });
         passEditsThrough({ onRefused, step: made => {
             const wanted: LayoutEdit = open => made(open);
-            const stepped = parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted);
+            const stepped = throughParts(wanted);
             if (stepped === wanted) return made;
             if (edit_data !== null) return open => stepped(open, edit_data);
             onRefused(STILL_LOADING);
             return editedTo;
         } });
         return () => passEditsThrough(null);
-    }, [edit_data, parts, passEditsThrough, notify]);
+    }, [edit_data, throughParts, passEditsThrough, notify]);
     const turn = useCallback(() => {
         if (held !== null) held.tool.turn?.();
         else if (current.current.selection.size > 0) edit(turnEntities([...current.current.selection], 1));
@@ -138,9 +141,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const tool = held?.key ?? null;
     const editor = useMemo((): Editor => ({
         build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
-        edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, look, setLook, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
-    }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, look, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
     useLayoutEffect(() => { current.current = editor; });
 
