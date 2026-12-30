@@ -158,6 +158,9 @@ const PAIRED: Paired[] = [
             // from the feeders at x 1049.5 to the taker at x 1060.5
             'belt lanes.0.supply_tiles: 11, sample none': [2],
             'belt lanes.1.supply_tiles: 11, sample none': [2],
+            // the entrance at x 1051.5; the one at x 1061.5 has no exit in the blueprint
+            'belt lanes.0.underground_entrances.0: -9, sample none': [2],
+            'belt lanes.1.underground_entrances.0: -9, sample none': [2],
         },
     },
 ];
