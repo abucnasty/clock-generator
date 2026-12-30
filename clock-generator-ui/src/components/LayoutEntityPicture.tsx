@@ -123,8 +123,8 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     /** Has a screen reader read this. The words that are on the page already would change nothing there, and not be read: they get a space at the end */
     const say = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
     const session = useRef<ToolSession>({});
-    /** The beacons of the selection as they were last drawn: a drag of many machines would draw hundreds again for each step */
-    const beacons = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options'>; canvas: HTMLCanvasElement } | null>(null);
+    /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
+    const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);
     const paintMarks = useCallback((again = false) => {
         const context = marks.current === null ? null : contextOf(marks.current, shown.current.size);
         if (context === null) return;
@@ -136,20 +136,34 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             it.paint?.(surface);
             context.restore();
         };
-        const kept = beacons.current?.of;
-        if (kept?.scene !== scene || kept.selection !== selection || kept.camera !== camera || kept.size !== size || kept.options !== options) beacons.current = null;
-        if (again && beacons.current === null && selection.size > 1) {
-            const made = makeCanvas(Math.ceil(size.width), Math.ceil(size.height));
-            if (made !== null && made.context !== null) {
-                paintSelectedBeacons(made.context, scene, selection, camera, options);
-                beacons.current = { of: { scene, selection, camera, size, options }, canvas: made.canvas };
-            }
+        const paintLayers = () => { for (const layer of layers) if (!layer.moving) paint(layer); };
+        const below = (ctx: CanvasRenderingContext2D) => paintSelectedBeacons(ctx, scene, selection, camera, options);
+        const above = (ctx: CanvasRenderingContext2D) => {
+            outlined(surfaceOf(ctx, scene, camera, size, options, 0), [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, SELECTED);
+            paintSelectedEnds(ctx, scene, selection, camera, options);
+        };
+        const kept = still.current?.of;
+        if (kept?.scene !== scene || kept.selection !== selection || kept.camera !== camera || kept.size !== size || kept.options !== options || kept.layers !== layers) still.current = null;
+        const width = Math.ceil(size.width), height = Math.ceil(size.height);
+        if (again && still.current === null && selection.size > 1) {
+            // one canvas where no layer is drawn between the two
+            const parts = layers.some(layer => !layer.moving) ? [below, above] : [(ctx: CanvasRenderingContext2D) => { below(ctx); above(ctx); }];
+            const canvases = parts.flatMap(part => {
+                const made = makeCanvas(width, height);
+                if (made === null || made.context === null) return [];
+                part(made.context);
+                return [made.canvas];
+            });
+            if (canvases.length === parts.length) still.current = { of: { scene, selection, camera, size, options, layers }, canvases };
         }
-        if (beacons.current !== null) context.drawImage(beacons.current.canvas, 0, 0, Math.ceil(size.width), Math.ceil(size.height));
-        else paintSelectedBeacons(context, scene, selection, camera, options);
-        for (const layer of layers) if (!layer.moving) paint(layer);
-        outlined(surface, [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, SELECTED);
-        paintSelectedEnds(context, scene, selection, camera, options);
+        if (still.current === null) {
+            below(context);
+            paintLayers();
+            above(context);
+        } else still.current.canvases.forEach((canvas, order) => {
+            if (order === 1) paintLayers();
+            context.drawImage(canvas, 0, 0, width, height);
+        });
         paint(session.current);
         if (ring !== null) outlined(surface, [ring], 4, RING);
     }, []);
