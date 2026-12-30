@@ -50,6 +50,9 @@ const endedAs = (comparison: Comparison, state: 'cancelled' | 'failed', error: s
     ...comparison, state, error, generator: ended(comparison.generator, state, now), backward_scheduling: ended(comparison.backward_scheduling, state, now),
 });
 
+/** A clock is the same one while its schedule is: a second pass of the generator can give another schedule the same ID */
+const scheduleOf = ({ id, output_binding }: ClockAlternativeView): string => JSON.stringify([id, output_binding]);
+
 /** Times one run and reports its figures */
 function stopwatch(report: (patch: Partial<ComparedRun>) => void) {
     const first_shown = new Map<string, number>();
@@ -61,9 +64,9 @@ function stopwatch(report: (patch: Partial<ComparedRun>) => void) {
         },
         show(clocks: ClockAlternativeView[]) {
             const now = performance.now() - started_at;
-            const stable = clocks.filter(isShownStable).map(({ id }) => id);
-            for (const id of stable) if (!first_shown.has(id)) first_shown.set(id, now);
-            report({ first_stable_ms: stable.length === 0 ? null : Math.min(...stable.map(id => first_shown.get(id)!)) });
+            const stable = clocks.filter(isShownStable).map(scheduleOf);
+            for (const schedule of stable) if (!first_shown.has(schedule)) first_shown.set(schedule, now);
+            report({ first_stable_ms: stable.length === 0 ? null : Math.min(...stable.map(schedule => first_shown.get(schedule)!)) });
         },
         end(best: ClockAlternativeView | null, reason: string | null) {
             report({ state: 'done', total_ms: performance.now() - started_at, best: best && bestOf(best), reason });

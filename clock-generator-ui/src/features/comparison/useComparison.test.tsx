@@ -209,6 +209,49 @@ describe('the longer last check of the best clock', () => {
     });
 });
 
+describe('a clock with its close windows merged', () => {
+    const sendMerged = () => {
+        now += 100;
+        last().send({ type: 'backward-scheduling-clocks', runId: 1, run: { signature: 'best', alternatives: [checkable('plain', 10)], merged_windows: { 0: checkable('merged', 4) } } });
+    };
+    const checked = () => last().requests('check-selected').map(it => it.clock);
+
+    it('is checked and compared in the place of the clock it replaces', async () => {
+        await startBackwardScheduling(clock('own', 7));
+        sendMerged();
+        await complete();
+        await answerCheck({ answer: 'holds' });
+        expect(checked()).toEqual([{ id: 'merged' }]);
+        expect(hook.comparison).toMatchObject({ better: 'backward_scheduling', backward_scheduling: { first_stable_ms: 100, best: { wake_ups_per_minute: 4 } } });
+    });
+
+    it('gives its place back where it falls short', async () => {
+        await startBackwardScheduling(clock('own', 7));
+        sendMerged();
+        await complete();
+        await answerCheck(falls_short);
+        await answerCheck({ answer: 'holds' });
+        expect(checked()).toEqual([{ id: 'merged' }, { id: 'plain' }]);
+        expect(hook.comparison).toMatchObject({ better: 'generator', backward_scheduling: { first_stable_ms: 200, best: { wake_ups_per_minute: 10 } } });
+    });
+});
+
+describe('the first stable clock of the generator', () => {
+    it.each([['another schedule', 'late', 500], ['the same schedule', 'early', 100]])('counts from when it was shown, where a second pass gives its ID to %s', async (_, output_binding, first_stable_ms) => {
+        const pool = await startGenerator();
+        const made = (binding: string) => ({ signature: binding, alternatives: [clock('own', 10, {}, { output_binding: binding, judged_output_wait: 300 })] });
+        const passAt = (wait: number) => ({ output_swing_pass: { wait, limit: { through_count: 4, wait, swing_ticks: 1200, placement: {} } } }) as unknown as ClockAlternativeContext;
+        now += 100;
+        answerPlan([], made('early'), { planner: pool[0], context: passAt(0) });
+        await flush();
+        expect(hook.comparison.generator).toMatchObject({ state: 'running', first_stable_ms: 100 });
+        now += 400;
+        answerPlan([], made(output_binding), { planner: pool.find(it => it.requests('plan').some(request => request.outputSwingWait === 300))!, context: passAt(300) });
+        await flush();
+        expect(hook.comparison.generator).toMatchObject({ state: 'done', first_stable_ms, total_ms: 500 });
+    });
+});
+
 describe('a run that does not end', () => {
     it('fails with the error of the generator', async () => {
         const pool = await startGenerator();

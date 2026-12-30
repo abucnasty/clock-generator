@@ -1,11 +1,11 @@
 import type { Config } from 'clock-generator/browser';
-import { withLongerRun } from 'clock-generator/light';
+import { followChange, rowsOf, withLongerRun } from 'clock-generator/light';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { generationCore } from '@/worker/coreClient';
 import { createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import type { WorkerRequest, WorkerResponse } from '@/worker/types';
-import { compareClocks, type OutputWait } from './clockOrder';
+import { listClocks, type OutputWait } from './clockOrder';
 
 /** Sends a request and waits for the first response that `read` gives a value for */
 type Ask = <T>(request: WorkerRequest, read: (response: WorkerResponse) => T | undefined) => Promise<T>;
@@ -62,8 +62,6 @@ export function checkBuild(config: Config, signal: AbortSignal): Promise<string 
     });
 }
 
-const clocksOf = (run: ClockAlternativeRunView): ClockAlternativeView[] => [...run.alternatives, ...(run.also ?? []).flatMap(clocksOf)];
-
 export interface BackwardSchedulingRun {
     config: Config;
     signal: AbortSignal;
@@ -77,25 +75,28 @@ export interface BackwardSchedulingRun {
 export function runBackwardScheduling({ config, signal, wait, onStart, onClocks }: BackwardSchedulingRun): Promise<{ best: ClockAlternativeView | null; refusal: string | null }> {
     return withNewWorker(signal, async ask => {
         const base = { runId: RUN_ID, config, streamLogs: false };
-        let clocks: ClockAlternativeView[] = [];
+        let runs: ClockAlternativeRunView[] = [];
+        const show = () => onClocks(listClocks(runs, wait).clocks);
         onStart();
         const { refusal } = await ask({ type: 'backward-scheduling', ...base }, response => {
             if (response.type === 'backward-scheduling-clocks') {
-                clocks = [...clocks, ...clocksOf(response.run)];
-                onClocks(clocks);
+                runs = [...runs, response.run];
+                show();
             }
             return response.type === 'backward-scheduling-completed' ? response : undefined;
         });
         for (;;) {
-            const best = [...clocks].sort((a, b) => compareClocks(a, b, wait)).at(0) ?? null;
+            const { best } = listClocks(runs, wait);
             // as the planner does: the check is of a clock that can be selected as one that holds, and each clock gets it once
             if (!best?.finished || !(best.ranking.meets_target_rate || best.verdict === 'stable')) return { best, refusal };
             const check = await ask({ type: 'check-selected', ...base, clock: best.finished },
                 response => response.type === 'task-completed' ? response.check : undefined);
             if (check.answer === 'holds') return { best, refusal };
-            const checked = { ...withLongerRun(best, check), finished: undefined };
-            clocks = clocks.map(clock => clock === best ? checked : clock);
-            onClocks(clocks);
+            // a clock that falls short with its close windows merged is listed without the merge again
+            const slot = runs.findIndex(run => rowsOf(run).includes(best));
+            runs = followChange({ runs }, { kind: 'marked', slot, offset: rowsOf(runs[slot]).indexOf(best), longer_run: check },
+                (clock, longer_run) => ({ ...withLongerRun(clock, longer_run), finished: undefined })).runs.filter(run => run !== null);
+            show();
         }
     });
 }

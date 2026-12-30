@@ -4,7 +4,7 @@ import { isFluidSetpoint } from "../../config/setpoint-check";
 import { default_logger } from "../../common/logger";
 import { withOutputWaitEvidence } from "../generate/output-swing-pass";
 import { buildRegionsOf, withBuildRegions } from "../graph/build-regions";
-import { SimulatorExecutionError } from "../plan/run-backend";
+import { SimulatorExecutionError, withSimulatorFailuresThrown } from "../plan/run-backend";
 import { withRunMemo } from "../plan/run-memo";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { CodedError } from "../run-log/maker-log";
@@ -34,10 +34,11 @@ function clocksOf(config: Config, options: GenerateClockOptions): AlternativeDef
 
 /**
  * Makes the clocks of Backward Scheduling without a generation: nothing that another run made is read. Each clock goes to `onRun`
- * as soon as it is checked. Returns why there is none, or null where there is one. An error that is no refusal is thrown.
+ * as soon as it is checked. Returns why there is none, or null where there is one. An error that is no refusal is thrown, also a
+ * failure of the simulator that the strategy takes for a period it cannot plan.
  */
 export function runBackwardSchedulingAlone(configuration: Config, options: GenerateClockOptions, onRun: (run: ClockAlternativeRun) => void): string | null {
-    return withRunMemo(() => withBuildFeeders(configuration, () => {
+    return withSimulatorFailuresThrown(() => withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         if (isFluidSetpoint(config)) return FLUID_SETPOINT;
         return withBuildRegions(buildRegionsOf(config), () => withOutputWaitEvidence(config, () => {
@@ -68,5 +69,5 @@ export function runBackwardSchedulingAlone(configuration: Config, options: Gener
             }
             return is_any_listed ? null : first_reason;
         }));
-    }));
+    })));
 }
