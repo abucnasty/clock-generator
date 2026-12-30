@@ -4,6 +4,7 @@ import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { containerClockCases, containerClockConfig } from "../../../tests/game/builds/container-clock-fixtures";
 import { DEFAULT_WARMUP_WINDOW_CYCLES } from "../plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
@@ -130,6 +131,18 @@ describe("the clocks of a build", () => {
         });
         expect(clocks.some(({ windows, window_cycle_ticks }) => Object.values(windows).some(ranges => ranges[0][0] === 0 && ranges.at(-1)![1] === window_cycle_ticks - 1))).toBe(true);
         expect(openings).toEqual([...openings].sort((a, b) => a - b));
+    });
+
+    it("come with the short windows first where the first clock wastes looks, and with the long ones where it wastes none", () => {
+        const tank = containerClockCases().find(it => it.name === "container-tank-mixed")!;
+        const longestOf = ({ windows }: ProposedClock) => Math.max(...windows["inserter:1"].map(([from, to]) => to - from + 1));
+        const longerBy = (config: Config) => {
+            const [first, second] = clocksOf(config);
+            return longestOf(first) - longestOf(second);
+        };
+        // windows of 1 and of 6 ticks. In the simulator the clock with the short ones has 4.7 wakeups a minute, the other one 7.0
+        expect(longerBy(withoutOutsideSupply(containerClockConfig(tank)))).toBe(1 - 6);
+        expect(longerBy(from_chest)).toBe(6 - 1);
     });
 
     it("are accepted only where they make their full output right after the simulator's warm-up, not a window cycle later", async () => {
