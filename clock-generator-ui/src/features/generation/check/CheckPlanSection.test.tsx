@@ -8,7 +8,7 @@ import { CheckPlanSection } from './CheckPlanSection';
 
 // The plan itself is under test in TransferPlanPanel.test.tsx; here, when the section shows it
 vi.mock('@/components/TransferPlanPanel', () => ({
-    TransferPlanPanel: () => <div role="table" aria-label="Swing Plan" />,
+    TransferPlanPanel: () => <div role="table" aria-label="Transfer plan" />,
 }));
 
 type Props = Parameters<typeof CheckPlanSection>[0];
@@ -19,13 +19,13 @@ let props: Props, rerender: ReturnType<typeof render>['rerender'];
 function show(changes: Partial<Props> = {}) {
     props = { ...props, ...changes };
     rerender(<CheckPlanSection {...props} />);
-    return screen.queryByRole('table', { name: 'Swing Plan' }) !== null;
+    return screen.queryByRole('table', { name: 'Transfer plan' }) !== null;
 }
 beforeEach(() => {
     props = { validation: valid(), check_status: 'valid', busy: false, onCheckOnly: vi.fn(), note: null };
     ({ rerender } = render(<CheckPlanSection {...props} />));
 });
-describe('the swing plan of the last check', () => {
+describe('the transfer plan of the last check', () => {
     it('is shown after a check, and stays while the next check runs', () => {
         expect(show()).toBe(true);
         expect(show({ validation: { status: 'running', config }, check_status: 'running', busy: true })).toBe(true);
@@ -49,9 +49,9 @@ describe('the swing plan of the last check', () => {
             + 'Generating may still use fewer swings in a row if this count does not hold the rate.');
         expect(said({ output_swings_per_cycle: 1, even_output_swings: 1, cycle_ticks: 32, used_lcm: 4, window_cycle_ticks: 128 }))
             .toContain('Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row, shared');
-        // no one count is true of every output machine: only the swing plan gives the swings
+        // no one count is true of every output machine: only the transfer plan gives the swings
         expect(said({ output_swings_per_cycle: 7, even_output_swings: undefined, cycle_ticks: 10_080, window_cycle_ticks: 10_080 }))
-            .toBe('Period: 10080 ticks. The swing plan gives the swings of each inserter. Generating may still use fewer swings if this plan does not hold the rate.');
+            .toBe('Period: 10080 ticks. The transfer plan gives the swings of each inserter and the items of each drill. Generating may still use fewer swings if this plan does not hold the rate.');
         expect(said({ counts: 'destroyed' }))
             .toContain('Each machine that destroys the item gets 2 input swings a period, 2 in a row, shared equally across the inserters that bring the item in.');
     });

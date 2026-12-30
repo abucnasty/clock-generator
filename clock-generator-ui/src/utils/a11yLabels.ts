@@ -77,7 +77,7 @@ export const SCROLL_REGION_NAMES = {
     transferTimeline: 'Transfer activity timeline',
     shiftRange: 'Shift range chart',
     swingComparison: 'Swing comparison chart',
-    swingPlan: 'Swing plan table',
+    transferPlan: 'Transfer plan table',
 } as const;
 
 /** The box the install steps' wiring list scrolls in, past 8 rows */

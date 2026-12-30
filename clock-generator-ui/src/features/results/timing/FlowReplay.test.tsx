@@ -7,7 +7,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import agricultureConfig from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250.json?raw';
-import { belt, bufferChest, build, drill, inserter, names, show } from '@/test/fixtures';
+import { belt, bufferChest, build, drill, inserter, machine, names, show } from '@/test/fixtures';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { DEFAULT_INSPECTION, validInspection } from '@/utils/timelineInspection';
 import { flowReplayIndex, flowReplaySnapshot } from '@/utils/flowReplay';
@@ -51,13 +51,13 @@ it('renders replay controls using an agricultural build with recorded fuel and m
     expect(snapshot.inventory.some(value => value.unit === 'MJ' && Number(value.value) > 0)).toBe(true);
     show(<FlowReplay config={config} recording={recording} tick={10} inspection={{ ...DEFAULT_INSPECTION, view: 'flow' }} cycle_ticks={96}
         onTick={() => {}} onChange={() => {}} />);
-    expect(screen.getByRole('combobox', { name: 'Swing scope' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Previous swing' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Transfer scope' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Previous transfer' })).toBeDefined();
     expect(screen.queryByRole('button', { name: /Add Entity/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const connections = screen.getByRole('list', { name: 'Connection legend' });
     expect(within(connections).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Selected or hovered route',
-        'Swing at this tick · item and quantity', 'Recent activity · no quantity', 'Selected entity outline']);
+        'Transfer at this tick · item and quantity', 'Recent activity · no quantity', 'Selected entity outline']);
     // the routes' legend comes before the states'
     expect(connections.compareDocumentPosition(screen.getByText('Entity states')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Flow replay legend' })).toBeDefined();
@@ -104,7 +104,7 @@ it('uses a pip and plain name for the drill ore caption', () => {
     expect.soft(within(caption).queryByTitle('Uncommon iron ore (iron-ore)')).not.toBeNull();
 });
 
-it('steps through swings and updates the selected detail, nodes and edges at the supplied tick', () => {
+it('steps through transfers and updates the selected detail, nodes and edges at the supplied tick', () => {
     const onTick = vi.fn();
     const onChange = vi.fn();
     const { container, rerender } = show(replay({ onTick, onChange }), { names: names({ 'iron-plate': 'Iron plate' }) });
@@ -120,7 +120,7 @@ it('steps through swings and updates the selected detail, nodes and edges at the
     expect(detail.textContent).toContain('Machine 1 · Waiting for ingredients · Craft 0%');
     expect(flow_props.edges?.some(edge => edge.ariaLabel?.startsWith('Pickup at tick'))).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next swing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next transfer' }));
     expect(onTick).toHaveBeenCalledWith(10);
     rerender(replay({ onTick, onChange, inspection, tick: 10 }));
     expect(detail.textContent).toContain('Machine 1 · Working · Craft 35% · 3 made · 4 Iron plate');
@@ -165,7 +165,7 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
     fireEvent.keyDown(ruler, { key: 'ArrowLeft' });
     expect(ruler.getAttribute('aria-valuenow')).toBe('19');
     expect(screen.queryByText(/Not recorded at tick/)).toBeNull();
-    fireEvent.click(within(short).getByRole('button', { name: 'Previous swing' }));
+    fireEvent.click(within(short).getByRole('button', { name: 'Previous transfer' }));
     expect(ruler.getAttribute('aria-valuenow')).toBe('10');
     for (const pane of [long, short]) expect(within(pane).getByText('Craft 35%')).toBeDefined();
 });
@@ -254,4 +254,24 @@ it('refits measured geometry on resize even with a historical saved viewport', (
     expect(fitBounds).not.toHaveBeenCalled();
     act(() => flow_store.setState({ width: 900, height: 500 }));
     expect(fitBounds).toHaveBeenCalledTimes(1);
+});
+
+it('says that the drops of a drill and the results of a recycler are not recorded, and only of their routes', () => {
+    const shown = (entity_id: string, build_config = config) => {
+        const { container, unmount } = show(replay({ config: build_config, recording: { ...recording, events: [] },
+            inspection: { ...DEFAULT_INSPECTION, entityId: entity_id, replayTransferScope: 'selection' } }));
+        const text = container.textContent;
+        unmount();
+        return text;
+    };
+    const not_recorded = 'The drops of a drill and the results of a recycler are not recorded.';
+    const none = 'No transfers were recorded for these routes. Choose Whole build to step through other transfers.';
+    expect(shown('drill:1')).toContain(not_recorded);
+    const recycler = formDataToConfig(build({
+        machines: [machine(1, { recipe: { name: 'iron-gear-wheel-recycling', quality: 'normal' }, result_target: { type: 'chest', id: 1 } })],
+        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } })], belts: [belt()], chests: [bufferChest()],
+    }));
+    expect(shown('machine:1', recycler)).toContain(not_recorded);
+    expect(shown('inserter:1', recycler)).toContain(none);
+    expect(shown('inserter:2')).toContain(none);
 });

@@ -283,7 +283,7 @@ function craftsPerWindowCycle(plan: OutputCyclePlan, machine: Machine, registry:
     const target = { item: plan.production_rate.machine_production_rate.item, counts: plan.production_rate.counts };
     const brought = targetInsertersOf(machine, target, registry)
         .map(inserter => plan.entity_transfer_map.get(inserter.entity_id))
-        .reduce((sum, planned) => planned === undefined ? sum : sum.add(planned.total_transfer_count.multiply(planned.stack_size)), fraction(0))
+        .reduce((sum, planned) => planned === undefined ? sum : sum.add(planned.total_transfer_count.multiply(planned.items_per_count)), fraction(0))
         .multiply(cycles);
     return destroyedTargetCrafts(machine, registry, target.item, brought).toDecimal();
 }

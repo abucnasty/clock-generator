@@ -9,7 +9,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
     let entities: Vec<Value> = t
         .entities
         .iter()
-        .map(|(id, items, stack)| {
+        .map(|(id, items, items_per_count)| {
             let (kind, number) = id.split_once(':').unwrap_or((id.as_str(), ""));
             let number: f64 = number.parse().unwrap_or(f64::NAN);
             json!({
@@ -17,7 +17,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
                 "entity_type": kind,
                 "entity_number": codec_number(number),
                 "item_transfers": items.iter().map(|(name, n, d)| json!({"item_name": name, "numerator": codec_number(*n), "denominator": codec_number(*d)})).collect::<Vec<Value>>(),
-                "stack_size": codec_number(*stack),
+                "items_per_count": codec_number(*items_per_count),
             })
         })
         .collect();

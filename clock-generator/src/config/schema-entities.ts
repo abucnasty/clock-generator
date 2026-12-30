@@ -249,33 +249,33 @@ const ValueReferenceConstantSchema = z.object({
 
 const ValueReferenceInventoryItemSchema = z.object({
     type: z.literal(ValueReferenceType.INVENTORY_ITEM).describe("INVENTORY_ITEM: the count of an item in the source or sink."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK."),
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK."),
     item_name: ItemRefSchema.describe("The name of the item to count.")
 });
 
 
 const ValueReferenceAutomatedInsertionLimitSchema = z.object({
     type: z.literal(ValueReferenceType.AUTOMATED_INSERTION_LIMIT).describe("AUTOMATED_INSERTION_LIMIT: the automated insertion limit of the source or sink for an item."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK."),
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK."),
     item_name: ItemRefSchema.describe("The name of the item.")
 });
 
 
 const ValueReferenceOutputBlockSchema = z.object({
     type: z.literal(ValueReferenceType.OUTPUT_BLOCK).describe("OUTPUT_BLOCK: the count of items at which the output of the source or sink is full."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK.")
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK.")
 });
 
 
 const ValueReferenceCraftingProgressSchema = z.object({
     type: z.literal(ValueReferenceType.CRAFTING_PROGRESS).describe("CRAFTING_PROGRESS: the crafting progress of the source or sink."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK.")
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK.")
 });
 
 
 const ValueReferenceBonusProgressSchema = z.object({
     type: z.literal(ValueReferenceType.BONUS_PROGRESS).describe("BONUS_PROGRESS: the productivity bonus progress of the source or sink."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK.")
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK.")
 });
 
 
@@ -287,7 +287,7 @@ const ValueReferenceHandQuantitySchema = z.object({
 
 const ValueReferenceMachineStatusSchema = z.object({
     type: z.literal(ValueReferenceType.MACHINE_STATUS).describe("MACHINE_STATUS: 1 when the source or sink shows the status, else 0."),
-    entity: EntityReferenceSchema.describe("The end of the inserter that the value comes from: SOURCE or SINK."),
+    entity: EntityReferenceSchema.describe("The end that the value comes from: SOURCE or SINK."),
     status: z.enum([
         MachineStatus.INGREDIENT_SHORTAGE,
         MachineStatus.WORKING,

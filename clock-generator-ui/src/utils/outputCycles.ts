@@ -3,7 +3,7 @@ import type { TimelineRange } from './timelineInspection';
 interface OutputCycle extends TimelineRange { partial: boolean }
 interface OutputCycles { cycle_ticks: number; end: number; count: number }
 
-/** The Swing Plan's saved cycle length defines the segments. Actual craft events do not define these boundaries.
+/** The transfer plan's saved cycle length defines the segments. Actual craft events do not define these boundaries.
  * Keep the model constant-sized even when a fractional cycle gives a large cycle count. */
 export function outputCycles(cycle_ticks: number, end: number): OutputCycles | null {
     if (!Number.isFinite(cycle_ticks) || cycle_ticks <= 0 || !Number.isFinite(end) || end <= 0) return null;

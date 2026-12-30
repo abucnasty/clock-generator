@@ -53,7 +53,7 @@ function exportHistory(
     const entity_transfer_map = EntityTransferCountMap.fromEntries([arm, shared_arm].map(id => {
         const entity = registry.getEntityByIdOrThrow(id);
         if (!Entity.isInserter(entity)) throw new Error("Expected a planned inserter");
-        return [id, { entity, item_transfers: [], total_transfer_count: fraction(1), stack_size: 1 }];
+        return [id, { entity, item_transfers: [], total_transfer_count: fraction(1), items_per_count: 1 }];
     }));
     const cycle: OutputCyclePlan = {
         total_duration, total_duration_ticks, entity_transfer_map,

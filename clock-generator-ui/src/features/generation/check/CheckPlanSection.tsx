@@ -22,7 +22,7 @@ interface CheckPlanSectionProps {
 }
 
 /**
- * The swing plan of the last check, in Advanced: how many swings each inserter makes each period. Any check makes
+ * The transfer plan of the last check, in Advanced: the swings of each inserter and the items of each drill each period. Any check makes
  * it, Generate's or Check only's; an edit since marks it out of date.
  */
 export function CheckPlanSection({
@@ -98,7 +98,7 @@ export function CheckPlanSection({
                         {`Period: ${ticksText(plan.window_cycle_ticks)} ticks. `}
                         {is_fluid ? `The output is a fluid, so no output inserter swings. ${copies === 1 ? 'The build' : 'Each copy'} makes `
                             + `${formatNumberText(rateDecimal(items_per_second) / copies * plan.window_cycle_ticks / TICKS_PER_SECOND)} of it in a period.`
-                            : plan.even_output_swings === undefined ? 'The swing plan gives the swings of each inserter. '
+                            : plan.even_output_swings === undefined ? 'The transfer plan gives the swings of each inserter and the items of each drill. '
                                 + 'Generating may still use fewer swings if this plan does not hold the rate.'
                             : `${machineSwingsText(plan.even_output_swings, plan.used_lcm, plan.counts)}, shared equally across `
                             + `${plan.counts === 'destroyed' ? 'the inserters that bring the item in' : 'its output inserters'}. `

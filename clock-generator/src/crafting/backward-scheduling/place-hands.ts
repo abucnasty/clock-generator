@@ -3,7 +3,7 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { fractionOf } from "../../entities/traits/ratio";
 import type { ItemTransfer } from "../sequence/cycle/swing-counts";
-import { itemKey, mainResultOf, singleSwingPlanOf, ticksPerCraftOf, type HandsByItem } from "./build-model";
+import { itemKey, mainResultOf, singleSwingPlanOf, ticksPerCraftOf, type TransfersByItem } from "./build-model";
 import type { PeriodPlan } from "./clock-checks";
 import { gcd, mod } from "./clock-parts";
 
@@ -152,7 +152,7 @@ function balancedHands(transfers: readonly ItemTransfer[], balanced: ReadonlyMap
  * The hands of a build in groups. Inserters that bring only fuel are left out, and those that pass both sides of the
  * build. `balanced` has the hands that every station gets as much from as is taken out of it (`balance`).
  */
-export function handPlanOf(config: Config, facts: PlannerFacts, balanced: HandsByItem): HandPlan {
+export function handPlanOf(config: Config, facts: PlannerFacts, balanced: TransfersByItem): HandPlan {
     const { plan } = singleSwingPlanOf(config);
     const hands_of = new Map<string, { item: string; hands: Fraction }[]>();
     for (const [{ id }, { item_transfers }] of plan.entity_transfer_map) hands_of.set(id, balancedHands(item_transfers, balanced.get(id)));

@@ -79,7 +79,7 @@ interface OverridesFormProps {
     /** The start every clock is judged from; none named is the backpressure start */
     judged_start?: NonNullable<ConfigFormData['overrides']>['judged_start'];
     onUpdate: (field: 'terminal_swing_count' | 'search_for_fewer_wake_ups' | 'judged_start', value: number | boolean | NonNullable<ConfigFormData['overrides']>['judged_start'] | undefined) => void;
-    /** The swing plan of the last check, under the fields */
+    /** The transfer plan of the last check, under the fields */
     plan_slot?: ReactNode;
     /** Closed on a first visit, and again when the build is replaced (Import, Paste, Reset) */
     expanded: boolean;
