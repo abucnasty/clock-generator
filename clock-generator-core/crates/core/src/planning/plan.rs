@@ -137,8 +137,8 @@ pub struct PlanDrill {
     pub out_per_tick: f64,
 }
 
-/// `DRILL_ITEMS_PER_SWING` (balance.ts 60): the unit in which the plan counts a drill's items, its "hand"
-pub const DRILL_ITEMS_PER_SWING: f64 = 16.0;
+/// `DRILL_PLAN_UNIT` (balance.ts): the unit in which the plan counts a drill's items
+pub const DRILL_PLAN_UNIT: f64 = 16.0;
 
 impl PlanInserter {
     /// handSizeFor: the hand of a carried item, else the configured one
@@ -176,7 +176,8 @@ pub struct Transfer {
     pub items: Vec<(ItemRef, Fraction)>,
     pub total: Fraction,
     pub needed: Option<Fraction>,
-    pub stack: f64,
+    /// The items of one count: an inserter's hand of the first item it carries; `DRILL_PLAN_UNIT` for a drill
+    pub items_per_count: f64,
 }
 
 /// An unplanned inserter's clock (unplanned-inserter-clock.ts InserterClock)
@@ -273,7 +274,7 @@ impl Plan {
         let mut expected = 0.0;
         for t in &self.transfers {
             if self.all_output_inserters.contains(&t.entity) {
-                expected += self.output_hands(t).to_decimal() * t.stack * self.recipe_lcm;
+                expected += self.output_hands(t).to_decimal() * t.items_per_count * self.recipe_lcm;
             }
         }
         expected
@@ -830,18 +831,18 @@ impl View<'_> {
             }
             if !items.is_empty() {
                 let stack = self.hand_of(&entity, &items[0].0)?;
-                listing.add(Transfer { entity: entity.clone(), items: items.clone(), total, needed: None, stack })?;
+                listing.add(Transfer { entity: entity.clone(), items: items.clone(), total, needed: None, items_per_count: stack })?;
                 self.fillers_of(&entity, &total, &items, listing, asked, &[])?;
             }
         }
         // the drills that place into the machine, after its inserters: an even share of the item among them, in
-        // DRILL_ITEMS_PER_SWING items a "swing" (the placed results above left no ratio for their items)
+        // units of DRILL_PLAN_UNIT items (the placed results above left no ratio for their items)
         let drill_edges: Vec<&Edge> = self.into(machine).filter(|e| e.via == Via::Placement && self.build.is_drill(&e.entity)).collect();
         for e in &drill_edges {
             let Some((_, ratio)) = ratios.iter().find(|(i, _)| *i == e.item) else { continue };
             let drills = drill_edges.iter().filter(|d| d.item == e.item).count();
-            let hands = ratio.mul(output_items)?.div(&parse(drills as f64)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
-            listing.add(Transfer { entity: e.entity.clone(), items: vec![(e.item.clone(), hands)], total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
+            let count = ratio.mul(output_items)?.div(&parse(drills as f64)?)?.div(&parse(DRILL_PLAN_UNIT)?)?;
+            listing.add(Transfer { entity: e.entity.clone(), items: vec![(e.item.clone(), count)], total: count, needed: None, items_per_count: DRILL_PLAN_UNIT })?;
         }
         Ok(())
     }
@@ -935,7 +936,7 @@ impl View<'_> {
             }
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
-                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, items_per_count: stack })?;
                 self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
@@ -947,9 +948,9 @@ impl View<'_> {
         let path = &[path, &[self.step_of(downstream)]].concat();
         for edge in self.into(belt).filter(|edge| edge.via == Via::Placement && self.build.is_drill(&edge.entity)) {
             let Some((item, hands)) = taken.iter().find(|(item, _)| *item == edge.item) else { continue };
-            let hands = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_ITEMS_PER_SWING)?)?;
-            listing.add(Transfer { entity: edge.entity.clone(), items: vec![(item.clone(), hands)],
-                total: hands, needed: None, stack: DRILL_ITEMS_PER_SWING })?;
+            let count = hands.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(DRILL_PLAN_UNIT)?)?;
+            listing.add(Transfer { entity: edge.entity.clone(), items: vec![(item.clone(), count)],
+                total: count, needed: None, items_per_count: DRILL_PLAN_UNIT })?;
         }
         let direct = self.fillers(belt);
         let through_splitters = self.splitter_feeds_of(downstream);
@@ -977,7 +978,7 @@ impl View<'_> {
             }
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
-                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, items_per_count: stack })?;
                 self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
@@ -1010,7 +1011,7 @@ impl View<'_> {
             }
             if !items.is_empty() {
                 let stack = self.hand_of(filler, &items[0].0)?;
-                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
+                listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, items_per_count: stack })?;
                 self.fillers_of(filler, &total, &items, listing, asked, path)?;
             }
         }
@@ -1279,7 +1280,7 @@ fn fuel_rounded_up(with_fuel: &Transfer, without_fuel: Option<&Transfer>) -> Res
     for (_, h) in &items {
         total = total.add(h)?;
     }
-    Ok(Transfer { entity: with_fuel.entity.clone(), items, total, needed: Some(with_fuel.total), stack: with_fuel.stack })
+    Ok(Transfer { entity: with_fuel.entity.clone(), items, total, needed: Some(with_fuel.total), items_per_count: with_fuel.items_per_count })
 }
 
 /// One output machine's seed: its machine, takers (entity, hand, part of its output swings) and feeders (entity, hand)
@@ -1303,13 +1304,13 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
         let swings = shares.get(o.machine.as_str()).unwrap_or(swings);
         for (entity, h, part) in &o.takers {
             let hands = swings.mul(part)?;
-            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, stack: *h })?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, items_per_count: *h })?;
         }
         if !o.feeders.is_empty() {
             let per_feeder = swings.mul(&parse(hand)?)?.div(&parse(o.feeders.len() as f64)?)?;
             for (entity, h) in &o.feeders {
                 let hands = per_feeder.div(&parse(*h)?)?;
-                listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, stack: *h })?;
+                listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, items_per_count: *h })?;
             }
         }
         ask(&mut direct.machines, &o.machine, swings.mul(&parse(hand)?)?)?;
@@ -1699,7 +1700,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
             for outlet in outlets {
                 let stack = outlet.hand_for(&item.item);
                 let hands = per_outlet.div(&parse(stack)?)?;
-                transfers.add(Transfer { entity: outlet.key.clone(), items: vec![(item.item.clone(), hands)], total: hands, needed: None, stack })?;
+                transfers.add(Transfer { entity: outlet.key.clone(), items: vec![(item.item.clone(), hands)], total: hands, needed: None, items_per_count: stack })?;
             }
         }
     }
@@ -1822,14 +1823,14 @@ fn balance_destroyed(view: &View, machines: &[&PlanMachine], item: &ItemRef, han
     for s in &seeds {
         for entity in &s.bringing {
             let h = hands.div(&parse(s.bringing.len() as f64)?)?;
-            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), h)], total: h, needed: None, stack: view.hand_of(entity, item)? })?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), h)], total: h, needed: None, items_per_count: view.hand_of(entity, item)? })?;
         }
         for (result, takers) in &s.results {
             let per_taker = view.per_craft_of(&s.machine.key, Some(result))?.mul(&s.crafts)?.div(&parse(takers.len() as f64)?)?;
             for taker in takers {
                 let stack = view.hand_of(taker, result)?;
                 let h = per_taker.div(&parse(stack)?)?;
-                listing.add(Transfer { entity: taker.clone(), items: vec![(result.clone(), h)], total: h, needed: None, stack })?;
+                listing.add(Transfer { entity: taker.clone(), items: vec![(result.clone(), h)], total: h, needed: None, items_per_count: stack })?;
             }
         }
         let items = s.crafts.mul(&view.per_craft_of(&s.machine.key, None)?)?;

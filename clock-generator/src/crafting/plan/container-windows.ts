@@ -48,13 +48,13 @@ export function withContainerWindows(windows: Map<string, OpenRange[]>, config: 
 function turnsOfPlan(paths: OutputPath[], run: BuildRun): (feeders: Inserter[]) => OpenRange[][] | null {
     const itemsOf = ({ entity_id }: Inserter) => {
         const planned = run.swing_counts.get(entity_id);
-        return planned === undefined ? 0 : planned.total_transfer_count.toDecimal() * planned.stack_size;
+        return planned === undefined ? 0 : planned.total_transfer_count.toDecimal() * planned.items_per_count;
     };
     const taken_out = paths.flatMap(it => it.containers.length === 0 ? it.feeders : it.takers).reduce((sum, it) => sum + itemsOf(it), 0);
     const plan_cycles = run.total_expected_output / taken_out;
     const window_cycle = Number(run.duration.exact_ticks ?? run.duration.ticks);
     return feeders => {
-        const items_per_turn = feeders.map(it => run.swing_counts.get(it.entity_id)?.stack_size ?? 1).reduce((a, b) => a * b / gcdNumberSigned(a, b));
+        const items_per_turn = feeders.map(it => run.swing_counts.get(it.entity_id)?.items_per_count ?? 1).reduce((a, b) => a * b / gcdNumberSigned(a, b));
         const rounds = Math.round(itemsOf(feeders[0]) * plan_cycles / items_per_turn * 1e6) / 1e6;
         const turn_ticks = window_cycle / (rounds * feeders.length);
         if (!Number.isInteger(rounds) || rounds < 1 || turn_ticks < 2 + MARGIN_SHIFT_TICKS) return null;

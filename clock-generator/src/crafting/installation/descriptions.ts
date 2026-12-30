@@ -14,7 +14,7 @@ import { GENERATOR, GENERATOR_SITE_TEXT } from "../../generator";
 import { ChestType } from "../../common/entity-types";
 import { entityLabel } from "../../common/entity-label";
 import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../../entities";
-import { DRILL_ITEMS_PER_SWING } from "../plan";
+import { DRILL_PLAN_UNIT } from "../plan";
 import { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { endpointKindOf, WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./wiring-summary";
 
@@ -383,7 +383,7 @@ export function plannedDescriptionLines(
     const drill = EntityId.isDrill(entity_ids[0]);
     const counts = Array.from(new Set(swings_a_window_cycle.map(it => it.swings.toDecimal()))).sort((a, b) => a - b);
     const swingsOf = (count: number) => swings_a_window_cycle.find(it => it.swings.toDecimal() === count)!.swings;
-    const countText = (swings: Fraction) => formatCount(drill ? swings.multiply(DRILL_ITEMS_PER_SWING) : swings);
+    const countText = (swings: Fraction) => formatCount(drill ? swings.multiply(DRILL_PLAN_UNIT) : swings);
     let what: string;
     let counts_detail: { named: string; numbered: string } | undefined;
     if (counts.length > 1) {

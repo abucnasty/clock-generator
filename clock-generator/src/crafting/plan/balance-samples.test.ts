@@ -13,7 +13,7 @@ import { destroyedTargetBalance, madeTargetBalance, transfersOfBalance } from ".
 import { buildOutputInsertersOf, destroyedTargetCrafts, type EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../generate/target-production-rate";
-import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "./balance";
+import { Balance, balanceBuildOf, DRILL_PLAN_UNIT, windowCycleCyclesOf } from "./balance";
 import { destroyedTargetBasisOf } from "./allocation/exhaust";
 
 /**
@@ -32,7 +32,7 @@ function linesOf(map: EntityTransferCountMap): string[] {
         it.item_transfers.map(transfer => `${itemLabel(transfer.item_name)} ${transfer.transfer_count}`).join(", "),
         `total ${it.total_transfer_count}`,
         ...(it.needed_transfer_count === undefined ? [] : [`needed ${it.needed_transfer_count}`]),
-        `hand ${it.stack_size}`,
+        `hand ${it.items_per_count}`,
     ].join(" | "));
 }
 
@@ -93,7 +93,7 @@ describe("the balance equations of a cycle", () => {
                 recorded[run.label] = outcomeOf(() => transfersOfBalance(run.balance, registry));
                 const { transfers } = run.balance;
                 const cycles = windowCycleCyclesOf(transfers);
-                expect(transfers.flatMap(it => it.items).every(it => it.hands.multiply(cycles).get_denominator === 1), run.label).toBe(true);
+                expect(transfers.flatMap(it => it.items).every(it => it.count.multiply(cycles).get_denominator === 1), run.label).toBe(true);
             }
             await expect(`${JSON.stringify({ sample: key, ...recorded }, null, 2)}\n`)
                 .toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.balance.json`));
@@ -115,8 +115,8 @@ describe("the balance equations of a cycle", () => {
                     return made.divide(perCraft(placer, main(placer))).multiply(perCraft(placer, edge.item));
                 }
                 const transfer = balance.transfers.find(it => it.entity === edge.entity);
-                const hands = (transfer?.items ?? []).filter(it => sameItem(it.item, edge.item)).reduce((sum, it) => sum.add(it.hands), fraction(0));
-                return hands.multiply(edge.hand ?? DRILL_ITEMS_PER_SWING);
+                const hands = (transfer?.items ?? []).filter(it => sameItem(it.item, edge.item)).reduce((sum, it) => sum.add(it.count), fraction(0));
+                return hands.multiply(edge.hand ?? DRILL_PLAN_UNIT);
             };
             // fuel brought by an inserter of its own has a clock of its own: the cycle does not plan it
             const ownFuel = (demand: ReturnType<typeof demandOf>["demands"][number]) => demand.kind === "input"

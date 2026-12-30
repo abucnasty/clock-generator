@@ -104,7 +104,7 @@ describe("an inserter that names its prototype and quality", () => {
         const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 8 * sample.setpoint.copies } };
         const result = generateClockForConfig(config);
         expect(result).toBeDefined();
-        const hands = new Map(result.serializable_transfer_plan.entities.map(planned => [planned.entity_number, planned.stack_size]));
+        const hands = new Map(result.serializable_transfer_plan.entities.map(planned => [planned.entity_number, planned.items_per_count]));
         expect(hands).toEqual(new Map([[1, 16], [2, 4]]));
     });
 });
