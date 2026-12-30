@@ -13,8 +13,9 @@ import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 import { outputLineComponents, type OutputLines } from './output-lines';
 import { canonical, clone, equalValues, own, without } from './plain-data';
-import { copyOffsetOf, orderByPlace, type Place } from './copy-gap';
+import { copyCuts, copyOffsetOf, lineUp, type CopyCut, type Place } from './copy-gap';
 import { orderOfParts, type UnitPart } from './unit-order';
+import { listed, unitsText } from './unit-text';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
 export interface RetainedConversionEntity { sourceIndex: number; sourceId?: number; resultId: number }
@@ -465,23 +466,6 @@ export function repeatedUnitStructure(given: RepeatedUnitSource): RepeatedUnitSt
     }
 }
 
-/** Numbers in a sentence, runs of three or more as "a to b": [1, 2, 4, 5, 6] is "1, 2 and 4 to 6" */
-function listed(numbers: readonly number[]): string {
-    const parts: string[] = [];
-    for (let at = 0; at < numbers.length;) {
-        let end = at;
-        while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end++;
-        if (end - at >= 2) parts.push(`${numbers[at]} to ${numbers[end]}`);
-        else for (let k = at; k <= end; k++) parts.push(String(numbers[k]));
-        at = end + 1;
-    }
-    return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
-/** "Group 3 (machine 3)", "groups 1, 2 and 4 (machines 1, 2 and 4 to 9)": units by their place in the order of their lowest machine */
-function unitsText(numbers: readonly number[], machines: readonly number[], capital: boolean): string {
-    const word = numbers.length === 1 ? 'group' : 'groups';
-    return `${capital ? word.charAt(0).toUpperCase() + word.slice(1) : word} ${listed(numbers)} (${machines.length === 1 ? 'machine' : 'machines'} ${listed(machines)})`;
-}
 /**
  * The paste-only differences a refusal names: where the units are copies of each other but for this one property, the units
  * that differ are named. Each stays a refusal: a candidate with and without the difference does not give the same checks.
@@ -654,9 +638,28 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
     return plan;
 }
 
+type PartneredResult = (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }>;
+
+/**
+ * The copies by what stands where and how it is joined, whatever order the rows are in: the first of `copyCuts` that the check of
+ * the candidate accepts. Only for `equalCopiesOf` (equal-copies.ts)
+ */
+export function convertJoinedUnits(given: Config): Extract<PartneredResult, { kind: 'available' }> | null {
+    const config = withByProductLanes(withoutPastedBuild(canonicalRate(given)));
+    try {
+        const groups = groupedUnits(config, analyze(config, ConfigSchema, 'joined'), 'joined');
+        for (const cut of copyCuts(groups, multiplicityOf(groups))) {
+            const plan = convertRepeatedUnits(given, { split: cut.count }, 'joined', cut);
+            if (plan.kind === 'available') return plan;
+        }
+    } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+    }
+    return null;
+}
+
 /** The plan with the partners of each kept entity. Only an exact one is for others than `equalCopiesOf` (equal-copies.ts) */
-export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing):
-    (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }> {
+export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing, cut?: CopyCut): PartneredResult {
     // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own.
     // So does a by-product's lane its rate (by-product-lanes.ts)
     const with_pasted = canonicalRate(given);
@@ -692,10 +695,9 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         }
         const kept_nodes = new Set<string>(), kept_inserters = new Set<number>(), kept_units = new Set<Component>();
         const kept_for = new Map<Component, Component>();
-        for (const group of groups.values()) group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
-        // the gap between the copies does not depend on the order they were listed in either
-        if (pairing !== 'exact' && split > 1) orderByPlace(groups, split);
+        if (cut !== undefined) lineUp(groups, cut);
         for (const group of groups.values()) {
+            if (cut === undefined) group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
             // for the copies' gap below
             const capacity = (unit: { component: Component }) => unitCapacity(config, [...unit.component.nodes]);
@@ -772,7 +774,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
             refuse('candidate-still-repeated', `The retained groups repeat ${Math.max(1, repeats)} times. This split needs ${multiplicity / split} repetitions.`);
         }
         // the unit kept is checked with its speeds: speed is read as a capacity on the whole build only, where copies differ in it
-        if (split === multiplicity && findRepeatedUnits(candidate_build, 'with-speed').gcd > 1) {
+        if ((split === multiplicity || cut !== undefined) && findRepeatedUnits(candidate_build, 'with-speed').gcd > multiplicity / split) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
         const ordered = orderedComponents(analysis);

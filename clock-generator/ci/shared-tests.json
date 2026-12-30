@@ -18,6 +18,7 @@
  "src/config/drill-belt.test.ts",
  "src/config/drill-productivity.test.ts",
  "src/config/drop-side.test.ts",
+ "src/config/equal-copies.test.ts",
  "src/config/format.test.ts",
  "src/config/front-straight-end.test.ts",
  "src/config/game-speeds.test.ts",

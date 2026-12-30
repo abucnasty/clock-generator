@@ -933,38 +933,12 @@ describe('the equal copies of a build, for a clock of one of them', () => {
         expect(planRepeatedUnitConversion(build)).toMatchObject({ kind: 'unavailable', reason: { code: 'unsupported-order' } });
     });
 
-    /** Gear machines at the places given, each with its output inserter and one or more pickups of the stack sizes given, as they are listed */
-    function gearMachines(machines: { x: number; y: number; belt?: number; speed?: number; hands: number[] }[]): Config {
-        const build = eightUnits(), [plates, gears] = [build.inserters[0].filters, build.inserters[1].filters];
-        build.setpoint = { ...build.setpoint, items_per_second: 1, copies: 1 };
-        build.belts.push({ ...structuredClone(build.belts[0]), id: 3 });
-        build.machines = machines.map(({ x, y, speed = 1 }, at) => ({ ...build.machines[0], id: at + 1, crafting_speed: speed, position: { x, y } }));
-        build.inserters = machines.flatMap(({ x, y, belt = 1, hands }, at) => {
-            const machine = { type: 'machine' as const, id: at + 1 };
-            return [...hands.map(hand => ({ source: { type: 'belt' as const, id: belt, near_lane: 1 as const }, sink: machine, stack_size: hand, filters: plates,
-                position: { x: x + hand - 1, y: y - 2 } })), { source: machine, sink: { type: 'belt' as const, id: 2 }, stack_size: 1, filters: gears, position: { x, y: y + 2 } }];
-        }).map((inserter, at) => ({ ...inserter, id: at + 1 })) as Inserter[];
-        if (machines.every(({ belt = 1 }) => belt === 1)) build.belts.length = 2;
-        return build;
-    }
-
-    it('keeps the copies that the order of the rows shows, where the wiring alone would show more', () => {
-        const row = (y: number, belt: number, speeds: number[]) => speeds.map((speed, at) => ({ x: 4 * at, y, belt, speed, hands: at % 2 === 0 ? [1, 2] : [2, 1] }));
-        for (const build of [gearMachines([...row(0, 1, [1, 2, 1, 2]), ...row(10, 3, [3, 4, 3, 4])]), gearMachines(row(0, 1, [1, 2, 1, 2]))]) {
-            const copies = equalCopiesOf(build)!;
-            expect(copies.count).toBe(2);
-            expect(copies.one_copy.setpoint.copy_offset).toEqual({ x: 8, y: 0 });
-        }
-    });
-
-    it('finds the spacing between two rows of machines that are listed by column', () => {
-        const by_column = [0, 4, 8].flatMap(x => [0, 10].map(y => ({ x, y, hands: [x === 8 ? 2 : 1] })));
-        for (const machines of [by_column, [...by_column].sort((a, b) => a.y - b.y)]) {
-            const { count, one_copy } = equalCopiesOf(gearMachines(machines))!;
-            expect(count).toBe(2);
-            expect(one_copy.setpoint.copy_offset).toEqual({ x: 0, y: 10 });
-            expect(one_copy.machines.map(machine => machine.position)).toEqual([0, 4, 8].map(x => ({ x, y: 0 })));
-        }
+    it('keeps the copies that the order of the rows shows where one of them numbers its two inserters the other way round', () => {
+        const build = written(it => {
+            const [pickup_row, drop_row] = it.inserters;
+            [pickup_row.id, drop_row.id] = [drop_row.id, pickup_row.id];
+        });
+        expect(equalCopiesOf(build)!.count).toBe(4);
     });
 
     it.each<[string, (build: Config) => void]>([
