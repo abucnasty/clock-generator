@@ -9,8 +9,8 @@ reads it. Write both for someone reading them later. These rules hold for every 
 ### Branch and type
 
 Name the branch `<type>/<slug>`, the slug at most five words in kebab-case and without the issue number (the title
-carries it): `fix/moving-belt-pickup`. There is no integration branch: every typed branch is made from `master` and merges
-back into it. `release/<slug>` is the branch of a release pull request, which merges into `prod`
+carries it): `fix/moving-belt-pickup`. Every typed branch is made from `master` and merges back into it. The one exception
+is a part of [a large change](#a-large-change-on-a-feature-branch). `release/<slug>` is the branch of a release pull request, which merges into `prod`
 (see [Releasing](#releasing)). The type says what the change
 does for the user, the person generating clocks:
 
@@ -82,6 +82,27 @@ The slots that carry a rule:
   (see [Changelogs](#changelogs)).
 - **Overview** (release): two to four whole sentences on what the release changes for the user, in the order simulation,
   generation, blueprint, ui, above the list of pull requests it ships.
+
+### A large change on a feature branch
+
+Use a feature branch only for a change that needs several pull requests and whose first parts would leave `master` in a
+state that cannot ship. Every other change goes into `master` directly.
+
+1. Make the branch `feature/<slug>` from `master` and push it.
+2. Make a typed branch for each part from the feature branch, and open its pull request with
+   `gh pr create --base feature/<slug>`. The title, template, review and squash are the same as for `master`.
+3. Wait for the checks of each part before you merge it, since GitHub requires none of them on a feature branch. `Unit tests`,
+   `Code checks`, `Rust core`, `UI build`, `UI samples`, `UI browser`, `Docs checks` and `Changelog entry` run, also when the
+   part changes documentation only. `Gen summary` and `Rec summary` do not run. After a change to the engine, start the
+   generation tests by hand with `gh workflow run test.yml --ref <type>/<slug>`, and compare a blast of your own with
+   [the record](#the-record-of-the-blast-jobs).
+4. Merge `master` into the feature branch often, with a merge commit and without a pull request. A push to the feature
+   branch starts no checks, so start them with `gh workflow run test.yml --ref feature/<slug>`.
+5. To try the branch in a browser, start `gh workflow run preview-release.yml -f branch=feature/<slug>`. The summary of the
+   run shows the address, which is public and changes only when you start this command again.
+6. When the whole change can ship, open a pull request from the feature branch into `master`. All checks run there, the
+   generation and record checks included. Its Changelog slot repeats the entries of all its parts, because a release
+   collects entries only from pull requests into `master`.
 
 ### Changelogs
 
@@ -548,6 +569,7 @@ versions and nothing else. Only a push to `prod` releases and deploys, and only 
 | Pull request | Into | From | Merge | What it does |
 | --- | --- | --- | --- | --- |
 | any typed change | `master` | `<type>/<slug>` | squash | uploads a preview of `master` |
+| part of [a large change](#a-large-change-on-a-feature-branch) | `feature/<slug>` | `<type>/<slug>` | squash | deploys and uploads nothing |
 | release | `prod` | `release/<slug>` | merge commit | releases the version and deploys it |
 | return | `master` | `chore/return-<version>` | merge commit | brings the version and the changelog back |
 

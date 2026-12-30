@@ -1,4 +1,4 @@
-// .github/workflows/preview-release.yml: the job that builds a release branch has no secrets, and the job that has them runs
+// .github/workflows/preview-release.yml: the job that builds the branch has no secrets, and the job that has them runs
 // nothing of the branch.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -48,7 +48,7 @@ describe('preview-release.yml', () => {
         expect(env.WRANGLER_VERSION).toBe(read('release.yml').env.WRANGLER_VERSION);
     });
 
-    it('accepts release/<slug> only, and makes its alias', () => {
+    it('accepts release/<slug> and feature/<slug> only, and makes the alias', () => {
         const check = (branch: string) => {
             const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-release-'));
             try {
@@ -62,10 +62,15 @@ describe('preview-release.yml', () => {
                 fs.rmSync(folder, { recursive: true });
             }
         };
-        expect(check('release/faster-generation')).toEqual([0, 'alias=release-faster-generation']);
-        const longest = `release/${'a'.repeat(39)}`;
-        expect(check(longest)).toEqual([0, `alias=release-${'a'.repeat(39)}`]);
-        for (const branch of [`${longest}a`, 'master', 'prod', 'release/', 'release/A', 'release/a/b', 'release/a-', 'release/a b', 'release/a\nb', '$(id)']) {
+        for (const type of ['release', 'feature']) {
+            expect(check(`${type}/faster-generation`)).toEqual([0, `alias=${type}-faster-generation`]);
+            const longest = `${type}/${'a'.repeat(39)}`;
+            expect(check(longest)).toEqual([0, `alias=${type}-${'a'.repeat(39)}`]);
+            for (const branch of [`${longest}a`, type, ...['', 'A', 'a/b', 'a-', '-a', 'a--b', 'a b', 'a\nb', 'a;id', '$(id)', '../a'].map(slug => `${type}/${slug}`)]) {
+                expect(check(branch), branch).toEqual([1, '']);
+            }
+        }
+        for (const branch of ['', 'master', 'prod', 'fix/a', 'features/a', 'xfeature/a', 'refs/heads/feature/a', 'feature/a\nrelease/a', '$(id)']) {
             expect(check(branch), branch).toEqual([1, '']);
         }
     });
