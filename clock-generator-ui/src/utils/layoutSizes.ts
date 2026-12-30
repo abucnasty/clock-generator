@@ -51,6 +51,15 @@ export function tileSizeOf(name: string): TileSize | null {
     return Object.hasOwn(TILE_SIZES, name) ? TILE_SIZES[name] : null;
 }
 
+/** The module slots of the entities that have any (tests hold them to the game data) */
+const MODULE_SLOTS: Readonly<Record<string, number>> = {
+    'assembling-machine-2': 2, 'assembling-machine-3': 4, 'chemical-plant': 3, 'oil-refinery': 3, 'centrifuge': 2, 'electric-furnace': 2,
+    'biochamber': 4, 'crusher': 2, 'foundry': 4, 'electromagnetic-plant': 5, 'cryogenic-plant': 8, 'recycler': 4,
+    'electric-mining-drill': 3, 'pumpjack': 2, 'big-mining-drill': 4, 'rocket-silo': 4, 'beacon': 2,
+};
+
+export const moduleSlotsOf = (name: string): number => Object.hasOwn(MODULE_SLOTS, name) ? MODULE_SLOTS[name] : 0;
+
 /** What faces by its orientation, which the Sidecar does not export: the view draws and tests it in either one */
 const FREE_FACING = new Set(['car', 'tank', 'cargo-wagon', 'rocket-silo']);
 
