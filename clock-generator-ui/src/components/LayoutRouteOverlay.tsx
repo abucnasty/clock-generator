@@ -1,13 +1,13 @@
 import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
-import { LAYOUT_GROUND } from '../utils/layoutColours';
-import type { RouteAnswer } from '../utils/layoutRouteCanvas';
+import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
+import type { RouteAnswer } from '../utils/layoutPainter';
 import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewBox, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
-/** The theme's amber: the current subject and its active lane */
-const CURRENT = '#ffb300';
+/** The current subject and its active lane, in the colour of a selection */
+const CURRENT = LAYOUT_MARKS.selection.light;
 const FOCUS_RING = '#4fc3f7';
 const HOVER = '#ffffff';
 const MARK = '#ffffff';
@@ -40,7 +40,7 @@ interface OverlayProps {
     preview: readonly TileRect[];
     /** The entity a message links to: its box, or the pieces of its belt */
     marked: { key: string; rects: readonly TileRect[] } | null;
-    /** Boxes on the view the tags keep clear of: the locator */
+    /** Boxes on the view the tags keep clear of: the locator and the numbers of the belts */
     obstacles?: readonly ViewBox[];
 }
 

@@ -109,6 +109,17 @@ export function withStagedCapture<T>(observer: StagedObserver, layer: StagedLaye
     }
 }
 
+/** Runs the generation of another build unobserved and with its gates as they are outside a staged generation; its ticks still count to the pass */
+export function withoutStagedCapture<T>(work: () => T): T {
+    const outer = scope;
+    scope = undefined;
+    try {
+        return work();
+    } finally {
+        scope = outer;
+    }
+}
+
 /**
  * Runs `work` in `layer` of the staged generation observing. In layer 2 the gates are open (`stagedGatesOpen`): its passes run every slot
  * the policy's definitional caps allow.

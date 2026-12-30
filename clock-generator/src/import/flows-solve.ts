@@ -4,7 +4,7 @@ import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
 import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
-import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
+import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
@@ -608,6 +608,16 @@ export function solveFlows(
     const drop_hands: DropHand[] = inserters.filter((ins) => ins.sink?.target === "belt")
         .map((ins) => ({ inserter: ins.n, items: sortedOf(handItems(ins) ?? new ItemSet()) }))
         .sort((a, b) => a.inserter - b.inserter);
+    const lane_feeds: LaneFeed[] = drill_rules.flatMap(({ entity_number, target }) => target?.kind !== "belt" ? []
+        : [{ piece: target.entity_number, lane: target.lane, item: ore_of.get(entity_number)?.item ?? null }]);
+    const hand_of = new Map(drop_hands.map(({ inserter, items }) => [inserter, items]));
+    for (const { inserter, piece, line } of geometry.drops) {
+        const items = hand_of.get(inserter);
+        if (items === undefined || (items.length !== 1 && !counted.has(inserter))) continue;
+        // the lines 3 and 4 of a splitter are the lanes 1 and 2 of its right half
+        const lanes = line.value === null ? PHYSICAL_LANES : [line.value % 2 === 1 ? 1 : 2] as const;
+        for (const lane of lanes) lane_feeds.push({ piece, lane, item: items.length === 1 ? items[0] : null });
+    }
     const requester_arms = new Map<number, ItemRef[]>();
     const used_requesters = new Set<number>();
     for (const ins of inserters) {
@@ -652,6 +662,6 @@ export function solveFlows(
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
     const laneDrops = () => laneDropsOf({ ...ctx, outlet_of: outlets }, handItems, products);
-    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, settled_lanes,
+    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
         settled_outlets: new Map([...settled_outlets].filter(([line]) => !open_lines.has(line) && !flows.lanes.some(row => row.line === line && (row.source === "answered" || row.unsettled)))) };
 }

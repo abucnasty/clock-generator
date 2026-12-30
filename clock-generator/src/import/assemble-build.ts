@@ -47,7 +47,7 @@ export function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut, refused_belt_drills: readonly number[] = [],
-): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts }
+): { build: ImportBuild; geometry: BuildGeometry; flows: ReturnType<typeof flowsOf>; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
@@ -762,12 +762,12 @@ export function assemble(
         whole: null,
     };
     const settled = { lanes: flows.settled_lanes, outlets: flows.settled_outlets };
-    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
+    if (cut !== undefined) return { build, geometry, flows, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
+    return { build, geometry, flows, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
 }

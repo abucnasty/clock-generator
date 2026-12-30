@@ -49,8 +49,17 @@ export interface LiftedClock {
     result: BlueprintGenerationResult;
 }
 
+/** A part of the build to plan alone, and the lift of its clocks onto the whole build */
+export interface CutToLift {
+    cut: Config;
+    region: string;
+    lift: RegionLift;
+    /** Where the part is one of equal copies: how many. Its wakeups are then compared with the build's share for one copy */
+    count?: number;
+}
+
 /** The cut of the first group and its lift; null where the build has no orbit or the first group cannot be cut */
-export function regionCutOf(config: Config, regions: BuildRegions): { cut: Config; region: string; lift: RegionLift } | null {
+export function regionCutOf(config: Config, regions: BuildRegions): CutToLift | null {
     const orbit = firstOrbitOf(regions);
     if (orbit === null) return null;
     const cut = cutRegionConfig(config, orbit, 0);

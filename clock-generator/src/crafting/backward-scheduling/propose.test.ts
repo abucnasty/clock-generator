@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { EnableControlMode } from "../../common/enable-control-types";
+import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -22,7 +23,7 @@ import { proposeClocks, type ProposedClock } from "./propose";
 
 const loadBuild = async (path: string): Promise<Config> => withoutOutsideSupply(await loadConfigFromFile(path));
 const always = () => true;
-const clocksOf = (config: Config, plansPeriod: (ticks: number) => boolean = always, limit?: number): ProposedClock[] => {
+const clocksOf = (config: Config, plansPeriod: Parameters<typeof proposeClocks>[1] = always, limit?: number): ProposedClock[] => {
     const proposal = proposeClocks(config, plansPeriod, limit);
     if ("refusal" in proposal) throw new Error(`refused: ${proposal.refusal.code}`);
     return proposal.clocks;
@@ -109,7 +110,7 @@ describe("the clocks of a build", () => {
     });
 
     it("start with a spare start in one of 32 periods where that saves wakeups and can be planned, with the one in eight periods next", async () => {
-        const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), period_ticks = 112, asked: number[] = [];
+        const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), period_ticks = 112, asked: WindowCycle[] = [];
         const [rarer, next, ...others] = clocksOf(grenades, ticks => {
             asked.push(ticks);
             return true;
@@ -217,7 +218,7 @@ describe("the clocks of a build", () => {
 
     it("are repeated until a planning run can be made on them", () => {
         const [once] = clocksOf(from_belt), ticks = once.window_cycle_ticks;
-        const [three_times] = clocksOf(from_belt, asked => asked >= 3 * ticks);
+        const [three_times] = clocksOf(from_belt, asked => windowCycleTicks(asked) >= 3 * ticks);
         expect(three_times.window_cycle_ticks).toBe(3 * ticks);
         for (const [id, ranges] of Object.entries(once.windows)) {
             expect(three_times.windows[id], id).toEqual([0, 1, 2].flatMap(cycle => ranges.map(([first, last]) => [first + cycle * ticks, last + cycle * ticks])));
@@ -386,7 +387,7 @@ describe("a build is refused", () => {
     });
 
     it("before any walk, where no planning run can be made on the period or on a repeat of it", () => {
-        const [{ window_cycle_ticks: period_ticks }] = clocksOf(from_belt), asked: number[] = [];
+        const [{ window_cycle_ticks: period_ticks }] = clocksOf(from_belt), asked: WindowCycle[] = [];
         const { work, ...rest } = proposeClocks(from_belt, ticks => {
             asked.push(ticks);
             return false;

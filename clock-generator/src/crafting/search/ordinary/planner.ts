@@ -48,6 +48,8 @@ export interface Request extends Scope {
     initial?: string[];
     primary_signature?: string;
     deeper: boolean;
+    /** The region step runs whatever clock is on offer: set only for the generation of one of equal copies */
+    regions_always?: boolean;
     exhaustive: boolean;
     host?: "node" | "browser";
     nested?: boolean;
@@ -116,7 +118,7 @@ export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket
     | { kind: "region"; ticket: Ticket; applicable: boolean }
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
-const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
+const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "copies", "region",
     "witness", "tighten", "check", "neighbours", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 /** The tickets after the whole-build steps: the two tightenings have -2 and -1, the checks of the selected clock those below this one */
@@ -201,8 +203,8 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     }
     const planned = (request.stop ? [] : request.tasks).filter(t => !t.explored && t.id !== TAKT_WITNESS_MAKER)
         .map(t => scheduledTask(t, !!request.reused_plan));
-    const ordinary = planned.filter(t => !t.coordinated_sources && !t.region_layer);
-    const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.region_layer)];
+    const ordinary = planned.filter(t => !t.coordinated_sources && !t.copies_layer && !t.region_layer);
+    const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.copies_layer), ...planned.filter(t => t.region_layer)];
     const smaller = 1 + ordinary.length;
     const slots = tasks.map((task, i) => ({ ...task, slot: i + 1 < smaller ? i + 1 : i + 2, group: groupOf(task) }));
     const names = ["primary", ...tasks.map(t => t.id)];
@@ -283,7 +285,7 @@ function omit(s: State, id: string, reason: string) {
     s.omissions.push({ id, reason, status });
 }
 
-function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
+function enqueue(s: State, group: Exclude<Group, "composition" | "copies" | "region">) {
     s.phase++;
     const tasks = s.slots.filter(t => t.group === group);
     if (!tasks.length) return;
@@ -460,12 +462,12 @@ function drive(s: State) {
             }
             return;
         }
-        if (phase === "composition" || phase === "region") {
+        if (phase === "composition" || phase === "copies" || phase === "region") {
             s.phase++;
             const t = s.slots.find(t => t.group === phase);
             if (!t) continue;
-            if (phase === "region" && q.nested) omit(s, t.id, "nested");
-            else if (phase === "composition" && stopped) omit(s, t.id, "found");
+            if (phase !== "composition" && q.nested) omit(s, t.id, "nested");
+            else if (phase !== "region" && stopped) omit(s, t.id, "found");
             else if (!ranked(s, false).alternatives.length) omit(s, t.id, "no-input");
             else {
                 const ticket = job(s, t.id, t.slot);
@@ -600,7 +602,7 @@ export function advance(s: State, event: Event): boolean {
         s.pending.splice(at, 1);
         if (!event.applicable) omit(s, t.id, "no-cut");
         else if (findingStage(s.request) && s.found) omit(s, t.id, "found");
-        else if (!s.request.exhaustive && !regionSearchIsNeededWithModel(modelOf(s), s.runs, ranking(s), s.request.deeper)) {
+        else if (!s.request.exhaustive && !s.request.regions_always && !regionSearchIsNeededWithModel(modelOf(s), s.runs, ranking(s), s.request.deeper)) {
             omit(s, t.id, "counted");
         } else s.pending.push({ ...t, kind: "execute" });
         drive(s);
@@ -674,7 +676,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
     if (!t || t.kind !== "execute") throw Error("No outstanding executable slot");
     const finding = findingStage(s.request);
     const task = s.slots.find(slot => slot.slot === t.slot);
-    const recursive = task?.coordinated_sources || task?.region_layer || t.id === TAKT_WITNESS_MAKER;
+    const recursive = task?.coordinated_sources || task?.copies_layer || task?.region_layer || t.id === TAKT_WITNESS_MAKER;
     if (t.slot <= 0) throw Error("Only alternative tasks use assessment inputs");
     const before = finding ? s.runs : s.runs.slice(0, t.slot);
     const unique = (values: string[]) => [...new Set(values)];

@@ -183,6 +183,32 @@ than one copy, the engine asks for the sharing of a belt until both lanes state 
 
 A key on a splitter applies to the splitter only, because the import makes each splitter a line of its own.
 
+### What can be on a tile
+
+The reader gives, for each tile of a belt, the items that can be on lane 1 and on lane 2 (`lanes` of `belt_tiles`). The page draws
+them. They say where an item can be, not what is there at a moment, and no row, question or clock uses them.
+
+- **Lane that the build fills**: an inserter or a drill puts the item there. The item is on the tiles from the drop on, through
+  bends, underground belts, splitters and side loads, and not before the drop.
+- **Lane that something outside the build fills**: the item is on the whole belt from its start. It is also on the belts and splitters
+  before and after it that have no row.
+- **Lane with an addition for `item`**: only that item is on the lane. If a drop in the build brings it, it starts at the drop. If not,
+  it is on the whole belt. With `null`, the lane is empty.
+- **Empty lane**: `items` is empty.
+- **Lane with an open question about its item**: `items` is empty and `not_known` is `true`, on the whole belt.
+- **Drop whose item the engine cannot read**, for example from a recycler: `not_known` is `true` from the drop on. `items` can then
+  still have the items of other drops.
+
+The lane is that of the tile itself. After a side load, an item can be on the lane with the other number than in the row of the
+belt. A splitter has its two lanes once, for both halves.
+
+An item can leave a splitter at both outputs, also when the splitter has a priority. If the splitter has a filter and an output
+priority, an item that matches the filter leaves only at the priority output, and all other items leave only at the other output.
+If a circuit can change the splitter, or if the engine cannot read the filter, the items can leave at both outputs. The rows do
+not use the filter, so a row can name an item that cannot get to the belt.
+
+The code is in `belt-lanes.ts`. It uses the drops, the lanes and the paths that the import finds.
+
 ## Numbers
 
 `numbers` holds the number of each machine, drill, inserter, chest and belt, from 1 to 1,000,000, so that "Inserter 5" stays the same
@@ -193,9 +219,10 @@ The rule: a number depends only on the blueprint and the stored table, and one t
 The reader completes the table, uses it for the rows, the picture and the questions, and gives it back to save with the build.
 An open question, an answer, the section and the setpoint do not change it. An entity has its number also while it has no row.
 
-- **First table**: when none is stored, each list counts from 1 in the order of the entity numbers. The belts that no items can
-  get onto come after the other belts. These are the belts that no inserter, drill, recycler or loader touches, and that are not
-  connected to a belt that one touches.
+- **First table**: when none is stored, each list counts from 1 in the order of the entity numbers. The belts that no inserter
+  takes from or drops onto come after the other belts, because they never have a row. Such a belt can be a splitter between two
+  belts, which is a belt of its own, or a belt that only a drill or a loader feeds. A belt that waits for an answer has a number
+  and no row, so there can still be a gap between the numbers of the rows.
 - **New entity**: an entity without an entry gets the highest number of its list plus 1. All entries of the table count for the
   highest number. If the highest number is 1,000,000, the entity gets the lowest free number.
 - **Removed entity**: its entry is not used, and the completed table does not have it. The number is used again only if it

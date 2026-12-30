@@ -13,11 +13,11 @@ import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint, type DecodeOutcome } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
-import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
+import type { ImportBuild, ImportInputs, ImportNote, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
 import { sharedLanesOf } from './shared-lanes';
 import { isCombinator } from './stored-blueprint';
-import { admitWorldEntities, worldOf } from './world';
+import { admitWorldEntities, worldOf, type BuildWorld } from './world';
 import { Notes, byNumber, circuitCutSupply, labsRefused, own, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
 import { refusedBeltDrills } from './drill-belts';
@@ -39,8 +39,21 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     return decoded.kind === "problem" ? { kind: "problem", problem: decoded.problem } : assembleDecoded(decoded, inputs, data);
 }
 
+type Decoded = Extract<DecodeOutcome, { kind: "blueprint" }>;
+
 /** The build of a blueprint that is decoded already. Pure, as `assembleImport`. */
-export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "blueprint" }>, inputs: ImportInputs, data: FactorioData): ImportOutcome {
+function assembleDecoded(decoded: Decoded, inputs: ImportInputs, data: FactorioData): ImportOutcome {
+    const whole = assembleWhole(decoded, inputs, data);
+    return "kind" in whole ? whole : chosenPartOf(whole, inputs, data);
+}
+
+/** The build of the whole blueprint, with what a cut and the lanes of a saved build read of it */
+export type AssembledWhole = Exclude<ReturnType<typeof assemble>, { kind: "problem" }> & {
+    decoded: Decoded; entities: Decoded["entities"]; world: BuildWorld; paste_notes: ImportNote[]; inserter_filters: ReturnType<typeof resolveInserterFilters>;
+};
+
+/** The import of all that is in the blueprint, before a section is cut from it */
+export function assembleWhole(decoded: Decoded, inputs: ImportInputs, data: FactorioData): AssembledWhole | Extract<ImportOutcome, { kind: "problem" }> {
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
     const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
     const options_by_machine = new Map<string, string[]>();
@@ -67,8 +80,7 @@ export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "bluepri
         return { ...entity, recipe: chosen.name, recipe_quality: chosen.quality,
             control_behavior: { ...entity.control_behavior, set_recipe: false } };
     });
-    const world_data = worldDataOf(data);
-    const world = worldOf(entities, world_data);
+    const world = worldOf(entities, worldDataOf(data));
     // the whole paste, before any cut: a selection cannot avoid the refusal
     if (labsRefused(world, entities, data)) return { kind: "problem", problem: "labs" };
     const input_notes = new Notes();
@@ -79,8 +91,14 @@ export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "bluepri
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assembleForCheck(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, settled, singleItemFeeders, drill_belts } = assembled;
-    if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
+    if (recipe_choices.length) assembled.build.circuit_recipe_choices = recipe_choices;
+    return { ...assembled, decoded, entities, world, paste_notes, inserter_filters };
+}
+
+/** The build of the section or the product that the inputs choose, else of the whole blueprint */
+export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, data: FactorioData): ImportOutcome {
+    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, settled, singleItemFeeders, drill_belts,
+        decoded, entities, world, paste_notes, inserter_filters } = assembled;
     // `lane_drops` is of the whole paste: a section no longer has what the others drop onto its lanes
     const withSharedLanes = (build: ImportBuild): ImportBuild => {
         const shared_lanes = sharedLanesOf(build, lane_drops, whole.paste_causes);
@@ -109,7 +127,7 @@ export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "bluepri
         return assembleForCheck(cut_entities, {
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
-        }, data, worldOf(cut_entities, world_data), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
+        }, data, worldOf(cut_entities, worldDataOf(data)), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
             removed, removed_belt_pieces, whole_landings: geometry.landings, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, drill_belts, discovering_products,
             feed_conflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
             supply_items: circuitCutSupply(whole, selected_inserters, removed, answers, inputs.answers),

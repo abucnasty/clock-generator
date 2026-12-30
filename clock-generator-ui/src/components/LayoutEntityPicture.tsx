@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
+import { useBeltLabels } from '../hooks/useBeltLabels';
 import { useLayoutCamera } from '../hooks/useLayoutCamera';
 import { useRouteIcons } from '../hooks/useRouteIcons';
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
-import { contextOf } from '../utils/layoutCanvas';
+import { contextOf, makeCanvas } from '../utils/layoutCanvas';
 import { LAYOUT_MARKS } from '../utils/layoutColours';
-import { paintSceneItems, type RouteAnswer } from '../utils/layoutRouteCanvas';
+import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
+import type { RouteAnswer } from '../utils/layoutPainter';
+import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
 import { cameraTo, firstSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, type RouteScene, type SceneItem, type TileRect } from '../utils/layoutRouteScene';
 import { selectTool } from '../utils/layoutSelectTool';
@@ -26,6 +29,8 @@ interface LayoutEntityPictureProps {
     /** What is drawn over the build. Keep the list and its layers while they stay the same: a new list is drawn again */
     layers?: readonly PictureLayer[];
     answers?: ReadonlyMap<number, RouteAnswer>;
+    /** What is shown of the entities. Keep the object while it stays the same: a new one is drawn anew */
+    look?: PictureLook;
     height: number;
     /** The camera, where the owner keeps it (null: Fit); absent, the picture keeps its own */
     view?: RouteCamera | null;
@@ -52,27 +57,36 @@ const PAGE: Record<string, 1 | -1> = { PageDown: 1, PageUp: -1 };
 const centreOf = ({ min_x, min_y, max_x, max_y }: TileRect) => ({ x: (min_x + max_x) / 2, y: (min_y + max_y) / 2 });
 const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every(key => b.has(key));
 
+/** The pictures and the look that everything is drawn with */
+type Shown = RoutePaintOptions & Pick<PictureSurface, 'icon'>;
+
 /** What a layer and a tool draw on, for one paint */
-function surfaceOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: RouteCamera, size: ViewSize, icon: PictureSurface['icon'], answers: LayoutEntityPictureProps['answers'], now: number): PictureSurface {
+function surfaceOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: RouteCamera, size: ViewSize, options: Shown, now: number): PictureSurface {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     return {
-        ctx, scene, camera, ...size, scale, now, icon,
+        ctx, scene, camera, ...size, scale, now, icon: options.icon,
         at: ({ x, y }) => ({ x: x * scale + camera.x, y: y * scale + camera.y }),
         boxOf: (rect, pad = 0) => ({ x: rect.min_x * scale + camera.x - pad, y: rect.min_y * scale + camera.y - pad, width: (rect.max_x - rect.min_x) * scale + 2 * pad, height: (rect.max_y - rect.min_y) * scale + 2 * pad }),
         inView: () => queryRouteScene(scene, visibleTiles(camera, size)).items,
-        drawItems: (items, by) => paintSceneItems(ctx, scene, items, camera, { answers, icon }, by),
+        drawItems: (items, by) => paintSceneItems(ctx, scene, items, camera, options, by),
     };
 }
 
-function outlined({ ctx, boxOf }: PictureSurface, rect: TileRect, pad: number, strokes: readonly { colour: string; width: number }[]) {
-    const { x, y, width, height } = boxOf(rect, pad);
+/** Outlines rectangles, each stroke over all of them at once */
+function outlined({ ctx, boxOf }: PictureSurface, rects: readonly TileRect[], pad: number, strokes: readonly { colour: string; width: number }[]) {
+    if (rects.length === 0) return;
+    ctx.beginPath();
+    for (const rect of rects) {
+        const { x, y, width, height } = boxOf(rect, pad);
+        ctx.rect(x, y, width, height);
+    }
     for (const stroke of strokes) {
         ctx.strokeStyle = stroke.colour;
         ctx.lineWidth = stroke.width;
-        ctx.strokeRect(x, y, width, height);
+        ctx.stroke();
     }
 }
-const SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 4 }, { colour: LAYOUT_MARKS.selection.light, width: 2 }];
+const SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 7 }, { colour: LAYOUT_MARKS.selection.light, width: 4 }];
 const RING = [{ colour: FOCUS_RING, width: 3 }];
 
 /**
@@ -80,10 +94,12 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, height, view: owned, onViewChange, zoom_slot, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, zoom_slot, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
     const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
+    const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
+    const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const [spoken, setSpoken] = useState('');
     const marks = useRef<HTMLCanvasElement | null>(null);
     const moving = useRef<HTMLCanvasElement | null>(null);
@@ -104,28 +120,53 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const trail = useRef<{ presses: { from: string; arrow: string }[]; selection: ReadonlySet<string> }>({ presses: [], selection });
 
     // what the handle, the session and a repaint read: always the last picture on the page
-    const shown = useRef({ scene, selection, camera, size, layers, ring, icon: icons.icon, answers, spoken });
+    const shown = useRef({ scene, selection, camera, size, layers, ring, options, spoken });
     /** Has a screen reader read this. The words that are on the page already would change nothing there, and not be read: they get a space at the end */
     const say = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
     const session = useRef<ToolSession>({});
-    const paintMarks = useCallback(() => {
+    /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
+    const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);
+    const paintMarks = useCallback((again = false) => {
         const context = marks.current === null ? null : contextOf(marks.current, shown.current.size);
         if (context === null) return;
-        const { scene, selection, camera, size, layers, ring, icon, answers } = shown.current;
+        const { scene, selection, camera, size, layers, ring, options } = shown.current;
         context.clearRect(0, 0, size.width, size.height);
-        const surface = surfaceOf(context, scene, camera, size, icon, answers, performance.now());
+        const surface = surfaceOf(context, scene, camera, size, options, performance.now());
         const paint = (it: { paint?(surface: PictureSurface): void }) => {
             context.save();
             it.paint?.(surface);
             context.restore();
         };
-        for (const layer of layers) if (!layer.moving) paint(layer);
-        for (const key of selection) {
-            const item = scene.by_key.get(key);
-            if (item !== undefined) outlined(surface, item.rect, 0, SELECTED);
+        const paintLayers = () => { for (const layer of layers) if (!layer.moving) paint(layer); };
+        const below = (ctx: CanvasRenderingContext2D) => paintSelectedBeacons(ctx, scene, selection, camera, options);
+        const above = (ctx: CanvasRenderingContext2D) => {
+            outlined(surfaceOf(ctx, scene, camera, size, options, 0), [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, SELECTED);
+            paintSelectedEnds(ctx, scene, selection, camera, options);
+        };
+        const kept = still.current?.of;
+        if (kept?.scene !== scene || kept.selection !== selection || kept.camera !== camera || kept.size !== size || kept.options !== options || kept.layers !== layers) still.current = null;
+        const width = Math.ceil(size.width), height = Math.ceil(size.height);
+        if (again && still.current === null && selection.size > 1) {
+            // one canvas where no layer is drawn between the two
+            const parts = layers.some(layer => !layer.moving) ? [below, above] : [(ctx: CanvasRenderingContext2D) => { below(ctx); above(ctx); }];
+            const canvases = parts.flatMap(part => {
+                const made = makeCanvas(width, height);
+                if (made === null || made.context === null) return [];
+                part(made.context);
+                return [made.canvas];
+            });
+            if (canvases.length === parts.length) still.current = { of: { scene, selection, camera, size, options, layers }, canvases };
         }
+        if (still.current === null) {
+            below(context);
+            paintLayers();
+            above(context);
+        } else still.current.canvases.forEach((canvas, order) => {
+            if (order === 1) paintLayers();
+            context.drawImage(canvas, 0, 0, width, height);
+        });
         paint(session.current);
-        if (ring !== null) outlined(surface, ring, 4, RING);
+        if (ring !== null) outlined(surface, [ring], 4, RING);
     }, []);
 
     const select = (keys: ReadonlySet<string>) => {
@@ -160,7 +201,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         select: keys => actions.current.select(new Set(keys)),
         selectAndShow: key => actions.current.selectAndShow(key),
         say,
-        redraw: () => paintMarks(),
+        redraw: () => paintMarks(true),
     }));
     useImperativeHandle(ref, () => handle, [handle]);
 
@@ -175,7 +216,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
 
     // before the tool starts and before anything is painted
     useLayoutEffect(() => {
-        shown.current = { scene, selection, camera, size, layers, ring, icon: icons.icon, answers, spoken };
+        shown.current = { scene, selection, camera, size, layers, ring, options, spoken };
         actions.current = { select, selectAndShow };
     });
     useLayoutEffect(() => {
@@ -190,7 +231,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             started.end?.();
         };
     }, [used, handle, paintMarks, letGo]);
-    useLayoutEffect(paintMarks, [paintMarks, scene, selection, camera, size, layers, ring, icons, answers]);
+    useLayoutEffect(() => paintMarks(), [paintMarks, scene, selection, camera, size, layers, ring, options]);
 
     // the layers that move: each frame draws them alone
     const has_moving = layers.some(layer => layer.moving);
@@ -199,11 +240,11 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         let request = 0;
         const paint = (now: number) => {
             request = requestAnimationFrame(paint);
-            const { scene, camera, size, layers, icon, answers } = shown.current;
+            const { scene, camera, size, layers, options } = shown.current;
             const context = moving.current === null ? null : contextOf(moving.current, size);
             if (context === null) return;
             context.clearRect(0, 0, size.width, size.height);
-            const surface = surfaceOf(context, scene, camera, size, icon, answers, now);
+            const surface = surfaceOf(context, scene, camera, size, options, now);
             for (const layer of layers) {
                 if (!layer.moving) continue;
                 context.save();
@@ -382,7 +423,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, walks ? SELECT_GUIDE : CURSOR_GUIDE].filter(Boolean).join(' ')}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}
             surface={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: lost, onLostPointerCapture: lost,

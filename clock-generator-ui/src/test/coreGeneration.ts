@@ -42,14 +42,14 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         const task = search.slots.find(slot => slot.slot === next.slot);
         if (!task) throw new Error(`Unexpected dispatch: ${next.id}`);
         const assessment = taskAssessmentOf(ordinaryDispatchInput(search, next));
-        const ranked = task.coordinated_sources || task.region_layer ? rank() : undefined;
+        const ranked = task.coordinated_sources || task.copies_layer || task.region_layer ? rank() : undefined;
         const clock = ranked?.alternatives[ranked.selected_index];
         const answer = await send({
             type: 'task', runId: plan.runId, config, streamLogs: false, context: plan.context, taskId: task.id,
             ...assessment,
             ...(task.coordinated_sources && ranked && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), parts) }),
-            ...(task.region_layer && clock && { regionLayer: { regions: plan.context.regions!, recommended: {
+            ...((task.copies_layer || task.region_layer) && clock && { [task.copies_layer ? 'copiesLayer' : 'regionLayer']: { regions: plan.context.regions!, recommended: {
                 id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute,
                 window_cycle_ticks: clock.simulationDurationTicks, windows: clock.clockWindows,
             } } }),

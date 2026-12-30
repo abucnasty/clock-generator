@@ -249,6 +249,11 @@ export interface ClockAlternativeTask {
     /** The strategy it runs is explored, not shipped (`STRATEGY_STATUS`): its clock is reported beside the selection and never selected */
     explored?: true;
     /**
+     * The copies step: made after the per-branch clock and before the region step, by `runCopiesLayerTask`. As the region step, the
+     * site worker adds it where the context has equal copies (`copiesLayerTaskOf`).
+     */
+    copies_layer?: true;
+    /**
      * The region step: made after the per-branch clock, from the clock every run before it recommends (`regionLayerInputOf`), by
      * `runRegionLayerTask`. Not among the planned tasks: the site worker adds it where the context has repeated groups (`regionLayerTaskOf`).
      */
@@ -501,6 +506,18 @@ export function withSmallerTimeStudyAllowance<T>(
         return work();
     } finally {
         active_smaller_time_study_allowance = undefined;
+    }
+}
+
+
+/** Runs the generation of another build inside this one with an allowance of its own */
+export function withOwnSmallerTimeStudyAllowance<T>(config: Config, work: () => T): T {
+    const outer = active_smaller_time_study_allowance;
+    active_smaller_time_study_allowance = undefined;
+    try {
+        return withSmallerTimeStudyAllowance(config, work);
+    } finally {
+        active_smaller_time_study_allowance = outer;
     }
 }
 

@@ -378,7 +378,7 @@ it("gives what each beacon reaches, and the line and the row of each belt piece"
         { entity_number: 90, position: { x: 6.5, y: 1.5 }, reaches: [1, 34, 44] },
         { entity_number: 91, position: { x: 60.5, y: 1.5 }, reaches: [] },
     ]);
-    expect(belt_tiles).toEqual([
+    expect(belt_tiles.map(({ lanes: _lanes, ...tile }) => tile)).toEqual([
         ...[31, 32, 33, 34].map(entity_number => ({ entity_number, line: 31, belt: numbers.belts[31] })),
         ...[41, 42, 43, 44].map(entity_number => ({ entity_number, line: 41, belt: numbers.belts[41] })),
         { entity_number: 80, line: 80, belt: null }, { entity_number: 81, line: 80, belt: null }, { entity_number: 82, line: 82, belt: null },

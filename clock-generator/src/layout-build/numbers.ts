@@ -8,6 +8,7 @@ import { DRILL_TYPES, idsDataOf, own } from "../import/assemble-data";
 import type { BuildGeometry } from "../import/geometry-paths";
 import { numbersMachine } from "../import/ids";
 import type { ImportList, ImportNumbers } from "../import/outcome";
+import { placesOf } from "../import/question-layout";
 import type { BuildWorld, PlacedEntity } from "../import/world";
 
 /** The highest number that a build stores, far below where whole numbers end */
@@ -59,26 +60,12 @@ function completed(things: readonly Numbered[], stored: Readonly<Record<number, 
 }
 
 /**
- * The belt lines by first piece: those that items can get onto, then the others. An inserter, a drill, a recycler or a loader
- * touches a line, and a line that a touched one is connected to counts with it.
+ * The belt lines in the order of a paste's "Belt n": those that an inserter takes from or drops onto, then the others, each by
+ * first piece. Only a line that an inserter reaches can be a row, so a splitter between two belts takes no number before a row.
  */
-function beltLinesOf(world: BuildWorld, { lines, pickups, landings }: BuildGeometry): Numbered[] {
-    const line_of = new Map(lines.flatMap(line => line.pieces.map(piece => [piece, line] as const)));
-    const neighbors = new Map<number, number[]>();
-    for (const { entity_number, outputs } of world.pieces) for (const output of outputs) {
-        neighbors.set(entity_number, [...neighbors.get(entity_number) ?? [], output]);
-        neighbors.set(output, [...neighbors.get(output) ?? [], entity_number]);
-    }
-    const touched = new Set<number>();
-    const open = [...[...pickups, ...landings].map(({ piece }) => piece), ...world.pieces.filter(({ kind }) => kind === "loader").map(piece => piece.entity_number)];
-    for (let piece = open.pop(); piece !== undefined; piece = open.pop()) {
-        const line = line_of.get(piece);
-        if (line === undefined || touched.has(line.first)) continue;
-        touched.add(line.first);
-        open.push(...line.pieces.flatMap(member => neighbors.get(member) ?? []));
-    }
-    const sorted = [...lines].sort((a, b) => a.first - b.first);
-    return [...sorted.filter(({ first }) => touched.has(first)), ...sorted.filter(({ first }) => !touched.has(first))].map(({ pieces }) => pieces);
+function beltLinesOf(world: BuildWorld, geometry: BuildGeometry): Numbered[] {
+    const pieces_of = new Map(geometry.lines.map(({ first, pieces }) => [first, pieces]));
+    return [...placesOf(world, geometry, DRILL_TYPES).belt_places.keys()].map(first => pieces_of.get(first)!);
 }
 
 /** The completed table: each entity that can be a row, or a piece of one, has its number, also while it has no row */

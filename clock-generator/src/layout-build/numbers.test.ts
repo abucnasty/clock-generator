@@ -40,6 +40,16 @@ describe("the stored numbers", () => {
         expect(numbersOf(UNITS, { belts: { ...pieces(41, 45, 4), ...pieces(47, 52, 2), 61: 3 } }).belts).toEqual({ ...pieces(41, 52, 2), ...pieces(61, 72, 3) });
     });
 
+    it("count a splitter that no inserter reaches after the belts, and keep a number that it has", () => {
+        const splitAt = (piece: number, x: number) => UNITS.map(entity => entity.entity_number === piece ? at(piece, "turbo-splitter", x, -2, { direction: 4 }) : entity);
+        const between = splitAt(44, 3.5);
+        expect(numbersOf(between, {}).belts).toEqual({ ...pieces(41, 43, 1), ...pieces(45, 52, 2), ...pieces(61, 72, 3), 44: 4 });
+        const stored = { ...pieces(41, 43, 1), 44: 2, ...pieces(45, 52, 3), ...pieces(61, 72, 4) };
+        expect(numbersOf(between, { belts: stored }).belts).toEqual(stored);
+        // inserter 12 takes from this one
+        expect(numbersOf(splitAt(46, 5.5), {}).belts).toEqual({ ...pieces(41, 45, 1), 46: 2, ...pieces(47, 52, 3), ...pieces(61, 72, 4) });
+    });
+
     it("give the lowest free number once the highest is reached, so that the build can be read again", () => {
         const numbers = numbersOf(UNITS, { inserters: { 2: 1, 12: 1_000_000 } });
         expect(numbers.inserters).toEqual({ 2: 1, 3: 2, 12: 1_000_000, 13: 3, 22: 4, 23: 5 });
