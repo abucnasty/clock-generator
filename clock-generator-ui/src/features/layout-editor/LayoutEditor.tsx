@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { Box } from '@mui/material';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
+import type { RateDraft } from '@/controls/SetpointRateField';
 import { focusProblemTarget } from '@/utils/firstProblem';
 import { EditorContext, entriesOf } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
@@ -42,6 +43,8 @@ export function LayoutEditor({ layout, view, active, research, advanced, ref }: 
     const state = useLayoutEditor(layout, config, EDITOR_PARTS, view);
     const { editor } = state;
     const [filter, setFilter] = useState('all');
+    // the settings of an entity and the List take the place of the setpoint, also while its rate is half typed
+    const rate_draft = useState<RateDraft>(null);
     const context = useMemo(() => ({ editor, parts: EDITOR_PARTS }), [editor]);
 
     useEffect(() => {
@@ -82,7 +85,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, ref }: 
     return <EditorContext value={context}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
-                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} />{register}</>}
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} rate_draft={rate_draft} />{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
                 {view === 'diagram' ? <EditorDiagram /> : <><EditorToolbar /><EditorPicture state={state} /></>}

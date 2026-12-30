@@ -358,6 +358,8 @@ export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.'
 export const DELETED_ELSEWHERE_MESSAGE = 'This build was deleted in another tab. It is still open here, and your next edit saves it again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
+export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
+export const OPENED_BESIDE_MESSAGE = `Opened as a new build. The one before it stays in ${BUILDS_HEADING}.`;
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
 /** A saved build the site does not read, for its format or for a setting it removed, as Your configurations lists it */

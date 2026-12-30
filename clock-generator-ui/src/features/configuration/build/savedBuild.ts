@@ -3,7 +3,7 @@ import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formC
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
 import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
-import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
+import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
 // saved back. No storage is read here; whoever holds the storage passes the text in.
@@ -152,6 +152,18 @@ export function serializeConfig(config: ConfigFormData): string {
     return JSON.stringify(withConfigFormat(canonicalRate(sanitizePickupPathPositions(config))), (key, value) =>
         key === '_uuid' ? undefined : value
     );
+}
+
+
+/** The fields in one order: what the worker gives back of a saved build may have another */
+const inOrder = (text: string): string => JSON.stringify(JSON.parse(text), (_key, value: unknown) => {
+    const record = recordOf(value);
+    return record === null ? value : Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)));
+});
+
+/** Whether a form is saved as a fresh one is, so that nothing of the user's is lost when another build takes its place */
+export function isUntouchedForm(form: ConfigFormData): boolean {
+    return form._layout === undefined && inOrder(serializeConfig(form)) === inOrder(serializeConfig(createDefaultConfig()));
 }
 
 

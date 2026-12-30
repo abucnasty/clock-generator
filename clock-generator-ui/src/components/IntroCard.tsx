@@ -16,7 +16,8 @@ interface IntroCardProps {
     onPaste: () => void;
     onTryExample: () => void;
     onBuildByHand: () => void;
-    onBuildInLayout: () => void;
+    /** None while no build can be added */
+    onBuildInLayout?: () => void;
     onDismiss: () => void;
 }
 
@@ -82,7 +83,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.byHand}
                     </Button>
-                    <Button variant="text" color="inherit" size="medium" startIcon={<ViewQuilt fontSize="small" />} onClick={onBuildInLayout}
+                    <Button variant="text" color="inherit" size="medium" startIcon={<ViewQuilt fontSize="small" />} onClick={onBuildInLayout} disabled={onBuildInLayout === undefined}
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.layout}
                     </Button>

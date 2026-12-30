@@ -11,12 +11,13 @@ import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import { useAnnounce } from '@/hooks/useMessages';
+import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -145,6 +146,8 @@ function App() {
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null && isBlankBuild(config);
+    // a build that is still being read is not known yet, so it is not one to write over
+    const is_untouched = useMemo(() => is_config_loaded && blank_build && isUntouchedForm(config), [is_config_loaded, blank_build, config]);
     const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
@@ -372,6 +375,7 @@ function App() {
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
     const announce = useAnnounce();
+    const notify = useNotify();
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const mounted_ref = useRef(false);
     useEffect(() => {
@@ -458,19 +462,6 @@ function App() {
         resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
-    // opens in the Layout view. A file of such a build names it; its Undo takes the name back with the rest
-    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
-        const { name: name_before } = library.current_meta;
-        const renames = name !== null && name !== name_before;
-        offerUndoOfBuild(message, !renames && configView === 'layout' ? undefined : { revert: before => {
-            if (renames) library.renameBuild(name_before);
-            replaceConfig(before);
-            patchContext({ configView });
-        } });
-        replaceConfig(form);
-        if (name !== null) library.renameBuild(name);
-        handleBuildReplaced('layout');
-    }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
@@ -527,17 +518,35 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    // over a blank build only: one with something in it stays, and the empty layout is a build beside it
-    const { onNewLayout } = builds.switcher;
+    const { openBeside } = builds;
+    // opens in the Layout view. A form with something in it stays, and the layout is a build beside it. Any other build
+    // gives its place, with Undo, as to a file or a paste in the form. A file names its build; its Undo takes the name back
+    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
+        if (layout === null && !is_untouched) {
+            if (openBeside(form, name)) notify({ severity: 'info', text: OPENED_BESIDE_MESSAGE });
+            return;
+        }
+        const { name: name_before } = library.current_meta;
+        const renames = name !== null && name !== name_before;
+        offerUndoOfBuild(message, !renames && configView === 'layout' ? undefined : { revert: before => {
+            if (renames) library.renameBuild(name_before);
+            replaceConfig(before);
+            patchContext({ configView });
+        } });
+        replaceConfig(form);
+        if (name !== null) library.renameBuild(name);
+        handleBuildReplaced('layout');
+    }, [layout, is_untouched, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
+    // beside every build that the user has touched, an open layout too
     const handleBuildInLayout = useCallback(() => {
+        if (is_untouched) openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE);
+        else if (!openBeside(emptyLayout(), null)) return;
         closeIntro();
-        if (blank_build || !library.writable) openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE);
-        else onNewLayout();
-    }, [closeIntro, blank_build, library.writable, openLayoutFile, emptyLayout, onNewLayout]);
+    }, [is_untouched, openLayoutFile, emptyLayout, openBeside, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);

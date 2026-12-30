@@ -86,7 +86,7 @@ export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: L
     return {
         ...rows,
         // what is typed and is no setpoint yet waits for the user, not for a read
-        ...(!layoutTakesSetpoint(form.setpoint) && { setpoint: form.setpoint }),
+        ...(!layoutTakesSetpoint(form.setpoint) && { setpoint: setpointAt(form, build) }),
         machines: withRowIdentity(rows.machines, form.machines),
         inserters: withRowIdentity(rows.inserters, form.inserters),
         belts: withRowIdentity(rows.belts, form.belts),
@@ -96,17 +96,25 @@ export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: L
     };
 }
 
-const sameSetpoint = (a: LayoutBuild['setpoint'], b: LayoutBuild['setpoint']) => JSON.stringify(a) === JSON.stringify(b);
-
 /**
- * The form at another state of its build. The rows wait for the read of it; what the build says itself does not. What is
- * typed and is no setpoint yet stays, with its problem, until it is corrected or the setpoint of the build changes.
+ * The setpoint that the form shows with `build`. A rate and Copies that are typed and make no setpoint yet stay as typed,
+ * with their problem, until they are corrected or the step to `build` changes them itself. All else is the build's.
  */
-const atBuild = (form: ConfigFormData, layout: Omit<OpenLayout, 'read'>): ConfigFormData => ({
-    ...form, ...ownValues(layout.build),
-    ...(!layoutTakesSetpoint(form.setpoint) && form._layout && sameSetpoint(form._layout.build.setpoint, layout.build.setpoint) && { setpoint: form.setpoint }),
-    _layout: { ...layout, read: null },
-});
+function setpointAt(form: ConfigFormData, build: LayoutBuild): ConfigFormData['setpoint'] {
+    const { setpoint } = ownValues(build);
+    const before = form._layout?.build.setpoint;
+    if (before === undefined || layoutTakesSetpoint(form.setpoint)) return setpoint;
+    const { items_per_second, copies } = form.setpoint;
+    return {
+        ...setpoint,
+        ...(JSON.stringify(before.items_per_second) === JSON.stringify(setpoint.items_per_second) && { items_per_second }),
+        ...(before.copies === setpoint.copies && { copies }),
+    };
+}
+
+/** The form at another state of its build. The rows wait for the read of it; what the build says itself does not. */
+const atBuild = (form: ConfigFormData, layout: Omit<OpenLayout, 'read'>): ConfigFormData =>
+    ({ ...form, ...ownValues(layout.build), setpoint: setpointAt(form, layout.build), _layout: { ...layout, read: null } });
 
 /**
  * One edit, which is one step; the same form for a form without such a build, and for an edit that changes nothing. Edits
@@ -125,15 +133,15 @@ export type LayoutChange = (build: LayoutBuild) => EditOutcome;
 /** The outcome of an edit that puts nothing on the grid */
 export const editedTo = (build: LayoutBuild): EditOutcome => ({ kind: 'edited', build, placed: [], belt_notices: [] });
 
-/** The setpoint of the build, or only that of the form while the build cannot hold it. `make` makes the edit; null when it is refused */
+/** The setpoint of the build. A rate or Copies that it cannot hold stay in the form alone, and the rest still goes into it. `make` makes the edit; null when it is refused */
 export function editLayoutSetpoint(form: ConfigFormData, setpoint: ConfigFormData['setpoint'], make: (form: ConfigFormData, change: LayoutChange) => ConfigFormData | null): ConfigFormData {
     if (form._layout === undefined) return { ...form, setpoint };
     // a layout of its own tells this from an edit of a row, which counts for nothing in such a form
     const only_in_form = { ...form, setpoint, _layout: { ...form._layout } };
-    if (!layoutTakesSetpoint(setpoint)) return only_in_form;
-    const { item, items_per_second, copies, copy_offset, counts } = setpoint;
+    const { item, copy_offset, counts } = setpoint;
+    const { items_per_second, copies } = layoutTakesSetpoint(setpoint) ? setpoint : form._layout.build.setpoint;
     const next = { item, items_per_second, copies, ...(copy_offset && { copy_offset }), ...(counts !== undefined && { counts }) };
-    // back at the setpoint of the build after one that it could not hold
+    // only what the build cannot hold was typed, or it is back at what the build has
     const { build } = form._layout;
     if (JSON.stringify(next) === JSON.stringify(ownValues(build).setpoint)) return only_in_form;
     const made = make({ ...form, setpoint }, open => editedTo({ ...open, setpoint: next }));

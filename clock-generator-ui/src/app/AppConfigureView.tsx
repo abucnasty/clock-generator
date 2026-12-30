@@ -74,7 +74,7 @@ export function AppConfigureView() {
                 onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
                 onTryExample={() => build_entry_ref.current?.openExamples()}
                 onBuildByHand={handleBuildByHand}
-                onBuildInLayout={handleBuildInLayout}
+                onBuildInLayout={library.writable ? handleBuildInLayout : undefined}
                 onDismiss={dismissIntro}
             />
         )}

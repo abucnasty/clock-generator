@@ -5,7 +5,7 @@ import { HelpButton } from '@/controls/HelpButton';
 import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
-import { SetpointRateField } from '@/controls/SetpointRateField';
+import { SetpointRateField, type RateDraft } from '@/controls/SetpointRateField';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
@@ -19,7 +19,7 @@ import { wholeCopiesHint } from './model/buildState';
 import { useTypedStep } from './useTypedStep';
 
 /** The setpoint of the build above the register, with the research beside the copies */
-export function SetpointBar({ research }: { research: ReactNode }) {
+export function SetpointBar({ research, rate_draft }: { research: ReactNode; rate_draft: [RateDraft, (draft: RateDraft) => void] }) {
     const { config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, setpoint_reason } = useConfigurationState();
     const { updateSetpoint } = useConfigurationActions();
     const { names } = useGameNames();
@@ -41,7 +41,7 @@ export function SetpointBar({ research }: { research: ReactNode }) {
                 value={item} onChange={value => updateSetpoint('item', value)} error_text={setpoint_reason ? setpointRefusalWords(setpoint_reason, names) : undefined}
                 label="Item" required input_aria_label={TARGET_ITEM_NAME} />
             <Box onBlur={rate_step.endStep} sx={{ display: 'grid', gridColumn: 'span 2', minWidth: 0 }}>
-                <SetpointRateField value={items_per_second} copies={copies} fluid={fluid} onChange={value => updateSetpoint('items_per_second', value, rate_step.joins)}
+                <SetpointRateField value={items_per_second} copies={copies} fluid={fluid} draft_state={rate_draft} onChange={value => updateSetpoint('items_per_second', value, rate_step.joins)}
                     capacity_problem={targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid })}
                     highest={highestSetpointOf(machines_max, copies)} onUseHighest={value => updateSetpoint('items_per_second', value)} />
             </Box>

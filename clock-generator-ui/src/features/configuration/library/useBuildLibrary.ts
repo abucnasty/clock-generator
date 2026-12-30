@@ -20,6 +20,7 @@ import {
     LOAD_OTHER_TAB_LABEL,
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
+    NEW_BUILD_NOT_SAVED_MESSAGE,
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
@@ -34,7 +35,8 @@ type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
 interface BuildLibraryShell {
     library: BuildLibrary;
     is_initialized: boolean;
-    blank_build: boolean;
+    /** Whether the open build is as a fresh one, so that another can take its place */
+    is_untouched: boolean;
     itemLabel: (id: string | ItemRef) => string;
     retireConversion: () => void;
     /** Before a build is checked for opening: an import that still waits would write into the build being left */
@@ -56,7 +58,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
-    library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
+    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
@@ -107,17 +109,29 @@ export function useBuildLibrary({
             handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
         }
     }, [retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
-    const addNewBuild = useCallback((form?: ConfigFormData) => {
+    const handleNewBuild = useCallback(() => {
         saveDeparture();
-        const added = library.newBuild(form);
+        const added = library.newBuild();
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         // blank: the intro card shows again, unless it was closed
         afterReset();
     }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
-    const handleNewBuild = useCallback(() => addNewBuild(), [addNewBuild]);
-    const handleNewLayout = useCallback(() => addNewBuild(emptyLayout()), [addNewBuild, emptyLayout]);
+    /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
+    const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+        saveDeparture();
+        const added = library.addSavedBuild(form, name);
+        if (added === null) {
+            notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
+            return false;
+        }
+        forgetBuild(added.id);
+        withdrawUndo();
+        handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
+        return true;
+    }, [saveDeparture, library, notify, forgetBuild, withdrawUndo, handleBuildSwitched]);
+    const handleNewLayout = useCallback(() => { openBeside(emptyLayout(), null); }, [openBeside, emptyLayout]);
     const handleDuplicateBuild = useCallback(() => {
         saveDeparture();
         const copy = library.duplicateBuild();
@@ -207,7 +221,7 @@ export function useBuildLibrary({
     if (shared.pending !== null && shared.pending !== shared_shown) {
         setSharedShown(shared.pending);
     }
-    const shared_replaces_blank = blank_build && library.current_meta.name === null;
+    const shared_replaces_blank = is_untouched && library.current_meta.name === null;
     const sharedTitle = useCallback((build: SharedBuild) => build.name
         ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
@@ -265,5 +279,5 @@ export function useBuildLibrary({
         onExited: focusSwitcher,
     };
 
-    return { current_title, switcher, dialogs };
+    return { current_title, switcher, dialogs, openBeside };
 }
