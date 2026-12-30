@@ -790,7 +790,9 @@
           "lane_end": {
             "kind": "dead_end"
           },
-          "sharing": "shared"
+          "sharing": "shared",
+          "supply_tiles": 19.56640625,
+          "underground_entrances": [-17.56640625, -11.56640625, 0]
         },
         {
           "ingredient": { "name": "coal", "quality": "normal" },
@@ -798,7 +800,9 @@
           "lane_end": {
             "kind": "dead_end"
           },
-          "sharing": "shared"
+          "sharing": "shared",
+          "supply_tiles": 19.56640625,
+          "underground_entrances": [-17.56640625, -11.56640625, 0]
         }
       ]
     },
@@ -828,7 +832,8 @@
           "lane_end": {
             "kind": "dead_end"
           },
-          "sharing": "shared"
+          "sharing": "shared",
+          "supply_tiles": 19.15234375
         },
         {
           "ingredient": { "name": "processing-unit", "quality": "normal" },
@@ -836,7 +841,8 @@
           "lane_end": {
             "kind": "dead_end"
           },
-          "sharing": "shared"
+          "sharing": "shared",
+          "supply_tiles": 18.4140625
         }
       ]
     },
