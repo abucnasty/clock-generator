@@ -2,7 +2,14 @@
   // knip --production (npm run knip:prod): the app without its tests (src/test/**, *.test.*) and tooling (scripts/),
   // so an export that only tests read is reported, unless its own file uses it too. Plain `npm run knip` reads knip.json.
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
-  "entry": ["src/globals.d.ts!"],
+  "entry": [
+    "src/globals.d.ts!",
+    // The layout picture that selects and takes tools, with the scene of a blueprint's entities and what tools and layers are
+    // written with: no page shows it yet. Remove each once a page imports it.
+    "src/components/LayoutEntityPicture.tsx!",
+    "src/utils/layoutEntityScene.ts!",
+    "src/utils/layoutTools.ts!"
+  ],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
   "ignoreDependencies": ["clock-generator"],
   "ignoreExportsUsedInFile": true,

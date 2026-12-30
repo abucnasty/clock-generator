@@ -87,7 +87,7 @@ export interface RouteAnswer {
     end?: string;
 }
 
-interface RoutePaintOptions {
+export interface RoutePaintOptions {
     answers?: ReadonlyMap<number, RouteAnswer>;
     /** A loaded picture of an icon by its prototype name, or null where it is not loaded (yet) */
     icon?: (name: string, recipe: boolean) => CanvasImageSource | null;
@@ -102,7 +102,7 @@ interface PaintStats { cells: number; visited: number; drawn: number; lod: Route
 
 const INK = '#1a1a1a';
 const BELT_BODY = '#3a3a3a';
-const BOX_FILL: Record<SceneBox['kind'], string> = { machine: '#6f7b8a', drill: '#8a7a5a', chest: '#8a6f4f', 'not-clocked': '#5a5a5a' };
+const BOX_FILL: Record<SceneBox['kind'], string> = { machine: '#6f7b8a', drill: '#8a7a5a', chest: '#8a6f4f', 'not-clocked': '#5a5a5a', beacon: '#5a5a5a', other: '#5a5a5a' };
 const ARM = '#e0c060';
 const HAND = '#dedede';
 const RIM = '#e4e4e4';
@@ -125,14 +125,26 @@ export function paintRouteScene(ctx: CanvasRenderingContext2D, scene: RouteScene
     let drawn = 0;
     const painter = { ctx, scale, lod, sx, sy, options, scene };
     for (const item of items) {
-        if (item.kind === 'box') paintBox(painter, item.box);
-        else if (item.kind === 'piece') paintPiece(painter, item.piece);
-        else if (lod === 'overview') continue;
-        else if (item.kind === 'inserter') paintInserter(painter, item);
-        else paintGround(painter, item.ground);
-        drawn++;
+        if (paintItem(painter, item)) drawn++;
     }
     return { cells, visited: items.length, drawn, lod };
+}
+
+/** Draws one item; false for an inserter in the overview, which draws none */
+function paintItem(painter: Painter, item: SceneItem): boolean {
+    if (item.kind === 'box') paintBox(painter, item.box);
+    else if (item.kind === 'piece') paintPiece(painter, item.piece);
+    else if (painter.lod === 'overview') return false;
+    else if (item.kind === 'inserter') paintInserter(painter, item);
+    else paintGround(painter, item.ground);
+    return true;
+}
+
+/** Draws these items alone over what is there, as the picture draws them, moved by whole tiles */
+export function paintSceneItems(ctx: CanvasRenderingContext2D, scene: RouteScene, items: Iterable<SceneItem>, camera: RouteCamera, options: RoutePaintOptions = {}, by: Point = { x: 0, y: 0 }) {
+    const scale = camera.zoom * LAYOUT_TILE_PX;
+    const painter = { ctx, scale, lod: options.lod ?? routeLodOf(scale), sx: (tile: number) => (tile + by.x) * scale + camera.x, sy: (tile: number) => (tile + by.y) * scale + camera.y, options, scene };
+    for (const item of items) paintItem(painter, item);
 }
 
 interface Painter {
@@ -183,7 +195,7 @@ function paintBox(painter: Painter, box: SceneBox) {
         if (picture !== null) ctx.drawImage(picture, x, y, corner, corner);
         paintPip(ctx, box.corner.quality, x, y + corner, corner);
     }
-    if (lod === 'detail') paintNumberBadge(ctx, String(box.id), left + 2, top + 2);
+    if (lod === 'detail' && box.kind !== 'other') paintNumberBadge(ctx, String(box.id), left + 2, top + 2);
 }
 
 /** A number on a dark badge, so it reads on any section's tint */

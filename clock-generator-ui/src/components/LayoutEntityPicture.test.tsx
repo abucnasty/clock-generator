@@ -1,0 +1,326 @@
+// @vitest-environment happy-dom
+import { createEvent, fireEvent } from '@testing-library/react';
+import { act, createRef, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { show } from '../test/fixtures';
+import { recordingContext } from '../test/routeScenes';
+import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
+import { entityKey, entitySceneOf, sceneItemOf, type PlacedEntity } from '../utils/layoutEntityScene';
+import { paintRouteScene } from '../utils/layoutRouteCanvas';
+import type { RouteCamera } from '../utils/layoutRouteCamera';
+import type { SceneItem } from '../utils/layoutRouteScene';
+import { letterItem, tintItem, type PictureHandle, type PictureLayer, type PictureTool } from '../utils/layoutTools';
+import { LayoutEntityPicture } from './LayoutEntityPicture';
+
+// the real drawing of the entities, counted: a layer, a selection and a tool must not draw them again
+vi.mock('../utils/layoutRouteCanvas', async original => {
+    const real = await original<typeof import('../utils/layoutRouteCanvas')>();
+    return { ...real, paintRouteScene: vi.fn(real.paintRouteScene) };
+});
+
+type Context = ReturnType<typeof recordingContext>;
+const contexts = new Map<HTMLCanvasElement, Context>();
+let frames: FrameRequestCallback[] = [];
+let resize: ((width: number, height: number) => void) | null = null;
+beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const context = contexts.get(this) ?? recordingContext();
+        contexts.set(this, context);
+        return context as never;
+    });
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+    vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(run: (entries: unknown[]) => void) { resize = (width, height) => run([{ contentRect: { width, height } }]); }
+        observe() {}
+        disconnect() {}
+    });
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.mocked(paintRouteScene).mockClear();
+    contexts.clear();
+    frames = [];
+});
+
+/** Two rows: machine 1, inserter 2, belt 3 and beacon 4 from west to east, and machine 5 below machine 1 */
+const ENTITIES: PlacedEntity[] = [
+    { entity_number: 1, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } },
+    { entity_number: 2, name: 'inserter', position: { x: 3.5, y: 1.5 }, direction: 4 },
+    { entity_number: 3, name: 'transport-belt', position: { x: 4.5, y: 1.5 } },
+    { entity_number: 4, name: 'beacon', position: { x: 8.5, y: 1.5 } },
+    { entity_number: 5, name: 'assembling-machine-2', position: { x: 1.5, y: 7.5 } },
+];
+const VIEW: RouteCamera = { x: 40, y: 40, zoom: 1 };
+const names: Record<string, string> = { box: 'Box', piece: 'Belt', inserter: 'Inserter' };
+const labelOf = (item: SceneItem) => `${names[item.kind]} ${item.key.split(':')[1]}`;
+
+interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null }
+function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEntity[] } = {}) {
+    const scene = entitySceneOf({ entities });
+    const ref = createRef<PictureHandle>();
+    const now = { view: first.view === undefined ? VIEW : first.view, selection: new Set<string>() as ReadonlySet<string> };
+    let change: (next: Setup) => void = () => {};
+    function Page() {
+        const [setup, setSetup] = useState(first);
+        const [view, setView] = useState(now.view);
+        const [selection, setSelection] = useState(now.selection);
+        change = next => setSetup(old => ({ ...old, ...next }));
+        return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view}
+            onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); }} />;
+    }
+    const { container } = show(<Page />);
+    const diagram = container.querySelector<HTMLElement>('[data-route-diagram]')!;
+    const surface = container.querySelector<HTMLElement>('[data-route-surface]')!;
+    const at = (x: number, y: number, more = {}) => ({ clientX: x * now.view!.zoom * LAYOUT_TILE_PX + now.view!.x, clientY: y * now.view!.zoom * LAYOUT_TILE_PX + now.view!.y, button: 0, pointerId: 1, ...more });
+    return {
+        container, diagram, surface, at, now, picture: ref,
+        change: (next: Setup) => act(() => change(next)),
+        spoken: () => container.querySelector('[data-route-focus]')!.textContent,
+        press: (key: string, more = {}) => fireEvent.keyDown(diagram, { key, ...more }),
+        click(x: number, y: number, more = {}) { fireEvent.pointerDown(surface, at(x, y, more)); fireEvent.pointerUp(surface, at(x, y, more)); },
+        drag(from: [number, number], to: [number, number], more = {}) {
+            const start = at(...from, more), end = at(...to, more);
+            fireEvent.pointerDown(surface, start); fireEvent.pointerMove(surface, end); fireEvent.pointerUp(surface, end);
+        },
+        selected: () => [...now.selection].map(key => Number(key.split(':')[1])).sort(),
+        /** What a canvas over the entities got */
+        calls: (name: string) => contexts.get(container.querySelector<HTMLCanvasElement>(`[data-picture-${name}]`)!)!.calls,
+    };
+}
+
+describe('selecting', () => {
+    it('takes one entity with a click, adds and removes with Shift or Ctrl, and tells a screen reader', () => {
+        const page = open();
+        page.click(8, 1);
+        expect(page.selected()).toEqual([4]);
+        expect(page.spoken()).toBe('Box 4, selected');
+        page.click(3.5, 1.5, { ctrlKey: true });
+        page.click(1, 1, { shiftKey: true });
+        expect(page.selected()).toEqual([1, 2, 4]);
+        expect(page.spoken()).toBe('3 entities selected');
+        page.click(8, 1, { ctrlKey: true });
+        expect(page.selected()).toEqual([1, 2]);
+        page.click(6, 5);
+        expect(page.selected()).toEqual([]);
+        expect(page.spoken()).toBe('Nothing selected');
+    });
+
+    it('takes what a box holds by its centre, with Shift or after "Draw a box", and a plain drag only moves the picture', () => {
+        const page = open();
+        page.drag([3.1, 0], [9, 3], { shiftKey: true });
+        expect(page.selected()).toEqual([2, 3, 4]);
+        page.drag([6, 5], [7, 6]);
+        expect(page.selected()).toEqual([2, 3, 4]);
+        expect(page.now.view).toEqual({ x: VIEW.x + LAYOUT_TILE_PX, y: VIEW.y + LAYOUT_TILE_PX, zoom: 1 });
+        const button = page.container.querySelector<HTMLElement>('[aria-label="Draw a box"]')!;
+        fireEvent.click(button);
+        page.drag([0, 0], [2, 9]);
+        expect(page.selected()).toEqual([1, 5]);
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('selects one, many, all and none by keyboard', () => {
+        const page = open();
+        page.press('ArrowRight');
+        expect(page.spoken()).toBe('Box 1');
+        page.press(' ');
+        expect(page.selected()).toEqual([1]);
+        page.press('ArrowRight', { shiftKey: true });
+        expect(page.selected()).toEqual([1, 2]);
+        expect(page.spoken()).toBe('Inserter 2, 2 selected');
+        page.press('ArrowRight');
+        page.press('ArrowRight');
+        page.press('Enter', { shiftKey: true });
+        expect(page.selected()).toEqual([1, 2, 4]);
+        page.press('Enter', { shiftKey: true });
+        expect(page.selected()).toEqual([1, 2]);
+        page.press('a', { ctrlKey: true });
+        expect(page.spoken()).toBe('5 entities selected');
+        page.press('Escape');
+        expect(page.selected()).toEqual([]);
+    });
+
+    it('goes back with the opposite arrow, unless something else was selected in between', () => {
+        // the way east from 1 leads to 2, and the closest entity west of 2 is 3
+        const entities = [[1, 0.5, 0.5], [2, 3.5, 2.5], [3, 2.5, 3.5]].map(([entity_number, x, y]) => ({ entity_number, name: 'inserter', position: { x, y } }));
+        const page = open({ entities });
+        page.press('ArrowRight');
+        page.press('ArrowRight');
+        expect(page.spoken()).toBe('Inserter 2');
+        page.press('ArrowLeft');
+        expect(page.spoken()).toBe('Inserter 1');
+        page.press('ArrowRight');
+        page.press(' ');
+        page.press('ArrowLeft');
+        expect(page.spoken()).toBe('Inserter 1');
+        page.press('ArrowRight');
+        act(() => page.picture.current!.select([entityKey(1)]));
+        page.press('ArrowLeft');
+        expect(page.spoken()).toBe('Inserter 3');
+    });
+});
+
+describe('the entity in focus', () => {
+    const isInView = ({ now }: ReturnType<typeof open>, [left, top, right, bottom]: number[], width: number, height: number) => {
+        const { x, y, zoom } = now.view!;
+        const scale = zoom * LAYOUT_TILE_PX;
+        return left * scale + x >= 0 && top * scale + y >= 0 && right * scale + x <= width && bottom * scale + y <= height;
+    };
+    const FOURTH = [7, 0, 10, 3];
+
+    it('stays in view when the view is zoomed, moved by its owner and resized', () => {
+        const page = open();
+        act(() => resize!(800, 400));
+        for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']) page.press(key);
+        expect(page.spoken()).toBe('Box 4');
+        for (let step = 0; step < 6; step++) page.press('+');
+        expect(page.now.view!.zoom).toBeGreaterThan(3);
+        expect(isInView(page, FOURTH, 800, 400)).toBe(true);
+                for (let step = 0; step < 3; step++) {
+            // happy-dom's wheel event has no place of its own
+            const wheel = Object.assign(createEvent.wheel(page.diagram, { deltaY: 100 }), { clientX: 790, clientY: 390 });
+            fireEvent(page.diagram, wheel);
+        }
+        expect(isInView(page, FOURTH, 800, 400)).toBe(true);
+        act(() => resize!(330, 260));
+        expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+    });
+
+    it('may leave the view while the pointer moves the picture, and the next key brings it back', () => {
+        const page = open();
+        page.press('ArrowRight');
+        page.drag([5, 5], [60, 5]);
+        expect(isInView(page, [0, 0, 3, 3], 800, 400)).toBe(false);
+        page.press(' ');
+        expect(page.selected()).toEqual([1]);
+        expect(isInView(page, [0, 0, 3, 3], 800, 400)).toBe(true);
+    });
+
+    it('is put on an entity from outside, selected and brought into view', () => {
+        const page = open({ view: { x: -5000, y: 40, zoom: 2 } });
+        let found: boolean | undefined;
+        act(() => { found = page.picture.current!.selectAndShow(entityKey(4)); });
+        expect(found).toBe(true);
+        expect(page.selected()).toEqual([4]);
+        expect(isInView(page, FOURTH, 800, 400)).toBe(true);
+        page.press('ArrowLeft');
+        expect(page.spoken()).toBe('Belt 3');
+        act(() => { found = page.picture.current!.selectAndShow(entityKey(99)); });
+        expect(found).toBe(false);
+        expect(page.selected()).toEqual([4]);
+    });
+});
+
+describe('what is added from outside', () => {
+    it('draws a tint and letters over the entities without drawing these again', () => {
+        const page = open();
+        vi.mocked(paintRouteScene).mockClear();
+        const pale: PictureLayer = { key: 'pale', paint: surface => { for (const item of surface.inView()) if (item.kind === 'box') tintItem(surface, item, '#123456', 0.6); } };
+        const letters: PictureLayer = { key: 'letters', paint: surface => letterItem(surface, surface.scene.by_key.get(entityKey(2))!, 'B', { fill: '#ffffff', ink: '#000000' }) };
+        page.calls('marks').length = 0;
+        page.change({ layers: [pale, letters] });
+        const calls = page.calls('marks');
+        expect(calls.filter(([name, args]) => name === 'set:fillStyle' && args[0] === '#123456')).toHaveLength(3);
+        // machine 1 covers its three tiles
+        expect(calls).toContainEqual(['fillRect', [VIEW.x, VIEW.y, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]]);
+        expect(calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0])).toEqual(['B']);
+        expect(paintRouteScene).not.toHaveBeenCalled();
+    });
+
+    it('draws a moving layer for each frame, and nothing else with it', () => {
+        const seen: number[] = [];
+        const hand: PictureLayer = { key: 'hand', moving: true, paint: ({ now, ctx, at }) => { seen.push(now); const { x, y } = at({ x: now / 1000, y: 0 }); ctx.fillRect(x, y, 4, 4); } };
+        const page = open({ layers: [hand] });
+        vi.mocked(paintRouteScene).mockClear();
+        page.calls('marks').length = 0;
+        for (const time of [1000, 2000, 3000]) frames.splice(0).forEach(run => run(time));
+        expect(seen).toEqual([1000, 2000, 3000]);
+        expect(page.calls('moving').filter(([name]) => name === 'fillRect').map(([, args]) => args[0])).toEqual([1, 2, 3].map(x => x * LAYOUT_TILE_PX + VIEW.x));
+        expect(page.calls('marks')).toEqual([]);
+        expect(paintRouteScene).not.toHaveBeenCalled();
+        page.change({ layers: [{ ...hand, moving: false }] });
+        expect(page.container.querySelector('[data-picture-moving]')).toBeNull();
+        expect(frames).toEqual([]);
+    });
+
+    /** Moves the entity under the pointer by whole tiles, as an editor would */
+    function moveTool(onMove: (key: string, dx: number, dy: number) => void): PictureTool {
+        return { key: 'move', start(picture) {
+            let held: { item: SceneItem; x: number; y: number; by: { x: number; y: number } } | null = null;
+            return {
+                pointer({ phase, x, y }) {
+                    if (phase === 'down') {
+                        const item = picture.itemAt({ x, y });
+                        if (item === null) return false;
+                        held = { item, x, y, by: { x: 0, y: 0 } };
+                        return true;
+                    }
+                    if (held === null) return;
+                    if (phase === 'move') { held.by = { x: Math.round(x - held.x), y: Math.round(y - held.y) }; picture.redraw(); }
+                    if (phase === 'up') { onMove(held.item.key, held.by.x, held.by.y); held = null; picture.say('Moved'); picture.redraw(); }
+                },
+                cancel() { const had = held !== null; held = null; picture.redraw(); return had; },
+                paint: surface => { if (held !== null) surface.drawItems([held.item], held.by); },
+            };
+        } };
+    }
+
+    it('gives a tool the pointer: it draws what it holds within the event, and the entities are not drawn again', () => {
+        const onMove = vi.fn();
+        const page = open({ tool: moveTool(onMove) });
+        vi.mocked(paintRouteScene).mockClear();
+        page.calls('marks').length = 0;
+        fireEvent.pointerDown(page.surface, page.at(8.5, 1.5));
+        fireEvent.pointerMove(page.surface, page.at(10.4, 4.4));
+        // the beacon's box, two tiles east and three south
+        expect(page.calls('marks')).toContainEqual(['fillRect', [9 * LAYOUT_TILE_PX + VIEW.x, 3 * LAYOUT_TILE_PX + VIEW.y, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]]);
+        expect(paintRouteScene).not.toHaveBeenCalled();
+        fireEvent.pointerUp(page.surface, page.at(10.4, 4.4));
+        expect(onMove).toHaveBeenCalledExactlyOnceWith(entityKey(4), 2, 3);
+        expect(page.spoken()).toBe('Moved');
+        expect(page.selected()).toEqual([]);
+        // on the ground the tool takes nothing, and the drag moves the picture
+        page.drag([6, 6], [7, 6]);
+        expect(page.now.view!.x).toBe(VIEW.x + LAYOUT_TILE_PX);
+        expect(onMove).toHaveBeenCalledOnce();
+    });
+
+    it('stops what a tool holds with Escape and when the pointer is lost', () => {
+        const onMove = vi.fn();
+        const page = open({ tool: moveTool(onMove) });
+        fireEvent.pointerDown(page.surface, page.at(8.5, 1.5));
+        page.press('Escape');
+        fireEvent.pointerUp(page.surface, page.at(10.5, 1.5));
+        fireEvent.pointerDown(page.surface, page.at(8.5, 1.5));
+        fireEvent.pointerCancel(page.surface, page.at(8.5, 1.5));
+        fireEvent.pointerUp(page.surface, page.at(10.5, 1.5));
+        expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('gives a tool the tile cursor of the keyboard as its pointer, also on an empty grid', () => {
+        const placed: { x: number; y: number }[] = [];
+        const stamp: PictureTool = { key: 'stamp', start(picture) {
+            let held: SceneItem | null = null;
+            return {
+                pointer({ phase, x, y, by }) {
+                    if (phase === 'hover') { held = sceneItemOf({ entity_number: 1, name: 'beacon', position: { x, y } }); picture.redraw(); }
+                    if (phase === 'down' && by === 'keys') placed.push({ x, y });
+                    return true;
+                },
+                paint: surface => { if (held !== null) surface.drawItems([held]); },
+            };
+        } };
+        const page = open({ entities: [], tool: stamp, view: null });
+        page.press('ArrowRight');
+        page.press('Enter');
+        page.press('ArrowRight');
+        page.press('ArrowDown', { shiftKey: true });
+        page.press(' ');
+        expect(placed).toEqual([{ x: 0.5, y: 0.5 }, { x: 1.5, y: 5.5 }]);
+        expect(page.spoken()).toBe('1, 5');
+        // the beacon it holds is drawn around the cursor, though it stands nowhere yet; the origin is in the middle of 800 by 400
+        expect(page.calls('marks')).toContainEqual(['fillRect', [400, 200 + 4 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]]);
+    });
+});
