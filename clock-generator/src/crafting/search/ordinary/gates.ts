@@ -3,10 +3,11 @@ import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternativ
 import { openOrdinaryModel, derivedQualifies, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel, type StableClockOnOffer } from "../rank";
 import { type ClockRanking, type FindQualification } from "../verification/eligibility";
 
-export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "region";
+export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "copies" | "region";
 
 export function groupOf(t: ClockAlternativeTask): Group {
     if (t.coordinated_sources) return "composition";
+    if (t.copies_layer) return "copies";
     if (t.region_layer) return "region";
     if (!t.only_when_needed) return "initial";
     if (t.deferred_lower_swings) return "lower";
@@ -23,7 +24,7 @@ export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAl
 
 /** Source of truth for which ordinary task groups may run given the clocks already found. */
 export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string; only_without_stable?: true; wake_ups_uncounted?: true }>(
-    model: PreferenceModel, group: Exclude<Group, "region" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
+    model: PreferenceModel, group: Exclude<Group, "region" | "copies" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
     ranking: (row: T) => ClockRanking, cycle: number, exhaustive: boolean,
 ): { tasks: S[]; reason: string | null; incumbent?: StableClockOnOffer } {
     if (exhaustive || group === "initial") return { tasks, reason: null };

@@ -695,6 +695,8 @@ By default the searches only run when none of the clocks made without one can be
 
 A search can still find a stable clock with fewer wakeups than the one selected. Set `search_for_fewer_wake_ups: true` ("Search for fewer wakeups" in the UI) to run the searches for every build and have the clock with the fewest wakeups selected among all of them. It also tries the clock of one group of machines on every repeated group, where the build has repeated groups.
 
+Where the build is several equal copies, with `copies` at 1, the generator also plans one copy by itself and tries its clock on every copy, whatever clock it has already found. It does not do so for a fluid setpoint, or where no other clock can be ranked.
+
 ## Troubleshooting
 
 ### Common Issues

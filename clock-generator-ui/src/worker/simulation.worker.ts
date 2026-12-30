@@ -575,13 +575,14 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
                     : clock_generator.admitBrowser(input);
             }
             // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
-            // where the build has repeated groups of machines, the region step is the last task
+            // where the build has equal copies or repeated groups of machines, the copies step and then the region step are the last tasks
             const plan = clock_generator.planClockAlternatives(given, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
                 if (capture) capture.context = structuredClone(context);
                 const region = clock_generator.regionLayerTaskOf(context);
+                const copies = clock_generator.isFluidSetpoint(config) ? null : clock_generator.copiesLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
                 postResponse({ type: 'planned', runId, ...ticketOf(request), ...(admission && { admission }), context,
-                    ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
+                    ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: [...tasks, ...(copies ? [copies] : []), ...(can_cut ? [region] : [])], primarySignature: primary_signature,
                     assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
             }, pass);
             return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView(config.chests)),
@@ -591,7 +592,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
+    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, copiesLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
@@ -609,6 +610,8 @@ function handleTask(request: TaskRequest): Promise<void> {
             };
             const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
                 ? { run: clock_generator.runRegionLayerTask(given, regionLayer, { ...options, onNotMade }, assessedSignatures) }
+                : copiesLayer !== undefined
+                    ? { run: clock_generator.runCopiesLayerTask(given, copiesLayer, { ...options, onNotMade }, assessedSignatures) }
                 : coordinatedSources !== undefined
                     ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions, end => { sources_end = end; }) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started

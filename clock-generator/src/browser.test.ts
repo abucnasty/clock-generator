@@ -103,6 +103,7 @@ describe("the light entry", () => {
             "config/shared-room.ts",
             "config/slot-markers.ts",
             "config/splitter-feeds.ts",
+            "crafting/alternatives/copies-layer-task.ts",
             "crafting/alternatives/region-layer-task.ts",
             "crafting/alternatives/staged-capture.ts",
             "crafting/alternatives/takt-witness-task.ts",
