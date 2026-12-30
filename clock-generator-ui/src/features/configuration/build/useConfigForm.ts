@@ -38,11 +38,7 @@ export function useConfigForm(storage: BuildStorage) {
                 const next = formEdits.updateOverrides(prev, field, value);
                 return prev._layout ? editLayout(prev, { ...prev._layout.build, advanced: next.overrides }) : next;
             }),
-            applyResearch: editUnmarked((prev, researched: ConfigFormData) => {
-                if (prev._layout === undefined || researched.research === undefined) return researched;
-                const { profile, template, bonuses } = researched.research;
-                return editLayout(prev, { ...prev._layout.build, research: { profile, template, bonuses } });
-            }),
+            applyResearch: editUnmarked((_prev, researched: ConfigFormData) => researched),
             removeEntity: edit(removeEntity),
             duplicateEntity: edit(formEdits.duplicateEntity),
             updateInserters: edit(updateInserters),
@@ -76,6 +72,8 @@ export function useConfigForm(storage: BuildStorage) {
             });
             return outcome;
         },
+        /** The research that the build is read with. What the user typed over a value of it stays an override. */
+        setResearch: (research: LayoutBuild['research']) => replaceConfig(prev => prev._layout ? editLayout(prev, { ...prev._layout.build, research }) : prev),
         undo: () => replaceConfig(undoLayout),
         redo: () => replaceConfig(redoLayout),
         readAgain,

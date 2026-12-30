@@ -10,5 +10,5 @@ const KINDS: readonly SettingsKind[] = ['machine', 'drill', 'inserter', 'belt', 
 export const frame_part: EditorPart = {
     tabs: KINDS.map(kind => ({ kind, key: 'general', label: 'General', order: 0, content: General })),
     register_filters: REGISTER_FILTERS,
-    tools: [...FIRST_MACHINES, placeTool('stack-inserter', 'Stack inserter'), placeTool('steel-chest', 'Steel chest')],
+    tools: [...FIRST_MACHINES, placeTool('stack-inserter', 'Stack inserter'), placeTool('steel-chest', 'Steel chest'), placeTool('requester-chest', 'Requester chest')],
 };

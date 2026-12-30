@@ -1,13 +1,16 @@
 import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Box } from '@mui/material';
+import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import { focusProblemTarget } from '@/utils/firstProblem';
 import { EditorContext, entriesOf } from './editorPart';
+import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
 import { EntitySettings } from './EntitySettings';
-import { entityOfTarget } from './model/showTarget';
+import { entitiesOf, entityOfTarget } from './model/showTarget';
+import { ListTables } from './ListTables';
 import { EDITOR_PARTS } from './parts';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
@@ -15,20 +18,26 @@ import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
 
 interface LayoutEditorProps {
     layout: EditedLayout;
+    /** How the build is shown: its register or a table beside the picture, its diagram, or its picture to edit */
+    view: BuildView;
     /** Whether the page shows it: the keys are the editor's only then */
     active: boolean;
     /** The field that chooses the research */
     research: ReactNode;
+    /** The settings of the whole build, under the register */
+    advanced: ReactNode;
     ref?: Ref<LayoutEditorHandle>;
 }
 
 const COLUMN = { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 } as const;
 
+const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' } as const;
+
 /** Where a key belongs to what is typed in, or to a dialog over the page */
 const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
 /** A build that is edited on its picture: the setpoint and the register at the left, the picture with its bar beside them */
-export function LayoutEditor({ layout, active, research, ref }: LayoutEditorProps) {
+export function LayoutEditor({ layout, view, active, research, advanced, ref }: LayoutEditorProps) {
     const { config, build_entry_ref, validation_issues } = useConfigurationState();
     const state = useLayoutEditor(layout, config, EDITOR_PARTS);
     const { editor } = state;
@@ -54,22 +63,29 @@ export function LayoutEditor({ layout, active, research, ref }: LayoutEditorProp
             flushSync(() => editor.select(entity === null ? [] : [entity.entity_number]));
             focusProblemTarget(target);
         },
+        select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues]);
 
+    const register = <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Register filter={filter} onFilterChange={setFilter} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
+        {editor.entities.length > 0 && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
+    </Box>;
+    if (view === 'list') return <EditorContext value={context}>
+        <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
+            <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables register={register} /></Box>
+            <Box sx={COLUMN}>
+                <Box sx={{ ...COLUMN, flex: '0 0 45%', minHeight: 260 }}><EditorPicture state={state} /></Box>
+                {editor.selected !== null && <EntitySettings entity={editor.selected} />}
+            </Box>
+        </Box>
+    </EditorContext>;
     return <EditorContext value={context}>
-        <Box data-layout-editor="" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' },
-            height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' }}>
+        <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
-                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>
-                    <SetpointBar research={research} />
-                    <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                        <Register filter={filter} onFilterChange={setFilter} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
-                    </Box>
-                </>}
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} />{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
-                <EditorToolbar />
-                <EditorPicture state={state} />
+                {view === 'diagram' ? <EditorDiagram /> : <><EditorToolbar /><EditorPicture state={state} /></>}
             </Box>
         </Box>
     </EditorContext>;

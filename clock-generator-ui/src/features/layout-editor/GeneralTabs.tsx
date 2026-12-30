@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material';
 import { setValues, type ItemRef, type LayoutEdit } from 'clock-generator/light';
 import { MachineRecipeField } from '@/components/fields/MachineFields';
 import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { QualityField } from '@/controls/QualityBadge';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
@@ -11,7 +12,7 @@ import { machineRecipeElementId } from '@/utils/firstProblem';
 import { formatNumberText } from '@/utils/numberText';
 import { useEditor } from './editorPart';
 import { EntityIcon } from './EntityIcon';
-import type { EditorEntity, EntityOf } from './model/entities';
+import { requestsOf, type EditorEntity, type EntityOf } from './model/entities';
 import { overridesOf } from './model/overrides';
 import { OverrideField, UsedForTheClock } from './OverrideField';
 import { useCalculatedRow } from './useCalculatedRow';
@@ -68,7 +69,24 @@ function MachineGeneral({ entity }: { entity: EntityOf<'machine'> }) {
     </Box>;
 }
 
+/** Enough for any hand; the clock takes a requester chest as always filled */
+const REQUEST_COUNT = 100;
+
+/** A requester chest with the one item that it asks for. More requests, as a paste can have, are left as they are. */
+function RequesterGeneral({ entity }: { entity: EditorEntity }) {
+    const { edit } = useEditor();
+    const { item_names_composite } = useConfigurationState();
+    const requests = requestsOf(entity.entity);
+    return <Box sx={{ display: 'grid', gap: 1.5 }}>
+        {requests.length <= 1 ? <ItemPickerField label="Requested item" input_aria_label="Requested item" options={item_names_composite} value={requests[0] ?? null}
+            onChange={item => edit(setValues([entity.entity_number], { request_filters: item === null ? undefined : { sections: [{ index: 1, filters: [{ index: 1, name: item.name, quality: item.quality, comparator: '=', count: REQUEST_COUNT }] }] } }))} />
+            : <Typography variant="body2">Requests {requests.length} items</Typography>}
+        <KindAndQuality entity={entity} />
+    </Box>;
+}
+
 /** The first tab of every kind of entity, until its own settings take the place */
 export function General({ entity }: { entity: EditorEntity }) {
+    if (entity.entity.name === 'requester-chest') return <RequesterGeneral entity={entity} />;
     return entity.kind === 'machine' ? <MachineGeneral entity={entity} /> : <KindAndQuality entity={entity} />;
 }

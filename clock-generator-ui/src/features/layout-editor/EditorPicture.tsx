@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
@@ -19,7 +19,13 @@ const FIRST_HEIGHT = 600;
 function ItemWay({ subject }: { subject: EditorEntity }) {
     const { entities, select, point } = useEditor();
     const { titleOf } = useEntityWords();
-    return <Box component="nav" aria-label={`The way of the items through ${titleOf(subject)}`} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, overflowX: 'auto', minWidth: 0 }}>
+    const way = useRef<HTMLElement>(null);
+    // a way that is wider than its place shows the selection first
+    useLayoutEffect(() => {
+        const at = way.current?.querySelector<HTMLElement>('[aria-current]');
+        if (way.current && at) way.current.scrollLeft = at.offsetLeft - (way.current.clientWidth - at.offsetWidth) / 2;
+    }, [subject]);
+    return <Box ref={way} component="nav" aria-label={`The way of the items through ${titleOf(subject)}`} sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 0.75, overflowX: 'auto', minWidth: 0 }}>
         {itemWayOf(entities, subject).map((stop, at) => <Fragment key={stop[0].key}>
             {at > 0 && <ArrowForward aria-hidden sx={{ fontSize: 18, flexShrink: 0 }} />}
             {stop.map(entity => {
@@ -35,7 +41,7 @@ function ItemWay({ subject }: { subject: EditorEntity }) {
 }
 
 /** Below the picture: what is in hand, else the way of the items through the selection */
-function PictureFoot() {
+export function PictureFoot() {
     const { tool, takeTool, selected, selection } = useEditor();
     const held = entriesOf(useEditorParts(), part => part.tools).find(({ key }) => key === tool);
     return <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, minHeight: 46, bgcolor: 'var(--studio-bar)', borderTop: '1px solid var(--studio-frame)' }}>

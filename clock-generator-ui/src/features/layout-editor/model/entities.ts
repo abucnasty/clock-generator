@@ -1,4 +1,4 @@
-import { entityLabel, type ImportList, type LabelKind } from 'clock-generator/light';
+import { entityLabel, type ImportList, type ItemRef, type LabelKind } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, ConfigFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { entityKey, type PlacedEntity } from '@/utils/layoutEntityScene';
@@ -9,7 +9,12 @@ export interface BlueprintEntity extends PlacedEntity {
     quality?: string;
     recipe?: string;
     override_stack_size?: number;
+    request_filters?: { sections?: readonly { filters?: readonly { name?: string; quality?: string }[] }[] };
 }
+
+/** What a requester chest asks for, in all its sections */
+export const requestsOf = ({ request_filters }: BlueprintEntity): ItemRef[] => (request_filters?.sections ?? []).flatMap(({ filters }) => filters ?? [])
+    .flatMap(({ name, quality = 'normal' }) => name === undefined ? [] : [{ name, quality } as ItemRef]);
 
 /** The kinds of entity that have settings of their own. Vehicles and silos have those of a chest, as they are rows of that list. */
 export type SettingsKind = 'machine' | 'drill' | 'inserter' | 'belt' | 'chest' | 'beacon' | 'other';

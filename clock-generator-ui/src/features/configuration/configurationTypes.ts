@@ -24,7 +24,11 @@ import type { rateMaxOf } from '@/utils/targetRateLimit';
 
 type OutputTransfers = ReturnType<typeof useOutputTransfers>;
 /** The Layout view of an open layout build, as the page moves the user to a place in it */
-export interface LayoutEditorHandle { show: (target: FocusTarget) => void }
+export interface LayoutEditorHandle {
+    show: (target: FocusTarget) => void;
+    /** Selects what was selected in another view of the build */
+    select: (selection: EntitySelection | null) => void;
+}
 
 /**
  * What the Configure view and the page's dialogs read. Functions called while rendering (getRecipeInfo,

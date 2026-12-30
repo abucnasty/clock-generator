@@ -1,5 +1,6 @@
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import type { FocusTarget } from '@/utils/firstProblem';
+import type { EntitySelection } from '@/utils/entitySelector';
 import { isRow, type EditorEntity, type RowRef } from './entities';
 
 /** The entity that a place on the page is about; null for one that is about the whole build */
@@ -27,3 +28,11 @@ export function entityOfTarget(target: FocusTarget, entities: readonly EditorEnt
             return null;
     }
 }
+
+/** The entities of a row that another view of the build has selected: all pieces of a belt */
+export const entitiesOf = (entities: readonly EditorEntity[], selection: EntitySelection | null): number[] =>
+    selection === null ? [] : entities.filter(entity => isRow(entity, { type: selection.kind, id: selection.id })).map(({ entity_number }) => entity_number);
+
+/** The row of the selected entity, for the other views of the build; null where it has none */
+export const selectionOf = (entity: EditorEntity | null): EntitySelection | null =>
+    entity === null || entity.id === null || entity.kind === 'beacon' || entity.kind === 'other' ? null : { kind: entity.kind, id: entity.id };

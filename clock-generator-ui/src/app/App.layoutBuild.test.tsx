@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { setEntityAdditions } from 'clock-generator/light';
+import { itemRef, removeEntities, setEntityAdditions, setValues } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorEntity, type EditorPart } from '@/features/layout-editor';
 import { cableLayout } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
 import { startWorker } from '@/test/simulationWorker';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -24,13 +26,14 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let beforeRead: () => Promise<void>;
 /** What the page gives its editor, which these edits go through */
 type Form = ReturnType<typeof Configuration.useConfigForm>;
-const page = vi.hoisted((): { layout: Form['layout']; renameBuild: Form['library']['renameBuild'] | null } => ({ layout: null, renameBuild: null }));
+const page = vi.hoisted((): { layout: Form['layout']; renameBuild: Form['library']['renameBuild'] | null; updateSetpoint: Form['updateSetpoint'] | null } => ({ layout: null, renameBuild: null, updateSetpoint: null }));
 vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
         const form = original.useConfigForm(...args);
         page.layout = form.layout;
         page.renameBuild = form.library.renameBuild;
+        page.updateSetpoint = form.updateSetpoint;
         return form;
     } };
 });
@@ -285,4 +288,171 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     await waitFor(() => expect(saved()).toEqual(before), SLOW);
     expect(editor()).toBeNull();
     expect(screen.getByText('Build by hand', { selector: 'button' })).toBeTruthy();
+});
+
+/** Fills the slots of the Layout view for one test, as the file of a later part does */
+const own_parts = EDITOR_PARTS.length;
+const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
+afterEach(() => { (EDITOR_PARTS as EditorPart[]).length = own_parts; });
+const inEditor = () => within(editor() as HTMLElement);
+const button = (name: string | RegExp) => inEditor().getAllByRole('button', { name })[0];
+/** Opens the cable build with a part that tells the test what the editor is */
+async function openCable(part: EditorPart = {}) {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ ...part, bar_controls: [...part.bar_controls ?? [], { key: 'spy', content: Spy }] });
+    await openPage();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    return () => now;
+}
+
+it('goes from an empty grid to a clock: the machine and its chests by the pointer, a recipe, a rate', async () => {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ bar_controls: [{ key: 'spy', content: Spy }] });
+    await openPage();
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const place = async (name: string, x: number, y: number) => {
+        await waitFor(async () => {
+            if (inEditor().queryAllByRole('button', { name }).length === 0) await click(button('Add entity'));
+            await click(button(name));
+            expect(now.tool).not.toBeNull();
+        }, SLOW);
+        const surface = document.querySelector('[data-route-surface]')!;
+        const { x: left, y: top, zoom } = now.picture()!.camera();
+        const at = { clientX: left + x * zoom * LAYOUT_TILE_PX, clientY: top + y * zoom * LAYOUT_TILE_PX, button: 0, pointerId: 1 };
+        await act(async () => { fireEvent.pointerDown(surface, at); fireEvent.pointerUp(surface, at); });
+    };
+    await place('Assembling machine 3', 0.5, 0.5);
+    // what was placed is selected, so its settings are open
+    expect(inEditor().getByText('Machine 1', { selector: 'h2, h2 *' })).toBeTruthy();
+    await place('Stack inserter', 0.5, -1.5);
+    await place('Requester chest', 0.5, -2.5);
+    await place('Stack inserter', 0.5, 2.5);
+    await place('Steel chest', 0.5, 3.5);
+    expect(now.entities.map(({ entity }) => [entity.name, entity.position.x, entity.position.y])).toEqual([
+        ['assembling-machine-3', 0.5, 0.5], ['stack-inserter', 0.5, -1.5], ['requester-chest', 0.5, -2.5], ['stack-inserter', 0.5, 2.5], ['steel-chest', 0.5, 3.5]]);
+    expect(generateButton().disabled && document.querySelector('[data-clock-name]') === null).toBe(true);
+    await act(async () => {
+        now.edit(setValues([1], { recipe: 'iron-gear-wheel' }));
+        now.edit(setValues([3], { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }));
+        now.select([]);
+    });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    page.updateSetpoint!('item', itemRef('iron-gear-wheel'));
+    const rate = await waitFor(() => inEditor().getByLabelText(/Items per Second/), SLOW);
+    await act(async () => { fireEvent.change(rate, { target: { value: '3/2' } }); });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ setpoint: { item: { name: 'iron-gear-wheel' }, items_per_second: { numerator: 3, denominator: 2 } } });
+});
+
+it('opens the settings in the place of the register, and counts, marks and takes back an override', async () => {
+    await openCable();
+    expect(inEditor().getByLabelText('What the register lists')).toBeTruthy();
+    await click(button(/^Machine 1/));
+    expect(inEditor().queryByLabelText('What the register lists')).toBeNull();
+    const speed = () => inEditor().getByLabelText('Crafting speed') as HTMLInputElement;
+    const calculated = speed().value;
+    await act(async () => { fireEvent.change(speed(), { target: { value: '12.5' } }); });
+    expect(inEditor().getByText('1 override')).toBeTruthy();
+    expect(saved()).toMatchObject({ additions: { entities: { 1: { crafting_speed: 12.5 } } } });
+    // half-typed text stays when the read of the edit comes back
+    let answer!: () => void;
+    beforeRead = () => new Promise(resolve => { answer = resolve; });
+    await act(async () => { fireEvent.change(speed(), { target: { value: '13' } }); });
+    await act(async () => { fireEvent.change(speed(), { target: { value: '' } }); });
+    beforeRead = async () => {};
+    await act(async () => { answer(); });
+    expect(speed().value).toBe('');
+    await act(async () => { fireEvent.change(speed(), { target: { value: '13' } }); });
+    await click(inEditor().getByText(/^Reset to/));
+    expect(speed().value).toBe(calculated);
+    expect(inEditor().queryByText('1 override')).toBeNull();
+    await click(button('Back'));
+    expect(inEditor().getByLabelText('What the register lists')).toBeTruthy();
+});
+
+it('takes the research profile and the Advanced settings for the clock of a layout build, each as a step of its Undo', async () => {
+    await openCable();
+    const before = saved();
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    expect(saved()).not.toEqual(before);
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    expect(saved()).toMatchObject({ advanced: { search_for_fewer_wake_ups: true } });
+    await click(button('Undo'));
+    await click(button('Undo'));
+    expect(saved()).toEqual(before);
+});
+
+it('shows the same selection in Layout, List and Diagram, where nothing can be added', async () => {
+    await openCable();
+    await click(button(/^Machine 1/));
+    for (const view of ['List', 'Diagram', 'Layout']) {
+        await click(header().getByText(view, { selector: 'button' }));
+        expect(inEditor().getByLabelText('Crafting speed')).toBeTruthy();
+        expect(inEditor().queryByText('Add Entity')).toBeNull();
+    }
+    await click(header().getByText('Diagram', { selector: 'button' }));
+    await click(button('Fullscreen'));
+    const dialog = document.querySelector<HTMLElement>('[data-fullscreen-diagram]')!;
+    await click(within(dialog).getAllByText(/^Inserter 1/)[0]);
+    await click(within(dialog).getByLabelText('Exit fullscreen'));
+    expect(inEditor().getByLabelText('Settings of Inserter 1')).toBeTruthy();
+});
+
+it('takes what a part puts in each slot, without a change to the frame', async () => {
+    const RateMark = ({ entity }: { entity: EditorEntity }) => { const { rate_view } = useEditor(); return entity.kind === 'machine' ? <>mark {rate_view}</> : null; };
+    const WholeBuild = () => { const { showWhole } = useEditor(); return <button onClick={showWhole}>Whole build</button>; };
+    const Rates = () => { const { rate_view, setRateView } = useEditor(); return <button onClick={() => setRateView('target')}>Rates {rate_view}</button>; };
+    const seen: string[] = [];
+    const now = await openCable({
+        tabs: [{ kind: 'machine', key: 'effects', label: 'Effects', order: 5, content: ({ entity }) => <>Effects of {entity.entity.name}</> }],
+        tables: [{ key: 'speeds', label: 'Speeds', content: () => <table><tbody><tr><td>Table of speeds</td></tr></tbody></table> }],
+        register_filters: [{ key: 'fast', label: 'Fast', order: 5, count: ({ entities }) => entities.length, content: () => <>Rows of a part</> }],
+        marks: [{ key: 'rate', content: RateMark }],
+        tools: [{ key: 'wand', label: 'Wand', start: () => ({ tool: { key: 'wand', start: () => ({}) } }) }],
+        layers: [{ key: 'glow', label: 'Glow', hidden_at_first: true, layerOf: ({ pointed }) => { seen.push([...pointed].join()); return null; } }],
+        bar_controls: [{ key: 'rates', content: Rates }],
+        overlays: [{ key: 'map', content: () => <>Overview map</> }],
+        picture_buttons: [{ key: 'whole', content: WholeBuild }],
+        keys: [{ key: 'q', run: open => open.takeTool('wand') }],
+        editStep: (edit, { build }) => build.setpoint.copies === 1 ? edit : removeEntities([1]),
+    });
+    await click(inEditor().getByText('Rates max'));
+    expect(inEditor().getAllByText(/mark target/).length).toBeGreaterThan(0);
+    await click(inEditor().getByText(/^Fast \(/));
+    expect(inEditor().getByText('Rows of a part')).toBeTruthy();
+    await click(inEditor().getByText('All'));
+    expect(inEditor().getByText('Overview map')).toBeTruthy();
+    await click(inEditor().getByText('Whole build'));
+
+    // a layer is asked once it is on, also with what the pointer is on in the register
+    expect(seen).toEqual([]);
+    await click(button('Layers'));
+    await click(screen.getByLabelText('Glow'));
+    await act(async () => { fireEvent.keyDown(screen.getByLabelText('Glow'), { key: 'Escape' }); });
+    await waitFor(() => expect(inEditor().queryAllByRole('button', { name: /^Machine 1/ })).not.toEqual([]), SLOW);
+    await act(async () => { fireEvent.pointerEnter(button(/^Machine 1/)); });
+    expect(seen.at(-1)).toBe('1');
+
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'q' }); });
+    expect(now().tool).toBe('wand');
+    await act(async () => { now().takeTool(null); });
+    await click(button(/^Machine 1/));
+    await click(inEditor().getByText('Effects', { selector: '[role="tab"]' }));
+    expect(inEditor().getByText(/^Effects of assembling-machine/)).toBeTruthy();
+    await click(header().getByText('List', { selector: 'button' }));
+    expect(inEditor().getByText('Table of speeds')).toBeTruthy();
+    // the step of the part takes the place of the edit
+    await click(header().getByText('Layout', { selector: 'button' }));
+    page.updateSetpoint!('copies', 2);
+    await waitFor(() => expect(now().build.setpoint.copies).toBe(2), SLOW);
+    await act(async () => { now().edit(setValues([1], { quality: 'rare' })); });
+    expect(now().entityOf(1)).toBeNull();
 });
