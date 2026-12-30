@@ -208,6 +208,7 @@ export interface ContainerSettingsMemory {
     crafting_speed?: number;
     productivity?: number;
     silo_contents?: ItemCountFormData[];
+    remove_cargo?: boolean;
 }
 
 /** Form-only settings retained while switching chest types; never sent to the backend. */

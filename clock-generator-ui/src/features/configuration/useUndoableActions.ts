@@ -10,11 +10,11 @@ import type { useUndo } from '@/hooks/useUndo';
 type FormHook = ReturnType<typeof useConfigForm>;
 
 type UseUndoableActionsArgs = Pick<FormHook,
-    'removeEntity' | 'reorderEntity' | 'switchChestType' | 'updateChest' | 'duplicateEntity' | 'updateInserters' | 'updateSetpoint'
+    'removeEntity' | 'reorderEntity' | 'switchChestType' | 'enableChestRemoval' | 'duplicateEntity' | 'updateInserters' | 'updateSetpoint'
 > & { offerUndo: ReturnType<typeof useUndo>['offerUndo'] };
 
 export function useUndoableActions({
-    offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
+    offerUndo, removeEntity, reorderEntity, switchChestType, enableChestRemoval, duplicateEntity, updateInserters, updateSetpoint,
 }: UseUndoableActionsArgs) {
     // the actions that throw part of the build away offer Undo, just before they are applied
     const undoable = useMemo(() => {
@@ -47,10 +47,10 @@ export function useUndoableActions({
             },
             enableChestRemoval: (index: number) => {
                 offerUndo(form => `Enabled output removal for ${chestLabel(form.chests[index])}.`);
-                updateChest(index, { remove_unfiltered_items: true });
+                enableChestRemoval(index);
             },
         };
-    }, [offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, updateSetpoint]);
+    }, [offerUndo, removeEntity, reorderEntity, switchChestType, enableChestRemoval, updateSetpoint]);
 
     const duplicate = useMemo(() => ({
         machines: (index: number) => duplicateEntity('machines', index),

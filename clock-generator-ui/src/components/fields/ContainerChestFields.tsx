@@ -1,7 +1,7 @@
 import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
 import Add from '@mui/icons-material/Add';
 import Delete from '@mui/icons-material/Delete';
-import { Box, Button, IconButton, Typography } from '@mui/material';
+import { Box, Button, Checkbox, FormControlLabel, IconButton, Typography } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
 import { ChestType } from 'clock-generator/light';
 import type { ReactNode } from 'react';
@@ -31,7 +31,7 @@ export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData
     const items = contents.reduce((total, row) => total + row.count, 0);
     const stock = items === 0 ? 'Starts empty' : `Starts with ${items} ${items === 1 ? 'item' : 'items'}`;
     const details = isRocketSilo(chest)
-        ? [`Speed ${formatNumberText(chest.crafting_speed ?? 1, { max_decimals: 3 })}×`, `Productivity ${formatNumberText(chest.productivity ?? 0)}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, stock]
+        ? [`Speed ${formatNumberText(chest.crafting_speed ?? 1, { max_decimals: 3 })}×`, `Productivity ${formatNumberText(chest.productivity ?? 0)}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, chest.remove_cargo ? 'Cargo is taken out continuously' : stock]
         : [
             ...(chest.type === ChestType.CARGO_WAGON ? [`${qualityLabel(chest.quality ?? 'normal')} quality`] : []),
             // the same count as the grid's
@@ -101,6 +101,14 @@ function SiloFields({ chest, item_names, onChange, name, field_sx }: {
                 onValueChange={value => set({ crafting_speed: value ?? undefined })} sx={field_sx} />
             <ProductivityField value={chest.productivity ?? null} placeholder="0"
                 onValueChange={value => set({ productivity: value ?? undefined })} sx={field_sx} />
+        </Box>
+        <Box>
+            <FormControlLabel label="Cargo is taken out continuously" sx={{ m: 0 }} control={<Checkbox size="small" checked={chest.remove_cargo === true}
+                slotProps={{ input: { 'aria-describedby': `${chest._uuid}-remove-cargo` } }}
+                onChange={(_, checked) => set({ remove_cargo: checked || undefined })} />} />
+            <Typography id={`${chest._uuid}-remove-cargo`} variant="caption" color="textSecondary" component="p">
+                The silo never fills up, so the clock is for the production alone. No launch is modelled.
+            </Typography>
         </Box>
         <Typography variant="caption" color="textSecondary">
             Items go into the rocket, up to the weight it lifts. The silo cannot take the rocket part&apos;s ingredients at the

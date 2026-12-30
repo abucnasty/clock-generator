@@ -120,6 +120,7 @@ function App() {
         updateBelt,
         addChest,
         updateChest,
+        enableChestRemoval,
         switchChestType,
         addDrill,
         updateDrill,
@@ -470,7 +471,7 @@ function App() {
     }, [checked_coverage, validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, editOutputInserter, goToTarget]);
 
     const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
-        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
+        offerUndo, removeEntity, reorderEntity, switchChestType, enableChestRemoval, duplicateEntity, updateInserters, updateSetpoint,
     });
     const error_advisories = useMemo(() => advisoriesOfError(error, validation_issues), [error, validation_issues]);
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);

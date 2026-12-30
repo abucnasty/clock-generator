@@ -221,11 +221,20 @@ export function updateChest(prev: ConfigFormData, index: number, updates: Partia
     };
 }
 
+/** Turns on the removal of a chest at the end of a line (`removalOf`) */
+export function enableChestRemoval(prev: ConfigFormData, index: number): ConfigFormData {
+    return updateChest(prev, index, removalOf(prev.chests[index]));
+}
+
+/** The setting that makes a chest at the end of a line take what comes in for good: a rocket silo keeps its place and its picture */
+export const removalOf = (chest: ChestFormData): Partial<ChestFormData> =>
+    isRocketSilo(chest) ? { remove_cargo: true } : { remove_unfiltered_items: true };
+
 /** What a car, a tank, a cargo wagon or a rocket silo has set, to be kept while it is switched to another type */
 function containerMemory(chest: ContainerChestFormData): ContainerSettingsMemory {
     const memory = { ...chest._chest_settings?.container };
     if (isRocketSilo(chest)) {
-        return { ...memory, recipe_quality: chest.recipe_quality, crafting_speed: chest.crafting_speed, productivity: chest.productivity, silo_contents: chest.contents };
+        return { ...memory, recipe_quality: chest.recipe_quality, crafting_speed: chest.crafting_speed, productivity: chest.productivity, silo_contents: chest.contents, remove_cargo: chest.remove_cargo };
     }
     const count = containerSlotCount(chest);
     // the blocked slots left out at the switch to this type are still meant, unless a wagon has had another quality since
@@ -249,7 +258,7 @@ function shownSlotFilters(type: SlotContainerFormData['type'], { slot_filters, q
 /** The fields of a car, a tank, a cargo wagon or a rocket silo from what was set on it before, none left undefined */
 function containerFromMemory(type: ContainerChestFormData['type'], id: number, uuid: string, memory: ContainerSettingsMemory): Record<string, unknown> {
     const fields: Record<string, unknown> = type === ChestType.ROCKET_SILO
-        ? { recipe_quality: memory.recipe_quality, crafting_speed: memory.crafting_speed, productivity: memory.productivity, contents: memory.silo_contents }
+        ? { recipe_quality: memory.recipe_quality, crafting_speed: memory.crafting_speed, productivity: memory.productivity, contents: memory.silo_contents, remove_cargo: memory.remove_cargo }
         : { slot_filters: shownSlotFilters(type, memory), contents: memory.slot_contents, ...(type === ChestType.CARGO_WAGON ? { quality: memory.quality } : {}) };
     return { type, id, _uuid: uuid, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) };
 }

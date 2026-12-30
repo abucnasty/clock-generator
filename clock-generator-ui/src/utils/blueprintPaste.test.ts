@@ -5,7 +5,7 @@ import {
     assumedStacksText, otherLanesText, singleItemLaneTexts, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
-import { idsText } from './pasteText';
+import { idsText, removedCargoText } from './pasteText';
 import { workerAnswerOfEntities } from '../test/madeBuild';
 
 const name = (item: string | ItemRef) => {
@@ -201,6 +201,13 @@ describe('the blueprint paste\'s words', () => {
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
         expect(idsText([1, 2, 3, 5, 7, 8])).toBe('1 to 3, 5, 7 and 8');
+    });
+
+    it('says that an import takes the cargo out of its rocket silos, where it does', () => {
+        const emptied = { type: 'rocket-silo', remove_cargo: true };
+        expect(removedCargoText([{ type: 'car' }, { type: 'rocket-silo' }])).toBe('');
+        expect(removedCargoText([{ type: 'car' }, emptied])).toBe('Cargo is taken out of the rocket silo continuously. ');
+        expect(removedCargoText([emptied, emptied, { type: 'rocket-silo' }])).toBe('Cargo is taken out of 2 rocket silos continuously. ');
     });
 
     it('names in the not-read line a chest that no inserter touches, with the reason', () => {
