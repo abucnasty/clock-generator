@@ -548,6 +548,7 @@ export function assemble(
             const at = belt === null ? -1 : (belt_ids.get(belt)?.lane_lines ?? []).indexOf(physical);
             return { belt, lane: at < 0 ? null : at + 1, physical };
         },
+        carriesItem: ({ belt, lane }) => listed.belts.find(row => row.id === belt)?.lanes[(lane ?? 0) - 1]?.ingredient != null,
         nameOf: (id) => {
             const name = own(data.names?.item, id) ?? id.replace(/-/g, " ");
             return name.charAt(0).toLowerCase() + name.slice(1);
