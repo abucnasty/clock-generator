@@ -171,7 +171,8 @@ export function checkEqualOutputTransfers(
         const { entity } = transfer;
         for (const { item_name, transfer_count } of transfer.item_transfers) {
             if (transfer_count.multiply(cycles).get_denominator !== 1) {
-                throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
+                const whole = Entity.isInserter(entity) ? "whole swings" : `a multiple of ${transfer.stack_size} items`;
+                throw refused(`Equal shares need ${whole} at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
             }
         }
         const cap = Entity.isInserter(entity) ? period.divide(entity.animation.total.ticks)

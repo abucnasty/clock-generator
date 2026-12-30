@@ -224,11 +224,12 @@ from draining to the belt it joins. No configuration field has this name. A Fact
 (STE rule 1.6): the splitter "Splits and/or joins transport belts' cargo 1:1." STE does not approve join (v): BOND.
 
 **Target full**:
-The game's status of an inserter that cannot drop: the belt or chest that it drops into has no room
-(`waiting_for_space_in_destination`). The site uses it in a reason next to **Underproduces**: "Output swings blocked:
-target full". It is the reason when a join blocks the output swings of a copy. Not **Output full**, the game's status
-of a machine whose own output is full. A Factorio word, used as a technical noun (STE rule 1.6): STE has no entry for
-target.
+The game's status of an inserter, a mining drill, or a machine that puts down its own results, when it cannot drop: the
+belt, chest or machine that it drops into has no room (`waiting_for_space_in_destination`). A mining drill can also show
+it for one tick before it drops into a sink that has room. The site uses it in a reason next to **Underproduces**:
+"Output swings blocked: target full". It is the reason when a join blocks the output swings of a copy. Not **Output
+full**, the game's status of a machine whose own output is full. A Factorio word, used as a technical noun (STE rule
+1.6): STE has no entry for target.
 
 ## Clocks
 
@@ -303,8 +304,8 @@ _Avoid_: generation time (for a game update), model score (as a time measurement
 ## Graph
 
 **Graph edge**:
-One inserter (or placer, loader) carrying one item from the node it takes from to the node it drops into. An inserter
-carrying two items has two graph edges. A planner term: users never see it.
+One inserter, mining drill, loader, or machine that puts down its own results, with one item that it moves from the node
+it takes from to the node it drops into. An inserter carrying two items has two graph edges. A planner term: users never see it.
 _Avoid_: edge (bare)
 
 **Capacity group**:
@@ -370,18 +371,35 @@ Round-Robin Polling with a shorter period: one output swing in a row, calculated
 ## Windows
 
 **Enable window**:
-The ticks of the period during which the clock makes an inserter's **Enable if** condition true. A stretch that
-runs over the end of the period is one enable window. **Enable if** is the game's name for the condition (2.1;
+The ticks of the period during which the clock makes the **Enable if** condition of an inserter or a mining drill true. A
+stretch that runs over the end of the period is one enable window. **Enable if** is the game's name for the condition (2.1;
 2.0 called it **Enable/disable**). Control theory: the manipulated variable (IEC 351-48-07), an on/off signal for each
 inserter.
 _Avoid_: wake window, active window, window (bare), enable range
 
+**Item transfer** (short form: **transfer**):
+One move of items from a source to a sink. An inserter makes it with one swing. A mining drill makes it with one drop. A
+recycler puts its results down itself. A technical noun: STE does not approve transfer.
+_Avoid_: placement (for an item transfer), transfer (as a verb), swing or hand (for a drill or a recycler)
+
+**Source and sink**:
+The source is where an item transfer takes items from. The sink is where it puts them. Each is an inventory or a belt lane.
+
+**Inventory**:
+A set of slots that holds items: a chest, or the input, output or fuel of a machine. A slot is a part of it. A belt lane
+and a hand are not inventories.
+_Avoid_: inventory (for a stock on a lane)
+
+**Transfer plan**:
+The swings of each inserter and the items of each drill in one period.
+_Avoid_: swing plan
+
 **Hand**:
-The items that an inserter holds. The game uses the word: the stack inserter's description says that inserters wait for
+The items that an inserter holds. It is the batch of one item transfer. Only an inserter has a hand. The game uses the word: the stack inserter's description says that inserters wait for
 their hand to be full. A full hand is the most that the inserter holds of an item. A technical noun: STE has no entry.
 
 **Swing**:
-One move of an inserter from its pickup to its drop. The game's data names the arm swing of an inserter. A loss on a lane
+One move of an inserter from its pickup to its drop. With it the inserter makes one item transfer. Only an inserter swings. The game's data names the arm swing of an inserter. A loss on a lane
 is said in swings. It gives the swings that the inserter does not make. It compares them with its swings when no other copy
 is on the lane. A technical noun: STE has no entry.
 _Avoid_: a count of items or of crafts for a loss
@@ -486,7 +504,7 @@ The share of the period during which the clock enables an inserter: the sum of i
 period. Not the utilization of a machine group.
 
 **Full duty cycle**:
-An inserter or drill whose swings take the whole period, or all of it but its window's offset. Its enable windows
+An inserter or drill whose item transfers take the whole period, or all of it but its window's offset. Its enable windows
 would have a duty cycle of 1, so the clock leaves it always enabled.
 _Avoid_: busy
 

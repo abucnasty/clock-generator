@@ -452,8 +452,8 @@ export function TimingResults(props: TimingResultsProps) {
                         <b style={{ color: 'var(--studio-detail)' }}>Window</b>{split ? ': solid swing, striped idle' : ''} (repeats)
                     </Typography>
                 </Box>}
-                {view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop across one period">
-                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (1 period)</Typography>
+                {view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop of each inserter across one period">
+                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded transfers</b> (1 period)</Typography>
                 </Box>}
                 {rows_a.some(row => row.note === 'Always on') && sample && item('always', { ...sample, pattern: 'diagonal' }, 'Always on')}
             </>}

@@ -24,7 +24,7 @@ import { keyedItems } from '../utils/keyedItems';
 
 interface TransferPlanPanelProps {
     transfer_plan: SerializableTransferPlan;
-    /** The equal parts of the period, one for each group of output swings in a row; the plan's swings are for one part */
+    /** The equal parts of the period, one for each group of output swings in a row; the plan's counts are for one part */
     parts: number;
 }
 
@@ -35,11 +35,15 @@ function sentenceCase(text: string): string {
 
 const divisorOf = (a: number, b: number): number => b === 0 ? a : divisorOf(b, a % b);
 
-/** The swings in a whole period, from the swings in one of its equal parts: 15/4 in each of 4 parts is 15; 3/2 in one part stays "3/2" */
-function swingsEachPeriod({ numerator, denominator }: { numerator: number; denominator: number }, parts: number): string {
-    const divisor = divisorOf(numerator * parts, denominator);
-    const whole = denominator / divisor === 1;
-    return `${numerator * parts / divisor}${whole ? '' : `/${denominator / divisor}`}`;
+/**
+ * What an entity moves in a whole period, from its count in one of the equal parts: 15/4 in each of 4 parts is
+ * "15 swings", 3/2 in one part stays "3/2 swings". A drill has no swings: its count is in units of `stack_size` items.
+ */
+function swingsEachPeriod({ entity_type, stack_size }: SerializableTransferPlan['entities'][number], { numerator, denominator }: { numerator: number; denominator: number }, parts: number): string {
+    const [total, unit] = entity_type === 'drill' ? [numerator * parts * stack_size, 'item'] : [numerator * parts, 'swing'];
+    const divisor = divisorOf(total, denominator);
+    const [amount, of] = [total / divisor, denominator / divisor];
+    return `${amount}${of === 1 ? '' : `/${of}`} ${unit}${amount === 1 && of === 1 ? '' : 's'}`;
 }
 
 function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelProps) {
@@ -52,7 +56,7 @@ function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelP
         <Accordion expanded={expanded} onChange={(_, open) => setExpanded(open)} slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': summary_id, ref: region_ref } }} sx={{ mt: 1 }}>
             <AccordionSummary id={summary_id} expandIcon={<ExpandMoreIcon />}>
                 <Typography variant="subtitle1" component="span" sx={{ fontWeight: 'bold' }}>
-                    Swing Plan
+                    Transfer plan
                 </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ p: 0 }}>
@@ -64,7 +68,7 @@ function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelP
                         <TableRow>
                             <TableCell sx={{ width: { sm: '30%' } }}>Entity</TableCell>
                             <TableCell>Item</TableCell>
-                            <TableCell align="right" sx={{ width: { sm: '120px' } }}>Swings / period</TableCell>
+                            <TableCell align="right" sx={{ width: { sm: '120px' } }}>Each period</TableCell>
                         </TableRow>
                     </TableHead>
                     <TableBody>
@@ -106,7 +110,7 @@ function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelP
                                         </TableCell>
                                         <TableCell align="right">
                                             <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                                                {swingsEachPeriod(transfer, parts)}
+                                                {swingsEachPeriod(entity, transfer, parts)}
                                             </Typography>
                                         </TableCell>
                                     </TableRow>

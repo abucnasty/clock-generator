@@ -20,7 +20,7 @@ const row: TimingRow = {
     recorded_end: 108,
 };
 
-describe('item swings compare notes', () => {
+describe('item transfers compare notes', () => {
     it('compares each count over its recording even when the counts match', () => {
         const other = { ...row, recorded_end: 216 };
         expect(compareNote('transfers', row, other, { a: '#1', b: '#2', period_a: 108, period_b: 216 }))

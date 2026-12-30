@@ -219,7 +219,7 @@ folder of the code that it checks. The build fails when a file lies directly in 
 
 | Folder | What it holds |
 | --- | --- |
-| `plan` | Whether a build can reach its target, how many swings each inserter makes, and the planning runs |
+| `plan` | Whether a build can reach its target, the swings of each inserter and the items of each drill, and the planning runs |
 | `facts`, `graph` | What the planner knows about a build, and the build as a graph of machines, belts and inserters |
 | `sequence` | Cycle counts, and the history of transfers and states of a run |
 | `clock` | The clock itself, its signals and its strategies |

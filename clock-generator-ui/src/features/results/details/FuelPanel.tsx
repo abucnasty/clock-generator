@@ -374,7 +374,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
 }
 
 /**
- * Fuel is outside the swing plan: what each burner machine uses, the fuel clocks the blueprint exports to refill
+ * Fuel is outside the transfer plan: what each burner machine uses, the fuel clocks the blueprint exports to refill
  * them, and the exported clock run long enough to show the fuel going down and being refilled.
  */
 function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
