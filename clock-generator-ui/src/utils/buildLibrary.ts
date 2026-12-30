@@ -1,4 +1,5 @@
 import { configFormatProblem, isItemRef, itemLabel as labelItem, retiredPeriodSettingsOf, retiredPeriodSettingsSentence, sameItem, type ItemRef } from 'clock-generator/light';
+import { isLayoutBuild } from './configForm/layoutForm';
 import { sentenceStart } from './entityLabel';
 
 /**
@@ -112,7 +113,7 @@ function itemOfSavedText(text: string | null): ItemRef | null {
     if (text === null) return null;
     try {
         const parsed: unknown = JSON.parse(text);
-        if (configFormatProblem(parsed) !== null || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
+        if ((configFormatProblem(parsed) !== null && !isLayoutBuild(parsed)) || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
         const setpoint = parsed.setpoint;
         return setpoint && typeof setpoint === 'object' && 'item' in setpoint && isItemRef(setpoint.item) ? setpoint.item : null;
     } catch {

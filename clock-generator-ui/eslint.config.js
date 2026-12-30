@@ -491,7 +491,7 @@ const config = defineConfig([
       '@typescript-eslint/naming-convention': [
         'error',
         ...baseNamingRules(),
-        { selector: 'typeProperty', filter: { regex: '^_(uuid|prototype_source|chest_settings|ground_inserters|marker|before_front)$', match: true }, format: null },
+        { selector: 'typeProperty', filter: { regex: '^_(uuid|prototype_source|chest_settings|ground_inserters|marker|before_front|layout)$', match: true }, format: null },
       ],
     },
   },

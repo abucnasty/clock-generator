@@ -5,9 +5,11 @@ import type {
     Condition as EngineCondition,
     EnableControlOverrideConfig,
     GroundInserter,
+    LayoutBuild,
     RuleSet as EngineRuleSet,
     ValueReference as EngineValueReference,
 } from 'clock-generator/browser';
+import type { LayoutRead } from '@/worker/layoutTypes';
 import { ChestType, infinityBeltVerdict, ItemSet, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
 
 export interface MachineFormData {
@@ -375,6 +377,22 @@ export interface ConfigFormData {
     research?: Config['research'];
     /** The blueprint the build was pasted from, which the site keeps with the build */
     pasted_build?: Config['pasted_build'];
+    /**
+     * Only for a build that is saved as its blueprint and what the user added: the build itself. The lists are then what
+     * its last read gave, and no edit of a row counts. Without it the form is the build.
+     */
+    _layout?: OpenLayout;
+}
+
+/** A build that is saved as its blueprint, as it is open on the page. Nothing here is changed in place. */
+export interface OpenLayout {
+    build: LayoutBuild;
+    /** What the worker read of `build`; null while it reads, when the form's lists are those of an earlier state */
+    read: LayoutRead | null;
+    /** The build before each edit since it was opened, the last one at the end */
+    past: readonly LayoutBuild[];
+    /** What Undo took back, the next Redo at the end */
+    future: readonly LayoutBuild[];
 }
 
 export const createDefaultConfig = (): ConfigFormData => ({

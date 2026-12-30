@@ -128,6 +128,8 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
     const withUuid = <T,>(row: T) => ({ ...row, _uuid: crypto.randomUUID() });
     const setpoint = decision.setpoint === 'target' && target ? target : current.setpoint;
     const rest = { ...current };
+    // the rows are the build from here on
+    delete rest._layout;
     const incoming_ground = incoming.ground_inserters;
     if (replacing('inserters') || (selections.inserters && incoming_ground?.length)) {
         delete rest._ground_inserters;

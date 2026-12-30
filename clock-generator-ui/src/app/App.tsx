@@ -8,6 +8,7 @@ import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/b
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import { NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce } from '@/hooks/useMessages';
@@ -130,6 +131,8 @@ function App() {
         importConfig,
         engine_config,
         exportable_config,
+        exportable_layout,
+        layout,
         resetConfig,
     } = useConfigForm(page_builds);
 
@@ -138,7 +141,7 @@ function App() {
 
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
-    const blank_build = isBlankBuild(config);
+    const blank_build = layout === null && isBlankBuild(config);
     const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
@@ -288,8 +291,12 @@ function App() {
         applyResearch(next);
     }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
+    const readRowsAgain = useCallback(() => layout?.readAgain(), [layout]);
+    const layout_file = useMemo(() => exportable_layout && { build: exportable_layout, name: library.current_meta.name }, [exportable_layout, library.current_meta.name]);
 
-    const config_key = useMemo(() => configKeyOf(engine_config), [engine_config]);
+    // while the rows are not those of the build as it is now, no clock and no check is of it
+    const rows_wait = rowsWaitOf(config);
+    const config_key = useMemo(() => rows_wait === null ? configKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
     const [live_coverage, setLiveCoverage] = useState<{ key: string; value: LiveCoverage | null } | null>(null);
     const onCoverage = useCallback((value: LiveCoverage | null) => setLiveCoverage({ key: config_key, value }), [config_key]);
@@ -387,7 +394,7 @@ function App() {
         switch_message_ref.current = null;
     });
     // likewise a check, except that the switches only the clock search reads leave it current
-    const check_key = useMemo(() => checkKeyOf(engine_config), [engine_config]);
+    const check_key = useMemo(() => rows_wait === null ? checkKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const check_status = checkStatusOf(validation, check_key);
 
     const clock_copy = useClockCopy({
@@ -439,6 +446,25 @@ function App() {
         resetForReplacement();
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
+    // a file of a build saved as its blueprint names the build; its Undo takes the name back with the rest
+    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
+        const { name: name_before } = library.current_meta;
+        offerUndoOfBuild(message, name === null || name === name_before ? undefined : { revert: before => {
+            library.renameBuild(name_before);
+            replaceConfig(before);
+        } });
+        replaceConfig(form);
+        if (name !== null) library.renameBuild(name);
+        handleBuildReplaced();
+    }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
+    const watchEdits = useCallback(() => {
+        const { build_id, revision, form, name } = captureBuildMutation();
+        return { is_layout: form._layout !== undefined, wasEdited: () => {
+            const now = captureBuildMutation();
+            return now.build_id !== build_id || now.revision !== revision || now.name !== name;
+        } };
+    }, [captureBuildMutation]);
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
         switch_message_ref.current = message;
@@ -453,7 +479,7 @@ function App() {
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
-        config, engine_config, config_key, is_initialized, is_running,
+        config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
@@ -564,6 +590,9 @@ function App() {
                             config={exportable_config}
                             target={config.setpoint}
                             onImport={importConfig}
+                            layout_build={layout_file}
+                            onOpenLayout={openLayoutFile}
+                            watchEdits={watchEdits}
                             onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}

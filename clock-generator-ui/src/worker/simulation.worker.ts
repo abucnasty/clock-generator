@@ -15,6 +15,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
 import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
+import { answerLayoutQuery, isLayoutQuery } from './layoutQueries';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
@@ -426,6 +427,7 @@ function insertersOf(lanes: () => readonly { inserter_ids: readonly number[] }[]
 }
 
 function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
+    if (isLayoutQuery(asked)) return answerLayoutQuery(asked, clock_generator, game_data);
     // an imported or saved config, and the conversion of repeated units, are of the form's own state, which keeps the name that the setpoint was given
     const query = 'config' in asked && !['saved-config', 'config-file', 'repeated-unit-conversion'].includes(asked.kind)
         ? { ...asked, config: engineBuildOf(asked.config as Config) } : asked;

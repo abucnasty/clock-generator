@@ -19,6 +19,7 @@ import { importedAsOneUnitText } from '@/utils/pasteText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { RowsWait } from '@/utils/configForm/layoutForm';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import { askEngine } from '@/worker/engineClient';
@@ -42,6 +43,9 @@ interface UseCheckAndRunArgs {
     config: ConfigFormData;
     engine_config: Config;
     config_key: string;
+    /** Why the rows are not those of the build as it is now; null when they are */
+    rows_wait: RowsWait | null;
+    readRowsAgain: () => void;
     is_initialized: boolean;
     is_running: boolean;
     run_stream_logs: boolean;
@@ -82,7 +86,7 @@ interface UseCheckAndRunArgs {
 
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
-    config, engine_config, config_key, is_initialized, is_running,
+    config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
@@ -98,7 +102,8 @@ export function useCheckAndRun({
     const check_crashed = validation.status === 'invalid' && validation.crashed === true;
     const refused_validation = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed ? validation : null;
     // A conversion capability belongs to the complete current input, including generation-only settings.
-    const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => recovery?.sourceConfigKey === config_key ? recovery : undefined;
+    // One copy would have rows of its own, which a build saved as its blueprint cannot take.
+    const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => config._layout === undefined && recovery?.sourceConfigKey === config_key ? recovery : undefined;
     // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
     const repeated_copies = validation.status === 'valid' && check_status === 'valid' ? recoveryForBuild(validation.recovery) : undefined;
     const generation_recovery = recoveryForBuild(error_recovery);
@@ -220,7 +225,8 @@ export function useCheckAndRun({
     }, [setPendingConversion]);
     const generating = is_running || checking_for !== null;
     // both buttons are off while a check or a generation runs
-    const busy = generating || validation.status === 'running' || conversion_pending;
+    // and while the rows are not those of the build; after a failed read a press asks for them again
+    const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete';
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
     const note = blank_build ? barNoteOf({ problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
@@ -241,11 +247,12 @@ export function useCheckAndRun({
     const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: typeof problems) => {
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
-        const decision = decide({ initialized: is_initialized, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
+        if (rows_wait === 'failed') readRowsAgain();
+        const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
