@@ -152,7 +152,7 @@ the selected clock. It is the last step of the generation: `runs_last` in its de
 - If the strategy makes no clock, `not_made` has the reason. The site shows that reason below the list of clocks.
 
 On the site, the other clocks are complete while this step runs, and **Cancel** keeps them. If the user selects a clock during this step,
-that clock stays open at the end and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
+that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
 calculates them again only if another strategy now has one of them, or no longer has one that was left out, or if there was no stable
 clock before and there is one now (or the opposite).
 

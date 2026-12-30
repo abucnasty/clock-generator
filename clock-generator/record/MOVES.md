@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: list the clocks of Backward Scheduling and rank them with the others
+## feature: list and rank the clocks of Backward Scheduling
 
 Every generation now also runs Backward Scheduling, as its last step, and lists and ranks its clocks with the others. 59 of the 106 builds select one of them. No verdict and no rate of a selected clock got worse and no clock got more wakeups. No clock of another strategy moved.
 
