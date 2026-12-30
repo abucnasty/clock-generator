@@ -496,7 +496,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
             item_transfers: e.item_transfers.map(t => ({ item_name: t.item_name, transfer_count: new Fraction(t.numerator, t.denominator) })),
             total_transfer_count: pairOf(c.total),
             ...(c.needed !== undefined && { needed_transfer_count: pairOf(c.needed) }),
-            stack_size: e.stack_size,
+            items_per_count: e.items_per_count,
         };
         return [idOf(e.entity_id), value];
     });

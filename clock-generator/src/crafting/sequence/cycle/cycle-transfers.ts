@@ -23,10 +23,10 @@ export function transfersOfBalance(balance: Balance, registry: ReadableEntityReg
         assert(entity !== undefined && (Entity.isInserter(entity) || Entity.isDrill(entity)), `${transfer.entity} is no inserter or drill of the registry`);
         const count: EntityTransferCount = {
             entity: entity as Inserter | MiningDrill,
-            item_transfers: transfer.items.map(it => ({ item_name: it.item, transfer_count: it.hands })),
+            item_transfers: transfer.items.map(it => ({ item_name: it.item, transfer_count: it.count })),
             total_transfer_count: transfer.total,
             ...(transfer.needed === undefined ? {} : { needed_transfer_count: transfer.needed }),
-            stack_size: transfer.hand,
+            items_per_count: transfer.items_per_count,
         };
         return [entity.entity_id, count];
     }));

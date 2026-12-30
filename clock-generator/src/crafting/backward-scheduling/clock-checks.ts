@@ -1,7 +1,7 @@
 import { OpenRange } from "../../data-types";
 import type { ReadableEntityRegistry } from "../../entities";
 import { deciderBuildOrder } from "../installation/decider-order";
-import { itemKey, type BuildModel, type HandsByItem } from "./build-model";
+import { itemKey, type BuildModel, type TransfersByItem } from "./build-model";
 import { walk, type WalkCount } from "./build-walk";
 import { CYCLES_BEFORE_STOP, lossesOf, merged, mod, transferGroupsOf, transferMoments, windowsOf, wrap, type TransferGroup, type TickRange } from "./clock-parts";
 import { withSpareWindows, type SpareWindows } from "./spare-windows";
@@ -52,7 +52,7 @@ export interface PeriodPlan {
     readonly output_cycles: number;
     /** The hands of each inserter in the period, without those that have windows of their own */
     readonly hands: Map<string, number>;
-    readonly flows: HandsByItem;
+    readonly flows: TransfersByItem;
     readonly own_windows: Windows;
     readonly terminals: readonly string[];
     /** The inserters that a clock is accepted by (`judgedOf`) */

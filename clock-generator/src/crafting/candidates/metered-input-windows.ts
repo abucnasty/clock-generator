@@ -146,7 +146,7 @@ export function meteredInputWindows(plan: UnclockedRun, windows: SerializableClo
             continue;
         }
         const end = from + cycles * period;
-        const hand = transfer.stack_size;
+        const hand = transfer.items_per_count;
         const picks = new Map<number, number>(), full = new Set<number>();
         let picked = 0;
         let dropped = 0;

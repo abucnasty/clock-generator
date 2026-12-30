@@ -66,7 +66,7 @@ describe("generateClockForConfig", () => {
             expect(transfer_counts.item_transfers.length).toBe(1);
             expect(transfer_counts.item_transfers[0].item_name).toEqual({ name: "stone-brick", quality: "normal" });
             expect(transfer_counts.item_transfers[0].transfer_count.toDecimal()).toBe(6);
-            expect(transfer_counts.stack_size).toBe(16);
+            expect(transfer_counts.items_per_count).toBe(16);
         });
 
         it("plans transfers of stone for the drill (drill:1)", () => {

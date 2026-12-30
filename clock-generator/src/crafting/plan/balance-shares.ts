@@ -42,7 +42,7 @@ export function sharesRest(view: SeededView, place: string, item: ItemRef): bool
 export function assertSomethingToBring(view: SeededView, transfers: readonly BalancedTransfer[]): void {
     for (const { entity, items } of transfers) {
         const place = nodeKeyOf(view.edges_of.get(entity)![0].to);
-        const none = items.find(({ item, hands }) => !(hands.get_numerator > 0) && sharesRest(view, place, item)
+        const none = items.find(({ item, count: hands }) => !(hands.get_numerator > 0) && sharesRest(view, place, item)
             && (view.into.get(place) ?? []).some(edge => sameItem(edge.item, item) && isListedOutput(view, edge.entity, item)));
         if (none === undefined) continue;
         const inserter = entity.replace("inserter:", ""), item = itemLabel(none.item);
