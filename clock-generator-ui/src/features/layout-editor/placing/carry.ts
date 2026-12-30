@@ -1,5 +1,5 @@
-import type { LayoutEdit } from 'clock-generator/light';
-import { inserterEndsOf } from '@/utils/layoutEntityArt';
+import { inserterEndsIn, type InserterEndsInBuild, type LayoutEdit } from 'clock-generator/light';
+import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureSurface, ToolSession } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
@@ -32,7 +32,7 @@ interface Load {
     /** Whether Shift and a click put it down and keep it in hand */
     again: boolean;
     /** What a screen reader hears once it is put down */
-    done: string;
+    done(): string;
 }
 
 export const boundsOf = (rects: readonly TileRect[]): TileRect => ({
@@ -41,21 +41,19 @@ export const boundsOf = (rects: readonly TileRect[]): TileRect => ({
 });
 const movedRect = ({ min_x, min_y, max_x, max_y }: TileRect, { x, y }: Point): TileRect => ({ min_x: min_x + x, min_y: min_y + y, max_x: max_x + x, max_y: max_y + y });
 
-/** What a single inserter in hand would take from and drop into; null for anything else */
-function endsOf({ items, by }: Carried, picture: PictureHandle, editor: Editor, leaves: ReadonlySet<string> | undefined): { words: string; at: SceneItem[] } | null {
+/** What a single inserter in hand would take from and drop into, as the import will read it; null for anything else */
+function endsOf({ items, by }: Carried, { build, edit_data, entities }: Editor, leaves: ReadonlySet<string> | undefined): InserterEndsInBuild | null {
     const [item] = items;
-    const ends = items.length === 1 && item.kind === 'inserter' ? inserterEndsOf(item.inserter) : null;
-    if (ends === null) return null;
-    const [from, to] = [ends.pickup, ends.drop].map(({ x, y }) => {
-        const found = picture.itemAt({ x: x + by.x, y: y + by.y });
-        return found === null || leaves?.has(found.key) ? null : found;
-    });
-    const nameOf = (found: SceneItem | null) => {
-        const entity = found === null ? undefined : editor.entities.find(({ key }) => key === found.key);
-        return entity === undefined ? 'the ground' : entity.label ?? prototypeLabel(entity.entity.name);
-    };
-    return { words: `From ${nameOf(from)} to ${nameOf(to)}`, at: [from, to].filter(found => found !== null) };
+    if (items.length !== 1 || item.kind !== 'inserter' || edit_data === null) return null;
+    const { name, x, y, direction } = item.inserter;
+    if (name === undefined || direction === null) return null;
+    const without = new Set(leaves && entities.filter(({ key }) => leaves.has(key)).map(({ entity_number }) => entity_number));
+    return inserterEndsIn(build, edit_data, { name, position: { x: x + by.x, y: y + by.y }, direction }, without);
 }
+
+/** The entities at one end in words. The import cannot tell which it is where there are more. */
+const namesOf = (numbers: readonly number[], { entityOf }: Editor): string => numbers.length === 0 ? 'the ground'
+    : numbers.flatMap(number => entityOf(number) ?? []).map(({ label, entity }) => label ?? prototypeLabel(entity.name)).join(' or ');
 
 /** Words on a plate under a box, or over it where the view ends */
 function paintWords({ ctx, width, height }: PictureSurface, words: string, box: { x: number; y: number; width: number; height: number }) {
@@ -82,7 +80,7 @@ function paintWords({ ctx, width, height }: PictureSurface, words: string, box: 
  */
 export function carry(editor: () => Editor, picture: PictureHandle, load: Load): ToolSession {
     let point: Point | null = null;
-    let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean } | null = null;
+    let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null } | null = null;
     let ended = false;
     const see = () => {
         const now = editor();
@@ -90,12 +88,12 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
         if (carried === null) return null;
         if (tried?.build === now.build && tried.data === now.edit_data && tried.carried.target === carried.target) return tried;
         const outcome = now.tryEdit(carried.edit);
-        tried = { build: now.build, data: now.edit_data, carried, known: outcome !== null, reason: outcome?.kind === 'refused' ? outcome.reason : null, ...(outcome?.kind === 'refused' && outcome.tile && { tile: outcome.tile }) };
+        tried = { build: now.build, data: now.edit_data, carried, known: outcome !== null, ends: endsOf(carried, now, load.leaves), reason: outcome?.kind === 'refused' ? outcome.reason : null, ...(outcome?.kind === 'refused' && outcome.tile && { tile: outcome.tile }) };
         return tried;
     };
-    const wordsOf = ({ carried, reason, known }: NonNullable<typeof tried>) => {
+    const wordsOf = ({ carried, reason, known, ends }: NonNullable<typeof tried>) => {
         if (!known) return 'The game data is still loading.';
-        return reason ?? carried.words ?? endsOf(carried, picture, editor(), load.leaves)?.words ?? null;
+        return reason ?? carried.words ?? (ends === null ? null : `From ${namesOf(ends.from, editor())} to ${namesOf(ends.to, editor())}`);
     };
     return {
         pointer({ phase, x, y, shift, by }) {
@@ -107,6 +105,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
                 return true;
             }
             const carried = load.at({ x, y });
+            const done = load.done();
             const outcome = carried === null ? null : editor().edit(carried.edit);
             if (outcome?.kind !== 'edited') return;
             if (load.again && shift) {
@@ -116,7 +115,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
                 editor().takeTool(null);
                 if (outcome.placed.length > 0) editor().select(outcome.placed);
             }
-            picture.say(load.done);
+            picture.say(done);
         },
         cancel() {
             // the picture also cancels a tool that it puts down itself, which must not take the next one away
@@ -137,7 +136,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
             ctx.globalAlpha = 1;
             const seen = see();
             if (seen === null) return;
-            const { carried, reason, tile, known } = seen;
+            const { carried, reason, tile, known, ends } = seen;
             const { items, by } = carried;
             ctx.globalAlpha = 0.75;
             surface.drawItems(items, by, true);
@@ -153,7 +152,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
                 ctx.stroke();
             };
             const rects = items.map(({ rect }) => movedRect(rect, by));
-            outline((endsOf(carried, picture, editor(), load.leaves)?.at ?? []).map(({ rect }) => rect), END, 2);
+            outline((ends === null ? [] : [...ends.from, ...ends.to]).flatMap(number => scene.by_key.get(entityKey(number))?.rect ?? []), END, 2);
             outline(rects, !known ? NOT_KNOWN : reason === null ? CAN : CANNOT, 3);
             if (tile !== undefined) {
                 const at = boxOf({ min_x: tile.x, min_y: tile.y, max_x: tile.x + 1, max_y: tile.y + 1 });

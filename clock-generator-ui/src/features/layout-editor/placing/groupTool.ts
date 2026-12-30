@@ -41,33 +41,40 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
             let redraw = () => {};
             /** Carries these entities. `held_at` is the point that stays under the pointer, their middle when left out */
             const hold = (picture: PictureHandle, keys: ReadonlySet<string>, held_at?: Point): ToolSession => {
-                const { by_key } = picture.scene();
-                const taken = editor().entities.filter(entity => keys.has(entity.key) && by_key.has(entity.key));
-                const numbers = taken.map(({ entity_number }) => entity_number);
-                const stood = taken.map(entity => by_key.get(entity.key)!);
-                const from = held_at ?? middleOf(stood.map(({ rect }) => rect));
-                let shape: { quarters: number; items: readonly SceneItem[] } = { quarters: 0, items: copies ? stood.map((item, at) => standingAs(item, taken[at].entity, true)) : stood };
+                /** The group as the open build has it. Undo and Redo change that while it is in hand, so it is taken anew then. */
+                const takenFrom = ({ build, scene, entities }: Editor) => {
+                    const taken = entities.filter(({ key }) => keys.has(key) && scene.by_key.has(key));
+                    const stood = taken.map(({ key }) => scene.by_key.get(key)!);
+                    return {
+                        build, scene, stood, numbers: taken.map(({ entity_number }) => entity_number), middle: stood.length === 0 ? null : middleOf(stood.map(({ rect }) => rect)),
+                        quarters: 0, items: copies ? stood.map((item, at) => standingAs(item, taken[at].entity, true)) : stood,
+                    };
+                };
+                let group = takenFrom(editor());
+                const held_by: Point = held_at === undefined || group.middle === null ? { x: 0, y: 0 } : { x: held_at.x - group.middle.x, y: held_at.y - group.middle.y };
                 /** Turned by the edit that puts them down, so that the picture and the build cannot differ */
-                const turned = (): readonly SceneItem[] => {
-                    const { build, edit_data } = editor();
-                    if (shape.quarters === quarters || edit_data === null) return shape.items;
-                    const outcome = copyEntities(numbers, { by: { x: ASIDE, y: 0 }, quarter_turns: quarters })(build, edit_data);
-                    if (outcome.kind === 'refused') return shape.items;
+                const groupNow = () => {
+                    const now = editor();
+                    if (group.build !== now.build || group.scene !== now.scene) group = takenFrom(now);
+                    if (group.quarters === quarters || now.edit_data === null) return group;
+                    const outcome = copyEntities(group.numbers, { by: { x: ASIDE, y: 0 }, quarter_turns: quarters })(now.build, now.edit_data);
+                    if (outcome.kind === 'refused') return group;
                     const made = new Map(editorEntitiesOf(outcome.build, NO_ROWS).map(({ entity_number, entity }) => [entity_number, entity]));
-                    shape = { quarters, items: stood.map((item, at) => {
+                    group = { ...group, quarters, items: group.stood.map((item, at) => {
                         const entity = made.get(outcome.placed[at])!;
                         return standingAs(item, { ...entity, position: { x: entity.position.x - ASIDE, y: entity.position.y } }, copies);
                     }) };
-                    return shape.items;
+                    return group;
                 };
                 return carry(editor, picture, {
                     at({ x, y }): Carried | null {
-                        if (stood.length === 0) return null;
-                        const by = { x: Math.round(x - from.x), y: Math.round(y - from.y) };
+                        const { numbers, middle, items } = groupNow();
+                        if (middle === null) return null;
+                        const by = { x: Math.round(x - middle.x - held_by.x), y: Math.round(y - middle.y - held_by.y) };
                         const move = { by, quarter_turns: quarters };
-                        return { items: turned(), by, edit: copies ? copyEntities(numbers, move) : moveEntities(numbers, move), target: `${by.x},${by.y},${quarters}` };
+                        return { items, by, edit: copies ? copyEntities(numbers, move) : moveEntities(numbers, move), target: `${by.x},${by.y},${quarters}` };
                     },
-                    ...(!copies && { leaves: keys }), again: copies, done: `${countOf(numbers.length, 'entity', 'entities')} ${copies ? 'copied' : 'moved'}`,
+                    ...(!copies && { leaves: keys }), again: copies, done: () => `${countOf(group.numbers.length, 'entity', 'entities')} ${copies ? 'copied' : 'moved'}`,
                 });
             };
             return {

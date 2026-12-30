@@ -3,7 +3,7 @@
  * site's main thread, so nothing in this folder but edit-data.ts loads game data, zod or the blueprint codec. The rules are in
  * docs/maintainer/layout-build-format.md.
  */
-import type { PrototypeRow, Tile } from "../../import/world";
+import type { PrototypeRow, PrototypeVector, Tile } from "../../import/world";
 import type { BeltAddition, LaneAddition, LayoutBuild } from "../schema";
 
 /** What the edits need of one prototype. `belt_speed` is that of a belt, an underground belt, a splitter or a loader, in tiles a tick. */
@@ -11,6 +11,9 @@ export type EditPrototype = PrototypeRow & {
     belt_speed?: number;
     /** The box that collides in the game, facing north, about the entity's position */
     collision_box?: readonly [readonly [number, number], readonly [number, number]];
+    /** Where an inserter takes from and drops, facing north */
+    pickup_position?: PrototypeVector;
+    insert_position?: PrototypeVector;
     /** With `module_inventory` and `modules`, only where the entity has a slot */
     module_slots?: number;
     /** The number of the inventory that its modules are in */

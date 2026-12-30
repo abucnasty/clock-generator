@@ -20,9 +20,10 @@ import { beltLinesOf } from './belt-lines';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
 import { stocksItems } from './front-end-supply';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
-import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
-import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
+import { collisionBox, endFinderOf, isNumber, reachedFrom, VEHICLE_TYPES } from './inserter-ends';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf } from './world';
+import { CARDINAL, READ_PICKUP_CASES, beltPathOf, beltPiece, bendLayout, byNumber, dropCase, dropRead, laneEnds, lineAfter, nearLane, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem } from './geometry-paths';
+import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
 
 // ---------------------------------------------------------------- copies
 
@@ -406,28 +407,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         vehicles.push({ entity_number: e.entity_number, name: e.name, box });
     }
 
-    const endAt = (point: Point, self: number, side: "pickup" | "drop") => {
-        const tile = tileOf(point);
-        const found: { entity: PlacedEntity; box: Corners | null }[] = [];
-        const holder = world.entityAt(tile);
-        if (holder && holder.entity_number !== self && targetOf(holder.prototype)) found.push({ entity: holder, box: null });
-        for (const v of vehicles) {
-            if (v.box && v.entity_number !== self && overlapsTile(v.box, tile)) found.push({ entity: world.entity(v.entity_number)!, box: v.box });
-        }
-        found.sort((a, b) => a.entity.entity_number - b.entity.entity_number);
-        let one = found.length === 1 ? found[0] : null;
-        if (side === "pickup" && found.length === 2 && holder?.prototype === "assembling-machine") {
-            const car = found.find((candidate) => candidate.entity.prototype === "car");
-            const machine_box = collisionBox(holder.position, rowOf(holder.name)?.collision_box, holder.direction / 16);
-            // 2026-12-row75-recording-001 measured a biochamber with a parked car.
-            // The machine's box contains the pickup point, and the car's box only overlaps the tile.
-            if (car?.box && machine_box && containsPoint(machine_box, point) && !containsPoint(car.box, point)) {
-                one = { entity: holder, box: null };
-            }
-        }
-        const end: EndEntity | null = one ? { entity_number: one.entity.entity_number, name: one.entity.name, target: targetOf(one.entity.prototype)!, vehicle: one.box !== null } : null;
-        return { end, candidates: found.map((f) => f.entity.entity_number) };
-    };
+    const endAt = endFinderOf(world, vehicles, rowOf);
 
     // the ends of every inserter
     const ends: InserterEnds[] = [];
@@ -446,11 +426,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         }
         const arm: Arm = { name: e.name, quality: read.get(e.entity_number)?.quality ?? "normal", position: e.position, direction: e.direction, mirror: e.mirror };
         arm_of.set(e.entity_number, arm);
-        const at = (v: Point): Point => {
-            const t = turnedVector(v, e.direction);
-            return { x: e.position.x + onGrid(t.x), y: e.position.y + onGrid(t.y) };
-        };
-        const pickup = at(pick), drop = at(put);
+        const pickup = reachedFrom(e, pick), drop = reachedFrom(e, put);
         const source = endAt(pickup, e.entity_number, "pickup"), sink = endAt(drop, e.entity_number, "drop");
         const vehicleRead = (end: EndEntity | null) => !end || !end.vehicle || quarterTurned(read.get(end.entity_number));
         ends.push({

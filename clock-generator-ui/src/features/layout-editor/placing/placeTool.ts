@@ -1,7 +1,6 @@
 import { placeEntities } from 'clock-generator/light';
 import { sceneItemOf, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { entityKindOf, facesFreely, tileSizeOf, type EntityKind } from '@/utils/layoutSizes';
-import type { PictureHandle } from '@/utils/layoutTools';
 import type { Editor, EditorTool } from '../editorPart';
 import { carry, type Carried } from './carry';
 import { prototypeLabel } from './prototypeLabel';
@@ -20,11 +19,14 @@ function placeNear(point: { x: number; y: number }, name: string, direction: num
 }
 
 /** Whether an underground belt here would be the exit of an entrance behind it: the first one of its name within its reach, as the game joins them */
-function isBehindEntrance(picture: PictureHandle, { name, position: { x, y }, direction = 0 }: PlacedEntity, reach: number): boolean {
+function isBehindEntrance(editor: Editor, { name, position: { x, y }, direction = 0 }: PlacedEntity, reach: number): boolean {
     const [dx, dy] = RUN[direction];
+    const pieces = [...editor.scene.by_key.values()].filter(item => item.kind === 'piece').filter(({ piece }) => piece.name === name);
     for (let far = 1; far <= reach; far++) {
-        const found = picture.itemAt({ x: x - dx * far, y: y - dy * far });
-        if (found?.kind === 'piece' && found.piece.name === name && (found.piece.direction - direction) % 8 === 0) return found.piece.direction === direction && found.piece.end === 'input';
+        const at = { x: x - dx * far, y: y - dy * far };
+        // a car can stand over it
+        const found = pieces.find(({ rect }) => rect.min_x < at.x && at.x < rect.max_x && rect.min_y < at.y && at.y < rect.max_y);
+        if (found !== undefined && (found.piece.direction - direction) % 8 === 0) return found.piece.direction === direction && found.piece.end === 'input';
     }
     return false;
 }
@@ -50,11 +52,11 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
         start(editor: () => Editor) {
             let quarters = 0;
             let redraw = () => {};
-            const at = (picture: PictureHandle, point: { x: number; y: number }): Carried => {
+            const at = (point: { x: number; y: number }): Carried => {
                 const direction = quarters % 4 * 4;
                 const faced: PlacedEntity = { entity_number: 0, name, position: placeNear(point, name, direction), ...(direction !== 0 && (facesFreely(name) ? { orientation: direction / 16 } : { direction })) };
                 const swapped = quarters >= 4;
-                const is_exit = has_ends && swapped !== (kind === 'underground' && isBehindEntrance(picture, faced, editor().edit_data?.[name]?.max_distance ?? 0));
+                const is_exit = has_ends && swapped !== (kind === 'underground' && isBehindEntrance(editor(), faced, editor().edit_data?.[name]?.max_distance ?? 0));
                 const { entity_number, ...entity }: PlacedEntity = has_ends ? { ...faced, type: is_exit ? 'output' : 'input' } : faced;
                 return {
                     items: [sceneItemOf({ entity_number, ...entity })], by: { x: 0, y: 0 }, edit: placeEntities([entity]), target: JSON.stringify(entity),
@@ -67,7 +69,7 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
                     key, cursor: 'copy', guide: `${label} is in hand. ${hint} Escape puts it away.`,
                     start(picture) {
                         redraw = picture.redraw;
-                        return carry(editor, picture, { at: point => at(picture, point), again: true, done: `${label} placed` });
+                        return carry(editor, picture, { at, again: true, done: () => `${label} placed` });
                     },
                 },
             };

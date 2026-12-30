@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import data from 'clock-generator/resources/data-filtered.json';
 import * as engine from 'clock-generator/browser';
-import { placeEntities, type LayoutEdit } from 'clock-generator/light';
+import { moveEntities, placeEntities, type LayoutEdit } from 'clock-generator/light';
 import { namesTheImportReads } from '@/test/importReads';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
@@ -35,12 +35,17 @@ function bench(build = emptyLayoutForm(cableBuild().research)._layout!.build) {
     const sceneNow = () => entitySceneOf({ entities: editorEntitiesOf(build, rows).map(({ entity }) => entity) });
     const drawn: { items: SceneItem[]; by: { x: number; y: number } }[] = [];
     const said: string[] = [];
+    const undone: (typeof build)[] = [], redone: (typeof build)[] = [];
     const editor = {
         get build() { return build; },
         get entities() { return editorEntitiesOf(build, rows); },
+        get scene() { return sceneNow(); },
+        entityOf: (number: number) => editorEntitiesOf(build, rows).find(({ entity_number }) => entity_number === number) ?? null,
         edit_data,
         tryEdit: (edit: LayoutEdit) => edit(build, edit_data),
-        edit(edit: LayoutEdit) { const outcome = edit(build, edit_data); if (outcome.kind === 'edited') build = outcome.build; return outcome; },
+        edit(edit: LayoutEdit) { const outcome = edit(build, edit_data); if (outcome.kind === 'edited') { undone.push(build); build = outcome.build; } return outcome; },
+        undo() { redone.push(build); build = undone.pop()!; },
+        redo() { undone.push(build); build = redone.pop()!; },
         takeTool: () => {},
         select: (numbers: Iterable<number>) => { selection = new Set([...numbers].map(entityKey)); },
     } as unknown as Editor;
@@ -127,6 +132,42 @@ it.each(['move', 'copy'])('shows a group in hand where %s puts it, for each turn
     }
 });
 
+it.each(['move', 'copy'])('puts what is in hand where it is shown, also when Undo or Redo changes the build meanwhile: %s', key => {
+    for (const turns of [0, 1]) for (const count of [1, 2]) for (const way of ['undo', 'redo'] as const) {
+        const { editor, select, take, rects } = bench();
+        const placed = editor.edit(placeEntities([{ name: 'steel-chest', position: { x: 0.5, y: 0.5 } }, { name: 'steel-chest', position: { x: 2.5, y: 0.5 } }].slice(0, count)));
+        const numbers = placed?.kind === 'edited' ? placed.placed : [];
+        editor.edit(moveEntities(numbers, { by: { x: 5, y: 0 } }));
+        if (way === 'redo') editor.undo();
+        select(numbers);
+        const hand = take(tool(key));
+        for (let turn = 0; turn < turns; turn++) hand.turn();
+        hand.pointer('hover', 20.5, 0.5);
+        hand.shown();
+        editor[way]();
+        hand.pointer('hover', 30.5, 0.5);
+        const shown = hand.shown();
+        const before = editor.entities.length;
+        hand.click(30.5, 0.5);
+        const there = key === 'move' ? numbers : editor.entities.slice(before).map(({ entity_number }) => entity_number);
+        expect(there).toHaveLength(count);
+        expect(shown.every(([left, , right]) => left > 28 && right < 33)).toBe(true);
+        expect(rects(there.map(entityKey))).toEqual(shown);
+    }
+});
+
+it('has nothing in hand once Undo takes it away', () => {
+    const { editor, select, take, placed } = bench();
+    editor.edit(placeEntities([{ name: 'steel-chest', position: { x: 0.5, y: 0.5 } }]));
+    select(editor.entities.map(({ entity_number }) => entity_number));
+    const hand = take(tool('copy'));
+    editor.undo();
+    hand.pointer('hover', 5.5, 0.5);
+    expect(hand.shown()).toEqual([]);
+    hand.click(5.5, 0.5);
+    expect(placed()).toEqual([]);
+});
+
 it('tells what an inserter in hand would take from and drop into, and why something cannot stand there', () => {
     const { editor, take, said } = bench();
     editor.edit(placeEntities([{ name: 'steel-chest', position: { x: 0.5, y: -1.5 } }, { name: 'assembling-machine-3', position: { x: 0.5, y: 3.5 } }]));
@@ -135,4 +176,14 @@ it('tells what an inserter in hand would take from and drop into, and why someth
     expect(at(0.5, 0.5)).toBe('0, 0: From Steel chest to Assembling machine 3');
     expect(at(9.5, 0.5)).toBe('9, 0: From the ground to the ground');
     expect(at(0.5, 3.5)).toBe('0, 3: Something else stands there.');
+});
+
+it('names at the ends of an inserter only what the import reads there, a car over a part of the tile included', () => {
+    const { editor, take, said } = bench();
+    editor.edit(placeEntities([{ name: 'stack-inserter', position: { x: 0.5, y: 0.5 } }, { name: 'car', position: { x: 11.5, y: -0.5 } }]));
+    const hand = take(tool('stack-inserter'));
+    const at = (x: number, y: number) => { hand.pointer('hover', x, y, { by: 'keys' }); return said.at(-1); };
+    expect(at(0.5, 1.5)).toBe('0, 1: From the ground to the ground');
+    expect(at(0.5, -0.5)).toBe('0, -1: From the ground to the ground');
+    expect(at(10.5, 1.5)).toBe('10, 1: From Car to the ground');
 });
