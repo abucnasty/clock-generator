@@ -10,7 +10,7 @@ import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLi
 import type { MessageInput } from '@/utils/messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { configToFormData } from '@/utils/configForm/configMapping';
-import { rowsWaitOf } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { page_builds } from './pageBuilds';
 
 const { ask, notify, dismiss } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn<(input: unknown) => number>(), dismiss: vi.fn() }));
@@ -370,7 +370,7 @@ it('keeps the setpoint in the build, one step for all that is typed in one field
 
 it('starts a build with an empty grid, on which a first entity can be placed', async () => {
     const page = await open();
-    act(() => page.result.current.openEmptyLayout(saved_build.research));
+    act(() => page.result.current.replaceConfig(emptyLayoutForm(saved_build.research)));
     expect(layoutOf(page).build.blueprint.entities).toEqual([]);
     place(page, 3);
     await settle();

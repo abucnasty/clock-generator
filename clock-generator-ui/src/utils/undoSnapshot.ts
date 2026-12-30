@@ -13,6 +13,7 @@ import type { ExampleBuild } from './exampleBuilds';
 const UNDO_NOTICE_DURATION_MS = 8_000;
 const UNDO_LABEL = 'Undo';
 export const UNDO_RESET_MESSAGE = 'Configuration reset.';
+export const UNDO_EMPTY_LAYOUT_MESSAGE = 'Empty layout opened.';
 export const UNDO_IMPORT_MESSAGE = 'Configuration file opened.';
 /** Read out when an editing dialog opening takes the offer away */
 export const UNDO_WITHDRAWN_MESSAGE = 'Undo is no longer offered.';

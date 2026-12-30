@@ -16,7 +16,7 @@ import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types'
 
 // The whole page mounts on the real worker, which reads each build; only the clocks of a run are made up.
 vi.setConfig({ testTimeout: 30_000 });
-const { build: cableBuild, edit_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, text: cable_text } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
@@ -231,4 +231,58 @@ it('does not put a file over a name given while the file was read', async () => 
     await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
     expect(header().getByText('Cable renamed')).toBeTruthy();
     expect(saved()).toEqual(cableBuild());
+});
+
+const editor = () => document.querySelector('[data-layout-editor]');
+const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
+
+it('starts a build in the Layout view or in the form, as the user chooses, and Reset keeps the choice', async () => {
+    await openPage();
+    expect(editor()).toBeNull();
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, setpoint: { item: null } });
+    expect(message()).toContain('Empty layout opened.');
+
+    const openNew = async (name: string) => {
+        await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+        await click(menuItem(name));
+    };
+    await openNew('New build');
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ format: 3 });
+
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Reset configuration'));
+    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, research: cableBuild().research });
+    await click(await offeredUndo());
+    await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
+});
+
+it('opens a paste in the Layout view, where an edit changes its rows, and Undo of the message goes back to the form', async () => {
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    await openPage();
+    const before = saved();
+    await click(header().getByText('Paste from Factorio'));
+    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    // a part of the paste is no whole blueprint
+    const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
+    await click(machines);
+    expect(edit().disabled).toBe(true);
+    await click(machines);
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    await click(edit());
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(editor()).not.toBeNull();
+    expect(saved()).toMatchObject({ format: 3, blueprint: cableBuild().blueprint, setpoint: { item: cableBuild().setpoint.item } });
+
+    await click(await offeredUndo());
+    await waitFor(() => expect(saved()).toEqual(before), SLOW);
+    expect(editor()).toBeNull();
+    expect(screen.getByText('Build by hand', { selector: 'button' })).toBeTruthy();
 });

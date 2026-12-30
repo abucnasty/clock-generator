@@ -202,6 +202,10 @@ export function useImportPreviewState({ current_form, current_target, item_names
         const changed = [pending_import, selected_incoming].some(({ machines }) => hasTypedValues(blueprint.pasted, machines));
         return { text: blueprint.text, removed_entities: blueprint.pasted.removed_entities, changed };
     };
+    // the Layout view edits a whole blueprint: null where the dialog shows none
+    const layout_paste = blueprint === undefined || pending_import?.reduction ? null
+        : blueprint.selection.length === 0 && blueprint.product === undefined && !selected_plan && import_selections.target
+            && selected_preview !== null && replacesWholeBuild(selected_preview);
     // the clock generator's refusals of the inserters of the build after import, asked again whenever that build changes
     const refusal_config = (() => {
         if (!pending_import || import_causes.some(cause => cause.code === 'nothing' || cause.code === 'product')) return null;
@@ -335,7 +339,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
         default_copy_plan, selected_plan, awaited, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
-        import_causes, can_import, importedForm, pasteToStore,
+        import_causes, can_import, importedForm, pasteToStore, layout_paste,
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,
         import_errors, later_progress, left_out, displayed_setpoint, imported_copies, asked_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,

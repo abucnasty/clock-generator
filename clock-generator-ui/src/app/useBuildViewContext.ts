@@ -62,8 +62,10 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         latest.current = { ...current, context: next };
         setState({ owner: current.ownerKey, hydrated: hydrated.current === current.ownerKey, structure: current.structure, context: next });
     }, [cancelRestore]);
+    // a build that is saved as its blueprint opens first where it is edited
+    const first_view = form._layout === undefined ? 'list' : 'layout';
     const readSavedView = useCallback((owner: string, id: string) => replacement.current?.owner === owner
-        ? replacement.current.context : readBuildViewContext(storage(), id), []);
+        ? replacement.current.context : readBuildViewContext(storage(), id, first_view), [first_view]);
     const withPendingEdits = useCallback((owner: string, saved: BuildViewContext) => {
         const edits = pending_patch.current?.owner === owner ? pending_patch.current.patch : {};
         return { ...saved, ...edits, sections: { ...saved.sections, ...edits.sections } };
@@ -145,12 +147,12 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
             window.removeEventListener('scroll', scroll); window.removeEventListener('pagehide', leave);
         };
     }, [cancelRestore, saveDeparture]);
-    const resetForReplacement = useCallback(() => {
+    const resetForReplacement = useCallback((change?: Pick<BuildViewContext, 'configView'>) => {
         cancelRestore();
         const current = latest.current;
         // The caller increments the same revision synchronously with its authoritative replacement.
         const next_owner = `${current.buildId}:${current.revision + 1}`;
-        const next = { ...current.context, view: 'configure' as const, entity: null, entityConfigKey: null, position: {}, sections: { ...current.context.sections, advanced: false } };
+        const next = { ...current.context, view: 'configure' as const, entity: null, entityConfigKey: null, position: {}, sections: { ...current.context.sections, advanced: false }, ...change };
         replacement.current = { owner: next_owner, context: next };
         hydrated.current = null;
         setState({ owner: next_owner, hydrated: false, structure: current.structure, context: next });

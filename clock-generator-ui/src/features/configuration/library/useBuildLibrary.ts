@@ -1,3 +1,4 @@
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
 import type { BuildSwitcher } from './BuildSwitcher';
@@ -43,6 +44,8 @@ interface BuildLibraryShell {
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
     afterReset: () => void;
+    /** What a new build in the Layout view starts with */
+    emptyLayout: () => ConfigFormData;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     clearForBuildChange: (reason?: 'undo') => void;
     handleBuildReplaced: () => void;
@@ -54,7 +57,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
     library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+    cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -104,15 +107,17 @@ export function useBuildLibrary({
             handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
         }
     }, [retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
-    const handleNewBuild = useCallback(() => {
+    const addNewBuild = useCallback((form?: ConfigFormData) => {
         saveDeparture();
-        const added = library.newBuild();
+        const added = library.newBuild(form);
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         // blank: the intro card shows again, unless it was closed
         afterReset();
     }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
+    const handleNewBuild = useCallback(() => addNewBuild(), [addNewBuild]);
+    const handleNewLayout = useCallback(() => addNewBuild(emptyLayout()), [addNewBuild, emptyLayout]);
     const handleDuplicateBuild = useCallback(() => {
         saveDeparture();
         const copy = library.duplicateBuild();
@@ -229,6 +234,7 @@ export function useBuildLibrary({
         current_title,
         onOpen: handleOpenBuild,
         onNew: handleNewBuild,
+        onNewLayout: handleNewLayout,
         onDuplicate: handleDuplicateBuild,
         onRename: handleRenameBuild,
         onDelete: handleDeleteBuild,

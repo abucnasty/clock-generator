@@ -1,7 +1,7 @@
 import { withoutPastedBuild } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
-import { editLayout, editLayoutSetpoint, emptyLayoutForm, redoLayout, undoLayout } from '@/utils/configForm/layoutForm';
+import { editLayout, editLayoutSetpoint, redoLayout, undoLayout } from '@/utils/configForm/layoutForm';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
 import * as formEdits from '@/utils/configForm/edits';
@@ -85,8 +85,6 @@ export function useConfigForm(storage: BuildStorage) {
         can_undo: layout_state.past.length > 0, can_redo: layout_state.future.length > 0,
     }, [layout_state, layout_edits]);
 
-    const openEmptyLayout = useCallback((research: LayoutBuild['research']) => replaceConfig(emptyLayoutForm(research)), [replaceConfig]);
-
     const importConfig = useCallback((imported: Config, prototype_source?: MachineFormData['_prototype_source']) => {
         replaceConfig(configToFormData(imported, prototype_source));
     }, [replaceConfig]);
@@ -107,5 +105,5 @@ export function useConfigForm(storage: BuildStorage) {
         }
     }, [unchecked, saved_config]);
 
-    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, importConfig, openEmptyLayout, engine_config, exportable_config };
+    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, importConfig, engine_config, exportable_config };
 }

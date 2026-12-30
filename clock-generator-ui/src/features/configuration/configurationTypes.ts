@@ -94,6 +94,8 @@ type FormActions = Pick<ReturnType<typeof useConfigForm>,
 export interface ConfigurationActions extends FormActions, ReturnType<typeof useUndoableActions> {
     dismissLoadNotice: () => void;
     handleBuildByHand: () => void;
+    /** Makes the open build an empty one that is edited in the Layout view */
+    handleBuildInLayout: () => void;
     dismissIntro: () => void;
     reviewPickup: (id: number) => void;
     editOutputInserter: (id: number) => void;

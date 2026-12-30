@@ -21,7 +21,8 @@ export interface BuildLibrary {
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */
     openBuild: (id: string) => Promise<boolean>;
     /** Opens a new blank build; gives its row */
-    newBuild: () => BuildMeta;
+    /** A new build with `form`; without one it is blank */
+    newBuild: (form?: ConfigFormData) => BuildMeta;
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe */

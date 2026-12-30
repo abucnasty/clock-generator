@@ -1,3 +1,4 @@
+import ViewQuilt from '@mui/icons-material/ViewQuilt';
 import Add from '@mui/icons-material/Add';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import Check from '@mui/icons-material/Check';
@@ -43,6 +44,7 @@ interface BuildSwitcherProps {
     current_title: string;
     onOpen: (id: string) => void;
     onNew: () => void;
+    onNewLayout: () => void;
     onDuplicate: () => void;
     onRename: () => void;
     onDelete: () => void;
@@ -59,7 +61,7 @@ interface BuildSwitcherProps {
  * Duplicate, Rename and Delete build. Below 600px it is an icon button, with the name in its accessible name. A saved
  * build that is not read for its format is listed as such, with Download and Remove in place of opening it.
  */
-export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, onNew, onDuplicate, onRename, onDelete, onDownloadRefused, onRemoveRefused,
+export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, onNew, onNewLayout, onDuplicate, onRename, onDelete, onDownloadRefused, onRemoveRefused,
     read_only = false }: BuildSwitcherProps) {
     const wide = useMediaQuery(useTheme().breakpoints.up('sm'));
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -230,6 +232,12 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                         <Add fontSize="small" />
                     </ListItemIcon>
                     <ListItemText>New build</ListItemText>
+                </MenuItem>
+                <MenuItem onClick={run(onNewLayout)} disabled={read_only}>
+                    <ListItemIcon>
+                        <ViewQuilt fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText>New build in the Layout view</ListItemText>
                 </MenuItem>
                 <MenuItem onClick={run(onDuplicate)} disabled={read_only}>
                     <ListItemIcon>

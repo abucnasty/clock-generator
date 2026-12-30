@@ -8,12 +8,13 @@ import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/b
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
-import { NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
@@ -50,6 +51,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { startingResearch } from './startingResearch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
 import { useStickyHeaderHeight } from './useStickyHeaderHeight';
@@ -451,21 +453,25 @@ function App() {
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
     }, [cancelRestore, clearResults]);
-    const handleBuildReplaced = useCallback(() => {
-        resetForReplacement();
+    const handleBuildReplaced = useCallback((config_view?: BuildView) => {
+        resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
-    // a file of a build saved as its blueprint names the build; its Undo takes the name back with the rest
+    // opens in the Layout view. A file of such a build names it; its Undo takes the name back with the rest
     const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
         const { name: name_before } = library.current_meta;
-        offerUndoOfBuild(message, name === null || name === name_before ? undefined : { revert: before => {
-            library.renameBuild(name_before);
+        const renames = name !== null && name !== name_before;
+        offerUndoOfBuild(message, !renames && configView === 'layout' ? undefined : { revert: before => {
+            if (renames) library.renameBuild(name_before);
             replaceConfig(before);
+            patchContext({ configView });
         } });
         replaceConfig(form);
         if (name !== null) library.renameBuild(name);
-        handleBuildReplaced();
-    }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+        handleBuildReplaced('layout');
+    }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
+    const handleBuildInLayout = useCallback(() => openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE), [openLayoutFile, emptyLayout]);
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
         const { build_id, revision, form, name } = captureBuildMutation();
@@ -522,7 +528,7 @@ function App() {
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
         library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+        cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
     const target_rate = typeof config.setpoint.items_per_second === 'number'
@@ -553,7 +559,7 @@ function App() {
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
         updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
+        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
         fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
