@@ -108,6 +108,8 @@ export const NOTE_CODES = [
     "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin",
     "circuit:recipe", "circuit:wired-recipe", "circuit:filters",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
+    // a drill onto a belt that Check does not take for a reason of its own, where `drill:onto-belt` is for any other shape
+    "drill:belt-several-drills", "drill:belt-other-supply", "drill:belt-bonus", "drill:belt-stack", "drill:belt-copies", "drill:belt-ore",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
     // a furnace with no recipe whose output inserters do not show what it makes
     "furnace:no-product",

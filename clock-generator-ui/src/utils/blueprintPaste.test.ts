@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef, RESEARCH_TEMPLATES as TEMPLATES }
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    assumedStacksText, otherLanesText, singleItemLaneTexts, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
+    assumedStacksText, otherLanesText, singleItemLaneTexts, BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutLine, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { idsText } from './pasteText';
@@ -12,6 +12,8 @@ const name = (item: string | ItemRef) => {
     const id = typeof item === 'string' ? item : item.name;
     return ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
 };
+
+const CHEST = { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } };
 
 describe('the blueprint paste\'s words', () => {
     it('tells JSON from a blueprint by the first character that is not a space', () => {
@@ -117,10 +119,29 @@ describe('the blueprint paste\'s words', () => {
     it('gives a left out drill the words of its note, and says what a belt it drops onto is taken for', () => {
         expect(leftOutDrillText('drill:no-target')).toBe('left out: it drops into nothing the site reads.');
         expect(leftOutDrillText('drill-left-out:target-has-no-id')).toBe('left out: what it drops into is left out.');
-        expect(leftOutDrillText('drill:onto-belt')).toBe('left out: it drops onto a belt, which the site does not take from a mining drill. '
-            + 'The site assumes this belt lane is full unless you set its supply rate.');
-        // the notes themselves keep their words
-        expect(noteText({ code: 'drill:onto-belt' })).toBe('left out: it drops onto a belt, which the site does not take from a mining drill.');
+    });
+
+    it.each<[NoteCode, string]>([
+        ['drill:onto-belt', 'left out: it drops onto a belt in a way that the site does not take. The site takes a big mining drill that faces north and drops onto a turbo belt running east, four tiles before its dead end, with one inserter south of the last tile.'],
+        ['drill:belt-several-drills', 'left out: more than one mining drill or recycler drops onto its belt. The site takes a belt with one drill.'],
+        ['drill:belt-other-supply', 'left out: its belt also gets items from elsewhere. The site takes a belt that only the drill supplies.'],
+        ['drill:belt-bonus', 'left out: it drops onto a belt and has a mining speed or productivity bonus. The site takes such a drill only without modules, beacons and mining productivity research.'],
+        ['drill:belt-stack', 'left out: it drops onto a belt, and the research does not give belt stacks of 4.'],
+        ['drill:belt-copies', 'left out: it drops onto a belt, which the site takes only in a build of one copy.'],
+        ['drill:belt-ore', 'left out: it drops onto a belt, which the site takes only from a drill that mines stone.'],
+    ])('says why a drill onto a belt is left out, and that its lane is taken as full: %s', (code, words) => {
+        expect(leftOutDrillText(code)).toBe(`${words} The site assumes this belt lane is full unless you set its supply rate.`);
+        // the note itself keeps its words, and the count of the drills not imported names it
+        expect(noteText({ code })).toBe(words);
+        expect(leftOutLine('drills', { ...workerAnswerOfEntities([CHEST]), read: [{ name: 'drill', count: 1 }], notes: [{ code, entity_number: 7, please_check: false }] }))
+            .toBe(`1 of the 1 read are not imported: 1 ${words.split('. ')[0].replace(/\.$/, '')}.`);
+    });
+
+    it('counts a drill whose belt waits for a lane as waiting for an answer', () => {
+        const pasted = workerAnswerOfEntities([CHEST]);
+        const held = { ...pasted.layout.held_back, drills: [{ id: 1 }] } as typeof pasted.layout.held_back;
+        const layout = { ...pasted.layout, drills: [{ entity_number: 7, place: 1, drill: null }], held_back: held };
+        expect(leftOutLine('drills', { ...pasted, read: [{ name: 'drill', count: 1 }], notes: [], layout })).toBe('1 of the 1 read are not imported: 1 wait for an answer.');
     });
 
     it('names in what is not read a recycler that is not clocked by its recycler note, and not one that has a row', () => {

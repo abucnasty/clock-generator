@@ -69,6 +69,19 @@ describe("the drill-fed belt configuration", () => {
         expect(pickupLaneEnds(actual.data!.belts[0].lanes)).toEqual(["dead_end", "dead_end"]);
     });
 
+    it("accepts the capture of a pickup that the import supports", () => {
+        const input = config();
+        input.inserters[0].source.pickup_capture = { status: "supported", model: "belt", model_version: 2, entity_type: "transport-belt", entity_name: "turbo-transport-belt" };
+        expect(ConfigSchema.safeParse(input).error?.issues).toBeUndefined();
+    });
+
+    it.each(["unsupported", "unclassified"])("refuses a pickup that the capture gives as %s", (status) => {
+        const input = config();
+        input.inserters[0].source.pickup_capture = { status, reason: "inline" };
+        expect(ConfigSchema.safeParse(input).error?.issues).toContainEqual(
+            expect.objectContaining({ path: ["inserters", 0, "source", "pickup_layout"], message: expect.stringMatching(/side-straight/) }));
+    });
+
     it("refuses a consumed drill lane without a stated end", () => {
         const input = config();
         input.belts[0].strategy = "export";

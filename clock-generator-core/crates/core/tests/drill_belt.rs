@@ -79,6 +79,11 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
         config.pointer_mut(pointer).unwrap()[key] = value;
         refused(config, key);
     }
+    for status in ["unsupported", "unclassified"] {
+        let mut config = sample.clone();
+        config["inserters"][0]["source"]["pickup_capture"] = json!({"status": status, "reason": "inline"});
+        refused(config, "pickup_layout");
+    }
     let mut consumed = sample.clone();
     consumed["belts"][0]["lanes"][1]["consumption_per_second"] = json!(1);
     refused(consumed, "lane_end");
@@ -91,6 +96,16 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
     recycler["machines"][0]["prototype"] = json!("recycler");
     recycler["machines"][0]["result_target"] = json!({"type": "belt", "id": 1});
     refused(recycler, "recycler");
+}
+
+#[test]
+fn accepts_the_capture_of_a_pickup_that_the_import_supports() {
+    let data: FactorioGameData = serde_json::from_str(DATA).unwrap();
+    let mut config = sample();
+    config["inserters"][0]["source"]["pickup_capture"] =
+        json!({"status": "supported", "model": "belt", "model_version": 2, "entity_type": "transport-belt", "entity_name": "turbo-transport-belt"});
+    let refusal = parse_config(&config.to_string()).and_then(|config| build_of(&config, &data)).err();
+    assert_eq!(refusal, None);
 }
 
 /// Placed results of the drill and takes of its pickup over a fixed run, with the pickup on a clock.

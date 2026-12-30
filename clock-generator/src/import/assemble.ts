@@ -20,10 +20,18 @@ import { isCombinator } from './stored-blueprint';
 import { admitWorldEntities, worldOf } from './world';
 import { Notes, byNumber, circuitCutSupply, labsRefused, own, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
+import { refusedBeltDrills } from './drill-belts';
 
 
 
 // ---------------------------------------------------------------- the import
+
+/** A build, once more without the drills onto a belt that Check refuses in it: a paste must not end in a build that Check refuses for its drill */
+const assembleForCheck: typeof assemble = (entities, inputs, data, world, paste_notes, inserter_filters, blueprint, cut) => {
+    const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, blueprint, cut);
+    const refused = "kind" in assembled ? [] : refusedBeltDrills(assembled.build, inputs.setpoint?.copies);
+    return refused.length === 0 ? assembled : assemble(entities, inputs, data, world, paste_notes, inserter_filters, blueprint, cut, refused);
+};
 
 /** The build of a pasted blueprint, or why there is none. Pure: it reads only its arguments. */
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
@@ -65,9 +73,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     if (decoded.circuit_wires || decoded.entities.some(isCombinator)) input_notes.add("circuit:removed", 0);
     const paste_notes = input_notes.list();
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
-    const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
+    const assembled = assembleForCheck(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, settled, singleItemFeeders } = assembled;
+    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops, settled, singleItemFeeders, drill_belts } = assembled;
     if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
     // `lane_drops` is of the whole paste: a section no longer has what the others drop onto its lanes
     const withSharedLanes = (build: ImportBuild): ImportBuild => {
@@ -94,11 +102,11 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         }
         const cut_entities = entities.filter(e => !removed.has(e.entity_number));
         const selected_inserters = new Set(kept.flatMap(u => u.inserters));
-        return assemble(cut_entities, {
+        return assembleForCheck(cut_entities, {
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, worldOf(cut_entities, world_data), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
-            removed, removed_belt_pieces, whole_landings: geometry.landings, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, discovering_products,
+            removed, removed_belt_pieces, whole_landings: geometry.landings, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, drill_belts, discovering_products,
             feed_conflicts: new Map(whole.questions.flatMap(q => q.feed_conflict === undefined ? [] : [[q.key, q.feed_conflict] as const])),
             supply_items: circuitCutSupply(whole, selected_inserters, removed, answers, inputs.answers),
             requester_blockers: new Map(whole.requester_blockers?.map(blocker => [blocker.entity_number, blocker])),

@@ -328,7 +328,13 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',
-    'drill:onto-belt': 'left out: it drops onto a belt, which the site does not take from a mining drill.',
+    'drill:onto-belt': 'left out: it drops onto a belt in a way that the site does not take. The site takes a big mining drill that faces north and drops onto a turbo belt running east, four tiles before its dead end, with one inserter south of the last tile.',
+    'drill:belt-several-drills': 'left out: more than one mining drill or recycler drops onto its belt. The site takes a belt with one drill.',
+    'drill:belt-other-supply': 'left out: its belt also gets items from elsewhere. The site takes a belt that only the drill supplies.',
+    'drill:belt-bonus': 'left out: it drops onto a belt and has a mining speed or productivity bonus. The site takes such a drill only without modules, beacons and mining productivity research.',
+    'drill:belt-stack': 'left out: it drops onto a belt, and the research does not give belt stacks of 4.',
+    'drill:belt-copies': 'left out: it drops onto a belt, which the site takes only in a build of one copy.',
+    'drill:belt-ore': 'left out: it drops onto a belt, which the site takes only from a drill that mines stone.',
     'drill:no-ore-item': 'left out: its ore gives no item.',
     'drill:no-data': 'left out: the site has no data for it.',
     'recycler:no-target': 'its results go into nothing the site reads.',
@@ -395,6 +401,8 @@ const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
     // an inserter the geometry cannot place has no ends: its note is why it is left out
     'geometry:no-vectors': 'inserters', 'geometry:bad-direction': 'inserters',
     'drill:no-target': 'drills', 'drill:two-targets': 'drills', 'drill:onto-belt': 'drills', 'drill:no-ore-item': 'drills', 'drill:no-data': 'drills',
+    'drill:belt-several-drills': 'drills', 'drill:belt-other-supply': 'drills', 'drill:belt-bonus': 'drills',
+    'drill:belt-stack': 'drills', 'drill:belt-copies': 'drills', 'drill:belt-ore': 'drills',
     'drill-left-out:no-ore': 'drills', 'drill-left-out:target-has-no-id': 'drills',
     'belt-left-out:no-value': 'belts', 'belt-left-out:no-item': 'belts',
     'chest:no-slots': 'chests', 'chest:throttle': 'chests', 'chest:item-unknown': 'chests', 'chest:linked': 'chests', 'chest:line-end': 'chests',
@@ -417,6 +425,8 @@ export function leftOutLine(category: ImportList, pasted: Pick<PastedBlueprint, 
     const with_row = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
     const ore_asked = category === 'drills' ? new Set(pasted.questions.flatMap(question =>
         question.kind === 'drill-ore' && !with_row.has(question.subject.entity_number) ? [question.subject.entity_number] : [])) : null;
+    // a drill onto a belt also waits for the lanes of its belt
+    if (ore_asked !== null) for (const { entity_number, place } of pasted.layout.drills) if (pasted.layout.held_back.drills.some(drill => drill.id === place) && !with_row.has(entity_number)) ore_asked.add(entity_number);
     const held = ore_asked?.size ?? (category === 'belts' || category === 'inserters' ? pasted.layout.held_back[category].length : 0);
     // each left-out part once, by the words of its note, in the order of the notes
     const by_words = new Map<string, Set<number>>();
@@ -604,7 +614,7 @@ export function notClockedText(code: NoteCode): string {
 /** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
 export function leftOutDrillText(code: NoteCode): string {
     const words = noteText({ code });
-    return code === 'drill:onto-belt' ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
+    return code === 'drill:onto-belt' || code.startsWith('drill:belt-') ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
 }
 
 /** The notes the dialog groups in one line: the entities the site has no data for */
