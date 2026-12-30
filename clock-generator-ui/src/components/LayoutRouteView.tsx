@@ -5,7 +5,8 @@ import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import type { Layout } from '../utils/layoutOf';
-import type { RouteAnswer } from '../utils/layoutRouteCanvas';
+import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
+import type { RouteAnswer } from '../utils/layoutPainter';
 import {
     aroundPiece, cameraTo, firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, placedIn, routeSubjectsOf,
     type RouteActive, type RouteCamera, type RouteSubject, type ViewSize,
@@ -13,6 +14,7 @@ import {
 import { footprintOf, queryRouteScene, routeSceneOf, stretchOf, unitExtentsOf, type RouteSceneInput, type ScenePictures, type TileRect } from '../utils/layoutRouteScene';
 import type { PicturePlace } from '../utils/selectionIds';
 import type { RegionTints } from '../utils/layoutRegions';
+import { useBeltLabels } from '../hooks/useBeltLabels';
 import { useLayoutCamera } from '../hooks/useLayoutCamera';
 import { useRouteIcons } from '../hooks/useRouteIcons';
 import { LayoutFrame, ZOOM_STEP } from './LayoutFrame';
@@ -68,6 +70,8 @@ interface LayoutRouteViewProps {
 }
 
 const PAN_MARGIN = 24;
+/** The questions name an inserter by its number */
+const LOOK: PictureLook = { ...DEFAULT_LOOK, inserters: { ...DEFAULT_LOOK.inserters, label: 'numbers' } };
 const QUESTION_GUIDE = 'Arrow keys move between belts, drills, output ends and machines. Enter or Space opens the one in focus. Plus and minus zoom, Home fits the build.';
 const SCOPE_GUIDE = 'Arrow keys move between sections. Enter or Space selects the one in focus. Plus and minus zoom, Home fits the build.';
 
@@ -95,6 +99,8 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: route.view, onViewChange: route.onViewChange, zoom_slot });
     const { frame, size, measured, camera, view, setView, zoomStep, uncovered, obstacles } = at;
+    const labels = useBeltLabels({ scene, at, look: LOOK, answers, zoom_slot });
+    const covered = useMemo(() => [...obstacles, ...labels], [obstacles, labels]);
 
     // the first question frames its stretch; a later one pans the least distance to show its reference, or not at all
     const active_first = active?.first ?? null;
@@ -295,13 +301,13 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         return <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 3 }} data-layout-empty>{empty}</Typography>;
     }
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={box_mode ? 'crosshair' : 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={LOOK} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={box_mode ? 'crosshair' : 'grab'}
             spoken={focus?.label ?? ''} guide={mode === 'scope' ? SCOPE_GUIDE : QUESTION_GUIDE}
             boxing={box && { on: box_mode, onToggle: () => { if (box_mode) endBox(true); setBoxMode(on => !on); } }}
             surface={{ onPointerDown, onPointerMove, onPointerUp,
                 onPointerLeave: () => { if (box_drag.current === null) { drag.current = null; setHover(null); } }, onPointerCancel: () => endBox(true) }}>
             <LayoutRouteOverlay scene={scene} camera={camera} size={size} active={active} subjects={subjects} focus={focus} hover={hover?.rect ?? null} marquee={marquee} mode={mode}
-                answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={obstacles} marked={marked} />
+                answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={covered} marked={marked} />
         </LayoutFrame>
     );
 }

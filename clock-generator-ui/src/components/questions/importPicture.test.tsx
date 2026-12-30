@@ -4,7 +4,8 @@ import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { itemRef, recipeRef, type RecipeRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
 import { madeBuild, workerAnswerOf } from '@/test/madeBuild';
-import { reviewSummariesOf, useImportPicture } from './importPicture';
+import type { SessionRow } from '@/utils/importSessionModel';
+import { reviewSummariesOf, routeAnswersOf, useImportPicture } from './importPicture';
 
 it('draws a machine again when its fixed recipe is chosen or changed, and keeps the drawing otherwise', () => {
     const foundry = { entity_number: 1, name: 'foundry', position: { x: 0.5, y: 0.5 }, control_behavior: { set_recipe: true } };
@@ -41,4 +42,13 @@ it('counts a part of a section in groups, or in copies where the section is made
         itemLabel: item => item.name, profile: 'All research', filter_checks: 0, scope_stop: null })[0].text;
     expect(scopeOf()).toBe('Section 1, 1 of 4 groups');
     expect(scopeOf(4)).toBe('Section 1, 1 of 4 copies');
+});
+
+it('tells a lane that waits for its answer from one that holds nothing', () => {
+    const pasted = madeBuild();
+    const line = pasted.layout.lines[0];
+    const row = (lane: 1 | 2, value: SessionRow['value']) => ({ key: `lane-item:${line.first}:${lane}`, kind: 'lane-item', lane, subject: { kind: 'belt', place: line.place, first: line.first }, value }) as SessionRow;
+    const lanesOf = (second: SessionRow['value']) => routeAnswersOf([row(1, itemRef('stone')), row(2, second)], pasted as never, [line]).get(line.first)?.lanes;
+    expect(lanesOf(undefined)).toEqual([itemRef('stone'), 'open']);
+    expect(lanesOf(null)).toEqual([itemRef('stone'), null]);
 });
