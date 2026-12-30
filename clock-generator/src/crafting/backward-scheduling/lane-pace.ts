@@ -1,5 +1,5 @@
 import type { Config } from "../../config/schema";
-import type { BeltLane } from "./belt-lane";
+import { STACK_PARTS, type BeltLane } from "./belt-lane";
 import type { InserterItem } from "./build-model";
 import { missesAMinute, openTicksOf, wiredPlacesOf, type Candidate, type LimitedWalks, type PeriodPlan, type WalkStart, type Windows } from "./clock-checks";
 import { merged, mod, type TickRange } from "./clock-parts";
@@ -37,10 +37,10 @@ export interface PacedClock {
 
 type PlacedHands = Map<string, PlacedHand[]>;
 
-/** A shared lane with what takes from it. A taker that reaches two lanes counts for a half on each. */
+/** A shared lane with what takes from it, and how far from its start in parts of a tile. A taker that reaches two lanes counts for a half on each. */
 export interface LaneUse {
     readonly lane: BeltLane;
-    readonly takers: { readonly inserter: string; readonly item: InserterItem; readonly share: number; readonly ticks_from_entry: number }[];
+    readonly takers: { readonly inserter: string; readonly item: InserterItem; readonly share: number; readonly parts_from_entry: number }[];
 }
 
 /** The last window cycles of a walk that stand for all that follow: those in which it repeats, else its last half */
@@ -53,7 +53,7 @@ export function laneUsesOf({ takers }: LaneRun): LaneUse[] {
     for (const { inserter, item, reaches } of takers) {
         for (const { lane, edge, length } of reaches) {
             const use = uses.get(lane) ?? { lane, takers: [] };
-            use.takers.push({ inserter: inserter.original_id, item, share: 1 / reaches.length, ticks_from_entry: (edge - length / 2) / lane.speed });
+            use.takers.push({ inserter: inserter.original_id, item, share: 1 / reaches.length, parts_from_entry: edge - length / 2 });
             uses.set(lane, use);
         }
     }
@@ -61,16 +61,15 @@ export function laneUsesOf({ takers }: LaneRun): LaneUse[] {
 }
 
 /** The calculated hands with their items, null where there are none or an inserter gets none */
-function calculatedHands(config: Config, { model, flows, period_ticks, hands: planned }: PeriodPlan): PlacedHands | null {
+function calculatedHands(config: Config, plan: PeriodPlan): PlacedHands | null {
     let placed: PlacedHands;
     try {
-        const plan = handPlanOf(config, model.facts, flows);
-        placed = placeHandsByItem(plan, Math.round(period_ticks / plan.output_cycle.toDecimal()));
+        placed = placeHandsByItem(handPlanOf(config, plan.model.facts, plan.flows), plan);
     } catch {
         return null;
     }
     const hands: PlacedHands = new Map();
-    for (const id of planned.keys()) {
+    for (const id of plan.hands.keys()) {
         const own = placed.get(id);
         if (!own?.length) return null;
         hands.set(id, [...own].sort((a, b) => a.tick - b.tick));
@@ -80,14 +79,15 @@ function calculatedHands(config: Config, { model, flows, period_ticks, hands: pl
 
 /**
  * The longest wait of a hand on a lane that never stands: a stack keeps its place on the moving belt, and each copy comes to
- * it `copy_ticks` later than the one before. A hand is `stacks` stacks, which follow each other after `stack_ticks` ticks.
+ * it `copy_parts` further on. A hand is `stacks` stacks, one behind the other. The wait is in the parts of a tile that the belt
+ * moves meanwhile: it moves a whole number of them in a tick, so every time is a whole number here.
  */
-function longestWait(starts: readonly number[], stacks: number, period_ticks: number, copies: number, copy_ticks: number, stack_ticks: number): number {
-    const places = Math.round(period_ticks / stack_ticks), is_taken = new Uint8Array(places);
+function longestWait(starts: readonly number[], stacks: number, period_ticks: number, copies: number, copy_parts: number, speed: number): number {
+    const period_parts = period_ticks * speed, places = Math.round(period_parts / STACK_PARTS), is_taken = new Uint8Array(places);
     let longest = 0;
     for (let copy = 0; copy < copies; copy++) {
         for (const start of starts) {
-            const first = Math.ceil(mod(start - copy * copy_ticks, period_ticks) / stack_ticks);
+            const first = Math.ceil(mod(start * speed - copy * copy_parts, period_parts) / STACK_PARTS);
             let found = 0, passed = 0;
             for (; found < stacks && passed < places; passed++) {
                 const place = (first + passed) % places;
@@ -95,7 +95,7 @@ function longestWait(starts: readonly number[], stacks: number, period_ticks: nu
                 is_taken[place] = 1;
                 found++;
             }
-            longest = Math.max(longest, found < stacks ? Infinity : (passed - stacks) * stack_ticks);
+            longest = Math.max(longest, found < stacks ? Infinity : (passed - stacks) * STACK_PARTS);
         }
     }
     return longest;
@@ -111,13 +111,14 @@ function paceHands(hands: PlacedHands, uses: readonly LaneUse[], period_ticks: n
         if (items / period_ticks / lane.supply < FULL_LANE || takers.some(it => it.inserter !== first.inserter) || first.share < 1) continue;
 
         const own = hands.get(first.inserter)!.filter(it => it.item === first.item.key), ticks = own.map(it => it.tick);
-        const copy_ticks = takers.length > 1 ? takers[1].ticks_from_entry - first.ticks_from_entry : 0;
-        const waitOf = (starts: number[]) => longestWait(starts.map(Math.round), stacksOf(first.item), period_ticks, takers.length, copy_ticks, lane.stack_ticks);
+        const copy_parts = takers.length > 1 ? takers[1].parts_from_entry - first.parts_from_entry : 0;
+        const waitOf = (starts: number[]) => longestWait(starts.map(Math.round), stacksOf(first.item), period_ticks, takers.length, copy_parts, lane.speed);
         const even = ticks.map((_, hand) => hand * period_ticks / ticks.length), even_wait = waitOf(even);
         if (even_wait >= waitOf(ticks) && even_wait !== 0) continue;
-        const shift = ticks.reduce((sum, tick, hand) => sum + tick - even[hand], 0) / ticks.length;
+        // the even hands, moved by what the hands lie after them on average. One division at the end is exact enough to round
+        const total = ticks.reduce((sum, tick) => sum + tick, 0);
         own.forEach((hand, index) => {
-            hand.tick = Math.round(shift + even[index]);
+            hand.tick = Math.round((total + (index - (ticks.length - 1) / 2) * period_ticks) / ticks.length);
         });
     }
 }

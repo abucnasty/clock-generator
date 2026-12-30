@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
+import { fraction } from "../../data-types/fraction";
 import type { PlannerNode } from "../../data-types/planner-facts";
 import { balance, type BuildModel, type HandsByItem, type ModelInserter } from "./build-model";
 
@@ -12,7 +13,7 @@ const chest = (key: string, constant_supply = false) => ({ key, kind: "container
 const machine = (looping_ingredients: unknown[] = []) => ({
     key: "machine:1", kind: "machine",
     production: { inputs: [{ item: itemRef("iron-ore"), per_craft: 2 }] },
-    yield: { results: [{ item: itemRef("iron-plate"), main: true, expected_per_craft: 1 }] },
+    yield: { results: [{ item: itemRef("iron-plate"), main: true, per_craft: { numerator: 1, denominator: 1 } }] },
     loop: { looping_ingredients },
 }) as unknown as PlannerNode;
 
@@ -26,7 +27,7 @@ const lineWith = (maker: PlannerNode): Pick<BuildModel, "nodes" | "inserters"> =
     ],
 });
 const handsOf = (ore: number, made: number, taken: number): HandsByItem => new Map([
-    ["inserter:1", new Map([[ORE, ore]])], ["inserter:2", new Map([[PLATE, made]])], ["inserter:3", new Map([[PLATE, taken]])],
+    ["inserter:1", new Map([[ORE, fraction(ore)]])], ["inserter:2", new Map([[PLATE, fraction(made)]])], ["inserter:3", new Map([[PLATE, fraction(taken)]])],
 ]);
 
 describe("balance", () => {

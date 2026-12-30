@@ -195,6 +195,38 @@ describe("Fraction formats", () => {
     });
 });
 
+describe("Fraction comparing and rounding", () => {
+    it("is exact where the decimals of two values are equal", () => {
+        const most = Number.MAX_SAFE_INTEGER, less = fraction(most - 1, most), more = fraction(most - 2, most - 1);
+        expect(less.toDecimal()).toBe(more.toDecimal());
+        expect(less.compare(more)).toBeGreaterThan(0);
+        expect(more.compare(less)).toBeLessThan(0);
+        expect(less.compare(less)).toBe(0);
+        expect([less.max(more), less.min(more)]).toEqual([less, more]);
+    });
+
+    it("rounds to the nearest whole number where the decimal is a half", () => {
+        // 3002399751580330 and a third
+        const third = fraction(Number.MAX_SAFE_INTEGER, 3);
+        expect(third.toDecimal()).toBe(3002399751580330.5);
+        expect([third.floor(), third.ceil(), third.round()]).toEqual([3002399751580330, 3002399751580331, 3002399751580330]);
+    });
+
+    it("rounds as Math does", () => {
+        for (const value of [-2.75, -2.5, -2.25, -2, 0, 2, 2.25, 2.5, 2.75]) {
+            const it = fraction(value);
+            expect([it.floor(), it.ceil(), it.round()].map(whole => whole + 0)).toEqual([Math.floor(value), Math.ceil(value), Math.round(value)]);
+        }
+    });
+
+    it("compares with a value that has no limit", () => {
+        const value = fraction(7, 3);
+        expect(value.compare(Infinity)).toBeLessThan(0);
+        expect(value.compare(-Infinity)).toBeGreaterThan(0);
+        expect(value.min(Infinity)).toBe(value);
+    });
+});
+
 describe("the review's cases (0.14.0)", () => {
     it("bounds a value under 1 whose exact result needs BigInt, instead of dividing by zero", () => {
         // 2^-60 has no fraction with a denominator of 2^40 or less nearer than 0 itself (1/2^40 is 2^-40 off), so the

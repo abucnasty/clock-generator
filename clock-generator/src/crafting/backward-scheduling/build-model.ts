@@ -3,8 +3,9 @@ import type { Config } from "../../config/schema";
 import { composedPeriod } from "../../config/setpoint-rate";
 import type { ItemRef } from "../../data/item-ref";
 import { FactorioDataService } from "../../data/factorio-data-service";
-import { fraction } from "../../data-types/fraction";
+import Fraction, { fraction } from "../../data-types/fraction";
 import type { InserterLandsIn, MachineNode, PlacementLandsIn, PlannerFacts, PlannerNode, YieldFacts } from "../../data-types/planner-facts";
+import { fractionOf } from "../../entities/traits/ratio";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { withInternalTerminalSwingCount } from "../generate/output-swing-pass";
 import { TargetProductionRate } from "../generate/target-production-rate";
@@ -59,12 +60,11 @@ export interface BuildModel {
 }
 
 /** The hands of an output cycle, by the id of the inserter or drill and then by item. They can be fractions. */
-export type HandsByItem = Map<string, Map<string, number>>;
+export type HandsByItem = Map<string, Map<string, Fraction>>;
 
 interface BuildFlows {
-    /** The ticks of one output cycle, as a fraction */
-    readonly ticks_numerator: number;
-    readonly ticks_denominator: number;
+    /** The ticks of one output cycle */
+    readonly ticks: Fraction;
     /** The output cycles until every inserter has made whole hands */
     readonly cycles: number;
     readonly hands: HandsByItem;
@@ -78,6 +78,11 @@ export function itemKey(item: ItemRef): string {
 /** The main product of a machine, or its first result where none is marked */
 export function mainResultOf(machine: MachineNode): YieldFacts["results"][number] {
     return machine.yield.results.find(result => result.main) ?? machine.yield.results[0];
+}
+
+/** Exact for the speed that the machine has: a speed with float noise, as the game gives it, keeps its noise */
+export function ticksPerCraftOf({ production }: Pick<MachineNode, "production">): Fraction {
+    return fraction(60).divide(fractionOf(production.crafts_per_second));
 }
 
 /** The plan of an output cycle that has one swing of the output inserter, and the rate that it is made for */
@@ -96,14 +101,14 @@ export function flowsOf(config: Config): BuildFlows {
 
     const hands: HandsByItem = new Map();
     for (const [id, { item_transfers }] of plan.entity_transfer_map) {
-        const items = new Map<string, number>();
+        const items = new Map<string, Fraction>();
         for (const { item_name, transfer_count } of item_transfers) {
             const key = itemKey(item_name);
-            items.set(key, (items.get(key) ?? 0) + transfer_count.get_numerator / transfer_count.get_denominator);
+            items.set(key, transfer_count.add(items.get(key) ?? 0));
         }
         hands.set(id.id, items);
     }
-    return { ticks_numerator: ticks.get_numerator, ticks_denominator: ticks.get_denominator, cycles, hands };
+    return { ticks, cycles, hands };
 }
 
 /** The items of each inserter, in the order of the config and of the facts */
@@ -174,8 +179,6 @@ export function modelOf(config: Config): BuildModel {
 
 /** Chosen: the most nodes that `balance` follows from a container towards the sources */
 const MAX_BALANCE_DEPTH = 20;
-/** Chosen: the share by which supply and demand may differ and still count as equal */
-const BALANCE_TOLERANCE = 1e-6;
 
 /**
  * Scales the hands, in place, so that every container and every machine gets as much of each item as is taken from it. It
@@ -187,11 +190,11 @@ export function balance(model: Pick<BuildModel, "nodes" | "inserters">, hands: H
     const changes: string[] = [];
 
     const amountAt = (end: "from" | "to", node: string, key: string) => inserters.reduce((total, { id, items }) =>
-        total + items.reduce((sum, item) => sum + (item[end] === node && item.key === key ? (hands.get(id)!.get(key) ?? 0) * item.hand : 0), 0), 0);
+        items.filter(item => item[end] === node && item.key === key).reduce((sum, item) => sum.add(hands.get(id)!.get(key)?.multiply(item.hand) ?? 0), total), fraction(0));
 
     /** What a node has to get of each item, null where nothing has to come */
-    const neededBy = (node: PlannerNode): Map<string, number> | null => {
-        const needed = new Map<string, number>();
+    const neededBy = (node: PlannerNode): Map<string, Fraction> | null => {
+        const needed = new Map<string, Fraction>();
         if (node.kind === "container") {
             if (node.storage?.constant_supply) return null;
             for (const { items } of inserters) {
@@ -199,9 +202,9 @@ export function balance(model: Pick<BuildModel, "nodes" | "inserters">, hands: H
             }
         } else if (node.kind === "machine") {
             const main = mainResultOf(node);
-            const crafts = amountAt("from", node.key, itemKey(main.item)) / main.expected_per_craft;
-            if (!(crafts > 0)) return null;
-            for (const input of node.production.inputs) needed.set(itemKey(input.item), crafts * input.per_craft);
+            const crafts = amountAt("from", node.key, itemKey(main.item)).divide(fractionOf(main.per_craft));
+            if (crafts.compare(0) <= 0) return null;
+            for (const input of node.production.inputs) needed.set(itemKey(input.item), crafts.multiply(input.per_craft));
         }
         return needed;
     };
@@ -211,15 +214,16 @@ export function balance(model: Pick<BuildModel, "nodes" | "inserters">, hands: H
         if (!node || depth > MAX_BALANCE_DEPTH || (node.kind === "machine" && node.loop?.looping_ingredients?.length > 0)) return;
         for (const [item_key, needed] of neededBy(node) ?? []) {
             const brought = amountAt("to", key, item_key);
-            if (!(brought > 0) || Math.abs(brought - needed) < BALANCE_TOLERANCE * needed) continue;
+            if (brought.compare(0) <= 0 || brought.compare(needed) === 0) continue;
+            const scale = needed.divide(brought);
             for (const { id, items } of inserters) {
                 for (const item of items) {
                     if (item.to !== key || item.key !== item_key) continue;
                     const by_item = hands.get(id)!;
-                    by_item.set(item_key, by_item.get(item_key)! * needed / brought);
+                    by_item.set(item_key, by_item.get(item_key)!.multiply(scale));
                 }
             }
-            changes.push(`${key} ${item_key} x${+(needed / brought).toFixed(3)}`);
+            changes.push(`${key} ${item_key} x${+scale.toDecimal().toFixed(3)}`);
             for (const { items } of inserters) {
                 if (items.some(item => item.to === key && item.key === item_key)) visit(items[0].from, depth + 1);
             }

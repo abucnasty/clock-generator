@@ -285,6 +285,41 @@ export default class Fraction {
         );
     }
 
+    /** Below 0 where this is less than the value, 0 where they are equal, above 0 where it is more. The value can be unlimited (Infinity). */
+    compare(value: InputType): number {
+        if (value === Infinity || value === -Infinity) return -Math.sign(value);
+        const other = Fraction.from(value);
+        const p = this.numerator * other.denominator;
+        const q = other.numerator * this.denominator;
+        if (Number.isSafeInteger(p) && Number.isSafeInteger(q)) return p - q;
+        const difference = BigInt(this.numerator) * BigInt(other.denominator) - BigInt(other.numerator) * BigInt(this.denominator);
+        return difference < 0n ? -1 : difference > 0n ? 1 : 0;
+    }
+
+    /** The lesser of the two. The value can be unlimited (Infinity). */
+    min(value: InputType): Fraction {
+        return this.compare(value) <= 0 ? this : Fraction.from(value);
+    }
+
+    max(value: InputType): Fraction {
+        return this.compare(value) >= 0 ? this : Fraction.from(value);
+    }
+
+    /** The whole number at or below it. One division of two safe integers gives a whole number only where the exact quotient is one. */
+    floor(): number {
+        return Math.floor(this.toDecimal());
+    }
+
+    ceil(): number {
+        return Math.ceil(this.toDecimal());
+    }
+
+    /** The nearest whole number, a half up as `Math.round` does */
+    round(): number {
+        const whole = this.floor(), rest = this.numerator - whole * this.denominator;
+        return whole + (2 * rest >= this.denominator ? 1 : 0);
+    }
+
     private static from(value: InputType): Fraction {
         return value instanceof Fraction ? value : new Fraction(value);
     }

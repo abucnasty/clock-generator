@@ -48,6 +48,8 @@ export interface PeriodPlan {
     readonly entity_registry: ReadableEntityRegistry;
     /** The ticks of the shortest period in which every inserter makes whole hands */
     readonly period_ticks: number;
+    /** The output cycles in it, each with one swing of the output inserter */
+    readonly output_cycles: number;
     /** The hands of each inserter in the period, without those that have windows of their own */
     readonly hands: Map<string, number>;
     readonly flows: HandsByItem;
