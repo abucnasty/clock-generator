@@ -8,6 +8,9 @@ import { containerClockCases, containerClockConfig } from "../../../tests/game/b
 import { fraction } from "../../data-types/fraction";
 import { DEFAULT_WARMUP_WINDOW_CYCLES } from "../plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { simulateClockOnly } from "../trial/trial-long-run";
+import { wakeUpsAndCountersOfStock } from "../wake-ups/inserter-counters";
 import { balance, flowsOf, modelOf } from "./build-model";
 import { walk } from "./build-walk";
 import { openTicksOf, wiredPlacesOf } from "./clock-checks";
@@ -144,6 +147,18 @@ describe("the clocks of a build", () => {
         // windows of 1 and of 6 ticks. In the simulator the clock with the short ones has 4.7 wakeups a minute, the other one 7.0
         expect(longerBy(withoutOutsideSupply(containerClockConfig(tank)))).toBe(1 - 6);
         expect(longerBy(from_chest)).toBe(6 - 1);
+    });
+
+    it("come with one first that wakes its inserters seldom in the simulator, where the clocks waste as many looks", async () => {
+        const config = await loadBuild(config_paths.IRON_BACTERIA_380_CULTIVATION);
+        const wakeUpsOf = ({ windows, window_cycle_ticks }: ProposedClock) => {
+            const clock = Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(([start, end]) => ({ start, end }))]));
+            const stock = simulateClockOnly(config, clock, window_cycle_ticks, 20, quiet);
+            return wakeUpsAndCountersOfStock(stock, config, 10 * window_cycle_ticks).wake_ups.wake_ups_per_minute;
+        };
+        const [first, ...others] = clocksOf(config).filter(it => it.is_proven).map(wakeUpsOf);
+        // some of the others have about 400 a minute
+        expect(first).toBeLessThan(Math.max(...others) / 2);
     });
 
     it("are accepted only where they make their full output right after the simulator's warm-up, not a window cycle later", async () => {

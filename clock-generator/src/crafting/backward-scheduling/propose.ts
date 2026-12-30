@@ -223,6 +223,26 @@ function openTimeOf({ windows, window_cycle_ticks }: Candidate): number {
         .reduce((sum, [first, last]) => sum + last - first + 1, 0) / window_cycle_ticks;
 }
 
+/** The wakeups a minute of a clock: where all copies were walked, those of a copy on average */
+const wakeupsOf = ({ wakeups, on_copies }: Candidate) => Math.round(on_copies?.wakeups ?? wakeups);
+
+/**
+ * Those of the clocks that cost less than `clock`, the best first: with no more wakeups and no more openings, and with fewer of one.
+ * Where both are the same and `clock` wastes looks, less open time costs less too. A clock without wakeups is left as it is.
+ */
+function cheaperThan(clock: Candidate, clocks: readonly Candidate[]): Candidate[] {
+    const wakeups = wakeupsOf(clock), openings = openingsOf(clock);
+    if (wakeups === 0) return [];
+    const compare = (a: Candidate, b: Candidate) => wakeupsOf(a) - wakeupsOf(b) || openingsOf(a) - openingsOf(b)
+        || (Math.round(clock.misses) > 0 ? openTimeOf(a) - openTimeOf(b) : 0);
+    return clocks.filter(it => wakeupsOf(it) <= wakeups && openingsOf(it) <= openings && compare(it, clock) < 0).sort(compare);
+}
+
+/** The first of the clocks that has a margin, or one with a margin that costs less than it */
+function leadOf(clocks: readonly Candidate[], hasMargin: (clock: Candidate) => boolean): Candidate | undefined {
+    return clocks.flatMap(it => [...cheaperThan(it, clocks), it]).find(hasMargin);
+}
+
 /** The clocks once more with their hands joined, those that are as good and have a margin, on every copy too. None from the limit on. */
 function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | null, clocks: readonly Candidate[], misses: number): Candidate[] {
     const joined: Candidate[] = [];
@@ -289,9 +309,10 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     };
     if (copies_at_belts) {
         const with_margin = chosen.filter(it => isKeptOnCopies(it) && hasMargin(it));
-        chosen.sort((a, b) => Number(with_margin.includes(b)) - Number(with_margin.includes(a)));
+        const lead = leadOf(with_margin, () => true), rankOf = (it: Candidate) => Number(it === lead) + Number(with_margin.includes(it));
+        chosen.sort((a, b) => rankOf(b) - rankOf(a));
     } else {
-        take(proven.find(hasMargin));
+        take(leadOf(proven, hasMargin));
     }
     take(ranked[0]);
     take(ranked.find(it => it.window_length !== ranked[0].window_length));

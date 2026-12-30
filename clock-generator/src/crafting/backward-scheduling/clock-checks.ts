@@ -88,6 +88,8 @@ export interface CopiesResult {
     readonly output_share: number;
     /** The looks a minute that found no hand, on average over the copies */
     readonly misses: number;
+    /** The wakeups a minute, on average over the copies */
+    readonly wakeups: number;
     /** The most ticks that an inserter took for a hand from a belt */
     readonly longest_pickup: number;
     /** Whether one copy alone keeps its output from every start, null while it was not asked */
@@ -114,6 +116,8 @@ export interface Candidate {
     closes_kits: boolean | null;
     /** The most looks a minute that found no hand, over the starts */
     misses: number;
+    /** The wakeups a minute with the clock started at its first tick, as the simulator counts them */
+    wakeups: number;
     is_proven: boolean;
     /** Whether it holds with each group of windows moved a tick, null while it was not asked */
     has_margin: boolean | null;
@@ -179,9 +183,9 @@ export function wiredPlacesOf(entity_registry: ReadableEntityRegistry, windows: 
     return deciderBuildOrder(new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(([first, last]) => OpenRange.from(first, last))])), entity_registry);
 }
 
-/** The looks a minute that found no hand, over the last window cycles of a walk */
-export function missesAMinute({ misses }: WalkResult, last_cycles: number, window_cycle_ticks: number): number {
-    return misses.slice(-last_cycles).reduce((sum, it) => sum + it, 0) / last_cycles * TICKS_PER_MINUTE / window_cycle_ticks;
+/** What was counted for each window cycle of a walk, a minute, over the last ones */
+export function aMinute(counts: readonly number[], last_cycles: number, window_cycle_ticks: number): number {
+    return counts.slice(-last_cycles).reduce((sum, it) => sum + it, 0) / last_cycles * TICKS_PER_MINUTE / window_cycle_ticks;
 }
 
 /** The answer of a check, no where the limit comes before it */
@@ -225,16 +229,17 @@ export class ClockChecks {
      * must also be there right after the simulator's warm-up. A walk that is too short to show that is judged by its last window cycles alone.
      */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number,
-        { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number } {
+        { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number; wakeups: number } {
         const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop });
+            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop, counts_wakeups: start === 0 && !stop });
         const last = lastCyclesOf(run), after_warm_up = stop ? null : cyclesAfterWarmUp(run);
         return {
             holds: makesHands(run.record.slice(-last), judged, hands) && (!after_warm_up || makesHands(after_warm_up, judged, hands)),
-            misses: missesAMinute(run, last, window_cycle_ticks),
+            misses: aMinute(run.misses, last, window_cycle_ticks),
+            wakeups: aMinute(run.wakeups, last, window_cycle_ticks),
         };
     }
 
@@ -255,12 +260,13 @@ export class ClockChecks {
         this.seen.add(key);
         const cycles = Math.max(6, Math.round(this.size.check_cycles * period_ticks / window_cycle_ticks) + 4);
         const candidate: Candidate = { order: this.candidates.length, place, window_length, spare, windows, window_cycle_ticks, cycles,
-            starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, is_proven: false, has_margin: null, on_copies: null };
+            starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null };
         this.candidates.push(candidate);
         for (let start = 0; start < this.size.starts; start++) {
-            const { holds, misses } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts) });
+            const { holds, misses, wakeups } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts) });
             if (!holds) return candidate;
             candidate.starts_held++;
+            if (start === 0) candidate.wakeups = wakeups;
             candidate.misses = Math.max(candidate.misses, misses);
         }
         candidate.holds = true;

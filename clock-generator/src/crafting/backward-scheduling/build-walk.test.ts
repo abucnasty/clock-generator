@@ -5,6 +5,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { simulateClockOnly } from "../trial/trial-long-run";
+import { wakeUpsAndCountersOfStock } from "../wake-ups/inserter-counters";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { modelOf, type BuildModel } from "./build-model";
 import { walk } from "./build-walk";
@@ -29,7 +30,7 @@ function walkOf(model: BuildModel, windows: Windows, cycle_ticks: number, cycles
     }));
     const hands = new Map(ids.map(id => [id, windows[id].length]));
     return walk(model, { cycle_ticks, hands, dues: new Map(), slack: 0 },
-        { cold: true, cycles, windows: opened, wired_places }, { walks: 0, ticks: 0 });
+        { cold: true, cycles, windows: opened, wired_places, counts_wakeups: true }, { walks: 0, ticks: 0 });
 }
 
 /** The ticks on which each inserter of the walk starts a hand. The walk ends where its state comes back, and its last cycles then go on as they were. */
@@ -41,15 +42,24 @@ function startsInWalk(model: BuildModel, windows: Windows, cycle_ticks: number, 
         [id, whole.flatMap((made, cycle) => made.get(id)!.map(hand => cycle * cycle_ticks + hand.start))]));
 }
 
+/** The simulator's run from empty machines */
+function simulated(config: Config, windows: Windows, cycle_ticks: number, cycles: number) {
+    const clock = Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(([start, end]) => ({ start, end }))]));
+    return simulateClockOnly(config, clock, cycle_ticks, cycles, quiet, { cold_start: true, warmup_window_cycles: 0 });
+}
+
 /** The same ticks in the simulator: those on which the hand is not empty any more */
 function startsInSimulator(config: Config, windows: Windows, cycle_ticks: number, cycles: number): Starts {
-    const clock = Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(([start, end]) => ({ start, end }))]));
-    const stock = simulateClockOnly(config, clock, cycle_ticks, cycles, quiet, { cold_start: true, warmup_window_cycles: 0 });
+    const stock = simulated(config, windows, cycle_ticks, cycles);
     return Object.fromEntries(stock.inserters.map(({ inserter_id, held }) =>
         [inserter_id, held.flatMap((amount, tick) => amount > 0 && !(tick > 0 && held[tick - 1] > 0) ? [tick] : [])]));
 }
 
 const startsBefore = (starts: Starts, end: number): Starts => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.filter(tick => tick < end)]));
+
+const TICKS_PER_MINUTE = 3600;
+
+const sum = (counts: readonly number[]) => counts.reduce((total, it) => total + it, 0);
 
 const countsOf = (starts: Starts) => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.length]));
 
@@ -232,6 +242,24 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
     });
 });
 
+describe("a walk with windows counts the wakeups of the simulator", () => {
+    it.each([
+        { feeder: "whose window has closed", windows: { "inserter:1": [[2, 100], [161, 170]], "inserter:2": [[149, 170]] } as Windows },
+        { feeder: "whose window stays open", windows: { "inserter:1": [[2, 170]], "inserter:2": [[100, 101], [149, 170]] } as Windows },
+    ])("where each craft wakes an inserter at a full machine $feeder", async ({ windows }) => {
+        const config = await loadBuild(config_paths.COPPER_CABLE_FAST), cycle_ticks = 240, cycles = 4;
+        const { wakeups, misses } = walkOf(modelOf(config), windows, cycle_ticks, cycles, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
+        const stock = simulated(config, windows, cycle_ticks, cycles);
+        const counted = misses.map((_, cycle) => {
+            const { wake_ups } = wakeUpsAndCountersOfStock(stock, config, cycle * cycle_ticks, (cycle + 1) * cycle_ticks);
+            return Math.round(wake_ups.wake_ups_per_minute * cycle_ticks / TICKS_PER_MINUTE);
+        });
+        expect(wakeups).toEqual(counted);
+        // each look that found nothing is followed by several wakeups
+        expect(sum(wakeups)).toBeGreaterThan(3 * sum(misses));
+    });
+});
+
 describe("a walk without windows", () => {
     let model: BuildModel;
     const plan = { cycle_ticks: 120, hands: new Map([["inserter:1", 1], ["inserter:2", 2]]), dues: new Map([["inserter:2", 0]]), slack: 2 };
@@ -321,7 +349,7 @@ describe("a planned start without a hand", () => {
     it("is spare where another inserter makes the hand on demand", () => {
         const handsAt = (...ticks: number[]) => ticks.map(tick => ({ start: tick, end: tick, item: "iron-plate", topped: undefined }));
         const cycle = new Map([["inserter:1", handsAt(0, 60)], ["inserter:2", handsAt(10, 30, 50, 70)]]);
-        const starts = startsOnDemand({ period_ticks: 100, hands: new Map([["inserter:1", 3], ["inserter:2", 3]]) }, { record: [cycle], cycles: 1, repeat: 1, misses: [0] });
+        const starts = startsOnDemand({ period_ticks: 100, hands: new Map([["inserter:1", 3], ["inserter:2", 3]]) }, { record: [cycle], cycles: 1, repeat: 1, misses: [0], wakeups: [] });
         expect(starts.get("inserter:1")).toEqual([{ tick: 0, ends_hand: true }, { tick: 30, ends_hand: false }, { tick: 60, ends_hand: true }]);
         expect(starts.get("inserter:2")!.filter(it => it.ends_hand)).toHaveLength(4);
     });
