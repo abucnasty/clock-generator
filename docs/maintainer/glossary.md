@@ -225,10 +225,11 @@ from draining to the belt it joins. No configuration field has this name. A Fact
 
 **Target full**:
 The game's status of an inserter, a mining drill, or a machine that puts down its own results, when it cannot drop: the
-belt or chest that it drops into has no room (`waiting_for_space_in_destination`). The site uses it in a reason next to **Underproduces**: "Output swings blocked:
-target full". It is the reason when a join blocks the output swings of a copy. Not **Output full**, the game's status
-of a machine whose own output is full. A Factorio word, used as a technical noun (STE rule 1.6): STE has no entry for
-target.
+belt, chest or machine that it drops into has no room (`waiting_for_space_in_destination`). A mining drill can also show
+it for one tick before it drops into a sink that has room. The site uses it in a reason next to **Underproduces**:
+"Output swings blocked: target full". It is the reason when a join blocks the output swings of a copy. Not **Output
+full**, the game's status of a machine whose own output is full. A Factorio word, used as a technical noun (STE rule
+1.6): STE has no entry for target.
 
 ## Clocks
 
