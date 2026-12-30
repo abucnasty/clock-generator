@@ -18,11 +18,11 @@ import { entityOptionsOf, findOption, type EntityOption } from '@/utils/inserter
 import { inferInserterItems, sourceItemsOf } from '@/utils/inferInserterItems';
 import { BLACKLIST_NOTE, filtersLabel, filtersUpdate, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '@/utils/inserterFilters';
 import { DROP_ROUTE_READ_ONLY, endpointUpdate } from '@/utils/inserterMetadata';
-import { InserterKindFields } from './InserterKindFields';
+import { InserterKindFields } from '@/components/fields/InserterKindFields';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
 import { NearLaneSelect } from '@/components/NearLaneSelect';
 import { PickupTypeSelect } from '@/components/PickupTypeSelect';
-import { InserterStackSizeControl } from './InserterStackSizeControl';
+import { InserterStackSizeControl } from '@/components/fields/InserterStackSizeControl';
 import { EntitySelector } from '@/components/EntitySelector';
 import { entityLabel } from 'clock-generator/light';
 

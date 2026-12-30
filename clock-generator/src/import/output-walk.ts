@@ -9,12 +9,14 @@ import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
  *    load (`world.side_loads`, lone exits included), it is a splitter's input, or it ends (a loader, a dead end, or a drain
  *    where the build's belt goes on outside the blueprint).
  * 2. The trigger: a component of lines is walked only where the stream of a target drop reaches a sender lane that passes
- *    onto its receiver (`passing`). A drop whose stream reaches only a lane the hood of an underground shuts triggers nothing.
+ *    onto its receiver (`passing`), or where the streams of two or more target drops come onto one belt piece, on one lane or
+ *    on both. A drop whose stream reaches a lane the hood of an underground shuts does not count for the second.
  * 3. The component's closure: every line downstream of its drops to each end; every line that feeds one of its lines
  *    in-line or as a sender, both lanes of a side belt included; the other transport line of a walked piece where a drop,
  *    a feed or a side load uses it or where its end stands for a lane of the config (one rule for an unused lane).
  * 4. Each component is a graph, or its drops are fallbacks with the rule that stopped it and one sentence in plain words
- *    that says what is not modelled (no rule id, no entity number, the game's names of items and belts).
+ *    that says what is not modelled (no rule id, no entity number, the game's names of items and belts). A component that no
+ *    side load triggered is a graph or is left out: its drops get no fallback.
  * 5. The marked drops (`drop_capture`) that no component holds are fallbacks too, each with a sentence about the drop.
  *
  * Pure: it reads only its arguments.
@@ -356,27 +358,32 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const isTarget = (d: Drop) => target !== null && d.items.length === 1 && sameItem(d.items[0], target);
     const dropLine = (d: Drop) => lineId(d.piece, d.lane);
 
-    // the trigger: a target drop's stream reaches a sender lane that lands; a stream onto a shut lane is kept for its note
+    // the trigger: a target drop's stream reaches a sender lane that lands, or a piece that another target drop's stream is on;
+    // a stream onto a shut lane is kept for its note
     const shut_by = new Map<number, Line>();
-    const seeds: Drop[] = [];
+    const side_loaded = new Set<Drop>();
+    const streams = new Map<number, Set<Drop>>();
     for (const d of drops.filter(isTarget)) {
         const seen = new Set<string>();
         const queue = [dropLine(d)];
-        let triggered = false;
-        while (queue.length > 0 && !triggered) {
+        while (queue.length > 0) {
             const id = queue.shift()!;
             const line = lines.get(id);
             if (line === undefined || seen.has(id)) continue;
             seen.add(id);
+            if (!streams.has(line.piece)) streams.set(line.piece, new Set());
+            streams.get(line.piece)!.add(d);
             if (line.next.kind === "side") {
-                if (line.next.passing) triggered = true;
+                if (line.next.passing) side_loaded.add(d);
                 else if (!shut_by.has(d.entity)) shut_by.set(d.entity, line);
                 continue;
             }
             queue.push(...nextsOf(line));
         }
-        if (triggered) seeds.push(d);
     }
+    const together = new Set([...streams.values()].map((on) => [...on].filter((d) => !shut_by.has(d.entity)))
+        .filter((on) => on.length > 1).flat());
+    const seeds = drops.filter((d) => side_loaded.has(d) || together.has(d));
 
     // the closure of the triggered drops' lines
     const taken = new Set<string>();
@@ -460,17 +467,20 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const held = new Set<number>();
 
     for (const component of components) {
-        for (const d of component.drops) held.add(d.entity);
+        // straight drops alone that cannot be modelled stay out of the section, as a single one does: the build is judged as without lines
+        const refuse = (rule: FallbackRule, reason: string, cause?: OutputLineFallbackCause) => {
+            if (!component.drops.some((d) => side_loaded.has(d))) return;
+            for (const d of component.drops) { held.add(d.entity); fallback(d, rule, reason, cause); }
+        };
         const refusal = componentRefusal(inputs, lines, component, drops);
         if (refusal !== null) {
-            for (const d of component.drops) fallback(d, refusal.rule, refusal.reason, refusal.cause);
+            refuse(refusal.rule, refusal.reason, refusal.cause);
             continue;
         }
         const placed = component.drops.map((d) => ({ d, place: dropPlaceOf(world, d) }));
         const unplaced = placed.find((p) => "refusal" in p.place);
         if (unplaced !== undefined) {
-            const reason = (unplaced.place as { refusal: string }).refusal;
-            for (const d of component.drops) fallback(d, "drop-no-rule", reason, "splitter-or-loader-drop");
+            refuse("drop-no-rule", (unplaced.place as { refusal: string }).refusal, "splitter-or-loader-drop");
             continue;
         }
         const graph = graphOf(lines, component, inputs, placed.map(({ d, place }) => ({ inserter: d.inserter, copy: 1, ...(place as { line: string; spot: number }) })));
@@ -480,9 +490,10 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             const [, source] = unmapped;
             const reason = source.belt === null ? "This line ends on no belt of the config, so it is not modelled."
                 : `This line ends on Belt ${source.belt}, which has no lane for it, so it is not modelled.`;
-            for (const d of component.drops) fallback(d, "graph-refused", reason, "missing-exit");
+            refuse("graph-refused", reason, "missing-exit");
             continue;
         }
+        for (const d of component.drops) held.add(d.entity);
         walked.push({ walk: graph.walk, terminal_sources: graph.terminal_sources, loaders: graph.loaders, unpaired_entrances: graph.unpaired_entrances, drops: component.drops.map((d) => ({ inserter: d.inserter, entity: d.entity })) });
     }
 

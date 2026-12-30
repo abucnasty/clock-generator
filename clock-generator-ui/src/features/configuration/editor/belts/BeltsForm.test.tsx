@@ -18,7 +18,8 @@ import { suppliedBeltConfig } from '@/test/suppliedBelt';
 import { draftLaneFactsOf, formLaneFactsOf, type FormLaneFacts } from '@/utils/laneFacts';
 import { laneRolesAnswer } from '@/worker/laneRoles';
 import { ChestsForm } from '../../list/ChestsForm';
-import { BeltLaneFields, BeltsForm } from './BeltsForm';
+import { BeltLaneFields } from '@/components/fields/BeltFields';
+import { BeltsForm } from './BeltsForm';
 
 FactorioDataService.initialize(JSON.parse(data));
 

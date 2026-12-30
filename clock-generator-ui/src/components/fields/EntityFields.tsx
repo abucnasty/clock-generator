@@ -13,10 +13,10 @@ import {
 } from '@/utils/configForm/formData';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
-import { ContainerChestFields } from './fields/ContainerChestFields';
+import { ChestFilterSlotSelector } from './ChestFilterSlotSelector';
+import { ContainerChestFields } from './ContainerChestFields';
 import { HelpButton } from '@/controls/HelpButton';
-import { InfinityChestSettings } from './fields/InfinityChestSettings';
+import { InfinityChestSettings } from './InfinityChestSettings';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 

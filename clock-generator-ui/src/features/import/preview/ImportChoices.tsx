@@ -22,7 +22,7 @@ import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
 import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, typedOverMachine, type BlueprintChange } from './pendingImport';
-import { LinkedText, PictureLink } from '../questions/PictureLink';
+import { LinkedText, PictureLink } from '@/components/questions/PictureLink';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {

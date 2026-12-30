@@ -212,6 +212,15 @@ function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
     }, 0) / window_cycle_ticks;
 }
 
+/**
+ * The part of the window cycle in which an inserter is enabled, summed over the inserters. One that stays enabled can fall asleep
+ * and be woken again and again. One that is switched off asleep is woken once at the most until it is switched on again.
+ */
+function openTimeOf({ windows, window_cycle_ticks }: Candidate): number {
+    return Object.entries(windows).filter(([id]) => !isDrill(id)).flatMap(([, ranges]) => ranges)
+        .reduce((sum, [first, last]) => sum + last - first + 1, 0) / window_cycle_ticks;
+}
+
 /** The clocks once more with their hands joined, those that are as good and have a margin, on every copy too. None from the limit on. */
 function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | null, clocks: readonly Candidate[], misses: number): Candidate[] {
     const joined: Candidate[] = [];
@@ -288,12 +297,14 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     for (const source of ["settled", "demand", "latest", "calculated"]) take(good.find(it => it.place.source === source && !chosen.includes(it)));
     ranked.forEach(take);
 
-    // of the clocks that are as good as the first, those that open the fewest windows come first
+    // Of the clocks that are as good as the first, those that open the fewest windows come first, then those that are open for the least
+    // time. Where the first wastes no look, less open time can save none, and long windows are kept to catch a hand that comes late.
     const misses = Math.round(chosen[0].misses);
+    const compareEqual = (a: Candidate, b: Candidate) => openingsOf(a) - openingsOf(b) || (misses > 0 ? openTimeOf(a) - openTimeOf(b) : 0);
     const equal = chosen[0].is_proven ? chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && isKeptOnCopies(it) && hasMargin(it)) : [];
     const joined = joinedOf(checks, plan, copies, equal, misses);
     const once = new DistinctClocks();
-    const offered = [...[...equal, ...joined].sort((a, b) => openingsOf(a) - openingsOf(b)), ...chosen.filter(it => !equal.includes(it))]
+    const offered = [...[...equal, ...joined].sort(compareEqual), ...chosen.filter(it => !equal.includes(it))]
         .filter(it => once.add(it)).slice(0, MAX_CLOCKS)
         // a clock that was taken beside enough proven ones was not asked for its kits yet, nor walked on all copies
         .flatMap(it => checks.isGood(it) && copies && !it.on_copies ? copies.asked(it) ?? [] : it)

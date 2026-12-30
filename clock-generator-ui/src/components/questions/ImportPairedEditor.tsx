@@ -17,7 +17,7 @@ import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { LinkedText } from './PictureLink';
 import { SupplyField } from './PartPicker';
-import { useImportState } from './useImport';
+import type { PastedBlueprint } from '@/worker/types';
 
 type Answer = ImportInputs['answers'][string];
 
@@ -42,6 +42,7 @@ export interface PairLayout {
 }
 
 interface EditorProps {
+    pasted: PastedBlueprint;
     answers: ImportInputs['answers'];
     onAnswer: (key: string, value: string | ItemRef | null) => void;
     onClearAnswer: (key: string) => void;
@@ -59,11 +60,10 @@ const positive = (answer: Answer | number | undefined): number | undefined => {
 };
 
 /** The item field of a lane or drill: the suggestions by name, Another item and what the question says of its fuel or conflict */
-function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_names }: Pick<EditorProps, 'answers' | 'onAnswer' | 'item_names' | 'mined_item_names'> & {
+function ItemChoice({ row, columns, pasted, answers, onAnswer, item_names, mined_item_names }: Pick<EditorProps, 'pasted' | 'answers' | 'onAnswer' | 'item_names' | 'mined_item_names'> & {
     row: SessionRow; columns?: readonly ItemRef[];
 }) {
     const { itemLabel } = useGameNames();
-    const { pasted } = useImportState();
     const question = row.question!;
     const candidates = question.candidates.filter(isItemRef);
     const value = isItemRef(row.value) ? row.value : null;
@@ -150,9 +150,9 @@ interface ImportPairedEditorProps extends EditorProps {
  * drills are one field each.
  * Every control is the shared one; nothing is answered here that the user did not choose.
  */
-export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
+export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, pasted, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
     const { itemLabel } = useGameNames();
-    const choice = { answers, onAnswer, item_names, mined_item_names };
+    const choice = { pasted, answers, onAnswer, item_names, mined_item_names };
     const lanes_of = pair ?? (part === 'items' ? pairOfRows(rows) : null);
     if ((part === 'items' || part === 'rates') && lanes_of !== null) {
         const kind = part === 'items' ? 'lane-item' : 'lane-export';
@@ -215,7 +215,7 @@ function RateChoice({ row, drafts, onAnswer }: { row: SessionRow; drafts: DraftA
 }
 
 /** The one field of a subject that is not a lane pair */
-function SingleChoice({ row, text, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts }: Pick<EditorProps, 'answers' | 'onAnswer' | 'onClearAnswer' | 'item_names' | 'mined_item_names' | 'drafts'> & { row: SessionRow; text: string }) {
+function SingleChoice({ row, text, pasted, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts }: Pick<EditorProps, 'pasted' | 'answers' | 'onAnswer' | 'onClearAnswer' | 'item_names' | 'mined_item_names' | 'drafts'> & { row: SessionRow; text: string }) {
     const question = row.question!;
     switch (question.kind) {
         case 'lane-sharing': {
@@ -232,6 +232,6 @@ function SingleChoice({ row, text, answers, onAnswer, onClearAnswer, item_names,
                 onReset={() => onClearAnswer(row.key)} />;
         }
         case 'lane-export': return <RateChoice row={row} drafts={drafts} onAnswer={onAnswer} />;
-        default: return <ItemChoice row={row} answers={answers} onAnswer={onAnswer} item_names={item_names} mined_item_names={mined_item_names} />;
+        default: return <ItemChoice row={row} pasted={pasted} answers={answers} onAnswer={onAnswer} item_names={item_names} mined_item_names={mined_item_names} />;
     }
 }
