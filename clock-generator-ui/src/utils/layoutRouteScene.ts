@@ -1,4 +1,5 @@
-import type { GroundInserter, LayoutRoutePiece } from 'clock-generator/browser';
+import type { BeltLanes, GroundInserter, LayoutRoutePiece } from 'clock-generator/browser';
+import type { ItemRef } from 'clock-generator/light';
 import type { Layout, LayoutBox, LayoutInserter, LayoutNotClocked, NO_ROW_STATUS } from './layoutOf';
 
 /** The side of one cell of the spatial index, in tiles */
@@ -9,7 +10,27 @@ export interface TileRect { min_x: number; min_y: number; max_x: number; max_y: 
 
 /** A piece of the belt network as the scene draws it: the import's route piece, or a reached piece where there is no route */
 export type RoutePiece = Pick<LayoutRoutePiece, 'entity_number' | 'line' | 'kind' | 'x' | 'y' | 'width' | 'height' | 'direction'>
-    & Partial<Pick<LayoutRoutePiece, 'name' | 'shape' | 'end' | 'partner' | 'inputs' | 'outputs' | 'reached'>>;
+    & Partial<Pick<LayoutRoutePiece, 'name' | 'shape' | 'end' | 'partner' | 'inputs' | 'outputs' | 'reached'>>
+    /** What can be on its two lanes; absent where nothing is known of the single tile */
+    & { lanes?: BeltLanes };
+
+/** What the picture says of an entity whatever its kind */
+export interface SceneMarks {
+    /** Its values that the user set over the calculated ones: it gets the mark of an override, and those that are shown their colour */
+    overridden?: readonly ('speed' | 'productivity' | 'other')[];
+    /** A warning or a note about it stands beside the picture */
+    sign?: 'warning' | 'note';
+}
+
+/** An inserter, with what is known of it beyond its place */
+export type SceneInserter = LayoutInserter & {
+    /** Its prototype, whose arm is drawn */
+    name?: string;
+    /** The items its filters name; `excludes`: it takes all others */
+    filters?: { items: readonly ItemRef[]; excludes?: boolean };
+    /** How many items its hand takes */
+    hand?: number;
+};
 
 /**
  * A box of the scene: a machine, drill or chest of the lists, or a machine that is not clocked or a drill that is left out.
@@ -35,17 +56,27 @@ export interface SceneBox {
     corner?: { name: string; quality?: string; recipe: boolean };
     /** Why a machine that is not clocked or a drill that is left out has no row */
     words?: string;
+    quality?: string;
+    /** Its module slots in their order, null where one is empty */
+    modules?: readonly (ItemRef | null)[];
+    /** Items per second of its product; `most`: what it can make at most */
+    rate?: { value: number; most?: boolean };
+    speed?: number;
+    /** In percent */
+    productivity?: number;
+    /** A beacon: the picture keys of all entities in its supply area, also those that take nothing from it */
+    reaches?: readonly string[];
 }
 
-/** The pictures of a box of the lists, by its picture key, as the owner names them */
+/** The pictures of a box of the lists, by its picture key, as the owner names them; of an inserter its prototype, as `icon` */
 export type ScenePictures = ReadonlyMap<string, Pick<SceneBox, 'icon' | 'corner'>>;
 
 /** One thing the index holds, with the tiles it covers */
-export type SceneItem =
+export type SceneItem = SceneMarks & (
     | { kind: 'piece'; key: string; rect: TileRect; piece: RoutePiece }
     | { kind: 'box'; key: string; rect: TileRect; box: SceneBox }
-    | { kind: 'inserter'; key: string; rect: TileRect; inserter: LayoutInserter; tint?: number }
-    | { kind: 'ground'; key: string; rect: TileRect; ground: GroundInserter };
+    | { kind: 'inserter'; key: string; rect: TileRect; inserter: SceneInserter; tint?: number }
+    | { kind: 'ground'; key: string; rect: TileRect; ground: GroundInserter });
 
 /** A uniform grid of cells `ROUTE_GRID_TILES` tiles on a side, each listing the items (by index) that reach into it */
 interface RouteGrid {
@@ -56,13 +87,21 @@ interface RouteGrid {
 }
 
 /** A line of the paste by the number the picture prints for it */
-export interface SceneLine { first: number; place: number }
+export interface SceneLine {
+    first: number;
+    place: number;
+    /** How many items a stack on lane 1 and on lane 2 has, null where it is not known */
+    stacks?: readonly [number | null, number | null];
+}
+
+/** An underground entrance and its exit, some tiles apart */
+export interface UndergroundLink { from: RoutePiece; to: RoutePiece; rect: TileRect }
 
 /** The whole paste, ready to draw: built once per paste, read by every paint and query */
 export interface RouteScene {
     pieces: RoutePiece[];
     boxes: SceneBox[];
-    inserters: LayoutInserter[];
+    inserters: SceneInserter[];
     /** Inserters that pick up from or drop on the ground */
     ground_inserters: GroundInserter[];
     /** Everything above, in the order a paint draws it: boxes, then pieces, then inserters and ground inserters */
@@ -72,6 +111,8 @@ export interface RouteScene {
     /** The pieces of each line by its first piece, by entity number */
     by_line: ReadonlyMap<number, RoutePiece[]>;
     lines: ReadonlyMap<number, SceneLine>;
+    /** The underground belts with tiles between their ends */
+    links: readonly UndergroundLink[];
     /** The unpaired output entrances that are placed */
     entrances: readonly RoutePiece[];
     /** The place of each drill, by its id in the lists */
@@ -149,7 +190,10 @@ export function routeSceneOf({ pieces, lines, entrances = [], layout, tints, dri
         ...(layout?.not_clocked ?? []).filter(placed).map(noRowBoxOf('machine')),
         ...(layout?.left_out_drills ?? []).filter(placed).map(noRowBoxOf('drill')),
     ];
-    const inserters = (layout?.inserters ?? []).filter(placed);
+    const inserters = (layout?.inserters ?? []).filter(placed).map((it): SceneInserter => {
+        const name = pictures?.get(`inserter:${it.id}`)?.icon;
+        return name === undefined ? it : { ...it, name };
+    });
     const ground_inserters = (layout?.ground_inserters ?? []).filter(it => placed(it.position));
     const items: SceneItem[] = [
         ...boxes.map((box): SceneItem => ({ kind: 'box', key: box.key, rect: footprintOf(box), box })),
@@ -190,7 +234,12 @@ export function sceneOfItems(items: SceneItem[], { lines, entrances = [], drill_
     return {
         pieces, boxes: items.flatMap(item => item.kind === 'box' ? [item.box] : []), inserters: items.flatMap(item => item.kind === 'inserter' ? [item.inserter] : []),
         ground_inserters: items.flatMap(item => item.kind === 'ground' ? [item.ground] : []), items, by_key: new Map(items.map(item => [item.key, item])), by_entity, by_line,
-        lines: new Map(lines.map(line => [line.first, { first: line.first, place: line.place }])),
+        lines: new Map(lines.map(({ first, place, stacks }) => [first, { first, place, ...(stacks === undefined ? {} : { stacks }) }])),
+        links: pieces.flatMap(from => {
+            const to = from.kind === 'underground' && from.end === 'input' && from.partner !== undefined ? by_entity.get(from.partner) : undefined;
+            if (to === undefined || Math.hypot(to.x - from.x, to.y - from.y) < 1.5) return [];
+            return [{ from, to, rect: { min_x: Math.min(from.x, to.x) - 0.5, min_y: Math.min(from.y, to.y) - 0.5, max_x: Math.max(from.x, to.x) + 0.5, max_y: Math.max(from.y, to.y) + 0.5 } }];
+        }),
         entrances: entrances.flatMap(number => by_entity.get(number) ?? []),
         drill_places, bounds, index: gridOf(items),
     };

@@ -52,6 +52,8 @@ const ENTITIES: PlacedEntity[] = [
     { entity_number: 4, name: 'beacon', position: { x: 8.5, y: 1.5 } },
     { entity_number: 5, name: 'assembling-machine-2', position: { x: 1.5, y: 7.5 } },
 ];
+/** The outline of a beacon lies so many pixels inside its tiles */
+const inset = LAYOUT_TILE_PX / 16;
 const VIEW: RouteCamera = { x: 40, y: 40, zoom: 1 };
 const names: Record<string, string> = { box: 'Box', piece: 'Belt', inserter: 'Inserter' };
 const labelOf = (item: SceneItem) => `${names[item.kind]} ${item.key.split(':')[1]}`;
@@ -314,7 +316,7 @@ describe('what is added from outside', () => {
         fireEvent.pointerDown(page.surface, page.at(8.5, 1.5));
         fireEvent.pointerMove(page.surface, page.at(10.4, 4.4));
         // the beacon's box, two tiles east and three south
-        expect(page.calls('marks')).toContainEqual(['fillRect', [9 * LAYOUT_TILE_PX + VIEW.x, 3 * LAYOUT_TILE_PX + VIEW.y, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]]);
+        expect(page.calls('marks')).toContainEqual(['roundRect', [9 * LAYOUT_TILE_PX + VIEW.x + inset, 3 * LAYOUT_TILE_PX + VIEW.y + inset, 3 * LAYOUT_TILE_PX - 2 * inset, 3 * LAYOUT_TILE_PX - 2 * inset, 2 * inset]]);
         expect(paintRouteScene).not.toHaveBeenCalled();
         fireEvent.pointerUp(page.surface, page.at(10.4, 4.4));
         expect(onMove).toHaveBeenCalledExactlyOnceWith(entityKey(4), 2, 3);
@@ -372,6 +374,6 @@ describe('what is added from outside', () => {
         expect(placed).toEqual([{ x: 0.5, y: 0.5 }, { x: 1.5, y: 5.5 }]);
         expect(page.spoken()).toBe('1, 5');
         // the beacon it holds is drawn around the cursor, though it stands nowhere yet; the origin is in the middle of 800 by 400
-        expect(page.calls('marks')).toContainEqual(['fillRect', [400, 200 + 4 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX, 3 * LAYOUT_TILE_PX]]);
+        expect(page.calls('marks')).toContainEqual(['roundRect', [400 + inset, 200 + 4 * LAYOUT_TILE_PX + inset, 3 * LAYOUT_TILE_PX - 2 * inset, 3 * LAYOUT_TILE_PX - 2 * inset, 2 * inset]]);
     });
 });

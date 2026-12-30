@@ -1,5 +1,5 @@
 import { entityKindOf, tileSizeOf } from './layoutSizes';
-import { footprintOf, sceneOfItems, type RoutePiece, type RouteScene, type SceneBox, type SceneItem, type SceneLine } from './layoutRouteScene';
+import { footprintOf, sceneOfItems, type RoutePiece, type RouteScene, type SceneBox, type SceneInserter, type SceneItem, type SceneLine, type SceneMarks } from './layoutRouteScene';
 
 /** An entity as a blueprint holds it: only what the picture reads */
 export interface PlacedEntity {
@@ -16,16 +16,18 @@ export interface PlacedEntity {
 }
 
 /** What the picture shows of an entity beyond its place. Each part may be left out and come later, once the build was read */
-export interface EntityDetails {
+export interface EntityDetails extends SceneMarks, Pick<SceneBox, 'quality' | 'modules' | 'rate' | 'speed' | 'productivity'>, Pick<SceneInserter, 'filters' | 'hand'>, Pick<RoutePiece, 'lanes'> {
     /** The number it is called by; its entity number when left out */
     number?: number;
-    /** Its recipe or ore, at the lower right */
+    /** What it makes, mines or holds, drawn in place of the entity itself */
     corner?: SceneBox['corner'];
+    /** A beacon: the entity numbers in its supply area */
+    reaches?: readonly number[];
     /** The number of the section or region whose tint fills it */
     tint?: number;
 }
 
-interface EntitySceneInput {
+export interface EntitySceneInput {
     entities: readonly PlacedEntity[];
     details?: ReadonlyMap<number, EntityDetails>;
     /** How the belts join: the line, shape and partner of each piece. A piece that is not here is drawn straight and by itself */
@@ -49,6 +51,12 @@ function standingSizeOf({ name, direction = 0, orientation }: Pick<PlacedEntity,
 
 const BOX_KINDS = { machine: 'machine', drill: 'drill', silo: 'chest', chest: 'chest', vehicle: 'chest', beacon: 'beacon', other: 'other' } as const;
 
+const INSERTER_DETAILS = ['filters', 'hand'] as const;
+const BOX_DETAILS = ['corner', 'quality', 'modules', 'rate', 'speed', 'productivity'] as const;
+/** Those of these details that there are */
+const given = <Key extends keyof EntityDetails>(details: EntityDetails, keys: readonly Key[]) =>
+    Object.fromEntries(keys.flatMap(key => details[key] === undefined ? [] : [[key, details[key]]])) as Pick<EntityDetails, Key>;
+
 /** One entity as an item of a scene, such as the one a tool holds before it stands anywhere */
 export function sceneItemOf(entity: PlacedEntity, details: EntityDetails = {}, joined?: Pick<RoutePiece, 'line' | 'shape' | 'partner'>): SceneItem {
     const { entity_number, name, position: { x, y }, direction = 0 } = entity;
@@ -57,15 +65,18 @@ export function sceneItemOf(entity: PlacedEntity, details: EntityDetails = {}, j
     const rect = footprintOf({ x, y, ...size });
     const number = details.number ?? entity_number;
     const tint = details.tint === undefined ? {} : { tint: details.tint };
+    const marks: SceneMarks = { ...(details.overridden?.length ? { overridden: details.overridden } : {}), ...(details.sign === undefined ? {} : { sign: details.sign }) };
     const kind = entityKindOf(name);
-    if (kind === 'inserter') return { kind, key, rect, inserter: { number, id: entity_number, x, y, direction: cardinalOf(direction), ends: [], same_place: [] }, ...tint };
+    if (kind === 'inserter') return { kind, key, rect, inserter: { number, id: entity_number, x, y, direction: cardinalOf(direction), ends: [], same_place: [], name, ...given(details, INSERTER_DETAILS) }, ...tint, ...marks };
     if (kind === 'belt' || kind === 'underground' || kind === 'splitter' || kind === 'loader') {
-        return { kind: 'piece', key, rect, piece: {
-            entity_number, name, kind, x, y, ...size, direction, line: entity_number, ...joined,
+        return { kind: 'piece', key, rect, ...marks, piece: {
+            entity_number, name, kind, x, y, ...size, direction, line: entity_number, ...joined, ...given(details, ['lanes']),
             ...(kind === 'underground' || kind === 'loader' ? { end: entity.type === 'output' ? 'output' : 'input' } : {}),
         } };
     }
-    return { kind: 'box', key, rect, box: { key, kind: BOX_KINDS[kind], id: number, name, x, y, ...size, icon: name, ...(details.corner === undefined ? {} : { corner: details.corner }), ...tint } };
+    return { kind: 'box', key, rect, ...marks, box: {
+        key, kind: BOX_KINDS[kind], id: number, name, x, y, ...size, icon: name, ...given(details, BOX_DETAILS), ...(details.reaches === undefined ? {} : { reaches: details.reaches.map(entityKey) }), ...tint,
+    } };
 }
 
 const LAYER_OF: Record<SceneItem['kind'], number> = { box: 0, piece: 1, inserter: 2, ground: 3 };

@@ -215,12 +215,13 @@ export function LayoutView(props: LayoutViewProps) {
 }
 
 /** A machine's prototype with its recipe and quality at the corner, a drill's type with its ore, a chest's type */
-function routePicturesOf(machines: readonly MachineFormData[], drills: readonly DrillFormData[], chests: readonly ChestFormData[]): ScenePictures {
+function routePicturesOf({ machines, drills, chests, inserters }: Pick<LayoutViewProps, 'machines' | 'drills' | 'chests' | 'inserters'>): ScenePictures {
     const named = (it: string | { name: string; quality?: string }) => typeof it === 'string' ? { name: it } : { name: it.name, ...(it.quality === undefined || it.quality === 'normal' ? {} : { quality: it.quality }) };
     return new Map([
         ...machines.map(machine => [`machine:${machine.id}`, { icon: machineIconName(machine), ...(machine.recipe ? { corner: { ...named(machine.recipe), recipe: true } } : {}) }] as const),
         ...drills.map(drill => [`drill:${drill.id}`, { icon: drill.type, ...(drill.mined_item_name ? { corner: { ...named(drill.mined_item_name), recipe: false } } : {}) }] as const),
         ...chests.map(chest => [`chest:${chest.id}`, { icon: chestTypeIcon(chest.type) }] as const),
+        ...inserters.flatMap(({ id, prototype }) => prototype === undefined ? [] : [[`inserter:${id}`, { icon: prototype }] as const]),
     ]);
 }
 
@@ -230,7 +231,7 @@ function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_cl
     // as the SVG picture: the units' frames are the outline's (or the found regions'), the fill is the parts' where they are given
     const outline = useMemo(() => unit_outline ?? regionTintsOf(orbits), [unit_outline, orbits]);
     const fill = (part_tints ?? outline)?.of ?? null;
-    const pictures = useMemo(() => routePicturesOf(machines, drills, chests), [machines, drills, chests]);
+    const pictures = useMemo(() => routePicturesOf({ machines, drills, chests, inserters }), [machines, drills, chests, inserters]);
     return (
         <Box sx={{ mb: 3 }}>
             <LayoutRouteView route={route} layout={layout} fill={fill} outline={outline} taken={taken} pictures={pictures} height={height} box={box} empty={NO_POSITIONS} zoom_slot={zoom_slot} />

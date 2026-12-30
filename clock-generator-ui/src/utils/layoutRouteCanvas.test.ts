@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf, type RouteSceneInput } from './layoutRouteScene';
-import { laneTracksOf, paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
+import { laneTracksOf, pieceTrackOf } from './layoutBeltArt';
+import { entityKey, entitySceneOf, type EntityDetails } from './layoutEntityScene';
+import { DEFAULT_LOOK, type PictureLook } from './layoutLook';
+import { paintRouteScene, paintSelectedBeacons, paintSelectedEnds, routeLocatorOf, routeLodOf, locatorViewportOf, type RoutePaintOptions } from './layoutRouteCanvas';
 import { clearOfCovers, frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
 
 const VIEW = { width: 800, height: 600 };
@@ -93,10 +96,10 @@ describe('the scene of a whole paste', () => {
         expect(undergroundLinksOf(scene, 7)).toEqual([]);
     });
 
-    it('strokes no segment longer than its piece, so nothing is drawn through the machine between two mouths', () => {
+    it('strokes no segment longer than its piece, so nothing but the link is drawn through the machine between two mouths', () => {
         const context = recordingContext();
         const camera = at(1);
-        paintRouteScene(context, scene, { camera, ...VIEW }, {});
+        paintRouteScene(context, scene, { camera, ...VIEW }, { look: { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, links: false } } });
         const scale = LAYOUT_TILE_PX;
         const segments = strokedSegments(context.calls);
         expect(segments.length).toBeGreaterThan(0);
@@ -152,26 +155,16 @@ describe('the marks of boxes and inserters', () => {
         return context.calls;
     };
 
-    it('writes a box\'s number on a dark badge, so it reads on a section\'s tint', () => {
+    it('draws what a machine makes in the middle, with the badge of its quality and its number', () => {
         const calls = paint(1);
-        const number = calls.findIndex(([name, args]) => name === 'fillText' && args[0] === '1');
-        expect(number).toBeGreaterThan(0);
-        // the last rectangle filled before the white number is the badge, and it is filled dark
-        const before = calls.slice(0, number);
-        let badge = -1;
-        before.forEach(([name], index) => { if (name === 'fillRect') badge = index; });
-        const styles = before.slice(0, badge).filter(([name]) => name === 'set:fillStyle');
-        expect(styles[styles.length - 1][1][0]).toBe('#1a1a1a');
-    });
-
-    it('draws the machine in its footprint and the recipe with its quality pip at the lower right', () => {
-        const images = paint(1).filter(([name]) => name === 'drawImage');
-        expect(images).toHaveLength(2);
-        const [machine, recipe] = images.map(([, args]) => args.slice(1) as number[]);
-        // the recipe is in the lower right quarter of the 72-pixel footprint, below and right of the machine's picture
-        expect(recipe[0]).toBeGreaterThan(machine[0]);
-        expect(recipe[1]).toBeGreaterThan(machine[1]);
-        expect(paint(1).some(([name, args]) => name === 'set:fillStyle' && args[0] === '#3b8fe8')).toBe(true);
+        const images = calls.filter(([name]) => name === 'drawImage').map(([, args]) => args.slice(1) as number[]);
+        expect(images).toHaveLength(1);
+        const [[x, y, width, height]] = images;
+        expect(x + width / 2).toBeCloseTo(1.5 * LAYOUT_TILE_PX);
+        expect(y).toBeGreaterThan(0);
+        expect(y + height).toBeLessThan(3 * LAYOUT_TILE_PX);
+        expect(calls).toContainEqual(['set:fillStyle', ['#3b8fe8']]);
+        expect(calls.some(([name, args]) => name === 'fillText' && args[0] === '1')).toBe(true);
     });
 
     it('hatches a machine that is not clocked and names it in detail, with no stroke longer than a tile\'s diagonal', () => {
@@ -324,34 +317,98 @@ describe('the camera', () => {
 });
 
 describe('levels of detail', () => {
-    it('draws an overview below 6 pixels a tile, detail above 17', () => {
+    it('draws an overview below 6 pixels a tile, detail above 18.5', () => {
         expect(routeLodOf(5.99)).toBe('overview');
         expect(routeLodOf(6)).toBe('mid');
-        expect(routeLodOf(17)).toBe('mid');
-        expect(routeLodOf(17.01)).toBe('detail');
+        expect(routeLodOf(18.5)).toBe('mid');
+        expect(routeLodOf(18.51)).toBe('detail');
     });
 
     const scene = routeSceneOf({
         pieces: [piece(1, 0.5, 0.5, 4, 1), piece(2, 1.5, 0.5, 4, 1)], lines: [{ first: 1, place: 1 }],
         layout: layoutWith([machineBox(1, 1.5, 3)], [inserterAt(7, 0.5, 1.5)]),
     });
-    const texts = (zoom: number, answers = new Map()) => {
+    const texts = (zoom: number) => {
         const context = recordingContext();
-        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, { answers });
-        return { context, texts: context.calls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0])) };
+        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, { look: { ...DEFAULT_LOOK, inserters: { ...DEFAULT_LOOK.inserters, label: 'numbers' } } });
+        return context.calls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0]));
     };
 
     it('writes no arm number or chevron in the overview, and the arm numbers in detail', () => {
-        expect(texts(5 / LAYOUT_TILE_PX).texts).toEqual([]);
-        expect(texts(1).texts).toContain('7');
+        expect(texts(5 / LAYOUT_TILE_PX)).toEqual([]);
+        expect(texts(1)).toContain('7');
+    });
+});
+
+describe('what the look asks for', () => {
+    const icons = (name: string) => ({ name }) as unknown as CanvasImageSource;
+    const arms = {} as CanvasImageSource;
+    const entities = [
+        { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 2, name: 'long-handed-inserter', position: { x: 3.5, y: 1.5 }, direction: 12 as const },
+        { entity_number: 3, name: 'beacon', position: { x: 1.5, y: 6.5 } },
+        ...[0, 1, 2, 3].map(index => ({ entity_number: 10 + index, name: 'transport-belt', position: { x: 5.5, y: index + 0.5 }, direction: 8 })),
+    ];
+    const scene = entitySceneOf({
+        entities,
+        details: new Map<number, EntityDetails>([
+            [1, { corner: { name: 'copper-cable', recipe: true }, modules: [{ name: 'speed-module', quality: 'normal' }, null], speed: 2.5, productivity: 40, rate: { value: 10.914, most: true }, overridden: ['speed'] }],
+            [2, { filters: { items: [{ name: 'coal', quality: 'normal' }, { name: 'stone', quality: 'normal' }] }, hand: 3 }],
+            [3, { modules: [{ name: 'efficiency-module', quality: 'normal' }, null], reaches: [1, 2] }],
+            ...[0, 1, 2, 3].map(index => [10 + index, { lanes: [{ items: [{ name: 'iron-ore', quality: 'normal' as const }] }, { items: [] }] }] as [number, EntityDetails]),
+        ]),
+        pieces: new Map([0, 1, 2, 3].map(index => [10 + index, { line: 10 }])),
+        lines: [{ first: 10, place: 1 }],
+    });
+    const paint = (look: PictureLook, draw?: (context: CanvasRenderingContext2D, options: RoutePaintOptions) => void) => {
+        const context = recordingContext();
+        const options = { look, icon: icons, arms: () => arms };
+        if (draw === undefined) paintRouteScene(context, scene, { camera: at(1), ...VIEW }, options);
+        else draw(context, options);
+        const of = (name: string) => context.calls.filter(call => call[0] === name).map(([, args]) => args);
+        return { calls: context.calls, texts: of('fillText').map(([text]) => text), pictures: of('drawImage').map(([image]) => (image as { name?: string }).name ?? 'arm'), images: of('drawImage') };
+    };
+
+    it('shows by itself the product with its rate, the arm of the inserter and the items on their lane', () => {
+        const { texts, pictures, images } = paint(DEFAULT_LOOK);
+        expect(texts).toEqual(['≤10.91/s', '1']);
+        expect(new Set(pictures)).toEqual(new Set(['copper-cable', 'arm', 'iron-ore']));
+        // the row of the long-handed inserter and the column of one that picks up in the west
+        expect(images.find(([image]) => image === arms)?.slice(1, 5)).toEqual([3 * 132, 2 * 132, 132, 132]);
+        // lane 1 is on the left looking the way the belt runs: east of the middle of a belt that runs south
+        for (const [, x, , width] of images.filter(([image]) => (image as { name?: string }).name === 'iron-ore') as [unknown, number, number, number][]) expect(x + width / 2).toBeGreaterThan(5.5 * LAYOUT_TILE_PX + 1);
     });
 
-    it('draws the lane items of an answer in detail without rebuilding the index', () => {
-        const index = scene.index;
-        const answers = new Map([[1, { lanes: [{ name: 'coal', quality: 'uncommon' }, null] as const }]]);
-        const { texts: written } = texts(1, answers);
-        expect(written).toContain('?');
-        expect(scene.index).toBe(index);
+    it('adds the modules, the speed, the productivity, the filters and the beacons when they are asked for', () => {
+        const { texts, pictures, calls } = paint({ ...DEFAULT_LOOK, machines: { rate: true, modules: true, speed: true, productivity: true }, inserters: { ...DEFAULT_LOOK.inserters, label: 'filters' }, beacons: 'all' });
+        expect(texts).toEqual(expect.arrayContaining(['2.5×', '40%', '≤10.91/s', '+1']));
+        expect(pictures).toEqual(expect.arrayContaining(['speed-module', 'coal', 'beacon', 'efficiency-module']));
+        // the value that the user set is blue, the one beside it is not
+        const colourOf = (text: string) => calls.slice(0, calls.findIndex(([name, args]) => name === 'fillText' && args[0] === text)).filter(([name]) => name === 'set:fillStyle').at(-1)?.[1][0];
+        expect(colourOf('2.5×')).toBe('#73bdff');
+        expect(colourOf('40%')).not.toBe('#73bdff');
+        expect(paint({ ...DEFAULT_LOOK, inserters: { ...DEFAULT_LOOK.inserters, label: 'hand' } }).texts).toContain('×3');
+    });
+
+    it('draws the beacons that reach a selected machine, and none when they are off', () => {
+        const select = (look: PictureLook, key: string) => paint(look, (context, options) => paintSelectedBeacons(context, scene, new Set([key]), at(1), options)).pictures;
+        expect(select(DEFAULT_LOOK, entityKey(1))).toEqual(['beacon', 'efficiency-module']);
+        expect(select(DEFAULT_LOOK, entityKey(2))).toEqual([]);
+        expect(select({ ...DEFAULT_LOOK, beacons: 'off' }, entityKey(1))).toEqual([]);
+    });
+
+    it('draws the ring where a selected inserter picks up, and the arrow where one that serves a selected machine drops', () => {
+        const ends = (key: string) => paint(DEFAULT_LOOK, (context, options) => paintSelectedEnds(context, scene, new Set([key]), at(1), options)).calls;
+        const ringOf = (calls: ReturnType<typeof ends>) => calls.find(([name]) => name === 'arc')?.[1].slice(0, 2) as number[] | undefined;
+        // a direction of 12 picks up in the west and drops in the east, two tiles away for a long-handed inserter
+        const [x, y] = ringOf(ends(entityKey(2)))!;
+        expect(Math.floor(x / LAYOUT_TILE_PX)).toBe(1);
+        expect(y).toBeCloseTo(1.5 * LAYOUT_TILE_PX);
+        // the machine it takes from raises the arrow alone
+        const machine = ends(entityKey(1));
+        expect(ringOf(machine)).toBeUndefined();
+        const tip = Math.max(...machine.filter(([name]) => name === 'lineTo').map(([, args]) => args[0] as number));
+        expect(Math.floor(tip / LAYOUT_TILE_PX)).toBe(5);
     });
 });
 

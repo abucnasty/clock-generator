@@ -6,7 +6,7 @@ import { type Config, FactorioDataService, regionOrbitsOfConfig, type FoundOrbit
 import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists } from './layoutOf';
-import { tileSizeOf, INSERTER_REACH, reachOf } from './layoutSizes';
+import { tileSizeOf, INSERTER_REACH, moduleSlotsOf, reachOf } from './layoutSizes';
 import { AA, contrastRatio, parseColor } from '../theme/contrast';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { SURFACE, tokensFor } from '../theme/tokens';
@@ -288,6 +288,9 @@ describe('the tile sizes of the Layout view', () => {
         for (const [, rows] of cases) {
             for (const [name, row] of Object.entries(rows)) expect(tileSizeOf(name), name).toEqual([row.tile_width, row.tile_height]);
         }
+
+        const slotted = { ...data.crafting_machine, ...data['mining-drill'], ...data.beacon, ...data.rocket_silo } as Record<string, { module_slots?: number }>;
+        for (const [name, row] of Object.entries(slotted)) expect(moduleSlotsOf(name), name).toBe(row.module_slots ?? 0);
 
         expect(tileSizeOf('buffer-chest')).toEqual([1, 1]);
         expect(tileSizeOf('infinity-chest')).toEqual([1, 1]);

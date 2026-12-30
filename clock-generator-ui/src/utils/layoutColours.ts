@@ -32,5 +32,5 @@ export const BADGE_FILL = { off: '#ffffff', on: '#F0E442' } as const;
  */
 export const LAYOUT_MARKS = {
     focus: { light: '#ffffff', dark: '#000000' },
-    selection: { light: '#ff80d0', dark: '#000000' },
+    selection: { light: '#69e0d0', dark: '#000000' },
 } as const;
