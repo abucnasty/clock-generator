@@ -210,6 +210,7 @@ describe("Fraction comparing and rounding", () => {
         const third = fraction(Number.MAX_SAFE_INTEGER, 3);
         expect(third.toDecimal()).toBe(3002399751580330.5);
         expect([third.floor(), third.ceil(), third.round()]).toEqual([3002399751580330, 3002399751580331, 3002399751580330]);
+        expect(fraction(-Number.MAX_SAFE_INTEGER, 3).round()).toBe(-3002399751580330);
     });
 
     it("rounds as Math does", () => {

@@ -316,8 +316,8 @@ export default class Fraction {
 
     /** The nearest whole number, a half up as `Math.round` does */
     round(): number {
-        const whole = this.floor(), rest = this.numerator - whole * this.denominator;
-        return whole + (2 * rest >= this.denominator ? 1 : 0);
+        const rest = this.numerator % this.denominator, above_floor = rest < 0 ? rest + this.denominator : rest;
+        return this.floor() + (2 * above_floor >= this.denominator ? 1 : 0);
     }
 
     private static from(value: InputType): Fraction {
