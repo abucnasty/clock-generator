@@ -1,7 +1,7 @@
 import { withoutPastedBuild } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
-import { editLayout, redoLayout, undoLayout } from '@/utils/configForm/layoutForm';
+import { editLayout, editLayoutSetpoint, emptyLayoutForm, redoLayout, undoLayout } from '@/utils/configForm/layoutForm';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
 import * as formEdits from '@/utils/configForm/edits';
@@ -29,7 +29,11 @@ export function useConfigForm(storage: BuildStorage) {
             (...args: A) => replaceConfig((prev) => fn(prev, ...args));
         return {
             reorderEntity: editUnmarked(reorderEntity),
-            updateSetpoint: editUnmarked(updateSetpoint),
+            /** `joins` is for a build saved as its blueprint: edits with the same one are one step of its Undo */
+            updateSetpoint: <Field extends keyof ConfigFormData['setpoint']>(field: Field, value: ConfigFormData['setpoint'][Field], joins?: string) => replaceConfig(prev => {
+                const next = updateSetpoint(prev, field, value);
+                return prev._layout ? editLayoutSetpoint(prev, next.setpoint, joins) : next;
+            }),
             updateOverrides: editUnmarked((prev, field: SettingArgs[1], value: SettingArgs[2]) => {
                 const next = formEdits.updateOverrides(prev, field, value);
                 return prev._layout ? editLayout(prev, { ...prev._layout.build, advanced: next.overrides }) : next;
@@ -62,13 +66,13 @@ export function useConfigForm(storage: BuildStorage) {
     // a build saved as its blueprint: every edit of it goes through here, and an edit of its rows counts for nothing
     const layout_state = config._layout;
     const layout_edits = useMemo(() => ({
-        /** One edit, or several of `editInOneStep`, as one step. Gives the edit's own outcome: a refusal changes nothing */
-        edit: (change: (build: LayoutBuild) => EditOutcome): EditOutcome | null => {
+        /** One edit, or several of `editInOneStep`, as one step. Gives the edit's own outcome: a refusal changes nothing. `joins`: as in `editLayout` */
+        edit: (change: (build: LayoutBuild) => EditOutcome, joins?: string): EditOutcome | null => {
             let outcome: EditOutcome | null = null;
             replaceConfig(prev => {
                 if (prev._layout === undefined) return prev;
                 outcome = change(prev._layout.build);
-                return outcome.kind === 'edited' ? editLayout(prev, outcome.build) : prev;
+                return outcome.kind === 'edited' ? editLayout(prev, outcome.build, joins) : prev;
             });
             return outcome;
         },
@@ -80,6 +84,8 @@ export function useConfigForm(storage: BuildStorage) {
         ...layout_edits, build: layout_state.build, read: layout_state.read,
         can_undo: layout_state.past.length > 0, can_redo: layout_state.future.length > 0,
     }, [layout_state, layout_edits]);
+
+    const openEmptyLayout = useCallback((research: LayoutBuild['research']) => replaceConfig(emptyLayoutForm(research)), [replaceConfig]);
 
     const importConfig = useCallback((imported: Config, prototype_source?: MachineFormData['_prototype_source']) => {
         replaceConfig(configToFormData(imported, prototype_source));
@@ -101,5 +107,5 @@ export function useConfigForm(storage: BuildStorage) {
         }
     }, [unchecked, saved_config]);
 
-    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, importConfig, engine_config, exportable_config };
+    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, importConfig, openEmptyLayout, engine_config, exportable_config };
 }

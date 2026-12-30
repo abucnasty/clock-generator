@@ -10,6 +10,7 @@ import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLi
 import type { MessageInput } from '@/utils/messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { configToFormData } from '@/utils/configForm/configMapping';
+import { rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { page_builds } from './pageBuilds';
 
 const { ask, notify, dismiss } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn<(input: unknown) => number>(), dismiss: vi.fn() }));
@@ -214,9 +215,8 @@ it('changes the build and not its rows alone', async () => {
     const page = await open();
     const { build } = layoutOf(page);
     act(() => page.result.current.patchMachine(1, { crafting_speed: 3 } as never));
-    act(() => page.result.current.updateSetpoint('items_per_second' as never, 5 as never));
     expect(layoutOf(page).build).toBe(build);
-    expect(page.result.current.config.setpoint.items_per_second).toBe(4);
+    expect(speed(page)).not.toBe(3);
     act(() => page.result.current.updateOverrides('search_for_fewer_wake_ups', true));
     await settle();
     expect(layoutOf(page)).toMatchObject({ can_undo: true, build: { advanced: { search_for_fewer_wake_ups: true } } });
@@ -342,4 +342,38 @@ it('does not bring back a build that another tab deleted after an edit of it cou
     setSpeed(page, 12.5);
     expect(stored('cable')).toEqual(layoutOf(page).build);
     await held[1].answer();
+});
+
+it('keeps the setpoint in the build, one step for all that is typed in one field, and what is half typed through a read', async () => {
+    const page = await open();
+    const rate = (value: number, joins?: string) => act(() => page.result.current.updateSetpoint('items_per_second', value, joins));
+    rate(1, 'rate');
+    rate(12, 'rate');
+    expect(layoutOf(page).build.setpoint.items_per_second).toBe(12);
+    await settle();
+    expect(stored('cable')).toMatchObject({ setpoint: { items_per_second: 12 } });
+    act(() => layoutOf(page).undo());
+    expect(layoutOf(page)).toMatchObject({ can_undo: false, build: { setpoint: { items_per_second: 4 } } });
+    await settle();
+
+    // the field is empty: the build keeps its rate, and the read of an earlier edit does not fill the field
+    is_holding = true;
+    setSpeed(page, 12.5);
+    rate(0);
+    act(() => page.result.current.updateSetpoint('copies', 0.5));
+    await held[0].answer();
+    expect(page.result.current.config.setpoint).toMatchObject({ items_per_second: 0, copies: 0.5 });
+    expect(speed(page)).toBe(12.5);
+    expect(rowsWaitOf(page.result.current.config)).toBe('incomplete');
+    expect(layoutOf(page).build.setpoint).toMatchObject({ items_per_second: 4, copies: 1 });
+});
+
+it('starts a build with an empty grid, on which a first entity can be placed', async () => {
+    const page = await open();
+    act(() => page.result.current.openEmptyLayout(saved_build.research));
+    expect(layoutOf(page).build.blueprint.entities).toEqual([]);
+    place(page, 3);
+    await settle();
+    expect(layoutOf(page).build.blueprint.entities).toHaveLength(1);
+    expect(stored('cable')).toMatchObject({ research: saved_build.research, setpoint: { item: null } });
 });

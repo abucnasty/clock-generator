@@ -1,4 +1,4 @@
-import { layoutBuildFormatProblem } from 'clock-generator/light';
+import { exceedsRatePrecision, isPositiveRate, LAYOUT_BUILD_FORMAT, layoutBuildFormatProblem } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { configToFormData } from './configMapping';
@@ -20,6 +20,13 @@ export function isLayoutBuild(value: unknown): value is LayoutBuild {
     return typeof blueprint === 'object' && blueprint !== null && !Array.isArray(blueprint);
 }
 
+/** A build with nothing on the grid yet */
+export function emptyLayoutForm(research: LayoutBuild['research']): ConfigFormData {
+    return layoutForm({
+        format: LAYOUT_BUILD_FORMAT, blueprint: { item: 'blueprint', entities: [] }, setpoint: { item: null, items_per_second: 1, copies: 1 }, research,
+    }, null);
+}
+
 /** The build that a saved text holds; null for every other text */
 export function layoutBuildOfText(text: string): LayoutBuild | null {
     try {
@@ -37,6 +44,11 @@ function ownValues({ setpoint, advanced }: LayoutBuild): Pick<ConfigFormData, 's
         setpoint: { item, items_per_second, copies, ...(copy_offset && { copy_offset }), ...(counts !== undefined && { counts }) },
         overrides: advanced,
     };
+}
+
+/** Whether a build can hold this setpoint. One that it cannot, such as a rate that is half typed, stays in the form alone */
+export function layoutTakesSetpoint({ items_per_second, copies }: Pick<ConfigFormData['setpoint'], 'items_per_second' | 'copies'>): boolean {
+    return isPositiveRate(items_per_second) && Number.isSafeInteger(copies) && copies >= 1 && !exceedsRatePrecision(items_per_second, copies);
 }
 
 /** The lists and the values that a read gave; empty where the build has no rows */
@@ -72,6 +84,8 @@ export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: L
     const rows = rowsOf(build, read);
     return {
         ...rows,
+        // what is typed and is no setpoint yet waits for the user, not for a read
+        ...(!layoutTakesSetpoint(form.setpoint) && { setpoint: form.setpoint }),
         machines: withRowIdentity(rows.machines, form.machines),
         inserters: withRowIdentity(rows.inserters, form.inserters),
         belts: withRowIdentity(rows.belts, form.belts),
@@ -85,11 +99,29 @@ export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: L
 const atBuild = (form: ConfigFormData, layout: Omit<OpenLayout, 'read'>): ConfigFormData =>
     ({ ...form, ...ownValues(layout.build), _layout: { ...layout, read: null } });
 
-/** One edit, which is one step; the same form for a form without such a build, and for an edit that changes nothing */
-export function editLayout(form: ConfigFormData, build: LayoutBuild): ConfigFormData {
+/**
+ * One edit, which is one step; the same form for a form without such a build, and for an edit that changes nothing. Edits
+ * one after another with the same `joins` are one step: Undo goes back to before the first of them.
+ */
+export function editLayout(form: ConfigFormData, build: LayoutBuild, joins?: string): ConfigFormData {
     const layout = form._layout;
     if (layout === undefined || layout.build === build) return form;
-    return atBuild(form, { build, past: [...layout.past, layout.build].slice(-MOST_STEPS), future: [] });
+    const past = joins !== undefined && joins === layout.joins ? layout.past : [...layout.past, layout.build].slice(-MOST_STEPS);
+    return atBuild(form, { build, past, future: [], ...(joins !== undefined && { joins }) });
+}
+
+/** The setpoint of the build, or only that of the form while the build cannot hold it */
+export function editLayoutSetpoint(form: ConfigFormData, setpoint: ConfigFormData['setpoint'], joins?: string): ConfigFormData {
+    if (form._layout === undefined) return { ...form, setpoint };
+    // a layout of its own tells this from an edit of a row, which counts for nothing in such a form
+    const only_in_form = { ...form, setpoint, _layout: { ...form._layout } };
+    if (!layoutTakesSetpoint(setpoint)) return only_in_form;
+    const { item, items_per_second, copies, copy_offset, counts } = setpoint;
+    const next = { item, items_per_second, copies, ...(copy_offset && { copy_offset }), ...(counts !== undefined && { counts }) };
+    const { build } = form._layout;
+    // back at the setpoint of the build after one that it could not hold
+    if (JSON.stringify(next) === JSON.stringify(ownValues(build).setpoint)) return only_in_form;
+    return editLayout(form, { ...build, setpoint: next }, joins);
 }
 
 export function undoLayout(form: ConfigFormData): ConfigFormData {
@@ -116,8 +148,9 @@ export function readLayoutAgain(form: ConfigFormData): ConfigFormData {
  * there was no answer, `incomplete` when the build as it is gives no configuration. Null for a build saved as its rows.
  */
 export type RowsWait = 'reading' | 'failed' | 'incomplete';
-export function rowsWaitOf({ _layout: layout }: ConfigFormData): RowsWait | null {
+export function rowsWaitOf({ _layout: layout, setpoint }: ConfigFormData): RowsWait | null {
     if (layout === undefined) return null;
+    if (!layoutTakesSetpoint(setpoint)) return 'incomplete';
     if (layout.read === null) return 'reading';
     if (layout.read.kind === 'failed') return 'failed';
     return layout.read.kind === 'read' && layout.read.config !== null ? null : 'incomplete';
