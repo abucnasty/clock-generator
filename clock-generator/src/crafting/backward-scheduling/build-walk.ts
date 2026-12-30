@@ -3,6 +3,7 @@ import {
     EPS, startState, stateKey,
     type AskedStart, type HandRecord, type LaneReach, type Output, type WalkInserter, type WalkItem, type WalkMachine, type WalkOptions, type WalkPlan, type WalkResult, type WalkState,
 } from "./walk-state";
+import type { WakeCount } from "./wake-count";
 
 /** The walks that a caller has made and their ticks, to limit its work */
 export interface WalkCount {
@@ -73,6 +74,7 @@ function store(output: Output, amount: number): void {
 
 /** Pays the results of a craft or of a full productivity bar */
 function payResults(machine: WalkMachine, is_bonus: boolean): void {
+    machine.has_paid = true;
     for (const output of machine.outputs) {
         let amount = is_bonus ? output.bonus_amount : output.amount;
         if (!output.is_whole) {
@@ -108,6 +110,7 @@ function canStartCraft(machine: WalkMachine): boolean {
 
 /** One tick of a machine, which can finish several crafts in it */
 function stepMachine(machine: WalkMachine): void {
+    machine.has_paid = false;
     payFullBars(machine);
     const { energy_required, bonus_per_craft } = machine;
     let energy = machine.speed / 60, crafts = 0;
@@ -153,6 +156,12 @@ function isAccepted({ slot, sink_machine, sink_buffer }: WalkItem, same_tick: bo
             && (slot.is_fuel || (same_tick || !sink_machine!.is_blocked) && !isOutputBlocked(sink_machine!));
     }
     return sink_buffer ? sink_buffer.amount < sink_buffer.target : true;
+}
+
+/** Whether a machine takes none of its ingredients now, or a container is full. A belt takes everything. */
+function takesNothing({ sink_machine, sink_buffer }: WalkItem): boolean {
+    if (!sink_machine) return sink_buffer !== null;
+    return sink_machine.is_blocked || isOutputBlocked(sink_machine) || sink_machine.slots.every(slot => slot.amount >= slot.limit - EPS);
 }
 
 /** The first item that its sink takes. A machine counts as open only on the tick after the one on which it opens. */
@@ -269,6 +278,7 @@ function pickUp(state: WalkState, inserter: WalkInserter, item: WalkItem, amount
         item.output.held -= amount;
         if (was_blocked && !isOutputBlocked(machine) && isOpening(state, inserter)) machine.is_just_opened = true;
     } else if (item.source_buffer) item.source_buffer.amount -= amount;
+    state.wakes?.onTake(inserter, item, amount, now);
     inserter.held += amount;
     inserter.held_item = item;
     if (inserter.held < item.hand - EPS && inserter.waits_for_full_hand) return false;
@@ -286,11 +296,13 @@ function pickUp(state: WalkState, inserter: WalkInserter, item: WalkItem, amount
     return true;
 }
 
-function dropArrived({ drops }: WalkInserter, now: number): void {
+function dropArrived({ now, wakes }: WalkState, inserter: WalkInserter): void {
+    const { drops } = inserter;
     while (drops.length && drops[0].at <= now) {
         const { item, amount } = drops.shift()!;
         if (item.slot) item.slot.amount += amount;
         else if (item.sink_buffer) item.sink_buffer.amount += amount;
+        wakes?.onDrop(inserter, item, now);
     }
 }
 
@@ -336,7 +348,13 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
     if (!has_windows && !inserter.starts && !is_topping && inserter.due !== undefined
         && now < inserter.due + inserter.made * state.cycle_ticks / inserter.planned) return;
     const item = itemToPick(state, inserter);
-    if (!item) return countMiss(state, inserter);
+    if (!item) {
+        if (state.wakes?.canSleep(inserter, now)) {
+            const is_refused = inserter.items.some(it => it.output !== null && it.output.held >= 1);
+            state.wakes.sleep(inserter, takesNothing(inserter.items[0]) ? "room" : "items", is_refused, now);
+        }
+        return countMiss(state, inserter);
+    }
     if (inserter.starts && !is_topping && !inserter.asked.length) return;
 
     const needed = item.hand - inserter.held, available = amountAvailable(state, item);
@@ -345,6 +363,7 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
     const most = inserter.from_belt && inserter.waits_for_full_hand ? Math.ceil(item.hand / item.pickup) : item.hand;
     const amount = Math.min(needed, most, Math.floor(available + EPS));
     if (amount <= 0) {
+        if (state.wakes?.canSleep(inserter, now)) state.wakes.sleep(inserter, "items", false, now);
         if (has_windows) countMiss(state, inserter);
         return;
     }
@@ -360,6 +379,7 @@ function act(state: WalkState, inserter: WalkInserter, tick: number, hands: Hand
         inserter.serving = null;
     } else if (!inserter.from_belt) {
         (inserter.partial_pickups ??= []).push(tick);
+        if (state.wakes?.canSleep(inserter, now)) state.wakes.sleep(inserter, "items", true, now);
         if (has_windows) {
             state.misses++;
             inserter.is_asleep = true;
@@ -385,8 +405,9 @@ function sortByTurn(state: WalkState, acting: WalkInserter[]): void {
         || (switched_on.has(a) ? 0 : requestAge(b) - requestAge(a)) || b.wired_place - a.wired_place || a.index - b.index);
 }
 
-function fillFromDrills({ drills }: WalkState): void {
-    for (const { slot, buffer, slot_stop, rate } of drills) {
+function fillFromDrills({ drills, wakes, now }: WalkState): void {
+    for (const { slot, buffer, slot_stop, rate, to } of drills) {
+        if (buffer && buffer.amount < buffer.target && Math.floor(buffer.amount + rate) > Math.floor(buffer.amount)) wakes?.onResult(to, now);
         if (slot && slot.amount < slot_stop) slot.amount = Math.min(slot_stop, slot.amount + rate);
         if (buffer && buffer.amount < buffer.target) buffer.amount = Math.min(buffer.target, buffer.amount + rate);
     }
@@ -418,19 +439,32 @@ function insertersThatMayAct(state: WalkState, tick: number): WalkInserter[] {
     const { inserters, now } = state;
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
-        dropArrived(inserter, now);
+        // asked here, since most ticks have nothing that arrives
+        if (inserter.drops.length && inserter.drops[0].at <= now) dropArrived(state, inserter);
         for (const index of inserter.starts?.get(tick) ?? []) askFor(inserter, { index, since: now });
         if (now < inserter.home_at) continue;
         // on the first tick of all no window is open yet
         if (inserter.windows && (!inserter.windows[tick] || now === 0)) continue;
+        if (state.wakes && isSwitchedOn(state, inserter)) state.wakes.onSwitchOn(inserter, now);
         acting.push(inserter);
     }
     if (acting.length > 1) sortByTurn(state, acting);
     return acting;
 }
 
-function stepMachines({ machines }: WalkState): void {
+/** What the machines have done on a tick wakes the inserters at them: first all that began a craft, then all that made something */
+function wakeByMachines(wakes: WakeCount, machines: readonly WalkMachine[], now: number): void {
+    for (const { has_started, key } of machines) if (has_started) wakes.onStart(key, now);
+    for (const { has_paid, key, outputs } of machines) {
+        if (!has_paid) continue;
+        wakes.onResult(key, now);
+        for (const { placement } of outputs) if (placement) wakes.onResult(placement.to, now);
+    }
+}
+
+function stepMachines({ machines, wakes, now }: WalkState): void {
     for (const machine of machines) stepMachine(machine);
+    if (wakes) wakeByMachines(wakes, machines, now);
     for (const { outputs } of machines) {
         for (const output of outputs) output.ready_ticks = output.largest_hand && output.held >= output.largest_hand ? output.ready_ticks + 1 : 0;
     }
@@ -444,7 +478,7 @@ function stepMachines({ machines }: WalkState): void {
 export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, count: WalkCount): WalkResult {
     const state = startState(model, plan, options);
     const { cycle_ticks, inserters, stop } = state;
-    const record: Map<string, HandRecord[]>[] = [], misses: number[] = [];
+    const record: Map<string, HandRecord[]>[] = [], misses: number[] = [], wakeups: number[] = [];
     const seen = new Map<string, number>();
     let cycle = 0, repeat = 0;
     for (; cycle < options.cycles; cycle++) {
@@ -460,8 +494,10 @@ export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, co
         const hands = new Map<string, HandRecord[]>(inserters.map(it => [it.id, []]));
         record.push(hands);
         state.misses = 0;
+        const woken = state.wakes?.total ?? 0;
         for (let tick = 0; tick < cycle_ticks; tick++, state.now++) {
             moveLanes(state);
+            state.wakes?.onTick(state.now);
             fillFromDrills(state);
             openSlots(state);
             for (const inserter of insertersThatMayAct(state, tick)) act(state, inserter, tick, hands.get(inserter.id)!);
@@ -469,8 +505,9 @@ export function walk(model: BuildModel, plan: WalkPlan, options: WalkOptions, co
         }
         for (const inserter of inserters) if (inserter.due !== undefined) inserter.wanted += inserter.planned;
         misses.push(state.misses);
+        if (state.wakes) wakeups.push(state.wakes.total - woken);
     }
     count.walks++;
     count.ticks += cycle * cycle_ticks * (state.shared_lanes?.copies ?? 1);
-    return { record, cycles: cycle, repeat, misses };
+    return { record, cycles: cycle, repeat, misses, wakeups };
 }
