@@ -4,6 +4,7 @@ import type { ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, Cl
 import { active_smaller_time_study_allowance, searchesEverywhere, windowMergeCostOf } from "../alternatives/alternatives-types";
 import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
+import { copiesLayerTaskOf } from "../alternatives/copies-layer-task";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
 import type { SourcesEnd } from "../candidates/sources-end";
@@ -55,9 +56,9 @@ export function nodeAttempt(original: Config): NodeAttempt {
 export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: Config, options: GenerateClockOptions,
     context: ClockAlternativeContext, tasks: ClockAlternativeTask[], signature: string | null,
     nested: boolean, exhaustive: boolean, fluid: boolean) {
-    const region = fluid ? null : regionLayerTaskOf(context);
+    const last = fluid ? [] : [copiesLayerTaskOf(context), regionLayerTaskOf(context)].filter(task => task !== null);
     const plan = {
-        tasks: region ? [...tasks, region] : tasks, cycle: context.window_cycle_ticks, initial: context.initial_task_ids,
+        tasks: [...tasks, ...last], cycle: context.window_cycle_ticks, initial: context.initial_task_ids,
         primary_signature: signature ?? undefined, output: context.output_swing_pass, skipped: context.output_swing_skipped,
         witness: nested ? undefined : taktWitnessTaskOf(config, [], {
             shared_windows: options.shared_windows, ...(fluid && { is_fluid_setpoint: true }),
@@ -68,7 +69,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
         run: `node-${++sequence}`, attempt: 1, nested, exhaustive,
         original: attempt.original, effective: snapshot(config), options: settings(options),
         data: String(FactorioDataService.data_revision), model: model.version,
-        deeper: searchesEverywhere(config, options.search_stage),
+        deeper: searchesEverywhere(config, options.search_stage), regions_always: context.regions?.is_one_copy === true,
     }, model);
     attempt.previous = state;
     const can_tighten = !nested && !exhaustive && state.request.stage !== "find" && state.request.stage !== "improve";

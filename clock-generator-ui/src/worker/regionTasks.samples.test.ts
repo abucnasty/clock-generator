@@ -1,4 +1,5 @@
 import utilityFoundrySample from 'clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
+import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { regionCutOf, withoutOutsideSupply, type Config } from 'clock-generator/browser';
@@ -20,6 +21,23 @@ describe('generation through the WebAssembly simulator', () => {
             const { context, tasks } = await planThroughWorker(config, core);
             expect(context.regions?.orbits?.some(result => result.kind === 'orbit')).toBe(true);
             expect(tasks.some(task => task.region_layer)).toBe(false);
+        }
+    }, 600_000);
+
+    it('plans the copies step for two machines written out one by one, and none where the build states copies', async () => {
+        const sample = example(automationSample);
+        const own = sample.inserters.filter(({ source, sink }) => source.type === 'machine' || sink.type === 'machine');
+        const second = structuredClone(own).map(({ source, sink, ...rest }) => ({ ...rest,
+            source: source.type === 'machine' ? { ...source, id: 2 } : source, sink: sink.type === 'machine' ? { ...sink, id: 2 } : sink }));
+        const written = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 48, copies: 1 }, chests: [],
+            machines: [...sample.machines, { ...structuredClone(sample.machines[0]), id: 2 }],
+            inserters: [...own, ...second].map((inserter, index) => ({ ...inserter, id: index + 1 })) } as Config;
+        delete written.setpoint.copy_offset;
+        delete written.output_belt;
+        for (const [config, planned] of [[written, true], [sample, false]] as const) {
+            const { context, tasks } = await planThroughWorker(config, core);
+            expect(context.regions?.equal_copies).toBe(planned ? 2 : undefined);
+            expect(tasks.some(task => task.copies_layer)).toBe(planned);
         }
     }, 600_000);
 

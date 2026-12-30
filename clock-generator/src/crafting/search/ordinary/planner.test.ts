@@ -504,12 +504,40 @@ describe("host transitions", () => {
         expect(s.receipts[0].reason).toBe("worker lost");
     });
 
+    const copies_task = task("copies", { copies_layer: true });
+    const region_task = task("region", { region_layer: true });
+
+    it("runs the copies step past a stable clock, before the region step, which keeps its own condition", () => {
+        const s = open({ ...bare, tasks: [region_task, copies_task, task("compose", { coordinated_sources: true })] });
+        reply(s, ticket(s, "primary"), row("p"));
+        reply(s, ticket(s, "compose"));
+        expect(ticket(s, "copies").kind).toBe("execute");
+        reply(s, ticket(s, "copies"), row("one"));
+        advance(s, { kind: "region", ticket: ticket(s, "region"), applicable: true });
+        expect(s.omissions).toContainEqual({ id: "region", reason: "counted", status: "deferred" });
+    });
+
+    it("runs the region step past a stable clock only in the generation of one of equal copies", () => {
+        const s = open({ ...bare, regions_always: true, tasks: [region_task] });
+        reply(s, ticket(s, "primary"), row("p"));
+        advance(s, { kind: "region", ticket: ticket(s, "region"), applicable: true });
+        expect(ticket(s, "region").kind).toBe("execute");
+    });
+
+    it("leaves the copies step out where no clock was made, and in Find once a clock is found", () => {
+        for (const [stage, made, status] of [["default", undefined, "inapplicable"], ["find", row("p"), "deferred"]] as const) {
+            const s = open({ ...request, stage, tasks: [copies_task] });
+            reply(s, ticket(s, "primary"), made);
+            expect(s.omissions).toContainEqual(expect.objectContaining({ id: "copies", status }));
+        }
+    });
+
     it("records distinct nested omissions", () => {
-        const s = open({ ...bare, nested: true, tasks: [task("derived"), task("region", { region_layer: true })] });
+        const s = open({ ...bare, nested: true, tasks: [task("derived"), copies_task, region_task] });
         reply(s, ticket(s, "primary"));
         reply(s, ticket(s, "derived"));
         expect(s.omissions.filter(o => o.reason === "nested").map(o => o.id))
-            .toEqual(["time_study_smaller", "region", "takt-witness", "tighten-selected"]);
+            .toEqual(["time_study_smaller", "copies", "region", "takt-witness", "tighten-selected"]);
     });
 });
 
@@ -518,8 +546,8 @@ describe("resume identity", () => {
         expect(smallerStudyForReuse("find", "derived")).toBe("required");
         expect(smallerStudyForReuse("default", "derived")).toBe("optional");
         expect(smallerStudyForReuse("find", "other")).toBe("absent");
-        const cases: Partial<ClockAlternativeTask>[] = [{}, { fallback: true }, { coordinated_sources: true }, { region_layer: true }];
-        expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false]);
+        const cases: Partial<ClockAlternativeTask>[] = [{}, { fallback: true }, { coordinated_sources: true }, { copies_layer: true }, { region_layer: true }];
+        expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false, false]);
     });
     const evidence = { origin: "source", lineage: ["primary"], ordinal: 0, plan: "same",
         controls: "windows", required: false, priceable: false, proof: null };

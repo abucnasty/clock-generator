@@ -354,7 +354,7 @@ export function takeCounts(generation: Generation, worker: Worker): CoreTaskCoun
 
 /** The labels of the searches a generation did not run; a fallback or deferred lower swing count that was not needed is not one of them */
 export const skippedSearchesOf = (generation: Generation): string[] => [
-    ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
+    ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.copies_layer && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
     ...(generation.region_deferred ? [REGION_LAYER_LABEL] : []),
 ];
 
