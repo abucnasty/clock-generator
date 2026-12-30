@@ -37,7 +37,7 @@ export function BuildValidationPanel({ issues, machines, belts, chests, inserter
     return <ValidationPanel issues={issues} focus_targets={focus_targets}>{issue => issue.advisory
                     ? <AdvisoryLine advisory={issue.advisory} severity={issue.severity} inserters={inserters} machines={machines}
                         onReviewInserter={onReviewInserter} onReviewMachine={id => onReview({ kind: 'machine-recipe', machine_id: id })} />
-                    : issue.chest ? <OutputChestAlert embedded focus_targets={false} chests={[issue.chest.chest]} inserters={inserters} belts={belts}
+                    : issue.chest ? <OutputChestAlert embedded focus_targets={false} chests={[issue.chest.chest]} issues={[issue.chest]} inserters={inserters} belts={belts}
                     onSwitchType={(_index, type, disposal) => onSwitchType(issue.chest!.index, type, disposal)}
                     onEnableRemoval={() => onEnableRemoval(issue.chest!.index)} />
                     : issue.coverage ? <>

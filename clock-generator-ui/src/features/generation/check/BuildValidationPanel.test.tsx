@@ -37,6 +37,16 @@ function panel(chests: ChestFormData[], inserters: InserterFormData[], coverage:
     return { ...view, chestIssues, issues, onEnableRemoval };
 }
 
+it('offers the repair of the issue it is given, for a rocket silo that gets an ingredient of rocket parts', async () => {
+    const chests = [containerChest(7, 'rocket-silo')], inserters = [inserter(1, { sink: { type: 'chest', id: 7 } })];
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests, inserters, machines: [], chest_issues: [{ kind: 'finite', chest: chests[0], index: 4 }], coverageText: () => '' });
+    const onSwitchType = vi.fn();
+    const { user } = show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={chests} inserters={inserters}
+        onApplyFix={vi.fn()} onSwitchType={onSwitchType} onEnableRemoval={vi.fn()} onReview={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Use infinity chest for Rocket silo 7' }));
+    expect(onSwitchType).toHaveBeenCalledExactlyOnceWith(4, 'infinity-chest', true);
+});
+
 it('renders one named validation panel with one chest error, preserving the repair without nested alerts', async () => {
     // a chest whose removal was never set removes nothing either
     const { user, onEnableRemoval } = panel([infinityChest(7, { remove_unfiltered_items: undefined })],
