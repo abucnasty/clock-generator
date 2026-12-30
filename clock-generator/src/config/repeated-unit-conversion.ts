@@ -12,6 +12,9 @@ import { gcdNumberSigned } from '../data-types/fraction';
 import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 import { outputLineComponents, type OutputLines } from './output-lines';
+import { canonical, clone, equalValues, own, without } from './plain-data';
+import { copyOffsetOf, orderByPlace, type Place } from './copy-gap';
+import { orderOfParts, type UnitPart } from './unit-order';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
 export interface RetainedConversionEntity { sourceIndex: number; sourceId?: number; resultId: number }
@@ -66,26 +69,11 @@ type Row = { id?: number };
 type NodeKind = 'machine' | 'chest' | 'drill';
 type End = Config['inserters'][number]['source'];
 const keyOf = (kind: string, id: number): string => `${kind}:${id}`;
-const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 class Refusal extends Error {
     constructor(readonly code: RepeatedUnitConversionReasonCode, message: string) { super(message); }
 }
 function refuse(code: RepeatedUnitConversionReasonCode, message: string): never { throw new Refusal(code, message); }
 
-/** Preserve property presence and ordered arrays; canonicalize only object-key order. */
-function canonical(value: unknown): string {
-    if (value === undefined) return 'undefined';
-    if (value === null || typeof value !== 'object') return JSON.stringify(value);
-    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`;
-}
-function clone<T>(value: T): T {
-    if (Array.isArray(value)) return value.map(clone) as T;
-    if (value !== null && typeof value === 'object') {
-        return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, clone(child)])) as T;
-    }
-    return value;
-}
 /** Zod strips unknown keys. Check coverage without adopting its normalized output. */
 function supported(source: unknown, parsed: unknown): boolean {
     if (source === null || typeof source !== 'object') return typeof source !== 'number' || Number.isFinite(source);
@@ -107,7 +95,7 @@ interface Analysis {
 }
 
 /** Validate every reference and assign every row, including machine-free subsystems. */
-function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeof RepeatedUnitConfigSchema = ConfigSchema): Analysis {
+function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeof RepeatedUnitConfigSchema = ConfigSchema, pairing: Pairing = 'exact'): Analysis {
     const parsed = schema.safeParse(config);
     if (!parsed.success || !supported(config, parsed.data)) {
         refuse('invalid-config', 'The selection contains invalid or unsupported configuration fields.');
@@ -121,7 +109,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
             const id = row.id ?? index + 1;
             if (ids[kind].has(id)) refuse('invalid-references', `Duplicate ${kind} ID ${id}.`);
             ids[kind].set(id, index);
-            if (id <= previous) refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
+            if (id <= previous && pairing === 'exact') refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
             previous = id;
         });
     }
@@ -246,9 +234,6 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     return { rows, ids, components, component_of, users };
 }
 
-/** Where a member of a copy stands, with its kind: a machine, chest or drill, or an inserter */
-type Place = { kind: NodeKind | 'inserter'; at: { x: number; y: number } | undefined };
-
 function withoutPathPosition(source: Config['inserters'][number]['source']): typeof source {
     if (source.type !== 'belt' || source.path_position === undefined) return source;
     const { path_position: _position, ...rest } = source;
@@ -269,16 +254,64 @@ function orderedInserters(config: RepeatedUnitSource, component: Component): num
         });
 }
 
+/** The members of a unit in the order they are compared in: machines, chests and drills by id, inserters by their row */
+interface MemberOrder { machines: number[]; chests: number[]; drills: number[]; inserters: number[] }
+
+/** As the build lists them, the inserters in the order they run in */
+function listedOrder(config: RepeatedUnitSource, component: Component): MemberOrder {
+    const ids = (kind: NodeKind, rows: { id: number }[]): number[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id))).map(row => row.id);
+    return { machines: ids('machine', config.machines), chests: ids('chest', config.chests ?? []), drills: ids('drill', config.drills?.configs ?? []),
+        inserters: orderedInserters(config, component) };
+}
+
+/** By what each member is and what it is joined to (unit-order.ts), for a loose pairing: whatever order the build lists them in */
+function joinedOrder(config: RepeatedUnitSource, analysis: Analysis, component: Component, names: Map<string, number>): MemberOrder {
+    const listed = listedOrder(config, component), outputs = outputBeltsOf(config);
+    const recordOf = (row: object): string => canonical([...LOOSE_DIFFERENCES, 'crafting_speed', 'speed_bonus'].reduce(without, withoutId(row)));
+    const parts = new Map<string, UnitPart>();
+    const rowOf = (kind: ConversionEntityKind, id: number): Row => analysis.rows[kind][analysis.ids[kind].get(id)!];
+    const add = (key: string, row: object, joins: UnitPart['joins'] = []): void => {
+        parts.set(key, { key, what: `${key.split(':')[0]} ${recordOf(row)}`, joins, at: (row as { position?: UnitPart['at'] }).position });
+    };
+    listed.machines.forEach(id => add(keyOf('machine', id), rowOf('machines', id)));
+    listed.chests.forEach(id => add(keyOf('chest', id), rowOf('chests', id)));
+    listed.drills.forEach(id => {
+        const { target, ...drill } = rowOf('drills', id) as NonNullable<Config['drills']>['configs'][number];
+        add(keyOf('drill', id), drill, [['target', keyOf('machine', target.id)]]);
+    });
+    listed.inserters.forEach(index => {
+        const { source, sink, ...arm } = config.inserters[index];
+        for (const end of [source, sink]) {
+            const key = keyOf(end.type, end.id);
+            if (parts.has(key)) continue;
+            // the belt or chest itself where several units use it, as the witness has it
+            if (outputs.has(key)) parts.set(key, { key, what: 'output belt', joins: [] });
+            else if (analysis.users.get(key)!.size > 1) parts.set(key, { key, what: `shared ${key}`, joins: [] });
+            else add(key, rowOf(end.type === 'belt' ? 'belts' : 'chests', end.id));
+        }
+        const { id: _source, ...from } = withoutPathPosition(source), { id: _sink, ...into } = sink;
+        add(`inserter:${index}`, { ...arm, source: from, sink: into }, [['source', keyOf(source.type, source.id)], ['sink', keyOf(sink.type, sink.id)]]);
+    });
+    const order = orderOfParts([...parts.values()], names);
+    const of = (kind: string, members: number[]): number[] => [...members].sort((a, b) => order.indexOf(keyOf(kind, a)) - order.indexOf(keyOf(kind, b)));
+    return { machines: of('machine', listed.machines), chests: of('chest', listed.chests), drills: of('drill', listed.drills), inserters: of('inserter', listed.inserters) };
+}
+
+/** A row as the units are compared by it: whether it has an id, and all but its id and place */
+function withoutId(row: object): object {
+    const { id: _id, position: _position, ...rest } = row as Row & { position?: unknown };
+    return { ownIdPresent: own(row, 'id'), record: rest };
+}
+
 /**
  * The witness explicitly labels every local member and every private resource alias. Where the members stand is no part of
  * it (copies stand apart); it comes back beside it, with each member's kind, for the gap between copies.
  */
-function witness(config: RepeatedUnitSource, analysis: Analysis, component: Component, pairing: Pairing): { proof: unknown; places: Place[] } {
+function witness(config: RepeatedUnitSource, analysis: Analysis, component: Component, pairing: Pairing, order: MemberOrder): { proof: unknown; places: Place[] } {
     const local = new Map<string, string>();
-    const members = (kind: NodeKind, rows: { id: number }[]): { id: number }[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id)));
-    const machines = members('machine', config.machines);
-    const chests = members('chest', config.chests ?? []);
-    const drills = members('drill', config.drills?.configs ?? []);
+    const members = (kind: 'machines' | 'chests' | 'drills'): { id: number }[] =>
+        order[kind].map(id => analysis.rows[kind][analysis.ids[kind].get(id)!] as { id: number });
+    const machines = members('machines'), chests = members('chests'), drills = members('drills');
     ([['machine', machines], ['chest', chests], ['drill', drills]] as const).forEach(([kind, rows]) =>
         rows.forEach((row, index) => local.set(keyOf(kind, row.id), keyOf(kind, index))));
     const private_roles = new Map<string, string>();
@@ -291,10 +324,6 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         return analysis.rows[category][analysis.ids[category].get(Number(id))!];
     };
     const places: Place[] = [];
-    const withoutId = (row: Row): unknown => {
-        const { id: _id, position: _position, ...rest } = row as Row & { position?: { x: number; y: number } };
-        return { ownIdPresent: own(row, 'id'), record: rest };
-    };
     const placed = (kind: Place['kind'], rows: Row[]): void =>
         rows.forEach(row => places.push({ kind, at: (row as Row & { position?: { x: number; y: number } }).position }));
     const end = (endpoint: End): unknown => {
@@ -316,9 +345,8 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         }
         return { ...endpoint, id: label };
     };
-    const execution_order = orderedInserters(config, component);
     placed('machine', machines); placed('chest', chests); placed('drill', drills);
-    placed('inserter', execution_order.map(index => config.inserters[index]));
+    placed('inserter', order.inserters.map(index => config.inserters[index]));
     // a drop's side-load mark (`drop_capture`) is no part of what makes units copies: it changes the drop check, its note and
     // the side-loaded drop notice, never the clock, so the candidate keeps the marks of the units it keeps
     type Sink = Config['inserters'][number]['sink'];
@@ -327,7 +355,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         const { drop_capture: _mark, ...rest } = sink;
         return rest;
     };
-    const inserters = execution_order.map(index => {
+    const inserters = order.inserters.map(index => {
         const ins = config.inserters[index];
         return withoutId({ ...ins, source: end(withoutPathPosition(ins.source)), sink: end(unmarked(ins.sink) as End) } as Row);
     });
@@ -340,9 +368,11 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         // Preserve private resource execution order as well as encounter-based aliasing.
         privateResources: (['belts', 'chests'] as const).map(kind => analysis.rows[kind].flatMap(row => {
             const key = keyOf(kind === 'belts' ? 'belt' : 'chest', row.id!);
-            return private_roles.has(key) ? [{ role: private_roles.get(key), record: withoutId(row) }] : [];
+            return private_roles.has(key) ? [{ role: private_roles.get(key)!, record: withoutId(row) }] : [];
         })),
     };
+    // loose: the roles alone say which is which
+    if (pairing === 'loose') proof.privateResources.forEach(rows => rows.sort((a, b) => a.role.localeCompare(b.role)));
     return { proof: pairing === 'loose' ? looseProof(proof) : proof, places };
 }
 const outputBeltsOf = ({ belts, inserters }: RepeatedUnitSource): Set<string> => new Set(belts
@@ -350,44 +380,7 @@ const outputBeltsOf = ({ belts, inserters }: RepeatedUnitSource): Set<string> =>
 /** What the check of the whole build judges, so that units which differ in nothing else can try one clock */
 const LOOSE_DIFFERENCES = ['mirror', 'belt_direction', 'flow_direction', 'lane_end', 'near_lane', 'drop_capture'];
 const looseProof = (proof: unknown): unknown => LOOSE_DIFFERENCES.reduce(without, withoutSpeed(proof));
-function equalWitness(a: unknown, b: unknown): boolean {
-    if (Object.is(a, b)) return true;
-    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-    if (Array.isArray(a) !== Array.isArray(b)) return false;
-    const keys = Object.keys(a), other = Object.keys(b);
-    return keys.length === other.length && keys.every(key => own(b, key)
-        && equalWitness((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
-}
-
-/**
- * Where the next copy stands from the one before it: the same step from every member of a copy to its counterpart in the
- * next. The members of a copy, from every unit of every group, are paired by kind and then by place (x, then y), not by the
- * order they are listed in: a copy moved along keeps that order, so a copy listed in another order (one that is symmetric
- * inside, listed from the other side) still pairs. None when a member has no place or the steps differ, as between copies
- * mirrored against each other.
- */
-function copyOffsetOf(groups: Iterable<{ places: Place[] }[]>, multiplicity: number): { x: number; y: number } | undefined {
-    const copies: Place[][] = Array.from({ length: multiplicity }, () => []);
-    for (const group of groups) {
-        const step = group.length / multiplicity;
-        group.forEach((unit, index) => copies[Math.floor(index / step)].push(...unit.places));
-    }
-    if (copies.some(copy => copy.some(member => member.at === undefined))) return undefined;
-    const sorted = copies.map(copy => [...copy].sort((a, b) => a.kind.localeCompare(b.kind) || a.at!.x - b.at!.x || a.at!.y - b.at!.y));
-    let offset: { x: number; y: number } | undefined;
-    for (let copy = 1; copy < multiplicity; copy++) {
-        const before = sorted[copy - 1], after = sorted[copy];
-        for (let member = 0; member < before.length; member++) {
-            const a = before[member].at!, b = after[member].at!;
-            const moved = { x: Number((b.x - a.x).toFixed(6)), y: Number((b.y - a.y).toFixed(6)) };
-            if (offset === undefined) offset = moved;
-            else if (offset.x !== moved.x || offset.y !== moved.y) return undefined;
-        }
-    }
-    return offset !== undefined && (offset.x !== 0 || offset.y !== 0) ? offset : undefined;
-}
-
-type WitnessedUnit = { component: Component; witness: unknown; places: Place[] };
+type WitnessedUnit = { component: Component; order: MemberOrder; witness: unknown; places: Place[] };
 
 /** A witness without the speed of its machines and drills */
 function withoutSpeed(proof: unknown): unknown {
@@ -420,20 +413,34 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
 }
 
 /** The units of a build grouped by their witnesses; units that are not exact copies of the first of their group are refused */
-function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing = 'exact'): Map<string, WitnessedUnit[]> {
+function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing = 'exact',
+    orderOf = (component: Component): MemberOrder => listedOrder(config, component)): Map<string, WitnessedUnit[]> {
     const groups = new Map<string, WitnessedUnit[]>();
     for (const component of analysis.components) {
-        const { proof, places } = witness(config, analysis, component, pairing), signature = canonical(proof);
+        const order = orderOf(component);
+        const { proof, places } = witness(config, analysis, component, pairing, order), signature = canonical(proof);
         const group = groups.get(signature) ?? [];
-        if (group.length > 0 && !equalWitness(group[0].witness, proof)) {
+        if (group.length > 0 && !equalValues(group[0].witness, proof)) {
             refuse('nonuniform-units', 'Complete ordered copy correspondence could not be verified.');
         }
-        group.push({ component, witness: proof, places });
+        group.push({ component, order, witness: proof, places });
         groups.set(signature, group);
     }
     return groups;
 }
 const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
+
+/**
+ * The units grouped as the pairing compares them: by the rows, and a loose one also by how the members are joined, where that gives
+ * more copies. An exact one keeps to the rows: inserters that compete run in that order, and no check of the whole build follows.
+ */
+function pairedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing): Map<string, WitnessedUnit[]> {
+    const listed = groupedUnits(config, analysis, pairing);
+    if (pairing === 'exact') return listed;
+    const names = new Map<string, number>();
+    const joined = groupedUnits(config, analysis, pairing, component => joinedOrder(config, analysis, component, names));
+    return multiplicityOf(joined) > multiplicityOf(listed) ? joined : listed;
+}
 
 function orderedComponents(analysis: Analysis): Component[] {
     return [...analysis.components].sort((a, b) => a.minimum_machine - b.minimum_machine);
@@ -485,12 +492,6 @@ function unitsText(numbers: readonly number[], machines: readonly number[], capi
     const word = numbers.length === 1 ? 'group' : 'groups';
     return `${capital ? word.charAt(0).toUpperCase() + word.slice(1) : word} ${listed(numbers)} (${machines.length === 1 ? 'machine' : 'machines'} ${listed(machines)})`;
 }
-/** A copy of a witness without each property of the name, at every depth */
-function without(value: unknown, key: string): unknown {
-    if (Array.isArray(value)) return value.map(item => without(item, key));
-    if (value === null || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).filter(([name]) => name !== key).map(([name, child]) => [name, without(child, key)]));
-}
 /**
  * The paste-only differences a refusal names: where the units are copies of each other but for this one property, the units
  * that differ are named. Each stays a refusal: a candidate with and without the difference does not give the same checks.
@@ -530,7 +531,7 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
         return named(difference.code, difference.message(describe(differ, true), describe(others, false)), differ);
     }
     if (findRepeatedUnits(config).gcd <= 1) return null;
-    const first = units.find(unit => !equalWitness(unit.witness, units[0].witness))!;
+    const first = units.find(unit => !equalValues(unit.witness, units[0].witness))!;
     return named('nonuniform-units', `${describe([first], true)} differs from ${describe([units[0]], false)} in its wiring, resources or configuration.`, [first]);
 }
 
@@ -631,22 +632,19 @@ function splitOutputLines(section: OutputLines, config: Config, groups: readonly
     return split === 1 ? next : { ...next, copies };
 }
 
-/** Each entity of the kept units, by its key in the candidate, with its partner in every copy: inserters pair by the order they run in */
+/** Each entity of the kept units, by its key in the candidate, with its partner in every copy, paired by the order the units were compared in */
 function partnersOf(config: Config, groups: Iterable<readonly WitnessedUnit[]>, kept_for: ReadonlyMap<Component, Component>,
     maps: Record<ConversionEntityKind, Map<number, number>>): Record<string, string[]> {
-    const entitiesOf = (component: Component): { kind: NodeKind | 'inserter' | 'belt'; id: number }[] => {
-        const { machines, chests, drills } = unitMembers(config, component);
-        const arms = orderedInserters(config, component);
-        return [...machines.map(id => ({ kind: 'machine' as const, id })), ...chests.map(id => ({ kind: 'chest' as const, id })),
+    const entitiesOf = ({ order: { machines, chests, drills, inserters: arms } }: WitnessedUnit): { kind: NodeKind | 'inserter' | 'belt'; id: number }[] =>
+        [...machines.map(id => ({ kind: 'machine' as const, id })), ...chests.map(id => ({ kind: 'chest' as const, id })),
             ...drills.map(id => ({ kind: 'drill' as const, id })),
             ...arms.map(index => ({ kind: 'inserter' as const, id: config.inserters[index].id ?? index + 1 })),
             ...arms.flatMap(index => [config.inserters[index].source, config.inserters[index].sink].map(end => ({ kind: end.type, id: end.id })))];
-    };
     const rows = { machine: 'machines', chest: 'chests', drill: 'drills', inserter: 'inserters', belt: 'belts' } as const;
     const partners: Record<string, string[]> = {};
     for (const group of groups) {
-        for (const kept of new Set(group.map(unit => kept_for.get(unit.component)!))) {
-            const copies = [kept, ...group.map(unit => unit.component).filter(it => it !== kept && kept_for.get(it) === kept)].map(entitiesOf);
+        for (const kept of group.filter(unit => kept_for.get(unit.component) === unit.component)) {
+            const copies = [kept, ...group.filter(it => it !== kept && kept_for.get(it.component) === kept.component)].map(entitiesOf);
             copies[0].forEach(({ kind, id }, place) => {
                 partners[keyOf(kind, maps[rows[kind]].get(id)!)] = copies.map(copy => keyOf(copy[place].kind, copy[place].id));
             });
@@ -674,8 +672,8 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
     const with_pasted = canonicalRate(given);
     const config = withByProductLanes(withoutPastedBuild(with_pasted));
     try {
-        const analysis = analyze(config);
-        const groups = groupedUnits(config, analysis, pairing);
+        const analysis = analyze(config, ConfigSchema, pairing);
+        const groups = pairedUnits(config, analysis, pairing);
         let multiplicity = multiplicityOf(groups);
         // where the witnesses give no copies, they are compared without machine and drill speeds: units that match then are copies
         // where each makes its share (speed-as-capacity.ts), and the one of least capacity is kept
@@ -704,8 +702,10 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         }
         const kept_nodes = new Set<string>(), kept_inserters = new Set<number>(), kept_units = new Set<Component>();
         const kept_for = new Map<Component, Component>();
+        for (const group of groups.values()) group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
+        // the gap between the copies does not depend on the order they were listed in either
+        if (pairing === 'loose' && split > 1) orderByPlace(groups, split);
         for (const group of groups.values()) {
-            group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
             // for the copies' gap below
             const capacity = (unit: { component: Component }) => unitCapacity(config, [...unit.component.nodes]);
@@ -716,7 +716,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
                 component.nodes.forEach(key => kept_nodes.add(key));
                 component.inserters.forEach(index => kept_inserters.add(index));
             });
-            // the other units copy the kept ones in turn, both in the order of their lowest machine
+            // the other units copy the kept ones in turn, both in the order of the group
             const [originals, repeats] = [true, false].map(is_kept => group.map(unit => unit.component).filter(it => kept_units.has(it) === is_kept));
             originals.forEach(component => kept_for.set(component, component));
             repeats.forEach((component, index) => kept_for.set(component, originals[index % originals.length]));
@@ -777,7 +777,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         if (!ConfigSchema.safeParse(candidate_build).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
         // the kept units repeat exactly multiplicity / split times by the proof's own count, never more: a split that keeps
         // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
-        const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate_build, analyze(candidate_build), pairing));
+        const repeats = split === 1 ? multiplicity : multiplicityOf(pairedUnits(candidate_build, analyze(candidate_build), pairing));
         if (Math.max(1, repeats) !== multiplicity / split) {
             refuse('candidate-still-repeated', `The retained groups repeat ${Math.max(1, repeats)} times. This split needs ${multiplicity / split} repetitions.`);
         }

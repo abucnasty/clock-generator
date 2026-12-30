@@ -301,6 +301,7 @@
  "src/import/untouched-chest.test.ts",
  "src/import/wagon-red-bar.test.ts",
  "src/layout-build/edits/belts.test.ts",
+ "src/layout-build/edits/by-hand.test.ts",
  "src/layout-build/edits/entities.test.ts",
  "src/layout-build/edits/settings.test.ts",
  "src/layout-build/format.test.ts",

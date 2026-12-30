@@ -878,4 +878,69 @@ describe('the equal copies of a build, for a clock of one of them', () => {
         build.setpoint.copy_offset = { x: 3, y: 0 };
         expect(equalCopiesOf(build)!.one_copy.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
     });
+
+    /**
+     * Three copies, 12 tiles apart: two gear machines that each take plates from the shared belt and hand their gears to a third,
+     * which drops onto the output belt. `order` lists the copies, and the machines and inserters of each, by their place in a copy
+     */
+    function threeCopies(order: { copy: number; machines: number[]; inserters: number[] }[], change: (build: Config) => void = () => { }): Config {
+        const build = eightUnits();
+        const [plates, gears] = [build.inserters[0].filters, build.inserters[1].filters];
+        const machine_ids = order.flatMap(({ copy, machines }) => machines.map(at => `${copy}/${at}`));
+        const idOf = (copy: number, at: number) => machine_ids.indexOf(`${copy}/${at}`) + 1;
+        build.setpoint = { ...build.setpoint, items_per_second: 1, copies: 1 };
+        build.machines = order.flatMap(({ copy, machines }) => machines.map(at => ({ ...build.machines[0], id: idOf(copy, at), position: { x: 12 * copy + 4 * at, y: 3 } })));
+        build.inserters = order.flatMap(({ copy, inserters }) => inserters.map((at): Omit<Inserter, 'id'> => {
+            const machine = (it: number) => ({ type: 'machine' as const, id: idOf(copy, it) }), position = { x: 12 * copy + at, y: 1 };
+            if (at < 2) return { source: { type: 'belt', id: 1, near_lane: 1 }, sink: machine(at), stack_size: 1, filters: plates, position };
+            if (at < 4) return { source: machine(at - 2), sink: machine(2), stack_size: 1, filters: gears, position };
+            return { source: machine(2), sink: { type: 'belt', id: 2 }, stack_size: 1, filters: gears, position };
+        })).map((inserter, at) => ({ ...inserter, id: at + 1 })) as Inserter[];
+        change(build);
+        return build;
+    }
+    const listed = { machines: [0, 1, 2], inserters: [0, 1, 2, 3, 4] };
+    const mixed = [{ copy: 1, machines: [2, 0, 1], inserters: [4, 3, 0, 2, 1] }, { copy: 2, ...listed }, { copy: 0, machines: [1, 2, 0], inserters: [2, 0, 4, 1, 3] }];
+    const placesOf = (build: Config, copies: NonNullable<ReturnType<typeof equalCopiesOf>>) => Object.entries(copies.partners).filter(([key]) => !key.startsWith('belt:'))
+        .map(([, partners]) => partners.map(partner => {
+            const [kind, id] = partner.split(':');
+            return (kind === 'machine' ? build.machines : build.inserters).find(row => row.id === Number(id))!.position!.x;
+        }));
+
+    it('finds copies whose rows are listed in different orders, pairs them by place and keeps their spacing', () => {
+        const build = threeCopies(mixed), copies = equalCopiesOf(build)!;
+        expect(copies.count).toBe(3);
+        expect(copies.one_copy.setpoint).toMatchObject({ copies: 3, copy_offset: { x: 12, y: 0 } });
+        const places = placesOf(build, copies);
+        expect(places).toHaveLength(8);
+        places.forEach(([first, ...rest]) => expect(rest).toEqual([first + 12, first + 24]));
+        // rows are the order in which inserters run, and nothing checks the whole build after "Plan as"
+        expect(planRepeatedUnitConversion(build)).toMatchObject({ kind: 'unavailable', reason: { code: 'nonuniform-units' } });
+    });
+
+    it('finds the spacing of copies that stand in line but are listed out of line', () => {
+        const build = threeCopies([1, 2, 0].map(copy => ({ copy, ...listed })));
+        expect(equalCopiesOf(build)!.one_copy.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
+    });
+
+    it('finds copies whose row numbers do not increase, which "Plan as" still refuses', () => {
+        const build = threeCopies([0, 1, 2].map(copy => ({ copy, ...listed })), it => {
+            it.inserters.forEach(inserter => { inserter.id = 16 - inserter.id!; });
+        });
+        const copies = equalCopiesOf(build)!;
+        expect(copies.count).toBe(3);
+        placesOf(build, copies).forEach(([first, ...rest]) => expect(rest).toEqual([first + 12, first + 24]));
+        expect(planRepeatedUnitConversion(build)).toMatchObject({ kind: 'unavailable', reason: { code: 'unsupported-order' } });
+    });
+
+    it.each<[string, (build: Config) => void]>([
+        ['a hand', build => { build.inserters[0].stack_size = 2; }],
+        ['what an inserter is joined to', build => {
+            // both hands of the copy take from one gear machine, so the other one's gears stay in it
+            const [one, other] = build.inserters.filter(it => it.source.type === 'machine' && it.sink.type === 'machine').slice(0, 2);
+            other.source = structuredClone(one.source);
+        }],
+    ])('finds none where one copy differs in %s, whatever the order', (_, change) => {
+        expect(equalCopiesOf(threeCopies(mixed, change))).toBeNull();
+    });
 });
