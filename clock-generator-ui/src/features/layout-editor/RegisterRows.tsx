@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
-import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { isRow, listedOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
 import { useEntityWords } from './useEntityWords';
@@ -13,12 +13,12 @@ const piecesOf = (entities: readonly EditorEntity[], { kind, id, entity_number }
 
 /** One entity: a click selects it, and pointing at it is told to the picture. The parts' marks stand at its end. */
 function RegisterRow({ entity, lead, indent = false, children }: { entity: EditorEntity; lead: ReactNode; indent?: boolean; children: ReactNode }) {
-    const { entities, selection, select, point } = useEditor();
+    const { entities, selection, select, point } = useBuildEditor();
     const marks = entriesOf(useEditorParts(), part => part.marks);
     const { nameOf } = useEntityWords();
     const pieces = piecesOf(entities, entity);
     const is_selected = pieces.some(entity_number => selection.has(entity_number));
-    return <ButtonBase component="div" role="button" aria-label={nameOf(entity)} aria-pressed={is_selected} onClick={() => select(pieces)}
+    return <ButtonBase component="div" role="button" aria-label={nameOf(entity)} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}
         onPointerEnter={() => point(pieces)} onPointerLeave={() => point([])} onFocus={() => point(pieces)} onBlur={() => point([])}
         sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', textAlign: 'left', gap: 1, minHeight: indent ? 31 : 37, pl: 1.5, pr: 2, py: 0.5, fontSize: 14,
             borderLeft: '4px solid transparent', ...(!indent && { borderTop: '1px solid var(--studio-rule)' }),
@@ -37,7 +37,7 @@ function MachineRow({ entity }: { entity: EntityOf<'machine' | 'drill'> }) {
 
 /** An inserter with its two ends, or under one of them with the other alone */
 function InserterRow({ entity, under }: { entity: EntityOf<'inserter'>; under?: EditorEntity }) {
-    const { entities } = useEditor();
+    const { entities } = useBuildEditor();
     const { titleOf } = useEntityWords();
     const { row } = entity;
     const endOf = (end: { type: string; id: number }) => {
@@ -86,14 +86,14 @@ function RegisterSection({ title, children }: { title: string; children: ReactNo
 
 /** An entity with the inserters at it, which unfold while one of them or the entity itself is selected */
 function Group({ entity, inserters }: { entity: EditorEntity; inserters: readonly EntityOf<'inserter'>[] }) {
-    const { selected } = useEditor();
+    const { selected } = useBuildEditor();
     const is_open = selected !== null && (selected.key === entity.key || inserters.some(({ key }) => key === selected.key));
     return <><EntityRow entity={entity} />{is_open && inserters.map(inserter => <InserterRow key={inserter.key} entity={inserter} under={entity} />)}</>;
 }
 
 /** Everything: each machine with the inserters at it, each belt with those that no machine has, then the rest */
 export function AllRows() {
-    const { entities } = useEditor();
+    const { entities } = useBuildEditor();
     const { sections, rest } = useMemo(() => {
         const inserters = listedOf(entities, ['inserter']).filter(isInserter);
         const taken = new Set<string>();
@@ -117,6 +117,6 @@ export function AllRows() {
 
 /** The entities of one kind, one after another */
 export function KindRows({ kinds }: { kinds: readonly SettingsKind[] }) {
-    const { entities } = useEditor();
+    const { entities } = useBuildEditor();
     return <>{listedOf(entities, kinds).map(entity => <EntityRow key={entity.key} entity={entity} />)}</>;
 }

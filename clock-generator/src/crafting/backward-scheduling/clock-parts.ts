@@ -258,8 +258,11 @@ export function lossesOf(model: Pick<BuildModel, "inserters">, judged: readonly 
     }));
 }
 
-/** A machine that can stand still with a part of an ingredient that is enough for no whole hand of its product */
-export interface OpenKit {
+/**
+ * A transfer group: the transfers of one ingredient, each a hand of an inserter, that a machine needs together, since it can stand still
+ * when only a part of them arrives. What they make is whole hands of its product, and what a part of them makes is not.
+ */
+export interface TransferGroup {
     machine: string;
     item: string;
     /** The inserters that bring the item */
@@ -269,28 +272,28 @@ export interface OpenKit {
 }
 
 /** Chosen: the most hands of an ingredient that are tried until one comes out whole, and the number that counts where none does */
-const MAX_KIT_HANDS = 64;
+const MAX_TRANSFER_GROUP_HANDS = 64;
 /** Chosen: the part of an item that counts as nothing left over */
-const KIT_TOLERANCE = 1e-3;
+const WHOLE_HAND_TOLERANCE = 1e-3;
 
 /**
  * Counts hand by hand what one ingredient makes of the product, less the whole hands that leave, until nothing is left over.
  * Gives the hands until then where the rest reached the output block before that, else null: the machine then takes no more
  * ingredients, and the inserter behind it still waits for a full hand.
  */
-function openKitHands(product_per_hand: number, product_hand: number, blocked_at: number): number | null {
+function transferGroupHands(product_per_hand: number, product_hand: number, blocked_at: number): number | null {
     let blocks = false;
-    for (let hands = 1; hands <= MAX_KIT_HANDS; hands++) {
+    for (let hands = 1; hands <= MAX_TRANSFER_GROUP_HANDS; hands++) {
         const left = +(hands * product_per_hand % product_hand).toFixed(4);
-        if (left < KIT_TOLERANCE || product_hand - left < KIT_TOLERANCE) return blocks ? hands : null;
+        if (left < WHOLE_HAND_TOLERANCE || product_hand - left < WHOLE_HAND_TOLERANCE) return blocks ? hands : null;
         if (left >= blocked_at) blocks = true;
     }
-    return blocks ? MAX_KIT_HANDS : null;
+    return blocks ? MAX_TRANSFER_GROUP_HANDS : null;
 }
 
-/** The ingredients with which a machine can stand still between two hands of its product */
-export function openKits({ model, hands }: { model: Pick<BuildModel, "nodes" | "inserters">; hands: ReadonlyMap<string, number> }): OpenKit[] {
-    const kits: OpenKit[] = [];
+/** The transfer groups of a build: for each ingredient with which a machine can stand still between two hands of its product */
+export function transferGroupsOf({ model, hands }: { model: Pick<BuildModel, "nodes" | "inserters">; hands: ReadonlyMap<string, number> }): TransferGroup[] {
+    const transfer_groups: TransferGroup[] = [];
     const inserters = model.inserters.filter(it => hands.has(it.id));
     for (const machine of model.nodes.values()) {
         if (machine.kind !== "machine" || !machine.production.inputs.length) continue;
@@ -305,27 +308,27 @@ export function openKits({ model, hands }: { model: Pick<BuildModel, "nodes" | "
             const feeders = inserters.filter(it => it.items.some(bringsIt));
             if (!feeders.length) continue;
             const product_per_hand = feeders[0].items.find(bringsIt)!.hand * main.expected_per_craft / input.per_craft;
-            const kit_hands = openKitHands(product_per_hand, product_hand, blocked_at);
-            if (kit_hands !== null) kits.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id), hands: kit_hands });
+            const group_hands = transferGroupHands(product_per_hand, product_hand, blocked_at);
+            if (group_hands !== null) transfer_groups.push({ machine: machine.key, item: key, feeders: feeders.map(it => it.id), hands: group_hands });
         }
     }
-    return kits;
+    return transfer_groups;
 }
 
-/** A tick of the window cycle at which a hand of an open kit has just become too late */
-interface KitMoment {
+/** A tick of the window cycle at which a hand of a transfer group has just become too late */
+interface TransferMoment {
     readonly item: string;
     readonly tick: number;
 }
 
 /**
- * The ticks just after each hand of an open kit, for the hands of two kits in a row: a start there, or a stop that ends there,
- * leaves the machine with a part of the kit. Two kits, since the lock comes back after two hands of the product. A window that is longer
- * than a swing holds several hands, a swing apart from its end. Gives at most `most` ticks, from each kit in turn.
+ * The ticks just after each hand of a transfer group, for the hands of two groups in a row: a start there, or a stop that ends there,
+ * leaves the machine with a part of the group. Two groups, since the lock comes back after two hands of the product. A window that is longer
+ * than a swing holds several hands, a swing apart from its end. Gives at most `most` ticks, from each group in turn.
  */
-export function kitMoments({ inserters }: Pick<BuildModel, "inserters">, kits: readonly OpenKit[], windows: Readonly<Record<string, readonly TickRange[]>>,
-    cycle_ticks: number, most: number): KitMoment[] {
-    const ticks_by_kit = kits.map(({ feeders, hands }) => {
+export function transferMoments({ inserters }: Pick<BuildModel, "inserters">, transfer_groups: readonly TransferGroup[], windows: Readonly<Record<string, readonly TickRange[]>>,
+    cycle_ticks: number, most: number): TransferMoment[] {
+    const ticks_by_group = transfer_groups.map(({ feeders, hands }) => {
         const ticks = new Set<number>();
         for (const id of feeders) {
             const swing_ticks = inserters.find(it => it.id === id)!.items[0].cycle;
@@ -337,10 +340,10 @@ export function kitMoments({ inserters }: Pick<BuildModel, "inserters">, kits: r
         return [...ticks].sort((a, b) => a - b).slice(0, 2 * hands);
     });
     // machines that run alike have the same ticks
-    const moments = new Map<string, KitMoment>();
-    for (let index = 0; index < Math.max(0, ...ticks_by_kit.map(it => it.length)); index++) {
-        for (const [kit, ticks] of ticks_by_kit.entries()) {
-            const { item } = kits[kit];
+    const moments = new Map<string, TransferMoment>();
+    for (let index = 0; index < Math.max(0, ...ticks_by_group.map(it => it.length)); index++) {
+        for (const [group, ticks] of ticks_by_group.entries()) {
+            const { item } = transfer_groups[group];
             if (index < ticks.length && moments.size < most) moments.set(`${item} ${ticks[index]}`, { item, tick: ticks[index] });
         }
     }

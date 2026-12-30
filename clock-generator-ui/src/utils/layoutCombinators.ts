@@ -1,6 +1,7 @@
 import type { CombinatorLetter } from 'clock-generator/browser';
-import type { ItemRef } from 'clock-generator/light';
+import { wiringGroupSummary, type ChestType, type ItemRef, type LabelKind } from 'clock-generator/light';
 import type { ClockInstallFacts } from '../worker/installFacts';
+import { entityLabelIn } from './entityLabel';
 import { itemsInWiringLine, wiringRowKey } from './installSteps';
 
 /** One combinator of the clock that switches inserters or drills on, as the Layout view and the wiring list draw it */
@@ -29,6 +30,27 @@ export function layoutCombinatorsOf(install: Pick<ClockInstallFacts, 'wiring' | 
             items: install.outputItemsByGroup?.[key] ?? itemsInWiringLine(install.lines[key]) } satisfies LayoutCombinator];
     });
     return [...rows('inserter', install.wiring), ...rows('drill', install.drills)];
+}
+
+/** A combinator with what it moves in words: "3 inserters, Belt 1 to Machine 2" */
+export type SummarisedCombinator = LayoutCombinator & { summary: string };
+
+type End = { type: LabelKind; id: number };
+interface CombinedRows {
+    inserters: readonly { id: number; source: End; sink: End }[];
+    drills: readonly { id: number; target: End }[];
+    chests: readonly { id: number; type?: ChestType }[];
+}
+
+export function summarisedCombinatorsOf(install: Parameters<typeof layoutCombinatorsOf>[0], { inserters, drills, chests }: CombinedRows): SummarisedCombinator[] {
+    const groups = layoutCombinatorsOf(install);
+    if (groups.length === 0) return [];
+    const labelOf = ({ type, id }: End) => entityLabelIn(chests, type, id);
+    const moves = new Map<string, { from?: string; to: string }>([
+        ...inserters.map(({ id, source, sink }) => [`inserter:${id}`, { from: labelOf(source), to: labelOf(sink) }] as const),
+        ...drills.map(({ id, target }) => [`drill:${id}`, { to: labelOf(target) }] as const),
+    ]);
+    return groups.map(group => ({ ...group, summary: wiringGroupSummary(group.kind, group.ids.length, group.ids.flatMap(id => moves.get(`${group.kind}:${id}`) ?? [])) }));
 }
 
 /** The combinator that switches an inserter or a drill on, by "inserter:5" or "drill:2" */

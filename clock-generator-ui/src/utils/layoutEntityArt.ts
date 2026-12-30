@@ -2,7 +2,7 @@ import type { GroundInserter } from 'clock-generator/browser';
 import { entityLabel } from 'clock-generator/light';
 import { regionColour } from './layoutColours';
 import { NO_ROW_STATUS } from './layoutOf';
-import { dot, INK, MIN_TEXT_PX, OVERRIDE, paintPlate, paintText, paintThing, RUN, shortNumber, type Painter, type Point } from './layoutPainter';
+import { dot, INK, MIN_TEXT_PX, OVERRIDE, paintPlate, paintText, paintThing, rateText, RUN, shortNumber, type Painter, type Point } from './layoutPainter';
 import type { SceneBox, SceneInserter, SceneItem, SceneMarks } from './layoutRouteScene';
 import { reachOf } from './layoutSizes';
 
@@ -53,7 +53,7 @@ function paintContents(painter: Painter, box: SceneBox, { left, top, w, h }: Sid
     const values = [
         ...(shown.speed && box.speed !== undefined ? [{ text: `${shortNumber(box.speed, 3)}×`, set: overridden.includes('speed') }] : []),
         ...(shown.productivity && box.productivity !== undefined ? [{ text: `${shortNumber(box.productivity, 1)}%`, set: overridden.includes('productivity') }] : []),
-        ...(shown.rate && box.rate !== undefined ? [{ text: `${box.rate.most === true ? '≤' : ''}${shortNumber(box.rate.value, 2)}/s`, set: false }] : []),
+        ...(shown.rate && box.rate !== undefined ? [{ text: rateText(box.rate), set: false }] : []),
     ];
     // the box is laid out as 96 parts of its shorter side: the picture, the slots, then the values
     const side = Math.min(w, h), part = side / 96, middle = left + w / 2, start = top + (h - side) / 2;

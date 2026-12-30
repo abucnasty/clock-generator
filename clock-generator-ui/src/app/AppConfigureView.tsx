@@ -11,6 +11,7 @@ import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
 import { LayoutEditor } from '@/features/layout-editor';
+import { page_local } from '@/hooks/browserStorage';
 import { AppValidationPanel } from './AppDialogs';
 import { LayoutResearch } from './LayoutResearch';
 
@@ -81,7 +82,7 @@ export function AppConfigureView() {
 
         {layout !== null ? (
             <LayoutEditor key={`${library.current_id}:${replaced_count}`} ref={layout_editor_ref} layout={layout} view={config_view} active={view === 'configure'}
-                research={<LayoutResearch research={layout.build.research} onChange={layout.setResearch} />} advanced={<AdvancedSection />} />
+                research={<LayoutResearch research={layout.build.research} onChange={layout.setResearch} />} advanced={<AdvancedSection />} storage={page_local} />
         ) : (
         <Box sx={{
             display: show_configure_side_layout ? 'grid' : 'block',

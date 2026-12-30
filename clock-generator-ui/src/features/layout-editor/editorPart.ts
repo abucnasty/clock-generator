@@ -1,9 +1,10 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { BuildView } from '@/components/BuildPanel';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
-import type { RouteScene } from '@/utils/layoutRouteScene';
+import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
 import type { EditorEntity, SettingsKind } from './model/entities';
 
@@ -53,7 +54,7 @@ export interface RegisterFilter {
     /** From left to right; the frame's All has 0 */
     order: number;
     /** The number behind the label; none where it is left out */
-    count?: (editor: Editor) => number;
+    count?: (editor: BuildEditor) => number;
     content: ComponentType;
 }
 
@@ -97,11 +98,13 @@ export interface EditorKey {
     run: (editor: Editor) => boolean | void;
 }
 
-/** Whether rates are what the machines can make, or what they make at the setpoint */
+/** Whether rates are what the machines can make, or what they have to make at the setpoint */
 export type RateView = 'max' | 'target';
 
 /** The editor as a part sees it. All of it is of one render. */
 export interface Editor {
+    /** Whether the picture is the page's own or stands beside the List */
+    view: BuildView;
     build: LayoutBuild;
     /** The last read that gave rows; it can be of the build before the last edit */
     read: LayoutBuildRead | null;
@@ -139,9 +142,13 @@ export interface Editor {
 
     rate_view: RateView;
     setRateView: (view: RateView) => void;
+    /** Items per second of each machine as `rate_view` has them, by entity number; none for a machine whose rate is not known */
+    rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** The keys of the layers that are on */
     layers_on: ReadonlySet<string>;
     toggleLayer: (key: string) => void;
+    /** Every layer as it is at first, with `look` */
+    resetLayers: () => void;
 
     /** What the picture shows of the entities; a new object for each change */
     look: PictureLook;
@@ -149,8 +156,15 @@ export interface Editor {
     /** The place and the zoom of the picture; null while it fits the build */
     camera: RouteCamera | null;
     setCamera: (camera: RouteCamera | null) => void;
-    /** Shows the whole build as it is now */
+    /** The camera that the picture is drawn with, also while it fits the build; null until it is on the page */
+    shown_camera: RouteCamera | null;
+    /** Shows the whole build as it is now, and stops following */
     showWhole: () => void;
+    /** Zooms to the selection */
+    focusSelection: () => void;
+    /** Whether each new selection is zoomed to */
+    following: boolean;
+    setFollowing: (on: boolean) => void;
     /** The size of the picture in pixels */
     picture_size: { width: number; height: number };
     picture: () => PictureHandle | null;
@@ -160,15 +174,21 @@ export interface Editor {
     openTab: (kind: SettingsKind, key: string) => void;
 }
 
-export const EditorContext = createContext<{ editor: Editor; parts: readonly EditorPart[] } | null>(null);
+/** The editor but for where the picture stands */
+export type BuildEditor = Omit<Editor, 'camera' | 'shown_camera'>;
 
-function useEditorContext() {
-    const value = useContext(EditorContext);
+/** The two are apart so that a drag of the picture does not draw the whole register again */
+export const EditorContext = createContext<Editor | null>(null);
+export const BuildEditorContext = createContext<{ editor: BuildEditor; parts: readonly EditorPart[] } | null>(null);
+
+function given<Value>(value: Value | null): Value {
     if (value === null) throw new Error('Use this inside the Layout view.');
     return value;
 }
-export const useEditor = (): Editor => useEditorContext().editor;
-export const useEditorParts = (): readonly EditorPart[] => useEditorContext().parts;
+export const useEditor = (): Editor => given(useContext(EditorContext));
+/** For what is shown for each entity: it is not drawn again while the picture moves */
+export const useBuildEditor = (): BuildEditor => given(useContext(BuildEditorContext)).editor;
+export const useEditorParts = (): readonly EditorPart[] => given(useContext(BuildEditorContext)).parts;
 
 /** The entries of all parts in their order. A later one with the same key takes the place of the earlier one. */
 export function entriesOf<Entry extends { key: string }>(parts: readonly EditorPart[], of: (part: EditorPart) => readonly Entry[] | undefined, keyOf: (entry: Entry) => string = entry => entry.key): Entry[] {

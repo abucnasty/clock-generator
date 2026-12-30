@@ -1,9 +1,9 @@
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
-import { ItemSet, wiringGroupSummary, entityLabel, type LabelKind } from "clock-generator/light";
+import { ItemSet, entityLabel, type LabelKind } from "clock-generator/light";
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Typography } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
 import HighlightAlt from '@mui/icons-material/HighlightAlt';
@@ -32,10 +32,10 @@ import { tileSizeOf } from '../utils/layoutSizes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
 import type { ScenePictures } from '../utils/layoutRouteScene';
-import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
-import { CombinatorTag } from './CombinatorTag';
+import { ItemIcon } from '@/controls/FactorioIcon';
+import { CombinatorLegend } from './CombinatorLegend';
 import type { ClockInstallFacts } from '../worker/installFacts';
-import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
+import { combinatorOfEntity, summarisedCombinatorsOf, type LayoutCombinator, type SummarisedCombinator } from '../utils/layoutCombinators';
 import { ENTER_TO_EDIT, OPEN_TO_EDIT, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
 
 /** What a build with no position at all says, in place of a picture */
@@ -132,16 +132,14 @@ function OutlineMark() {
     return <Box component="span" data-outline-mark="" sx={{ display: 'inline-block', width: 14, height: 14, border: '2px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
 }
 
-type LegendCombinator = LayoutCombinator & { summary: string };
-
 interface LegendProps {
     unit_outline?: UnitOutline | null;
     part_tints?: PartTints | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
-    combinators: readonly LegendCombinator[];
-    selected_combinator: LegendCombinator | undefined;
+    combinators: readonly SummarisedCombinator[];
+    selected_combinator: SummarisedCombinator | undefined;
     onSelectCombinator(combinator: LayoutCombinator): void;
     /** A pick opens the edit dialog: the help says how */
     editable: boolean;
@@ -151,7 +149,6 @@ interface LegendProps {
 }
 
 function Legend({ unit_outline, part_tints = null, layout, regions, belts, combinators, selected_combinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
-    const { itemLabel } = useGameNames();
     const region_numbers = regions === null ? [] : unit_outline ? unit_outline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -165,21 +162,7 @@ function Legend({ unit_outline, part_tints = null, layout, regions, belts, combi
             {regions !== null && !regions.named_belts && part_tints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unit_outline ? 'Outside the groups' : 'Between the regions'}</Typography>}
             {unit_outline?.belt_label && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unit_outline.belt_label}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
-            {combinators.map(combinator => {
-                const switches = switchesText(combinator);
-                const qualified_items = combinator.items.filter(item => item.quality !== 'normal').map(itemLabel);
-                return <Tooltip key={`combinator-${combinator.key}`} title={[switches, ...qualified_items].join(' · ')} describeChild>
-                    <Typography variant="caption" component="button" type="button" onClick={() => onSelectCombinator(combinator)}
-                        aria-pressed={selected_combinator === combinator} aria-description={switches} data-layout-combinator={combinator.letter.letter}
-                        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, border: 0, p: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', textAlign: 'left',
-                            fontWeight: selected_combinator === combinator ? 700 : undefined }}>
-                        <CombinatorTag letter={combinator.letter} />
-                        <FactorioIcon name="decider-combinator" size={16} />
-                        {combinator.items.map((item, index) => <ItemIcon key={index} item={item} size={16} />)}
-                        {combinator.summary}
-                    </Typography>
-                </Tooltip>;
-            })}
+            <CombinatorLegend combinators={combinators} selected={selected_combinator} onSelect={onSelectCombinator} />
             {layout.belts.filter(belt => belt.tiles > 0).map(belt => (
                 <Typography variant="caption" key={`belt-${belt.id}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                     <Swatch colour={beltColour(belt.id)} />{entityLabel('belt', belt.id)}
@@ -247,19 +230,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
     // the fill is the part's where parts are given, else the tints' own
     const fill = part_tints ?? tints;
-    const combinator_list = useMemo((): LegendCombinator[] => {
-        const groups = layoutCombinatorsOf(install);
-        if (groups.length === 0) return [];
-        const endLabel = (end: { type: LabelKind; id: number }) => labelOf(chests, { kind: end.type, id: end.id });
-        const moves = new Map<string, { from?: string; to: string }>([
-            ...inserters.map(({ id, source, sink }) => [`inserter:${id}`, { from: endLabel(source), to: endLabel(sink) }] as const),
-            ...drills.map(({ id, target }) => [`drill:${id}`, { to: endLabel(target) }] as const),
-        ]);
-        return groups.map(group => ({
-            ...group,
-            summary: wiringGroupSummary(group.kind, group.ids.length, group.ids.flatMap(id => moves.get(`${group.kind}:${id}`) ?? [])),
-        }));
-    }, [install, inserters, drills, chests]);
+    const combinator_list = useMemo(() => summarisedCombinatorsOf(install, { inserters, drills, chests }), [install, inserters, drills, chests]);
     // null with no clock: the view is then exactly the view of the build alone
     const combinators = useMemo(() => combinator_list.length === 0 ? null : combinatorOfEntity(combinator_list), [combinator_list]);
     const marks = useMemo(

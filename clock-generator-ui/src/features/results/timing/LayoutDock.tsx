@@ -4,19 +4,23 @@ import { Box, Button, IconButton, Typography, useMediaQuery, useTheme } from '@m
 import FocusTrap from '@mui/material/Unstable_TrapFocus';
 import Fullscreen from '@mui/icons-material/Fullscreen';
 import FullscreenExit from '@mui/icons-material/FullscreenExit';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import type { ClockInstallFacts } from '@/worker/installFacts';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { LayoutView } from '@/components/LayoutView';
+import type { BuildPicture } from '@/utils/layoutBuildPicture';
+import { ClockBuildPicture } from './ClockBuildPicture';
 import { inOverlayAbove } from '@/utils/escapeOrder';
 import type { Hover } from './TimingChart';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /** The build shows the enabled inserters and drills at the playhead and outlines the entities under inspection. */
-export const LayoutDock = memo(function LayoutDock({ config, install, on, hover, onHover, pinned, onPin, title, fold_legend: small_dock = false, onPlayerSlot }: {
+export const LayoutDock = memo(function LayoutDock({ config, build_picture, install, on, hover, onHover, pinned, onPin, title, fold_legend: small_dock = false, onPlayerSlot }: {
     config: Config;
+    /** Where the build is edited on its layout, its picture as the clock was made for it */
+    build_picture: BuildPicture | null;
     install: ClockInstallFacts | null;
     /** Entity ids: "inserter:5", "drill:2" */
     on: string[];
@@ -70,14 +74,16 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
+    // it stays the same while the pointer and the tick move: a picture that gets another one starts its pointing again.
+    // A hovered inserter names only its own row; the chart treats ends as a pointed route
+    const onPoint = useCallback((entity: EntitySelection | null) => onHover(entity
+        ? { rows: inserterRowsOf(config.inserters, entity), ends: entity.kind === 'inserter' ? [] : [`${entity.kind}:${entity.id}`], from: 'build' }
+        : null), [onHover, config.inserters]);
     const playback = useMemo(() => ({
         on: new Set(on),
         outlined: new Set(hover && hover.from === 'chart' ? [...hover.rows, ...hover.ends] : []),
-        // a hovered inserter names only its own row; the chart treats ends as a pointed route
-        onPoint: (entity: EntitySelection | null) => onHover(entity
-            ? { rows: inserterRowsOf(config.inserters, entity), ends: entity.kind === 'inserter' ? [] : [`${entity.kind}:${entity.id}`], from: 'build' }
-            : null),
-    }), [on, hover, onHover, config.inserters]);
+        onPoint,
+    }), [on, hover, onPoint]);
 
     const content = useRef<HTMLDivElement>(null);
     const measured = height > 0;
@@ -89,8 +95,8 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         const element = content.current;
         if (!element) return;
         const observer = new ResizeObserver(() => {
-            const svg = element.querySelector('svg[aria-label="The layout of the build"]');
-            const drawn = svg ? svg.getBoundingClientRect().height : shown_picture.current;
+            const shown = element.querySelector('[aria-label="The layout of the build"]');
+            const drawn = shown ? shown.getBoundingClientRect().height : shown_picture.current;
             const next = Math.ceil(element.getBoundingClientRect().height - drawn) + 2;
             setExtra(previous => Math.abs(previous - next) > 1 ? next : previous);
         });
@@ -136,8 +142,9 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
             </Box>
         </Box>
         <Box ref={frame} sx={{ flex: 1, minHeight: 0, p: fold_legend ? 0.25 : 0.75, overflowY: 'auto', '& [data-layout-legend]': { mt: 0.65, display: legend_hidden ? 'none' : undefined } }}>
-            {height > 0 && <Box ref={content}><LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []} orbits={null}
-                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoom_slot={zoom_slot} playback={playback} /></Box>}
+            {height > 0 && <Box ref={content}>{build_picture !== null ? <ClockBuildPicture picture={build_picture} form={form} install={install} height={picture} zoom_slot={zoom_slot}
+                selection={pinned} onSelectionChange={onPin} playback={playback} /> : <LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []} orbits={null}
+                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoom_slot={zoom_slot} playback={playback} />}</Box>}
         </Box>
     </Box></FocusTrap>;
 });
