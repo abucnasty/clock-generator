@@ -268,20 +268,15 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
 /**
  * Where a row's lane is cut into lines (`SharedLaneLines`), in tiles from its entry: the lane's `underground_entrances`, which
  * the config states in tiles from the middle of copy 1's pickup tile (the most upstream taker of the config's copy). An
- * entrance at or upstream of the lane's entry is left out: the stretch before it is not part of the lane. Null for a lane
- * that states none, or a row of one copy (whose lane is no row of copies). An entrance at or past the lane's end, the last
- * copy's reach, is refused.
+ * entrance at or upstream of the lane's entry is left out: the stretch before it is not part of the lane. So is one at or past
+ * the lane's end, the last copy's reach: a config keeps the entrances of its row when the user plans fewer copies. Null for a
+ * lane with none left, or a row of one copy (whose lane is no row of copies).
  */
 export function lineEndsOf(row: LaneRow, entrances: readonly number[] | undefined): number[] | null {
     if (entrances === undefined || row.copies < 2) return null;
     const first = row.takers[0];
     const middle = first.edge_tiles - first.length_tiles / 2;
-    const cuts = entrances.map(entrance => middle + entrance);
-    const past = entrances.filter((_, at) => cuts[at] >= row.length_tiles - 1e-9);
-    assert(past.length === 0, `Lane ${row.lane} of belt ${row.belt_id} states underground entrances at ${past.join(", ")} tiles from copy 1's pickup, `
-        + `at or past the lane's end at ${row.length_tiles - middle} tiles, the last copy's reach. Remove them: only an entrance with an exit `
-        + "after it, upstream of the last copy, cuts the lane.");
-    const inside = cuts.filter(cut => cut > 1e-9);
+    const inside = entrances.map(entrance => middle + entrance).filter(cut => cut > 1e-9 && cut < row.length_tiles - 1e-9);
     return inside.length === 0 ? null : inside;
 }
 

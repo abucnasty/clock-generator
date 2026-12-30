@@ -468,7 +468,8 @@ A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at
 each such entrance and moves only the lines on its list, in the order they went on it, before the inserters take. So a
 stack at an entrance can wait one tick where one line would move it (`clock-generator-core/crates/core/src/world/belts/shared_lane.rs`).
-An entrance at or upstream of where the lane starts is left out. Any other lane is one line, moved whole each tick. The
+An entrance at or upstream of where the lane starts is left out, and so is one past the last copy's reach.
+So a pasted row that is planned with fewer copies keeps its list. Any other lane is one line, moved whole each tick. The
 samples of automation science 240, electromagnetic science 330, logistic science 240 and military science 240 state
 their scaffolds' entrances. On the nine copies of automation science 240, a run from the game's state at a copper stop
 follows every copy of the game through the 6,525 ticks recorded after the stop, and the copper lane waits where and

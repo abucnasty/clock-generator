@@ -105,6 +105,9 @@ const PAIRED: Paired[] = [
             'inserter source.path_position.2: 35.89453125, sample none': [7],
             'inserter filters.0.name: none, sample "tungsten-plate"': [8],
             'belt flow_direction: none, sample 4': [1],
+            // 17 tiles from the feeders at x -451.5 to the first taker of ore at x -434.5. The belt turns between its takers, so its entrances are not given
+            'belt lanes.0.supply_tiles: 17, sample none': [1],
+            'belt lanes.1.supply_tiles: 17, sample none': [1],
         },
     },
     {
@@ -152,6 +155,12 @@ const PAIRED: Paired[] = [
             'inserter source.pickup_capture.entity_name: "turbo-transport-belt", sample none': [5],
             'belt lanes.0.sharing: "shared", sample none': [1, 2],
             'belt lanes.1.sharing: "shared", sample none': [1, 2],
+            // from the feeders at x 1049.5 to the taker at x 1060.5
+            'belt lanes.0.supply_tiles: 11, sample none': [2],
+            'belt lanes.1.supply_tiles: 11, sample none': [2],
+            // the entrance at x 1051.5; the one at x 1061.5 has no exit in the blueprint
+            'belt lanes.0.underground_entrances.0: -9, sample none': [2],
+            'belt lanes.1.underground_entrances.0: -9, sample none': [2],
         },
     },
 ];

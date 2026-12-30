@@ -8,7 +8,7 @@ import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadat
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
-import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows-helpers";
+import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows, type InserterFilter } from "./flows-helpers";
 import type { BuildGeometry, InserterEnds } from "./geometry-paths";
 import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
@@ -359,6 +359,42 @@ export function suppliedCutLanes(
     return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).supplied;
 }
 
+/**
+ * The items that the sink of an inserter takes: a machine's ingredients and the fuels of its burner, or the item of a chest of
+ * one item. The filter is applied to the fuels and to the chest's item, and not to the ingredients. `fuels` holds every fuel
+ * of the burner.
+ */
+export function sinkItemsOf(
+    inserter: number, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    filter: InserterFilter | undefined,
+): { items: ItemSet; fuels: ItemRef[] } {
+    const end = geometry.ends.find(e => e.inserter === inserter)?.sink;
+    const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
+    const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
+    const recipe = found?.recipe ?? read?.recipe;
+    const source = recipe ? data.recipe[recipe] : undefined;
+    const quality = found?.quality ?? read?.recipe_quality;
+    // The data's empty recipe holds an empty object for its list.
+    let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
+    if (source !== undefined && quality !== undefined && quality !== "normal") {
+        try {
+            listed = isItemQuality(quality) ? recipeWithItemQuality(source, quality).ingredients : undefined;
+        } catch {
+            listed = undefined;
+        }
+    }
+    const entries = Array.isArray(listed) ? listed : [];
+    const items = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
+    // Fuels and recipe ingredients use the same effective filter as the lane questions.
+    const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
+    const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
+    for (const fuel of allowedBurnerFuels(fuels, filter)) items.add(fuel);
+    // a chest of one item takes that item where this inserter's own filters let it through
+    const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
+    if (held?.length === 1 && filterLetsThrough(filter, held[0])) items.add(held[0]);
+    return { items, fuels };
+}
+
 function cutLanesOf(
     geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
@@ -381,31 +417,8 @@ function cutLanesOf(
         if (!selected_inserters.has(pickup.inserter)) continue;
         const line = line_of.get(pickup.piece);
         if (line === undefined) continue;
-        const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;
-        const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
-        const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
-        const recipe = found?.recipe ?? read?.recipe;
-        const source = recipe ? data.recipe[recipe] : undefined;
-        const quality = found?.quality ?? read?.recipe_quality;
-        // The data's empty recipe holds an empty object for its list.
-        let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
-        if (source !== undefined && quality !== undefined && quality !== "normal") {
-            try {
-                listed = isItemQuality(quality) ? recipeWithItemQuality(source, quality).ingredients : undefined;
-            } catch {
-                listed = undefined;
-            }
-        }
-        const entries = Array.isArray(listed) ? listed : [];
-        const ingredients = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
         const filter = filters.get(pickup.inserter);
-        // Fuels and recipe ingredients use the same effective filter as the lane questions.
-        const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
-        const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
-        for (const fuel of allowedBurnerFuels(fuels, filter)) ingredients.add(fuel);
-        // a chest of one item takes that item where this inserter's own filters let it through
-        const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
-        if (held?.length === 1 && filterLetsThrough(filter, held[0])) ingredients.add(held[0]);
+        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter);
         let lanes = ([1, 2] as const).filter(lane => {
             const item = itemOf(line, lane);
             return item !== null && ingredients.has(item) && filterLetsThrough(filter, item);

@@ -174,6 +174,20 @@ describe('validateCopies', () => {
         expect(findRepeatedUnits(c).gcd).toBe(1);
     });
 
+    it('ignores where the feeders and the underground entrances of a lane stand, as it ignores positions', () => {
+        const fed = (id: number, supply_tiles: number, underground_entrances: number[]) => {
+            const it = belt(id, 'iron-plate');
+            Object.assign(it.lanes[0], { supply_tiles, underground_entrances });
+            return it;
+        };
+        const c = config({
+            machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],
+            inserters: [intoMachine(1, 1), intoMachine(3, 2), outOfMachine(1, 2), outOfMachine(2, 2)],
+            belts: [fed(1, 9, [1]), belt(2, 'iron-gear-wheel'), fed(3, 10, [2, 5])],
+        });
+        expect(findRepeatedUnits(c).copies).toEqual([{ machine_ids: [1] }, { machine_ids: [2] }]);
+    });
+
     it('does not let infinity chests or belts join units', () => {
         const c = config({
             machines: [machine(1, 'iron-gear-wheel'), machine(2, 'iron-gear-wheel')],

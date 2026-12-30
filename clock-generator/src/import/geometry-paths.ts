@@ -447,7 +447,7 @@ function hasThroughStream(world: BuildWorld, piece: BeltPiece): boolean {
 
 
 /** The tiles a step from a piece to the next takes: an underground pair counts the tiles between its ends */
-function stepTiles(world: BuildWorld, from: BeltPiece, to: BeltPiece): number {
+export function stepTiles(world: BuildWorld, from: BeltPiece, to: BeltPiece): number {
     const a = world.entity(from.entity_number)!.position, b = world.entity(to.entity_number)!.position;
     return Math.floor(Math.abs(b.x - a.x) + Math.abs(b.y - a.y) + 0.5);
 }
@@ -638,7 +638,7 @@ export function sideLoadTiles(world: BuildWorld, drop: BeltPiece): { tiles: numb
 
 // ---------------------------------------------------------------- lane ends and the way
 
-function incomingOf(piece: BeltPiece): number {
+export function incomingOf(piece: BeltPiece): number {
     if (piece.shape === "right") return (piece.direction + 12) % 16;
     if (piece.shape === "left") return (piece.direction + 4) % 16;
     return piece.direction;
