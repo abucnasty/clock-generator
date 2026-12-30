@@ -3,7 +3,7 @@ import { itemRef, sameItem } from '../data/item-ref';
 import { ChestType } from '../common/entity-types';
 import { ChestConfig, Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
-import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
+import { equalCopiesOf, planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
 import { validateConfig } from '../crafting/plan/validate-config';
 import { FeasibilityError } from './feasibility-errors';
 import type { OutputLines, OutputLinesGraph } from './output-lines';
@@ -804,5 +804,67 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         for (const [config, message] of messages) for (const split of [undefined, 2]) {
             expect(planRepeatedUnitConversion(config, split === undefined ? {} : { split })).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary', message } });
         }
+    });
+});
+
+describe('the equal copies of a build, for a clock of one of them', () => {
+    type Inserter = Config['inserters'][number];
+    /** Four gear machines written out, each with its pickup and its output inserter, on shared belts */
+    function written(change: (build: Config) => void = () => { }): Config {
+        const build = eightUnits();
+        build.setpoint = { ...build.setpoint, items_per_second: 2, copies: 1 };
+        build.machines = build.machines.slice(0, 4);
+        build.inserters = build.inserters.slice(0, 8);
+        change(build);
+        return build;
+    }
+    const drop = (build: Config, machine: number) => build.inserters[2 * machine - 1].sink as Extract<Inserter['sink'], { type: 'belt' }>;
+    const pickup = (build: Config, machine: number) => build.inserters[2 * machine - 2].source as Extract<Inserter['source'], { type: 'belt' }>;
+
+    it.each<[string, (build: Config) => void]>([
+        ['a mirrored machine', build => { build.machines[1].mirror = true; }],
+        ['the direction of the belt at the drop', build => { drop(build, 2).belt_direction = 4; }],
+        ['the output belt', build => {
+            build.belts.push({ ...structuredClone(build.belts[1]), id: 3, flow_direction: 4 });
+            drop(build, 2).id = 3;
+        }],
+        ['the near lane', build => { pickup(build, 2).near_lane = 2; }],
+        ['the speed of a machine that makes less than its share', build => { build.machines[1].crafting_speed = 0.2; }],
+    ])('pairs copies that differ in %s, which "Plan as" still refuses', (_, change) => {
+        const build = written(change);
+        const copies = equalCopiesOf(build)!;
+        expect(copies.count).toBe(4);
+        expect(copies.one_copy.setpoint).toMatchObject({ items_per_second: 2, copies: 4 });
+        expect(copies.partners).toMatchObject({
+            'machine:1': ['machine:1', 'machine:2', 'machine:3', 'machine:4'],
+            'inserter:1': ['inserter:1', 'inserter:3', 'inserter:5', 'inserter:7'],
+            'inserter:2': ['inserter:2', 'inserter:4', 'inserter:6', 'inserter:8'],
+        });
+        expect(planRepeatedUnitConversion(build).kind).toBe('unavailable');
+    });
+
+    it('gives the one copy the slowest machine of its partners', () => {
+        const build = written(it => { it.machines.forEach((machine, at) => { machine.crafting_speed = [1, 0.75, 1.25, 1][at]; }); });
+        expect(equalCopiesOf(build)!.one_copy.machines).toEqual([{ ...build.machines[0], crafting_speed: 0.75 }]);
+    });
+
+    it('finds none where one copy is odd, where the build has one copy and where it states copies', () => {
+        expect(equalCopiesOf(written(build => { build.inserters[2].stack_size = 2; }))).toBeNull();
+        expect(equalCopiesOf(written(build => { build.machines.length = 1; build.inserters.length = 2; }))).toBeNull();
+        expect(equalCopiesOf(written(build => { build.setpoint.copies = 2; }))).toBeNull();
+    });
+
+    it('leaves the output lines, the spacing of the copies and the flow of the belts to the check of the whole build', () => {
+        const copies = equalCopiesOf(written(build => {
+            build.belts.forEach(belt => { belt.flow_direction = 4; });
+            build.setpoint.copy_offset = { x: 3, y: 0 };
+            build.output_lines = { lines: [{ id: '10/1', length: 256 }, { id: '12/1', length: 256 }], splitters: [], terminal_lanes: [], copies: 1, fallbacks: [],
+                side_loads: [{ sender: '12/1', receiver: '10/1', side: 'upstream', onto: 'belt' }],
+                drops: [1, 2, 3, 4].map(machine => ({ inserter: 2 * machine, copy: 1, entity: null, line: machine === 1 ? '12/1' : '10/1', spot: 128 })) };
+        }))!;
+        expect(copies.count).toBe(4);
+        expect(copies.one_copy).not.toHaveProperty('output_lines');
+        expect(copies.one_copy.setpoint).not.toHaveProperty('copy_offset');
+        copies.one_copy.belts.forEach(belt => expect(belt).not.toHaveProperty('flow_direction'));
     });
 });

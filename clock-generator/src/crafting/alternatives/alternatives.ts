@@ -31,8 +31,10 @@ import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from '../candidates/region-lift';
-import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
+import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock, type CutToLift } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from '../trial/confirmation-cut';
+import { copiesCutOf } from './copies-layer';
+import { COPIES_LAYER_LABEL, COPIES_LAYER_MAKER } from './copies-layer-task';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { primaryExportBlueprint } from '../installation';
@@ -40,10 +42,10 @@ import { buildLanesOf } from '../shared-lanes/checked-lanes-types';
 import { withOtherClocks } from '../shared-lanes/other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from '../run-log/find-production-preview';
 import { fillsAreObserved } from '../generate/fill-report';
-import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
+import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, withoutStagedCapture, type StagedCapture } from './staged-capture';
 import { neighbourClocksOnBuild } from './neighbour-clocks-task';
 import type { SourcesEnd } from '../candidates/sources-end';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withOwnSmallerTimeStudyAllowance, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
@@ -56,6 +58,20 @@ import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSum
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
     + "each group's inserters with the enable windows of the matching inserters of that group.";
+const COPIES_LAYER_DESCRIPTION = "The build is several equal copies. This clock was made for one copy alone and is used on every copy, "
+    + "each copy's inserters with the enable windows of the matching inserters of that copy.";
+
+/** A step that plans a part of the build alone and lists its clocks on the whole build: how it generates the part, and how a clock of it is listed */
+interface LiftStep {
+    maker: string;
+    label: string;
+    description: string;
+    /** Behind the id of the part's clock */
+    suffix: string;
+    lists: (verdict: ClockAlternative["verdict"]) => boolean;
+    /** The clocks of the part; null where it is refused, and the whole build's clocks then stand */
+    generate: (made: CutToLift, options: GenerateClockOptions) => ClockAlternativesResult | null;
+}
 
 /** A row of a staged generation's manifest (`staged-capture.ts`): never a cut group's own slot inside the region step */
 function noteSlot(slot: string, status: Parameters<typeof noteStagedSlot>[1], reason: string | null, made?: boolean): void {
@@ -103,48 +119,98 @@ function runRegionLayerOnBuild(model: PreferenceModel, config: Config, input: Re
     if (currentRegionScope() !== undefined) return null;
     const made = regionCutOf(config, input.regions);
     if (made === null) return null;
+    const region: RegionScope = { whole: config, feeders: currentLaneFeeders(), lift: made.lift, stagger_log: [] };
+    const run = runLiftOnBuild(model, config, made, { maker: REGION_LAYER_MAKER, label: REGION_LAYER_LABEL, description: REGION_LAYER_DESCRIPTION, suffix: "_region",
+        lists: verdict => verdict === "stable",
+        generate: ({ cut }, cut_options) => {
+            // the cut group's generation, with the cut config's own detection, never the whole build's
+            let planned = false;
+            try {
+                return withRegionScope(region, () => withBuildFeeders(cut, () => {
+                    const build = withoutOutsideSupply(cut);
+                    return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(model, build, cut_options, false, nodeAttempt(cut), undefined, () => { planned = true; }));
+                }));
+            } catch (error) {
+                // the cut is optional: where it is refused before it has a plan, the whole build's clocks stand
+                if (!planned && refusesThePlan(error)) return null;
+                throw error;
+            }
+        } }, input, options, assessed_signatures);
+    if (makerLogOn()) for (const event of regionStaggerEvents(made.region, region.stagger_log)) emitMakerLog(() => event);
+    return run;
+}
+
+/**
+ * The copies step (copies-layer.ts): one of the equal copies of the build generated alone, its recommended clock and each stable clock
+ * of it with fewer wakeups than a copy has now put on every copy, checked on the whole build as every alternative is. Those that hold
+ * are listed, each under the id of the copy's clock with `_copies` and the maker `copies-layer`; a clock that does not come back from
+ * a loss is listed with that verdict, as such a clock of the whole build is, and ranks as it does. Null where nothing is listed.
+ */
+export function runCopiesLayerTask(
+    given: Config,
+    input: RegionLayerInput,
+    options: GenerateClockOptions = {},
+    assessed_signatures: readonly string[] = [],
+): ClockAlternativeRun | null {
+    return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
+        runCopiesLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
+        undefined, undefined, shouldRecordProof(given, options)));
+}
+
+/** `runCopiesLayerTask` inside a generation of the build that is running (see `runRegionLayerOnBuild`) */
+function runCopiesLayerOnBuild(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+    if (currentRegionScope() !== undefined) return null;
+    const made = copiesCutOf(config);
+    if (made === null) return null;
+    return runLiftOnBuild(model, config, made, { maker: COPIES_LAYER_MAKER, label: COPIES_LAYER_LABEL, description: COPIES_LAYER_DESCRIPTION, suffix: "_copies",
+        lists: verdict => verdict !== "unstable",
+        generate: ({ cut }, cut_options) => {
+            // an ordinary generation of a build of its own, its windows shortened too. The stage Improve shortens none, so it is left out
+            const own_options = cut_options.search_stage === "improve" ? { ...cut_options, search_stage: undefined } : cut_options;
+            try {
+                return withoutStagedCapture(() => withOwnSmallerTimeStudyAllowance(cut, () => withBuildFeeders(cut, () =>
+                    withBuildRegions({ ...buildRegionsOf(cut), is_one_copy: true }, () => generateAllAlternatives(model, cut, own_options, false, nodeAttempt(cut))))));
+            } catch (error) {
+                // the one copy is only a proposal: where it is refused, the whole build's clocks stand
+                if (refusesThePlan(error)) return null;
+                throw error;
+            }
+        } }, input, options, assessed_signatures);
+}
+
+/** Generates the part a step cut out, puts its clocks on the whole build and lists the ones the step lists there */
+function runLiftOnBuild(model: PreferenceModel, config: Config, made: CutToLift, step: LiftStep, input: RegionLayerInput, options: GenerateClockOptions,
+    assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     const logger = options.logger ?? default_logger;
     const silent: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } } as Logger;
-    const region: RegionScope = { whole: config, feeders: currentLaneFeeders(), lift: made.lift, stagger_log: [] };
-    const { value: listed } = heldAsOneMaker(REGION_LAYER_MAKER, () => {
+    const { value: listed } = heldAsOneMaker(step.maker, () => {
         const cut_options: GenerateClockOptions = { ...options, logger: silent, onProgress: undefined, onClockArrival: undefined, onProgressDetail: undefined, onNotMade: undefined,
             makerLog: undefined, explore_strategies: undefined };
-        // the cut group's generation, with the cut config's own detection, never the whole build's
-        let planned = false;
-        let cut: ClockAlternativesResult;
-        try {
-            cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
-                const build = withoutOutsideSupply(made.cut);
-                return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(model, build, cut_options, false, nodeAttempt(made.cut), undefined, () => { planned = true; }));
-            }))));
-        } catch (error) {
-            // the cut is optional: where it is refused before it has a plan, the whole build's clocks stand
-            if (!planned && refusesThePlan(error)) return [];
-            throw error;
-        }
+        const cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => step.generate(made, cut_options)));
+        if (cut === null) return [];
         const besides = cut.order.map(index => cut.alternatives[index].strategy).find(it => it.id !== null && it.tuning_method !== null);
         const clocks: CutClock[] = cut.alternatives.map(it => ({ id: it.id, label: it.label, verdict: it.verdict, wake_ups: it.assessment.wake_ups_per_minute,
             strategy: it.strategy, result: it.result }));
         const assessed = new Set(assessed_signatures);
         const runs: ClockAlternativeRun[] = [];
-        for (const clock of clocksToLift(clocks, cut.selected_index, input.recommended.wake_ups)) {
+        const { wake_ups } = input.recommended;
+        for (const clock of clocksToLift(clocks, cut.selected_index, wake_ups === null ? null : wake_ups / (made.count ?? 1))) {
             options.onProgressDetail?.(clock.label);
-            const lifted = withLaneCheckScope("region_lift", () => inFindMaker(REGION_LAYER_MAKER,
+            const lifted = withLaneCheckScope("region_lift", () => inFindMaker(step.maker,
                 () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true })));
             if (lifted === null) continue;
-            const run = withLaneCheckScope("region_lift", () => listedLiftedClock(model, config, clock, lifted.result, besides, silent, assessed));
+            const run = withLaneCheckScope("region_lift", () => listedLiftedClock(model, config, step, clock, lifted.result, besides, silent, assessed));
             if (run === null) continue;
             assessed.add(run.signature);
             if (run.alternatives.length > 0) runs.push(run);
         }
         return runs;
     });
-    if (makerLogOn()) for (const event of regionStaggerEvents(made.region, region.stagger_log)) emitMakerLog(() => event);
     return listed.length === 0 ? null : { ...listed[0], ...(listed.length > 1 && { also: [...(listed[0].also ?? []), ...listed.slice(1)] }) };
 }
 
-/** A lifted clock listed as every alternative is, under the id of the group's clock with `_region` and the maker `region-layer`; only where it is stable */
-function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClock, result: BlueprintGenerationResult, besides: ClockStrategy | undefined, logger: Logger,
+/** A lifted clock listed as every alternative is, under the id of the part's clock with the step's suffix and the step's maker; only where the step lists its verdict */
+function listedLiftedClock(model: PreferenceModel, config: Config, step: LiftStep, clock: CutClock, result: BlueprintGenerationResult, besides: ClockStrategy | undefined, logger: Logger,
     assessed: ReadonlySet<string>): ClockAlternativeRun | null {
     const { strategy } = clock;
     const shared = strategy.settings.shared_windows;
@@ -152,8 +218,8 @@ function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClo
         ...(shared === "window_a_swing" && { window_a_swing: true as const }), ...(shared === "metered_takers" && { metered_takers: true as const }) };
     const shift = result.region_layer?.shift;
     const definition: AlternativeDefinition = {
-        id: REGION_LAYER_MAKER, label: `${clock.label}: ${REGION_LAYER_LABEL.toLowerCase()}`,
-        description: REGION_LAYER_DESCRIPTION + (shift === undefined ? "" : " The groups take from one machine they share, so each group's windows are moved "
+        id: step.maker, label: `${clock.label}: ${step.label.toLowerCase()}`,
+        description: step.description + (shift === undefined ? "" : " The groups take from one machine they share, so each group's windows are moved "
             + "by the offset that the other clocks of the build have between the groups."),
         strategy: strategy.id ?? "coordinated_sources", settings, offers_output_count: true,
         ...(strategy.id === null && besides !== undefined && { beside_sources: { id: besides.id!, tuning_method: besides.tuning_method! } }),
@@ -168,10 +234,10 @@ function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClo
         throw error;
     }
     if (run === null) return null;
-    const listAsRegion = (it: ClockAlternative) => ({ ...it, id: `${clock.id}_region`, maker: REGION_LAYER_MAKER });
-    const alternatives = run.alternatives.filter(it => it.verdict === "stable").map(listAsRegion);
+    const listAsLifted = (it: ClockAlternative) => ({ ...it, id: `${clock.id}${step.suffix}`, maker: step.maker });
+    const alternatives = run.alternatives.filter(it => step.lists(it.verdict)).map(listAsLifted);
     const merged = run.merged_windows?.[0];
-    return { signature: run.signature, alternatives, ...(merged !== undefined && { merged_windows: { 0: listAsRegion(merged) } }) };
+    return { signature: run.signature, alternatives, ...(merged !== undefined && { merged_windows: { 0: listAsLifted(merged) } }) };
 }
 
 /**
@@ -541,7 +607,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         const { ticket, input } = dispatch(next.id, next.slot);
         const id = ticket.id;
         const group = state.slots.find(t => t.slot === ticket.slot)?.group;
-        current_step = group === "composition" ? COORDINATED_SOURCES_LABEL : group === "region" ? REGION_LAYER_LABEL : state.request.witness!.label;
+        current_step = group === "composition" ? COORDINATED_SOURCES_LABEL : group === "copies" ? COPIES_LAYER_LABEL : group === "region" ? REGION_LAYER_LABEL : state.request.witness!.label;
         total++;
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
@@ -549,6 +615,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         const run = group === "composition" ? timedMaker(id, () =>
             runCoordinatedSourcesOnBuild(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures,
                 end => { sources_end = end; }))
+            : group === "copies" ? runCopiesLayerOnBuild(model, config, regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions)!, settings, input.assessed_signatures)
             : group === "region" ? runRegionLayerOnBuild(model, config, region_input!, settings, input.assessed_signatures)
             : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
         runs.push(run);
@@ -566,6 +633,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         else if (!run_slots.includes(COORDINATED_SOURCES_MAKER))
             noteSlot(COORDINATED_SOURCES_MAKER, isExplored("coordinated_sources") ? "excluded" : "inapplicable", fluid ? "a fluid setpoint"
                 : ranked_ids.length === 0 ? "no clock is ranked to compose from" : "an explored strategy, made only where explore_strategies asks for it");
+        if (!run_slots.includes(COPIES_LAYER_MAKER)) noteSlot(COPIES_LAYER_MAKER, found_before_composition ? "deferred" : "inapplicable",
+            found_before_composition ? "Find already has a qualifying clock" : fluid ? "a fluid setpoint" : "no equal copies");
         if (omission(REGION_LAYER_MAKER)?.status === "deferred")
             noteSlot(REGION_LAYER_MAKER, "deferred", "a stable clock with counted wake-ups is on offer (regionSearchIsNeeded)");
         else if (!run_slots.includes(REGION_LAYER_MAKER))

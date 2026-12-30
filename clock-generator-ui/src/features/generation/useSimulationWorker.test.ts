@@ -1346,6 +1346,20 @@ describe('tasks alongside the primary alternative', () => {
             expect(done.alternatives[done.selected_alternative_index].id).toBe('per-branch_region');
         });
 
+        it('runs the copies step although a stable clock is on offer, from the clock the runs before it recommend', async () => {
+            await startGeneration();
+            const regions = { orbits: null, copies_conversion: 'not-repeated' as const, equal_copies: 9 };
+            const run_id = answerPlan([task('one', 'One'), task('copies-layer', 'One copy\'s clock on every copy', { copies_layer: true })],
+                null, { context: { regions } as unknown as ClockAlternativeContext });
+            finishTask(run_id, 'one', { signature: 'one', alternatives: [{ ...selectionClock('one', 3), simulationDurationTicks: 10, clockWindows: { 'inserter:1': [] } }] });
+            expect(taskRequests(run_id).find(m => m.taskId === 'copies-layer')?.copiesLayer)
+                .toEqual({ regions, recommended: { id: 'one', wake_ups: 3, window_cycle_ticks: 10, windows: { 'inserter:1': [] } } });
+            finishTask(run_id, 'copies-layer', { signature: 'copies-layer', alternatives: [selectionClock('one_copies', 1)] });
+            const done = latest();
+            expect(done.is_running).toBe(false);
+            expect(done.alternatives[done.selected_alternative_index].id).toBe('one_copies');
+        });
+
         it('offers a deferred region step and resumes with the independent slots already made', async () => {
             cores(2);
             await startGeneration();
