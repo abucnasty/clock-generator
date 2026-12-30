@@ -937,6 +937,9 @@ fn run_clock(
             let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>();
             let count_late = fill_late || !late_output_hands.is_empty();
             let mut at_cycle_starts = if count_late { vec![dropped_now(&world)] } else { Vec::new() };
+            // a chest that only fills keeps the whole state from repeating: the drops are counted over the repeat of all else
+            let filling = if count_late { crate::world::repeat_key::filling_containers(&world) } else { Vec::new() };
+            let mut late_boundaries = WarmupBoundaries::default();
             let mut next_late_end = (count_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
             loop {
                 if next_cycle_end == Some(world.tick) {
@@ -955,6 +958,9 @@ fn run_clock(
                 }
                 if boundaries.should_key(ticks, bin) {
                     keys::key_into(&mut world, false, &mut key)?;
+                    if !filling.is_empty() && late_boundaries.repeat.is_none() {
+                        late_boundaries.observe(ticks, full, orbit_judging, &mut key.without_stock_of(&filling));
+                    }
                     boundaries.observe(ticks, full, orbit_judging, &mut key);
                     if boundaries.stop_at == Some(ticks) { break; }
                     if boundaries.repeat.is_none() {
@@ -981,13 +987,14 @@ fn run_clock(
             // a stop left out whole repeats: what the controls count in spans of the run moves on by them (`skipRepeatedTicks`,
             // after WarmupStep.execute returns)
             let repeat_ticks = boundaries.repeat;
+            let late_repeat_ticks = repeat_ticks.or(late_boundaries.repeat);
             drop(boundaries);
             if repeat_ticks.is_some() && !orbit_judging {
                 planning::skip_repeated_ticks(&mut world, warm_up_ticks.ceil() as i64 - warm_up_ran as i64)?;
             }
             let finished = FinishedWarmUp {
                 observers, world, labels, lines_statuses, fill_report, fill_ticks, relative_start, late_output_hands, latencies,
-                settled, warm_up_ran, drill_warmup_skipped, full, repeat_ticks, shadow, at_cycle_starts, outputs, fluid_outputs,
+                settled, warm_up_ran, drill_warmup_skipped, full, repeat_ticks, late_repeat_ticks, shadow, at_cycle_starts, outputs, fluid_outputs,
             };
             // a run with neither fill nor warm-up has nothing to save
             if let (Some((store, _)), Some(key), true) = (warm_ups, warm_up_key, warm_up_ran > 0 || fill_ticks.unwrap_or(0) > 0) {
@@ -998,7 +1005,7 @@ fn run_clock(
     };
     let FinishedWarmUp {
         observers: _, mut world, labels, mut lines_statuses, fill_report, fill_ticks, relative_start, late_output_hands, latencies,
-        settled, warm_up_ran, drill_warmup_skipped, full, repeat_ticks, mut shadow, at_cycle_starts, outputs, fluid_outputs,
+        settled, warm_up_ran, drill_warmup_skipped, full, repeat_ticks, late_repeat_ticks, mut shadow, at_cycle_starts, outputs, fluid_outputs,
     } = warmed_up;
     let produced = |world: &World| fluid_outputs.iter().map(|&k| world.machines[k].fluid_produced().expect("a fluid target producer")).sum::<f64>();
     let mut key = keys::StateKey::default();
@@ -1443,7 +1450,7 @@ fn run_clock(
 
     // checkOutput; what the output inserters had dropped when the recorded window cycle ended, before anything counts on
     // from it, gives the late output hands check
-    let late_output_hands_check = (fill_late || !late_output_hands.is_empty()).then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
+    let late_output_hands_check = (fill_late || !late_output_hands.is_empty()).then(|| late_output_hands_check_of(w, late_repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
     let full_output_stocks = full_output_chests(&world, &outputs, &labels);
