@@ -124,8 +124,8 @@ describe('the blueprint paste\'s words', () => {
     it.each<[NoteCode, string]>([
         ['drill:onto-belt', 'left out: it drops onto a belt in a way that the site does not take. The site takes a big mining drill that faces north and drops onto a turbo belt running east, four tiles before its dead end, with one inserter south of the last tile.'],
         ['drill:belt-several-drills', 'left out: more than one mining drill or recycler drops onto its belt. The site takes a belt with one drill.'],
-        ['drill:belt-other-supply', 'left out: its belt also gets items from elsewhere. The site takes a belt that only the drill supplies.'],
-        ['drill:belt-bonus', 'left out: it drops onto a belt and has a mining speed or productivity bonus. The site takes such a drill only without modules, beacons and mining productivity research.'],
+        ['drill:belt-other-supply', 'left out: something else feeds its belt, or may feed it. The site takes a belt that only the drill supplies.'],
+        ['drill:belt-bonus', 'left out: it drops onto a belt and has a mining speed or productivity bonus from modules, beacons or research. The site takes such a drill only without these two bonuses.'],
         ['drill:belt-stack', 'left out: it drops onto a belt, and the research does not give belt stacks of 4.'],
         ['drill:belt-copies', 'left out: it drops onto a belt, which the site takes only in a build of one copy.'],
         ['drill:belt-ore', 'left out: it drops onto a belt, which the site takes only from a drill that mines stone.'],
