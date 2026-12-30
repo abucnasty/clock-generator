@@ -4,7 +4,7 @@ import type { ValidationState } from '@/features/generation';
 import type { Problem } from './firstProblem';
 import { configKeyOf } from './resultsStaleness';
 
-/** Every word this flow puts on screen: the buttons, their tooltips, the result chip, the alert and the swing plan */
+/** Every word this flow puts on screen: the buttons, their tooltips, the result chip, the alert and the transfer plan */
 export const CHECK_TEXT = {
     generate: 'Generate',
     generating: 'Generating...',
@@ -16,8 +16,8 @@ export const CHECK_TEXT = {
     chipPassed: 'Check passed',
     chipFailed: 'Check failed',
     errorTitle: "The build can't be clocked yet",
-    planEmpty: 'Check your build to see its swing plan. Generate does this too.',
-    planFailed: 'The last check failed, so there is no swing plan. See Build check in Configure.',
+    planEmpty: 'Check your build to see its transfer plan. Generate does this too.',
+    planFailed: 'The last check failed, so there is no transfer plan. See Build check in Configure.',
     planOutOfDate: 'You changed the build since this plan was made. Check only (or Generate) makes a new one.',
     cancel: 'Cancel',
     cancelTooltip: 'Stops at once. No clocks you already have are lost.',

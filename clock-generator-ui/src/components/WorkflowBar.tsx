@@ -47,7 +47,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const { generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel } = useGenerationActions();
     const announce = useAnnounce();
     // Check only is off while its check runs, which takes the keyboard focus from it: it gets the focus back after
-    // (unless the player has put it somewhere since), only for a check this button started: one from the swing plan in
+    // (unless the player has put it somewhere since), only for a check this button started: one from the transfer plan in
     // Advanced leaves the focus to the plan
     const check_only_ref = useRef<HTMLButtonElement>(null);
     const pressed_at_ref = useRef<number | null>(null);
