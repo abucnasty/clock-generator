@@ -97,7 +97,7 @@ describe("what a build keeps beside the entities", () => {
 
 describe("a blueprint that the game did not write", () => {
     it.each([
-        ["wires", [[1, 5, 2, 5], [1, 5]]], ["wires", {}], ["stock_connections", [{ stock: 3 }, { front: 3 }]], ["schedules", [3]], ["schedules", null], ["tiles", null], ["version", -1], ["version", "2.1"],
+        ["wires", {}], ["stock_connections", "none"], ["schedules", null], ["tiles", null], ["version", -1], ["version", "2.1"],
     ])("keeps wrong %s, and names them: %j", (key, value) => {
         const blueprint = { entities: [...poles, ...trains], [key]: value };
         const { head, wrong } = read(blueprint);
@@ -111,8 +111,34 @@ describe("a blueprint that the game did not write", () => {
         expect(written(blueprint)).toStrictEqual(blueprint);
     });
 
+    it.each([
+        ["wires", [1, 5, 2, 5], [1, 5]], ["wires", [1, 5, 2, 5], null], ["stock_connections", { stock: 3 }, { front: 3 }], ["schedules", { locomotives: [3] }, 3],
+        ["tiles", lists.tiles[0], { name: "concrete", position: { x: 0.5, y: 0 } }],
+    ])("keeps the good rows of %s beside a wrong one: %j, %j", (key, good, bad) => {
+        const { head, wrong } = read({ entities: [...poles, ...trains], [key]: [bad, good] });
+        expect([head, wrong]).toEqual([{ [key]: [good], blueprint_rest: { [key]: [bad] } }, [{ path: [key, 0], value: bad }]]);
+        expect(written({ entities: [...poles, ...trains], [key]: [good, bad] })).toStrictEqual({ entities: [...poles, ...trains], [key]: [good, bad] });
+    });
+
+    it.each([[["2", 1, 5, 1]], [[5, 1, "2", 1]], [[5, 1, null, 1]], [[5, 1, 1]]])("does not take a wrong wire for a circuit: %j", wire => {
+        const splitter = at(5, "splitter", 1, 9.5, { control_behavior: { set_filter: true } });
+        const { head, entities } = read({ entities: [...poles, splitter], wires: [wire] });
+        expect([head, entities[2]]).toEqual([{ wires: [] }, { raw: splitter, wired: false }]);
+        const imported = decodeBlueprint(encode(blueprintOf([...poles, splitter], { wires: [wire] })));
+        expect(imported.kind === "blueprint" && imported.entities[2]).not.toHaveProperty("wired");
+    });
+
+    it.each([
+        ["wires", [[1, 5, 90, 5], null], [null]], ["wires", [[1, 5, 90]], []], ["stock_connections", [{ stock: 3, back: 90 }, null], [{ stock: 3 }, null]], ["stock_connections", [{ front: 90 }], [{}]],
+        ["schedules", [{ locomotives: [90] }, null], [null]], ["schedules", [{ locomotives: [90, null] }], [{ locomotives: [null] }]],
+    ])("leaves out a missing entity beside what is wrong in %s too: %j", (key, value, back) => {
+        const blueprint = { entities: [...poles, ...trains], [key]: value };
+        expect(read(blueprint).wrong.filter(({ value }) => value === 90)).toHaveLength(1);
+        expect(written(blueprint)[key]).toEqual(back);
+    });
+
     it("takes the circuit wires out of wrong wires too", () => {
-        expect(read({ entities: poles, wires: [[1, 1, 2, 1], "wire", [1, 5, 2, 5], [1, 1]] }).head).toEqual({ blueprint_rest: { wires: ["wire", [1, 5, 2, 5]] } });
+        expect(read({ entities: poles, wires: [[1, 1, 2, 1], "wire", [1, 5, 2, 5], [1, 1]] }).head).toEqual({ wires: [[1, 5, 2, 5]], blueprint_rest: { wires: ["wire"] } });
     });
 
     it("keeps each tile that the import takes, beside a wrong one", () => {
@@ -128,9 +154,9 @@ describe("a blueprint that the game did not write", () => {
 
     it("leaves out a reference to an entity that is not there, and names it", () => {
         const { head, wrong } = read({ entities: [...poles, ...trains], wires: [[1, 5, 2, 5], [1, 5, 90, 5], [91, 5, 92, 5]],
-            stock_connections: [{ stock: 3, front: 90, back: 4 }, { stock: 90, front: 3 }], schedules: [{ locomotives: [3, 90] }, { locomotives: [90] }, { locomotives: [] }, {}] });
+            stock_connections: [{ stock: 3, front: 90, back: 4 }, { stock: 90, front: 91, back: 92 }], schedules: [{ locomotives: [3, 90] }, { locomotives: [90] }, { locomotives: [] }, {}] });
         expect(head).toStrictEqual({ wires: [[1, 5, 2, 5]], stock_connections: [{ stock: 3, back: 4 }], schedules: [{ locomotives: [3] }, { locomotives: [] }, {}] });
-        expect(wrong.map(({ path, value }) => `${path.join(".")}=${value}`)).toEqual(["wires.1.2=90", "wires.2.0=91", "wires.2.2=92", "stock_connections.0.front=90", "stock_connections.1.stock=90", "schedules.0.locomotives.1=90", "schedules.1.locomotives.0=90"]);
+        expect(wrong.map(({ path, value }) => `${path.join(".")}=${value}`)).toEqual(["wires.1.2=90", "wires.2.0=91", "wires.2.2=92", "stock_connections.0.front=90", "stock_connections.1.stock=90", "stock_connections.1.front=91", "stock_connections.1.back=92", "schedules.0.locomotives.1=90", "schedules.1.locomotives.0=90"]);
     });
 
     it("takes the first of two entities with one number, as the import does", () => {

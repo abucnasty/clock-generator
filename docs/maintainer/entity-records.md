@@ -69,9 +69,9 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 - Each entity has a number of its own. Wires, couplings of wagons, schedules and the section name only entities that the build has.
 - A combinator or a circuit wire is refused.
 
-`readBlueprint` in `src/blueprint-io/blueprint.ts` makes the head from a blueprint, and `writtenBlueprint` is the way back. A list with a wrong
-row goes to `blueprint_rest` as a whole, but for `tiles`: the import takes each tile that it can read, so only the wrong tiles go there.
-A reference to an entity that is not there is left out. `wrong` names each of these, and `repeated` has each entity with the number of
+`readBlueprint` in `src/blueprint-io/blueprint.ts` makes the head from a blueprint, and `writtenBlueprint` is the way back. A wrong row
+of a list goes to `blueprint_rest`, and the good rows stay in the head. A reference to an entity that is not there is left out, also in a
+wrong row, because a new entity could get its number later. `wrong` names each of these, and `repeated` has each entity with the number of
 an earlier one.
 
 ## Format

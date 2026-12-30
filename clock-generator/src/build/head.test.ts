@@ -32,7 +32,7 @@ describe("the head of a saved build", () => {
         [setpoint({ copy_offset: { x: 1, y: null } }), "setpoint.copy_offset.y"], [setpoint({ counts: "both" }), "setpoint.counts"], [{ research: { profile: "", template, bonuses } }, "research.profile"], [{ research: { profile, template: "all", bonuses } }, "research.template"],
         [{ research: { profile, template, bonuses: { ...bonuses, belt_stack_size_bonus: -1 } } }, "research.bonuses.belt_stack_size_bonus"], [{ advanced: { setpoint_swing_count: 0 } }, "advanced.setpoint_swing_count"],
         [{ advanced: { search_for_fewer_wake_ups: "yes" } }, "advanced.search_for_fewer_wake_ups"], [{ advanced: { judged_start: "warm" } }, "advanced.judged_start"], [{ section: { entities: ["1"] } }, "section.entities.0"], [{ section: { product: null } }, "section.product"],
-        [{ tiles: [{ name: 1, position: { x: 0, y: 0 } }] }, "tiles.0.name"], [{ wires: [[1, 5, 2, "5"]] }, "wires.0.3"], [{ stock_connections: [{ stock: null }] }, "stock_connections.0.stock"], [{ stock_connections: [{ stock: 1, back: "2" }] }, "stock_connections.0.back"],
+        [{ tiles: [{ name: 1, position: { x: 0, y: 0 } }] }, "tiles.0.name"], [{ tiles: [{ name: "concrete", position: { x: 0.5, y: 0 } }] }, "tiles.0.position.x"], [{ wires: [[1, 5, 2, "5"]] }, "wires.0.3"], [{ stock_connections: [{ stock: null }] }, "stock_connections.0.stock"], [{ stock_connections: [{ stock: 1, back: "2" }] }, "stock_connections.0.back"],
         [{ stock_connections: [{ stock: 1, front: 1.5 }] }, "stock_connections.0.front"], [{ schedules: [{ locomotives: 1 }] }, "schedules.0.locomotives"], [{ blueprint_version: -1 }, "blueprint_version"], [{ blueprint_rest: null }, "blueprint_rest"],
     ])("refuses the wrong value in %j", (more, field) => {
         expect(refusedAt(more)).toEqual(wrong(field));
@@ -62,7 +62,7 @@ describe("the head of a saved build", () => {
     });
 
     it.each([
-        [{ entities: [] }, "entities"], [{ version: 1 }, "version"], [{ wires: [] }, "wires"], [{ wires: ["x", [1, 1, 2, 1]] }, "wires"], [{ tiles: [null, { name: "concrete", position: { x: 0, y: 0 } }] }, "tiles"], [{ stock_connections: [] }, "stock_connections"], [{ schedules: [{}] }, "schedules"],
+        [{ entities: [] }, "entities"], [{ version: 1 }, "version"], [{ wires: [] }, "wires"], [{ wires: ["x", [1, 1, 2, 1]] }, "wires"], [{ tiles: [null, { name: "concrete", position: { x: 0, y: 0 } }] }, "tiles"], [{ stock_connections: [] }, "stock_connections"], [{ wires: [null, [1, 5, 2, 5]] }, "wires"], [{ schedules: [{}] }, "schedules"],
     ])("refuses in the rest what the build has a place for, and circuits: %j", (blueprint_rest, key) => {
         expect(refusedAt({ blueprint_rest })).toEqual([`blueprint_rest.${key}`, expect.stringContaining("is in the wrong place")]);
     });
@@ -88,6 +88,9 @@ describe("the references of a build", () => {
     it.each([
         [{ wires: [[1, 5, 2, 5], [9, 5, 1, 5]] }, "wires.1.0"], [{ wires: [[1, 5, 9, 5]] }, "wires.0.2"], [{ stock_connections: [{ stock: 9 }] }, "stock_connections.0.stock"], [{ stock_connections: [{ stock: 1, front: 9 }] }, "stock_connections.0.front"],
         [{ stock_connections: [{ stock: 1, back: 9 }] }, "stock_connections.0.back"], [{ schedules: [{}, { locomotives: [1, 9] }] }, "schedules.1.locomotives.1"], [{ section: { entities: [1, 9] } }, "section.entities.1"],
+        // a later entity 9 would get the wire, the wagon or the schedule
+        [{ blueprint_rest: { wires: [null, [1, 5, 9]] } }, "blueprint_rest.wires.1.2"], [{ blueprint_rest: { stock_connections: [{ front: 9 }] } }, "blueprint_rest.stock_connections.0.front"],
+        [{ schedules: [{ blueprint_rest: { locomotives: [9, null] } }] }, "schedules.0.blueprint_rest.locomotives.0"],
     ])("are refused where the entity does not exist: %j", (more, path) => {
         expect(problemOf(more)).toEqual({ kind: "refused", path, reason: `The field ${path} names entity 9, and the build has no entity with this number.` });
     });
