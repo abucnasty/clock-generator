@@ -1,6 +1,7 @@
 import { ParsedConfig, ConfigSchema } from "./schema";
 import { ConfigValidationError } from "./errors";
-import { ConfigFormatError, configFormatProblem } from "./format";
+import { fileFormatProblem } from "../build/format";
+import { ConfigFormatError } from "./format";
 import { didParseJsonConfiguration } from "./json-configuration";
 import * as fs from "fs";
 import * as path from "path";
@@ -80,7 +81,7 @@ export async function parseConfigSafe(json_string: string): Promise<ConfigParseR
  * 
  * @param file_path - Absolute or relative path to the JSON file
  * @returns The validated Config object
- * @throws {ConfigFormatError} If the file holds JSON without this format's `format` key, or with a newer one
+ * @throws {ConfigFormatError} If the file holds JSON that is no configuration of this format
  * @throws {ConfigValidationError} If the configuration is invalid
  * @throws {Error} If file reading or JSON parsing fails
  * 
@@ -102,7 +103,7 @@ export async function loadConfigFromFile(file_path: string): Promise<ParsedConfi
     } catch {
         return parseConfig(content);
     }
-    const problem = configFormatProblem(parsed);
+    const problem = fileFormatProblem(parsed);
     if (problem !== null) {
         throw new ConfigFormatError(problem, file_path);
     }

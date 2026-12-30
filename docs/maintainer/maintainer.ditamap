@@ -13,4 +13,5 @@
   <topicref href="repeat-certificate.md" format="mdita" type="concept"/>
   <topicref href="configuration-file-fields.md" format="mdita" type="reference"/>
   <topicref href="layout-build-format.md" format="mdita" type="reference"/>
+  <topicref href="entity-records.md" format="mdita" type="reference"/>
 </map>

@@ -4,15 +4,13 @@
  * question is open. The rules are in docs/maintainer/layout-build-format.md.
  */
 import type { FactorioData } from "../data/factorio-data-types";
+import { HIGHEST_ROW_NUMBER } from "../entities/record/common";
 import { DRILL_TYPES, idsDataOf, own } from "../import/assemble-data";
 import type { BuildGeometry } from "../import/geometry-paths";
 import { numbersMachine } from "../import/ids";
 import type { ImportList, ImportNumbers } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import type { BuildWorld, PlacedEntity } from "../import/world";
-
-/** The highest number that a build stores, far below where whole numbers end */
-export const HIGHEST_ROW_NUMBER = 1_000_000;
 
 /** A table as a build stores it: a list or an entity can be missing */
 export type StoredNumbers = Readonly<Partial<Record<ImportList, Readonly<Record<number, number>>>>>;
