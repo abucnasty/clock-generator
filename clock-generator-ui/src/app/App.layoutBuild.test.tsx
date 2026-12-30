@@ -23,12 +23,14 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 /** What each read of the build waits for before the worker answers it */
 let beforeRead: () => Promise<void>;
 /** What the page gives its editor, which these edits go through */
-const page = vi.hoisted((): { layout: ReturnType<typeof Configuration.useConfigForm>['layout'] } => ({ layout: null }));
+type Form = ReturnType<typeof Configuration.useConfigForm>;
+const page = vi.hoisted((): { layout: Form['layout']; renameBuild: Form['library']['renameBuild'] | null } => ({ layout: null, renameBuild: null }));
 vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
         const form = original.useConfigForm(...args);
         page.layout = form.layout;
+        page.renameBuild = form.library.renameBuild;
         return form;
     } };
 });
@@ -213,3 +215,18 @@ it.each([['saved as its blueprint', () => cableBuild(2)], ['saved as its rows', 
         await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
         expect(saved()).toMatchObject({ format: 3, setpoint: { items_per_second: 4 }, additions: { entities: { 1: { crafting_speed: 12.5 } } } });
     });
+
+it('does not put a file over a name given while the file was read', async () => {
+    await openPage();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable one' }));
+    await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+    let answer!: () => void;
+    beforeRead = () => new Promise(resolve => { answer = resolve; });
+    await openFile(JSON.stringify({ ...cableBuild(2), name: 'Cable file' }));
+    await waitFor(() => expect(answer).toBeTypeOf('function'), SLOW);
+    act(() => page.renameBuild!('Cable renamed'));
+    await act(async () => { answer(); });
+    await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
+    expect(header().getByText('Cable renamed')).toBeTruthy();
+    expect(saved()).toEqual(cableBuild());
+});

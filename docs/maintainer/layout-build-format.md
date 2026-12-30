@@ -302,9 +302,10 @@ and the requests to the worker are in `clock-generator-ui/src/worker/layoutTypes
   the page is loaded again. The numbers that a read adds are not a step.
 - **Read that fails**: the page keeps the build, says that it could not read it, and offers to read it again. No answer in 30 seconds
   counts as a failure. **Generate** then also starts the read again.
-- **Another tab**: the numbers of a read are saved only when the browser still holds the build that this tab saved or loaded. If
-  another tab saved or deleted it, only the next edit is saved over that.
-- **File**: a file is not opened over an edit that the user made while the page read the file. The page says so.
+- **Another tab**: the page writes a build once for each change by the user. On its own, after a load, a read or a fallback to the
+  defaults, it writes only when the browser still holds the text that this tab last loaded or saved. This is the same for a
+  build of format 2. The browser has no lock between tabs, so two saves in the same moment can still replace each other.
+- **File**: a file is not opened over an edit or a new name that the user gave while the page read the file. The page says so.
 - **Name**: the list of builds holds it, and the saved build does not. A saved file has it in `name`. When a file with a name is
   opened, the build gets that name.
 

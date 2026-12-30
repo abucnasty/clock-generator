@@ -8,6 +8,8 @@ import { useConfigForm } from '@/features/configuration';
 import { cableLayout } from '@/test/layoutBuild';
 import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { MessageInput } from '@/utils/messages';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { configToFormData } from '@/utils/configForm/configMapping';
 import { page_builds } from './pageBuilds';
 
 const { ask, notify, dismiss } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn<(input: unknown) => number>(), dismiss: vi.fn() }));
@@ -275,3 +277,69 @@ it.each([{}, { setpoint: null }, { setpoint: { item: 5, items_per_second: 'x', c
         expect(page.result.current.layout).toBeNull();
         expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toEqual(broken);
     });
+
+/** The other format: the rows of the cable build */
+const rowsText = (items_per_second: number) => {
+    const read = engine.readLayoutBuild(cableBuild(items_per_second), factorio_data);
+    if (read.kind !== 'read') throw new Error('no rows');
+    return serializeConfig(configToFormData(read.config!));
+};
+/** Holds each check of a build saved as its rows; gives what answers the first one */
+function holdRowChecks() {
+    const checks: (() => Promise<void>)[] = [];
+    const reads = ask.getMockImplementation()!;
+    ask.mockImplementation((query: { kind: string; config?: { format?: number } }) => {
+        if (query.kind !== 'saved-config') return reads(query);
+        const { format: _format, ...form } = query.config!;
+        void _format;
+        return new Promise(resolve => checks.push(async () => { resolve({ problem: null, form }); await settle(); }));
+    });
+    return checks;
+}
+
+it.each([['saved', cableBuild(7)], ['deleted', null]])('writes no late check of a build saved as its rows over the build that another tab %s', async (_what, other) => {
+    const checks = holdRowChecks();
+    const page = await open({ cable: JSON.parse(rowsText(2)) as unknown });
+    otherTab('cable', other);
+    await checks[0]();
+    expect(page.result.current.is_loaded).toBe(true);
+    expect(stored('cable')).toEqual(other);
+    if (other !== null) expect(page.result.current.library.conflict.status).toBe('raised');
+});
+
+it('opens the newer build when another tab saved it as its blueprint during the check of its rows', async () => {
+    const checks = holdRowChecks();
+    const page = await open({ cable: saved_build, other: JSON.parse(rowsText(2)) as unknown });
+    let opened: boolean | undefined;
+    act(() => { void page.result.current.library.openBuild('other').then(done => { opened = done; }); });
+    otherTab('other', cableBuild(7));
+    await checks[0]();
+    expect(opened).toBe(true);
+    expect(layoutOf(page).build).toEqual(cableBuild(7));
+    expect(stored('other')).toEqual(cableBuild(7));
+});
+
+it('does not put the defaults for a refused build over the one that another tab saved meanwhile', async () => {
+    is_holding = true;
+    const page = await open({ cable: { format: 3, blueprint: {} } });
+    otherTab('cable', cableBuild(7));
+    await held[0].answer();
+    expect(page.result.current.is_loaded).toBe(true);
+    expect(stored('cable')).toEqual(cableBuild(7));
+    expect(page.result.current.library.conflict.status).toBe('raised');
+});
+
+it('does not bring back a build that another tab deleted after an edit of it could not be saved', async () => {
+    const page = await open();
+    is_holding = true;
+    const full = vi.spyOn(page_builds, 'saveBuild').mockReturnValueOnce('failed');
+    place(page, 3);
+    full.mockRestore();
+    otherTab('cable', null);
+    await held[0].answer();
+    expect(layoutOf(page).read?.kind).toBe('read');
+    expect(stored('cable')).toBeNull();
+    setSpeed(page, 12.5);
+    expect(stored('cable')).toEqual(layoutOf(page).build);
+    await held[1].answer();
+});

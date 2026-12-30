@@ -199,6 +199,8 @@ export interface BuildMutationSnapshot {
     build_id: string;
     revision: number;
     form: ConfigFormData;
+    /** Its name in the list, which is no part of the revision */
+    name: string | null;
 }
 
 

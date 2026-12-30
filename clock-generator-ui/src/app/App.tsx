@@ -457,12 +457,12 @@ function App() {
         if (name !== null) library.renameBuild(name);
         handleBuildReplaced();
     }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
-    // whether the build was edited since; a file that is still being read does not go over such an edit
+    // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
-        const { build_id, revision, form } = captureBuildMutation();
+        const { build_id, revision, form, name } = captureBuildMutation();
         return { is_layout: form._layout !== undefined, wasEdited: () => {
             const now = captureBuildMutation();
-            return now.build_id !== build_id || now.revision !== revision;
+            return now.build_id !== build_id || now.revision !== revision || now.name !== name;
         } };
     }, [captureBuildMutation]);
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
