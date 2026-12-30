@@ -766,6 +766,8 @@ it('draws the picture anew for a layer and for the rates', async () => {
     await click(layer('Crafting speed'));
     expect(texts.some(text => text.endsWith('×'))).toBe(true);
     expect(texts).not.toContain('4/s');
+    await act(async () => { fireEvent.keyDown(layer('Crafting speed'), { key: 'Escape' }); });
+    await waitFor(() => expect(inEditor().queryAllByRole('button', { name: 'At target' })).not.toEqual([]), SLOW);
     await click(button('At target'));
     await waitFor(() => expect(texts).toContain('4/s'), SLOW);
 });
