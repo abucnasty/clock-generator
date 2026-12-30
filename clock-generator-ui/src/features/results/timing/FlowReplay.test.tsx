@@ -257,9 +257,9 @@ it('refits measured geometry on resize even with a historical saved viewport', (
 });
 
 it('says that the drops of a drill and the results of a recycler are not recorded, and only of their routes', () => {
-    const shown = (entityId: string, build_config = config) => {
+    const shown = (entity_id: string, build_config = config) => {
         const { container, unmount } = show(replay({ config: build_config, recording: { ...recording, events: [] },
-            inspection: { ...DEFAULT_INSPECTION, entityId, replayTransferScope: 'selection' } }));
+            inspection: { ...DEFAULT_INSPECTION, entityId: entity_id, replayTransferScope: 'selection' } }));
         const text = container.textContent;
         unmount();
         return text;
