@@ -10,13 +10,12 @@ import { FrontEndSupplySchema } from "../config/pickup-capture";
 import { ResearchBlockSchema } from "../config/research-block";
 import { exceedsRatePrecision, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 import { strictObject } from "../config/zod-issues";
+import { RowNumberSchema } from "../entities/record/common";
+import { droppedField, isRecord, refusal, refusalOfIssue, unknownField, type Refusal } from "../entities/record/refusal";
 import { OUTPUT_END_ANSWERS } from "../import/outcome";
 import { LAYOUT_BUILD_FORMAT, layoutBuildFormatMessage, layoutBuildFormatProblem } from "./format";
-import { HIGHEST_ROW_NUMBER } from "./numbers";
 
 export const PART_COPIES_ERROR = "The number of copies must be a whole number, 1 or more: a build with a smaller last copy is pasted whole as one build.";
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A key that is the `entity_number` of an entity of the blueprint, as JSON writes a number */
 const entity_key = z.string().refine(key => Number.isSafeInteger(Number(key)) && String(Number(key)) === key, "Use the number of an entity of the blueprint.");
@@ -67,7 +66,7 @@ export type BeltAddition = z.infer<typeof BeltAdditionSchema>;
 export const CIRCUIT_KINDS = ["recipe", "filters", "requests", "enabled"] as const;
 export type CircuitKind = (typeof CIRCUIT_KINDS)[number];
 
-const row_numbers = byEntity(z.number().int().positive().max(HIGHEST_ROW_NUMBER));
+const row_numbers = byEntity(RowNumberSchema);
 
 const LayoutBuildSchema = strictObject({
     format: z.literal(LAYOUT_BUILD_FORMAT),
@@ -97,44 +96,7 @@ const LayoutBuildSchema = strictObject({
 export type LayoutBuild = z.infer<typeof LayoutBuildSchema>;
 
 /** Why data is no build of this format: one plain sentence, and the field where it is about one */
-export interface LayoutBuildRefusal { kind: "refused"; reason: string; path?: string }
-
-/** The path of the first field of `raw` that the parsed value does not have: a schema of the configuration drops what it does not know */
-function droppedField(raw: unknown, parsed: unknown, path: readonly PropertyKey[] = []): readonly PropertyKey[] | undefined {
-    if (Array.isArray(raw) && Array.isArray(parsed)) {
-        for (const [index, value] of raw.entries()) {
-            const dropped = droppedField(value, parsed[index], [...path, index]);
-            if (dropped !== undefined) return dropped;
-        }
-        return undefined;
-    }
-    if (!isRecord(raw) || !isRecord(parsed)) return undefined;
-    for (const [key, value] of Object.entries(raw)) {
-        // the blueprint is not ours: it is kept as it is
-        if (path.length === 0 && key === "blueprint") continue;
-        const at = [...path, key];
-        const dropped = Object.prototype.hasOwnProperty.call(parsed, key) ? droppedField(value, parsed[key], at) : at;
-        if (dropped !== undefined) return dropped;
-    }
-    return undefined;
-}
-
-const refusal = (path: readonly PropertyKey[], reasonOf: (field: string) => string): LayoutBuildRefusal => {
-    const field = path.map(String).join(".");
-    return { kind: "refused", reason: reasonOf(field), path: field };
-};
-const unknownField = (path: readonly PropertyKey[]) => refusal(path, field => `The build has a field that this version does not know: ${field}.`);
-
-function valueAt(value: unknown, path: readonly PropertyKey[]): unknown {
-    return path.reduce<unknown>((at, key) => typeof at === "object" && at !== null ? (at as Record<PropertyKey, unknown>)[key] : undefined, value);
-}
-
-function refusalOfIssue(value: unknown, issue: z.core.$ZodIssue): LayoutBuildRefusal {
-    if (issue.code === "unrecognized_keys") return unknownField([...issue.path, issue.keys[0]]);
-    if (issue.code === "custom" && [PART_COPIES_ERROR, RATE_PRECISION_ERROR].includes(issue.message)) return refusal(issue.path, () => issue.message);
-    return refusal(issue.path, field => valueAt(value, issue.path) === undefined ? `The build does not have the field ${field}.`
-        : `The field ${field} has a wrong value.`);
-}
+export type LayoutBuildRefusal = Refusal;
 
 /** The build that this data is, by its shape alone, or why it is none. Whether its numbers are in the blueprint is for the reader. */
 export function layoutBuildOf(value: unknown): { kind: "shaped"; build: LayoutBuild } | LayoutBuildRefusal {
@@ -142,7 +104,7 @@ export function layoutBuildOf(value: unknown): { kind: "shaped"; build: LayoutBu
     const format = layoutBuildFormatProblem(value);
     if (format !== null) return refusal(["format"], () => layoutBuildFormatMessage(format));
     const { success, data: build, error } = LayoutBuildSchema.safeParse(value);
-    if (!success) return refusalOfIssue(value, error.issues[0]);
+    if (!success) return refusalOfIssue(value, error.issues[0], [PART_COPIES_ERROR, RATE_PRECISION_ERROR]);
     const dropped = droppedField(value, build);
     return dropped === undefined ? { kind: "shaped", build } : unknownField(dropped);
 }

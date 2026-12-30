@@ -80,6 +80,7 @@ describe("the light entry", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
+            "build/format.ts",
             "common/assert.ts",
             "common/belt-pickup-layout.ts",
             "common/compare-by.ts",

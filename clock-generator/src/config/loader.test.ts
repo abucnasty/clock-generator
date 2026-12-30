@@ -503,8 +503,18 @@ describe("loadConfigFromFile and the format key", () => {
         });
     }));
 
-    it("refuses a file of a newer format", () => withFile(JSON.stringify({ format: 3, ...build }), async file => {
+    it("refuses a file of a newer format", () => withFile(JSON.stringify({ format: 4, ...build }), async file => {
         await expect(loadConfigFromFile(file)).rejects.toMatchObject({ name: "ConfigFormatError", problem: "newer" });
+    }));
+
+    it.each(["3.0", "3.7", "4.0", 3])("says of a build of the Layout view with format %j that the command line does not read it", format => withFile(JSON.stringify({ format, entities: [] }), async file => {
+        await expect(loadConfigFromFile(file)).rejects.toMatchObject({
+            name: "ConfigFormatError", problem: "layout", message: expect.stringContaining("the command line does not read this kind of build"),
+        });
+    }));
+
+    it("refuses a text that is no format", () => withFile(JSON.stringify({ format: "2", ...build }), async file => {
+        await expect(loadConfigFromFile(file)).rejects.toMatchObject({ problem: "wrong", message: `${file}: The field format of this build has a wrong value.` });
     }));
 
     it("gives a file that is not JSON the JSON message, never the format's", () => withFile("{ not json", async file => {

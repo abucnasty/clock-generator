@@ -96,6 +96,8 @@ export * as Option from "fp-ts/Option";
 export { COPIES_DECIMAL_ERROR, copiesValueIssue, isShortDecimalCopies, multipliedCopies } from "../config/copies-value";
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "../config/format";
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
+export { BUILD_FORMAT, buildFormatOf } from "../build/format";
+export type { BuildFormat } from "../build/format";
 export { fraction } from "../data-types/fraction";
 export { followResearch, followRowNumbers } from "../config/row-numbers";
 export { remapSplitterFeeds } from "../config/splitter-feeds";

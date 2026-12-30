@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { exports as declared } from "../../package.json";
 
 const table = {
@@ -98,4 +98,32 @@ it("passes the real engine", () => {
     const run = spawnSync(process.execPath, ["scripts/engine-boundaries.js"], { encoding: "utf8" });
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
+});
+
+describe("the records of a saved build", () => {
+    const records = ["src/entities/record/kind.ts", "src/entities/machine/record.ts", "src/blueprint-io/entity.ts", "src/build/format.ts"];
+    const others = ["src/config/schema.ts", "src/import/index.ts", "src/layout-build/read.ts", "src/entities/machine/machine.ts"];
+    const engine = { ...empty(files), ...Object.fromEntries([...records, ...others].map(name => [name, "export {};"])) };
+
+    it("may use the layers below them, the configuration and the game data", () => {
+        expect(build({ ...engine,
+            "src/entities/machine/record.ts": 'import "../record/kind"; import "../../config/schema";',
+            "src/blueprint-io/entity.ts": 'import "../entities/machine/record";',
+            "src/build/format.ts": 'import "../blueprint-io/entity"; import "../entities/record/kind"; import "../config/schema";',
+            "src/layout-build/read.ts": 'import "../build/format";',
+            "src/build/format.test.ts": 'import "../import/index";',
+        })).toEqual(passes);
+    });
+
+    it.each([
+        ["src/entities/record/kind.ts", 'import "../../blueprint-io/entity";'],
+        ["src/entities/machine/record.ts", 'import "./machine";'],
+        ["src/entities/machine/record.ts", 'import type { T } from "../../import/index";'],
+        ["src/blueprint-io/entity.ts", 'import "../build/format";'],
+        ["src/build/format.ts", 'import "../layout-build/read";'],
+    ])("%s may not have %s", (file, text) => {
+        const { status, errors } = build({ ...engine, [file]: text });
+        expect(status).toBe(1);
+        expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
+    });
 });
