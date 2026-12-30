@@ -8,7 +8,7 @@ import { partEvent, partKey, type CoordinatedSourcesInput, type CoordinatedSourc
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
 import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../run-log/maker-log';
 import { groupedInsertersOf, sourceAssembly, notAdmittedNote, notHeldFields, notHeldOf, partGroups, partName, refuse, sharedPlan, tiledWindows } from './coordinated-sources-groups';
-import type { GroupedInserter, NotAdmittedPart, Trial } from './coordinated-sources-groups';
+import type { NotAdmittedPart, Trial } from './coordinated-sources-groups';
 import { compositionTrials, countOf } from './composition-trials';
 import { finishedComposition } from './finished-composition';
 import { sourcesEndOf, type SourcesEnd } from './sources-end';
@@ -76,7 +76,7 @@ export function coordinatedSourcesClock(
         if (!counted && part.counted !== false) {
             counted_here++;
             const windows = tiledWindows(part.windows, part.window_cycle_ticks, shared_ticks);
-            const trial = trialOf(windows, leftOpenOf(part, inserters, windows));
+            const trial = trialOf(windows, leftOpenOf(part, windows));
             counted = trial.result.stability_check.as_built?.wake_ups !== undefined;
             why = `its clock ${notHeldOf(trial, shared_ticks)}`;
             why_reason = reasonOf("does_not_hold_alone", { source: null, ...notHeldFields(trial) });
@@ -216,10 +216,10 @@ export function coordinatedSourcesClock(
 }
 
 
-/** The inserters a part leaves always enabled, with its reasons */
-function leftOpenOf(part: CoordinatedSourcesPart, inserters: readonly GroupedInserter[], windows: SerializableClockWindows): Map<string, AlwaysOnReason> {
-    return new Map(inserters.flatMap(it => {
-        const reason = windows[it.id]?.length ? undefined : part.always_on?.[it.id];
-        return reason === undefined ? [] : [[it.id, reason] as const];
-    }));
+/**
+ * The inserters and drills a part leaves always enabled, with its reasons. The part's planning run gave them: a drill it never swung
+ * can swing in the longer planning run of the shared window cycle, where the router then finds no reason of its own.
+ */
+function leftOpenOf(part: CoordinatedSourcesPart, windows: SerializableClockWindows): Map<string, AlwaysOnReason> {
+    return new Map(Object.entries(part.always_on ?? {}).filter(([id]) => !windows[id]?.length));
 }
