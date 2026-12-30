@@ -134,9 +134,9 @@ describe('a clock for a drill into a car between two furnaces', () => {
             chests: [{ id: 1, type: 'car' }],
         });
         // Backward Scheduling plans no windows for a drill
-        const last_step = withoutBackwardScheduling();
+        const lastStep = withoutBackwardScheduling();
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
-        last_step.mockRestore();
+        lastStep.mockRestore();
         const selected = alternatives[selected_index];
         expect(selected.assessment.holds).toBe(true);
         expect(selected.assessment.items_per_second).toBeCloseTo(80, 6);

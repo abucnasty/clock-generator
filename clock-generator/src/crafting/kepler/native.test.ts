@@ -33,9 +33,9 @@ function ordinaryOf(config: ReturnType<typeof parseConfigFromObject>) {
     const key = JSON.stringify(config);
     let made = ordinary_cache.get(key);
     if (!made) {
-        const last_step = withoutBackwardScheduling();
+        const lastStep = withoutBackwardScheduling();
         made = generateClockAlternatives(config, { logger: new CollectingLogger() });
-        last_step.mockRestore();
+        lastStep.mockRestore();
         ordinary_cache.set(key, made);
     }
     return made;

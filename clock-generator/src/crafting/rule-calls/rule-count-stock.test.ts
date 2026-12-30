@@ -22,10 +22,10 @@ describe("the rule count of a simulated run", () => {
     let clock: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
     let selected: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
 
-    let last_step: ReturnType<typeof withoutBackwardScheduling>;
-    afterAll(() => { last_step.mockRestore(); });
+    let lastStep: ReturnType<typeof withoutBackwardScheduling>;
+    afterAll(() => { lastStep.mockRestore(); });
     beforeAll(async () => {
-        last_step = withoutBackwardScheduling();
+        lastStep = withoutBackwardScheduling();
         const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         // its lanes as one line each (no underground entrances): the selected clock is the same either way, and lines cost time
         config = { ...sample, belts: sample.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, underground_entrances: undefined })) })) as Config["belts"] };

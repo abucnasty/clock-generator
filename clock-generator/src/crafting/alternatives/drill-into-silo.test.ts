@@ -13,9 +13,9 @@ import { withoutBackwardScheduling } from '../../../tests/crafting/backward-sche
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 // The clocks of the strategies that plan a drill's windows: Backward Scheduling leaves it always enabled
 const clocksOf = (config: Config) => {
-    const last_step = withoutBackwardScheduling();
+    const lastStep = withoutBackwardScheduling();
     const made = generateClockAlternatives(config, { logger: quiet });
-    last_step.mockRestore();
+    lastStep.mockRestore();
     return { ...made, selected: made.alternatives[made.selected_index] };
 };
 const mayFill = (cargo: string, unproven: string, it = 'it') => `Deadlock risk: rocket silo 1 gets ${cargo} from different sources. If the build does not use up all the ${unproven}, ${it} may fill the silo and stop the build.`;
