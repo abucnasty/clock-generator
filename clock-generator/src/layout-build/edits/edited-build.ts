@@ -29,6 +29,11 @@ function keptEntries<Value>(table: Table<Value> | undefined, isKept: (entity_num
     return kept.length === entries.length ? table : kept.length === 0 ? undefined : Object.fromEntries(kept);
 }
 
+/** The numbers without those of the belt pieces that lost theirs */
+export function withBeltNumbers(numbers: LayoutBuild["numbers"], isKept: (piece: number) => boolean): LayoutBuild["numbers"] {
+    return numbers && orNone(withFields(numbers, { belts: keptEntries(numbers.belts, isKept) }));
+}
+
 /** The entries that are kept, and those of the copies */
 function carriedEntries<Value>(table: Table<Value> | undefined, isKept: (entity_number: number) => boolean, original_of: ReadonlyMap<number, number>): Record<number, Value> | undefined {
     const copied = [...original_of].flatMap(([copy, original]) => table?.[original] === undefined ? [] : [[copy, table[original]] as const]);

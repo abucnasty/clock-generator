@@ -97,6 +97,35 @@ it("a pair that overlapped in the paste blocks no edit of either, and turning on
     expect(turnEntities([1], 1)(build, EDIT_DATA).kind).toBe("edited");
 });
 
+describe("a vehicle", () => {
+    const car = (entity_number: number, x: number, y: number, orientation = 0) => at(entity_number, "car", x, y, { orientation });
+    const placed = (name: string, x: number, y: number, more: object = {}) => placeEntities([{ name, position: { x, y }, ...more }]);
+
+    it.each<[string, RawEntity[], LayoutEdit, number[]]>([
+        ["a car on a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("car", 1.5, 1.5), [1]],
+        ["a machine on a car", [car(1, 1.5, 1.5)], placed("assembling-machine-3", 1.5, 1.5), [1]],
+        ["a copy of a car onto itself", [car(1, 1.5, 1.5)], copyEntities([1], { by: { x: 0, y: 0 } }), [1]],
+        ["a car that turns into the chest beside it", [car(1, 1, 1), at(2, "steel-chest", 2.2 + 0.3, 1.5)], (build, data) => editInOneStep([moveEntities([1], { by: { x: 0, y: 0 }, quarter_turns: 1 }), moveEntities([1], { by: { x: 1, y: 0 } })])(build, data), [1, 2]],
+        ["a car on a pole", [at(1, "small-electric-pole", 1.5, 1.5)], placed("car", 1.5, 1.5), [1]],
+        ["a wagon on a locomotive", [at(1, "locomotive", 0, 0, { orientation: 0 })], placed("cargo-wagon", 0, 3, { orientation: 0 }), [1]],
+        ["a car on a wagon", [at(1, "cargo-wagon", 0, 0, { orientation: 0.25 })], placed("car", 2, 0), [1]],
+    ])("is refused: %s", (_what, entities, apply, there) => {
+        expect(apply(buildOf(entities), EDIT_DATA)).toMatchObject({ kind: "refused", code: "occupied", entities: there });
+    });
+
+    it.each<[string, RawEntity[], LayoutEdit]>([
+        // the game's collision layers: a car drives over belts and rails, and a wagon meets only other vehicles
+        ["a car on belts of each kind", [...belts(1, 1, 0.5, 0.5), at(2, "splitter", 1, 1.5), at(3, "underground-belt", 1.5, 0.5, { type: "input" })], placed("car", 1, 1)],
+        ["a car on a rail", [at(1, "straight-rail", 1, 1)], placed("car", 1, 1)],
+        ["a belt under a car", [car(1, 1, 1)], drawBelt("transport-belt", [{ x: 0, y: 0 }, { x: 1, y: 0 }])],
+        ["a car close to a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("car", 3.45, 1.5)],
+        ["a wagon coupled to another", [at(1, "cargo-wagon", 0, 0, { orientation: 0 })], placed("cargo-wagon", 0, 7, { orientation: 0 })],
+        ["a car across the corner of a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("car", 3.6, 3.6, { orientation: 0.375 })],
+    ])("can stand there: %s", (_what, entities, apply) => {
+        expect(apply(buildOf(entities), EDIT_DATA).kind).toBe("edited");
+    });
+});
+
 describe("a chain", () => {
     const machine = placeEntities([{ name: "assembling-machine-3", position: { x: 31.5, y: 31.5 }, recipe: "pipe" }]);
 

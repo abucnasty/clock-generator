@@ -41,11 +41,51 @@ export function tableOf(statements: readonly Statement[]): BeltTable | undefined
     return statements.length === 0 ? undefined : table as Record<number, BeltAddition>;
 }
 
-/** Whether a notice still tells what the build has: a repeated value that is stated there, or a calculated one that is not */
-export function isStillTrue({ kind, entity_number, lane, field }: BeltNotice, build: LayoutBuild): boolean {
-    const stated = build.additions?.belts?.[entity_number]?.[LANE_KEYS[lane]]?.[field] !== undefined;
-    return stated === (kind === "repeated");
+/**
+ * The notices that tell what the belts state now: a repeated value on a piece that states it, and a calculated one where the belt
+ * states none. `lineOf` gives the belt of a piece.
+ */
+export function trueNotices(notices: readonly BeltNotice[], statements: readonly Statement[], lineOf: (piece: number) => number): BeltNotice[] {
+    const result = new Map<string, BeltNotice>();
+    for (const notice of notices) {
+        const { kind, entity_number, lane, field } = notice;
+        const here = statements.filter(one => one.lane === lane && one.field === field && lineOf(one.at) === lineOf(entity_number));
+        if ((here.length > 0) !== (kind === "repeated")) continue;
+        const at = kind === "calculated" || here.some(one => one.at === entity_number) ? entity_number : here[0].at;
+        result.set(`${kind}:${kind === "calculated" ? lineOf(at) : at}:${lane}:${field}`, { ...notice, entity_number: at });
+    }
+    return [...result.values()];
+}
+
+const marked = (kind: BeltNotice["kind"], field: string) => `${kind} ${field}`;
+
+/**
+ * The statements with a mark beside each one that has a notice. A mark is a field like any other, so the next edit of the same
+ * step carries it by the same rules: to another tile, to the other lane, to each part and to a copy.
+ */
+export function withMarks(statements: readonly Statement[], notices: readonly BeltNotice[]): Statement[] {
+    return [...statements, ...notices.map(({ kind, entity_number: at, lane, field }): Statement =>
+        ({ at, lane, field: marked(kind, field), value: kind === "calculated" ? true : statements.find(one => one.at === at && one.lane === lane && one.field === field)?.value }))];
+}
+
+const END_FIELDS: readonly EndField[] = ["supply_rate", "export_rate", "lane_end"];
+
+/** The statements without the marks, and the notices that the marks stand for */
+export function withoutMarks(all: readonly Statement[], lineOf: (piece: number) => number): { statements: Statement[]; notices: BeltNotice[] } {
+    const kinds = new Map(END_FIELDS.flatMap(field => (["repeated", "calculated"] as const).map(kind => [marked(kind, field), { kind, field }] as const)));
+    const statements = all.filter(({ field }) => !kinds.has(field));
+    const notices = all.flatMap((mark): BeltNotice[] => {
+        const known = kinds.get(mark.field);
+        if (known === undefined || mark.lane === 0) return [];
+        if (known.kind === "repeated") {
+            // a belt that is whole again states the value beside the one that was repeated
+            const same = (field: string) => all.filter(one => one.field === field && one.lane === mark.lane && one.value === mark.value && lineOf(one.at) === lineOf(mark.at)).length;
+            if (same(known.field) !== same(mark.field)) return [];
+        }
+        return [{ ...known, entity_number: mark.at, lane: mark.lane }];
+    });
+    return { statements, notices };
 }
 
 /** What was said about one end of its belt: another part of the belt, or a copy, that states it too is worth a word */
-export const isEndField = (field: string): field is EndField => field === "supply_rate" || field === "export_rate" || field === "lane_end";
+export const isEndField = (field: string): field is EndField => (END_FIELDS as readonly string[]).includes(field);

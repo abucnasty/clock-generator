@@ -15,6 +15,7 @@ import { drawBelt } from "./draw-belt";
 import { editDataOf } from "./edit-data";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { setModules } from "./modules";
+import { editInOneStep } from "./one-step";
 import type { Edited, LayoutEdit } from "./types";
 import { setValues } from "./values";
 
@@ -175,6 +176,11 @@ function expectAsPasted(build: LayoutBuild, read: LayoutBuildRead): void {
     const as_pasted = isDeepStrictEqual(additions, build.additions) ? read : readStored({ ...bare, ...(additions && { additions }) });
     expect(withoutLabels(inPasteNumbers(as_pasted.build, pasted).taken)).toEqual(withoutLabels(takenOf(pasted)));
     expect(pictureOf(as_pasted.build)).toEqual(pictureOf(pasted));
+    // the paste saved with every addition and number of the edited build, also those that a paste cannot take
+    const { additions: _of_paste, numbers: _numbers, ...fresh } = saved(text, inputs, pasted);
+    const again = readStored({ ...fresh, setpoint: build.setpoint, ...(build.additions && { additions: build.additions }), ...(build.numbers && { numbers: build.numbers }) });
+    expect(takenOf(again.build)).toEqual(takenOf(read.build));
+    expect([again.questions, again.numbers, again.belt_tiles]).toEqual([read.questions, read.numbers, read.belt_tiles]);
 }
 
 const linesOf = ({ belt_tiles }: LayoutBuildRead): Map<number, number[]> => {
@@ -245,6 +251,21 @@ describe("a sample that is edited", () => {
 
         const size = entitiesOf(start).length;
         for (let single = 0; single < Math.max(1, Math.min(10, Math.floor(500 / size))); single++) edited(start, start_read, kinds[(samples.indexOf(file) * 5 + single) % kinds.length]);
+
+        // three edits as one step: the reader refuses a build with anything in it that only the step needs
+        const some = [0, 1, 2].map((): LayoutEdit => (build, data) => {
+            const outcome = KINDS[kinds[roll(kinds.length)]](entitiesOf(build), roll)?.edit(build, data);
+            return outcome === undefined || outcome.kind === "refused" ? { kind: "edited", build, placed: [], belt_notices: [] } : outcome;
+        });
+        const step = editInOneStep(some)(start, EDIT_DATA);
+        if (step.kind === "edited" && entitiesOf(step.build).length > 0) {
+            const after = readStored(step.build);
+            expectAsPasted(step.build, after);
+            expectOneNumber(after);
+            // a new entity can get the entity number of a removed one, and then it is another entity
+            if (!step.placed.some(number => entitiesOf(start).some(({ entity_number }) => entity_number === number))) expectSameNumbers(start_read, after);
+        }
+
         let state = { build: start, read: start_read };
         for (let step = 0; step < 6; step++) state = edited(state.build, state.read, kinds[roll(kinds.length)]) ?? state;
     });

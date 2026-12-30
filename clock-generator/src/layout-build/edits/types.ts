@@ -9,6 +9,8 @@ import type { BeltAddition, LaneAddition, LayoutBuild } from "../schema";
 /** What the edits need of one prototype. `belt_speed` is that of a belt, an underground belt, a splitter or a loader, in tiles a tick. */
 export type EditPrototype = PrototypeRow & {
     belt_speed?: number;
+    /** The box that collides in the game, facing north, about the entity's position */
+    collision_box?: readonly [readonly [number, number], readonly [number, number]];
     /** With `module_inventory` and `modules`, only where the entity has a slot */
     module_slots?: number;
     /** The number of the inventory that its modules are in */

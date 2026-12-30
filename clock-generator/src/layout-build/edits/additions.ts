@@ -10,7 +10,7 @@ import type { BeltAdditionPatch, LayoutEdit } from "./types";
 export type EntityAdditionPatch = { [Key in keyof EntityAddition]?: EntityAddition[Key] | undefined };
 
 /** The build with one table of its additions replaced: tables that are empty are left out */
-const withAdditionTable = (build: LayoutBuild, tables: Partial<Record<keyof NonNullable<LayoutBuild["additions"]>, object | undefined>>): LayoutBuild =>
+export const withAdditionTable = (build: LayoutBuild, tables: Partial<Record<keyof NonNullable<LayoutBuild["additions"]>, object | undefined>>): LayoutBuild =>
     withFields(build, { additions: orNone(withFields(build.additions ?? {}, tables)) });
 
 /** States or removes additions of entities */

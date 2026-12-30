@@ -172,6 +172,7 @@ describe("the light entry", () => {
             "layout-build/edits/room.ts",
             "layout-build/edits/turn.ts",
             "layout-build/edits/values.ts",
+            "layout-build/edits/vehicles.ts",
             "layout-build/format.ts",
             "state/entity-status.ts",
             "state/factorio-state-names.ts",

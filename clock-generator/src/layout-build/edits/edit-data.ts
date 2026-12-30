@@ -24,7 +24,9 @@ export function editDataOf(data: FactorioData): EditData {
         return {};
     };
     return Object.fromEntries(Object.entries(worldDataOf(data)).map(([name, row]) => {
-        const belt_speed = belts[name].speed;
-        return [name, { ...row, ...(belt_speed !== undefined && { belt_speed }), ...modulesOf(name) }];
+        const { speed: belt_speed } = belts[name];
+        // only a vehicle is compared by its box, with every other entity
+        const { collision_box } = data.entity_footprint![name];
+        return [name, { ...row, ...(collision_box && { collision_box }), ...(belt_speed !== undefined && { belt_speed }), ...modulesOf(name) }];
     }));
 }

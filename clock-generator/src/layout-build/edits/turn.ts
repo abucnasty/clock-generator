@@ -8,7 +8,7 @@ const NO_DIRECTION_TYPES: readonly string[] = ["container", "logistic-container"
 
 export const hasDirection = (type: string): boolean => !NO_DIRECTION_TYPES.includes(type);
 
-/** Vehicles stand anywhere. A locomotive has no row in the data. */
+/** Vehicles are not on the grid. A locomotive has no row in the data. */
 export function isVehicle({ name, orientation }: RawEntity, data: EditData): boolean {
     const type = prototypeOf(data, name)?.type;
     return type === undefined ? typeof orientation === "number" : OFF_GRID_TYPES.includes(type);

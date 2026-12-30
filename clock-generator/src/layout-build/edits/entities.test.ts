@@ -118,6 +118,6 @@ it("a late answer gives a new inserter the number that the user saw, though anot
     const answer = readStored(added.build).numbers;
     expect(answer.inserters[inserter]).toBe(5);
     const later = edit(added.build, removeEntities([13]), placeEntities([{ name: "fast-inserter", position: { x: 0.5, y: -0.5 } }]));
-    const { numbers } = readStored(withNumbers(later.build, answer));
+    const { numbers } = readStored(withNumbers(later.build, answer, added.build, EDIT_DATA));
     expect(numbers.inserters).toEqual({ 2: 1, 3: 2, 12: 3, [inserter]: 5, [later.placed[0]]: 6 });
 });

@@ -6,7 +6,9 @@ import { setBeltAdditions } from "./additions";
 import { removeBeltLine, setBeltLine } from "./belt-line";
 import { drawBelt } from "./draw-belt";
 import { editDataOf } from "./edit-data";
-import { copyEntities, moveEntities, removeEntities, turnEntities } from "./entities";
+import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
+import { withNumbers } from "./of-read";
+import { editInOneStep } from "./one-step";
 import type { Edited, LayoutEdit } from "./types";
 
 const EDIT_DATA = editDataOf(DATA);
@@ -87,10 +89,11 @@ describe("a belt that is moved", () => {
         expect(readStored(answered.build).questions.filter(({ kind }) => kind === "belt-addition")).toEqual([]);
     });
 
-    it("in part takes along what its new place does not state, with a word on the rates", () => {
+    it("in part takes along what its new place does not state and the lane end of the last tile, with a word on both", () => {
         const moved = edit(withBelts(belts(1, 4, 0.5, 0.5), { 4: { flow_direction: 4, lane_1: { item: IRON, supply_rate: 20, lane_end: "infinite" } } }), moveEntities([3, 4], { by: { x: 0, y: 9 }, quarter_turns: 1 }));
-        expect(beltsOf(moved)).toEqual({ 2: { flow_direction: 4, lane_1: { item: IRON, supply_rate: 20, lane_end: "infinite" } }, 4: { flow_direction: 8, lane_1: { item: IRON, supply_rate: 20 } } });
-        expect(moved.belt_notices).toEqual([{ kind: "repeated", entity_number: 4, lane: 1, field: "supply_rate" }, { kind: "calculated", entity_number: 4, lane: 1, field: "lane_end" }]);
+        expect(beltsOf(moved)).toEqual({ 2: { flow_direction: 4, lane_1: { item: IRON, supply_rate: 20 } }, 4: { flow_direction: 8, lane_1: { item: IRON, supply_rate: 20, lane_end: "infinite" } } });
+        expect(moved.belt_notices).toHaveLength(2);
+        expect(moved.belt_notices).toEqual(expect.arrayContaining([{ kind: "repeated", entity_number: 4, lane: 1, field: "supply_rate" }, { kind: "calculated", entity_number: 2, lane: 1, field: "lane_end" }]));
     });
 
     it("by one tile that turns out of its middle and back has the rows that it had", () => {
@@ -117,6 +120,75 @@ it("a copy of a whole belt keeps its lane end too, with a word on all that was s
     const copied = edit(withBelts(belts(1, 3, 0.5, 0.5), { 2: { lane_1: LANE } }), copyEntities([1, 2, 3], { by: { x: 0, y: 4 } }));
     expect(beltsOf(copied)).toEqual({ 2: { lane_1: LANE }, 5: { lane_1: LANE } });
     expect(copied.belt_notices).toEqual((["supply_rate", "lane_end"] as const).map(field => ({ kind: "repeated", entity_number: 5, lane: 1, field })));
+});
+
+const conflictsOf = (build: LayoutBuild) => readStored(build).questions.filter(({ kind }) => kind === "belt-addition");
+
+describe("two belts that disagree", () => {
+    it("still ask after one of the tiles turns and stays connected", () => {
+        const build = withBelts(belts(1, 2, 0.5, 0.5), { 1: { flow_direction: 4, lane_1: { item: IRON } }, 2: { flow_direction: 4, lane_1: { item: COPPER } } });
+        const turned = edit(build, turnEntities([2], 1));
+        expect(beltsOf(turned)).toEqual(beltsOf({ build }));
+        expect(conflictsOf(turned.build)).toMatchObject([{ field: "item", values: [{ value: IRON, tiles: [1] }, { value: COPPER, tiles: [2] }] }]);
+    });
+
+    it("ask when a copy of a whole belt joins another, and not when it makes its own belt longer", () => {
+        const build = withBelts([...belts(1, 1, 0.5, 0.5), ...belts(2, 1, 0.5, 5.5)], { 1: { lane_1: { item: IRON } }, 2: { flow_direction: 4, lane_1: { item: COPPER } } });
+        const joined = edit(build, copyEntities([2], { by: { x: 1, y: -5 } }));
+        expect(conflictsOf(joined.build)).toMatchObject([{ field: "item", values: [{ value: IRON, tiles: [1] }, { value: COPPER, tiles: [3] }] }]);
+        const longer = edit(build, copyEntities([2], { by: { x: 1, y: 0 }, quarter_turns: 1 }));
+        expect(beltsOf(longer)).toEqual(beltsOf({ build }));
+    });
+});
+
+describe("the number of a belt", () => {
+    const NUMBERS = { belts: { 1: 7, 2: 7, 3: 9 } };
+    const numbersOf = (build: LayoutBuild) => readStored(build).numbers.belts;
+
+    it("stays with a tile that turns, also when the rest of its belt goes in the same step", () => {
+        const build = buildOf([...belts(1, 2, 0.5, 0.5), ...belts(3, 1, 2.5, 0.5)].map(entity => entity.entity_number === 3 ? { ...entity, position: { x: 9.5, y: 0.5 } } : entity), { numbers: NUMBERS });
+        for (const steps of [[turnEntities([2], 1), removeEntities([1])], [moveEntities([2], { by: { x: 0, y: 5 } }), removeEntities([1])]]) {
+            expect(numbersOf(edit(build, editInOneStep(steps)).build)).toEqual({ 2: 7, 3: 9 });
+        }
+    });
+
+    it("stays with the belt that others are moved to, with the numbers of a late read too", () => {
+        const first = buildOf([...belts(1, 2, 0.5, 0.5), ...belts(3, 1, 9.5, 5.5)]);
+        const steps = editInOneStep([moveEntities([2], { by: { x: 7, y: 5 } }), removeEntities([1])]);
+        expect(numbersOf(edit({ ...first, numbers: NUMBERS }, steps).build)).toEqual({ 2: 9, 3: 9 });
+        expect(numbersOf(withNumbers(edit(first, steps).build, NUMBERS, first, EDIT_DATA))).toEqual({ 2: 9, 3: 9 });
+    });
+
+    it("does not come back for a new tile that gets the entity number of a removed one", () => {
+        const build = buildOf([...belts(1, 1, 0.5, 0.5), ...belts(2, 1, 5.5, 0.5)], { numbers: { belts: { 1: 7, 2: 9 } } });
+        const step = editInOneStep([removeEntities([2]), placeEntities([{ name: "transport-belt", position: { x: 9.5, y: 9.5 } }])]);
+        expect(edit(build, step).build.numbers).toEqual({ belts: { 1: 7 } });
+    });
+});
+
+describe("the notices of a step with several edits", () => {
+    const FOUR = belts(1, 4, 0.5, 0.5);
+
+    it("follow a repeated rate to the tile that it goes to", () => {
+        const cut = edit(withBelts(FOUR, { 1: { lane_1: { supply_rate: 5 } } }), editInOneStep([removeEntities([2]), removeEntities([3])]));
+        expect(beltsOf(cut)).toEqual({ 1: { lane_1: { supply_rate: 5 } }, 4: { lane_1: { supply_rate: 5 } } });
+        expect(cut.belt_notices).toEqual([{ kind: "repeated", entity_number: 4, lane: 1, field: "supply_rate" }]);
+    });
+
+    it("follow a lane that changes sides, and a lane end that is calculated", () => {
+        const build = withBelts(FOUR, { 1: { lane_1: { supply_rate: 5, lane_end: "infinite" } } });
+        const cut = edit(build, editInOneStep([removeEntities([3]), setBeltLine(1, { reverse: true }), setBeltLine(4, { reverse: true }), removeEntities([1])]));
+        expect(beltsOf(cut)).toEqual({ 2: { lane_2: { supply_rate: 5 } }, 4: { lane_2: { supply_rate: 5, lane_end: "infinite" } } });
+        expect(cut.belt_notices).toHaveLength(2);
+        expect(cut.belt_notices).toEqual(expect.arrayContaining([{ kind: "repeated", entity_number: 4, lane: 2, field: "supply_rate" }, { kind: "calculated", entity_number: 2, lane: 2, field: "lane_end" }]));
+    });
+
+    it("are none when the belt is whole again", () => {
+        const build = withBelts(FOUR, { 1: { lane_1: { supply_rate: 5, lane_end: "infinite" } } });
+        const again = edit(build, editInOneStep([removeEntities([2]), drawBelt("turbo-transport-belt", [{ x: 1, y: 0 }], { direction: 4 })]));
+        expect(again.belt_notices).toEqual([]);
+        expect(conflictsOf(again.build)).toEqual([]);
+    });
 });
 
 describe("a whole belt", () => {

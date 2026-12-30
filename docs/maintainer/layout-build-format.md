@@ -234,11 +234,13 @@ The page gives each edit the `EditData`: the size, belt speed and module slots o
 `editDataOf` makes it from the game data in the worker. It is plain JSON.
 
 `editInOneStep` makes one edit of several. They run one after the other, and each one gets the entity numbers that the earlier
-ones placed. If one is refused, nothing changes, and `edit` tells which one. The page stores one build, so it is one step of **Undo**.
+ones placed. The numbers and the notices are those of the whole step, so a notice follows its value to another tile. If one is refused, nothing changes, and `edit` tells which one. The page stores one build, so it is one step of **Undo**.
 
 A new entity gets the highest entity number of the blueprint plus 1. An entity that an edit places, moves, turns, copies or
 renames must stand on free tiles of the grid. Two entities that overlap in the pasted blueprint do not block each other.
-Cars, tanks and wagons can stand anywhere. An entity that has no size in the game data, such as a pole, counts with the
+Cars, tanks and wagons are not on the grid, so their collision boxes are compared. As in the game, a car or tank can stand on belts
+and rails but not on another entity, and a wagon collides only with other vehicles. An edit does not check that a wagon is on a
+rail. An entity that has no size in the game data, such as a pole, counts with the
 smallest size that its position allows.
 
 A removed entity takes with it its additions, its entries in `circuit_set` and `numbers`, its wires, and its places in trains and
@@ -256,9 +258,11 @@ are for a belt that does not stay whole:
 - **Lane end**: a `lane_end` is not repeated. It goes to the belt that has the last tile of the old belt. The engine calculates
   the `lane_end` of each other belt, and the edit gives a `calculated` notice for it. If the old belt has no single last tile,
   as in a loop, or that tile is removed, `lane_end` stays where it is.
-- **Belt moved in part**: the tiles that did not move keep all that was stated. The moved tiles, and copied tiles, take it along
-  by the same rules, but not a field that their new belt already states. A copy of the last tile also gets the `lane_end`, with a
-  `repeated` notice.
+- **Tile turned or moved that still connects to its belt**: nothing changes. It keeps what is stated on it.
+- **Belt moved in part**: the tiles that did not move keep all that was stated, but `lane_end` goes with the last tile. The moved
+  tiles, and copied tiles, take the rest along by the same rules, but not a field that their new belt already states. A copy of the
+  last tile also gets the `lane_end`, with a `repeated` notice.
+- **Copy of a whole belt**: it keeps all that was stated, also where it joins another belt.
 - **Belt moved as a whole**: its additions stay on it, also where it joins another belt.
 - **Joined belts**: each keeps what it states. A conflict is a question of the reader and never a refusal.
   `setBeltAdditions` answers it: it states a field on one tile and removes it from the other tiles of the belt.
@@ -274,7 +278,11 @@ the user, a selected section would become the whole blueprint. `withWholeSection
 that belong to the selected entities into the list. If the user then removes one of them, the others stay selected.
 
 An edit gives no numbers. The next read does. `withNumbers` puts the numbers of a late read into a build that has
-changed since. It changes no number that the build has.
+changed since. It changes no number that the build has. It also needs the build that was read, to find the belt tiles that left
+their belt since.
+
+A belt keeps its number while a tile of it stays. A tile that is moved away from it gets another number. A belt that other tiles
+are moved to keeps its own number.
 
 ## What the reader refuses
 
