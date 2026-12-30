@@ -59,7 +59,7 @@ export { StatusCategory, statusToCategory } from "../state/status-category";
 
 export { clockProofOf, proofRequested, type ClockProof } from "../crafting/assessment/proof-ledger";
 export {
-    combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
+    byRank, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
     periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, findContextOf, confirmationIncumbent, recommendationOf,
     searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
     open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,

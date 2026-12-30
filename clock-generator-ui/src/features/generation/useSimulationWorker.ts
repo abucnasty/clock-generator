@@ -189,6 +189,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         updateResults({
             run_stats,
             generation_assumptions: generation.assumptions,
+            output_wait: wait,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
             recommendation: combined.recommendation,
@@ -245,6 +246,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         updateResults({
             run_stats: results.runStats,
             generation_assumptions: results.generationAssumptions,
+            output_wait: undefined,
             alternatives: results.alternatives,
             recommendation: restoredRecommendation(results.alternatives),
             selected_alternative_index: index,
@@ -730,6 +732,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         selectRecommended,
         pick_rule,
         pending_alternatives,
+        output_wait: results_view.output_wait,
         find_previews,
         skipped_searches,
         not_made,

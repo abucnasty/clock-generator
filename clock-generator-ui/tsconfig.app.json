@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "paths": {
+      "@/features/comparison": ["./src/features/comparison/index.ts"],
       "@/features/configuration": ["./src/features/configuration/index.ts"],
       "@/features/configuration/build/savedBuild": ["./src/features/configuration/build/savedBuild.ts"],
       "@/features/configuration/editor": ["./src/features/configuration/editor/index.ts"],

@@ -81,6 +81,8 @@ export interface UseSimulationWorkerResult {
     pick_rule: PickRule | null;
     /** Labels of alternatives still being generated; the finished ones are already in `alternatives` */
     pending_alternatives: string[];
+    /** The longest wait of an output inserter that the generation worked with, null where no clock keeps to one; undefined where it set none */
+    output_wait?: number | null;
     find_previews: FindPreviewEntry[];
     /** Labels of the searches deferred once a stable clock was on offer */
     skipped_searches: string[];
@@ -338,7 +340,7 @@ export function recordCrash(generation: Generation, worker: Worker, reason: stri
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
-    'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
+    'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
 
 
@@ -359,7 +361,7 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 export const emptyResults = (): ResultsView => ({
     recommendation: undefined, find_note: undefined, deferred_find: undefined,
-    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [],
+    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
 
