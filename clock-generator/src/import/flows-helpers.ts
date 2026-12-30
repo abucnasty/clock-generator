@@ -559,7 +559,8 @@ export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: 
 };
 
 
-export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[] };
+/** `source` is the entity that an inserter or a loader takes the items from, where one is known */
+export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[]; source?: number };
 
 /** The belt lane onto which a drill or a recycler puts what it makes: both where the lane is not known */
 export function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
@@ -575,7 +576,8 @@ export function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string
     const ends = loader.placed && CARDINAL.includes(loader.direction) ? loaderEndsOf(world, loader) : null;
     if (ends === null || (world.piece(loader.entity_number)?.end ?? type) !== "output") return null;
     const piece = world.piece(world.entityAt(stepFrom(ends.front, loader.direction))?.entity_number ?? 0);
-    return piece ? { piece, lanes: loaderDropLanes(piece, loader.direction) } : null;
+    const source = world.entityAt(stepFrom(ends.back, loader.direction, -1))?.entity_number;
+    return piece ? { piece, lanes: loaderDropLanes(piece, loader.direction), source } : null;
 }
 
 
@@ -590,7 +592,7 @@ export function directFeedsOf(
     const feeds: DirectFeed[] = [];
     for (const end of ends) if (end.sink === null) for (const n of end.sink_candidates) {
         const piece = world.piece(n);
-        if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES });
+        if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES, source: end.source?.entity_number });
     }
     for (const entity of world.entities) {
         for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {

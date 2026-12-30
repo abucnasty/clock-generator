@@ -1,0 +1,25 @@
+{
+ "scaffold": "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.scaffold",
+ "sample": "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json",
+ "record": "config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END",
+ "translation": { "x": 0, "y": 0 },
+ "research": {
+  "profile": "save force",
+  "template": null,
+  "bonuses": {
+   "mining_drill_productivity_bonus": 0,
+   "inserter_stack_size_bonus": 3,
+   "bulk_inserter_capacity_bonus": 11,
+   "belt_stack_size_bonus": 3,
+   "recipes": {}
+  }
+ },
+ "id_map": {
+  "machine": { "1": 1 },
+  "drill": {},
+  "inserter": { "3": 1, "4": 3, "5": 4 },
+  "chest": { "3": 2, "4": 3 }
+ },
+ "left_out": { "inserter": [1, 2], "chest": [1, 2] },
+ "read": {}
+}

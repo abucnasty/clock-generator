@@ -1,5 +1,5 @@
-import { assertInserterInScope, beltPickupSinkRefusal, insertersScopeProblem, siloDropRefusals, type SiloDropRefusal } from "./inserter-scope";
-import { pickupCaptureProblem, pickupOutOfScopeProblem } from "./pickup-capture";
+import { beltPickupSinkRefusal, inserterScopeProblem, insertersScopeProblem, siloDropRefusals, type SiloDropRefusal } from "./inserter-scope";
+import { pickupCaptureProblem } from "./pickup-capture";
 
 /**
  * Why the clock generator refuses an inserter of a build, and which inserters, by their ids in the build. `capture`: the
@@ -54,15 +54,8 @@ function scopeRefusal(config: RefusedBuild, captured: ReadonlySet<number>): Past
     for (const [index, inserter] of config.inserters.entries()) {
         const id = inserter.id ?? index + 1;
         if (captured.has(id)) continue;
-        const prefix = `Inserter ${id}: `;
-        try {
-            const problem = pickupOutOfScopeProblem(inserter.source);
-            if (problem !== null) return { inserter_ids: [id], text: `${prefix}${problem}`, kind: "scope" };
-            assertInserterInScope(id, inserter, config);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            return { inserter_ids: [id], text: message.startsWith(prefix) ? message : `${prefix}${message}`, kind: "scope" };
-        }
+        const text = inserterScopeProblem(config, inserter, id);
+        if (text !== null) return { inserter_ids: [id], text, kind: "scope" };
     }
     return null;
 }

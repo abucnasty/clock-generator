@@ -17,6 +17,7 @@
  */
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
+import { stocksItems } from './front-end-supply';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
 import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
 import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
@@ -614,8 +615,15 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     };
 
     const feeds = directFeedsOf(world, ends, read, entity => resultDropOf(entity, rowOf(entity.name)?.vector_to_place_result));
-    const landings: Landing[] = [...drops.map(({ piece, line }) => ({ piece, line: line.value })),
-        ...feeds.flatMap(({ piece, lanes }) => lanes.map(line => ({ piece: piece.entity_number, line }))), ...whole_landings];
+    const source_of = new Map(ends.map(({ inserter, source }) => [inserter, source?.entity_number]));
+    const landings: Landing[] = [
+        ...drops.map(({ inserter, piece, line }) => ({ piece, line: line.value, from_stock: stocksItems(world, source_of.get(inserter), read) })),
+        ...feeds.flatMap(({ piece, lanes, source }) => {
+            const from_stock = stocksItems(world, source, read);
+            return lanes.map(line => ({ piece: piece.entity_number, line, from_stock }));
+        }),
+        ...whole_landings,
+    ];
     const dropped_onto = new Set(landings.map(({ piece }) => piece));
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);

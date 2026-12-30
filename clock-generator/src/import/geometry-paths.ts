@@ -94,8 +94,8 @@ export type BeltDrop = {
 };
 
 
-/** Where something puts items on a belt: the piece, and its lane, null where that is not known */
-export type Landing = { piece: number; line: number | null };
+/** Where something puts items on a belt: the piece, its lane, null where that is not known, and whether they come from a stocked infinity chest */
+export type Landing = { piece: number; line: number | null; from_stock: boolean };
 
 
 export type LaneEnd = "dead_end" | "infinite" | "unknown";
@@ -235,7 +235,18 @@ export function bendLayout(world: BuildWorld, arm: Arm, piece: BeltPiece): BeltP
 }
 
 
-/** The lane the inserter takes from first: the nearer lane beside the piece, or the one mirroring picks in line at an underground end */
+/** Whether the belt ends at a straight belt piece. The belt graph holds no one-tile loader, so it is looked for on the next tile */
+function endsAt(world: BuildWorld, piece: BeltPiece): boolean {
+    const { x, y } = world.entity(piece.entity_number)!.tiles[0];
+    const run = RUN[piece.direction];
+    return world.lineAfter(piece).length === 0 && world.entityAt({ x: x + run.x, y: y + run.y })?.prototype !== "loader-1x1";
+}
+
+
+/**
+ * The lane the inserter takes from first: the nearer lane beside the piece, or the one mirroring picks in line at an
+ * underground end or in front of the last tile of a straight belt
+ */
 export function nearLane(world: BuildWorld, arm: Arm, piece: BeltPiece): 1 | 2 | null {
     if (!(piece.kind === "underground" || (piece.kind === "belt" && piece.shape === "straight"))) return null;
     const run = RUN[piece.direction];
@@ -248,9 +259,9 @@ export function nearLane(world: BuildWorld, arm: Arm, piece: BeltPiece): 1 | 2 |
     if (left < -0.25) return 2;
     const along = dx * run.x + dy * run.y;
     const facing = RUN[arm.direction];
-    if (!facing || piece.kind !== "underground" || Math.abs(left) >= 0.01) return null;
-    // in line downstream of either end, facing back into it
-    if (along > 0.25 && facing.x === -run.x && facing.y === -run.y) return arm.mirror ? 2 : 1;
+    if (!facing || Math.abs(left) >= 0.01) return null;
+    // in line downstream of an underground end or of the last tile of a belt, facing back into it
+    if (along > 0.25 && facing.x === -run.x && facing.y === -run.y && (piece.kind === "underground" || endsAt(world, piece))) return arm.mirror ? 2 : 1;
     // in line upstream of an exit, reaching across its hood
     if (piece.end === "output" && along < -0.25 && facing.x === run.x && facing.y === run.y) return arm.mirror ? 2 : 1;
     return null;
@@ -266,10 +277,10 @@ export function pickupLength(world: BuildWorld, piece: BeltPiece, near: 1 | 2 | 
 
 export function pickupLayout(world: BuildWorld, arm: Arm, piece: BeltPiece, near: 1 | 2 | null): BeltPickupLayout | null {
     if (near === null) return null;
-    if (piece.kind === "belt") return "side-straight";
     const run = RUN[piece.direction];
     const { dx, dy } = offsetOf(arm, world.entity(piece.entity_number)!);
     const side = Math.abs(dx * run.y - dy * run.x) > 0.25;
+    if (piece.kind === "belt") return side ? "side-straight" : "front-straight-end";
     const endpoint = piece.end === "input" ? "entrance" : "exit";
     if (!side && dx * run.x + dy * run.y < -0.25) return "over-hood-exit";
     if (side) return endpoint === "entrance" ? "side-entrance" : "side-exit";
@@ -296,13 +307,13 @@ export function supplyProblem(world: BuildWorld, piece: BeltPiece): "side-loaded
 
 
 /**
- * The pickup cases the game was read in, by layout or refusal and mirroring (both mirrorings of each): the seven
+ * The pickup cases the game was read in, by layout or refusal and mirroring (both mirrorings of each): the eight
  * layouts, a bend, a splitter, in line, and a side-loaded tile. A refusal as `unsupported` (a loader and the like) was
  * not read.
  */
 export const READ_PICKUP_CASES: readonly string[] = [
-    "side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "bend-right-upstream",
-    "bend", "splitter", "inline",
+    "side-straight", "side-entrance", "side-exit", "front-entrance", "front-exit", "over-hood-exit", "front-straight-end",
+    "bend-right-upstream", "bend", "splitter", "inline",
 ];
 
 

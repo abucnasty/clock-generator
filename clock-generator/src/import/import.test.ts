@@ -1483,12 +1483,24 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             `);
         });
         it("the pickup has no near lane", () => {
-            expect(unchanged([...beltRow(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
+            expect(unchanged([...beltRow(), { entity_number: 7, name: "transport-belt", position: { x: 6.5, y: 0.5 }, direction: 4 },
+                { entity_number: 10, name: "long-handed-inserter", position: { x: 7.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 9.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 to chest 1",
-                "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
+                "chest 1: infinity-chest removes true filter [] at 9.5,0.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note pickup:inline 10",
+                "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 7=b1 10=i1 11=c1",
+              ]
+            `);
+        });
+        it("the pickup is in front of the belt's last tile, and takes from both lanes", () => {
+            expect(unchanged([...beltRow(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
+              [
+                "inserter 1: belt 1 lane 1 to chest 1",
+                "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
+                "belt 1: iron-plate dead_end, iron-plate dead_end",
+                "note default:front-end-supply 10",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);

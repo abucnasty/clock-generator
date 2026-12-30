@@ -98,6 +98,7 @@ export const OUTPUT_END_DEFAULT: OutputEndAnswer = "drain";
 /** The fields of the geometry whose value carries a basis, as a note names them */
 export const GEOMETRY_NOTE_FIELDS = [
     "inserter-ends", "pickup", "drop-line", "belt-direction", "side-load-tiles", "belt-type", "lane-end", "flow-direction", "sharing", "copy-offset",
+    "front-end-supply",
 ] as const;
 export type GeometryNoteField = (typeof GEOMETRY_NOTE_FIELDS)[number];
 
