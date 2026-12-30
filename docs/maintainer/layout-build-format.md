@@ -193,9 +193,10 @@ The rule: a number depends only on the blueprint and the stored table, and one t
 The reader completes the table, uses it for the rows, the picture and the questions, and gives it back to save with the build.
 An open question, an answer, the section and the setpoint do not change it. An entity has its number also while it has no row.
 
-- **First table**: when none is stored, each list counts from 1 in the order of the entity numbers. The belts that no items can
-  get onto come after the other belts. These are the belts that no inserter, drill, recycler or loader touches, and that are not
-  connected to a belt that one touches.
+- **First table**: when none is stored, each list counts from 1 in the order of the entity numbers. The belts that no inserter
+  takes from or drops onto come after the other belts, because they never have a row. Such a belt can be a splitter between two
+  belts, which is a belt of its own, or a belt that only a drill or a loader feeds. A belt that waits for an answer has a number
+  and no row, so there can still be a gap between the numbers of the rows.
 - **New entity**: an entity without an entry gets the highest number of its list plus 1. All entries of the table count for the
   highest number. If the highest number is 1,000,000, the entity gets the lowest free number.
 - **Removed entity**: its entry is not used, and the completed table does not have it. The number is used again only if it

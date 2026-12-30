@@ -11,11 +11,6 @@ const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 const WITH_GAPS: Readonly<Record<string, readonly ImportList[]>> = {
     "gleba/rocket-fuel/rocket-fuel-60-build.blueprint": ["inserters", "belts"],
     "gleba/rocket-fuel/rocket-fuel-60.scaffold": ["inserters", "belts"],
-    "science/logistic/logistic-240-build.blueprint": ["belts"],
-    "science/logistic/logistic-240-owner-test-build.blueprint": ["belts"],
-    "science/logistic/logistic-240.scaffold": ["belts"],
-    "science/military/military-240-build.blueprint": ["belts"],
-    "science/military/military-240.scaffold": ["belts"],
 };
 
 function expectSameBuild(text: string, change: Partial<ImportInputs>, known: ImportInputs["answers"] = {}): { build: ImportBuild; answers: ImportInputs["answers"]; numbers: ImportNumbers; renumbered: ImportList[] } {
