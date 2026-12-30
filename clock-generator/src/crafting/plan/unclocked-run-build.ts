@@ -324,7 +324,7 @@ export interface RepeatCertificate {
 
 /** What a planning run with late output hands moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
 export interface LateOutputHandsCheck {
-    /** The window cycles the warm-up's state repeats over; undefined where it proved no repeat */
+    /** The window cycles the warm-up's state repeats over, but for the stock of a chest that only fills; undefined where it proved no repeat */
     repeat_window_cycles: number | undefined;
     /** What the output inserters dropped over those window cycles; undefined where they were not counted */
     output_items: number | undefined;

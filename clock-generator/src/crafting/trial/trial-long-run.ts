@@ -36,6 +36,7 @@ import { withTickPurpose } from '../run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from '../installation';
+import { withRoomForTheOutput } from './room-for-the-output';
 
 /** Ticks a clock is run on its own to see that the build keeps up: ten minutes of game time */
 export const FREE_RUNNING_CHECK_TICKS = 36000;
@@ -533,6 +534,9 @@ export function disturbanceTrialOf(
     swings: FractionalSwings = {},
 ): DisturbanceTrialReport {
     const windows = windowMap(clock_windows);
+    // the trials make far more than the clock's own run: a chest that only fills would be full in the later ones, and its
+    // stock never repeats, so nothing after a loss could be proved
+    config = withRoomForTheOutput(config);
     const check_config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // each loss on a run of its own, so that a clock one loss breaks is not broken for the next
     const runOf = (loss: DisturbanceTrialOptions["loss"], skipped?: readonly SkippedTrial[]): LossOutcome => runClockOnBuild(check_config, windows, window_cycle_ticks, logger, {

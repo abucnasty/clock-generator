@@ -18,7 +18,7 @@ const package_json = JSON.parse(readFileSync(new URL('./package.json', import.me
 const repositoryText = (file: string) => readFileSync(resolve(import.meta.dirname, '..', file), 'utf8')
 const changelog = repositoryText('CHANGELOG.md')
 // The preview of `master` sets `PREVIEW_COMMIT` to the short commit and shows it in a bar; any other value, or none,
-// gives no bar
+// gives no bar. The comparison with Backward Scheduling is only in such a build too
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
 const shipped_wasm = fileURLToPath(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url))
 

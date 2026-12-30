@@ -5,9 +5,7 @@
   "entry": [
     "src/globals.d.ts!",
     // What tools and layers of the layout picture are written with: no part of the Layout view tints or letters an entity yet
-    "src/utils/layoutTools.ts!",
-    // features/comparison: no page imports it yet, and the entry goes when one does
-    "src/features/comparison/index.ts!"
+    "src/utils/layoutTools.ts!"
   ],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
   "ignoreDependencies": ["clock-generator"],

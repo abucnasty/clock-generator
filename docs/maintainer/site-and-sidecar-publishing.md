@@ -26,6 +26,9 @@ The page of the preview has a thin bar at the top: `preview <hash>`. The hash is
 commit that the preview was built from. The build of the `preview` job sets the variable `PREVIEW_COMMIT` for this. The
 build of the `production` job does not set it, so the site of the users has no bar.
 
+The same variable adds `Compare with Backward Scheduling` to the ⋮ menu of a preview. It is off on every visit. The browser check
+(`npm run test:browser`) fails when a build without the variable has this item or its words.
+
 ## A preview of a release or feature branch
 
 A release branch that has more than a commit of `master`, for example a fix, gets a preview from `preview-release.yml`.

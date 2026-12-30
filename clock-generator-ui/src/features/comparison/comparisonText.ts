@@ -1,0 +1,22 @@
+/** The words of the comparison that nothing else on the page has: the browser check fails where a production build holds one of them */
+export const COMPARISON_TEXT = {
+    menuItem: 'Compare with Backward Scheduling',
+    title: 'Comparison with Backward Scheduling',
+    about: 'About the comparison',
+    help: 'The better clock is the one that ranks first in the list of clocks. Time does not count for the rank.',
+    intro: 'Makes clocks for this build in two runs, one after the other: first the generator, then Backward Scheduling alone. Your clocks below stay as they are.',
+    compareAgain: 'Compare again',
+    firstRun: 'Run 1 of 2: Generator',
+    secondRun: 'Run 2 of 2: Backward Scheduling',
+    progress: 'Comparison progress',
+    neither: 'Neither run made a stable clock.',
+    tie: 'The two clocks rank the same.',
+    better: 'Better clock: ',
+    otherUnstable: 'The other run made no stable clock.',
+    itsRunWas: 'Its run was ',
+    table: 'The two runs',
+    firstStable: 'First stable clock',
+    noneYet: 'None yet',
+    cancelledAfter: 'Cancelled after ',
+    bestStatus: 'Status of the best clock',
+} as const;
