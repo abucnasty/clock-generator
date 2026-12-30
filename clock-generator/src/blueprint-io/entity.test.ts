@@ -65,8 +65,7 @@ describe("the items of an entity", () => {
             { id: speed, items: slots({ inventory: 4, stack: 1 }, { inventory: 4, stack: 3, count: 1 }, { inventory: 4, stack: 300 }, { inventory: 1, stack: 0, count: 5 }) },
             { id: { name: "coal", quality: "rare" }, items: slots({ inventory: 4, stack: 1 }) }, { id: { name: "wood" } },
         ] }));
-        const module = { name: "speed-module", quality: "normal" };
-        expect(record.modules).toEqual([null, module, null, module]);
+        expect(record.modules).toStrictEqual([null, speed, null, { ...speed, count: 1 }]);
         expect(record.item_requests).toEqual([
             { item: speed, inventory: 4, slot: 300 }, { item: speed, inventory: 1, slot: 0, count: 5 }, { item: { name: "coal", quality: "rare" }, inventory: 4, slot: 1 }, { item: { name: "wood" } },
         ]);
@@ -76,6 +75,7 @@ describe("the items of an entity", () => {
         [[{ id: speed, items: slots({ inventory: 4, stack: 1 }, { inventory: 4, stack: 300 }, { inventory: 4, stack: 1, count: 2 }) }, { id: { name: "coal" }, items: slots({ inventory: 4, stack: 1 }) }]],
         [[{ id: { ...speed, level: 2 }, new: 1, items: { grid: [1], ...slots({ inventory: 4, stack: 0, new: 2 }, { inventory: 4, stack: 1 }) } }]],
         [[{ id: speed }, { id: speed, items: {} }, { id: speed, items: slots() }, { id: speed, new: 1, items: { grid: [1] } }]],
+        [[{ id: speed, items: slots({ inventory: 4, stack: 0, count: 1 }, { inventory: 4, stack: 1 }) }, { id: { ...speed, quality: "normal" }, items: slots({ inventory: 4, stack: 2 }) }]],
     ])("come back from the record: %j", items => {
         const written = throughRecord(MADE_UP, entity({ items })) as Record<string, unknown>;
         expect(comparable(written)).toEqual(comparable(entity({ items })));

@@ -42,11 +42,11 @@ export function throughRecord<Record extends CommonRecord>(kind: RecordKind<Reco
     return entityOfRecord(kind, opened.record);
 }
 
-/** An entity without what a record may change: circuits, a stated quality "normal" of a request, a stated count of 1, and the order and grouping of requests */
+/** An entity without what a record may change: circuits, and the order and grouping of requests */
 export function comparable({ control_behavior: _circuit, items, ...entity }: Record<string, unknown>): unknown {
     if (!Array.isArray(items)) return { ...entity, ...(items !== undefined && { items }) };
     const requests = items.flatMap(({ id, items: places, ...more }) => (places?.in_inventory ?? [null]).map((place: object | null) =>
-        JSON.stringify([id.name, id.quality ?? "normal", { ...id, name: undefined, quality: undefined }, more, { ...places, in_inventory: undefined }, place && { count: 1, ...place }], (_key, value) =>
+        JSON.stringify([id, more, { ...places, in_inventory: undefined }, place], (_key, value) =>
             typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value)));
     return { ...entity, items: requests.sort() };
 }

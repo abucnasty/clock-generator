@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { ItemRefSchema, MachineConfigurationSchema, RecipeRefSchema } from "../../config/schema-entities";
+import { MachineConfigurationSchema } from "../../config/schema-entities";
 import { strictObject } from "../../config/zod-issues";
 import { value } from "../record/fields";
 import { recordKind, type RecordOfKind } from "../record/kind";
+import { StatedItemSchema, StatedRecipeSchema } from "../record/stated";
 
 const { crafting_speed, productivity, energy_consumption_bonus } = MachineConfigurationSchema.out.shape;
 
@@ -13,11 +14,11 @@ export const MACHINE = recordKind({
     items: { module_inventory: 4 },
     circuit_set: {
         // null: a circuit sets the recipe, and the user has not said which one to calculate with
-        schema: strictObject({ recipe: RecipeRefSchema.nullable() }),
+        schema: strictObject({ recipe: StatedRecipeSchema.nullable() }),
         of: ({ control_behavior, wired }) => wired && control_behavior.set_recipe === true ? { recipe: null } : undefined,
     },
     stated: {
-        fuel: ItemRefSchema,
+        fuel: StatedItemSchema,
         overrides: strictObject({ crafting_speed, productivity, energy_consumption_bonus }).partial(),
     },
 }, ({ entity_number, recipe, circuit_set }) => recipe !== undefined && circuit_set !== undefined && circuit_set.recipe !== null

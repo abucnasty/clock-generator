@@ -6,8 +6,8 @@ import { z } from "zod";
 import { strictObject } from "../../config/zod-issues";
 import { object, value, type FieldValue } from "./fields";
 
-/** The names are text, not only items of the game data: a blueprint can have those of a mod */
-const ModuleSchema = strictObject({ name: z.string(), quality: z.string() });
+/** The names are text, not only items of the game data: a blueprint can have those of a mod. The quality and the count are there only where the blueprint states them. */
+const ModuleSchema = strictObject({ name: z.string(), quality: z.string().optional(), count: z.literal(1).optional() });
 export type StoredModule = z.output<typeof ModuleSchema>;
 
 /** By slot, `null` for an empty one */

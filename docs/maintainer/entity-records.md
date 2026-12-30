@@ -25,6 +25,8 @@ what the user added. The site does not save builds in this format yet: it saves 
 
 - A record has only stated values. Absent, `null`, `false`, `0` and an empty list are different statements, so no schema
   of a record has a default.
+- A module has a `quality` and a `count` only where the blueprint states them. An item or a recipe that the user stated always has
+  its quality.
 - A setting of the game has the game's key and shape. Only `items` is different: a record has `modules` by slot and
   `item_requests`.
 - `blueprint_rest` holds each key that the record does not own. There is one for the record and one inside each owned
@@ -47,7 +49,6 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 
 - The circuits are gone.
 - `items` can have its requests in another order, and requests for the same item can be one request.
-- A module with the stated quality `normal` or the stated count 1 has neither after that. Both mean the same in the game.
 
 ## Format
 
@@ -107,7 +108,7 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    | `blueprint` | The game's keys that the kind owns, all optional. `value(schema)` for a plain value, `object(needed, optional)` for a value with keys, `rows(needed, optional)` for a list of them |
    | `items` | `{ module_inventory }` for a kind with modules, `{}` for a kind with other requests only. Leave it out if nothing reads the requests |
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
-   | `stated` | What only the user states, all optional. Use the schemas of the configuration |
+   | `stated` | What only the user states, all optional. Use the schemas of the configuration that add no default, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
 
    Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
    strict. A kind has one `circuit_set` and cannot use the name of a common field.

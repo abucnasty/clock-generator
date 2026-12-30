@@ -70,7 +70,7 @@ describe("a stored machine", () => {
     });
 
     it.each([
-        [{ speed: 1 }, "speed"], [{ position: { x: 1, y: 1, z: 1 } }, "position.z"], [{ modules: [{ ...gear, count: 1 }] }, "modules.0.count"],
+        [{ speed: 1 }, "speed"], [{ position: { x: 1, y: 1, z: 1 } }, "position.z"], [{ modules: [{ ...gear, level: 1 }] }, "modules.0.level"],
         [{ item_requests: [{ item: { ...gear, level: 1 } }] }, "item_requests.0.item.level"], [{ item_requests: [{ item: gear, stack: 1 }] }, "item_requests.0.stack"],
         [{ circuit_set: { recipe: null, filters: [] } }, "circuit_set.filters"], [{ circuit_set: { recipe: { ...gear, level: 1 } } }, "circuit_set.recipe.level"],
         [{ fuel: { ...gear, count: 1 } }, "fuel.count"], [{ overrides: { speed: 1 } }, "overrides.speed"],
@@ -86,8 +86,8 @@ describe("a stored machine", () => {
 
     it.each([
         [{ entity_number: 1.5 }, "entity_number"], [{ kind: "drill" }, "kind"], [{ prototype: null }, "prototype"], [{ position: { x: 1, y: "1" } }, "position.y"], [{ direction: 16 }, "direction"], [{ mirror: null }, "mirror"],
-        [{ quality: 1 }, "quality"], [{ number: 0 }, "number"], [{ number: 1_000_001 }, "number"], [{ recipe: null }, "recipe"], [{ recipe_quality: 1 }, "recipe_quality"], [{ modules: [1] }, "modules.0"],
-        [{ item_requests: [{ item: gear, slot: 1 }] }, "item_requests.0"], [{ circuit_set: null }, "circuit_set"], [{ fuel: null }, "fuel"], [{ overrides: { crafting_speed: 0 } }, "overrides.crafting_speed"],
+        [{ quality: 1 }, "quality"], [{ number: 0 }, "number"], [{ number: 1_000_001 }, "number"], [{ recipe: null }, "recipe"], [{ recipe_quality: 1 }, "recipe_quality"], [{ modules: [1] }, "modules.0"], [{ modules: [{ name: "speed-module", count: 2 }] }, "modules.0.count"],
+        [{ item_requests: [{ item: gear, slot: 1 }] }, "item_requests.0"], [{ circuit_set: null }, "circuit_set"], [{ fuel: null }, "fuel"], [{ fuel: { name: "a/b", quality: "normal" } }, "fuel.name"], [{ fuel: { name: "coal", quality: "a mod's" } }, "fuel.quality"], [{ overrides: { crafting_speed: 0 } }, "overrides.crafting_speed"],
         [{ overrides: { productivity: -1 } }, "overrides.productivity"], [{ overrides: { energy_consumption_bonus: -81 } }, "overrides.energy_consumption_bonus"], [{ blueprint_rest: [] }, "blueprint_rest"],
     ])("refuses the wrong value in %j", (more, field) => {
         expect(refusalOf(more)).toEqual({ kind: "refused", path: `entities.3.${field}`, reason: `The field entities.3.${field} has a wrong value.` });
@@ -96,6 +96,9 @@ describe("a stored machine", () => {
     it("names a missing field", () => {
         expect(readRecord(MACHINE, { ...stored, position: undefined })).toEqual({ kind: "refused", path: "position", reason: "The build does not have the field position." });
         expect(refusalOf({ circuit_set: {} })).toMatchObject({ reason: "The build does not have the field entities.3.circuit_set.recipe." });
+        // a quality is never added for the user
+        expect(refusalOf({ fuel: { name: "coal" } })).toMatchObject({ reason: "The build does not have the field entities.3.fuel.quality." });
+        expect(refusalOf({ circuit_set: { recipe: { name: "pipe" } } })).toMatchObject({ reason: "The build does not have the field entities.3.circuit_set.recipe.quality." });
     });
 
     it("refuses a recipe for a circuit where the blueprint saved one", () => {

@@ -47,7 +47,7 @@ export function storedItems(items: unknown, module_inventory?: number): StoredIt
             const slot = moduleSlotOf(row, module_inventory);
             // a second module in one slot is wrong in the game, and the import says so: both are kept
             if (slot === undefined || modules[slot] !== undefined) item_requests.push(row);
-            else modules[slot] = { name: row.item.name, quality: row.item.quality ?? "normal" };
+            else modules[slot] = { ...(row.item as StoredModule), ...(row.count !== undefined && { count: 1 }) };
         }
     }
     return {
@@ -61,7 +61,7 @@ export function storedItems(items: unknown, module_inventory?: number): StoredIt
 export function writtenItems({ modules, item_requests }: StoredItems, module_inventory?: number): Json[] | undefined {
     const requests: Json[] = [], by_item = new Map<string, Json[]>();
     const rows: ItemRequest[] = (modules ?? []).flatMap((held, slot) => held === null ? []
-        : [{ item: { name: held.name, ...(held.quality !== "normal" && { quality: held.quality }) }, inventory: module_inventory, slot }]);
+        : [{ item: { name: held.name, ...(held.quality !== undefined && { quality: held.quality }) }, inventory: module_inventory, slot, count: held.count }]);
     for (const { item, inventory, slot, count, blueprint_rest } of [...rows, ...item_requests ?? []]) {
         const id = writtenValue(REQUESTED_ITEM, item);
         if (slot === undefined) {
