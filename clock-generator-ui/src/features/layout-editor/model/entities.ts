@@ -45,7 +45,7 @@ const KIND_OF: Readonly<Record<EntityKind | 'other', SettingsKind>> = {
 };
 const LIST_OF: Readonly<Partial<Record<SettingsKind, ImportList>>> = { machine: 'machines', drill: 'drills', inserter: 'inserters', belt: 'belts', chest: 'chests' };
 
-export const settingsKindOf = (name: string): SettingsKind => KIND_OF[entityKindOf(name)];
+const settingsKindOf = (name: string): SettingsKind => KIND_OF[entityKindOf(name)];
 
 export const blueprintEntitiesOf = (build: LayoutBuild): readonly BlueprintEntity[] => (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
 

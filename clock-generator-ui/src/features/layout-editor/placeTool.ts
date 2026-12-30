@@ -8,7 +8,7 @@ const CAN = '#37b26c', CANNOT = '#e5534b';
 const TURNS = new Set(['inserter', 'machine', 'drill', 'belt', 'underground', 'splitter', 'loader']);
 
 /** The centre of an entity whose middle is nearest to a point: on a tile's middle along an odd side, on a line along an even one */
-export function placeNear(point: { x: number; y: number }, name: string, direction: number): { x: number; y: number } {
+function placeNear(point: { x: number; y: number }, name: string, direction: number): { x: number; y: number } {
     const [width, height] = tileSizeOf(name) ?? [1, 1];
     const lies = direction === 4 || direction === 12;
     const along = (value: number, size: number) => Math.round(size) % 2 === 1 ? Math.floor(value) + 0.5 : Math.round(value);

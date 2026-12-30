@@ -19,6 +19,8 @@
     "src/components/colors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
+    // useEditor, EDITOR_PARTS and their types: only App.layoutBuild.test.tsx, which fills each slot, takes them from here
+    "src/features/layout-editor/index.ts": ["exports", "types"],
     // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
     "src/utils/announcer.ts": ["exports"],
     // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache

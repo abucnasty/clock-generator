@@ -12,7 +12,7 @@ const piecesOf = (entities: readonly EditorEntity[], { kind, id, entity_number }
     kind === 'belt' && id !== null ? entities.filter(it => it.kind === kind && it.id === id).map(it => it.entity_number) : [entity_number];
 
 /** One entity: a click selects it, and pointing at it is told to the picture. The parts' marks stand at its end. */
-export function RegisterRow({ entity, lead, indent = false, children }: { entity: EditorEntity; lead: ReactNode; indent?: boolean; children: ReactNode }) {
+function RegisterRow({ entity, lead, indent = false, children }: { entity: EditorEntity; lead: ReactNode; indent?: boolean; children: ReactNode }) {
     const { entities, selection, select, point } = useEditor();
     const marks = entriesOf(useEditorParts(), part => part.marks);
     const { nameOf } = useEntityWords();
@@ -77,7 +77,7 @@ function EntityRow({ entity }: { entity: EditorEntity }) {
 
 const isInserter = (entity: EditorEntity): entity is EntityOf<'inserter'> => entity.kind === 'inserter';
 
-export function RegisterSection({ title, children }: { title: string; children: ReactNode }) {
+function RegisterSection({ title, children }: { title: string; children: ReactNode }) {
     return <Box component="section" aria-label={title} sx={{ pb: 1 }}>
         <Typography component="h3" variant="subtitle2" sx={{ px: 1.75, pt: 1.5, pb: 0.75, fontWeight: 700 }}>{title}</Typography>
         {children}
