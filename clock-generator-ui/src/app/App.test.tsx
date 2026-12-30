@@ -26,7 +26,7 @@ import type { EngineAnswers, EngineQuery, PlannedResponse, ValidationFailedRespo
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { partOf } from '@/test/testPart';
 
-const part = partOf('App', 'edits');
+const part = partOf('App', 'edits', 'comparison');
 
 // These tests mount the full page and can switch builds and generate several times on a shared CI runner.
 vi.setConfig({ testTimeout: 20_000 });
@@ -45,8 +45,12 @@ const saveClock = vi.hoisted(() => vi.fn());
 let failPlan: ((message?: string) => void) | undefined;
 let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
+/** Called for each worker the page makes */
+const workerMade = vi.fn();
+const preview_build = vi.hoisted(() => ({ IS_PREVIEW_BUILD: false }));
 const validateBuild = vi.fn((request: Validate) => worker(request));
 
+vi.mock('@/utils/previewBuild', () => preview_build);
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -66,6 +70,7 @@ vi.mock('@/worker/engineClient', () => ({
         return new Promise(() => {});
     },
     createSimulationWorker: () => {
+        workerMade();
         const port = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void),
             onerror: null,
@@ -143,6 +148,8 @@ beforeEach(() => {
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
+    workerMade.mockClear();
+    preview_build.IS_PREVIEW_BUILD = false;
     saveClock.mockClear();
     failPlan = undefined;
     finishProof = undefined;
@@ -1160,4 +1167,74 @@ if (part === 'main') it('withdraws a comparison when switching to a duplicate of
     } finally {
         vi.unstubAllEnvs();
     }
+});
+
+if (part === 'comparison') describe('the comparison with Backward Scheduling', () => {
+    const NAME = 'Compare with Backward Scheduling';
+    const card = () => screen.queryByRole('region', { name: 'Comparison with Backward Scheduling' });
+    const cardButton = (name: string) => within(card()!).getByRole<HTMLButtonElement>('button', { name });
+    const barButtons = () => ['Check only', 'Generate'].map(name => header().getByText<HTMLButtonElement>(name, { selector: 'button' }).disabled);
+    const openPreview = async () => {
+        preview_build.IS_PREVIEW_BUILD = true;
+        saveGearBuild();
+        await mountApp();
+    };
+    const compare = async () => {
+        await click(cardButton('Compare'));
+        await waitFor(() => expect(planBuild).toHaveBeenCalledOnce());
+    };
+
+    it('is not in the menu of a build that is no preview', async () => {
+        saveGearBuild();
+        await mountApp();
+        await click(header().getByLabelText('More options'));
+        within(openMenu()).getByText('Developer tools');
+        expect(within(openMenu()).queryByText(NAME)).toBeNull();
+    });
+
+    it('is off on a preview, and makes no worker until Compare is pressed', async () => {
+        await openPreview();
+        const page_workers = workerMade.mock.calls.length;
+        expect(card()).toBeNull();
+        await generate();
+        const with_generate = workerMade.mock.calls.length;
+        await act(async () => failPlan!());
+        await click(screen.getByRole('button', { name: 'Configure' }));
+        await moreOptions(NAME);
+        expect(screen.getByRole('button', { name: 'Results' }).getAttribute('aria-pressed')).toBe('true');
+        expect(cardButton('Compare').disabled).toBe(false);
+        expect(with_generate).toBe(page_workers);
+        expect(workerMade).toHaveBeenCalledTimes(page_workers);
+        planBuild.mockClear();
+        await compare();
+        expect(workerMade.mock.calls.length).toBeGreaterThan(page_workers);
+    });
+
+    it('turns Generate and Check off while it runs, and is off while they run', async () => {
+        await openPreview();
+        await moreOptions(NAME);
+        await compare();
+        expect(barButtons()).toEqual([true, true]);
+        await click(cardButton('Cancel'));
+        within(card()!).getByText('Comparison cancelled.');
+        expect(barButtons()).toEqual([false, false]);
+        await generate();
+        expect(cardButton('Compare again').disabled).toBe(true);
+    });
+
+    it('ends with its result when the build changes, and when it is turned off', async () => {
+        await openPreview();
+        await moreOptions(NAME);
+        await compare();
+        await act(async () => { fireEvent.contextMenu(document.querySelector(`#${ELEMENT_IDS.targetItem}`)!); });
+        within(card()!).getByText(/^Makes clocks for this build in two runs/);
+        // the build without a setpoint has a problem, to which Generate would lead
+        expect(cardButton('Compare').disabled).toBe(true);
+        await undo();
+        planBuild.mockClear();
+        await compare();
+        await moreOptions(NAME);
+        expect(card()).toBeNull();
+        expect(barButtons()).toEqual([false, false]);
+    });
 });
