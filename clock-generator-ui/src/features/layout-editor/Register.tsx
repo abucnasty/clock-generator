@@ -1,7 +1,7 @@
 import { Box, Button, Link, ToggleButton, Typography } from '@mui/material';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
-import { FIRST_MACHINES } from './placeTool';
+import { FIRST_MACHINES } from './placing/palette';
 
 /** What an empty grid offers to begin with */
 function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryExample: () => void }) {

@@ -6,11 +6,12 @@ import NearMe from '@mui/icons-material/NearMe';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
 import { LayersMenu } from './pictureLayers/LayersMenu';
+import { AddEntityTray } from './placing/AddEntityTray';
 
 const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, whiteSpace: 'nowrap' } as const;
 
-function BarToggle({ value, on, onClick, children, ...aria }: { value: string; on: boolean; onClick: () => void; children: ReactNode; 'aria-expanded'?: boolean }) {
-    return <ToggleButton value={value} selected={on} size="small" onClick={onClick} sx={BAR_BUTTON} {...aria}>{children}</ToggleButton>;
+function BarToggle({ value, on, disabled, onClick, children, ...aria }: { value: string; on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; 'aria-expanded'?: boolean }) {
+    return <ToggleButton value={value} selected={on} disabled={disabled} size="small" onClick={onClick} sx={BAR_BUTTON} {...aria}>{children}</ToggleButton>;
 }
 
 /** The bar above the picture, and under it what Add entity offers */
@@ -35,8 +36,8 @@ export function EditorToolbar() {
                 {in_hand?.adds && in_hand.icon ? <Box component="span" sx={{ display: 'inline-flex', mr: 0.75 }}><FactorioIcon name={in_hand.icon} size={18} alt="" /></Box> : <Add sx={{ fontSize: 16, mr: 0.5 }} />}
                 Add entity<ArrowDropDown sx={{ fontSize: 18, mr: -0.5 }} />
             </BarToggle>
-            {tools.filter(tool => !tool.adds).map(({ key, label, icon }) => (
-                <BarToggle key={key} value={key} on={editor.tool === key} onClick={() => editor.takeTool(editor.tool === key ? null : key)}>
+            {tools.filter(tool => !tool.adds).map(({ key, label, icon, needs_entities }) => (
+                <BarToggle key={key} value={key} on={editor.tool === key} disabled={needs_entities && is_empty} onClick={() => editor.takeTool(editor.tool === key ? null : key)}>
                     {icon && <Box component="span" sx={{ display: 'inline-flex', mr: 0.75 }}><FactorioIcon name={icon} size={18} alt="" /></Box>}{label}
                 </BarToggle>
             ))}
@@ -48,13 +49,6 @@ export function EditorToolbar() {
             {plain('Turn', editor.turn, in_hand === null && nothing)}
             {plain('Remove', editor.remove, nothing)}
         </Box>
-        {adding && <Box role="group" aria-label="Add entity" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1.25, py: 0.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>
-            {added.map(({ key, label, icon }) => (
-                <ToggleButton key={key} value={key} size="small" selected={editor.tool === key} onClick={() => editor.takeTool(editor.tool === key ? null : key)}
-                    sx={{ border: 0, flexDirection: 'column', px: 1.25, py: 0.5, fontSize: 12, lineHeight: 1.3 }}>
-                    {icon && <FactorioIcon name={icon} size={26} alt="" />}{label}
-                </ToggleButton>
-            ))}
-        </Box>}
+        {adding && <AddEntityTray tools={added} />}
     </>;
 }

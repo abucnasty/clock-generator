@@ -47,7 +47,8 @@ export function PictureFoot() {
     return <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, minHeight: 46, bgcolor: 'var(--studio-bar)', borderTop: '1px solid var(--studio-frame)' }}>
         {held !== undefined ? <>
             {held.icon && <FactorioIcon name={held.icon} size={22} alt="" />}
-            <Typography variant="body2" sx={{ flex: 1, fontWeight: 600 }}>{held.label}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{held.label}</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{held.hint}</Typography>
             <Button size="small" color="inherit" variant="outlined" onClick={() => takeTool(null)}>Cancel</Button>
         </> : selected !== null ? <ItemWay subject={selected} />
             : <Typography variant="body2" color="textSecondary">{selection.size > 0 ? `${countOf(selection.size, 'entity', 'entities')} selected` : ''}</Typography>}

@@ -35,7 +35,7 @@ interface LayoutEditorProps {
 
 const COLUMN = { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 } as const;
 
-const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' } as const;
+const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height) - var(--preview-bar-height, 0px))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' } as const;
 
 /** Where a key belongs to what is typed in, or to a dialog over the page */
 const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]') !== null;

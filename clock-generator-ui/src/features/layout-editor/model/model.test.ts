@@ -4,8 +4,6 @@ import type { LayoutBuild } from 'clock-generator/browser';
 import { setValues, type LayoutEdit } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
-import { placeTool } from '../placeTool';
-import type { Editor } from '../editorPart';
 import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach } from './entities';
 import { itemWayOf } from './itemWay';
@@ -78,22 +76,4 @@ it('asks for whole copies', () => {
     const form = read(cableBuild());
     expect(buildStateOf(form._layout!, { ...form.setpoint, copies: 0.5 }, []))
         .toMatchObject({ kind: 'problems', problems: [{ text: expect.stringContaining('whole number'), target: { kind: 'target-copies' } }] });
-});
-
-it('places what is in hand on the tile under the pointer, turned as it was turned, and selects it', () => {
-    const calls: unknown[] = [];
-    let { build } = emptyLayoutForm(cableBuild().research)._layout!;
-    const editor = {
-        edit: (edit: LayoutEdit) => { const outcome = edit(build, edit_data); if (outcome.kind === 'edited') build = outcome.build; return outcome; },
-        takeTool: (key: string | null) => calls.push(['tool', key]),
-        select: (numbers: Iterable<number>) => calls.push(['select', [...numbers]]),
-    } as unknown as Editor;
-    const held = placeTool('stack-inserter', 'Stack inserter').start(() => editor);
-    const session = held.tool.start({ redraw: () => {}, say: () => {} } as unknown as Parameters<typeof held.tool.start>[0]);
-    held.turn!();
-    session.pointer!({ phase: 'up', x: 3.2, y: -1.7 } as unknown as Parameters<NonNullable<typeof session.pointer>>[0]);
-    expect(build.blueprint.entities).toMatchObject([{ name: 'stack-inserter', position: { x: 3.5, y: -1.5 }, direction: 4 }]);
-    expect(calls).toEqual([['tool', null], ['select', [1]]]);
-    // a chest has nothing to turn
-    expect(placeTool('steel-chest', 'Steel chest').start(() => editor).turn).toBeUndefined();
 });

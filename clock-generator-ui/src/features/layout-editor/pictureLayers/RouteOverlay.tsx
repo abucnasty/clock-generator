@@ -71,7 +71,8 @@ export function RouteOverlay() {
     const canvas = useRef<HTMLCanvasElement>(null);
     const hovered = useHoveredBelt(place, tool === null);
     const [first] = pointed;
-    const belt = hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
+    // what is in hand is looked at then, also where it is a piece of the belt itself
+    const belt = tool !== null ? null : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
     const key = belt === null ? null : beltKeyOf(scene, belt);
     // another piece of the same belt has the same route
     // eslint-disable-next-line react-hooks/exhaustive-deps

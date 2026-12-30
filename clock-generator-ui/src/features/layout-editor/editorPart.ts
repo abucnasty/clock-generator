@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType } from 'react';
-import type { EditOutcome, LayoutEdit } from 'clock-generator/light';
+import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { BuildView } from '@/components/BuildPanel';
 import type { PictureLook } from '@/utils/layoutLook';
@@ -70,6 +70,12 @@ export interface EditorTool {
     icon?: string;
     /** An entry of Add entity. Without it the tool is a button of its own in the bar. */
     adds?: boolean;
+    /** The group of Add entity that it is an entry of, with the prototype whose icon the group has. Entries with the same label are one group. */
+    group?: { label: string; icon: string };
+    /** How it is used, under the picture while it is in hand */
+    hint?: string;
+    /** Not offered on an empty grid */
+    needs_entities?: boolean;
     /** Called once each time the tool is taken. `editor` gives the editor as it is at that moment, also later on. */
     start: (editor: () => Editor) => HeldTool;
 }
@@ -118,6 +124,10 @@ export interface Editor {
 
     /** Makes one edit, which is one step of Undo. A refusal is told to the user. Edits in a row with the same `joins` are one step. */
     edit: (edit: LayoutEdit, joins?: string) => EditOutcome | null;
+    /** What the edit would give, without making it or telling the user; null until the game data is there */
+    tryEdit: (edit: LayoutEdit) => EditOutcome | null;
+    /** What the edits need of the game data; null until it is there */
+    edit_data: EditData | null;
     undo: () => void;
     redo: () => void;
     can_undo: boolean;

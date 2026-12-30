@@ -64,6 +64,8 @@ const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === 
 /** The pictures and the look that everything is drawn with */
 type Shown = RoutePaintOptions & Pick<PictureSurface, 'icon'>;
 
+const withEnds = (look: PictureLook = DEFAULT_LOOK): PictureLook => ({ ...look, inserters: { ...look.inserters, drops: true, pickups: true } });
+
 /** What a layer and a tool draw on, for one paint */
 function surfaceOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: RouteCamera, size: ViewSize, options: Shown, now: number): PictureSurface {
     const scale = camera.zoom * LAYOUT_TILE_PX;
@@ -72,7 +74,7 @@ function surfaceOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: Rou
         at: ({ x, y }) => ({ x: x * scale + camera.x, y: y * scale + camera.y }),
         boxOf: (rect, pad = 0) => ({ x: rect.min_x * scale + camera.x - pad, y: rect.min_y * scale + camera.y - pad, width: (rect.max_x - rect.min_x) * scale + 2 * pad, height: (rect.max_y - rect.min_y) * scale + 2 * pad }),
         inView: () => queryRouteScene(scene, visibleTiles(camera, size)).items,
-        drawItems: (items, by) => paintSceneItems(ctx, scene, items, camera, options, by),
+        drawItems: (items, by, with_ends = false) => paintSceneItems(ctx, scene, items, camera, with_ends ? { ...options, look: withEnds(options.look) } : options, by),
     };
 }
 
