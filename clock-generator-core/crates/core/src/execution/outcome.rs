@@ -272,7 +272,7 @@ pub struct TransferPlan {
 /// `LateOutputHandsCheck`: what a planning run with late output hands moved over the repeat its warm-up proved
 #[derive(Debug, Clone, PartialEq)]
 pub struct LateOutputHandsCheck {
-    /// The window cycles the warm-up's state repeats over; none where it proved no repeat
+    /// The window cycles the warm-up's state repeats over, but for the stock of a chest that only fills; none where it proved no repeat
     pub repeat_window_cycles: Option<f64>,
     /// What the output inserters dropped over those window cycles; none where they were not counted
     pub output_items: Option<f64>,
@@ -284,6 +284,7 @@ pub struct LateOutputHandsCheck {
 /// `lateOutputHandsCheckOf` (unclocked-run.ts 1834-1859): where the warm-up's state repeats every p window cycles, what
 /// the output inserters dropped over the p window cycles that end with the recorded one (from the warm-up's window-cycle
 /// start `at_cycle_starts[first]` to `dropped_at_recorded_end`) against the expected output a window cycle times p.
+/// The state repeats without the stock of a chest that only fills (`FinishedWarmUp.late_repeat_ticks`).
 /// Nothing counted (`holds` false) where no repeat was proved, where the repeat or the warm-up is not a whole number of
 /// window cycles, where the repeat reaches the tick budget or where its first window cycle was not read.
 pub(super) fn late_output_hands_check_of(w: f64, repeat_ticks: Option<i64>, warm_up_ran: u64, at_cycle_starts: &[f64], dropped_at_recorded_end: f64, expected_a_cycle: f64) -> LateOutputHandsCheck {
