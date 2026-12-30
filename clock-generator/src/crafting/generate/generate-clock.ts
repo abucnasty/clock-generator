@@ -1,4 +1,5 @@
-import { bestOfContainerWindows, highestContainerSwingCount, type ContainerWindows } from "../plan/container-windows";
+import { bestOfContainerWindows, highestContainerSwingCount } from "./container-ways";
+import type { ContainerWindows } from "../plan/container-windows";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "./output-swing-pass";
 import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "../plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
