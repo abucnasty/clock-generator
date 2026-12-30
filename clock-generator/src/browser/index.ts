@@ -431,3 +431,5 @@ export { layoutBuildOfPaste } from "../layout-build/of-paste";
 export type { PasteChoices } from "../layout-build/of-paste";
 export type { BeltAdditionQuestion } from "../layout-build/belt-additions";
 export type { BeltAddition, CircuitKind, EntityAddition, LaneAddition, LayoutBuild, LayoutBuildRefusal } from "../layout-build/schema";
+// what the edits of the light entry need of the game data
+export { editDataOf } from "../layout-build/edits/edit-data";

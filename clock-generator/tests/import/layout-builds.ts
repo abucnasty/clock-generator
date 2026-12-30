@@ -1,6 +1,7 @@
 /** What the tests of a build saved as its blueprint and additions share: the import of a paste, the way through a saved text, and small blueprints */
 import fs from "node:fs";
 import path from "node:path";
+import { expect } from "vitest";
 import { encodeBlueprintFileBrowser } from "../../src/blueprints/serde-browser";
 import type { FactorioData } from "../../src/data/factorio-data-types";
 import { followRowNumbers } from "../../src/config/row-numbers";
@@ -93,14 +94,40 @@ export function inPasteNumbers(read: ImportBuild, paste: ImportBuild): { taken: 
         machines: own("machines", machines), drills: { configs: own("drills", drills) }, inserters: own("inserters", inserters), belts: own("belts", belts), chests: own("chests", chests), research,
         ...(output_lines && { output_lines }), ...(fluid_topology && { fluid_topology }),
     }, numberOf);
-    // the belts of a suggested rate, which are in no configuration, and those that the text of its limit names
+    // the belts of a suggested rate, which are in no configuration, and what the text of its limit names, as in "Machines 1, 2 and 4"
+    const inText = (text: string) => text.replace(/\b(machine|drill|inserter|belt|chest)(s?) (\d+(?:(?:, | and )\d+)*)/gi, (_, name: string, plural: string, ids: string) =>
+        `${name}${plural} ${ids.replace(/\d+/g, id => String(numberOf(`${name.toLowerCase()}s` as ImportList, Number(id))))}`);
     const { belt_limit, build_limit } = rest.suggested_target ?? {};
     const suggested_target = rest.suggested_target && { ...rest.suggested_target,
         ...(belt_limit && { belt_limit: {
             ...belt_limit, belt_id: numberOf("belts", belt_limit.belt_id)!, ...(belt_limit.lanes && { lanes: belt_limit.lanes.map(lane => ({ ...lane, belt: numberOf("belts", lane.belt)! })) }),
         } }),
-        ...(build_limit && { build_limit: { ...build_limit, text: build_limit.text?.replace(/\bbelt (\d+)/g, (_, id) => `belt ${numberOf("belts", Number(id))}`) ?? null } }),
+        ...(build_limit && { build_limit: { ...build_limit, text: build_limit.text === null ? null : inText(build_limit.text) } }),
     };
     const renumbered = (["machines", "drills", "inserters", "belts", "chests"] as const).filter(list => [...paste_number].some(([key, id]) => key.startsWith(`${list}:`) && key !== `${list}:${id}`));
     return { taken: { ...rest, suggested_target, output_lines, ...followed, drills: followed.drills.configs } as Partial<ReturnType<typeof takenOf>>, renumbered };
+}
+
+/** The picture, the table, the questions and the rows call each entity by one number */
+export function expectOneNumber({ build, belt_tiles, questions, numbers }: LayoutBuildRead): void {
+    for (const { entities, layout: { lines, drills, inserter_lines, held_back } } of build.whole ? [build, build.whole] : [build]) {
+        for (const { entity_number, row } of entities) if (row !== undefined) expect([row.list, entity_number, row.id]).toEqual([row.list, entity_number, numbers[row.list][entity_number]]);
+        for (const { first, place, belt } of lines) expect([first, place, belt ?? place]).toEqual([first, numbers.belts[first], numbers.belts[first]]);
+        for (const { entity_number, place, drill } of drills) expect([place, drill ?? place]).toEqual([numbers.drills[entity_number], numbers.drills[entity_number]]);
+        const held = new Map(held_back.inserters.map(inserter => [inserter.id, inserter]));
+        for (const { entity_number, id, held_back: waits, source_line, sink_line } of inserter_lines) {
+            expect([entity_number, id]).toEqual([entity_number, numbers.inserters[entity_number]]);
+            const row = waits ? held.get(id)! : [...build.inserters, ...build.whole?.inserters ?? []].find(inserter => inserter.id === id)!;
+            if (source_line !== null) expect(row.source.id).toBe(numbers.belts[source_line]);
+            if (sink_line !== null) expect(row.sink.id).toBe(numbers.belts[sink_line]);
+        }
+        const open_lines = lines.filter(({ belt }) => belt === null).map(({ place }) => place);
+        const open_drills = drills.filter(({ drill }) => drill === null).map(({ place }) => place);
+        expect(open_lines).toEqual(expect.arrayContaining(held_back.belts.map(({ id }) => id)));
+        expect(open_drills).toEqual(expect.arrayContaining(held_back.drills.map(({ id }) => id)));
+    }
+    for (const { entity_number, line } of belt_tiles) expect(numbers.belts[entity_number]).toBe(numbers.belts[line]);
+    for (const { kind, subject } of questions) if (kind !== "output-end") {
+        expect(subject.label).toBe(kind === "drill-ore" ? `Drill ${numbers.drills[subject.entity_number]}` : `Belt ${numbers.belts[subject.entity_number]}`);
+    }
 }

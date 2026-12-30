@@ -172,7 +172,7 @@ const MACHINE_TYPES = ["assembling-machine", "furnace", "lab"];
 const BELT_TYPES = ["transport-belt", "underground-belt", "splitter", "loader", "loader-1x1"];
 const CHEST_TYPES = ["container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon", "rocket-silo"];
 /** Vehicles stand anywhere: they are passed through, not placed */
-const OFF_GRID_TYPES = ["car", "cargo-wagon"];
+export const OFF_GRID_TYPES: readonly string[] = ["car", "cargo-wagon"];
 const PIECE_KINDS: Record<string, PieceKind> = {
     "transport-belt": "belt",
     "underground-belt": "underground",
