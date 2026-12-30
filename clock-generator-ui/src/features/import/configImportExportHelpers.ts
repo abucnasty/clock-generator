@@ -13,6 +13,8 @@ import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
+export const EDITED_MEANWHILE_MESSAGE = 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
+
 export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
 
 export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
@@ -91,6 +93,8 @@ export interface ConfigImportExportProps {
     layout_build?: LayoutBuildFile | null;
     /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
     onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string) => void;
+    /** Watches the open build from the choice of a file on: whether it is saved as its blueprint, and whether it was edited since */
+    watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
     onApplyPaste: (form: ConfigFormData) => void;
     onReset: () => void;

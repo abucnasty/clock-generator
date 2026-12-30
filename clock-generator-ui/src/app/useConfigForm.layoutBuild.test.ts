@@ -130,6 +130,7 @@ it('takes edits back and does them again with all their additions, and counts no
     // a new edit ends what Redo had
     act(() => layoutOf(page).undo());
     setSpeed(page, 9);
+    await settle();
     expect(layoutOf(page).can_redo).toBe(false);
 });
 
@@ -219,3 +220,58 @@ it('changes the build and not its rows alone', async () => {
     expect(layoutOf(page)).toMatchObject({ can_undo: true, build: { advanced: { search_for_fewer_wake_ups: true } } });
     expect(page.result.current.engine_config.overrides).toEqual({ search_for_fewer_wake_ups: true });
 });
+
+/** Another tab saves the build, or deletes it with null */
+function otherTab(id: string, build: LayoutBuild | null) {
+    const text = build === null ? null : JSON.stringify(build);
+    if (text === null) localStorage.removeItem(buildKey(id));
+    else localStorage.setItem(buildKey(id), text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: buildKey(id), newValue: text, storageArea: localStorage })); });
+}
+/** As a paste is saved before its first read, so each read has numbers to add */
+const unnumbered = (items_per_second?: number): LayoutBuild => { const { numbers: _numbers, ...build } = cableBuild(items_per_second); void _numbers; return build; };
+
+it.each([['saved', cableBuild(7)], ['deleted', null]])('does not write a read over the build that another tab %s meanwhile, but does write the next edit', async (_what, other) => {
+    const page = await open();
+    is_holding = true;
+    place(page, 3);
+    otherTab('cable', other);
+    await held[0].answer();
+    expect(layoutOf(page).read?.kind).toBe('read');
+    expect(stored('cable')).toEqual(other);
+    if (other !== null) expect(page.result.current.library.conflict.status).toBe('raised');
+    setSpeed(page, 12.5);
+    expect(stored('cable')).toEqual(layoutOf(page).build);
+});
+
+it('does not write its first read over what another tab saved while the page started', async () => {
+    is_holding = true;
+    const page = await open({ cable: unnumbered() });
+    otherTab('cable', cableBuild(7));
+    await held[0].answer();
+    expect(page.result.current.is_loaded).toBe(true);
+    expect(stored('cable')).toEqual(cableBuild(7));
+    expect(page.result.current.library.conflict.status).toBe('raised');
+});
+
+it.each([['saved', cableBuild(7)], ['deleted', null]])('opens no earlier version of a build that another tab %s while it was read', async (_what, other) => {
+    const page = await open({ cable: saved_build, other: unnumbered(2) });
+    is_holding = true;
+    let opened: boolean | undefined;
+    act(() => { void page.result.current.library.openBuild('other').then(done => { opened = done; }); });
+    otherTab('other', other);
+    await held[0].answer();
+    if (other !== null) await held[1].answer();
+    expect(opened).toBe(other !== null);
+    expect(page.result.current.config.setpoint.items_per_second).toBe(other === null ? 4 : 7);
+    expect(stored('other')).toEqual(other);
+});
+
+it.each([{}, { setpoint: null }, { setpoint: { item: 5, items_per_second: 'x', copies: 1 } }, { setpoint: cableBuild().setpoint, advanced: 1 }])(
+    'starts and backs up a saved build with a blueprint and wrong or missing parts: %j', async parts => {
+        const broken = { format: 3, blueprint: {}, ...parts };
+        const page = await open({ cable: broken });
+        expect(page.result.current.is_loaded).toBe(true);
+        expect(page.result.current.layout).toBeNull();
+        expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toEqual(broken);
+    });

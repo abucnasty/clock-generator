@@ -186,3 +186,30 @@ it('lets Generate ask again for a read that failed, once its message is gone', a
     await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
     expect(message()).not.toContain('could not be read');
 });
+
+it('takes the name back also when the opened file holds the same build', async () => {
+    await openPage();
+    for (const name of ['Cable one', 'Cable two']) {
+        await openFile(JSON.stringify({ ...cableBuild(), name }));
+        await waitFor(() => expect(header().getByText(name)).toBeTruthy(), SLOW);
+    }
+    await click(await screen.findByText('Undo', { selector: 'button' }, SLOW));
+    await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+});
+
+it.each([['saved as its blueprint', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
+    'does not put a file of a build %s over an edit made while the file was read', async (_kind, other) => {
+        await openPage();
+        await openFile(JSON.stringify(cableBuild()));
+        await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+        let finish!: (text: string) => void;
+        const file = new File([], 'build.json');
+        vi.spyOn(file, 'text').mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+        await setSpeed(12.5);
+        await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+        await act(async () => { finish(JSON.stringify(other())); });
+        await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
+        expect(saved()).toMatchObject({ format: 3, setpoint: { items_per_second: 4 }, additions: { entities: { 1: { crafting_speed: 12.5 } } } });
+    });

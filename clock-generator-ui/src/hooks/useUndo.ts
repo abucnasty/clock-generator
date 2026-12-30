@@ -193,7 +193,8 @@ export function useUndo(
             entry_ref.current = { ...entry, settled: true };
         };
         if (explicitly_offered) {
-            if (build_id === previous.buildId && sameForm(config, current.before)) {
+            // one with its own way back can have changed more than the form, as the build's name
+            if (current.revert === undefined && build_id === previous.buildId && sameForm(config, current.before)) {
                 withdrawUndo();
                 return;
             }

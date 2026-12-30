@@ -26,7 +26,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, EDITED_MEANWHILE_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
@@ -48,6 +48,7 @@ export function ConfigImportExport({
     onImport,
     layout_build,
     onOpenLayout,
+    watchEdits,
     onApplyPaste,
     onReset,
     onBuildReplaced,
@@ -151,13 +152,15 @@ export function ConfigImportExport({
     const closeRefused = useCallback(() => setRefused(null), []);
 
     /** Check both success and refusal against the opening that asked for the file. */
-    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, prototype_source?: 'sample') => {
+    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, watch: ReturnType<NonNullable<typeof watchEdits>> | undefined, prototype_source?: 'sample') => {
+        const tellEdited = () => { error_id_ref.current = notify({ severity: 'warning', text: EDITED_MEANWHILE_MESSAGE }); };
         const value = readConfigFile(text);
         if (onOpenLayout !== undefined && isLayoutBuild(value)) {
             const { name, ...build } = value;
             const read = await askEngine({ kind: 'layout-read', build: value });
             if (request !== entry_request_ref.current) return;
             if (read.kind === 'refused') throw new Error(read.reason);
+            if (watch?.wasEdited()) return tellEdited();
             onOpenLayout(layoutForm(build, read), name === undefined ? null : cleanName(name), undo_message);
             return;
         }
@@ -173,11 +176,12 @@ export function ConfigImportExport({
             return;
         }
         if (request !== entry_request_ref.current) return;
+        if (watch?.is_layout && watch.wasEdited()) return tellEdited();
         // its Undo message says what replaced the build
         onUndoable(undo_message);
         onImport(parsed_config, prototype_source);
         onBuildReplaced();
-    }, [onImport, onOpenLayout, onBuildReplaced, onUndoable]);
+    }, [onImport, onOpenLayout, onBuildReplaced, onUndoable, notify]);
 
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
     const [profile_store] = useState(() => openProfileStore(profile_storage));
@@ -422,25 +426,26 @@ export function ConfigImportExport({
 
     const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
         const request = beginEntry();
+        const watch = watchEdits?.();
         try {
             const content = await read();
             if (request !== entry_request_ref.current) return;
             if (example) {
-                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), 'sample');
+                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
             } else if (!isJsonText(content)) {
                 const prompt = await startPaste(content, request);
                 if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
             } else if (isSidecarExportText(content)) {
                 setRefused('sidecar');
             } else {
-                await importConfigText(request, content, UNDO_IMPORT_MESSAGE);
+                await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
             }
         } catch (error) {
             if (request !== entry_request_ref.current) return;
             console.error(example ? 'Example error:' : 'Open configuration file error:', error);
             error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
         }
-    }, [beginEntry, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
+    }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];

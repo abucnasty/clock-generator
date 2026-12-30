@@ -2,7 +2,7 @@ import { canonicalRate, ChestType, configFormatProblem, isItemRef, isRatePair, r
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
-import { layoutBuildOfText } from '@/utils/configForm/layoutForm';
+import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
@@ -172,6 +172,13 @@ export function readStoredBuild(text: string | null): StoredBuild | null {
     const refused = savedFormatProblem(text);
     const layout = layoutBuildOfText(text);
     return { text, config: refused === null && layout === null ? prepareSavedConfig(text) : null, layout, refused };
+}
+
+/** The form that a stored build is exported from while the worker checks it; null when it has not even the parts of one */
+export function uncheckedFormOf(stored: StoredBuild | null): ConfigFormData | null {
+    if (!stored?.layout) return isPreparedForm(stored?.config) ? stored.config : null;
+    const own_values = { setpoint: stored.layout.setpoint, machines: [], inserters: [], belts: [], chests: [] };
+    return isPreparedForm(own_values) ? layoutForm(stored.layout, null) : null;
 }
 
 /** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */

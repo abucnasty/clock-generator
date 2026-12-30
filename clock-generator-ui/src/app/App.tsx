@@ -449,7 +449,7 @@ function App() {
     // a file of a build saved as its blueprint names the build; its Undo takes the name back with the rest
     const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
         const { name: name_before } = library.current_meta;
-        offerUndoOfBuild(message, name === null ? undefined : { revert: before => {
+        offerUndoOfBuild(message, name === null || name === name_before ? undefined : { revert: before => {
             library.renameBuild(name_before);
             replaceConfig(before);
         } });
@@ -457,6 +457,14 @@ function App() {
         if (name !== null) library.renameBuild(name);
         handleBuildReplaced();
     }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    // whether the build was edited since; a file that is still being read does not go over such an edit
+    const watchEdits = useCallback(() => {
+        const { build_id, revision, form } = captureBuildMutation();
+        return { is_layout: form._layout !== undefined, wasEdited: () => {
+            const now = captureBuildMutation();
+            return now.build_id !== build_id || now.revision !== revision;
+        } };
+    }, [captureBuildMutation]);
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
         switch_message_ref.current = message;
@@ -584,6 +592,7 @@ function App() {
                             onImport={importConfig}
                             layout_build={layout_file}
                             onOpenLayout={openLayoutFile}
+                            watchEdits={watchEdits}
                             onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
