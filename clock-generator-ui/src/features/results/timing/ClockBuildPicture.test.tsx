@@ -95,8 +95,8 @@ it('keeps the row of the inserter under the pointer lit, also while the tick cha
     const surface = document.querySelector('[data-build-dock] [data-route-surface]')!;
     const row = () => document.querySelector(`[data-row="inserter:${first}"] > *`)!.className;
     const plain = row();
-    const [clientX, clientY] = painted().places.get(String(first))!;
-    act(() => { fireEvent.pointerMove(surface, { clientX, clientY, pointerId: 1 }); });
+    const [x, y] = painted().places.get(String(first))!;
+    act(() => { fireEvent.pointerMove(surface, { clientX: x, clientY: y, pointerId: 1 }); });
     expect(row()).not.toBe(plain);
     fireEvent.change(screen.getByLabelText('Tick'), { target: { value: '55' } });
     expect(row()).not.toBe(plain);
