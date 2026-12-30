@@ -1,3 +1,5 @@
+import { bestOfContainerWindows, highestContainerSwingCount } from "./container-ways";
+import type { ContainerWindows } from "../plan/container-windows";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "./output-swing-pass";
 import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "../plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
@@ -70,10 +72,11 @@ export function generateClockForQuietFractionalAlternative(given: Config, option
 function generatePlannedClock(given: Config, given_options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
     // read here only: every check below reads the switch (startPhaseProofOn), whatever options its caller made again
     const { prove_start_phases, ...rest } = given_options;
-    return withStartPhaseProof(prove_start_phases === true, () => generatePlannedClockWith(given, rest, trialIsUnobserved));
+    return withStartPhaseProof(prove_start_phases === true, () => bestOfContainerWindows(withoutOutsideSupply(given), given_options.logger ?? default_logger,
+        way => generatePlannedClockWith(given, way === undefined ? rest : { ...rest, container_windows: way }, trialIsUnobserved)));
 }
 
-function generatePlannedClockWith(given: Config, given_options: GenerateClockOptions, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
+function generatePlannedClockWith(given: Config, given_options: GenerateClockOptions & { container_windows?: ContainerWindows }, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
     // read here only: no maker or check below is given it
     const { backoff_count, ...options } = given_options;
     // the build that is clocked: outside supply gets no window (outside-supply.ts)
@@ -561,7 +564,9 @@ export function generateClockWithSwingBackoff(
     const pass = options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
     const swing_count_forced = pass === undefined ? config.overrides?.terminal_swing_count !== undefined : userForcedTerminalSwingCount(config);
     const skipped = new Set<number>();
+    let highest: number | undefined;
     const allowed = (count: number) => {
+        if (!swing_count_forced && count > (highest ??= highestContainerSwingCount(config))) return false;
         if (swingCountAllowed(pass, count)) return true;
         skipped.add(count);
         return false;

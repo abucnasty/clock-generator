@@ -172,7 +172,12 @@ it("loads qualified cargo from imported direct chest rows", () => {
     expect(config.inserters).toEqual([expect.objectContaining({
         filters: [item], source: { type: "chest", id: expect.any(Number) }, sink: { type: "chest", id: silo },
     })]);
-    const free = { ...config, inserters: config.inserters.map(inserter => ({
+    // the test reads the stock of the silo, so the silo keeps its cargo
+    const chests = config.chests?.map(({ ...chest }) => {
+        if (chest.type === "rocket-silo") delete chest.remove_cargo;
+        return chest;
+    });
+    const free = { ...config, chests, inserters: config.inserters.map(inserter => ({
         ...inserter, overrides: { enable_control: { mode: "ALWAYS" as const } },
     })) };
     const steps: PartStep[] = Array.from({ length: 40 }, () => ({ tick: {} }));

@@ -13,7 +13,7 @@ import Fraction from "../../../data-types/fraction";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, MiningDrill, ReadableEntityRegistry } from "../../../entities";
 import type { Config } from "../../../config/schema";
 import { Balance, balanceBuildOf, balanceOf } from "../../plan";
-import { EntityTransferCount, EntityTransferCountMap, insertersBringingIn, outputPathOf, resultTakersOf } from "./swing-counts";
+import { EntityTransferCount, EntityTransferCountMap, insertersBringingIn, outputPartsOf, outputPathOf, resultTakersOf } from "./swing-counts";
 
 /** The transfers of a balance, each with the registry's entity */
 export function transfersOfBalance(balance: Balance, registry: ReadableEntityRegistry): EntityTransferCountMap {
@@ -50,7 +50,8 @@ export function madeTargetBalance(
     assert(output_machines.length > 0, "At least one output machine is required");
     const outputs = output_machines.map(machine => {
         const path = outputPathOf(machine, entity_registry);
-        const takers = path.container === null ? path.feeders : path.takers;
+        const parts = outputPartsOf(path);
+        const takers = parts.map(({ inserter }) => inserter);
         assert(takers.length >= 1,
             `Output machine ${machine.entity_id.id} must have at least one dedicated output inserter, but found ${takers.length}.`);
         const first_stack_size = handSizeFor(takers[0], machine.output.item_name);
@@ -63,8 +64,8 @@ export function madeTargetBalance(
         const seedOf = (inserter: Inserter) => ({ entity: inserter.entity_id.id, hand: handSizeFor(inserter, machine.output.item_name) });
         return {
             machine: machine.entity_id.id,
-            takers: takers.map(seedOf),
-            feeders: path.container === null ? [] : path.feeders.map(seedOf),
+            takers: parts.map(({ inserter, part }) => ({ ...seedOf(inserter), part })),
+            feeders: path.containers.length === 0 ? [] : path.feeders.map(seedOf),
         };
     });
     const { facts, graph } = balanceBuildOf(config);

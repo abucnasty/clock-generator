@@ -42,6 +42,7 @@ import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpo
 import { withTrialWiring } from './unclocked-run-types';
 import { setFractionalStart } from './fractional-starts';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
+import { withContainerWindows, type ContainerWindows } from "./container-windows";
 import { alwaysEnabledByConfig, outputsOfBuild, windowsFromHistory } from './unclocked-run-helpers';
 import type { PickupStart } from './unclocked-run-helpers';
 
@@ -417,7 +418,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
 
 /** The options of GenerateClockOptions the planning run itself reads, and where its led pickups count from (see `RunOptions`) */
 type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_states" | "fractional_swings" | "exact_output_hands" | "one_output_cycle">
-    & Pick<RunOptions, "equal_output_shares"> & { pickup_start?: PickupStart; final_hand_drops?: string };
+    & Pick<RunOptions, "equal_output_shares"> & { pickup_start?: PickupStart; final_hand_drops?: string; container_windows?: ContainerWindows };
 
 
 
@@ -473,7 +474,8 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     // own refusal of the target comes first
     assertLaneCapacity(config, usesEqualOutputShares(run.output_cycle_plan) ? run.output_cycle_plan : undefined);
     const { entity_registry, final_history, always_enabled_by_config } = run;
-    const unslacked_windows = windowsFromHistory(final_history, entity_registry, always_enabled_by_config);
+    const unslacked_windows = withContainerWindows(windowsFromHistory(final_history, entity_registry, always_enabled_by_config), config, run,
+        options.container_windows ?? "together");
     const entity_ids = new Map(entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id]));
     for (const entity_id of final_history.getAllTransfers().keys()) {
         // the blueprint looks up swing counts by EntityId identity, so prefer the history's own keys

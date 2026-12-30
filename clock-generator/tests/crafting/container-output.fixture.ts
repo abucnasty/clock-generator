@@ -38,3 +38,24 @@ export function steelHub(items_per_second = 26): Config {
     });
 }
 
+
+/**
+ * One plant that makes quantum processors and puts them into two cars, each emptied by two inserters into rocket silos of
+ * their own. The plant makes about 10.08 a second at most.
+ */
+export function plantIntoCars(items_per_second: number, silo: object = { remove_cargo: true }): Config {
+    const made = ['quantum-processor'];
+    const belt = (id: number, ...items: string[]) => ({ id, type: 'turbo-transport-belt',
+        lanes: items.map(item => ({ ingredient: itemRef(item), stack_size: 4, lane_end: { kind: 'dead_end' } })) });
+    return ConfigSchema.parse({
+        setpoint: { item: itemRef('quantum-processor'), items_per_second, copies: 1 },
+        machines: [{ id: 1, recipe: { name: 'quantum-processor', quality: 'normal' }, crafting_speed: 110, productivity: 175, prototype: 'electromagnetic-plant' }],
+        inserters: [
+            ...[1, 2, 3].map(id => stack({ type: 'belt', id }, { type: 'machine', id: 1 })),
+            ...[1, 2].map(id => stack({ type: 'machine', id: 1 }, { type: 'chest', id }, made)),
+            ...[[1, 3], [1, 4], [2, 5], [2, 6]].map(([car, id]) => stack({ type: 'chest', id: car }, { type: 'chest', id }, made)),
+        ],
+        belts: [belt(1, 'processing-unit', 'carbon-fiber'), belt(2, 'tungsten-carbide', 'superconductor'), belt(3, 'lithium-plate', 'lithium-plate')],
+        chests: [{ type: 'car', id: 1 }, { type: 'car', id: 2 }, ...[3, 4, 5, 6].map(id => ({ type: 'rocket-silo', id, ...silo }))],
+    });
+}

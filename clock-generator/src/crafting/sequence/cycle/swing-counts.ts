@@ -87,13 +87,14 @@ export function outputInsertersOf(machine: Machine, entity_registry: Pick<Readab
 
 /**
  * How a machine's product leaves the build: through the inserters that take it out of the machine (`feeders`), and,
- * where those all put it into one finite container from which other inserters take it on to a belt or a chest
- * (`takers`), through that container. The takers are then the build's output inserters, as the feeders are otherwise.
+ * where those all put it into finite containers from which other inserters take it on to a belt or a chest (`takers`),
+ * through those containers side by side. The takers are then the build's output inserters, as the feeders are otherwise.
  * The item is the machine's output, compared by equality; the kinds are the entities' types.
  */
 export interface OutputPath {
     feeders: Inserter[];
-    container: Chest | null;
+    /** Empty where the feeders themselves take the product out of the build */
+    containers: Chest[];
     takers: Inserter[];
 }
 
@@ -109,20 +110,34 @@ export function outputPathOf(machine: Machine, entity_registry: Pick<ReadableEnt
     const containers = Array.from(new Set(feeders.map(it => it.sink.entity_id.id)))
         .filter(id => finite_chests.has(id) && takersOf(id).length > 0);
     if (containers.length === 0) {
-        return { feeders, container: null, takers: [] };
+        return { feeders, containers: [], takers: [] };
     }
-    const takers = takersOf(containers[0]);
+    const taken_from = new Map(containers.map(id => [id, new Set(takersOf(id))]));
+    const takers = all.filter(Entity.isInserter).filter(inserter => taken_from.get(inserter.source.entity_id.id)?.has(inserter));
     const onward = takers.some(taker => finite_chests.has(taker.sink.entity_id.id) && takersOf(taker.sink.entity_id.id).length > 0);
-    if (containers.length > 1 || feeders.some(it => it.sink.entity_id.id !== containers[0]) || onward) {
+    if (feeders.some(it => !taken_from.has(it.sink.entity_id.id)) || onward) {
         throw new Error(`Machine ${machine.entity_id.number}: ${CONTAINER_OUTPUT_PATH_REFUSAL}`);
     }
-    return { feeders, container: finite_chests.get(containers[0])!, takers };
+    return { feeders, containers: containers.map(id => finite_chests.get(id)!), takers };
 }
 
-/** The inserters whose drops are a machine's output of the build: the takers out of its container, or its feeders */
+/**
+ * The inserters that take the product out of the build at the end of the path, each with its part of what the machine
+ * makes. The feeders share it evenly, and the takers of a container share evenly what its feeders put into it.
+ */
+export function outputPartsOf({ feeders, containers, takers }: OutputPath): { inserter: Inserter; part: Fraction }[] {
+    if (containers.length === 0) return feeders.map(inserter => ({ inserter, part: fraction(1, feeders.length) }));
+    return takers.map(inserter => {
+        const container = inserter.source.entity_id.id;
+        const filling = feeders.filter(it => it.sink.entity_id.id === container).length;
+        const emptying = takers.filter(it => it.source.entity_id.id === container).length;
+        return { inserter, part: fraction(filling, feeders.length * emptying) };
+    });
+}
+
+/** The inserters whose drops are a machine's output of the build: the takers out of its containers, or its feeders */
 export function buildOutputInsertersOf(machine: Machine, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
-    const path = outputPathOf(machine, entity_registry);
-    return path.container === null ? path.feeders : path.takers;
+    return outputPartsOf(outputPathOf(machine, entity_registry)).map(({ inserter }) => inserter);
 }
 
 /** The inserters that take a result out of the container a machine places its results into */

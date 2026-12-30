@@ -40,6 +40,7 @@ export function useConfigForm(storage: BuildStorage) {
             updateBelt: edit(updateBelt),
             addChest: edit(formEdits.addChest),
             updateChest: edit(formEdits.updateChest),
+            enableChestRemoval: edit(formEdits.enableChestRemoval),
             switchChestType: edit(formEdits.switchChestType),
             addDrill: edit(formEdits.addDrill),
             updateDrill: edit(formEdits.updateDrill),

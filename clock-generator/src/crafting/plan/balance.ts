@@ -110,11 +110,12 @@ interface MadeSeed extends SeedBase {
     readonly item: ItemRef;
     /**
      * Each machine that makes the target, with the inserters that take it out of the build (`takers`), and where it puts
-     * the target into one container that they take it from, the inserters that put it there (`feeders`, else empty).
+     * the target into containers that they take it from, the inserters that put it there (`feeders`, else empty).
      * An inserter with no filter that takes the target out counts too, though it carries nothing: its hand is its own.
+     * Each taker has its `part` of the machine's output swings (`outputPartsOf`).
      */
-    readonly outputs: readonly { readonly machine: string; readonly takers: readonly SeedInserter[]; readonly feeders: readonly SeedInserter[] }[];
-    /** Output swings a cycle of each machine, split among its takers */
+    readonly outputs: readonly { readonly machine: string; readonly takers: readonly (SeedInserter & { readonly part: Fraction })[]; readonly feeders: readonly SeedInserter[] }[];
+    /** Output swings a cycle of each machine, split among its takers by their parts */
     readonly swings: Fraction;
     /** Per-machine shares where machines of the same recipe run at different speeds */
     readonly output_shares?: ReadonlyMap<string, Fraction>;
@@ -661,11 +662,11 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
         for (const output of seed.outputs) ask(direct.machines, output.machine, output.amount);
     } else for (const output of seed.outputs) {
         const swings = seed.output_shares?.get(output.machine) ?? seed.swings;
-        const per_taker = swings.divide(output.takers.length);
         for (const taker of output.takers) {
-            listing.add({ entity: taker.entity, items: [{ item: seed.item, hands: per_taker }], total: per_taker, hand: taker.hand });
+            const hands = swings.multiply(taker.part);
+            listing.add({ entity: taker.entity, items: [{ item: seed.item, hands }], total: hands, hand: taker.hand });
         }
-        // through a container: the feeders put into it what the takers take out, at their own hands
+        // through containers: the feeders put into them what the takers take out, at their own hands
         if (output.feeders.length > 0) {
             const items_per_feeder = swings.multiply(seed.hand).divide(output.feeders.length);
             for (const feeder of output.feeders) {

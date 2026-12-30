@@ -7,7 +7,7 @@ import { followOutputLines, followRowNumbers } from './row-numbers';
 import { findRepeatedUnits } from './copies-validator';
 import { unitCapacity, unitsMakeTheirShare } from './speed-as-capacity';
 import { outsideSupplyOf } from './outside-supply';
-import { chestAsModelled } from './modelled-chest';
+import { chestInCopy } from './modelled-chest';
 import { gcdNumberSigned } from '../data-types/fraction';
 import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
@@ -138,7 +138,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     const parent = new Map<string, string>();
     config.machines.forEach(row => parent.set(keyOf('machine', row.id), keyOf('machine', row.id)));
     // a chest of any type that keeps what it is given is a member of its copy, as in the copies check (copies-validator.ts)
-    const chest_types = new Map((config.chests ?? []).map(row => [keyOf('chest', row.id), chestAsModelled(config, row).type]));
+    const chest_types = new Map((config.chests ?? []).map(row => [keyOf('chest', row.id), chestInCopy(config, row).type]));
     chest_types.forEach((type, key) => { if (type !== 'infinity-chest') parent.set(key, key); });
     config.drills?.configs.forEach(row => parent.set(keyOf('drill', row.id), keyOf('drill', row.id)));
     const find = (key: string): string => {

@@ -1,11 +1,12 @@
 import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue } from 'clock-generator/browser';
-import { infinityBeltVerdict, isBeltChestOfNoItem } from 'clock-generator/light';
+import { infinityBeltVerdict, isBeltChestOfNoItem, removedCargoProblem } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
-import { isBufferChest, isContainerChest, isInfinityChest, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
+import { isBufferChest, isContainerChest, isInfinityChest, isRocketSilo, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 
 export interface OutputChestIssue {
-    kind: 'finite' | 'removal-disabled';
+    /** `silo-cargo`: a rocket silo that fills up, and whose cargo can be taken out continuously instead */
+    kind: 'finite' | 'silo-cargo' | 'removal-disabled';
     chest: ChestFormData;
     index: number;
 }
@@ -22,6 +23,9 @@ export function outputChestIssues(chests: ChestFormData[], inserters: InserterFo
         if (!receives.has(chest.id)) return [];
         // an infinity chest a belt pickup moves an item into: a chest of that item, or refused by the scope check (its own error)
         const verdict = isInfinityChest(chest) ? infinityBeltVerdict({ inserters, belts }, chest) : null;
+        if (isRocketSilo(chest) && chest.remove_cargo === true) return [];
+        if (isRocketSilo(chest) && !supplies.has(chest.id) && removedCargoProblem(inserters, chest.id) === null)
+            return [{ kind: 'silo-cargo', chest, index }];
         // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-fed infinity chest buffer that nothing takes from fills up
         if ((isBufferChest(chest) || isContainerChest(chest) || verdict?.kind === 'buffer') && !supplies.has(chest.id))
             return [{ kind: 'finite', chest, index }];
@@ -42,7 +46,7 @@ export function coverageHandledByChestIssue(issue: Pick<InserterCoverageIssue, '
 }
 
 export function outputChestIssueTitle({ kind, chest }: OutputChestIssue): string {
-    return kind === 'finite' ? `${chestLabel(chest)} can fill up and block output` : `${chestLabel(chest)} needs output removal enabled`;
+    return kind !== 'removal-disabled' ? `${chestLabel(chest)} can fill up and block output` : `${chestLabel(chest)} needs output removal enabled`;
 }
 
 export const outputChestIssueElementId = (id: number) => `output-chest-issue-${id}`;

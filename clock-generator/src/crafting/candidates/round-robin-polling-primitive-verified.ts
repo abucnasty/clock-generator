@@ -15,7 +15,7 @@ import { withInserterClocks } from "../plan/unclocked-run-helpers";
 import { serializeInserterClocks, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { primitive_recovery_rows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "./round-robin-polling-primitive-policy";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
-import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
+import { EntityTransferCountMap, outputPartsOf, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { CLOCK_STARTS } from "../trial/start-dependence";
 import { TargetProductionRate } from "../generate/target-production-rate";
@@ -96,7 +96,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const output_paths = registry.getAll().filter(Entity.isMachine)
         .filter(machine => sameItem(machine.output.item_name, target.machine_production_rate.item)).map(machine => outputPathOf(machine, registry));
-    const finals = [...new Set(output_paths.flatMap(path => path.container === null ? path.feeders : path.takers).map(it => it.entity_id.id))];
+    const finals = [...new Set(output_paths.flatMap(outputPartsOf).map(it => it.inserter.entity_id.id))];
     assert(canonicalVerificationJson(finals) === canonicalVerificationJson(construction.final_output_inserter_ids), "primitive final-output identities changed");
     const direct_sources = new Map<string, string[]>();
     for (const edge of construction.direct_dependencies) direct_sources.set(edge.target, [...(direct_sources.get(edge.target) ?? []), edge.source]);
