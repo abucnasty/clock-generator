@@ -465,7 +465,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const every_definition = alternativeDefinitions(config, plan.context, quiet);
     const all_definitions = runnable(every_definition, options);
     // the explored ones are made after every shipped one and take no part in choosing what is made or selected (see exploredRuns)
-    const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
+    const definitions = all_definitions.filter(definition => !isExplored(definition.strategy) && definition.runs_last !== true);
     // a staged generation's manifest (staged-capture.ts): the slots this build has no definition for, and those it leaves out
     if (stagedCaptureOn()) {
         for (const definition of every_definition) {
@@ -593,7 +593,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     let region_input: ReturnType<typeof regionLayerInputOfWithModel> = null;
     const omission = (id: string) => state.omissions.find(o => o.id === id);
     // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
-    for (let next; (next = state.pending.find(t => t.slot > 0));) {
+    // The step that runs last can be asked for already where no step between makes a ticket
+    const is_last = (ticket: { slot: number }) => state.slots.some(slot => slot.slot === ticket.slot && slot.group === "last");
+    for (let next; (next = state.pending.find(t => t.slot > 0 && !is_last(t)));) {
         if (next.kind === "region-input") {
             region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
             send({ kind: "region", ticket: next, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
@@ -705,6 +707,29 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         withoutFindPreview(() => reportClockArrival(clock, onArrival));
         // the search may have ended on a clock that is not listed, and now a clock of Coordinated Sources is
         not_made.splice(0, not_made.length, ...not_made.filter(it => it.id !== COORDINATED_SOURCES_MAKER));
+    }
+
+    // the strategy that runs last, once nothing that it makes can change what the others make
+    const last_task = state.pending.find(is_last);
+    if (last_task !== undefined) {
+        const definition = all_definitions.find(it => it.id === last_task.id)!;
+        const { ticket, input } = dispatch(last_task.id, last_task.slot);
+        current_step = definition.label;
+        total++;
+        report();
+        const make = () => {
+            const { run } = timedMaker(definition.id, () => runAlternative(definition, config, logger, report, new Set(input.assessed_signatures),
+                verification_cache, onNotMade, !plan.context.primary_stable, model));
+            runs = [...runs, run];
+            untightened = untightened && [...untightened, run];
+            run_slots.push(definition.id);
+            ran.add(runs.length - 1);
+            arrive(runs.length - 1);
+            return run;
+        };
+        reply(ticket, finding ? make() : withoutFindPreview(make));
+        completed++;
+        settle();
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only

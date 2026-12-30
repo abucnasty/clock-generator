@@ -33,7 +33,7 @@ export const STRATEGY_STATUS: Record<PrimaryStrategyId, "shipped"> & Record<Excl
     phase_shifted_batch: "shipped",
     pitch_pickups: "shipped",
     coordinated_sources: "shipped",
-    backward_scheduling: "explored",
+    backward_scheduling: "shipped",
 };
 
 /** Whether the strategy a definition stands for is explored (batched swings is Takt Batches or Round-Robin Polling, which are shipped) */

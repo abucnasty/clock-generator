@@ -119,7 +119,7 @@ export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "copies", "region",
-    "witness", "tighten", "check", "neighbours", "finish"] as const;
+    "witness", "tighten", "check", "neighbours", "last", "check_last", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 /** The tickets after the whole-build steps: the two tightenings have -2 and -1, the checks of the selected clock those below this one */
 const NEIGHBOURS_SLOT = -3;
@@ -203,8 +203,9 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     }
     const planned = (request.stop ? [] : request.tasks).filter(t => !t.explored && t.id !== TAKT_WITNESS_MAKER)
         .map(t => scheduledTask(t, !!request.reused_plan));
-    const ordinary = planned.filter(t => !t.coordinated_sources && !t.copies_layer && !t.region_layer);
-    const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.copies_layer), ...planned.filter(t => t.region_layer)];
+    const ordinary = planned.filter(t => !t.coordinated_sources && !t.copies_layer && !t.region_layer && !t.runs_last);
+    const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.copies_layer), ...planned.filter(t => t.region_layer),
+        ...planned.filter(t => t.runs_last)];
     const smaller = 1 + ordinary.length;
     const slots = tasks.map((task, i) => ({ ...task, slot: i + 1 < smaller ? i + 1 : i + 2, group: groupOf(task) }));
     const names = ["primary", ...tasks.map(t => t.id)];
@@ -285,7 +286,7 @@ function omit(s: State, id: string, reason: string) {
     s.omissions.push({ id, reason, status });
 }
 
-function enqueue(s: State, group: Exclude<Group, "composition" | "copies" | "region">) {
+function enqueue(s: State, group: Exclude<Group, "composition" | "copies" | "region" | "last">) {
     s.phase++;
     const tasks = s.slots.filter(t => t.group === group);
     if (!tasks.length) return;
@@ -436,7 +437,7 @@ function drive(s: State) {
             return;
         }
         const phase = phases[s.phase];
-        if (phase === "check") {
+        if (phase === "check" || phase === "check_last") {
             const result = listing(s);
             // a pass that is made again at another wait selects nothing
             if (!q.nested && !q.exhaustive && !judge(s, result.alternatives)) {
@@ -450,6 +451,16 @@ function drive(s: State) {
         if (phase === "neighbours") {
             if (!tryNeighbours(s)) return;
             s.phase++;
+            continue;
+        }
+        if (phase === "last") {
+            s.phase++;
+            const t = s.slots.find(t => t.group === phase);
+            if (!t) continue;
+            if (q.nested || q.exhaustive) omit(s, t.id, q.nested ? "nested" : "stage");
+            else if (stopped) omit(s, t.id, "found");
+            // a pass that is made again at another wait lists nothing
+            else if (!judge(s, listing(s).alternatives)) s.pending.push(job(s, t.id, t.slot));
             continue;
         }
         if (phase === "finish") {
@@ -678,7 +689,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
     const task = s.slots.find(slot => slot.slot === t.slot);
     const recursive = task?.coordinated_sources || task?.copies_layer || task?.region_layer || t.id === TAKT_WITNESS_MAKER;
     if (t.slot <= 0) throw Error("Only alternative tasks use assessment inputs");
-    const before = finding ? s.runs : s.runs.slice(0, t.slot);
+    const before = finding || task?.runs_last ? s.runs : s.runs.slice(0, t.slot);
     const unique = (values: string[]) => [...new Set(values)];
     const initial = s.request.primary_signature;
     const realized = recursive ? signaturesOf(before) : before.flatMap(run => run?.alternatives.length ? [run.signature] : []);

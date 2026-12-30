@@ -208,6 +208,8 @@ export interface ClockAlternativeContext {
 export interface ClockAlternativeTask {
     id: string;
     label: string;
+    /** Made after every other step of the search, the tightening and the checks of the selected clock included (`runs_last` of the definition) */
+    runs_last?: true;
     /**
      * True for a search the config does not ask for on every build: it waits for the tasks without this, and only
      * runs when `nothingQualifies` says so of their runs and the primary one. Also true for a fallback.
@@ -328,6 +330,8 @@ export interface AlternativeDefinition {
      * own `run` is not used. Throws where the strategy makes no clock.
      */
     clocks?: () => AlternativeDefinition[];
+    /** It is made after every other clock is made, tightened and checked, so it changes none of them; its clock is ranked with them and can be selected */
+    runs_last?: true;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "strategy"> & Partial<Pick<TightenSelectedInput, "description">>;
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */

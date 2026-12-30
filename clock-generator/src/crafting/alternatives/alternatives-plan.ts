@@ -507,7 +507,8 @@ function planPrimaryAndTasks(
         reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
     const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, { explore_strategies: options.explore_strategies }), options);
-    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config, options.search_stage));
+    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && definition.runs_last !== true
+            && !onlyWhenNeeded(definition, config, options.search_stage));
     const { first_run, deferred_lower } = splitLowerSwingDefinitions(config, shipped_first, options.search_stage);
     context.initial_task_ids = first_run.map(definition => definition.id);
     const deferred = new Set(deferred_lower);
@@ -520,6 +521,7 @@ function planPrimaryAndTasks(
             ...(definition.wake_ups_uncounted === true ? { wake_ups_uncounted: true as const } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),
+            ...(definition.runs_last === true && { runs_last: true as const }),
         })), ...(options.explore_strategies === true || !isExplored("coordinated_sources") ? [{
             id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, only_when_needed: false, coordinated_sources: true as const,
             ...(isExplored("coordinated_sources") && { explored: true as const }),
