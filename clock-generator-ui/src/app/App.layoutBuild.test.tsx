@@ -592,6 +592,7 @@ it('takes what a part puts in each slot, without a change to the frame', async (
     await click(inEditor().getByText('Effects', { selector: '[role="tab"]' }));
     expect(inEditor().getByText(/^Effects of assembling-machine/)).toBeTruthy();
     await click(header().getByText('List', { selector: 'button' }));
+    await click(inEditor().getByText('Speeds'));
     expect(inEditor().getByText('Table of speeds')).toBeTruthy();
     // the step of the part takes the place of the edit
     await click(header().getByText('Layout', { selector: 'button' }));
@@ -912,7 +913,7 @@ it('draws the picture anew for a layer and for the rates', async () => {
 
 it('prints the same rate in the picture and the register, at most or at the setpoint, also above what the machine can make', async () => {
     const now = await openCable();
-    const inRegister = () => inEditor().getAllByRole('button', { name: /^Machine 1/ })[0].querySelector('[data-machine-rate]')!.textContent;
+    const inRegister = () => inEditor().getByRole('group', { name: 'Machines' }).querySelector('[data-machine-rate]')!.textContent;
     const inPicture = () => now().scene.boxes.find(({ kind }) => kind === 'machine')!.rate;
     await waitFor(() => expect(inPicture()?.most).toBe(true), SLOW);
     const most = inPicture()!.value;

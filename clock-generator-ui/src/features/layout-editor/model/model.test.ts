@@ -5,9 +5,10 @@ import { setValues, type LayoutEdit } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
-import { editorEntitiesOf, firstOfEach } from './entities';
+import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
 import { itemWayOf } from './itemWay';
-import { overrideEdit, overridesOf } from './overrides';
+import { machineGridOf } from './machineGrid';
+import { overrideEdit, overridesOf, withoutOverrides } from './overrides';
 
 const { build: cableBuild, edit_data, factorio_data } = cableLayout(engine);
 const read = (build: LayoutBuild) => layoutForm(build, engine.readLayoutBuild(build, factorio_data));
@@ -76,4 +77,43 @@ it('asks for whole copies', () => {
     const form = read(cableBuild());
     expect(buildStateOf(form._layout!, { ...form.setpoint, copies: 0.5 }, []))
         .toMatchObject({ kind: 'problems', problems: [{ text: expect.stringContaining('whole number'), target: { kind: 'target-copies' } }] });
+});
+
+const machinesAt = (places: readonly (readonly [x: number, y: number, recipe?: string])[]) => places.map(([x, y, name = 'iron-gear-wheel'], at) => ({
+    kind: 'machine', id: at + 1, entity_number: at + 1, key: `${at + 1}`, label: `Machine ${at + 1}`, entity: { entity_number: at + 1, name: 'assembling-machine-3', position: { x, y } }, row: { recipe: { name, quality: 'normal' } },
+}) as unknown as EditorEntity);
+const linesOf = (entities: readonly EditorEntity[]) => machineGridOf(entities)?.lines.map(({ label, machines }) => [label, machines.map(({ id }) => id).join()]);
+
+it('puts machines that make the same in lines where they stand in a complete grid, along its longer side', () => {
+    expect(linesOf(machinesAt([[4.5, 0.5], [0.5, 0.5], [8.5, 0.5]]))).toEqual([['Machines', '2,1,3']]);
+    expect(linesOf(machinesAt([[0.5, 9.5], [0.5, 0.5], [4.5, 0.5], [4.5, 9.5], [8.5, 0.5], [8.5, 9.5]]))).toEqual([['Top row', '2,3,5'], ['Bottom row', '1,4,6']]);
+    expect(linesOf(machinesAt([[0.5, 0.5], [9.5, 0.5], [0.5, 4.5], [9.5, 4.5], [0.5, 8.5], [9.5, 8.5]]))).toEqual([['Left column', '1,3,5'], ['Right column', '2,4,6']]);
+    // rows where both sides are the same
+    expect(linesOf(machinesAt([[0, 0], [4, 0], [0, 4], [4, 4]]))).toEqual([['Top row', '1,2'], ['Bottom row', '3,4']]);
+    expect(linesOf(machinesAt([0, 4, 8].flatMap(y => [0, 4, 8].map(x => [x, y] as const))))).toEqual([['Row 1', '1,2,3'], ['Row 2', '4,5,6'], ['Row 3', '7,8,9']]);
+    expect(linesOf(machinesAt([0, 4, 8].flatMap(x => [0, 4, 8, 12].map(y => [x, y] as const))))?.map(([label]) => label)).toEqual(['Column 1', 'Column 2', 'Column 3']);
+});
+
+it('has no lines where the recipes differ, a machine has none, or the grid has a gap', () => {
+    expect(linesOf([])).toBeUndefined();
+    expect(linesOf(machinesAt([[0, 0], [4, 0, 'copper-cable']]))).toBeUndefined();
+    expect(linesOf([...machinesAt([[0, 0], [4, 0]]).slice(0, 1), { ...machinesAt([[0, 0], [4, 0]])[1], row: null } as EditorEntity])).toBeUndefined();
+    expect(linesOf(machinesAt([[0, 0], [4, 0], [0, 4]]))).toBeUndefined();
+    expect(linesOf(machinesAt([[0, 0], [4, 0], [1, 4], [5, 4]]))).toBeUndefined();
+});
+
+it('gives the calculated values of several entities from one build without their overrides', () => {
+    const build = cableBuild();
+    const [machine, inserter] = (['machine', 'inserter'] as const).map(kind => entitiesOf(build).find(entity => entity.kind === kind)!);
+    const changed = edited(edited(build, overrideEdit(machine.entity_number, 'crafting_speed', 12.5)), overrideEdit(inserter.entity_number, 'override_stack_size', 3));
+    const calculated = entitiesOf(withoutOverrides(changed, entitiesOf(changed)));
+    const plain = entitiesOf(withoutOverrides(build, entitiesOf(build)));
+    for (const { entity_number } of [machine, inserter]) {
+        const rowOf = (entities: EditorEntity[]) => Object.fromEntries(Object.entries(entities.find(entity => entity.entity_number === entity_number)!.row!).filter(([key]) => key !== '_uuid'));
+        expect(rowOf(calculated)).toEqual(rowOf(plain));
+        expect(rowOf(entitiesOf(changed))).not.toEqual(rowOf(plain));
+    }
+    // of the other one the override stays
+    const one = withoutOverrides(changed, [machine]);
+    expect(overridesOf(one, entitiesOf(one).find(entity => entity.entity_number === inserter.entity_number)!).map(({ name }) => name)).toContain('override_stack_size');
 });

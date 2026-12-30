@@ -1,6 +1,7 @@
 import { memo, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Box } from '@mui/material';
+import type { Viewport } from '@xyflow/react';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
@@ -58,6 +59,19 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const [filter, setFilter] = useState('all');
     // the settings of an entity and the List take the place of the setpoint, also while its rate is half typed
     const rate_draft = useState<RateDraft>(null);
+    // the table of List: the one that was chosen last, or that has what was selected last, also in another view
+    const [table, setTable] = useState<string | null>(null);
+    const [followed, setFollowed] = useState<string | null>(null);
+    const selected_key = editor.selected?.key ?? null;
+    if (selected_key !== followed) {
+        setFollowed(selected_key);
+        const found = entriesOf(EDITOR_PARTS, part => part.tables).find(({ kinds }) => editor.selected !== null && kinds?.includes(editor.selected.kind));
+        if (found) setTable(found.key);
+    }
+    const [diagram_view, setDiagramView] = useState<Viewport | null>(null);
+    // what was in hand is put away with the view that it was taken in
+    const { takeTool } = editor;
+    useEffect(() => () => takeTool(null), [view, takeTool]);
     const context = useMemo(() => ({ editor: build_editor, parts: EDITOR_PARTS }), [build_editor]);
 
     useEffect(() => {
@@ -82,10 +96,10 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues]);
 
-    const register = <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={advanced} />;
+    const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={advanced} />, [filter, advanced]);
     if (view === 'list') return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
-            <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables register={register} /></Box>
+            <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
             <Box sx={COLUMN}>
                 <Box sx={{ ...COLUMN, flex: '0 0 45%', minHeight: 260 }}><EditorPicture state={state} /></Box>
                 {editor.selected !== null && <EntitySettings entity={editor.selected} />}
@@ -98,7 +112,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
                 {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} rate_draft={rate_draft} />{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
-                {view === 'diagram' ? <EditorDiagram /> : <><EditorToolbar /><EditorPicture state={state} /></>}
+                {view === 'diagram' ? <EditorDiagram shown={diagram_view} onLeave={setDiagramView} /> : <><EditorToolbar /><EditorPicture state={state} /></>}
             </Box>
         </Box>
     </EditorContext></BuildEditorContext>;

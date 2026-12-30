@@ -34,6 +34,26 @@ export function overridesOf(build: LayoutBuild, entity: EditorEntity): readonly 
     return (OVERRIDES[entity.kind] ?? []).filter(({ name }) => overrideValueOf(build, entity, name) !== undefined);
 }
 
+/** The build with the calculated values of some entities in place of those that the user set */
+export function withoutOverrides(build: LayoutBuild, entities: readonly EditorEntity[]): LayoutBuild {
+    const changed = new Map(entities.map(entity => [entity.entity_number, new Set<string>(overridesOf(build, entity).map(({ name }) => name))]));
+    const additions = Object.entries(build.additions?.entities ?? {}).flatMap(([entity_number, own]) => {
+        const set = changed.get(Number(entity_number));
+        if (set === undefined) return [[entity_number, own]];
+        const kept = Object.entries(own).filter(([name]) => !set.has(name));
+        return kept.length === 0 ? [] : [[entity_number, Object.fromEntries(kept)]];
+    });
+    return { ...build,
+        additions: { ...build.additions, entities: Object.fromEntries(additions) as Record<string, unknown> },
+        blueprint: { ...build.blueprint, entities: (build.blueprint.entities as { entity_number: number; override_stack_size?: number }[]).map(raw => {
+            if (raw.override_stack_size === undefined || !changed.has(raw.entity_number)) return raw;
+            const { override_stack_size: _set, ...rest } = raw;
+            void _set;
+            return rest;
+        }) },
+    } as LayoutBuild;
+}
+
 /** Sets a value in place of the calculated one; `undefined` takes the calculated one again */
 export function overrideEdit(entity_number: number, name: OverrideName, value: unknown): LayoutEdit {
     return isInBlueprint(name) ? setValues([entity_number], { [name]: value } as Parameters<typeof setValues>[1]) : setEntityAdditions([entity_number], { [name]: value } as EntityAdditionPatch);
