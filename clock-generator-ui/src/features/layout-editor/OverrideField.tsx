@@ -1,6 +1,5 @@
 import { Box, Link, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
-import { useLookOnly } from '@/controls/lookOnly';
 import { useEditor } from './editorPart';
 import type { EditorEntity } from './model/entities';
 import { overrideEdit, overrideFieldId, overrideValueOf, type OverrideName } from './model/overrides';
@@ -25,7 +24,6 @@ interface OverrideFieldProps<Value extends number | string> {
  */
 export function OverrideField<Value extends number | string>({ entity, name, calculated, textOf, accepts = () => true, children }: OverrideFieldProps<Value>) {
     const { build, edit } = useEditor();
-    const look_only = useLookOnly();
     const { joins, endStep } = useTypedStep(name);
     const set = overrideValueOf(build, entity, name) as Value | undefined;
     // what is in the field and is no value yet, as after it was cleared to type another
@@ -62,9 +60,9 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
             })}
             {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
                 <Typography variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>Override</Typography>
-                {!look_only && <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
+                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
                     {calculated === null ? 'Reset' : `Reset to ${textOf(calculated)}`}
-                </Link>}
+                </Link>
             </Box>}
         </Box>
     );
@@ -72,10 +70,9 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
 
 /** The part of a tab with the values that the clock generator calculates. Each field in it is an `OverrideField`. */
 export function UsedForTheClock({ children }: { children: ReactNode }) {
-    const look_only = useLookOnly();
     return <Box component="section" aria-label="Used for the clock" sx={{ borderTop: '1px solid var(--studio-frame)', pt: 1.5, mt: 1.5 }}>
         <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>Used for the clock</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, alignItems: 'start' }}>{children}</Box>
-        {!look_only && <Typography variant="body2" sx={{ mt: 1.5 }}>Changing a field under <b>Used for the clock</b> overrides its default. The layout stays the same.</Typography>}
+        <Typography variant="body2" sx={{ mt: 1.5 }}>Changing a field under <b>Used for the clock</b> overrides its default. The layout stays the same.</Typography>
     </Box>;
 }

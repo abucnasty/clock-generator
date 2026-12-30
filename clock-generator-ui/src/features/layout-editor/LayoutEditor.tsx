@@ -112,7 +112,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
-                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>{looks_only ? <LookOnly inset>{setpoint}</LookOnly> : setpoint}{register}</>}
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>{looks_only ? <Box sx={{ '& > p': { px: 1.5 } }}><LookOnly hint="The Diagram only shows these. Change them in Layout.">{setpoint}</LookOnly></Box> : setpoint}{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
                 {looks_only ? <EditorDiagram shown={diagram_view} onLeave={setDiagramView} /> : <><EditorToolbar /><EditorPicture state={state} /></>}

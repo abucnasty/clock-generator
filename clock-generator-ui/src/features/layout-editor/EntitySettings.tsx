@@ -64,9 +64,11 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
             sx={{ flexShrink: 0, borderBottom: '1px solid var(--studio-frame)', minHeight: 40 }}>
             {tabs.map(({ key, label }) => <Tab key={key} value={key} label={label} {...tabProps(id, key)} sx={{ minHeight: 40, textTransform: 'none', minWidth: 0, '&.Mui-selected': { color: 'text.primary' } }} />)}
         </Tabs>}
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.75, pb: 2 }}>
+        <Box data-settings-scroll="" sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.75, pb: 2, '&:focus-visible': { outline: '2px solid var(--studio-pulse)', outlineOffset: -2 } }}
+            // no field in it takes the focus there, so it does itself: the keys scroll it
+            {...(view === 'diagram' && { tabIndex: 0, role: 'region', 'aria-label': `Values of ${nameOf(entity)}` })}>
             {warnings.map(text => <Typography key={text} variant="body2" sx={{ pt: 1.5, color: 'error.light', fontWeight: 600 }}>{text}</Typography>)}
-            {view === 'diagram' ? <LookOnly>{bodies}</LookOnly> : bodies}
+            {view === 'diagram' ? <LookOnly hint="The Diagram only shows these. Change them in List or Layout.">{bodies}</LookOnly> : bodies}
         </Box>
     </Box>;
 }

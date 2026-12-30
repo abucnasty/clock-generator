@@ -293,29 +293,40 @@ it('keeps the place and zoom of the Diagram while another view is open, and chan
 
 it('shows the settings and the setpoint beside the Diagram without a way to change them', async () => {
     const now = await open(cableBuild());
+    // the editor as the settings have it: the other one is of the views with a picture
+    let settings_editor!: Editor;
+    const Mark = () => { settings_editor = useEditor(); return null; };
+    (EDITOR_PARTS as EditorPart[]).push({ marks: [{ key: 'beside', content: Mark }] });
+    const speed = () => inEditor().getByLabelText<HTMLInputElement>('Crafting speed');
+    const isInert = (element: Element) => element.closest('[inert]') !== null;
     await show('Diagram');
     const before = saved();
-    /** Every field, list and button of a group of settings refuses: a native one by its fieldset, a list by itself */
-    const tryAll = async (group: HTMLElement) => {
-        const controls = [...group.querySelectorAll<HTMLElement>('input, button, [role="combobox"]')];
-        for (const control of controls) {
-            const native = control.matches('input, button') && control.closest('fieldset')?.disabled === true;
-            expect(native || control.getAttribute('aria-disabled') === 'true', control.outerHTML).toBe(true);
-            await act(async () => { fireEvent.pointerDown(control); fireEvent.mouseDown(control); fireEvent.click(control); });
-            expect(screen.queryByRole('listbox')).toBeNull();
-        }
-        return controls.length;
-    };
-    expect(await tryAll(inEditor().getByLabelText('Setpoint'))).toBeGreaterThan(3);
+    // the setpoint, whose edits do not go through the editor
+    expect(isInert(inEditor().getByLabelText('Setpoint'))).toBe(true);
     expect(inEditor().queryByText('Advanced')).toBeNull();
-    await act(async () => { now().select([1]); });
-    expect(await tryAll(inEditor().getByLabelText('Crafting speed').closest('fieldset')!)).toBeGreaterThan(3);
+    for (const kind of ['machine', 'inserter', 'belt', 'chest'] as const) {
+        const { entity_number } = now().entities.find(entity => entity.kind === kind)!;
+        await act(async () => { now().select([entity_number]); });
+        const scrolled = editor()!.querySelector<HTMLElement>('[data-settings-scroll]')!;
+        expect(scrolled.tabIndex).toBe(0);
+        expect(isInert(scrolled)).toBe(false);
+        for (const control of scrolled.querySelectorAll('input, textarea, button, [role="combobox"], [role="button"]')) expect(isInert(control), control.outerHTML).toBe(true);
+        // no entity is edited there, whatever asks for it
+        expect(settings_editor.view).toBe('diagram');
+        await act(async () => { expect(settings_editor.edit(setValues([entity_number], { quality: 'rare' }))).toBeNull(); });
+        for (const key of ['Delete', 'Backspace', 'r', 'ArrowLeft']) await press(key);
+    }
     expect(saved()).toEqual(before);
-    // the same fields take it in Layout
-    await show('Layout');
-    expect(inEditor().getByLabelText('Crafting speed').closest('fieldset')).toBeNull();
-    await act(async () => { fireEvent.change(inEditor().getByLabelText('Crafting speed'), { target: { value: '7' } }); });
-    expect(saved()).not.toEqual(before);
+    await act(async () => { now().select([1]); });
+    for (const view of ['Layout', 'List'] as const) {
+        await show(view);
+        expect([...now().selection]).toEqual([1]);
+        expect(isInert(speed())).toBe(false);
+        await act(async () => { fireEvent.change(speed(), { target: { value: view === 'List' ? '7' : '8' } }); });
+        expect(saved()).toMatchObject({ additions: { entities: { 1: { crafting_speed: view === 'List' ? 7 : 8 } } } });
+        await show('Diagram');
+        expect(isInert(speed())).toBe(true);
+    }
 });
 
 it('tells a fuel that was set from the one that the engine picks', async () => {
