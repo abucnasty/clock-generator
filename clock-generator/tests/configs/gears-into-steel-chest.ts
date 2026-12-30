@@ -4,8 +4,8 @@ import { itemRef } from "../../src/data/item-ref";
 
 /**
  * 5/4 gears a second from a chest of plates into a steel chest that nothing empties, on an assembling machine 3 with no modules. Both
- * stack inserters have a hand of 16. The machine takes no plates from 8 gears on, so a hand of gears needs two hands of plates with
- * crafts between them
+ * stack inserters have a hand of 16. A hand of plates makes 8 gears, over the 4 at which the machine takes no more
+ * plates, so a hand of gears needs two hands of plates with the gears taken out between them
  */
 export function gearsIntoSteelChest(): Config {
     const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel");

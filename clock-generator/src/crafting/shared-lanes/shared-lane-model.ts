@@ -7,6 +7,7 @@ import { ItemName } from "../../data";
 import { Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { clockSeamInputs, type ClockTrialOptions } from "../trial/trial-core";
+import { withRoomForTheOutput } from "../trial/room-for-the-output";
 import { copiesLossRun, copiesTakesRun, orbitJudgingOn } from "../plan/run-backend";
 import type { RunOptions } from "../plan/unclocked-run-types";
 import { FlowDirection, LaneRow, SharedLaneLayout } from "./shared-lane-layout";
@@ -120,7 +121,8 @@ export function rateRunSeamInputs(config: Config, windows: Map<string, OpenRange
  * What the loss trials on the copies found (`runOnSharedLanes(...).disturbance_trial` with no reader of the caller): the run of
  * the copies, through the run backend's hook above the run seam (plan/run-backend.ts `copiesLossRun`). With no backend installed
  * it is `runOnSharedLanes` as it is. The hook is given the run's seam input, made by the same steps `runOnSharedLanes` and
- * `runClockOnBuild` take before the seam (`clockSeamInputs`), and the layout, which the core expands itself.
+ * `runClockOnBuild` take before the seam (`clockSeamInputs`), and the layout, which the core expands itself. A chest that only
+ * fills has room for all of the trials, as in those of one copy (`disturbanceTrialOf`).
  */
 export function lossOutcomeOnSharedLanes(
     config: Config,
@@ -131,7 +133,7 @@ export function lossOutcomeOnSharedLanes(
     logger: Logger,
     disturbance_trial: DisturbanceTrialOptions,
 ): LossOutcome {
-    return copiesLossRun(copiesLossSeamInput(config, windows, window_cycle, layout, window_cycles, logger, disturbance_trial));
+    return copiesLossRun(copiesLossSeamInput(withRoomForTheOutput(config), windows, window_cycle, layout, window_cycles, logger, disturbance_trial));
 }
 
 /**

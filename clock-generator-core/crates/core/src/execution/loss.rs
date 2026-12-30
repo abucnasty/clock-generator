@@ -1572,8 +1572,6 @@ pub(super) fn loss_trials_with_jump(
     let quiet = args.quiet_ticks.ceil() as i64;
     let mut cut_work = CutWork::default();
     let mut trials: Vec<Trial> = Vec::new();
-    let filling: Vec<_> = crate::world::repeat_key::filling_containers(world).into_iter()
-        .map(|container| (container, world.containers[container].clone())).collect();
     let mut index = 0;
     while index < plans.len() {
         if opts.skipped_trials.iter().any(|s| s.plan_index == index) {
@@ -1582,14 +1580,6 @@ pub(super) fn loss_trials_with_jump(
             continue;
         }
         let plan = plans[index];
-        // the trials run one after the other: each starts with the room a filling chest had before the first one, so none
-        // fails for what the trials before it made
-        for (container, before) in &filling {
-            let writes = world.containers[*container].inventory.writes;
-            world.containers[*container] = before.clone();
-            world.containers[*container].inventory.writes = writes.wrapping_add(1);
-            world.container_changed(*container);
-        }
         let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
         // one state for each loss: not again in the runs that count the trials after it (`withEveryTrialCounted`) or price them
         let keeps_failure = opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
@@ -1945,20 +1935,6 @@ mod tests {
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
             loss_series, members: Members { stock: options.machine_stock == Some(true), ..Members::default() }, copies: None };
         clock_run(&input, Some(observe))
-    }
-
-    /// A chest that takes the output and is never emptied has room for any one trial, and not for all of them
-    #[test]
-    fn no_trial_fails_for_the_room_the_trials_before_it_took() {
-        let trials_with = |slots: u32| {
-            let ClockResult::Run(run) = gear_run(|request| request["config"]["chests"][1]["storage_size"] = json!(slots), &mut |_, _| {}).unwrap() else {
-                panic!("expected a clock run")
-            };
-            run.fields.disturbance_trial.unwrap().trials.iter().map(|trial| trial.judged.recovers).collect::<Vec<_>>()
-        };
-        let with_room = trials_with(4800);
-        assert!(with_room.len() > 1 && with_room.iter().all(|recovers| *recovers));
-        assert_eq!(trials_with(2), with_room);
     }
 
     struct Attempt {
