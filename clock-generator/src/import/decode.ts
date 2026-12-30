@@ -31,7 +31,7 @@ export type BlueprintTile = { name: string; position: { x: number; y: number } }
 
 type Json = Record<string, unknown>;
 
-/** A part of the blueprint is not what the game writes; caught in `decodeBlueprint` and never seen outside it */
+/** A part of the blueprint is not what the game writes; caught in `decodeBlueprintJson` and never seen outside it */
 class Refused extends Error {}
 
 const PART = 2 ** 16;
@@ -311,6 +311,16 @@ function readBlueprint(blueprint: Json): DecodeOutcome {
     return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }), ...(circuit_wires && { circuit_wires }) };
 }
 
+/** The entities of a blueprint as plain JSON, the object that a blueprint string holds under `blueprint`, or the reason it has none. It never throws. */
+export function decodeBlueprintJson(blueprint: unknown): DecodeOutcome {
+    try {
+        return isRecord(blueprint) ? readBlueprint(blueprint) : { kind: "problem", problem: "not-a-blueprint" };
+    } catch {
+        // a blueprint with a part the import does not read
+        return { kind: "problem", problem: "not-a-blueprint" };
+    }
+}
+
 /**
  * The entities of a pasted blueprint string, or the reason it has none. It takes no game data and does not know what
  * kind of thing an entity is. It never throws: any text gives an outcome, and the same text gives the same outcome.
@@ -324,11 +334,9 @@ export function decodeBlueprint(text: string, max_bytes?: number): DecodeOutcome
         if (!isRecord(file)) return { kind: "problem", problem: "not-a-blueprint" };
         if (has(file, "blueprint_book")) return { kind: "problem", problem: "book" };
         if (has(file, "upgrade_planner") || has(file, "deconstruction_planner")) return { kind: "problem", problem: "planner" };
-        const blueprint = field(file, "blueprint");
-        if (!isRecord(blueprint)) return { kind: "problem", problem: "not-a-blueprint" };
-        return readBlueprint(blueprint);
+        return decodeBlueprintJson(field(file, "blueprint"));
     } catch {
-        // a string that does not decode, or a blueprint with a part the import does not read
+        // a string that does not decode
         return { kind: "problem", problem: "not-a-blueprint" };
     }
 }

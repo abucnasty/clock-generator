@@ -154,7 +154,11 @@ type SpeedProblemCode =
 
 type SpeedProblem = { entity_number: number; problem: SpeedProblemCode };
 
-export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[]; quality_module_owners?: number[] };
+/** The entities in the supply area of a beacon by number, sorted; also those that take nothing from a beacon */
+export type BeaconReach = { entity_number: number; reaches: number[] };
+
+/** `beacon_reach` has the beacons that reach an entity, and is absent where there is none */
+export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[]; quality_module_owners?: number[]; beacon_reach?: BeaconReach[] };
 
 // ---------------------------------------------------------------- the rules that are written down once
 
@@ -387,6 +391,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
 
     // the machines, silos and drills each beacon reaches
     const reached_by = new Map<number, BeaconInfo[]>();
+    const beacon_reach: BeaconReach[] = [];
     for (const beacon of beacons) {
         const seen = new Set<number>();
         for (const tile of beacon.area) {
@@ -397,6 +402,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
             list.push(beacon);
             reached_by.set(found.entity_number, list);
         }
+        if (seen.size > 0) beacon_reach.push({ entity_number: beacon.entity.entity_number, reaches: [...seen].sort((a, b) => a - b) });
     }
 
     // ------------------------------------------------------------ the rows
@@ -563,7 +569,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
     }
 
     rows.sort((a, b) => a.entity_number - b.entity_number);
-    return { rows, ...(quality_module_owners.length > 0 && { quality_module_owners }),
+    return { rows, ...(quality_module_owners.length > 0 && { quality_module_owners }), ...(beacon_reach.length > 0 && { beacon_reach }),
         problems: [...problems.values()].sort((a, b) => a.entity_number - b.entity_number || (a.problem < b.problem ? -1 : a.problem > b.problem ? 1 : 0)) };
 }
 

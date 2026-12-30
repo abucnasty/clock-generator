@@ -423,3 +423,11 @@ export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "..
 export type { Versions as KeplerVersions, PlainExport as KeplerExport } from "../crafting/kepler/occurrence";
 export type { ComparisonCost as KeplerCost } from "../crafting/kepler/ledger";
 export { proposeChest } from "../crafting/kepler/propose";
+
+// a build saved as its blueprint and what the user added
+export { readLayoutBuild } from "../layout-build/read";
+export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, UnusedAddition } from "../layout-build/read";
+export { layoutBuildOfPaste } from "../layout-build/of-paste";
+export type { PasteChoices } from "../layout-build/of-paste";
+export type { BeltAdditionQuestion } from "../layout-build/belt-additions";
+export type { BeltAddition, CircuitKind, EntityAddition, LaneAddition, LayoutBuild, LayoutBuildRefusal } from "../layout-build/schema";

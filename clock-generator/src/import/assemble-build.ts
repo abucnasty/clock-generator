@@ -25,6 +25,7 @@ import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
+import { withStoredNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
@@ -69,7 +70,7 @@ export function assemble(
     if (cut === undefined && flows.silo_filter_mismatch !== undefined) {
         return { kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: flows.silo_filter_mismatch };
     }
-    const ids: BuildIds = idsOf(world, entities, geometry, flows, ids_data);
+    const ids: BuildIds = withStoredNumbers(idsOf(world, entities, geometry, flows, ids_data), inputs.numbers, geometry.lines);
     // The drop still describes the pasted lane. It does not become a config row or an export of the cut.
     const omitted_supplies = new Set([...(flows.section_supplies?.unused ?? []), ...(flows.section_supplies?.unlinked ?? [])]);
     const selected_inserters = new Set([...(cut?.selected_inserters ?? [])].filter(inserter => !omitted_supplies.has(inserter)));

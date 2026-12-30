@@ -153,6 +153,7 @@ describe("the light entry", () => {
             "import/configuration-from-import.ts",
             "import/outcome.ts",
             "import/research-templates.ts",
+            "layout-build/format.ts",
             "state/entity-status.ts",
             "state/factorio-state-names.ts",
             "state/reason-table.ts",

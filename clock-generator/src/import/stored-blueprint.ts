@@ -20,14 +20,16 @@ interface RawBlueprint {
     schedules?: { locomotives?: number[] }[];
 }
 
-/** The blueprint to store for a pasted text and the import's answer for it: all else stays as pasted, entity numbers too */
-export function storedBlueprint(text: string, { removed_entities }: Pick<ImportBuild, "removed_entities">): string {
-    const file = decodeBlueprintFileBrowser(text.trim());
-    const blueprint = file.blueprint as unknown as RawBlueprint;
+/**
+ * A blueprint as plain JSON without its circuits: no combinator, no circuit wire and no `control_behavior`. The entities of
+ * `removed_entities` and what refers to them go too. All else stays as it is. The import must have read the blueprint.
+ */
+export function withoutCircuits(raw: unknown, removed_entities: readonly number[] = []): Record<string, unknown> {
+    const blueprint = raw as RawBlueprint;
     const { wires, stock_connections, schedules } = blueprint;
     const left_out = new Set([...removed_entities, ...blueprint.entities.filter(isCombinator).map(entity => entity.entity_number)]);
     const isKept = (entity_number: number) => !left_out.has(entity_number);
-    const stored = {
+    return {
         ...blueprint,
         entities: blueprint.entities.filter(entity => isKept(entity.entity_number)).map(({ control_behavior, ...entity }) => entity),
         // the import reads past a `wires` that is no list and a row that is no wire, so these can be anything
@@ -43,5 +45,11 @@ export function storedBlueprint(text: string, { removed_entities }: Pick<ImportB
             return locomotives?.length === 0 ? [] : [{ ...schedule, ...(locomotives && { locomotives }) }];
         }) }),
     };
+}
+
+/** The blueprint to store for a pasted text and the import's answer for it: all else stays as pasted, entity numbers too */
+export function storedBlueprint(text: string, { removed_entities }: Pick<ImportBuild, "removed_entities">): string {
+    const file = decodeBlueprintFileBrowser(text.trim());
+    const stored = withoutCircuits(file.blueprint, removed_entities);
     return encodeBlueprintFileBrowser({ ...file, blueprint: stored } as unknown as FactorioBlueprintFile);
 }

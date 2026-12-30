@@ -1,0 +1,85 @@
+/** The additions that answer a question of the import: each question kind has one place among the additions, read in both directions */
+import { isItemRef } from "../data/item-ref";
+import { OUTPUT_END_ANSWERS, SHARING_ANSWERS, type ImportInputs, type QuestionKind } from "../import/outcome";
+import type { EntityAddition, LaneAddition } from "./schema";
+
+/** An addition on its own. `at` is an entity number; for a `lane` it is a piece of the belt line, in an answer the first one. */
+export type Addition =
+    | { [Field in keyof EntityAddition]-?: { on: "entity"; at: number; field: Field; value: NonNullable<EntityAddition[Field]> } }[keyof EntityAddition]
+    | { [Field in keyof LaneAddition]-?: { on: "lane"; at: number; lane: 1 | 2; field: Field; value: Exclude<LaneAddition[Field], undefined> } }[keyof LaneAddition]
+    | { on: "belt"; at: number; field: "flow_direction"; value: number };
+
+/** `line`: one question for the two lanes of a line, which either lane answers */
+type Place = { on: "entity"; field: keyof EntityAddition } | { on: "lane" | "line"; field: keyof LaneAddition };
+
+const QUESTION_PLACES = {
+    "drill-ore": { on: "entity", field: "ore" },
+    "lane-item": { on: "lane", field: "item" },
+    "lane-export": { on: "lane", field: "export_rate" },
+    "lane-sharing": { on: "line", field: "sharing" },
+    "output-end": { on: "entity", field: "output_end" },
+} as const satisfies Record<QuestionKind, Place>;
+
+/** With the supply of a cut's lane, which the import reads as an answer and asks no question for */
+const PLACES: Readonly<Record<string, Place>> = { ...QUESTION_PLACES, "lane-supply": { on: "lane", field: "supply_rate" } };
+
+/** The lane fields that a question is about: `sharing` for both lanes */
+export function questionField(kind: QuestionKind): keyof LaneAddition | undefined {
+    const place: Place = QUESTION_PLACES[kind];
+    return place.on === "entity" ? undefined : place.field;
+}
+
+/** The value of an addition as the import reads an answer */
+function answerOf(addition: Addition): ImportInputs["answers"][string] | undefined {
+    switch (addition.field) {
+        case "item":
+        case "ore":
+        case "sharing":
+        case "output_end": return addition.value;
+        case "supply_rate":
+        case "export_rate": return String(addition.value);
+        default: return undefined;
+    }
+}
+
+/** The answers that additions give. Of two lanes that both answer for their line, lane 1 does. */
+export function answersOf(additions: readonly Addition[]): ImportInputs["answers"] {
+    const answers: Record<string, ImportInputs["answers"][string]> = {};
+    for (const [kind, { on, field }] of Object.entries(PLACES)) {
+        for (const addition of additions) {
+            if (addition.field !== field) continue;
+            const key = on === "lane" && addition.on === "lane" ? `${kind}:${addition.at}:${addition.lane}` : `${kind}:${addition.at}`;
+            if (key in answers && addition.on === "lane" && addition.lane === 2) continue;
+            const answer = answerOf(addition);
+            if (answer !== undefined) answers[key] = answer;
+        }
+    }
+    return answers;
+}
+
+/** The value of an answer as its field has it, undefined for one that the import takes no value from */
+function valueOf(field: Place["field"], answer: ImportInputs["answers"][string]): unknown {
+    if (answer === null || isItemRef(answer)) return field === "item" || (field === "ore" && answer !== null) ? answer : undefined;
+    switch (field) {
+        case "item":
+        case "ore": return undefined;
+        case "sharing": return SHARING_ANSWERS.find(value => value === answer);
+        case "output_end": return OUTPUT_END_ANSWERS.find(value => value === answer);
+        default: {
+            const rate = Number(answer);
+            return Number.isFinite(rate) && rate > 0 ? rate : undefined;
+        }
+    }
+}
+
+/** The additions of a paste's answers, on the first piece of each line; whether the import used an answer is for the caller */
+export function additionsOf(answers: ImportInputs["answers"]): Addition[] {
+    return Object.entries(answers).flatMap(([key, answer]): Addition[] => {
+        const [kind, at, lane] = key.split(":");
+        const place = Object.prototype.hasOwnProperty.call(PLACES, kind) ? PLACES[kind] : undefined;
+        const value = place && valueOf(place.field, answer);
+        if (place === undefined || value === undefined) return [];
+        const lanes = place.on === "line" ? [1, 2] : place.on === "lane" ? [1, 2].filter(number => String(number) === lane) : [undefined];
+        return lanes.map(lane => ({ on: lane === undefined ? "entity" : "lane", at: Number(at), ...(lane !== undefined && { lane }), field: place.field, value }) as Addition);
+    });
+}

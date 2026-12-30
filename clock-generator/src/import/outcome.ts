@@ -39,7 +39,12 @@ export interface ImportInputs {
     sectionProduct?: ItemRef;
     /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
     omitRouteGeometry?: true;
+    /** The ids that the rows had before, so that a row keeps its number. Without it the ids count up in the order of the entity numbers. */
+    numbers?: ImportNumbers;
 }
+
+/** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
+export type ImportNumbers = Readonly<Partial<Record<ImportList, Readonly<Record<number, number>>>>>;
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
 
