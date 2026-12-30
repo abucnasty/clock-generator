@@ -124,12 +124,15 @@ function pairOfRows(rows: readonly SessionRow[]): PairLayout | null {
     return subject === undefined || subject.place === null ? null : { place: subject.place, first: subject.first, sides: null, heading: null };
 }
 
-/** The pair's box: a fieldset named by the belt and its way, lane 1 above lane 2 */
+/** The width of the pair, not of the window, from which its lanes stand side by side: each then has room for the item field and its supply */
+const SIDE_BY_SIDE = '@container lane-pair (min-width: 720px)';
+
+/** The pair's box: a fieldset named by the belt and its way, lane 1 to the left of lane 2, or above it where the box is narrow */
 function Pair({ pair, children }: { pair: PairLayout; children: ReactNode }) {
-    return <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
+    return <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0, containerType: 'inline-size', containerName: 'lane-pair' }}>
         {/* the heading above says the belt and its way; the legend names the group for a screen reader */}
         <Box component="legend" sx={VISUALLY_HIDDEN}>{[`Belt ${pair.place}`, pair.heading].filter(Boolean).join(', ')}</Box>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{children}</Box>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, [SIDE_BY_SIDE]: { flexDirection: 'row' } }}>{children}</Box>
     </Box>;
 }
 
@@ -145,8 +148,8 @@ interface ImportPairedEditorProps extends EditorProps {
 }
 
 /**
- * The editor below the picture: one subject at a time. A belt's items or rates are a pair, lane 1 above
- * lane 2, each lane with its own state and its own answer, and its supply below its item; sharing, output ends and
+ * The editor below the picture: one subject at a time. A belt's items or rates are a pair, lane 1 first whatever
+ * the belt's way, each lane with its own state and its own answer, and its supply below its item; sharing, output ends and
  * drills are one field each.
  * Every control is the shared one; nothing is answered here that the user did not choose.
  */
