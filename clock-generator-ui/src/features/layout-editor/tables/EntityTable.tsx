@@ -40,7 +40,8 @@ interface RowProps<Entity extends EditorEntity> extends Pick<EntityTableProps<En
 
 const CELL = { px: 1, py: 0.75, borderColor: 'var(--studio-rule)', fontSize: 14, fontVariantNumeric: 'tabular-nums' } as const;
 
-function EntityTableRow<Entity extends EditorEntity>({ entity, name, pieces, selected, select, point, lead, columns, details: Details }: RowProps<Entity>) {
+function EntityTableRow<Entity extends EditorEntity>({ entity, name, pieces, selected, select, point, lead, columns, details }: RowProps<Entity>) {
+    const Details = details;
     const [open, setOpen] = useState(false);
     const row = useRef<HTMLTableRowElement>(null);
     // the entity can be selected in the picture, which must not move the page

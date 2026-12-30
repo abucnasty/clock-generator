@@ -21,11 +21,11 @@ function FlowOf({ flow: { item, rate, per_craft, expected } }: { flow: Flow }) {
 export function MachineFlow({ figures, narrow = false }: { figures: MachineFigures | null; narrow?: boolean }) {
     if (figures === null) return <>—</>;
     const { inputs, fuel, outputs } = figures;
-    const columnGap = narrow ? 0.5 : 0.75;
-    return <Box component="span" data-machine-flow="" sx={{ display: 'inline-flex', verticalAlign: 'middle', flexWrap: 'wrap', alignItems: 'center', columnGap, rowGap: 0.5, fontSize: narrow ? 12 : 13 }}>
+    const column_gap = narrow ? 0.5 : 0.75;
+    return <Box component="span" data-machine-flow="" sx={{ display: 'inline-flex', verticalAlign: 'middle', flexWrap: 'wrap', alignItems: 'center', columnGap: column_gap, rowGap: 0.5, fontSize: narrow ? 12 : 13 }}>
         {inputs.map((flow, at) => <FlowOf key={at} flow={flow} />)}
         {fuel && <Box component="span" title="Fuel" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}><LocalFireDepartmentOutlined titleAccess="Fuel" sx={{ fontSize: 16, color: 'text.secondary' }} /><FlowOf flow={fuel} /></Box>}
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', columnGap }}>
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', columnGap: column_gap }}>
             <ArrowForward sx={{ fontSize: 16, color: 'text.secondary' }} />
             {outputs.map((flow, at) => <FlowOf key={at} flow={flow} />)}
         </Box>
