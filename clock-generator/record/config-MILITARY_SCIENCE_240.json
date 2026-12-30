@@ -3,7 +3,7 @@
   "job": "config-MILITARY_SCIENCE_240",
   "group": "config",
   "name": "MILITARY_SCIENCE_240",
-  "config_sha256": "a717cd6460b07fe635d256243f17301168063c7f7f7b9b551fa7dced64855513",
+  "config_sha256": "2c32cedbc4beb6265dfc97e4e7ca93249429cbf27f604104aca6158be4d4b4b8",
   "job_results_sha256": "7d251dc1ddd23b17e9a4576c21d465fd55ba6574c47d729b3d4d65007e3268ab",
   "selected": "coordinated_sources",
   "selected_windows": {
