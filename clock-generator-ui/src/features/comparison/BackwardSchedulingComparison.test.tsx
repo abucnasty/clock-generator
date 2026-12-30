@@ -16,9 +16,9 @@ const done = (first_stable_ms: number | null, total_ms: number, best: Partial<ty
     ({ state: 'done', started_at: 0, first_stable_ms, total_ms, best: best && { ...BEST, ...best }, reason });
 
 /** Renders the card in a state; gives its text above the figures, and the figures of each row */
-function show(state: Comparison['state'], generator: ComparedRun, backward_scheduling: ComparedRun, more: Partial<Comparison> = {}) {
+function show(state: Comparison['state'], generator: ComparedRun, backward_scheduling: ComparedRun, more: Partial<Comparison> = {}, setpoint = {}) {
     comparison = { state, generator, backward_scheduling, better: null, error: null, ...more };
-    render(<BackwardSchedulingComparison config={{} as Config} build_key="a" page_is_busy={false} blocked_by={null} onRunningChange={() => {}} />);
+    render(<BackwardSchedulingComparison config={{ setpoint } as Config} build_key="a" page_is_busy={false} blocked_by={null} onRunningChange={() => {}} />);
     const card = within(screen.getByRole('region', { name: 'Comparison with Backward Scheduling' }));
     const rows = card.queryAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell').map(cell => cell.textContent));
     return { card, rows };
@@ -76,4 +76,10 @@ it('shows what the check says of a refused build, and no figures', () => {
     const { card } = show('refused', WAITING, WAITING, { error: 'Machine 1 has no input.' });
     expect(card.getByRole('alert').textContent).toContain('Machine 1 has no input.');
     expect(card.queryByRole('table')).toBeNull();
+});
+
+it('says "destroy" of a refused build whose setpoint counts the item destroyed', () => {
+    const error = 'The current configuration cannot meet the setpoint. Total output capacity is 200 items/second, but the setpoint is 240 items/second.';
+    const { card } = show('refused', WAITING, WAITING, { error }, { counts: 'destroyed' });
+    expect(card.getByRole('alert').textContent).toContain("The build's machines can destroy at most 200/s");
 });

@@ -1,5 +1,5 @@
 import { Alert, Box, Button, LinearProgress, Tooltip, Typography } from '@mui/material';
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { DataTable } from '@/components/DataTable';
 import { Panel } from '@/components/Panel';
@@ -7,7 +7,6 @@ import { CheckErrorAlert } from '@/features/generation';
 import { ClockStatusMark } from '@/features/results';
 import { useAnnounce } from '@/hooks/useMessages';
 import { SUMMARY_COPY } from '@/utils/clockSummary';
-import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { secondsText } from '@/utils/nerdStats';
 import { COMPARISON_TEXT as TEXT } from './comparisonText';
 import { useComparison, type ComparedRun, type Comparison } from './useComparison';
@@ -104,6 +103,7 @@ export function BackwardSchedulingComparison({ config, build_key, page_is_busy, 
     const is_running = state === 'checking' || state === 'running';
     const headline = headlineOf(comparison);
     const announce = useAnnounce();
+    const reason_id = useId();
 
     useLayoutEffect(() => clear, [build_key, clear]);
     useLayoutEffect(() => {
@@ -122,14 +122,16 @@ export function BackwardSchedulingComparison({ config, build_key, page_is_busy, 
                 {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                 <span>
                     <Button size="small" variant={no_run_yet ? 'contained' : 'outlined'} color={is_running ? 'inherit' : 'primary'}
-                        disabled={!is_running && (page_is_busy || is_blocked)} aria-describedby={is_blocked ? ELEMENT_IDS.blockReason : undefined}
+                        disabled={!is_running && (page_is_busy || is_blocked)} aria-describedby={is_blocked ? reason_id : undefined}
                         onClick={() => { if (is_running) cancel(); else void compare(config); }}>
                         {is_running ? 'Cancel' : no_run_yet ? 'Compare' : TEXT.compareAgain}
                     </Button>
+                    {/* the tooltip's words for a screen reader, which does not reach the tooltip of a disabled button */}
+                    {is_blocked && <span id={reason_id} hidden>{blocked_by}</span>}
                 </span>
             </Tooltip>}>
             {state === 'ready' && <Typography variant="body2">{TEXT.intro}</Typography>}
-            {state === 'refused' && <Alert severity="error"><CheckErrorAlert embedded message={error} /></Alert>}
+            {state === 'refused' && <Alert severity="error"><CheckErrorAlert embedded message={error} counts={config.setpoint.counts} /></Alert>}
             {state === 'failed' && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
             {!no_run_yet && <>
                 {headline !== null && <Typography variant="subtitle1" component="p" sx={{ fontWeight: 700, mb: 0.5 }}>{headline}</Typography>}
