@@ -15,8 +15,9 @@ import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
-import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
+import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
+import type { DrillBeltTarget } from './drill-belts';
 import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
 import type { LaneDrops } from './shared-lanes';
@@ -207,11 +208,23 @@ export function flowsOf(
         return { candidates, final, steps: given.map(([step]) => step) };
     };
 
+    /** The ore of a drill onto a belt: as if it dropped where the belt's inserter puts the items, past that inserter's filters */
+    const settleAtBelt = (name: string, { inserter }: DrillBeltTarget): Pick<DrillRule, "final" | "steps"> => {
+        const sink = inserters.find(ins => ins.n === inserter)?.sink;
+        const { candidates, final, steps } = sink ? settle(name, sink.entity_number) : { candidates: step1(name), final: new ItemSet(), steps: [] };
+        const possible = steps.length > 0 ? final : candidates;
+        const let_through = new ItemSet([...possible].filter(item => lets({ n: inserter }, item)));
+        if (let_through.size === possible.size) return { final, steps };
+        return { final: let_through, steps: steps.includes("filters") ? steps : [...steps, "filters"] };
+    };
+
     const drill_rules: DrillRule[] = [];
+    /** The lines of the drills onto a belt that are read, or left out for their ore alone: nothing else brings items there */
+    const drill_lines = new Set<number>();
     for (const e of world.entities) {
         if (e.prototype !== "mining-drill") continue;
         const row = own(data.mining_drills, e.name);
-        const base = { entity_number: e.entity_number, name: e.name, target: null as TargetRef | null, candidates: new ItemSet(), final: new ItemSet(), steps: [] as OreStep[] };
+        const base = { entity_number: e.entity_number, name: e.name, target: null as DrillTargetRef | null, candidates: new ItemSet(), final: new ItemSet(), steps: [] as OreStep[] };
         if (!row) {
             drill_rules.push({ ...base, left_out: "no-data" });
             continue;
@@ -228,7 +241,12 @@ export function flowsOf(
         }
         const { sinks, belt } = sinksAt(drop);
         if (sinks.length !== 1) {
-            drill_rules.push({ ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? "onto-belt" : "no-target" });
+            const at_belt = sinks.length === 0 && belt ? inputs.drill_belts?.get(e.entity_number) : undefined;
+            if (at_belt?.target) {
+                const { piece, lane, line } = at_belt.target;
+                drill_lines.add(line);
+                drill_rules.push({ ...base, candidates, ...settleAtBelt(e.name, at_belt.target), target: { kind: "belt", entity_number: piece, lane }, left_out: null });
+            } else drill_rules.push({ ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target" });
             continue;
         }
         const settled = settle(e.name, sinks[0]);
@@ -320,8 +338,11 @@ export function flowsOf(
             : entity.prototype === "furnace" ? own(data.crafting_machines, entity.name)?.vector_to_place_result : undefined;
         return resultDropOf(entity, vector);
     };
-    const outside_paths = inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, resultDrop);
-    const unproven_lanes = unprovenLanes(world, geometry, reads, resultDrop);
+    // a belt that only its drill supplies gets nothing from outside, whatever the edge of the paste shows
+    const outside_paths = new Set([...inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, resultDrop)]
+        .filter(key => !drill_lines.has(Number(key.split(":")[1]))));
+    const drills_onto_belts = new Set(drill_rules.flatMap(rule => rule.target?.kind === "belt" ? [rule.entity_number] : []));
+    const unproven_lanes = unprovenLanes(world, geometry, reads, entity => drills_onto_belts.has(entity.entity_number) ? null : resultDrop(entity));
 
     const silo_takers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");

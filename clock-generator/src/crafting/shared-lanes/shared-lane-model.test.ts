@@ -160,9 +160,12 @@ describe("the line ends of a row's lane, from its underground entrances", () => 
         expect(lineEndsOf(row(), [-7])).toBeNull();
     });
 
-    it("refuses an entrance at or past the lane's end, the last copy's reach, naming the lane and the fix", () => {
-        expect(() => lineEndsOf(row(), [1, 72.5])).toThrow("Lane 1 of belt 1 states underground entrances at 72.5 tiles from copy 1's pickup, at or past the lane's end at 72.5 tiles, "
-            + "the last copy's reach. Remove them: only an entrance with an exit after it, upstream of the last copy, cuts the lane.");
+    it("leaves out an entrance at or past the lane's end, the last copy's reach, and keeps one just before it", () => {
+        // the lane ends 72.5 tiles after the middle of copy 1's pickup tile
+        expect(lineEndsOf(row(), [1, 72.5])).toEqual([2.5]);
+        expect(lineEndsOf(row(), [1, 73])).toEqual([2.5]);
+        expect(lineEndsOf(row(), [72.5, 82])).toBeNull();
+        expect(lineEndsOf(row(), [1, 72.25])).toEqual([2.5, 73.75]);
     });
 
     it("runs the copies on a lane in lines where the lane states its entrances, and on one line where it states none: the lane keys its lines", () => {

@@ -270,7 +270,7 @@ describe('warnings on a selected No clock card', () => {
 
     it('says why the silo may fill, and not that the clock does not hold, unless it is off the setpoint too', () => {
         const text = 'Deadlock risk: rocket silo 1 gets iron ore and copper ore from different sources.';
-        const view = { ...windowed, asBuilt: { ...windowed.asBuilt!, output_reason: undefined, silo_deadlock_risk: text } };
+        const view = { ...windowed, asBuilt: { ...windowed.asBuilt!, output_reason: undefined, container_deadlock_risk: text } };
         expect(cardWarningOf(view)).toBe(text);
         // the risk of two inserters that bring the same item is another text, with its own first words
         const what = 'Inserters 1 and 2 both bring iron plate.', both = { ...view, deadlockRisk: `Deadlock risk: ${what} More.` };

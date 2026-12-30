@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { FactorioBlueprint } from "../blueprints/blueprint";
-import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 
@@ -74,6 +74,18 @@ describe("drills that get no row", () => {
         const build = paste([MIXED[4], furnace], { answers: IRON_ORE });
         expect(build.drills).toHaveLength(1);
         expect(build.layout.left_out_drills).toEqual([]);
+    });
+
+    it("lists a drill onto a belt with the code of its own reason, and not one that is read", () => {
+        const sample = fs.readFileSync(path.join(ENGINE, "resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold"), "utf8").trim();
+        const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, mining_drill_productivity_bonus: 0 } };
+        const { blueprint } = decodeBlueprintFileBrowser(sample) as unknown as { blueprint: { entities: object[] } };
+        const inputs: Partial<ImportInputs> = { setpoint: { item: { name: "stone-brick", quality: "normal" } } };
+        const build = paste([...blueprint.entities, ...MIXED.slice(0, 2).map(it => ({ ...it, entity_number: it.entity_number + 20, position: { x: it.position.x + 40, y: it.position.y } }))], { ...inputs, research });
+        expect(drillNotes(build)).toEqual([{ entity_number: 29, code: "drill:onto-belt" }]);
+        expect(build.layout.left_out_drills.map(drill => drill.entity_number)).toEqual([29]);
+        // the productivity of the research alone leaves the first one out too
+        expect(drillNotes(paste(blueprint.entities, inputs))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
     });
 
     it("keeps all of them in the whole paste's layout where a selection takes only some machines", () => {

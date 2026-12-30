@@ -8,7 +8,7 @@ import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadat
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
-import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows-helpers";
+import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows, type InserterFilter } from "./flows-helpers";
 import type { BuildGeometry, InserterEnds } from "./geometry-paths";
 import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
@@ -260,10 +260,14 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : node_at.get(i.source.entity_number), sink: i.sink === null ? undefined : node_at.get(i.sink.entity_number) }));
     for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
     // The links of a drill to what it mines into and of a recycler to what it places into, as in config/copies-validator.ts.
-    for (const { entity_number, target } of [...flows.drills, ...flows.recyclers]) {
+    // A drill onto a belt belongs to what the belt's inserter feeds, also where only its ore leaves it out.
+    const line_at = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
+    const fedFrom = (piece: number) => geometry.ends.find(({ source }) => source?.target === "belt" && line_at.get(source.entity_number) === line_at.get(piece))?.sink?.entity_number;
+    for (const { entity_number, target } of [...flows.drills, ...flows.left_out_drills, ...flows.recyclers]) {
         // The physical target is available even while the drill's ore (and its furnace's recipe) is pending.
         const from = node_at.get(entity_number);
-        const to = target === null ? undefined : node_at.get(target.entity_number);
+        const at = target?.kind === "belt" ? fedFrom(target.entity_number) : target?.entity_number;
+        const to = at === undefined ? undefined : node_at.get(at);
         if (from !== undefined && to !== undefined) join(from, to);
     }
     const groups = new Map<string, string[]>();
@@ -359,6 +363,42 @@ export function suppliedCutLanes(
     return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).supplied;
 }
 
+/**
+ * The items that the sink of an inserter takes: a machine's ingredients and the fuels of its burner, or the item of a chest of
+ * one item. The filter is applied to the fuels and to the chest's item, and not to the ingredients. `fuels` holds every fuel
+ * of the burner.
+ */
+export function sinkItemsOf(
+    inserter: number, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    filter: InserterFilter | undefined,
+): { items: ItemSet; fuels: ItemRef[] } {
+    const end = geometry.ends.find(e => e.inserter === inserter)?.sink;
+    const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
+    const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
+    const recipe = found?.recipe ?? read?.recipe;
+    const source = recipe ? data.recipe[recipe] : undefined;
+    const quality = found?.quality ?? read?.recipe_quality;
+    // The data's empty recipe holds an empty object for its list.
+    let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
+    if (source !== undefined && quality !== undefined && quality !== "normal") {
+        try {
+            listed = isItemQuality(quality) ? recipeWithItemQuality(source, quality).ingredients : undefined;
+        } catch {
+            listed = undefined;
+        }
+    }
+    const entries = Array.isArray(listed) ? listed : [];
+    const items = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
+    // Fuels and recipe ingredients use the same effective filter as the lane questions.
+    const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
+    const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
+    for (const fuel of allowedBurnerFuels(fuels, filter)) items.add(fuel);
+    // a chest of one item takes that item where this inserter's own filters let it through
+    const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
+    if (held?.length === 1 && filterLetsThrough(filter, held[0])) items.add(held[0]);
+    return { items, fuels };
+}
+
 function cutLanesOf(
     geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
@@ -381,31 +421,8 @@ function cutLanesOf(
         if (!selected_inserters.has(pickup.inserter)) continue;
         const line = line_of.get(pickup.piece);
         if (line === undefined) continue;
-        const end = geometry.ends.find(e => e.inserter === pickup.inserter)?.sink;
-        const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
-        const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
-        const recipe = found?.recipe ?? read?.recipe;
-        const source = recipe ? data.recipe[recipe] : undefined;
-        const quality = found?.quality ?? read?.recipe_quality;
-        // The data's empty recipe holds an empty object for its list.
-        let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
-        if (source !== undefined && quality !== undefined && quality !== "normal") {
-            try {
-                listed = isItemQuality(quality) ? recipeWithItemQuality(source, quality).ingredients : undefined;
-            } catch {
-                listed = undefined;
-            }
-        }
-        const entries = Array.isArray(listed) ? listed : [];
-        const ingredients = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
         const filter = filters.get(pickup.inserter);
-        // Fuels and recipe ingredients use the same effective filter as the lane questions.
-        const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
-        const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
-        for (const fuel of allowedBurnerFuels(fuels, filter)) ingredients.add(fuel);
-        // a chest of one item takes that item where this inserter's own filters let it through
-        const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
-        if (held?.length === 1 && filterLetsThrough(filter, held[0])) ingredients.add(held[0]);
+        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter);
         let lanes = ([1, 2] as const).filter(lane => {
             const item = itemOf(line, lane);
             return item !== null && ingredients.has(item) && filterLetsThrough(filter, item);
@@ -423,6 +440,11 @@ function cutLanesOf(
             const item = itemOf(line, lane);
             if (item !== null && filterLetsThrough(filter, item)) supplied.add(`${line}:${lane}`);
         }
+    }
+    // A drill that is read feeds its lane itself. Without the belt's inserter in the selection, nothing asks about the lane.
+    for (const { target } of flows.drills) {
+        const row = target.kind === "belt" ? roles.get(`${line_of.get(target.entity_number)}:${target.lane}`) : undefined;
+        if (row !== undefined) row.drops = true;
     }
     const listed = [...roles.values()].filter(r => r.takes !== r.drops).map(r => ({ line: r.line, lane: r.lane, role: r.takes ? "takes" as const : "drops" as const, item: itemOf(r.line, r.lane) }))
         .sort((a, b) => a.line - b.line || a.lane - b.lane);

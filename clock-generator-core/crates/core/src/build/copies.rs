@@ -492,10 +492,10 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
     }
 }
 
-/// `lineEndsOf` (shared-lane-model.ts 359-370): where a row's lane is cut into lines, in tiles from its entry, from the
-/// lane's underground entrances, stated in tiles from the middle of copy 1's pickup tile (the row's first taker). None
-/// for a lane that states none or a row of one copy; an entrance at or upstream of the entry is left out; one at or past
-/// the lane's end is refused with the TypeScript's text.
+/// `lineEndsOf` (shared-lane-layout.ts): where a row's lane is cut into lines, in tiles from its entry, from the lane's
+/// underground entrances, stated in tiles from the middle of copy 1's pickup tile (the row's first taker). An entrance at
+/// or upstream of the entry is left out, and so is one at or past the lane's end, which a config planned with fewer copies
+/// still states. None for a lane with none left or a row of one copy.
 pub fn line_ends_of(row: &LaneRow, entrances: Option<&[f64]>) -> Res<Option<Vec<f64>>> {
     let Some(entrances) = entrances else { return Ok(None) };
     if row.copies < 2 {
@@ -503,18 +503,7 @@ pub fn line_ends_of(row: &LaneRow, entrances: Option<&[f64]>) -> Res<Option<Vec<
     }
     let first = row.takers.first().ok_or(format!("Lane {} of belt {}: a row with no taker", row.lane, row.belt_id))?;
     let middle = first.edge_tiles - first.length_tiles / 2.0;
-    let cuts: Vec<f64> = entrances.iter().map(|entrance| middle + entrance).collect();
-    let past: Vec<String> = entrances.iter().zip(&cuts).filter(|&(_, &cut)| cut >= row.length_tiles - 1e-9).map(|(e, _)| e.to_string()).collect();
-    if !past.is_empty() {
-        return Err(format!(
-            "Lane {} of belt {} states underground entrances at {} tiles from copy 1's pickup, at or past the lane's end at {} tiles, the last copy's reach. Remove them: only an entrance with an exit after it, upstream of the last copy, cuts the lane.",
-            row.lane,
-            row.belt_id,
-            past.join(", "),
-            row.length_tiles - middle
-        ));
-    }
-    let inside: Vec<f64> = cuts.into_iter().filter(|&cut| cut > 1e-9).collect();
+    let inside: Vec<f64> = entrances.iter().map(|entrance| middle + entrance).filter(|&cut| cut > 1e-9 && cut < row.length_tiles - 1e-9).collect();
     Ok(if inside.is_empty() { None } else { Some(inside) })
 }
 
@@ -572,6 +561,20 @@ mod tests {
         assert_eq!(later_of(&json!({"later": [{"~set": ["machine:1", "inserter:7"]}]})).unwrap(), vec![Holds::Part(vec!["machine:1".into(), "inserter:7".into()])]);
         assert!(later_of(&json!({"later": [{"~map": []}]})).is_err());
         assert!(later_of(&json!({"later": [{"~set": [1]}]})).is_err());
+    }
+
+    /// A lane that ends 72.5 tiles after the middle of copy 1's pickup tile, which lies 1.5 tiles from the entry
+    #[test]
+    fn an_entrance_at_or_past_the_last_copys_reach_is_left_out() {
+        let row: LaneRow = serde_json::from_value(json!({
+            "belt_id": 1, "lane": 1, "copies": 9, "length_tiles": 74.0,
+            "takers": (0..9).map(|copy| json!({"copy": copy, "inserter_id": "inserter:1", "edge_tiles": 2.0 + 9.0 * copy as f64, "length_tiles": 1.0})).collect::<Vec<_>>(),
+        })).unwrap();
+        let ends = |entrances: &[f64]| line_ends_of(&row, Some(entrances)).unwrap();
+        assert_eq!(ends(&[-7.0, 1.0, 72.5]), Some(vec![2.5]));
+        assert_eq!(ends(&[1.0, 73.0]), Some(vec![2.5]));
+        assert_eq!(ends(&[72.5, 82.0]), None);
+        assert_eq!(ends(&[1.0, 72.25]), Some(vec![2.5, 73.75]));
     }
 
     /// outside-supply.test.ts's cases in their shape

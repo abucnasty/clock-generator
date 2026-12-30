@@ -35,8 +35,9 @@ export type IdsData = {
     crafting_machines: Readonly<Record<string, IdsMachineData>>;
 };
 
-/** A machine or a chest, as the target of a drill, an inserter end or a result */
+/** A machine or a chest, as the target of a drill or a result */
 export type TargetId = { type: "machine" | "chest"; id: number };
+export type DrillTargetId = TargetId | { type: "belt"; id: number };
 
 export type MachineId = {
     id: number;
@@ -72,7 +73,7 @@ export type ChestId = {
     items: ItemRef[];
 };
 
-export type DrillId = { id: number; entity_number: number; name: string; target: TargetId };
+export type DrillId = { id: number; entity_number: number; name: string; target: DrillTargetId };
 
 export type EndId = { type: "machine" | "belt" | "chest"; id: number };
 
@@ -420,7 +421,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             left_out_drills.push({ entity_number: d.entity_number, name: d.name, reason: "no-ore" });
             continue;
         }
-        const target = targetOf(d.target.entity_number);
+        const belt = d.target.kind === "belt" ? belt_of_piece.get(d.target.entity_number) : undefined;
+        const target = belt !== undefined ? { type: "belt" as const, id: belt } : targetOf(d.target.entity_number);
         if (target === null) {
             left_out_drills.push({ entity_number: d.entity_number, name: d.name, reason: "target-has-no-id" });
             continue;

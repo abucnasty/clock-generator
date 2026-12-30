@@ -92,8 +92,8 @@ const BeltLaneConfigSchema = z.object({
      * along the lane from the middle of copy 1's pickup tile (the most upstream taker of the config's copy), upstream
      * negative, from upstream to downstream. A lane that states them runs as lines cut there
      * (world/belts/shared_lane.rs of the core), so that a stack can wait one tick at an entrance as in the game; without them the lane is one line.
-     * An entrance at or upstream of where the lane starts in the run of the copies is left out. Read only on a lane the
-     * copies share that ends in a dead end: any other lane runs as one line.
+     * An entrance at or upstream of where the lane starts in the run of the copies is left out, and so is one at or past the
+     * last copy's reach. Read only on a lane the copies share that ends in a dead end: any other lane runs as one line.
      */
     underground_entrances: z.array(z.number().finite()).optional().describe("The underground entrances of a lane that the copies share: the middle of each "
         + "entrance that has an exit after it, in tiles along the lane from the middle of copy 1's pickup tile, upstream negative, from upstream to downstream. "

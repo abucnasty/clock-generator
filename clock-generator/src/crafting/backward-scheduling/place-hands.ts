@@ -1,14 +1,12 @@
 import type { Config } from "../../config/schema";
-import type Fraction from "../../data-types/fraction";
+import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
+import { fractionOf } from "../../entities/traits/ratio";
 import type { ItemTransfer } from "../sequence/cycle/swing-counts";
-import { itemKey, mainResultOf, singleSwingPlanOf, type HandsByItem } from "./build-model";
+import { itemKey, mainResultOf, singleSwingPlanOf, ticksPerCraftOf, type HandsByItem } from "./build-model";
+import type { PeriodPlan } from "./clock-checks";
 import { gcd, mod } from "./clock-parts";
 
-/** The counts of hands are products of fractions, so rounding them up allows for this much */
-const EPS = 1e-6;
-/** What the hands of an item may differ from the balanced ones and still count as equal */
-const SAME_HANDS = 1e-9;
 /** Chosen: the most crafts of ingredients that count as held in a machine, and the most takes that fill one hand */
 const MAX_HELD_CRAFTS = 100;
 const MAX_TAKES = 4;
@@ -28,9 +26,9 @@ interface Ingredient {
 interface Station {
     readonly key: string;
     readonly is_machine: boolean;
-    readonly ticks_per_craft: number;
+    readonly ticks_per_craft: Fraction;
     /** What a craft gives of the main product on average */
-    readonly per_craft: number;
+    readonly per_craft: Fraction;
     /** The amount of the main product from which the machine takes no more ingredients */
     readonly blocked_at: number;
     readonly stack: number;
@@ -50,15 +48,17 @@ interface HandGroup {
     readonly pickup_ticks: number;
     readonly takes_target: boolean;
     /** The hands of each item in one output cycle */
-    readonly hands: Map<string, number>;
+    readonly hands: Map<string, Fraction>;
 }
 
 /** The hands of a build, by the groups that bring them */
 export interface HandPlan {
     readonly stations: ReadonlyMap<string, Station>;
     readonly groups: readonly HandGroup[];
-    readonly output_cycle: Fraction;
 }
+
+/** A period of whole ticks and output cycles, in which every group makes whole hands */
+type WholePeriod = Pick<PeriodPlan, "period_ticks" | "output_cycles">;
 
 /** A hand that a station needs after one of the takes from it */
 interface WantedHand {
@@ -68,9 +68,9 @@ interface WantedHand {
     /** Its place among the hands of its item after the same take, and how many those are */
     readonly rank: number;
     readonly of: number;
-    /** The tick after the take on which it starts, and then the tick itself */
-    after: number;
-    at: number;
+    /** The time after the take at which it starts, and then the time in the period */
+    after: Fraction;
+    at: Fraction;
 }
 
 /** The start of a hand in ticks of the period, which can lie after its end. The item is null for a hand that leaves the build or a loop. */
@@ -88,7 +88,7 @@ export interface HandTake {
 /** A take out of a station, with the part of all that is taken before it */
 interface Take {
     readonly tick: number;
-    readonly share: number;
+    readonly share: Fraction;
 }
 
 /** A group while its hands are placed */
@@ -104,7 +104,6 @@ interface PlacedGroup extends HandGroup {
 }
 
 interface Period {
-    /** The output cycles in it, and its ticks, which can be a fraction */
     readonly output_cycles: number;
     readonly ticks: number;
     readonly stations: readonly Station[];
@@ -118,9 +117,9 @@ interface Period {
 function machineStation(node: MachineNode): Station {
     const main = mainResultOf(node), key = itemKey(main.item), blocks = node.output_block.per_result;
     const block = blocks.find(it => itemKey(it.item) === key) ?? blocks[0] ?? { ingredients_blocked_at: Infinity, stack: Infinity };
-    const { inputs, ticks_per_craft } = node.production;
+    const { inputs } = node.production;
     return {
-        key: node.key, is_machine: true, ticks_per_craft, per_craft: main.expected_per_craft,
+        key: node.key, is_machine: true, ticks_per_craft: ticksPerCraftOf(node), per_craft: fractionOf(main.per_craft),
         blocked_at: inputs.length === 0 ? Infinity : block.ingredients_blocked_at, stack: block.stack,
         ingredients: new Map(inputs.map(input => [itemKey(input.item), {
             per_craft: input.per_craft,
@@ -134,22 +133,19 @@ function stationsOf(facts: PlannerFacts): Map<string, Station> {
     for (const node of facts.nodes) {
         if (node.kind === "machine") stations.set(node.key, machineStation(node));
         else if (node.kind === "container" && !node.storage.constant_supply) {
-            stations.set(node.key, { key: node.key, is_machine: false, ticks_per_craft: 0, per_craft: 1, blocked_at: Infinity, stack: Infinity, ingredients: new Map() });
+            stations.set(node.key, { key: node.key, is_machine: false, ticks_per_craft: fraction(0), per_craft: fraction(1), blocked_at: Infinity, stack: Infinity, ingredients: new Map() });
         }
     }
     return stations;
 }
 
 /** The hands of each transfer of an inserter, scaled so that together they are the balanced hands of their item */
-function balancedHands(transfers: readonly ItemTransfer[], balanced: ReadonlyMap<string, number> | undefined): { item: string; hands: number }[] {
-    const handsOf = ({ transfer_count }: ItemTransfer) => transfer_count.get_numerator / transfer_count.get_denominator;
+function balancedHands(transfers: readonly ItemTransfer[], balanced: ReadonlyMap<string, Fraction> | undefined): { item: string; hands: Fraction }[] {
     const scaleOf = (key: string) => {
-        const wanted = balanced?.get(key);
-        if (wanted === undefined) return 1;
-        const planned = transfers.filter(it => itemKey(it.item_name) === key).reduce((sum, it) => sum + handsOf(it), 0);
-        return Math.abs(wanted - planned) < SAME_HANDS ? 1 : wanted / planned;
+        const planned = transfers.filter(it => itemKey(it.item_name) === key).reduce((sum, it) => sum.add(it.transfer_count), fraction(0));
+        return planned.compare(0) === 0 ? 1 : balanced?.get(key)?.divide(planned) ?? 1;
     };
-    return transfers.map(it => ({ item: itemKey(it.item_name), hands: handsOf(it) * scaleOf(itemKey(it.item_name)) }));
+    return transfers.map(it => ({ item: itemKey(it.item_name), hands: it.transfer_count.multiply(scaleOf(itemKey(it.item_name))) }));
 }
 
 /**
@@ -158,7 +154,7 @@ function balancedHands(transfers: readonly ItemTransfer[], balanced: ReadonlyMap
  */
 export function handPlanOf(config: Config, facts: PlannerFacts, balanced: HandsByItem): HandPlan {
     const { plan } = singleSwingPlanOf(config);
-    const hands_of = new Map<string, { item: string; hands: number }[]>();
+    const hands_of = new Map<string, { item: string; hands: Fraction }[]>();
     for (const [{ id }, { item_transfers }] of plan.entity_transfer_map) hands_of.set(id, balancedHands(item_transfers, balanced.get(id)));
 
     const stations = stationsOf(facts);
@@ -181,15 +177,15 @@ export function handPlanOf(config: Config, facts: PlannerFacts, balanced: HandsB
         const hands = hands_of.get(id);
         if (hands === undefined || fuel_only || (inserter.from === null && inserter.to === null)) continue;
         const key = JSON.stringify([source, sink, [...items].sort(), inserter.hand, inserter.swing_ticks]);
-        const group = groups.get(key) ?? { ...inserter, ids: [], hands: new Map<string, number>(), takes_target: inserter.to === null && items.includes(target) };
+        const group = groups.get(key) ?? { ...inserter, ids: [], hands: new Map<string, Fraction>(), takes_target: inserter.to === null && items.includes(target) };
         group.ids.push(id);
-        for (const it of hands) group.hands.set(it.item, (group.hands.get(it.item) ?? 0) + it.hands);
+        for (const it of hands) group.hands.set(it.item, it.hands.add(group.hands.get(it.item) ?? 0));
         groups.set(key, group);
     }
-    return { stations, groups: [...groups.values()], output_cycle: plan.total_duration_ticks };
+    return { stations, groups: [...groups.values()] };
 }
 
-const wholeHands = (hands: number, output_cycles: number) => Math.ceil(hands * output_cycles - EPS);
+const wholeHands = (hands: Fraction, output_cycles: number) => hands.multiply(output_cycles).ceil();
 
 /** For each station the one that stands for all that inserters connect it with */
 function connectedStations(stations: readonly Station[], groups: readonly HandGroup[]): (key: string) => string {
@@ -210,49 +206,48 @@ function takesAHand(machine: Station, takers: readonly PlacedGroup[], feeders: r
     const held_crafts = Math.min(MAX_HELD_CRAFTS, ...feeders.flatMap(it => [...it.hands.keys()].flatMap(key => ingredients.get(key) ?? [])
         .map(need => Math.floor((need.limit - 1 + it.hand) / need.per_craft))));
     // a machine whose output stopped its ingredients still crafts what it holds
-    const most_held = blocked_at === Infinity ? stack : Math.min(stack, blocked_at - 1 + Math.floor(per_craft * (held_crafts + 1)));
+    const most_held = blocked_at === Infinity ? stack : Math.min(stack, blocked_at - 1 + per_craft.multiply(held_crafts + 1).floor());
     let takes = 1;
     for (; takes < MAX_TAKES; takes++) {
-        const part = hand / takes;
-        if (most_held < part) continue;
-        if (part + per_craft <= blocked_at) break;
-        const until_blocked = ticks_per_craft * Math.ceil((blocked_at - (per_craft - 1)) / per_craft);
+        const part = fraction(hand, takes);
+        if (part.compare(most_held) > 0) continue;
+        if (part.add(per_craft).compare(blocked_at) <= 0) break;
+        const until_blocked = ticks_per_craft.multiply(fraction(blocked_at + 1).subtract(per_craft).divide(per_craft).ceil());
         const comes_late = feeders.some(it => {
-            const swings = Math.ceil(it.count / (hands * takes) / it.ids.length - EPS);
-            return REACTION_TICKS + (swings - 1) * it.swing_ticks + it.pickup_ticks > until_blocked + it.rotation_ticks;
+            const swings = Math.ceil(it.count / (hands * takes * it.ids.length));
+            return until_blocked.compare(REACTION_TICKS + (swings - 1) * it.swing_ticks + it.pickup_ticks - it.rotation_ticks) < 0;
         });
         if (!comes_late) break;
     }
     return takes;
 }
 
-function periodOf({ stations: by_key, groups: planned, output_cycle }: HandPlan, output_cycles: number, with_drain: boolean): Period {
+function periodOf({ stations: by_key, groups: planned }: HandPlan, { period_ticks, output_cycles }: WholePeriod, with_drain: boolean): Period {
     const stations = [...by_key.values()];
     const groups = planned.map((group): PlacedGroup => ({
         ...group, count: [...group.hands.values()].reduce((sum, hands) => sum + wholeHands(hands, output_cycles), 0), picks: null, brought: null, drain: [],
     }));
     const takes_a_hand = new Map(stations.map(({ key }, index) =>
         [key, takesAHand(stations[index], groups.filter(it => it.from === key), groups.filter(it => it.to === key))]));
-    return { output_cycles, ticks: output_cycle.get_numerator * output_cycles / output_cycle.get_denominator, stations, groups, takes_a_hand, with_drain };
+    return { output_cycles, ticks: period_ticks, stations, groups, takes_a_hand, with_drain };
 }
 
 /**
  * The takes of the only taker of a machine, each when the machine has made it: the period is cut into equal parts that begin
  * with the ingredients. Null where the crafts of a part do not fit into it.
  */
-function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, machine: Station, taker: PlacedGroup): number[] | null {
-    if (!machine.is_machine) return null;
+function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, machine: Station, taker: PlacedGroup): Fraction[] | null {
+    if (!machine.is_machine || taker.count === 0) return null;
     const feeders = groups.filter(it => it.to === machine.key), takes_each = takes_a_hand.get(machine.key)!, takes = taker.count * takes_each;
     const parts = feeders.flatMap(it => [...it.hands.values()].map(hands => wholeHands(hands, output_cycles))).reduce((all, count) => gcd(all, count), takes);
-    const part_ticks = ticks / parts, takes_a_part = takes / parts;
-    const craftTicks = (count: number) => machine.ticks_per_craft * Math.ceil(count * taker.hand / takes_each / machine.per_craft - EPS);
+    const part_ticks = fraction(ticks, parts), takes_a_part = takes / parts;
+    const craftTicks = (count: number) => machine.ticks_per_craft.multiply(fraction(count * taker.hand, takes_each).divide(machine.per_craft).ceil());
     const lead = REACTION_TICKS + Math.max(0, ...feeders.map(it =>
         (Math.ceil(it.hands.size / it.ids.length) - 1) * it.swing_ticks + it.pickup_ticks + it.rotation_ticks + REACTION_TICKS));
-    if (craftTicks(takes_a_part) > part_ticks - 1 - lead) return null;
+    if (craftTicks(takes_a_part).add(1 + lead).compare(part_ticks) > 0) return null;
     return Array.from({ length: takes }, (_, take) => {
-        const in_part = take % takes_a_part;
-        if (in_part === 0) return take / takes_a_part * part_ticks;
-        return Math.floor(take / takes_a_part) * part_ticks + Math.max(in_part * part_ticks / takes_a_part, lead + 1 + craftTicks(in_part));
+        const in_part = take % takes_a_part, part_start = part_ticks.multiply((take - in_part) / takes_a_part);
+        return in_part === 0 ? part_start : part_start.add(part_ticks.multiply(fraction(in_part, takes_a_part)).max(craftTicks(in_part).add(lead + 1)));
     });
 }
 
@@ -264,22 +259,22 @@ function placeOutputs(period: Period): void {
     for (const group of outputs) {
         const from = group.from!, peers = outputs.filter(it => it.takes_target && rootOf(it.from!) === rootOf(from));
         const takes = takes_a_hand.get(from)!, turn = Math.max(0, peers.indexOf(group));
-        const phase = turn * ticks / (group.count * takes * Math.max(1, peers.length));
+        const all_takes = group.count * takes, phase = fraction(turn * ticks, Math.max(1, all_takes * peers.length));
         const as_made = groups.filter(it => it.from === from).length === 1 ? takesAsMade(period, stations.find(it => it.key === from)!, group) : null;
         group.picks = Array.from({ length: group.count }, (_, hand) => Array.from({ length: takes }, (_, take) =>
-            mod(Math.floor(phase + (as_made ? as_made[hand * takes + take] : (hand + take / takes) * ticks / group.count)), ticks)));
+            mod(phase.add(as_made ? as_made[hand * takes + take] : fraction((hand * takes + take) * ticks, all_takes)).floor(), ticks)));
     }
 }
 
 /** The takes out of a station in the order of their ticks */
 function takesOf(takers: readonly PlacedGroup[]): Take[] {
-    const takes = takers.flatMap(it => it.picks!.flatMap(ticks => ticks.map(tick => ({ tick, amount: it.hand / ticks.length })))).sort((a, b) => a.tick - b.tick);
-    if (takes.length === 0) takes.push({ tick: 0, amount: 1 });
-    const total = takes.reduce((sum, it) => sum + it.amount, 0);
-    let before = 0;
+    const takes = takers.flatMap(it => it.picks!.flatMap(ticks => ticks.map(tick => ({ tick, amount: fraction(it.hand, ticks.length) })))).sort((a, b) => a.tick - b.tick);
+    if (takes.length === 0) takes.push({ tick: 0, amount: fraction(1) });
+    const total = takes.reduce((sum, it) => sum.add(it.amount), fraction(0));
+    let before = fraction(0);
     return takes.map(({ tick, amount }) => {
-        const share = before / total;
-        before += amount;
+        const share = before.divide(total);
+        before = before.add(amount);
         return { tick, share };
     });
 }
@@ -288,9 +283,10 @@ function takesOf(takers: readonly PlacedGroup[]): Take[] {
 function wantedHandsOf(group: PlacedGroup, station: Station, takes: readonly Take[], output_cycles: number): WantedHand[] {
     return [...group.hands].flatMap(([item, hands]) => {
         const count = wholeHands(hands, output_cycles);
+        let take = 0;
         const take_of = Array.from({ length: count }, (_, hand) => {
-            let take = 0;
-            while (take + 1 < takes.length && takes[take + 1].share <= hand / count + EPS) take++;
+            const share = fraction(hand, count);
+            while (take + 1 < takes.length && takes[take + 1].share.compare(share) <= 0) take++;
             return take;
         });
         const seen = new Map<number, number>();
@@ -299,7 +295,7 @@ function wantedHandsOf(group: PlacedGroup, station: Station, takes: readonly Tak
             seen.set(take, rank + 1);
             return rank;
         });
-        return take_of.map((take, hand) => ({ take, item, ingredient: station.ingredients.get(item), rank: ranks[hand], of: seen.get(take)!, after: 0, at: 0 }));
+        return take_of.map((take, hand) => ({ take, item, ingredient: station.ingredients.get(item), rank: ranks[hand], of: seen.get(take)!, after: fraction(0), at: fraction(0) }));
     });
 }
 
@@ -310,11 +306,11 @@ const isLast = ({ rank, of }: WantedHand) => rank === of - 1;
  * stop the ingredients, that start takes it out before the last ingredients come. Null where none is needed or none fits.
  */
 function drainOf(period: Period, machine: Station, takers: readonly PlacedGroup[], takes: readonly Take[], wanted: ReadonlyMap<PlacedGroup, WantedHand[]>,
-    closeOf: (take: number, group: PlacedGroup) => number): { take: number; after: number } | null {
+    closeOf: (take: number, group: PlacedGroup) => Fraction): { take: number; after: number } | null {
     if (!period.with_drain || !machine.is_machine || takers.length === 0 || wanted.size === 0) return null;
-    const part = Math.max(...takers.map(it => it.hand)) / period.takes_a_hand.get(machine.key)!, [first] = takers;
-    const refill_ticks = REACTION_TICKS + first.rotation_ticks + 1 + RESTART_TICKS + Math.ceil(part / machine.per_craft) * machine.ticks_per_craft;
-    if (part - 1 + machine.per_craft < machine.blocked_at || refill_ticks <= period.ticks / takes.length - SPARE_TICKS) return null;
+    const part = fraction(Math.max(...takers.map(it => it.hand)), period.takes_a_hand.get(machine.key)!), [first] = takers;
+    const refill_ticks = machine.ticks_per_craft.multiply(part.divide(machine.per_craft).ceil()).add(REACTION_TICKS + first.rotation_ticks + 1 + RESTART_TICKS);
+    if (part.add(machine.per_craft).compare(machine.blocked_at + 1) < 0 || refill_ticks.add(SPARE_TICKS).compare(fraction(period.ticks, takes.length)) <= 0) return null;
 
     // after the take that asks for the most kinds of ingredients
     const all = [...wanted.values()].flat();
@@ -324,33 +320,33 @@ function drainOf(period: Period, machine: Station, takers: readonly PlacedGroup[
     const before = Math.max(0, ...[...wanted].map(([group, hands]) =>
         Math.ceil(hands.filter(it => it.take === take && !isLast(it)).length / group.ids.length) * group.swing_ticks));
     const after = Math.max(first.swing_ticks, before + REACTION_TICKS);
-    return after > closeOf(take, first) ? null : { take, after };
+    return closeOf(take, first).compare(after) < 0 ? null : { take, after };
 }
 
 /** Places the hands that a group brings to a station. Its inserters take turns, and each needs the ticks of its swing. */
 function placeFeeder(period: Period, group: PlacedGroup, takes: readonly Take[], wanted: WantedHand[], station: Station,
-    drain: { take: number; after: number } | null, closeOf: (take: number, group: PlacedGroup) => number): void {
+    drain: { take: number; after: number } | null, closeOf: (take: number, group: PlacedGroup) => Fraction): void {
     const { ticks, takes_a_hand } = period, { hand, swing_ticks, count } = group, inserters = group.ids.length;
     for (const it of wanted) {
         const { ingredient } = it;
-        const pace = ingredient ? hand / ingredient.per_craft * station.ticks_per_craft : ticks / count;
+        const pace = ingredient ? station.ticks_per_craft.multiply(hand).divide(ingredient.per_craft) : fraction(ticks, count);
         const over_limit = ingredient ? it.rank * hand - (ingredient.limit - 1) : 0;
-        const earliest = over_limit > 0 ? station.ticks_per_craft * Math.ceil(over_limit / ingredient!.per_craft) + REACTION_TICKS : 0;
-        if (drain?.take !== it.take) it.after = Math.max(earliest, it.rank * Math.min(pace, Math.max(0, closeOf(it.take, group) - SPARE_TICKS) / it.of));
-        else it.after = Math.max(earliest, isLast(it) ? drain.after : it.rank * swing_ticks / inserters);
+        const earliest = over_limit > 0 ? station.ticks_per_craft.multiply(Math.ceil(over_limit / ingredient!.per_craft)).add(REACTION_TICKS) : fraction(0);
+        if (drain?.take !== it.take) it.after = closeOf(it.take, group).subtract(SPARE_TICKS).max(0).divide(it.of).min(pace).multiply(it.rank).max(earliest);
+        else it.after = earliest.max(isLast(it) ? drain.after : fraction(it.rank * swing_ticks, inserters));
     }
     for (const [index, { tick }] of takes.entries()) {
-        const free = group.ids.map(() => 0);
-        wanted.filter(it => it.take === index).sort((a, b) => a.after - b.after).forEach((it, turn) => {
-            it.after = Math.max(it.after, free[turn % inserters]);
-            free[turn % inserters] = it.after + swing_ticks;
-            it.at = tick + REACTION_TICKS + it.after;
+        const free = group.ids.map(() => fraction(0));
+        wanted.filter(it => it.take === index).sort((a, b) => a.after.compare(b.after)).forEach((it, turn) => {
+            it.after = it.after.max(free[turn % inserters]);
+            free[turn % inserters] = it.after.add(swing_ticks);
+            it.at = it.after.add(tick + REACTION_TICKS);
         });
     }
-    wanted.sort((a, b) => a.at - b.at);
+    wanted.sort((a, b) => a.at.compare(b.at));
     const free = group.ids.map(() => -Infinity), parts = group.from ? takes_a_hand.get(group.from)! : 1;
     group.brought = wanted.map(({ at, item }, turn) => {
-        const tick = Math.floor(Math.max(at, free[turn % inserters]));
+        const tick = Math.max(at.floor(), free[turn % inserters]);
         free[turn % inserters] = tick + swing_ticks;
         return { tick, item };
     });
@@ -362,12 +358,12 @@ function placeFeeder(period: Period, group: PlacedGroup, takes: readonly Take[],
 function placeFeeders(period: Period, station: Station): void {
     const { ticks, groups, output_cycles } = period;
     const takers = groups.filter(it => it.from === station.key), takes = takesOf(takers);
-    const crafts_until_blocked = Math.max(1, Math.floor((station.blocked_at - station.per_craft) / station.per_craft));
-    const open_ticks = station.is_machine ? station.ticks_per_craft * crafts_until_blocked : Infinity;
+    const { blocked_at, per_craft, ticks_per_craft } = station;
+    const open_ticks = blocked_at === Infinity ? Infinity : ticks_per_craft.multiply(Math.max(1, fraction(blocked_at).divide(per_craft).floor() - 1));
     /** The ticks after a take in which a group can still start a hand: until the next take, or until the output stops the ingredients */
     const closeOf = (take: number, group: PlacedGroup) => {
         const next = takes[(take + 1) % takes.length].tick + (take + 1 >= takes.length ? ticks : 0);
-        return Math.min(next - takes[take].tick, open_ticks) - 1 - group.pickup_ticks;
+        return fraction(next - takes[take].tick).min(open_ticks).subtract(1 + group.pickup_ticks);
     };
     const wanted = new Map(groups.filter(it => it.to === station.key && !it.picks).map(it => [it, wantedHandsOf(it, station, takes, output_cycles)]));
     const drain = drainOf(period, station, takers, takes, wanted, closeOf);
@@ -396,21 +392,21 @@ function placeAll(period: Period): void {
     }
 }
 
-function placedPeriod(plan: HandPlan, output_cycles: number, with_drain: boolean): Period {
-    const period = periodOf(plan, output_cycles, with_drain);
+function placedPeriod(plan: HandPlan, whole: WholePeriod, with_drain: boolean): Period {
+    const period = periodOf(plan, whole, with_drain);
     placeOutputs(period);
     placeAll(period);
     return period;
 }
 
 /**
- * The ticks on which each inserter starts its hands in a period of so many output cycles. It begins at the hands that leave
+ * The ticks on which each inserter starts its hands in a period. It begins at the hands that leave
  * the build and goes back to those that come in. A hand can have several takes, and `ends_hand` marks the last one. With
  * `with_drain`, a machine that a part of a hand can stop gets one more start of its taker, which begins the hand after it.
  */
-export function placeHands(plan: HandPlan, output_cycles: number, with_drain: boolean): Map<string, HandTake[]> {
+export function placeHands(plan: HandPlan, period: WholePeriod, with_drain: boolean): Map<string, HandTake[]> {
     const starts = new Map<string, HandTake[]>();
-    for (const { ids, picks, drain } of placedPeriod(plan, output_cycles, with_drain).groups) {
+    for (const { ids, picks, drain } of placedPeriod(plan, period, with_drain).groups) {
         const each = ids.map((): HandTake[] => []);
         picks!.forEach((ticks, hand) => each[hand % ids.length].push(...ticks.map((tick, take) => ({ tick, ends_hand: take === ticks.length - 1 }))));
         drain.forEach((tick, index) => each[index % ids.length].push({ tick, ends_hand: false }));
@@ -420,12 +416,12 @@ export function placeHands(plan: HandPlan, output_cycles: number, with_drain: bo
 }
 
 /** The same hands without a start to drain a machine, with the item of each hand that is brought to a station */
-export function placeHandsByItem(plan: HandPlan, output_cycles: number): Map<string, PlacedHand[]> {
+export function placeHandsByItem(plan: HandPlan, period: WholePeriod): Map<string, PlacedHand[]> {
     const hands = new Map<string, PlacedHand[]>();
-    for (const { ids, picks, brought } of placedPeriod(plan, output_cycles, false).groups) {
+    for (const { ids, picks, brought } of placedPeriod(plan, period, false).groups) {
         const each = ids.map((): PlacedHand[] => []);
         if (brought) brought.forEach((hand, index) => each[index % ids.length].push(hand));
-        else picks!.forEach((ticks, index) => each[index % ids.length].push(...ticks.map(tick => ({ tick: Math.floor(tick), item: null }))));
+        else picks!.forEach((ticks, index) => each[index % ids.length].push(...ticks.map(tick => ({ tick, item: null }))));
         ids.forEach((id, index) => hands.set(id, each[index]));
     }
     return hands;

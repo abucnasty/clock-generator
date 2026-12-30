@@ -38,6 +38,6 @@ export const MIN_OFF_TARGET = 0.005;
 
 export const isOffTarget = (clock: Pick<ClockAlternativeView, 'ranking'>) => Math.abs(clock.ranking.rate_off_target) >= MIN_OFF_TARGET;
 
-/** What the engine says of a clock at the setpoint that it does not count as stable only because a rocket silo of the build may fill */
-export const siloDeadlockRiskOf = (clock: Pick<ClockAlternativeView, 'ranking'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): string | undefined =>
-    isOffTarget(clock) ? undefined : clock.asBuilt?.silo_deadlock_risk;
+/** What the engine says of a clock at the setpoint that it does not count as stable only because a container of the build may fill */
+export const containerDeadlockRiskOf = (clock: Pick<ClockAlternativeView, 'ranking'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): string | undefined =>
+    isOffTarget(clock) ? undefined : clock.asBuilt?.container_deadlock_risk;

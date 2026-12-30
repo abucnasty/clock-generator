@@ -92,7 +92,7 @@ function withLoss(base: SummaryClock, code?: 'belt_gaps'): SummaryClock {
 }
 
 /** A clock that only the rule on a rocket silo's cargo refuses */
-const deadlockRisk = (base: SummaryClock): SummaryClock => ({ ...base, asBuilt: { silo_deadlock_risk: 'Rocket silo 1 gets two items.' } as never });
+const deadlockRisk = (base: SummaryClock): SummaryClock => ({ ...base, asBuilt: { container_deadlock_risk: 'Rocket silo 1 gets two items.' } as never });
 
 /** A clock whose shared lanes were not checked: its one loss, of kind `not_checked`, with the code of a missing feature where given */
 function notChecked(base: SummaryClock, code?: 'missing_feature'): SummaryClock {

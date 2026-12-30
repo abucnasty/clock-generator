@@ -3,8 +3,8 @@ import assert from '../../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../../config';
 import { clock_off_control, type ClockOffControl } from '../../config/outside-supply';
-import { siloFillsWithUntakenCargo } from '../../config/used-up';
-import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
+import { aContainerMayFill } from '../../config/used-up';
+import { containerDeadlockRiskText } from '../explain/container-deadlock-risk';
 import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, unusedMachineClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
@@ -200,12 +200,12 @@ export function firstClockSpan(
     const shortfalls = exportShortfallsOfStock(exported, stock,
         { first_tick: 0, bin_ticks: repeat.window_cycle_ticks, ticks: stock.ticks, count: 1, proven: false });
     // This is an observed physical-counter span. Recurrence remains the independent long-run check's judgment.
-    const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, silo_deadlock_risk: _silo, ...measurement } = run.stability_check;
-    const holds = judged.holds && shortfalls.length === 0, silo_deadlock_risk = holds && siloFillsWithUntakenCargo(config);
+    const { repeat_window_cycles: _window_cycles, repeat_output_items: _items, export_shortfalls: _shortfalls, container_deadlock_risk: _silo, ...measurement } = run.stability_check;
+    const holds = judged.holds && shortfalls.length === 0, container_deadlock_risk = holds && aContainerMayFill(config);
     const stability_check = { ...measurement,
         // judged anew from the counter's items, so the fact of the build that no run shows is asked again (core-result.ts)
-        holds: holds && !silo_deadlock_risk,
-        ...(silo_deadlock_risk && { silo_deadlock_risk: siloDeadlockRiskText(config) }),
+        holds: holds && !container_deadlock_risk,
+        ...(container_deadlock_risk && { container_deadlock_risk: containerDeadlockRiskText(config) }),
         actual_output_items: judged.output_items_per_window_cycle,
         observation_span: judged.observation_span,
         ...(shortfalls.length > 0 && { export_shortfalls: shortfalls }),

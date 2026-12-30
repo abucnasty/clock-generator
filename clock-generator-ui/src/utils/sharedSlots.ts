@@ -1,4 +1,4 @@
-import { ItemSet, type ItemRef } from 'clock-generator/light';
+import { ItemSet, sharedRoomOf, type ItemRef } from 'clock-generator/light';
 import { containerSlotCount, filtersInside, slotCounts } from './containerSlotFilters';
 import { isContainerChest, isRocketSilo, type ChestFormData, type SlotContainerFormData } from './configForm/formData';
 
@@ -20,17 +20,20 @@ export interface SharedItem {
 }
 
 /**
- * The slots of a car, tank or cargo wagon where one of `items` (each different) can be shut out: two or more items, a free
- * slot, and an item with no filtered slot of its own. Cargo in a rocket silo has no slots, only a weight limit.
+ * The slots of a car, tank or cargo wagon where one of `items` (each different) can be shut out, by the rule for every
+ * container (`sharedRoomOf`): any item takes a free slot, and a filtered one keeps room for its own item. Cargo in a rocket
+ * silo has no slots, only a weight limit.
  */
 export function sharedSlotsOf<T extends { item: ItemRef }>(chest: ChestFormData, chests: readonly ChestFormData[], items: readonly T[]): { slots: SharedSlots; items: (T & SharedItem)[] } | null {
     if (!isContainerChest(chest) || isRocketSilo(chest)) return null;
     const count = containerSlotCount(chest);
     const filters = chest.slot_filters ?? [];
-    const filtered = new ItemSet(filtersInside(filters, count).flatMap(filter => filter.blocked ? [] : [filter.item]));
-    const shared = items.map(row => ({ ...row, has_filtered_slot: filtered.has(row.item) }));
+    const kept_for = filtersInside(filters, count).flatMap(filter => filter.blocked ? [] : [filter.item]);
     const { free } = slotCounts(filters, count);
-    if (shared.length < 2 || free === 0 || shared.every(row => row.has_filtered_slot)) return null;
+    const room = sharedRoomOf(items.map(({ item }) => item), { free: free > 0, kept_for });
+    if (room === null) return null;
+    const without_room = new ItemSet(room.without_room);
+    const shared = items.map(row => ({ ...row, has_filtered_slot: !without_room.has(row.item) }));
     return { items: shared, slots: { chest_id: chest.id, type: chest.type, free,
         one_of_several: chests.some(other => other !== chest && other.type === chest.type) } };
 }

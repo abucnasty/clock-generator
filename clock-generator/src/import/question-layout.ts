@@ -101,19 +101,26 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
         };
     });
 
-    // the drills and the drills whose ore is asked
+    // the drills, and the drills that wait for an answer
     const drill_id_of = new Map(ids.drills.map((d) => [d.entity_number, d.id]));
     const drills: LayoutDrill[] = [...drill_places].map(([entity_number, place]) => ({ entity_number, place, drill: drill_id_of.get(entity_number) ?? null })).sort((a, b) => a.entity_number - b.entity_number);
     const machine_id_of = new Map(ids.machines.map((m) => [m.entity_number, m.id]));
     const chest_id_of = new Map(kept_chests.map((c) => [c.entity_number, c.id]));
     const flow_of = new Map(flows.drills.map((d) => [d.entity_number, d]));
-    const held_drills: DrillId[] = ids.left_out_drills.filter((d) => d.reason === "no-ore").flatMap((d) => {
+    const held_drills: DrillId[] = ids.left_out_drills.flatMap((d): DrillId[] => {
         const flow = flow_of.get(d.entity_number);
         if (flow === undefined) return [];
+        const row = { id: drill_places.get(d.entity_number) as number, entity_number: d.entity_number, name: d.name };
+        if (flow.target.kind === "belt") {
+            // the belt waits for the drill's ore, or for another answer about its line
+            const first = line_of_piece.get(flow.target.entity_number);
+            return first === undefined || line_id_of.get(first)?.why !== "open" ? [] : [{ ...row, target: { type: "belt" as const, id: placeOf(first) } }];
+        }
+        if (d.reason !== "no-ore") return [];
         const machine = machine_id_of.get(flow.target.entity_number);
         const chest = chest_id_of.get(flow.target.entity_number);
         const target = machine !== undefined ? { type: "machine" as const, id: machine } : chest !== undefined ? { type: "chest" as const, id: chest } : null;
-        return target === null ? [] : [{ id: drill_places.get(d.entity_number) as number, entity_number: d.entity_number, name: d.name, target }];
+        return target === null ? [] : [{ ...row, target }];
     });
 
     // the lines with an open lane, as belt rows of their own
