@@ -212,7 +212,7 @@ which physical lines the configured lanes use. See [pickup capture](belt-pickup/
 In front of the last tile of a straight belt the simulator supports every electric inserter in every quality, with one item or
 two. The belt must be a turbo belt with stacks of 4. Both lanes must have a dead end and stay fed. The inserter must
 have the hand that all the research gives it. An item that stacks to less than the hand is refused, but not for the legendary stack
-inserter. This place is chosen by hand: the blueprint import does not recognize it.
+inserter. The blueprint import reads this place, see [pickup capture](belt-pickup/capture.md#physical-layout).
 
 At a moving bend a run starts with the stacks where they stand in the recordings of a bend after a straight belt: 7/256
 tile before the exit of the bend on the outer line and 10/256 tile on the inner line. A turbo belt moves 32/256

@@ -15,8 +15,10 @@
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
+import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
+import { stocksItems } from './front-end-supply';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
 import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
 import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
@@ -296,6 +298,13 @@ const BELT_OF: Readonly<Record<string, string>> = {
 
 const beltOf = (name: string) => (Object.prototype.hasOwnProperty.call(BELT_OF, name) ? BELT_OF[name] : name);
 
+/**
+ * The slowest of some belts; one that is not a belt of the game comes first. A pickup in front of a belt's last tile was
+ * recorded on turbo belts only, so one slower tile must show in the type of its line, whatever its entity number.
+ */
+const slowestBeltOf = (belts: readonly string[]): string =>
+    belts.reduce((slowest, belt) => (BELT_PROTOTYPES.indexOf(belt) < BELT_PROTOTYPES.indexOf(slowest) ? belt : slowest));
+
 
 // ---------------------------------------------------------------- the geometry
 
@@ -571,6 +580,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         groups.set(r, [...(groups.get(r) ?? []), p.entity_number]);
     }
     const pickup_pieces = new Set(pickups.map((p) => p.piece));
+    const front_pieces = new Set(pickups.filter((p) => p.pickup_layout.value === "front-straight-end").map((p) => p.piece));
     const line_of_piece = new Map<number, number>();
     for (const [root, members] of groups) for (const m of members) line_of_piece.set(m, root);
 
@@ -614,13 +624,21 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     };
 
     const feeds = directFeedsOf(world, ends, read, entity => resultDropOf(entity, rowOf(entity.name)?.vector_to_place_result));
-    const landings: Landing[] = [...drops.map(({ piece, line }) => ({ piece, line: line.value })),
-        ...feeds.flatMap(({ piece, lanes }) => lanes.map(line => ({ piece: piece.entity_number, line }))), ...whole_landings];
+    const source_of = new Map(ends.map(({ inserter, source }) => [inserter, source?.entity_number]));
+    const landings: Landing[] = [
+        ...drops.map(({ inserter, piece, line }) => ({ piece, line: line.value, from_stock: stocksItems(world, source_of.get(inserter), read) })),
+        ...feeds.flatMap(({ piece, lanes, source }) => {
+            const from_stock = stocksItems(world, source, read);
+            return lanes.map(line => ({ piece: piece.entity_number, line, from_stock }));
+        }),
+        ...whole_landings,
+    ];
     const dropped_onto = new Set(landings.map(({ piece }) => piece));
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
         const pieces = members.map((n) => world.piece(n)!);
-        const typed = pieces.find((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter") ?? pieces[0];
+        const belt_types = pieces.filter((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter").map((p) => beltOf(p.name));
+        const belt_type = members.some((n) => front_pieces.has(n)) ? slowestBeltOf(belt_types) : belt_types[0] ?? beltOf(pieces[0].name);
         const line_pickups: LinePickupPiece[] = pieces
             .filter((p) => pickup_pieces.has(p.entity_number))
             .map((p) => {
@@ -658,7 +676,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         return {
             first: root,
             pieces: members,
-            belt_type: { value: beltOf(typed.name), basis: "game" },
+            belt_type: { value: belt_type, basis: "game" },
             pickups: line_pickups,
             flow_direction: flow,
             sharing: [sharingOf(1), sharingOf(2)],

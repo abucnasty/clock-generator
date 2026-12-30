@@ -157,10 +157,13 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
         : importWith({ ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(layout_build.setpoint.item !== null && { item: layout_build.setpoint.item }) } });
     if (imported.kind === "problem") return imported;
     const used = new Set<string>();
-    const build = {
+    const with_rows = {
         ...withAdditions(imported, entity_additions, lines, used),
         whole: imported.whole && withAdditions(imported.whole, entity_additions, lines, used),
     };
+    // a supply that the user states is not assumed
+    const build = { ...with_rows, notes: with_rows.notes.filter(({ code, entity_number }) =>
+        code !== "default:front-end-supply" || !used.has(additionKey(entity_number, "front_end_supply"))) };
     const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
     const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));

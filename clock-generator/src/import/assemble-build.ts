@@ -19,6 +19,7 @@ import { fluidTopologyOf } from './fluid-topology';
 import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { drillBeltsOf, drillTargetRow, type DrillBelts } from './drill-belts';
 import { flowsOf } from './flows';
+import { isFilledByBuild } from './front-end-supply';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
 import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
@@ -287,6 +288,7 @@ export function assemble(
             const place = pickup === undefined ? undefined : paths.get(pickup.piece);
             const path_position = refusal === null && place !== undefined && physical_lines?.length ? pathPositionsOf(place, physical_lines) : undefined;
             const near_lane = laneAtHeadOf(place, pickup?.near_lane.value ?? null);
+            const kept_fed = refusal === null && layout === "front-straight-end" && !isFilledByBuild(world, geometry.landings, world.piece(pickup!.piece)!);
             source = {
                 ...source,
                 ...(splitter_feeds.has(i.entity_number) && { splitter_feeds: splitter_feeds.get(i.entity_number) }),
@@ -295,11 +297,13 @@ export function assemble(
                 ...(near_lane !== null && { near_lane }),
                 ...(length !== null && { pickup_length: length }),
                 ...(layout !== null && { pickup_layout: layout }),
+                ...(kept_fed && { front_end_supply: "kept_fed" }),
                 pickup_capture: refusal === null
                     ? { status: "supported", model: "belt", model_version: at_bend ? 4 : 2, entity_type, entity_name: piece!.name, ...(layout === "bend-right-upstream" && e.mirror && { mirrored: true }) }
                     : { status: "unsupported", ...(entity_type !== undefined && { entity_type }), ...(piece !== undefined && { entity_name: piece.name }), reason: refusal },
             };
             if (refusal !== null) notes.add(PICKUP_NOTES[refusal], i.entity_number);
+            if (kept_fed) notes.based("default", "front-end-supply", i.entity_number);
             if (folded_ties.has(i.entity_number)) notes.add("geometry:folded-lane-tie", i.entity_number);
             if (pickup) {
                 for (const basis of worstOf(pickup.near_lane.basis, pickup.pickup_length.basis, pickup.pickup_layout.basis, pickup.problem.basis, pickup.supply_problem.basis)) notes.based(basis, "pickup", i.entity_number);

@@ -33,6 +33,7 @@ names, and each bonus that a configuration has.
       "13": { "filters": [] },
       "20": { "ore": { "name": "iron-ore", "quality": "normal" }, "speed_bonus": 1.5 },
       "24": { "contents": [ { "slot": 1, "item": { "name": "iron-plate", "quality": "normal" }, "count": 10 } ] },
+      "26": { "remove_cargo": false },
       "36": { "output_end": "shut" }
     },
     "belts": {
@@ -79,6 +80,7 @@ An item is `{ "name", "quality" }`.
 | `speed_bonus` | number | A drill |
 | `contents` | list of `slot`, `item` and `count` | A car, a tank or a cargo wagon |
 | `contents` | list of `item` and `count` | A rocket silo |
+| `remove_cargo` | `true` or `false` | A rocket silo. `true`: something takes the cargo out all the time. `false`: the cargo stays, also where the import found that it is taken out |
 | `output_end` | `drain` or `shut` | An underground entrance with no exit, on an output belt |
 | `flow_direction` | 0, 4, 8 or 12 | A belt |
 | `lane_1`, `lane_2` | the fields below | A transport line of the tile. See [Belts](#belts) |
@@ -137,7 +139,7 @@ An addition holds only what the blueprint cannot hold.
 | **Enable control** of an inserter or a drill | Addition |
 | What an inserter takes from and drops into | Follows from the positions |
 | Pickup type and near lane | Follows from the positions |
-| **Front-end supply** | Addition |
+| **Front-end supply** | Addition. Without it, the import assumes `kept_fed`, unless the build itself fills the belt |
 | Drill type | Blueprint: `name` |
 | Ore, speed bonus and productivity of a drill | Addition |
 | Target of a drill or a recycler | Follows from the positions |
@@ -153,12 +155,14 @@ An addition holds only what the blueprint cannot hold.
 | Wagon quality, slot filters of a wagon | Blueprint: `quality`, `inventory` |
 | Contents of a car, a tank, a cargo wagon or a rocket silo | Addition |
 | Speed and productivity of a rocket silo | Addition |
+| **Cargo is taken out continuously** of a rocket silo | Addition. Without it, the import decides |
 
 An addition replaces the value that the engine calculated. If an addition has no effect, the reader names it in `unused`.
 An example is a speed for an entity that has no row.
 
-The import does not yet recognize a pickup from the last tile of a straight belt, from in front. Until it does,
-`front_end_supply` has its place in the file, but the reader puts it on no row and names it in `unused`.
+A blueprint does not show if a belt stays full. For a pickup from the last tile of a straight belt, from in front, the import
+assumes `kept_fed` and gives the note `default:front-end-supply`. It assumes nothing when the build itself fills that belt. The
+engine then asks for the supply. When an addition states `front_end_supply`, the reader uses its value and removes the note.
 
 ## Belts
 
