@@ -317,6 +317,8 @@ export type Solved = {
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;
+    /** The feeds of the drills and the inserters, without those of an inserter that moves nothing */
+    lane_feeds: LaneFeed[];
     /** The question keys of the lanes that are not asked, as belts that load the line from its side bring them nothing or one item */
     settled_lanes: ReadonlySet<string>;
     /** By line, the outlet at which such lanes were read, where neither lane of the line is asked, answered or unsettled */
@@ -425,6 +427,31 @@ export function allowsSplitterFeed(piece: BeltPiece, read: BlueprintEntityRead |
 }
 
 
+const QUALITY_TESTS: Readonly<Record<string, (item: number, filter: number) => boolean>> = {
+    "=": (item, filter) => item === filter, "≠": (item, filter) => item !== filter, "!=": (item, filter) => item !== filter,
+    ">": (item, filter) => item > filter, "≥": (item, filter) => item >= filter, ">=": (item, filter) => item >= filter,
+    "<": (item, filter) => item < filter, "≤": (item, filter) => item <= filter, "<=": (item, filter) => item <= filter,
+};
+
+
+/**
+ * Whether an item can go from a piece to the next one, as far as a splitter's filter decides it. With an output priority, what
+ * matches the filter leaves only at that output, and all else only at the other one. Without one the game does not read the
+ * filter. A filter that a circuit can change, or whose quality test is not known, holds nothing back.
+ */
+export function splitterLetsThrough(piece: BeltPiece, read: BlueprintEntityRead | undefined, next: BeltPiece, item: ItemRef): boolean {
+    const { splitter } = piece;
+    const filter = read?.filter;
+    if (splitter === null || filter === undefined || (splitter.output_priority !== "left" && splitter.output_priority !== "right")
+        || (read?.wired && read.control_behavior !== undefined)) return true;
+    const quality = ITEM_QUALITIES.findIndex(value => value === filter.quality);
+    const test = own(QUALITY_TESTS, filter.comparator ?? "=");
+    if (quality < 0 || test === undefined) return true;
+    const matches = (!filter.item || filter.item === item.name) && test(ITEM_QUALITIES.indexOf(item.quality), quality);
+    return splitter.outputs[matches === (splitter.output_priority === "left") ? 0 : 1] === next.entity_number;
+}
+
+
 /** At a merge fed from both sides, the outlet's lanes give both branches a common order. */
 export function mergedOutlet(world: BuildWorld, line: BuildGeometry["lines"][number]): number | undefined {
     if (line.pickups.length > 0) return undefined;
@@ -479,10 +506,11 @@ export function dropLanesAtOutlets(world: BuildWorld, geometry: BuildGeometry, l
 }
 
 
-/** Visits each downstream lane once, in the order of the belt graph. */
+/** Visits each downstream lane once, in the order of the belt graph. `follows` can hold back the way from a piece to the next one. */
 export function walkBeltLane(
     world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
     visit: (key: string, piece: BeltPiece, lane: number) => void | false,
+    follows: (piece: BeltPiece, next: BeltPiece) => boolean = () => true,
 ): void {
     const pending: [BeltPiece, number][] = [[start, lane]];
     while (pending.length > 0) {
@@ -491,7 +519,7 @@ export function walkBeltLane(
         if (seen.has(key)) continue;
         seen.add(key);
         if (visit(key, piece, l) === false) continue;
-        pending.push(...nextLanes(world, piece, l).reverse());
+        pending.push(...nextLanes(world, piece, l).filter(([next]) => follows(piece, next)).reverse());
     }
 }
 
@@ -558,6 +586,9 @@ export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: 
     return unknown.some(at => Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= UNKNOWN_FEEDER_REACH);
 };
 
+
+/** Where something in the build puts items on a belt, a lane at a time: the item, null where the flows do not know it */
+export type LaneFeed = { piece: number; lane: PhysicalLane; item: ItemRef | null };
 
 /** `source` is the entity that an inserter or a loader takes the items from, where one is known */
 export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[]; source?: number };

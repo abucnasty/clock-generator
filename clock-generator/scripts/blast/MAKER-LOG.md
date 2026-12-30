@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-20`
+## Format `maker-log-21`
+
+`maker-log-21` adds one key of `seconds.makers`, `copies-layer`, and one slot of `staged_manifest`, `copies-layer`. The other events of `maker-log-20` are as they were.
 
 `maker-log-20` adds the reason code `no_planning_run` of Backward Scheduling, which was the cause `planning_run` of `no_whole_hand_period`. The other events of `maker-log-19` are as they were.
 
@@ -69,7 +71,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-20","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-21","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -400,7 +402,7 @@ sha256 of its generation result. `signature` and `windows` are sha256 of its run
 `ranking` (the raw rank inputs) and `proof` are as the clock has them. `provenance` lists each time it was made, the first credited: `kind` (`made`,
 `alias`, `window_merge` or `tightened`), `slot`, `maker` (the definition that made it), `layer`, `pass`, and `aliases` (the sha256 of the signature of the
 clock it is the same as) or `replaces` (the `result_key` of the clock a window merge or a tightening replaces: a listing can rename that clock, a
-region clock as `<id>_region`, and the pool holds it as it was made).
+region clock as `<id>_region` and a clock of one copy as `<id>_copies`, and the pool holds it as it was made).
 
 ### `shadow`: one a job
 
@@ -433,7 +435,7 @@ from the start of generation to completion of the run that made it. A holding cl
 assessment and a stable or no-recovery verdict. Discarded swing passes contribute no clock timing.
 When both sides of a comparison were made with `--log`, `blast.sh compare` reports each job's earliest holding clock and its completion time.
 
-`makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
+`makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. `copies-layer`: the same for one of the equal copies of a build. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
 `timetable_seconds`: the reading of the timetable and the ledger of each run of one copy, after the run. The record of a run is made while it runs. Its seconds are in the seconds of the check that runs it. `repeat_check_seconds`: the repeat checks, 0 without the switch.
 A check that makers share is counted where it was first made. The figures are wall-clock seconds. The example shows three clock rows.
 

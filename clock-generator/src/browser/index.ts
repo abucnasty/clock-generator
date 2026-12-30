@@ -118,6 +118,7 @@ export { finishedClockOf } from '../crafting/trial/selected-clock-check';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
 export { TAKT_WITNESS_MAKER } from '../crafting/alternatives/takt-witness-task';
+export { copiesLayerTaskOf } from '../crafting/alternatives/copies-layer-task';
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/alternatives/region-layer-task';
 export { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../crafting/candidates/coordinated-sources-parts';
 export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf } from '../crafting/search';
@@ -126,7 +127,7 @@ export { BlueprintGenerationResult, GenerationProgress, ClockOnlyRun, FuelConsum
 export { SearchReport, SearchCandidate, SearchRangeEdge } from '../crafting/candidates/search';
 export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/clock/enable-control-router';
 
-export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives/alternatives';
+export { generateClockAlternatives, runCopiesLayerTask, runRegionLayerTask } from '../crafting/alternatives/alternatives';
 export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives/alternatives-types';
 export type { CheckedGroupedPart } from '../crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from '../crafting/trial/confirmation-cut';
@@ -426,6 +427,7 @@ export { proposeChest } from "../crafting/kepler/propose";
 
 // a build saved as its blueprint and what the user added
 export { readLayoutBuild } from "../layout-build/read";
+export type { BeltLanes, LaneItems } from "../layout-build/belt-lanes";
 export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, UnusedAddition } from "../layout-build/read";
 export { layoutBuildOfPaste } from "../layout-build/of-paste";
 export type { PasteChoices } from "../layout-build/of-paste";

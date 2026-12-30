@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: plan one of several equal copies and check its clock on the whole build
+
+Where a build is several equal copies written out one by one, the generator now also plans one copy, puts its clocks on every copy and checks each on the whole build. One recorded build is written that way and lists one clock more. No selected clock and no verdict moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_480: only a clock that is not selected: `takt_batches_swings_1_copies` comes (no recovery, 480 a second, 1,309.091 wakeups a minute). `takt_batches` stays selected with the same windows.
+
 ## fix: state the underground entrances of the military sample as built
 
 The sample counted the underground entrances of its two shared belts from the inserter that brings the grenades, two tiles before the first inserter that takes from the belt. It now counts them from that first inserter, as its blueprint has them. No clock, verdict, rate or wakeups moved.

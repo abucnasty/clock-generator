@@ -179,6 +179,8 @@ export interface TaskRequest extends GenerationRequest, FindObservationRequest {
     coordinatedSources?: CoordinatedSourcesInput;
     /** For the region step's task: the repeated groups of machines and the clock every run before it recommends */
     regionLayer?: RegionLayerInput;
+    /** Of the copies step: the same input as the region step's */
+    copiesLayer?: RegionLayerInput;
     /**
      * For a search of the stage of searches only: the stable clock on offer when the stage started, which the search's
      * confirmations are cut against, and of the clocks assessed before the task those whose runs list only stable clocks

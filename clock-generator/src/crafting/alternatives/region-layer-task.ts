@@ -1,3 +1,4 @@
+import { copiesLayerTaskOf } from "./copies-layer-task";
 import { openOrdinaryModel, listWithModel, type ClockRanking, type PreferenceModel } from "../search";
 /**
  * The region step as a task (region-layer.ts): what the site's pool needs to run it after every other task, without the engine. It
@@ -33,8 +34,9 @@ export function regionLayerTaskOf(context: { regions?: BuildRegions }): { id: st
 }
 
 /**
- * What the region step is given, from the runs before it: the detection, and the clock they recommend (`recommendedOf` reads it of
- * a listed clock). Null where the build has no repeated groups of machines or no clock was made.
+ * What the region step and the copies step are given, from the runs before them: the detection, and the clock they recommend
+ * (`recommendedOf` reads it of a listed clock). Null where the build has neither repeated groups of machines nor equal copies, or no
+ * clock was made.
  */
 export function regionLayerInputOf<T>(runs: readonly (ClockAlternativeRun<T> | null)[], regions: BuildRegions | undefined,
     rankingOf: (alternative: T) => ClockRanking, recommendedOf: (alternative: T) => RecommendedForRegions): RegionLayerInput | null {
@@ -43,7 +45,7 @@ export function regionLayerInputOf<T>(runs: readonly (ClockAlternativeRun<T> | n
 
 export function regionLayerInputOfWithModel<T>(model: PreferenceModel, runs: readonly (ClockAlternativeRun<T> | null)[], regions: BuildRegions | undefined,
     rankingOf: (alternative: T) => ClockRanking, recommendedOf: (alternative: T) => RecommendedForRegions): RegionLayerInput | null {
-    if (regionLayerTaskOf({ regions }) === null) return null;
+    if (regionLayerTaskOf({ regions }) === null && copiesLayerTaskOf({ regions }) === null) return null;
     const so_far = listWithModel(model, [...runs], rankingOf);
     const recommended = so_far.alternatives[so_far.selected_index];
     return recommended === undefined ? null : { regions: regions!, recommended: recommendedOf(recommended) };

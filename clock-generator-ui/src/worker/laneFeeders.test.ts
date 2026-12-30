@@ -30,13 +30,13 @@ it('judges the clock of every request on the lanes that the build\'s own feeders
     expect(judged.filter(([, lanes]) => lanes.join() !== '1/1,1/2')).toEqual([]);
 }, 120_000);
 
-it('gives the region step the build with its feeders', async () => {
+it.each([['region', 'runRegionLayerTask'], ['copies', 'runCopiesLayerTask']] as const)('gives the %s step the build with its feeders', async (step, run) => {
     const send = await startWorker(core_assets);
     const engine = await import('clock-generator/worker-engine');
-    const region = vi.spyOn(engine, 'runRegionLayerTask').mockReturnValue(null);
-    const request = { type: 'task', runId: 1, config, streamLogs: false, context: {}, taskId: 'region-layer',
-        regionLayer: { regions: {}, recommended: {} } } as unknown as TaskRequest;
+    const made = vi.spyOn(engine, run).mockReturnValue(null);
+    const request = { type: 'task', runId: 1, config, streamLogs: false, context: {}, taskId: `${step}-layer`,
+        [`${step}Layer`]: { regions: {}, recommended: {} } } as unknown as TaskRequest;
     expect((await send(request)).find(it => it.type === 'task-completed')).toMatchObject({ run: null });
-    expect(region.mock.calls[0][0].inserters).toHaveLength(config.inserters.length);
+    expect(made.mock.calls[0][0].inserters).toHaveLength(config.inserters.length);
     await send({ type: 'core-end' });
 });

@@ -2,6 +2,7 @@ import type { Config } from "../../config";
 import { withPlanningPeriod } from "../../config/planning-period";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { default_logger, type Logger } from "../../common/logger";
+import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { fraction } from "../../data-types/fraction";
 import { DistinctClocks } from "../backward-scheduling/clock-parts";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
@@ -29,7 +30,7 @@ const MAX_COUNTS_TRIED = 6;
 /** Chosen: the clocks that are made once more with room for results that come by chance, and the most clocks that are made */
 const CLOCKS_WITH_ROOM = 3;
 const MAX_CLOCKS = 6;
-/** What a planned window cycle may differ from whole ticks, and a number of output cycles from a whole one */
+/** What a planned window cycle may differ from the one that was asked for, and a number of output cycles from a whole one */
 const TICKS_TOLERANCE = 1e-6;
 const CYCLES_TOLERANCE = 1e-9;
 
@@ -94,7 +95,7 @@ export function swingCountOf(config: Config, swings: number): SwingCount | undef
     }
 }
 
-/** The planning runs of a build by their window cycle in whole ticks, each made once */
+/** The planning runs of a build by their window cycle, each made once */
 class PlannedPeriods {
     private readonly found = new Map<number, PlannedPeriod | null>();
     private counts: SwingCount[] | undefined;
@@ -106,27 +107,28 @@ class PlannedPeriods {
         this.logger = logger;
     }
 
-    /** The planning run on a window cycle of so many ticks, null where none can be made */
-    planOn(ticks: number): PlannedPeriod | null {
+    /** The planning run on a window cycle, null where none can be made */
+    planOn(cycle: WindowCycle): PlannedPeriod | null {
+        const ticks = windowCycleTicks(cycle);
         let planned = this.found.get(ticks);
         if (planned === undefined) {
-            planned = this.search(ticks);
+            planned = this.search(cycle);
             this.found.set(ticks, planned);
         }
         return planned;
     }
 
     /** First with the generator's own count of output swings, then with the counts whose cycles fit, then with fractional swings */
-    private search(ticks: number): PlannedPeriod | null {
+    private search(cycle: WindowCycle): PlannedPeriod | null {
         const base: Config = { ...this.config, overrides: { ...this.config.overrides, derive_clock_windows: false } };
-        const own = this.attempt(base, ticks, false);
+        const own = this.attempt(base, cycle, false);
         if (own) return { plan: own };
-        for (const { swings, cycles, is_natural } of this.fittingCounts(ticks)) {
+        for (const { swings, cycles, is_natural } of this.fittingCounts(windowCycleTicks(cycle))) {
             const counted = withInternalTerminalSwingCount(base, swings), planned_on = is_natural ? counted : withPlanningPeriod(counted, cycles);
-            const plan = this.attempt(planned_on, ticks, false);
+            const plan = this.attempt(planned_on, cycle, false);
             if (plan) return { plan, planned_on };
         }
-        const fractional = this.attempt(base, ticks, true);
+        const fractional = this.attempt(base, cycle, true);
         return fractional && { plan: fractional };
     }
 
@@ -140,11 +142,13 @@ class PlannedPeriods {
         }).sort((a, b) => Number(b.is_natural) - Number(a.is_natural) || Number(b.is_whole) - Number(a.is_whole) || a.swings - b.swings).slice(0, MAX_COUNTS_TRIED);
     }
 
-    private attempt(config: Config, ticks: number, fractional_swings: boolean): UnclockedRun | null {
+    private attempt(config: Config, cycle: WindowCycle, fractional_swings: boolean): UnclockedRun | null {
         try {
             const plan = unclockedRun(config, { logger: this.logger, ...(fractional_swings && { fractional_swings: true as const }) });
             const { ticks: planned_ticks, exact_ticks } = plan.run.duration;
-            const is_asked = exact_ticks ? exact_ticks.numerator === ticks * exact_ticks.denominator : Math.abs(planned_ticks - ticks) < TICKS_TOLERANCE;
+            const { numerator, denominator } = typeof cycle === "number" ? { numerator: cycle, denominator: 1 } : cycle;
+            const is_asked = exact_ticks ? exact_ticks.numerator * denominator === numerator * exact_ticks.denominator
+                : Math.abs(planned_ticks - windowCycleTicks(cycle)) < TICKS_TOLERANCE;
             return is_asked ? plan : null;
         } catch (error) {
             if (isInternalError(error)) throw error;
@@ -200,12 +204,12 @@ function madeClock(config: Config, { plan }: PlannedPeriod, windows: WindowRecor
 /** The clocks that are calculated for a build, the best first. Throws a `CodedError` with the reason where there is none. */
 export function backwardSchedulingClocks(config: Config, options: GenerateClockOptions): BackwardSchedulingClock[] {
     const logger = options.logger ?? default_logger, periods = new PlannedPeriods(config, logger);
-    const proposal = proposeClocks(config, ticks => periods.planOn(ticks) !== null);
+    const proposal = proposeClocks(config, cycle => periods.planOn(cycle) !== null);
     if ("refusal" in proposal) throw refusalError(proposal.refusal, proposal.work);
 
     const clocks = config.setpoint.counts === "destroyed" ? withRoomForChance(proposal.clocks, periods) : proposal.clocks;
     return clocks.map(clock => {
-        const { window_cycle_ticks, is_proven } = clock, period = periods.planOn(window_cycle_ticks);
+        const { window_cycle_ticks, exact_ticks, is_proven } = clock, period = periods.planOn(exact_ticks ?? window_cycle_ticks);
         if (period === null) {
             throw refusalError({ code: "no_planning_run", period_ticks: window_cycle_ticks }, proposal.work);
         }

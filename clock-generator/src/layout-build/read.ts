@@ -6,7 +6,7 @@
 import { outputLinesAtSetpoint } from "../config/output-lines-at-setpoint";
 import type { Config } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
-import { assembleDecoded } from "../import/assemble";
+import { assembleWhole, chosenPartOf } from "../import/assemble";
 import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from "../import/assemble-data";
 import type { BlueprintEntityRead } from "../import/blueprint-entities";
 import { decodeBlueprintJson } from "../import/decode";
@@ -16,14 +16,15 @@ import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
 import { admitWorldEntities, worldOf } from "../import/world";
 import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
+import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { withCircuitSet } from "./circuits";
 import { rowNumbersOf } from "./numbers";
 import { additionKey, isHeldBack, isImportAdditionUsed, withAdditions } from "./rows";
 import { layoutBuildOf, type LayoutBuild, type LayoutBuildRefusal } from "./schema";
 
-/** A belt piece: the first piece of its line, and the id of its belt row, null where the line has no row */
-export interface BeltTile { entity_number: number; line: number; belt: number | null }
+/** A belt piece: the first piece of its line, the id of its belt row, null where the line has no row, and what can be on its two lanes */
+export interface BeltTile { entity_number: number; line: number; belt: number | null; lanes: BeltLanes }
 
 /** A beacon and the entities in its supply area, by number; also those that take nothing from a beacon */
 export interface BeaconArea { entity_number: number; position: { x: number; y: number }; reaches: number[] }
@@ -150,11 +151,15 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
 
     const numbers = rowNumbersOf(world, geometry, data, layout_build.numbers);
     const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers });
-    const importWith = (asked: ImportInputs) => assembleDecoded({ ...blueprint, entities }, asked, data);
+    const importWith = (asked: ImportInputs) => {
+        const whole = assembleWhole({ ...blueprint, entities }, asked, data);
+        return "kind" in whole ? { whole, outcome: whole } : { whole, outcome: chosenPartOf(whole, asked, data) };
+    };
     const first = importWith(inputs);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
-    const imported = inputs.sectionProduct === undefined || first.kind === "problem" || (first.products?.length ?? 0) > 1 ? first
+    const { whole, outcome: imported } = inputs.sectionProduct === undefined || first.outcome.kind === "problem" || (first.outcome.products?.length ?? 0) > 1 ? first
         : importWith({ ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(layout_build.setpoint.item !== null && { item: layout_build.setpoint.item }) } });
+    if ("kind" in whole) return whole;
     if (imported.kind === "problem") return imported;
     const used = new Set<string>();
     const with_rows = {
@@ -170,10 +175,11 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
     const reach_of = new Map(speedsOf(admitted, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
     const asks_sharing = new Set(layout_build.setpoint.copies === 1 ? [] : geometry.lines
         .filter(({ first, sharing }) => places.arm_lines.includes(first) && sharing.some(({ basis }) => basis === "default")).map(line => line.first));
+    const lanes_of = beltLanesOf(whole, lines, conflicts);
     return {
         kind: "read", build, questions,
         config: isBlocked(build, questions) ? null : configOf(build, layout_build),
-        belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null })))
+        belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null, lanes: lanes_of.get(entity_number)! })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
