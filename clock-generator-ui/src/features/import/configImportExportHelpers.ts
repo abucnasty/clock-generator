@@ -5,7 +5,7 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
-import type { Config, LayoutRoutePiece } from 'clock-generator/browser';
+import type { Config, LayoutBuild, LayoutRoutePiece } from 'clock-generator/browser';
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
 import type { TargetValues } from '@/utils/pasteTarget';
@@ -19,8 +19,19 @@ export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Che
 
 export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
+/** The open build when it is saved as its blueprint, and the name that its file takes along; null while it has none */
+export interface LayoutBuildFile {
+    build: LayoutBuild;
+    name: string | null;
+}
+
 /** The configuration text shared by Save configuration file and Copy configuration. */
-export function configurationFileText(config: Config): string {
+export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
+    if (layout) {
+        const { format, name: _name, ...build } = layout.build;
+        void _name;
+        return JSON.stringify({ format, ...(layout.name !== null && { name: layout.name }), ...build }, null, 2);
+    }
     return JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
 }
 
@@ -76,6 +87,10 @@ export interface ConfigImportExportProps {
     /** The form's Target Output, which a paste fills in only when its recipe is empty */
     target: TargetValues;
     onImport: (config: Config, prototypeSource?: 'sample') => void;
+    /** Given while the open build is saved as its blueprint: Save and Copy then write it and not `config` */
+    layout_build?: LayoutBuildFile | null;
+    /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
+    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string) => void;
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
     onApplyPaste: (form: ConfigFormData) => void;
     onReset: () => void;

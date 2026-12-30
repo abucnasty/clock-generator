@@ -217,8 +217,9 @@ export function withMachineValues(topology: NonNullable<Config['fluid_topology']
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(form: ConfigFormData): Config {
     const config = sanitizePickupPathPositions(form);
-    const { fluid_topology: topology, _ground_inserters: ground_inserters, ...canonical } = canonicalRate(config);
+    const { fluid_topology: topology, _ground_inserters: ground_inserters, _layout: layout, ...canonical } = canonicalRate(config);
     void ground_inserters;
+    void layout;
     const machines = new Map(config.machines.map(machine => [machine.id, machine]));
     const layout_matches = topology?.machines.every(profile => {
         const row = machines.get(profile.machine_id);

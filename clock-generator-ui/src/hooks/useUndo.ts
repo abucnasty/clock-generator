@@ -177,6 +177,9 @@ export function useUndo(
         const previous = observed_ref.current;
         observed_ref.current = { config, isLoaded: is_loaded, buildId: build_id };
         if (config === previous.config && build_id === previous.buildId) return;
+        const before = previous.config._layout, layout = config._layout;
+        // the rows that the worker read from the build are no edit: what Undo offers stays
+        if (build_id === previous.buildId && layout !== undefined && before?.past === layout.past && before.future === layout.future) return;
         const current = entry_ref.current;
         // A guarded replacement may capture edits newer than the last React commit. Its explicit
         // snapshot is authoritative even when it differs from the previously observed form.
@@ -203,6 +206,11 @@ export function useUndo(
             return;
         }
         if (sameForm(config, previous.config)) return;
+        // a build saved as its blueprint has its own Undo and Redo, a step at a time
+        if (before !== undefined && layout !== undefined) {
+            withdrawUndo();
+            return;
+        }
 
         const description = describeConfigEdit(previous.config, config);
         const field = document.activeElement;

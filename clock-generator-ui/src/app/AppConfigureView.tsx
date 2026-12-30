@@ -56,7 +56,8 @@ export function AppConfigureView() {
             />
         )}
 
-        <Box sx={{
+        {/* the fields edit the rows, which a build saved as its blueprint gives and does not take */}
+        <Box inert={config._layout !== undefined} sx={{
             display: show_configure_side_layout ? 'grid' : 'block',
             gridTemplateColumns: show_configure_side_layout ? 'minmax(0, 1fr) clamp(340px, 31vw, 520px)' : undefined,
             gap: show_configure_side_layout ? 1.25 : undefined,

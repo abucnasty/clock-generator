@@ -1,6 +1,8 @@
 import { canonicalRate, ChestType, configFormatProblem, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
+import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
+import { layoutBuildOfText } from '@/utils/configForm/layoutForm';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
@@ -43,6 +45,7 @@ function chestRow(value: unknown): unknown {
  * not a build). A build that is not read stays listed as it is, to download or remove.
  */
 export function savedFormatProblem(stored: string): SavedBuildProblem | null {
+    if (layoutBuildOfText(stored) !== null) return null;
     let parsed: unknown;
     try {
         parsed = JSON.parse(stored);
@@ -143,6 +146,8 @@ export function withSavedFormat(text: string, form: object): unknown {
 
 /** The form state as saved in localStorage, its `format` first */
 export function serializeConfig(config: ConfigFormData): string {
+    // its rows are read from it each time, and its steps are of this opening
+    if (config._layout !== undefined) return JSON.stringify(config._layout.build);
     // Strip internal _uuid fields — they are UI-only and shouldn't be in the exported config.
     return JSON.stringify(withConfigFormat(canonicalRate(sanitizePickupPathPositions(config))), (key, value) =>
         key === '_uuid' ? undefined : value
@@ -155,6 +160,8 @@ interface StoredBuild {
     text: string;
     /** Null when it cannot be read as the form state, or is refused */
     config: Record<string, unknown> | null;
+    /** The build when it is saved as its blueprint, which has no form state until it is read */
+    layout: LayoutBuild | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
     refused: SavedBuildProblem | null;
 }
@@ -163,7 +170,8 @@ interface StoredBuild {
 export function readStoredBuild(text: string | null): StoredBuild | null {
     if (!text) return null;
     const refused = savedFormatProblem(text);
-    return { text, config: refused === null ? prepareSavedConfig(text) : null, refused };
+    const layout = layoutBuildOfText(text);
+    return { text, config: refused === null && layout === null ? prepareSavedConfig(text) : null, layout, refused };
 }
 
 /** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */

@@ -280,12 +280,30 @@ that belong to the selected entities into the list. If the user then removes one
 
 An edit gives no numbers. The next read does. The page has one duty here: it applies a read only if it is a read of its current
 build. It then stores the complete table of numbers in that build and shows the rows. It drops every other read, with its rows and
-its numbers. So each number that a user saw is in the build before the next edit.
+its numbers. So each number that a read showed is in the build before the next edit.
+
+One limit stays. After two quick edits, the first one has no read. **Undo** can go back to it, and an entity that is new in it can
+then get another number than the user saw. An entity that was in a build with a read keeps its number.
 
 A new entity can get the entity number of a removed one. It does not get its row number, because the edit removes that entry.
 
 A belt keeps its number while a tile of it stays. A tile that is moved away from it gets another number. A belt that other tiles
 are moved to keeps its own number.
+
+## The build on the page
+
+The page keeps the build itself and saves it at each edit, before it is read. The rows come from the last read. The page saves no
+rows, and an edit of a row alone changes nothing. The code is in `clock-generator-ui/src/utils/configForm/layoutForm.ts`,
+and the requests to the worker are in `clock-generator-ui/src/worker/layoutTypes.ts`.
+
+- **Results**: they are out of date from the edit on, not from the read on. **Generate** waits until the read is there. When
+  **Undo** gives back the build that the clocks are for, they are valid again after its read.
+- **Undo and Redo**: each step is the whole build with its additions. The page keeps the last 100 steps until the build is closed or
+  the page is loaded again. The numbers that a read adds are not a step.
+- **Read that fails**: the page keeps the build, says that it could not read it, and offers to read it again. No answer in 30 seconds
+  counts as a failure. **Generate** then also starts the read again.
+- **Name**: the list of builds holds it, and the saved build does not. A saved file has it in `name`. When a file with a name is
+  opened, the build gets that name.
 
 ## What the reader refuses
 
@@ -307,3 +325,7 @@ The reader gives `problem` when the import has a problem with the blueprint. An 
 
 A new optional field can join format 3 if a build without it means the same as before: versions refuse fields that they
 do not know, so an older version then refuses only the builds that use it. Any other change raises the number.
+
+Every later version opens a build of format 3. A version that raises the number has a converter from format 3 to the new
+format, and keeps it. The build stays the same, but its clock can differ: a later version can calculate other rows from the same
+blueprint, or find another clock.

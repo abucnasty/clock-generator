@@ -5,6 +5,7 @@ import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
 import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
+import type { LayoutAnswers, LayoutQuery } from './layoutTypes';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
 
 /**
@@ -528,7 +529,8 @@ export type EngineQuery =
     /** Another research profile put on a build, from the base its research block holds */
     | { kind: 'apply-research'; build: ResearchBuild; base: ResearchBase; choice: ResearchChoice }
     /** The values of a build that were changed by hand since its research was put on, and the rows research leaves alone */
-    | { kind: 'research-differences'; build: ResearchBuild & { research?: ResearchBlock } };
+    | { kind: 'research-differences'; build: ResearchBuild & { research?: ResearchBlock } }
+    | LayoutQuery;
 
 
 /** A lane of a belt of the config and its role, as the engine reads it (the light entry's `laneRolesOf`) */
@@ -572,7 +574,7 @@ export interface LiveCoverage {
 }
 
 
-export interface EngineAnswers {
+export interface EngineAnswers extends LayoutAnswers {
     'timeline-recording': TimelineRecording;
     'lookups': FactorioLookups;
     /** Null when they cannot be worked out, e.g. for an unknown recipe */

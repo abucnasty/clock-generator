@@ -14,7 +14,8 @@ import { targetToFill } from '@/utils/pasteTarget';
 import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { buildFileName } from '@/utils/buildLibrary';
+import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
+import { buildFileName, cleanName } from '@/utils/buildLibrary';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
 import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
@@ -45,6 +46,8 @@ export function ConfigImportExport({
     current_form,
     target: current_target,
     onImport,
+    layout_build,
+    onOpenLayout,
     onApplyPaste,
     onReset,
     onBuildReplaced,
@@ -111,7 +114,7 @@ export function ConfigImportExport({
 
     const handleExport = useCallback(() => {
         if (!config) return;
-        const json_string = configurationFileText(config);
+        const json_string = configurationFileText(config, layout_build);
         const blob = new Blob([json_string], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -122,13 +125,13 @@ export function ConfigImportExport({
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
         notify({ severity: 'success', text: SAVED_MESSAGE });
-    }, [config, build_title, notify]);
+    }, [config, layout_build, build_title, notify]);
 
     const handleCopyConfiguration = useCallback(() => {
         if (!config) return;
         let writing: Promise<void>;
         try {
-            writing = navigator.clipboard.writeText(configurationFileText(config));
+            writing = navigator.clipboard.writeText(configurationFileText(config, layout_build));
         } catch (error) {
             // no clipboard API: a page not served over https, or an old browser
             writing = Promise.reject(error);
@@ -137,7 +140,7 @@ export function ConfigImportExport({
             () => notify({ severity: 'success', text: CONFIG_COPIED_MESSAGE }),
             () => notify({ severity: 'error', text: CONFIG_COPY_FAILED_MESSAGE }),
         );
-    }, [config, notify]);
+    }, [config, layout_build, notify]);
 
     const handleImportClick = useCallback(() => {
         file_input_ref.current?.click();
@@ -149,10 +152,19 @@ export function ConfigImportExport({
 
     /** Check both success and refusal against the opening that asked for the file. */
     const importConfigText = useCallback(async (request: number, text: string, undo_message: string, prototype_source?: 'sample') => {
+        const value = readConfigFile(text);
+        if (onOpenLayout !== undefined && isLayoutBuild(value)) {
+            const { name, ...build } = value;
+            const read = await askEngine({ kind: 'layout-read', build: value });
+            if (request !== entry_request_ref.current) return;
+            if (read.kind === 'refused') throw new Error(read.reason);
+            onOpenLayout(layoutForm(build, read), name === undefined ? null : cleanName(name), undo_message);
+            return;
+        }
         // values out of bounds are kept, for the form to show; only a broken file is rejected
         let parsed_config: Config;
         try {
-            parsed_config = await askEngine({ kind: 'config-file', config: readConfigFile(text) });
+            parsed_config = await askEngine({ kind: 'config-file', config: value });
         } catch (error) {
             if (request !== entry_request_ref.current) return;
             const refusal = refusedConfigOf(error);
@@ -165,7 +177,7 @@ export function ConfigImportExport({
         onUndoable(undo_message);
         onImport(parsed_config, prototype_source);
         onBuildReplaced();
-    }, [onImport, onBuildReplaced, onUndoable]);
+    }, [onImport, onOpenLayout, onBuildReplaced, onUndoable]);
 
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
     const [profile_store] = useState(() => openProfileStore(profile_storage));
@@ -385,7 +397,7 @@ export function ConfigImportExport({
         } catch {
             value = undefined;
         }
-        const format = isBuildFile(value) ? configFormatProblem(value) : null;
+        const format = isBuildFile(value) && !isLayoutBuild(value) ? configFormatProblem(value) : null;
         if (format !== null) {
             setRefused(format);
             return null;
