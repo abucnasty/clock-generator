@@ -12,7 +12,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMPARISON_TEXT } from '../src/features/comparison/comparisonText.ts';
 import { referenceMessage } from '../src/test/ordinaryReference.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
@@ -63,6 +65,25 @@ function splitWorkers() {
         if (workers.includes(file) && /\bimport\s*\(|\bfrom\s*["']\.\//.test(code)) problems.push(`the worker file ${file} imports another chunk`);
     }
     return problems;
+}
+
+/** The files of the production build that hold words of the comparison with Backward Scheduling, which only a preview has */
+function comparisonFiles() {
+    const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+    return readdirSync(dist, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).flatMap(({ parentPath, name }) => {
+        const text = readFileSync(join(parentPath, name), 'utf8');
+        return Object.values(COMPARISON_TEXT).filter(words => text.includes(words)).map(words => `${name} has "${words}"`);
+    });
+}
+
+/** The menu of a page that is no preview does not offer the comparison with Backward Scheduling */
+async function comparisonInMenu(page) {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Developer tools' }).waitFor();
+    const offered = await page.getByRole('menuitemcheckbox', { name: COMPARISON_TEXT.menuItem }).count();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menu').waitFor({ state: 'detached' });
+    return offered > 0 ? [`the menu offers "${COMPARISON_TEXT.menuItem}"`] : [];
 }
 
 /** Waits two animation frames, so that what the last commit changed (the header's height, which the sticky bars follow) is drawn */
@@ -198,6 +219,7 @@ async function generateAt(browser, url) {
     let finished = false;
     try {
         await page.goto(url);
+        errors.push(...await comparisonInMenu(page));
         await pickExample(page, EXAMPLE);
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         // the selected clock's blueprint, which only a finished generation has
@@ -1401,6 +1423,13 @@ if (workerProblems.length > 0) {
     console.log('The production build keeps each worker in one file');
 }
 
+const comparisonProblems = comparisonFiles();
+if (comparisonProblems.length > 0) {
+    console.error(`The production build holds the comparison of the previews:\n${comparisonProblems.map(problem => `  ${problem}`).join('\n')}`);
+} else {
+    console.log('The production build has no words of the comparison of the previews');
+}
+
 /** The seconds since `start`, for the progress lines: a step that slows down shows in the log */
 const took = start => ` (${((Date.now() - start) / 1000).toFixed(1)} s)`;
 
@@ -1457,4 +1486,4 @@ try {
     await browser.close();
     await Promise.all(Object.values(servers).map(server => server.close()));
 }
-process.exit(workerProblems.length > 0 || passed !== steps.length ? 1 : 0);
+process.exit(workerProblems.length > 0 || comparisonProblems.length > 0 || passed !== steps.length ? 1 : 0);

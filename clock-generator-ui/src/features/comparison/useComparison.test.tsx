@@ -7,7 +7,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { TaskCompletedResponse } from '@/worker/types';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { createSimulationWorker } from '@/worker/engineClient';
-import { useComparison } from '@/features/comparison';
+import { useComparison } from './useComparison';
 
 let hook: ReturnType<typeof useComparison>;
 let now = 0;
