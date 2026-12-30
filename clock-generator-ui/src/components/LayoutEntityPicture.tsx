@@ -279,11 +279,11 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
 
     // ---- the keyboard
     /** Every entity in reading order: some entity can have no arrow that leads to it, and these steps pass all of them */
-    const inOrder = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
+    const reading_order = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
     const pageTo = (by: 1 | -1) => {
         trail.current.presses = [];
-        const from = focus === null ? -1 : inOrder.findIndex(stop => stop.key === focus.key);
-        return focus === null ? firstSubjectOf(stops, null)?.key : inOrder[from + by]?.key;
+        const from = focus === null ? -1 : reading_order.findIndex(stop => stop.key === focus.key);
+        return focus === null ? firstSubjectOf(stops, null)?.key : reading_order[from + by]?.key;
     };
     const walkTo = (arrow: string) => {
         const { presses } = trail.current;

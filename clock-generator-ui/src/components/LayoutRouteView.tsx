@@ -115,7 +115,6 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         if (view === null) {
             const camera_framed = uncovered(frameStretchOf(around, size), near);
             framed.current = { camera: camera_framed, choose: size => frameStretchOf(around, size), near };
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
             setView(camera_framed);
             return;
         }
@@ -131,7 +130,6 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         const choose = (size: ViewSize) => cameraTo(view, marked, scene.bounds, size, PAN_MARGIN);
         const shown = uncovered(choose(size), marked.near);
         framed.current = { camera: shown, choose, near: marked.near };
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
         if (shown !== view) setView(shown);
     // the camera follows a new request only
     // eslint-disable-next-line react-hooks/exhaustive-deps
