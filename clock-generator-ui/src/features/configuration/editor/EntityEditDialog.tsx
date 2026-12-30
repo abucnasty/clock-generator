@@ -378,6 +378,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                     {draft && entity_type === 'chest' && (
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
+                                suppliers={{ machines, belts, chests, inserters, drills, getRecipeInfo }}
                                 onEnableRemoval={() => updateDraft(removalOf(draft as ChestFormData))}
                                 onSwitchType={(_index, type) => switchDraft(type, true)} />
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

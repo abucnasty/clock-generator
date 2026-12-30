@@ -11,6 +11,7 @@ import {
     type DrillFormData,
     type InserterFormData,
     type MachineFormData,
+    type RocketSiloFormData,
 } from '@/utils/configForm/formData';
 import type { CraftingMachineData, RecipeLookup } from '../worker/types';
 import { containerSlotCount, slotCounts } from './containerSlotFilters';
@@ -142,9 +143,18 @@ function hasSlotFor(container: ContainerChestFormData, item: ItemRef): boolean {
 /** The items that come out of a container again: a rocket silo keeps the ingredients of its recipe */
 function leavesSilo(items: ItemRef[], container: ContainerChestFormData, getRecipeInfo?: RecipeLookup): ItemRef[] {
     if (!isRocketSilo(container)) return items;
-    const recipe_quality = container.recipe_quality ?? 'normal';
-    const inputs = getRecipeInfo?.({ name: 'rocket-part', quality: recipe_quality })?.ingredients.filter(item => item.quality === recipe_quality) ?? [];
-    return items.filter(item => !inputs.some(input => sameItem(input, item)));
+    return items.filter(item => !isRocketPartIngredient(item, container, getRecipeInfo));
+}
+
+/** Whether a rocket silo uses the item for rocket parts, at the quality of its recipe, instead of taking it as cargo */
+function isRocketPartIngredient(item: ItemRef, { recipe_quality = 'normal' }: RocketSiloFormData, getRecipeInfo?: RecipeLookup): boolean {
+    return item.quality === recipe_quality
+        && (getRecipeInfo?.({ name: 'rocket-part', quality: recipe_quality })?.ingredients.some(input => sameItem(input, item)) ?? false);
+}
+
+/** Whether the build brings a rocket silo an ingredient of rocket parts */
+export function getsRocketPartIngredient(silo: RocketSiloFormData, suppliers: Suppliers): boolean {
+    return itemsPutInto(silo, suppliers).some(item => isRocketPartIngredient(item, silo, suppliers.getRecipeInfo));
 }
 
 /** The items that an infinity chest lists with a count of 0: it removes them, and no inserter from it takes them */

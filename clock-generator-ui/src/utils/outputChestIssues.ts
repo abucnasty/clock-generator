@@ -2,6 +2,7 @@ import { sameItem } from "clock-generator/light";
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { infinityBeltVerdict, isBeltChestOfNoItem, removedCargoProblem } from 'clock-generator/light';
 import { chestLabel } from './entityLabel';
+import { getsRocketPartIngredient, type Suppliers } from './inferInserterItems';
 import { isBufferChest, isContainerChest, isInfinityChest, isRocketSilo, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
 
 export interface OutputChestIssue {
@@ -14,9 +15,10 @@ export interface OutputChestIssue {
 /**
  * Output needs either a drain for finite storage or acceptance enabled on an empty infinity chest. An empty infinity chest
  * with removal off that a belt pickup moves an item into is a chest of that item (the engine's belt-buffer.ts): it needs a
- * drain, not removal, which would refuse the belt pickup.
+ * drain, not removal, which would refuse the belt pickup. `suppliers` is the build that fills them: a rocket silo that gets
+ * an ingredient of rocket parts from it cannot have its cargo taken out, which the engine refuses.
  */
-export function outputChestIssues(chests: ChestFormData[], inserters: InserterFormData[], belts: readonly Pick<BeltFormData, 'id' | 'lanes'>[]): OutputChestIssue[] {
+export function outputChestIssues(chests: ChestFormData[], inserters: InserterFormData[], belts: readonly Pick<BeltFormData, 'id' | 'lanes'>[], suppliers?: Suppliers): OutputChestIssue[] {
     const receives = new Set(inserters.filter(inserter => inserter.sink.type === 'chest').map(inserter => inserter.sink.id));
     const supplies = new Set(inserters.filter(inserter => inserter.source.type === 'chest').map(inserter => inserter.source.id));
     return chests.flatMap((chest, index): OutputChestIssue[] => {
@@ -24,7 +26,8 @@ export function outputChestIssues(chests: ChestFormData[], inserters: InserterFo
         // an infinity chest a belt pickup moves an item into: a chest of that item, or refused by the scope check (its own error)
         const verdict = isInfinityChest(chest) ? infinityBeltVerdict({ inserters, belts }, chest) : null;
         if (isRocketSilo(chest) && chest.remove_cargo === true) return [];
-        if (isRocketSilo(chest) && !supplies.has(chest.id) && removedCargoProblem(inserters, chest.id) === null)
+        if (isRocketSilo(chest) && !supplies.has(chest.id) && removedCargoProblem(inserters, chest.id) === null
+            && !(suppliers && getsRocketPartIngredient(chest, suppliers)))
             return [{ kind: 'silo-cargo', chest, index }];
         // a buffer chest, a car, a tank, a cargo wagon, a rocket silo or a belt-fed infinity chest buffer that nothing takes from fills up
         if ((isBufferChest(chest) || isContainerChest(chest) || verdict?.kind === 'buffer') && !supplies.has(chest.id))

@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, itemRef } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
-import { belt, bufferChest, containerChest, infinityChest, inserter, names, show } from '@/test/fixtures';
+import { belt, bufferChest, containerChest, infinityChest, inserter, machine, names, show } from '@/test/fixtures';
 import { validationIssueElementId } from '@/utils/buildValidation';
 import type { BeltFormData, ChestFormData, InserterFormData } from '@/utils/configForm/formData';
 import { removalOf } from '@/utils/configForm/edits';
 import { OutputChestAlert } from '@/components/OutputChestAlert';
+import type { Suppliers } from '@/utils/inferInserterItems';
+import type { RecipeLookup } from '@/worker/types';
 
 describe("Output chest repairs", () => {
     const into = inserter(1, { sink: { type: 'chest', id: 7 } });
@@ -58,6 +60,36 @@ describe("Output chest repairs", () => {
         const from_belt = inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 7 } });
         show(alert(containerChest(7, ChestType.ROCKET_SILO), [from_belt], { belts: [belt(1)] }));
         expect(screen.getByRole('button', { name: 'Use infinity chest for Rocket silo 7' })).toBeDefined();
+    });
+
+    describe('for a rocket silo, by what the build brings it', () => {
+        const getRecipeInfo: RecipeLookup = ({ name, quality }) => name === 'rocket-part' ? { ingredients: [itemRef('low-density-structure', quality)], results: [itemRef(name, quality)] }
+            : { ingredients: [], results: [itemRef(name, quality)] };
+        const silo = containerChest(7, ChestType.ROCKET_SILO);
+        const holding = (name: string) => infinityChest(1, { item_filter: [{ item_name: itemRef(name), request_count: 100 }] });
+        const offered = (sources: Partial<Suppliers>, inserters: InserterFormData[], rocket_silo = silo) => {
+            const suppliers: Suppliers = { machines: [], belts: [], chests: [], drills: [], getRecipeInfo, ...sources, inserters };
+            const { unmount } = show(<OutputChestAlert chests={[rocket_silo]} inserters={inserters} belts={[]} suppliers={suppliers} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} />);
+            const name = screen.getByRole('button').textContent;
+            unmount();
+            return name;
+        };
+        const from = (source: InserterFormData['source'], id = 1, sink = 7) => inserter(id, { source, sink: { type: 'chest', id: sink } });
+
+        it('offers an infinity chest where it gets an ingredient of rocket parts', () => {
+            const stock = holding('low-density-structure');
+            expect(offered({ chests: [stock, silo] }, [from({ type: 'chest', id: 1 })])).toBe('Use infinity chest');
+            expect(offered({ machines: [machine(2, { recipe: itemRef('low-density-structure') })], chests: [silo] }, [from({ type: 'machine', id: 2 })])).toBe('Use infinity chest');
+            const car = containerChest(3, ChestType.CAR);
+            expect(offered({ chests: [stock, car, silo] }, [from({ type: 'chest', id: 1 }, 1, 3), from({ type: 'chest', id: 3 }, 2)])).toBe('Use infinity chest');
+        });
+
+        it('offers to take the cargo out where it gets cargo alone', () => {
+            expect(offered({ chests: [holding('iron-plate'), silo] }, [from({ type: 'chest', id: 1 })])).toBe('Take cargo out');
+            // its rocket parts take ingredients of their own quality alone
+            const rare = { ...silo, recipe_quality: 'rare' as const };
+            expect(offered({ chests: [holding('low-density-structure'), rare] }, [from({ type: 'chest', id: 1 })], rare)).toBe('Take cargo out');
+        });
     });
 
     it('offers an enable-removal fix on the existing infinity chest with its own icon', async () => {

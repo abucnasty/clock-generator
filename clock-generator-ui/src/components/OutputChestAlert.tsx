@@ -13,6 +13,7 @@ import {
 } from '@/utils/configForm/formData';
 import { outputChestIssues, outputChestIssueTitle, type OutputChestIssue } from '../utils/outputChestIssues';
 import { chestLabel } from '../utils/entityLabel';
+import type { Suppliers } from '../utils/inferInserterItems';
 import { EntityBadge } from './EntityBadge';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { useGameNames } from '../hooks/useGameNames';
@@ -23,6 +24,10 @@ interface Props {
     chests: ChestFormData[];
     inserters: InserterFormData[];
     belts: BeltFormData[];
+    /** The build that fills the chests, for what a rocket silo gets */
+    suppliers?: Suppliers;
+    /** The issues to show, where they are known already */
+    issues?: OutputChestIssue[];
     onSwitchType: (index: number, type: ChestType, disposal?: boolean) => void;
     onEnableRemoval: (index: number) => void;
     focus_targets?: boolean;
@@ -48,9 +53,8 @@ function containerText(chest: ContainerChestFormData, cargo_removable: boolean):
 }
 
 /** The same warning and repair in list, diagram, fullscreen, and chest drafts. */
-export function OutputChestAlert({ chests, inserters, belts, onSwitchType, onEnableRemoval, focus_targets = true, embedded = false }: Props) {
+export function OutputChestAlert({ chests, inserters, belts, suppliers, issues = outputChestIssues(chests, inserters, belts, suppliers), onSwitchType, onEnableRemoval, focus_targets = true, embedded = false }: Props) {
     const { itemLabel } = useGameNames();
-    const issues = outputChestIssues(chests, inserters, belts);
     const beltItem = (id: number) => beltBufferItemsOf({ inserters, belts }, id)[0];
     const renderIssue = (issue: OutputChestIssue) => {
         const { chest, index, kind } = issue;
