@@ -1,6 +1,6 @@
 // node scripts/sample-blueprints.js [<sample>...]
 // Writes the blueprint of a sample's own build, beside the sample: <sample>-build.blueprint with every copy and nothing that only
-// tests need, and <sample>-build.answers.json with what the import needs besides it. Without a <sample>, all of SAMPLES.
+// tests need, and <sample>-build.answers with what the import needs besides it. Without a <sample>, all of SAMPLES.
 // Run `npm run compile` first.
 //
 // It starts from a blueprint that holds the build among the supplies of a test (`from`): the sample's scaffold, or its blueprint of
@@ -222,7 +222,7 @@ function write(sample) {
     const setpoint = { item, ...(counts && { counts }), items_per_second, copies: 1 };
     const answers = answersFor(built, config, rows, { research, setpoint });
     fs.writeFileSync(path.join(FOLDER, `${sample}-build.blueprint`), `${built}\n`);
-    fs.writeFileSync(path.join(FOLDER, `${sample}-build.answers.json`), `${JSON.stringify({ setpoint, research, answers }, null, 2)}\n`);
+    fs.writeFileSync(path.join(FOLDER, `${sample}-build.answers`), `${JSON.stringify({ setpoint, research, answers }, null, 2)}\n`);
     console.log(`${sample}: ${own.length} of ${entities.length} entities${step ? `, laid out ${copies} times` : ""}, ${Object.keys(answers).length} answers. Left out: ${leftOut(entities, own)}`);
 }
 

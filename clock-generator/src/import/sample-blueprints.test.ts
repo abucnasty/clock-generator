@@ -135,8 +135,8 @@ const BUILDS: Record<string, SampleLayout & { differences: string[] }> = {
     "stone-brick-half-drill-belt": { differences: [] },
 };
 
-const answered = fs.readdirSync(SAMPLES, { recursive: true, encoding: "utf8" }).filter(file => file.endsWith("-build.answers.json"));
-const folder_of = new Map(answered.map(file => [path.basename(file, "-build.answers.json"), path.join(SAMPLES, path.dirname(file))]));
+const answered = fs.readdirSync(SAMPLES, { recursive: true, encoding: "utf8" }).filter(file => file.endsWith("-build.answers"));
+const folder_of = new Map(answered.map(file => [path.basename(file, "-build.answers"), path.join(SAMPLES, path.dirname(file))]));
 
 describe("the blueprint of a sample's own build", () => {
     it("is there for each of these samples and no other", () => {
@@ -146,7 +146,7 @@ describe("the blueprint of a sample's own build", () => {
     it.each(Object.entries(BUILDS))("%s", (name, { differences, ...layout }) => {
         const read = (end: string) => fs.readFileSync(path.join(folder_of.get(name)!, `${name}${end}`), "utf8").trim();
         const sample = JSON.parse(read(".json")) as SampleFile;
-        const inputs = JSON.parse(read("-build.answers.json")) as ImportInputs & { setpoint: SampleFile["setpoint"] };
+        const inputs = JSON.parse(read("-build.answers")) as ImportInputs & { setpoint: SampleFile["setpoint"] };
         const text = read("-build.blueprint");
         const build = importBlueprint(text, inputs, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
