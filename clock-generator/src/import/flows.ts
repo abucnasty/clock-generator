@@ -14,8 +14,8 @@ import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
-import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
 import { editorLoaderItems } from "./ee-loader";
@@ -38,6 +38,7 @@ export function flowsOf(
     silo_filter_mismatch?: number;
     section_supplies?: SectionSupplies;
     lane_drops: LaneDrops;
+    lane_feeds: LaneFeed[];
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
@@ -342,16 +343,20 @@ export function flowsOf(
     const outside_paths = new Set([...inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, resultDrop)]
         .filter(key => !drill_lines.has(Number(key.split(":")[1]))));
     const drills_onto_belts = new Set(drill_rules.flatMap(rule => rule.target?.kind === "belt" ? [rule.entity_number] : []));
-    const unproven_lanes = unprovenLanes(world, geometry, reads, entity => drills_onto_belts.has(entity.entity_number) ? null : resultDrop(entity));
+    const unreadResultDrop = (entity: PlacedEntity) => drills_onto_belts.has(entity.entity_number) ? null : resultDrop(entity);
+    const unproven_lanes = unprovenLanes(world, geometry, reads, unreadResultDrop);
 
     const silo_takers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");
     // A wired recipe leaves the drop's item unknown on every lane it reaches, including on its own line.
     const wired_reach = new Set<string>();
     const wired_reach_other = new Set<string>();
+    const unread_feeds: LaneFeed[] = directFeedsOf(world, geometry.ends, reads, unreadResultDrop)
+        .flatMap(({ piece, lanes }) => lanes.map(lane => ({ piece: piece.entity_number, lane, item: null })));
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
         if (!wired_arms.has(d.inserter) || piece === undefined || d.line.value === null) continue;
+        unread_feeds.push({ piece: d.piece, lane: d.line.value % 2 === 1 ? 1 : 2, item: null });
         const from_line = line_of_piece.get(d.piece);
         walkLane(piece, d.line.value, new Set(), (key, reached) => {
             wired_reach.add(key);
@@ -435,6 +440,7 @@ export function flowsOf(
                 mixed_lanes: solved.mixed_lanes,
                 silo_filter_mismatch: solved.silo_filter_mismatch,
                 lane_drops: solved.laneDrops(),
+                lane_feeds: [...solved.lane_feeds, ...unread_feeds],
                 settled_lanes: solved.settled_lanes,
                 settled_outlets: solved.settled_outlets,
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),

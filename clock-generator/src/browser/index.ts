@@ -427,6 +427,7 @@ export { proposeChest } from "../crafting/kepler/propose";
 
 // a build saved as its blueprint and what the user added
 export { readLayoutBuild } from "../layout-build/read";
+export type { BeltLanes, LaneItems } from "../layout-build/belt-lanes";
 export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, UnusedAddition } from "../layout-build/read";
 export { layoutBuildOfPaste } from "../layout-build/of-paste";
 export type { PasteChoices } from "../layout-build/of-paste";
