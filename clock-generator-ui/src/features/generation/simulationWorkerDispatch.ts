@@ -191,6 +191,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(input.find_context && { findContext: input.find_context }),
             ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
+            ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
         }), can_reuse);
     }
