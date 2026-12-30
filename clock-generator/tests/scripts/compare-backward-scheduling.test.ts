@@ -16,7 +16,7 @@ interface DifferenceList {
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { compareRuns, compareCopies, simulateCopies, comparedSpan, differencesOf, checkAgainstList } = require('../../scripts/compare-backward-scheduling') as {
-    compareRuns: (run: { config: Config; model: BuildModel; clock_windows: Windows; window_cycle_ticks: number; hands: Map<string, number> }) => Compared;
+    compareRuns: (run: { config: Config; model: BuildModel; clock_windows: Windows; window_cycle_ticks: number; hands: Map<string, number>; exact_ticks?: { numerator: number; denominator: number } }) => Compared;
     compareCopies: (run: Parameters<typeof compareRuns>[0], simulated: typeof simulateCopies) => { kinds: string[]; ways: Compared[] } | null;
     simulateCopies: (...run: unknown[]) => { held: Map<string, Float32Array> };
     comparedSpan: (walk: Repeat, simulator: Repeat | null) => { from: number; cycles: number };
@@ -55,15 +55,32 @@ describe('the walk starts each hand on the tick of the simulator, and as many it
     });
 });
 
+it('starts each hand on the tick of the simulator with a window cycle of 768/5 ticks', async () => {
+    const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST)), model = modelOf(config), exact_ticks = { numerator: 768, denominator: 5 };
+    const ids = model.inserters.map(({ id }) => id), clock_windows = Object.fromEntries(ids.map((id, index) => [id, [{ start: 10.4 * index, end: 10.4 * index + 5.8 }]]));
+    const compared = compareRuns({ config, model, clock_windows, window_cycle_ticks: 768 / 5, exact_ticks, hands: new Map(ids.map(id => [id, 5])) });
+    expect(compared).toMatchObject({ kinds: [], inserters: [] });
+    // five window cycles at least, each with a hand of every inserter
+    expect(compared.starts_compared).toBeGreaterThanOrEqual(5 * ids.length);
+});
+
 describe('the walk of 11 copies that take from the same lanes', () => {
-    async function compareLogistic(simulated = simulateCopies) {
+    async function compareLogistic(simulated = simulateCopies, exact_ticks?: { numerator: number; denominator: number }) {
         const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)), model = modelOf(config);
         const ids = model.inserters.map(({ id }) => id), clock_windows = Object.fromEntries(ids.map(id => [id, [{ start: 0, end: 11 }]]));
-        return compareCopies({ config, model, clock_windows, window_cycle_ticks: CYCLE_TICKS, hands: new Map(ids.map(id => [id, 1])) }, simulated);
+        const window_cycle_ticks = exact_ticks ? exact_ticks.numerator / exact_ticks.denominator : CYCLE_TICKS;
+        return compareCopies({ config, model, clock_windows, window_cycle_ticks, exact_ticks, hands: new Map(ids.map(id => [id, exact_ticks?.denominator ?? 1])) }, simulated);
     }
 
     it('starts each hand of every inserter on the tick of the simulator', async () => {
         expect(await compareLogistic()).toMatchObject({ kinds: [], ways: [{ inserters: [], copies: [], unnamed: [], walk_repeats: 3 }] });
+    });
+
+    // the simulator's clock would start again after the warm-up, between two of its ticks
+    it('starts each hand on the tick of the simulator with a window cycle of 725/3 ticks', async () => {
+        const compared = await compareLogistic(simulateCopies, { numerator: 725, denominator: 3 });
+        expect(compared).toMatchObject({ kinds: [], ways: [{ inserters: [], copies: [], unnamed: [] }] });
+        expect(compared!.ways[0].starts_compared).toBeGreaterThan(0);
     });
 
     it('is found to differ where one hand of one output inserter on a later copy starts a tick later and is put down on time', async () => {

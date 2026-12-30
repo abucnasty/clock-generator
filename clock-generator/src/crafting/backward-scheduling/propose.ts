@@ -1,6 +1,8 @@
 import { EnableControlMode } from "../../common/enable-control-types";
+import type { WindowCycle } from "../../common/subtick-window-cycle";
 import type { Config } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
+import { decimalOf, ratioOf, type Ratio } from "../../entities/traits/ratio";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
 import type { WalkCount } from "./build-walk";
@@ -10,6 +12,7 @@ import {
 import { DistinctClocks, duesOf, envelope, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
+import { fractionalPeriodOf, onFractionalPeriod } from "./fractional-period";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
 import { inOrder, settle, startsOnDemand, type PlannedStarts } from "./settle";
 import { joinedHands } from "./spare-starts";
@@ -47,6 +50,8 @@ type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overri
 /** A clock that was calculated. Its windows cover the whole window cycle, and an inserter without windows is always enabled. */
 export interface ProposedClock {
     readonly window_cycle_ticks: number;
+    /** The same exactly, only where it is no whole number of ticks. The windows then have bounds in parts of a tick. */
+    readonly exact_ticks?: Ratio;
     readonly windows: Readonly<Windows>;
     /**
      * Whether the walk kept the output at the setpoint from every start and after every stop, on every copy where the copies share
@@ -96,7 +101,8 @@ function ownWindowsOf(id: string, control: EnableControl, period_ticks: number):
         ranges.map((range): TickRange => [range.start + cycle * own_ticks, range.end + cycle * own_ticks])).flat());
 }
 
-function planOf(config: Config): PeriodPlan {
+/** The plan of a build on the shortest period of whole ticks, and the shortest period with whole hands, which can have parts of a tick */
+function planOf(config: Config): PeriodPlan & { readonly exact_ticks: Ratio } {
     const model = modelOf(config), flows = flowsOf(config);
     balance(model, flows.hands);
     // as many times the output cycles as it takes to have whole ticks
@@ -118,7 +124,7 @@ function planOf(config: Config): PeriodPlan {
     const terminals = terminalsOf(model, hands);
     return {
         model, entity_registry: createEntityRegistryFromConfig(config), period_ticks, output_cycles, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
-        dues: duesOf(terminals, hands, period_ticks),
+        dues: duesOf(terminals, hands, period_ticks), exact_ticks: ratioOf(ticks),
     };
 }
 
@@ -368,16 +374,29 @@ function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }
 }
 
 /**
+ * Gives a clock over p whole ticks on the period p/q where it is the same clock there, null elsewhere. A build that destroys its target
+ * keeps whole ticks, since room for results that come by chance was not tested on parts of a tick, and so does one with windows of its own.
+ */
+function fractionalClocksOf(config: Config, { exact_ticks, period_ticks, own_windows }: ReturnType<typeof planOf>, plansPeriod: (cycle: WindowCycle) => boolean) {
+    const fractional = fractionalPeriodOf(exact_ticks), is_out = fractional === null || config.setpoint.counts === "destroyed" || Object.keys(own_windows).length > 0;
+    return ({ windows, window_cycle_ticks, is_proven, refused_for }: Offered): ProposedClock | null => {
+        if (is_out || window_cycle_ticks !== period_ticks) return null;
+        const folded = onFractionalPeriod(windows, fractional);
+        return folded && plansPeriod(fractional) ? { window_cycle_ticks: decimalOf(fractional), exact_ticks: fractional, windows: folded, is_proven, refused_for } : null;
+    };
+}
+
+/**
  * Calculates up to six clocks for a build, the best first, or says why there is none. The starts of the hands are calculated from
  * the output back to the input, and a walk through the build checks each clock, and where its copies
  * share a lane, a walk through all of them. It runs no simulator, and only reads `config`.
  *
- * `plansPeriod` says whether a planning run of the build can be made on a window cycle of so many ticks: a clock is repeated
- * until it can, and where no repeat can, the build is refused before any walk. No walk begins once all of them have made `limit`
- * ticks.
+ * `plansPeriod` says whether a planning run of the build can be made on a window cycle: a clock is repeated
+ * until it can, and where no repeat can, the build is refused before any walk. One with parts of a tick is asked for only once a
+ * clock fits it. No walk begins once all of them have made `limit` ticks.
  */
-export function proposeClocks(config: Config, plansPeriod: (ticks: number) => boolean, limit: number = DEFAULT_TICK_LIMIT): Proposal {
-    let plan: PeriodPlan;
+export function proposeClocks(config: Config, plansPeriod: (cycle: WindowCycle) => boolean, limit: number = DEFAULT_TICK_LIMIT): Proposal {
+    let plan: ReturnType<typeof planOf>;
     try {
         plan = planOf(config);
     } catch (error) {
@@ -410,6 +429,7 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     if (offered.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
+    const onFractional = fractionalClocksOf(config, plan, plansPeriod);
     // a clock over several periods needs no repeat where they are a multiple of those that can be planned
-    return { clocks: offered.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
+    return { clocks: offered.map(it => onFractional(it) ?? repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
 }
