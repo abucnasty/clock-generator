@@ -185,5 +185,6 @@ export { setModules } from "../layout-build/edits/modules";
 export { withWholeSection } from "../layout-build/edits/of-read";
 export { editInOneStep } from "../layout-build/edits/one-step";
 export type { BeltAdditionPatch, BeltNotice, EditData, Edited, EditOutcome, EditPrototype, EditRefusal, EditRefusalCode, LayoutEdit, TileStep } from "../layout-build/edits/types";
+export { inserterEndsIn, type InserterEndsInBuild } from "../layout-build/inserter-ends";
 export { setValues } from "../layout-build/edits/values";
 export type { EntityValues } from "../layout-build/edits/values";
