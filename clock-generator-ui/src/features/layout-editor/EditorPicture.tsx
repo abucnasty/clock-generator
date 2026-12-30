@@ -68,7 +68,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         observer.observe(frame);
         return () => observer.disconnect();
     }, [frame, setPictureSize]);
-    const { entities, scene, camera, setCamera, picture_size } = editor;
+    const { entities, scene, look, camera, setCamera, picture_size } = editor;
     const labelOf = useCallback(({ key }: SceneItem) => {
         const entity = entities.find(it => it.key === key);
         return entity === undefined ? '' : nameOf(entity);
@@ -77,7 +77,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
     return <>
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
         <Box ref={setFrame} data-layout-picture="" sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
-            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers}
+            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}

@@ -53,3 +53,14 @@ it('turns an entity that faces east, joins belts once they were read, and draws 
         { name: 'cargo-wagon', kind: 'chest', width: 5.4, height: 1.4 },
     ]);
 });
+
+it('prints the number of a machine once it is in the blueprint, not while it is in the hand', () => {
+    const textsOf = (entity_number: number) => {
+        const context = recordingContext();
+        const scene = entitySceneOf({ entities: [{ entity_number, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }] });
+        paintRouteScene(context, scene, { camera: { x: 100, y: 100, zoom: 2 }, width: 400, height: 400 }, { plain: true });
+        return context.calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
+    };
+    expect(textsOf(7)).toContain('7');
+    expect(textsOf(0)).toEqual([]);
+});

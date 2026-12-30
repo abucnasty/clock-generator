@@ -431,6 +431,10 @@ it('takes what a part puts in each slot, without a change to the frame', async (
     expect(inEditor().getByText('Rows of a part')).toBeTruthy();
     await click(inEditor().getByText('All'));
     expect(inEditor().getByText('Overview map')).toBeTruthy();
+    // what a part shows of the entities reaches the picture
+    const { look, setLook } = now();
+    await act(async () => { setLook({ ...look, machines: { ...look.machines, speed: true } }); });
+    expect(now().look.machines).toEqual({ ...look.machines, speed: true });
     await click(inEditor().getByText('Whole build'));
 
     // a layer is asked once it is on, also with what the pointer is on in the register

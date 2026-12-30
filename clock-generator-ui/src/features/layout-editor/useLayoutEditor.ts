@@ -7,11 +7,13 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { askEngine } from '@/worker/engineClient';
-import { entityKey, entitySceneOf, type EntityDetails } from '@/utils/layoutEntityScene';
+import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
+import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
+import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
 import { routeFitOf, type RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { entriesOf, type Editor, type EditorPart, type HeldTool, type RateView } from './editorPart';
-import { beltPiecesOf, blueprintEntitiesOf, editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
+import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 
 /** The open build and its edits, as the form gives them */
 export interface EditedLayout {
@@ -59,14 +61,12 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
-    const joined = useMemo(() => beltPiecesOf(read), [read]);
-    const scene = useMemo(() => entitySceneOf({
-        entities: blueprintEntitiesOf(build), ...joined,
-        details: new Map(entities.map(({ entity_number, id, kind, row }): [number, EntityDetails] => {
-            const made = kind === 'machine' ? row?.recipe : kind === 'drill' ? row?.mined_item_name : null;
-            return [entity_number, { ...(id !== null && { number: id }), ...(made && { corner: { ...made, recipe: kind === 'machine' } }) }];
-        })),
-    }), [build, entities, joined]);
+    const scene = useMemo(() => {
+        const input = entitySceneInputOf({ build, read });
+        // the numbers of the register, which are those of the build
+        const details = new Map(entities.map(({ entity_number, id }) => [entity_number, { ...input.details.get(entity_number), ...(id !== null && { number: id }) }]));
+        return entitySceneOf({ ...input, details });
+    }, [build, read, entities]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it
@@ -90,6 +90,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const [picture_size, setPictureSize] = useState({ width: 0, height: 0 });
     const picture_ref = useRef<PictureHandle | null>(null);
     const picture = useCallback(() => picture_ref.current, []);
+    const [look, setLook] = useState<PictureLook>(DEFAULT_LOOK);
     const [rate_view, setRateView] = useState<RateView>('max');
     const [tabs, setTabs] = useState<Partial<Record<SettingsKind, string>>>({});
     const tabOf = useCallback((kind: SettingsKind) => tabs[kind] ?? null, [tabs]);
@@ -138,9 +139,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const editor = useMemo((): Editor => ({
         build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
+        rate_view, setRateView, look, setLook, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
     }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
+        rate_view, look, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
     useLayoutEffect(() => { current.current = editor; });
 
     // the picture has its entities by key

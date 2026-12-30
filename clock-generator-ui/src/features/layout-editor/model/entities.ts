@@ -1,5 +1,5 @@
 import { entityLabel, type ImportList, type ItemRef, type LabelKind } from 'clock-generator/light';
-import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, ConfigFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { entityKey, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { entityKindOf, type EntityKind } from '@/utils/layoutSizes';
@@ -47,7 +47,7 @@ const LIST_OF: Readonly<Partial<Record<SettingsKind, ImportList>>> = { machine: 
 
 const settingsKindOf = (name: string): SettingsKind => KIND_OF[entityKindOf(name)];
 
-export const blueprintEntitiesOf = (build: LayoutBuild): readonly BlueprintEntity[] => (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
+const blueprintEntitiesOf = (build: LayoutBuild): readonly BlueprintEntity[] => (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
 
 type Rows = Pick<ConfigFormData, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>;
 
@@ -84,10 +84,3 @@ export const listedOf = (entities: readonly EditorEntity[], kinds: readonly Sett
 /** What an inserter or a drill names at one of its ends */
 export interface RowRef { type: string; id: number }
 export const isRow = (entity: EditorEntity, { type, id }: RowRef): boolean => entity.kind === type && entity.id === id;
-
-/** How the belts of the last read join, for the picture */
-export function beltPiecesOf(read: LayoutBuildRead | null) {
-    const pieces = new Map((read?.build.layout.route_pieces ?? []).map(piece => [piece.entity_number, piece]));
-    const lines = (read?.build.layout.lines ?? []).map(({ first, place }) => ({ first, place }));
-    return { pieces, lines };
-}

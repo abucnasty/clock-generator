@@ -71,7 +71,8 @@ function paintContents(painter: Painter, box: SceneBox, { left, top, w, h }: Sid
     if (readable) values.forEach(({ text, set }, index) => {
         paintText(painter, text, middle, start + (90 - values_high + (index + 0.5) * line) * part, Math.min(line - 0.5, 160 / text.length) * part, set ? OVERRIDE : TEXT);
     });
-    if (14 * unit >= MIN_TEXT_PX) paintText(painter, String(box.id), left + 6 * unit, top + 14 * unit, 14 * unit, NUMBER, { align: 'left' });
+    // an entity in the hand has no number yet
+    if (box.id > 0 && 14 * unit >= MIN_TEXT_PX) paintText(painter, String(box.id), left + 6 * unit, top + 14 * unit, 14 * unit, NUMBER, { align: 'left' });
 }
 
 /** The rows of so many slots, each by its first slot and how many it has, and the pitch of the slots in parts of the box */

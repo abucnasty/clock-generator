@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
@@ -132,6 +133,9 @@ export interface Editor {
     layers_on: ReadonlySet<string>;
     toggleLayer: (key: string) => void;
 
+    /** What the picture shows of the entities; a new object for each change */
+    look: PictureLook;
+    setLook: (look: PictureLook) => void;
     /** The place and the zoom of the picture; null while it fits the build */
     camera: RouteCamera | null;
     setCamera: (camera: RouteCamera | null) => void;
