@@ -150,6 +150,9 @@ pub(crate) struct FinishedWarmUp {
     pub drill_warmup_skipped: u64,
     pub full: i64,
     pub repeat_ticks: Option<i64>,
+    /// The repeat the drops of late output hands are counted over: `repeat_ticks`, else that of all but the stock of the
+    /// containers that only fill
+    pub late_repeat_ticks: Option<i64>,
     pub shadow: Option<crate::shadow::Shadow>,
     pub at_cycle_starts: Vec<f64>,
     pub outputs: Vec<usize>,

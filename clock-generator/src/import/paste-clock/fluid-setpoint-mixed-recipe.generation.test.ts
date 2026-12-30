@@ -141,14 +141,14 @@ it.each([1, 2])("tries every loss of a molten target whose stone goes on an expo
     expect(clock).toMatchObject({ verdict: "stable", assessment: { holds: true, disturbance_trial: { survives: true, broken_by: [] } } });
 });
 
-it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
+it("judges recovery as if the 48-slot stone chest that no inserter empties is emptied", () => {
     const finite = ConfigSchema.parse(paste("iron", molten, { steel_sink: true }));
     expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: { name: "stone", quality: "normal" }, storage_size: 48 }));
     const plan = planClockAlternatives(finite, { logger: quiet });
     const clock = plan.primary?.alternatives[0];
     expect(clock).toMatchObject({
-        verdict: "no recovery",
-        assessment: { holds: true, disturbance_trial: { survives: false, broken_by: ["calcite stops arriving"] } },
+        verdict: "stable",
+        assessment: { holds: true, disturbance_trial: { survives: true, broken_by: [] } },
     });
 
     // Replay the finite build's windows with only the stone sink changed.

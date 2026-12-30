@@ -1,6 +1,6 @@
 import { observeVerification, type VerificationEvent } from "../search/verification/record";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadConfigFromFile } from "../../config/loader";
+import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { generateClockAlternatives } from "../alternatives/alternatives";
@@ -215,5 +215,26 @@ describe("the per-branch clock made from given parts", () => {
         expect(run?.alternatives.map(it => [it.id, it.verdict])).toEqual([["coordinated_sources", "stable"]]);
         const taken = run!.alternatives[0].result.coordinated_sources!.parts;
         expect(Object.entries(taken).filter(([, part]) => part === "one source").map(([it]) => it)).toEqual([source.source]);
+    });
+});
+
+// One drill straight into one machine. The recommended clock has enable windows for the drill, and a clock of a shorter window cycle leaves
+// it always enabled, since its planning run never mined.
+describe("the per-branch clock of a build whose drill only some clocks give enable windows", () => {
+    it("tries a clock that leaves the drill always enabled, and the build gets its clocks", async () => {
+        const landfill = { name: "landfill", quality: "normal" };
+        const { alternatives, selected_index } = generateClockAlternatives(await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: landfill, items_per_second: 2, copies: 1 },
+            machines: [{ id: 1, recipe: landfill, productivity: 0, crafting_speed: 57.8125, prototype: "assembling-machine-3" }],
+            drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 17.5, productivity: 200,
+                target: { type: "machine", id: 1 } }] },
+            inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 }, prototype: "stack-inserter", quality: "legendary",
+                stack_size: 16, filters: [landfill] }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: landfill, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            chests: [],
+        })), options);
+        expect(alternatives[selected_index]).toMatchObject({ verdict: "stable", result: { clock_windows: { "drill:1": [expect.anything()] } } });
+        expect(alternatives.some(({ result }) => result.always_on_reasons?.["drill:1"]?.kind === "no-swing")).toBe(true);
     });
 });
