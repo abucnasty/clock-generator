@@ -39,8 +39,9 @@ export function ClockBuildPicture({ picture, form, install, selection, onSelecti
     // each layer is kept while it stays the same; at a tick only the numbers change
     const numbers = useMemo(() => numbersLayer(picture, on), [picture, on]);
     const outlines = useMemo(() => outlinesLayer(picture, outlined), [picture, outlined]);
-    const letters = useMemo(() => [...(selected === undefined ? [] : [joinLayer(picture, selected)]), lettersLayer(picture, combinators, selected)], [picture, combinators, selected]);
-    const layers = useMemo(() => [outlines, numbers, ...letters], [outlines, numbers, letters]);
+    const join = useMemo(() => selected === undefined ? [] : [joinLayer(picture, selected)], [picture, selected]);
+    const letters = useMemo(() => lettersLayer(picture, combinators, selected), [picture, combinators, selected]);
+    const layers = useMemo(() => [...join, numbers, outlines, letters], [join, numbers, outlines, letters]);
 
     const keys = useMemo(() => row === null ? NOTHING : new Set(picture.keys.get(row)), [picture, row]);
     const onPicked = useCallback((next: ReadonlySet<string>) => onSelectionChange(pinnedOf(picture, next)), [picture, onSelectionChange]);

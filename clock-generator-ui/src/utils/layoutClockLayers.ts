@@ -19,8 +19,12 @@ const middleOf = ({ at }: PictureSurface, { rect }: SceneItem) => at({ x: (rect.
 interface Badge { left: number; top: number; width: number; height: number }
 const fontOf = (scale: number, part: number) => Math.max(8.5, Math.min(18, scale * part));
 
-/** Where the number of an inserter or a drill stands: in the middle of an inserter, at the upper left of a drill */
+/** Where the number of an inserter or a drill stands: in the middle of an inserter, at the upper left of a drill. Without a text it is a mark that is no larger than it must be to be seen */
 function badgeOf(surface: PictureSurface, item: SceneItem, text: string): Badge {
+    if (text === '' && item.kind === 'inserter') {
+        const { x, y } = middleOf(surface, item), size = Math.max(surface.scale, 6);
+        return { left: x - size / 2, top: y - size / 2, width: size, height: size };
+    }
     const font = fontOf(surface.scale, 0.42);
     const width = Math.max(font * 1.25, text.length * font * 0.6 + font * 0.5), height = font * 1.3;
     if (item.kind === 'inserter') {
@@ -46,6 +50,8 @@ function paintBadge({ ctx }: PictureSurface, { left, top, width, height }: Badge
     ctx.fillText(text, left + width / 2, top + height / 2 + 0.5);
 }
 
+const numberOf = ({ scale }: PictureSurface, row: string) => scale < NUMBERS_FROM ? '' : row.slice(row.indexOf(':') + 1);
+
 /** The numbers of the inserters, as the timeline calls them. What is on at the playhead has its number filled, with a dot; that of a drill shows only then, over its own */
 export function numbersLayer(picture: BuildPicture, on: ReadonlySet<string>, only?: ReadonlySet<string>): PictureLayer {
     return { key: 'numbers', paint(surface) {
@@ -55,7 +61,7 @@ export function numbersLayer(picture: BuildPicture, on: ReadonlySet<string>, onl
             if (row === undefined || (item.kind !== 'inserter' && !row.startsWith('drill:')) || only?.has(row) === false) continue;
             const is_on = on.has(row);
             if (!is_on && (item.kind !== 'inserter' || scale < NUMBERS_FROM)) continue;
-            const text = scale < NUMBERS_FROM ? '' : row.slice(row.indexOf(':') + 1);
+            const text = numberOf(surface, row);
             const badge = badgeOf(surface, item, text);
             paintBadge(surface, badge, text, is_on ? { fill: BADGE_FILL.on, ink: COMBINATOR_INK, edge: COMBINATOR_INK } : { fill: COMBINATOR_INK, ink: '#ffffff', edge: RIM });
             if (!is_on || text === '') continue;
@@ -78,9 +84,10 @@ export function lettersLayer(picture: BuildPicture, combinators: readonly Layout
             const { letter, round } = combinator.letter;
             const { x, y, width: wide } = surface.boxOf(item.rect);
             const width = Math.max(font * 1.3, letter.length * font * 0.7 + font * 0.5), height = font * 1.3;
-            // at the upper right corner and half out of an inserter's tile, clear of its number
-            const inserter = item.kind === 'inserter';
-            const badge = { left: x + wide - (inserter ? width * 0.6 : width + 1), top: y - (inserter ? height * 0.5 : -1), width, height };
+            // beside the number of an inserter, or its mark, so that both show; at the upper right in a drill
+            const number = item.kind === 'inserter' ? badgeOf(surface, item, numberOf(surface, `${combinator.kind}:${id}`)) : null;
+            const badge = number === null ? { left: x + wide - width - 1, top: y + 1, width, height }
+                : { left: number.left + number.width, top: number.top + (number.height - height) / 2, width, height };
             if (combinator === selected) {
                 for (const [stroke, line] of [[LAYOUT_MARKS.selection.dark, 7], [LAYOUT_MARKS.selection.light, 4]] as const) {
                     ctx.beginPath();
@@ -120,12 +127,14 @@ export function joinLayer(picture: BuildPicture, combinator: LayoutCombinator): 
 /** Outlines the entities of these rows, in the colour of what the timeline points at or in one of its own */
 export function outlinesLayer(picture: BuildPicture, rows: ReadonlySet<string>, colour = OUTLINE): PictureLayer {
     return { key: 'outlines', paint(surface) {
-        const { ctx, boxOf } = surface;
+        const { ctx, boxOf, scale } = surface;
+        // round the mark of what is on also where a tile is smaller than that
+        const room = Math.max(2, (10 - scale) / 2);
         const items = [...rows].flatMap(row => itemsOf(surface, picture, row));
         if (items.length === 0) return;
         ctx.beginPath();
         for (const { rect } of items) {
-            const { x, y, width, height } = boxOf(rect, 2);
+            const { x, y, width, height } = boxOf(rect, room);
             ctx.roundRect(x, y, width, height, 3);
         }
         for (const [stroke, line] of [[COMBINATOR_INK, 6], [colour, 3.5]] as const) {
