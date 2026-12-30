@@ -18,6 +18,7 @@ import {
     shouldReplace,
     TOTAL_BYTES_CAP,
     usableEntry,
+    withoutPicture,
     type ResultsStore,
     type KeptEntry,
     type KeptResults,
@@ -65,6 +66,13 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             } catch (error) {
                 // Preserve generation quota retries. A pick alone never displaces extra rows on refusal.
                 if (!record || !isQuotaError(error)) throw error;
+                // the picture of the build goes before any clock
+                const bare = withoutPicture(record);
+                if (bare !== record) {
+                    entry = { ...entry, bytes: entry.bytes - estimateKeptBytes(record) + estimateKeptBytes(bare) };
+                    record = bare;
+                    continue;
+                }
                 const remaining = others.filter(row => !evicted.includes(row.key));
                 const [oldest] = evictionOrder(remaining, { keep: [], max_kept: remaining.length - 1, total_bytes: Infinity });
                 if (oldest === undefined) throw error;
@@ -101,12 +109,11 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             if (!shouldReplace(mirror.get(key), results)) return;
             const extra = pickBytes(pick);
             if (extra > RECORD_BYTES_CAP) return;
-            let record = results;
-            let bytes = estimateKeptBytes(record) + extra;
-            if (bytes > RECORD_BYTES_CAP) {
-                record = leanResults(record);
-                bytes = estimateKeptBytes(record) + extra;
-            }
+            // over the cap the picture of the build goes first, then the timelines
+            const bytesOf = (kept: KeptResults) => estimateKeptBytes(kept) + extra;
+            const bare = withoutPicture(results);
+            const record = [results, bare, leanResults(results)].find(kept => bytesOf(kept) <= RECORD_BYTES_CAP) ?? leanResults(bare);
+            const bytes = bytesOf(record);
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
         }),

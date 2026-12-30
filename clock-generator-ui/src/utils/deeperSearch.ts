@@ -1,4 +1,5 @@
 import type { Config } from 'clock-generator/browser';
+import type { KeptBuildPicture } from './layoutBuildPicture';
 import { generatedForOf, type GeneratedFor } from './resultsStaleness';
 
 /** The offer under the clock table when the slower searches were left out */
@@ -42,16 +43,17 @@ export function withDeeperSearch(config: Config): Config {
  * What a generation of the form's `config` runs: the config the engine is given (with the deeper search when
  * `searchDeeper`, for this run only), what the results are recorded as made for, and whether the searches run because
  * they were asked for. The record is the form's config, not the engine's, so a one-run deeper search does not make
- * the results look out of date the moment they arrive.
+ * the results look out of date the moment they arrive. `picture` is the build as it is drawn, kept with that record.
  */
 export function planGenerationRun(
     config: Config,
     search_deeper: boolean,
+    picture: KeptBuildPicture | null = null,
 ): { engine_config: Config; generated_for: GeneratedFor; searched_deeper: boolean } {
     const engine_config = search_deeper ? withDeeperSearch(config) : config;
     return {
         engine_config,
-        generated_for: generatedForOf(config),
+        generated_for: { ...generatedForOf(config), ...(picture !== null && { picture }) },
         searched_deeper: engine_config.overrides?.search_for_fewer_wake_ups === true,
     };
 }

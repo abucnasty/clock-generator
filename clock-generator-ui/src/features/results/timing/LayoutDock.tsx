@@ -9,14 +9,18 @@ import type { Config } from 'clock-generator/browser';
 import type { ClockInstallFacts } from '@/worker/installFacts';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { LayoutView } from '@/components/LayoutView';
+import type { BuildPicture } from '@/utils/layoutBuildPicture';
+import { ClockBuildPicture } from './ClockBuildPicture';
 import { inOverlayAbove } from '@/utils/escapeOrder';
 import type { Hover } from './TimingChart';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /** The build shows the enabled inserters and drills at the playhead and outlines the entities under inspection. */
-export const LayoutDock = memo(function LayoutDock({ config, install, on, hover, onHover, pinned, onPin, title, fold_legend: small_dock = false, onPlayerSlot }: {
+export const LayoutDock = memo(function LayoutDock({ config, build_picture, install, on, hover, onHover, pinned, onPin, title, fold_legend: small_dock = false, onPlayerSlot }: {
     config: Config;
+    /** Where the build is edited on its layout, its picture as the clock was made for it */
+    build_picture: BuildPicture | null;
     install: ClockInstallFacts | null;
     /** Entity ids: "inserter:5", "drill:2" */
     on: string[];
@@ -89,8 +93,8 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         const element = content.current;
         if (!element) return;
         const observer = new ResizeObserver(() => {
-            const svg = element.querySelector('svg[aria-label="The layout of the build"]');
-            const drawn = svg ? svg.getBoundingClientRect().height : shown_picture.current;
+            const shown = element.querySelector('[aria-label="The layout of the build"]');
+            const drawn = shown ? shown.getBoundingClientRect().height : shown_picture.current;
             const next = Math.ceil(element.getBoundingClientRect().height - drawn) + 2;
             setExtra(previous => Math.abs(previous - next) > 1 ? next : previous);
         });
@@ -136,8 +140,9 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
             </Box>
         </Box>
         <Box ref={frame} sx={{ flex: 1, minHeight: 0, p: fold_legend ? 0.25 : 0.75, overflowY: 'auto', '& [data-layout-legend]': { mt: 0.65, display: legend_hidden ? 'none' : undefined } }}>
-            {height > 0 && <Box ref={content}><LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []} orbits={null}
-                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoom_slot={zoom_slot} playback={playback} /></Box>}
+            {height > 0 && <Box ref={content}>{build_picture !== null ? <ClockBuildPicture picture={build_picture} form={form} install={install} height={picture} zoom_slot={zoom_slot}
+                selection={pinned} onSelectionChange={onPin} playback={playback} /> : <LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []} orbits={null}
+                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoom_slot={zoom_slot} playback={playback} />}</Box>}
         </Box>
     </Box></FocusTrap>;
 });
