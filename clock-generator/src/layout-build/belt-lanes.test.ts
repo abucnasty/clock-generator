@@ -8,7 +8,7 @@ const IRON = itemRef("iron-plate"), CABLE = itemRef("copper-cable");
 const G = "iron-gear-wheel", I = "iron-plate", C = "copper-cable";
 
 /** What can be on lane 1 and lane 2 of each belt piece; "?" where the build does not show it */
-function lanesOf(entities: readonly RawEntity[], change: Partial<LayoutBuild> = {}): Record<number, [string, string]> {
+function lanesOf(entities: readonly RawEntity[], change: Partial<LayoutBuild> = {}): Record<number, string[]> {
     return Object.fromEntries(readStored(buildOf(entities, change)).belt_tiles.map(({ entity_number, lanes }) => [entity_number,
         lanes.map(({ items, not_known }) => [...items.map(({ name }) => name), ...(not_known ? ["?"] : [])].join(" "))]));
 }
