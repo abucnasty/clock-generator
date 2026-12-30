@@ -171,7 +171,7 @@ export interface TransferPlan {
 
 
 
-/** The hands every inserter and drill moves per crafting cycle, and the cycles the clock needs to make them whole */
+/** What each inserter and drill moves per crafting cycle, and the cycles the clock needs to make the counts whole */
 export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePlan, entity_registry: ReadableEntityRegistry): TransferPlan {
     const swing_counts = output_cycle_plan.entity_transfer_map;
     assertBeltFillersPlanned(config, entity_registry, swing_counts);

@@ -113,7 +113,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                 let mut c = 0.0;
                 while (c * cycle).floor() + ticks < w {
                     let start = (c * cycle).floor();
-                    out.push(window(target, start, start + ticks, swings * t.stack));
+                    out.push(window(target, start, start + ticks, swings * t.items_per_count));
                     c += 1.0;
                 }
                 out
@@ -122,15 +122,15 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                 let needed = t.needed.as_ref().unwrap_or(&t.total).to_decimal() * w / cycle;
                 let n = 1f64.max((needed * MACHINE_HANDS_SURPLUS / HANDS_PER_MACHINE_WINDOW - 1e-9).ceil());
                 let ticks = (total * (HANDS_PER_MACHINE_WINDOW - 1.0) + 1.0).min(1f64.max((w / n).floor() - 1.0));
-                let amount = 1f64.max((needed * t.stack / n).round());
+                let amount = 1f64.max((needed * t.items_per_count / n).round());
                 (0..n as i64).map(|k| {
                     let start = (k as f64 * w / n).floor();
                     window(item, start, (start + ticks).min(w.floor() - 1.0), amount)
                 }).collect()
             }
             None if kind(&a.source) == "belt" && kind(&a.sink) == "machine" => {
-                let lane_stack = b.belt_lane_stacks.iter().find(|(id, _)| *id == a.source).and_then(|(_, l)| l.iter().find(|(i, _)| i.as_ref() == Some(item))).map_or(t.stack, |l| l.1);
-                let pickup = (t.stack / lane_stack).ceil();
+                let lane_stack = b.belt_lane_stacks.iter().find(|(id, _)| *id == a.source).and_then(|(_, l)| l.iter().find(|(i, _)| i.as_ref() == Some(item))).map_or(t.items_per_count, |l| l.1);
+                let pickup = (t.items_per_count / lane_stack).ceil();
                 let hand = pickup + a.swing_ticks + drop + 2.0 * pickup;
                 let swing = pickup + 2.0 * a.swing_ticks + drop;
                 let into_output = b.machines.iter().any(|m| m.key == a.sink && m.main() == target);
@@ -141,7 +141,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                     let mut c = 0.0;
                     while (c * cycle).floor() + ticks < w {
                         let start = (c * cycle).floor();
-                        out.push(window(item, start, start + ticks, hands * t.stack));
+                        out.push(window(item, start, start + ticks, hands * t.items_per_count));
                         c += 1.0;
                     }
                     out
@@ -149,7 +149,7 @@ fn run_free(history: &mut FinalHistory, b: &PlanBuild, plan: &Plan, free: &[Stri
                     let hands = (t.total.to_decimal() * w / cycle - 1e-9).ceil();
                     (0..hands as i64).map(|k| {
                         let start = (k as f64 * w / hands).floor();
-                        window(item, start, (start + hand).min(w.floor() - 1.0), t.stack)
+                        window(item, start, (start + hand).min(w.floor() - 1.0), t.items_per_count)
                     }).collect()
                 }
             }

@@ -21,7 +21,7 @@ import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
 
 /** What validating a config finds out before any clock is generated */
 export interface ConfigValidation {
-    /** Hands each inserter and drill moves per crafting cycle */
+    /** What each inserter and drill moves per crafting cycle */
     transfer_plan: SerializableTransferPlan;
     /** Crafting cycles in one window cycle: the computed LCM, or the config's override */
     used_lcm: number;

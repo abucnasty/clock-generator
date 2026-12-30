@@ -212,7 +212,7 @@ export const wire_plan_marks = z.object({
     transfer_counts: z.array(z.tuple([z.string(), pair, z.union([pair, z.undefined()])])),
 });
 const wire_transfer_count = z.object({
-    entity_id: z.string(), entity_type: z.enum(["inserter", "drill"]), entity_number: wire_number, stack_size: wire_number,
+    entity_id: z.string(), entity_type: z.enum(["inserter", "drill"]), entity_number: wire_number, items_per_count: wire_number,
     item_transfers: z.array(z.object({ item_name: wire_item, numerator: wire_number, denominator: wire_number })),
 });
 export const wire_transfer_plan = z.object({

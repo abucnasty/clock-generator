@@ -68,7 +68,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
         if (feeding.length !== 1 || !EntityId.isBelt(arm.sink.entity_id) || !EntityId.isMachine(arm.source.entity_id)
             || !fullHandOf(arm.metadata.type).elsewhere || !transfer || transfer.item_transfers.length !== 1
             || !sameItem(transfer.item_transfers[0].item_name, item) || !ranges?.length
-            || handSizeFor(arm, item) !== transfer.stack_size
+            || handSizeFor(arm, item) !== transfer.items_per_count
             || plan.run.always_enabled_by_config.has(id) || plan.run.inserter_clocks.has(id)) {
             retain("unsupported_route");
             continue;
@@ -84,7 +84,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
             continue;
         }
 
-        const hand = transfer.stack_size;
+        const hand = transfer.items_per_count;
         const turns = windows[feeding[0].entity_id.id] ?? [];
         const service = period / turns.length;
         if (!Number.isSafeInteger(service) || !turns.every((turn, i) => turn.start === turns[0].start + i * service)) {

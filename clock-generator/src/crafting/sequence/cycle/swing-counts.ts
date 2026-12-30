@@ -24,7 +24,7 @@ export interface EntityTransferCount {
      * fuel is rounded); absent on the inserters that take the target output.
      */
     needed_transfer_count?: Fraction;
-    stack_size: number;
+    items_per_count: number;
 }
 
 // ============================================================================
@@ -45,7 +45,7 @@ export interface SerializableEntityTransferCount {
     /** The id of the inserter or drill in the config */
     entity_number: number;
     item_transfers: SerializableItemTransfer[];
-    stack_size: number;
+    items_per_count: number;
 }
 
 export interface SerializableTransferPlan {
@@ -201,7 +201,7 @@ function divideTransfers(
                 })),
                 total_transfer_count: value.total_transfer_count.divide(output_cycles),
                 needed_transfer_count: value.needed_transfer_count?.divide(output_cycles),
-                stack_size: value.stack_size
+                items_per_count: value.items_per_count
             }
         })
     );
@@ -236,7 +236,7 @@ function serializeTransferPlan(
                 numerator: it.transfer_count.get_numerator,
                 denominator: it.transfer_count.get_denominator,
             })),
-            stack_size: count.stack_size,
+            items_per_count: count.items_per_count,
         });
     });
     return {

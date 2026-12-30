@@ -13,7 +13,7 @@ const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 /** What each inserter moves a second, by its number: "2 iron-gear-wheel" */
 const movedBy = (plan: OutputCyclePlan) => Object.fromEntries([...plan.entity_transfer_map.values()].map(it => [it.entity.entity_id.number,
     it.item_transfers.map(({ item_name, transfer_count }) =>
-        `${transfer_count.multiply(it.stack_size * 60).divide(plan.total_duration.ticks).toDecimal()} ${itemLabel(item_name)}`).join(", ")]));
+        `${transfer_count.multiply(it.items_per_count * 60).divide(plan.total_duration.ticks).toDecimal()} ${itemLabel(item_name)}`).join(", ")]));
 
 /** What the plan of TypeScript and that of the core each move */
 function plansOf(config: Config) {
