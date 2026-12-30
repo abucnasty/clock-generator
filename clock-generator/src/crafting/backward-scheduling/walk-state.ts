@@ -2,6 +2,7 @@ import type { MachineNode, OutputBlockFacts } from "../../data-types/planner-fac
 import type { BeltLane } from "./belt-lane";
 import { itemKey, type BuildModel, type InserterItem, type ModelInserter, type ModelPlacement } from "./build-model";
 import { mod } from "./clock-parts";
+import { WakeCount } from "./wake-count";
 
 /** The amounts are sums of fractions, so a comparison of amounts allows for this much rounding */
 export const EPS = 1e-7;
@@ -58,6 +59,8 @@ interface WindowedWalk {
     readonly wired_places?: ReadonlyMap<string, number>;
     readonly stop?: SupplyStop;
     readonly shared_lanes?: SharedLanes;
+    /** Whether the wakeups are counted */
+    readonly counts_wakeups?: boolean;
 }
 
 /** From empty machines, with the ticks on which each inserter is asked for a hand. It makes the hand as soon as it can. */
@@ -99,6 +102,8 @@ export interface WalkResult {
     readonly repeat: number;
     /** For each window cycle how often an inserter looked for a hand and found none */
     readonly misses: number[];
+    /** For each window cycle the wakeups of the inserters, where they are asked for */
+    readonly wakeups: number[];
 }
 
 /** An ingredient or the fuel in a machine */
@@ -163,6 +168,8 @@ export interface WalkMachine {
     is_just_opened: boolean;
     /** Whether it began a craft on the last tick */
     has_started: boolean;
+    /** Whether it has made something on this tick */
+    has_paid: boolean;
 }
 
 interface WalkDrill {
@@ -171,6 +178,8 @@ interface WalkDrill {
     readonly slot_stop: number;
     readonly slot: Slot | null;
     readonly buffer: Buffer | null;
+    /** The node that it places into */
+    readonly to: string;
 }
 
 export interface WalkItem extends InserterItem {
@@ -249,6 +258,8 @@ export interface WalkState {
     now: number;
     /** The looks without a hand in this window cycle */
     misses: number;
+    /** Null where the wakeups are not counted */
+    readonly wakes: WakeCount | null;
 }
 
 function slotsOf(node: MachineNode, cold: boolean): Slot[] {
@@ -308,7 +319,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
         energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
-        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, is_just_opened: false, has_started: false,
+        progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, is_just_opened: false, has_started: false, has_paid: false,
     };
 }
 
@@ -358,7 +369,7 @@ function drillsOf(model: BuildModel, machines: MachinesByKey, buffers: BuffersBy
             rate: drill.production.crafts_per_tick * drill.yield.results[0].expected_per_craft,
             slot_stop: stop ?? 0,
             slot: machines.get(to)?.slot_by_item.get(item) ?? null,
-            buffer: buffers.get(to)?.get(item) ?? null,
+            buffer: buffers.get(to)?.get(item) ?? null, to,
         }];
     });
 }
@@ -461,6 +472,7 @@ export function startState(model: BuildModel, plan: WalkPlan, options: WalkOptio
         cycle_ticks: plan.cycle_ticks, slack: plan.slack, has_windows, stop: has_windows ? options.stop ?? null : null,
         machines: [...machines.values()], buffers: [...buffers.values()].flatMap(it => [...it.values()]),
         drills: drillsOf(model, machines, buffers), shared_lanes, inserters, now: 0, misses: 0,
+        wakes: has_windows && options.counts_wakeups ? new WakeCount(model, inserters) : null,
     };
 }
 

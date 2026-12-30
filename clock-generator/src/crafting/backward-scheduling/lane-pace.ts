@@ -1,7 +1,7 @@
 import type { Config } from "../../config/schema";
 import { STACK_PARTS, type BeltLane } from "./belt-lane";
 import type { InserterItem } from "./build-model";
-import { missesAMinute, openTicksOf, wiredPlacesOf, type Candidate, type LimitedWalks, type PeriodPlan, type WalkStart, type Windows } from "./clock-checks";
+import { aMinute, openTicksOf, wiredPlacesOf, type Candidate, type LimitedWalks, type PeriodPlan, type WalkStart, type Windows } from "./clock-checks";
 import { merged, mod, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
 import { handPlanOf, placeHandsByItem, type PlacedHand } from "./place-hands";
@@ -198,7 +198,7 @@ export function walkAlone({ entity_registry, hands: planned, period_ticks, judge
     const made = record.reduce((sum, cycle) => sum + judged.reduce((of_cycle, id) => of_cycle + (cycle.get(id)?.length ?? 0), 0), 0);
     const wanted = judged.reduce((sum, id) => sum + hands.get(id)! * last, 0);
     // a walk that does not repeat can end between two hands
-    return { holds: made >= wanted - (run.repeat ? 0 : 1), misses: missesAMinute(run, last, window_cycle_ticks) };
+    return { holds: made >= wanted - (run.repeat ? 0 : 1), misses: aMinute(run.misses, last, window_cycle_ticks) };
 }
 
 /** Steps of the inputs in a row on which the clock holds, with the step in their middle */
@@ -264,7 +264,7 @@ export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesMod
                     const spare: SpareStarts = periods > 1 ? { kind: "one_in", periods } : { kind: "none" };
                     const candidate: Candidate = {
                         order: 0, place: { starts: new Map(), source: "lane" }, window_length, spare, windows: windowsAt(middle * wide), window_cycle_ticks, cycles: 0,
-                        starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, is_proven: false, has_margin: null, on_copies: null,
+                        starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null,
                     };
                     yield { candidate, origin: `lane ${shorter} ${spares} ${steps}`, held_ticks: steps * step };
                 }
