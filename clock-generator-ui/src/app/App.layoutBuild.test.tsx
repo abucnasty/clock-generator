@@ -308,6 +308,18 @@ async function openCable(part: EditorPart = {}) {
     return () => now;
 }
 
+/** Presses the main button at the first tile, and lets it go at the last */
+async function clickPicture(now: Editor, ...tiles: [x: number, y: number][]) {
+    const surface = document.querySelector('[data-route-surface]')!;
+    const { x: left, y: top, zoom } = now.picture()!.camera();
+    const at = ([x, y]: [number, number]) => ({ clientX: left + x * zoom * LAYOUT_TILE_PX, clientY: top + y * zoom * LAYOUT_TILE_PX, button: 0, pointerId: 1 });
+    await act(async () => {
+        fireEvent.pointerDown(surface, at(tiles[0]));
+        for (const tile of tiles.slice(1)) fireEvent.pointerMove(surface, at(tile));
+        fireEvent.pointerUp(surface, at(tiles.at(-1)!));
+    });
+}
+
 it('goes from an empty grid to a clock: the machine and its chests by the pointer, a recipe, a rate', async () => {
     let now!: Editor;
     const Spy = () => { now = useEditor(); return null; };
@@ -315,24 +327,22 @@ it('goes from an empty grid to a clock: the machine and its chests by the pointe
     await openPage();
     await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const place = async (name: string, x: number, y: number) => {
+    const place = async (group: string, name: string, x: number, y: number) => {
         await waitFor(async () => {
-            if (inEditor().queryAllByRole('button', { name }).length === 0) await click(button('Add entity'));
+            if (inEditor().queryAllByRole('button', { name: group }).length === 0) await click(button('Add entity'));
+            if (inEditor().queryAllByRole('button', { name }).length === 0) await click(button(group));
             await click(button(name));
             expect(now.tool).not.toBeNull();
         }, SLOW);
-        const surface = document.querySelector('[data-route-surface]')!;
-        const { x: left, y: top, zoom } = now.picture()!.camera();
-        const at = { clientX: left + x * zoom * LAYOUT_TILE_PX, clientY: top + y * zoom * LAYOUT_TILE_PX, button: 0, pointerId: 1 };
-        await act(async () => { fireEvent.pointerDown(surface, at); fireEvent.pointerUp(surface, at); });
+        await clickPicture(now, [x, y]);
     };
-    await place('Assembling machine 3', 0.5, 0.5);
+    await place('Machines', 'Assembling machine 3', 0.5, 0.5);
     // what was placed is selected, so its settings are open
     expect(inEditor().getByText('Machine 1', { selector: 'h2, h2 *' })).toBeTruthy();
-    await place('Stack inserter', 0.5, -1.5);
-    await place('Requester chest', 0.5, -2.5);
-    await place('Stack inserter', 0.5, 2.5);
-    await place('Steel chest', 0.5, 3.5);
+    await place('Inserters', 'Stack inserter', 0.5, -1.5);
+    await place('Chests', 'Requester chest', 0.5, -2.5);
+    await place('Inserters', 'Stack inserter', 0.5, 2.5);
+    await place('Chests', 'Steel chest', 0.5, 3.5);
     expect(now.entities.map(({ entity }) => [entity.name, entity.position.x, entity.position.y])).toEqual([
         ['assembling-machine-3', 0.5, 0.5], ['stack-inserter', 0.5, -1.5], ['requester-chest', 0.5, -2.5], ['stack-inserter', 0.5, 2.5], ['steel-chest', 0.5, 3.5]]);
     expect(generateButton().disabled && document.querySelector('[data-clock-name]') === null).toBe(true);
@@ -349,6 +359,101 @@ it('goes from an empty grid to a clock: the machine and its chests by the pointe
     await click(generateButton());
     await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
     expect(saved()).toMatchObject({ setpoint: { item: { name: 'iron-gear-wheel' }, items_per_second: { numerator: 3, denominator: 2 } } });
+});
+
+it.each([['one entity', 1], ['all of them in a box', 0]])('turns, moves, copies and removes %s, each as one step of Undo', async (_what, count) => {
+    const now = await openCable();
+    const all = now().entities;
+    const [{ entity }] = all;
+    const numbers = count === 1 ? [entity.entity_number] : all.map(({ entity_number }) => entity_number);
+    const bounds = now().scene.bounds!;
+    const placesOf = (keys: Iterable<number>) => [...keys].map(number => now().entityOf(number)!.entity).map(({ position: { x, y } }) => [x, y]);
+    const before = saved();
+    const start = placesOf(numbers);
+    /** The step changed the build, and one Undo takes all of it back */
+    const undone = async () => {
+        await waitFor(() => expect(page.layout!.read).not.toBeNull(), SLOW);
+        expect(saved()).not.toEqual(before);
+        await click(button('Undo'));
+        await waitFor(() => expect(saved()).toEqual(before), SLOW);
+    };
+    const far = [bounds.max_x + 20.5, bounds.max_y + 20.5] as [number, number];
+
+    // with nothing selected, Move first takes what is clicked or boxed
+    await click(button('Move'));
+    if (count === 1) await clickPicture(now(), [entity.position.x, entity.position.y]);
+    else await clickPicture(now(), [bounds.min_x - 1, bounds.min_y - 1], [bounds.max_x + 1, bounds.max_y + 1]);
+    expect([...now().selection]).toEqual(numbers);
+    expect(saved()).toEqual(before);
+    await clickPicture(now(), far);
+    const [dx, dy] = placesOf(numbers)[0].map((value, axis) => value - start[0][axis]);
+    expect(dx > 10 && dy > 10).toBe(true);
+    expect(placesOf(numbers)).toEqual(start.map(([x, y]) => [x + dx, y + dy]));
+    expect(now().tool).toBeNull();
+    await undone();
+
+    // the selection stays, so Copy takes it at once
+    await click(button('Copy'));
+    await clickPicture(now(), far);
+    expect(now().entities).toHaveLength(all.length + numbers.length);
+    expect([...now().selection]).toEqual(now().entities.slice(all.length).map(({ entity_number }) => entity_number));
+    await undone();
+
+    await act(async () => { now().select(numbers); });
+    await click(button('Turn'));
+    await undone();
+    await click(button('Remove'));
+    expect(now().entities).toHaveLength(all.length - numbers.length);
+    await undone();
+});
+
+it('refuses a place where something stands, says why, and keeps the entity in hand', async () => {
+    const now = await openCable();
+    const before = saved();
+    const { x, y } = now().entities[0].entity.position;
+    await click(button('Add entity'));
+    await click(button('Chests'));
+    await click(button('Steel chest'));
+    await clickPicture(now(), [x, y]);
+    expect(message()).toContain('Something else stands there.');
+    expect(saved()).toEqual(before);
+    expect(now().tool).toBe('place:steel-chest');
+});
+
+it('takes its keys only on the page itself, and leaves a field, a menu, a dialog and the keys of the browser alone', async () => {
+    const now = await openCable();
+    const before = saved();
+    const press = (target: Element, key: string, more: object = {}) => act(async () => { fireEvent.keyDown(target, { key, ...more }); });
+    await act(async () => { now().select([now().entities[0].entity_number]); });
+    const elsewhere = ['input', 'textarea', 'div'].map(tag => {
+        const element = document.body.appendChild(document.createElement(tag));
+        return element;
+    });
+    const menu = elsewhere[2];
+    for (const role of ['menu', 'dialog']) {
+        menu.setAttribute('role', role);
+        for (const element of elsewhere) for (const key of ['r', 'm', 'c', 'Delete', 'Backspace']) await press(element, key);
+    }
+    await press(document.body, 'c', { ctrlKey: true });
+    await press(document.body, 'c', { metaKey: true });
+    for (const element of elsewhere) element.remove();
+    expect(now().tool).toBeNull();
+    expect(saved()).toEqual(before);
+
+    await press(document.body, 'm');
+    expect(now().tool).toBe('move');
+    await press(document.body, 'c');
+    expect(now().tool).toBe('copy');
+    await press(document.body, 'Escape');
+    expect(now().tool).toBeNull();
+    // the Diagram only looks and selects
+    await click(header().getByText('Diagram', { selector: 'button' }));
+    await press(document.body, 'Delete');
+    expect(saved()).toEqual(before);
+    await click(header().getByText('Layout', { selector: 'button' }));
+    const count = now().entities.length;
+    await press(document.body, 'Delete');
+    expect(now().entities).toHaveLength(count - 1);
 });
 
 it('opens the settings in the place of the register, and counts, marks and takes back an override', async () => {

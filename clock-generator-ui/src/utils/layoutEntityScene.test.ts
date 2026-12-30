@@ -1,27 +1,16 @@
 import { expect, it } from 'vitest';
 import data from 'clock-generator/resources/data-filtered.json';
-import { workerAnswerOfEntities } from '../test/madeBuild';
+import { namesTheImportReads } from '../test/importReads';
 import { recordingContext } from '../test/routeScenes';
 import { entityKey, entitySceneOf } from './layoutEntityScene';
 import { paintRouteScene } from './layoutRouteCanvas';
 import { entityKindOf, tileSizeOf } from './layoutSizes';
 
-const FOOTPRINTS: Record<string, { type: string; tile_width: number; tile_height: number }> = data.entity_footprint;
+const FOOTPRINTS: Record<string, { tile_width: number; tile_height: number }> = data.entity_footprint;
 const VEHICLES = ['car', 'tank', 'cargo-wagon'];
-/** How much more the import says it read once this entity stands where an inserter drops a machine's product */
-const readsOf = (name: string) => {
-    const { tile_width, tile_height } = FOOTPRINTS[name];
-    const feeds = [
-        { entity_number: 1, name: 'assembling-machine-2', position: { x: -2.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
-        { entity_number: 2, name: 'inserter', position: { x: -0.5, y: 0.5 }, direction: 12 },
-    ];
-    const countOf = (...more: object[]) => workerAnswerOfEntities([...feeds, ...more]).read.reduce((sum, { count }) => sum + count, 0);
-    return countOf({ entity_number: 3, name, position: { x: tile_width / 2, y: tile_height / 2 }, recipe: 'iron-gear-wheel' }) - countOf();
-};
 
 it('has a size and draws something for every entity that the import reads', () => {
-    // the import refuses a build with a lab whole
-    const read = Object.keys(FOOTPRINTS).filter(name => FOOTPRINTS[name].type !== 'lab' && readsOf(name) > 0);
+    const read = namesTheImportReads();
     // each has a kind, so none is `other`, and every kind is among them
     expect(new Set(read.map(entityKindOf))).toEqual(new Set(['machine', 'drill', 'silo', 'chest', 'vehicle', 'beacon', 'inserter', 'belt', 'underground', 'splitter', 'loader']));
     // the table has more than one reading alone counts, such as the crusher

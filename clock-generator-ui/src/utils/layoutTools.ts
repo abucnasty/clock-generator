@@ -23,8 +23,8 @@ export interface PictureSurface extends ViewSize {
     inView(): readonly SceneItem[];
     /** The picture of an icon by its prototype name, null until it is loaded */
     icon(name: string, recipe: boolean): CanvasImageSource | null;
-    /** Draws items as the picture draws them, moved by whole tiles */
-    drawItems(items: Iterable<SceneItem>, by?: { x: number; y: number }): void;
+    /** Draws items as the picture draws them, moved by whole tiles. `with_ends`: each inserter with its ring and its arrow, also where the picture leaves them out */
+    drawItems(items: Iterable<SceneItem>, by?: { x: number; y: number }, with_ends?: boolean): void;
 }
 
 /**
