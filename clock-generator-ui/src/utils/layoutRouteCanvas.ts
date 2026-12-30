@@ -9,8 +9,6 @@ import type { Painter, PicturePictures, Point, RouteAnswer, RouteLod } from './l
 import { visibleTiles, type RouteCamera, type ViewSize } from './layoutRouteCamera';
 import { queryRouteScene, type RouteScene, type SceneBox, type SceneInserter, type SceneItem, type TileRect, type UndergroundLink } from './layoutRouteScene';
 
-export type { RouteAnswer } from './layoutPainter';
-
 /** Below 6 CSS pixels a tile the overview, above 18.5 the detail, the mid level between */
 export const routeLodOf = (px_per_tile: number): RouteLod => px_per_tile < 6 ? 'overview' : px_per_tile <= 18.5 ? 'mid' : 'detail';
 

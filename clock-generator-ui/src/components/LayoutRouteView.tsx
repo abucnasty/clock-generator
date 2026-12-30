@@ -6,7 +6,7 @@ import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import type { Layout } from '../utils/layoutOf';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
-import type { RouteAnswer } from '../utils/layoutRouteCanvas';
+import type { RouteAnswer } from '../utils/layoutPainter';
 import {
     aroundPiece, cameraTo, firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, placedIn, routeSubjectsOf,
     type RouteActive, type RouteCamera, type RouteSubject, type ViewSize,

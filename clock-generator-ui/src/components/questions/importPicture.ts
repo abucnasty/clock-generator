@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { OUTPUT_END_ANSWER_TEXT } from '@/utils/blueprintPaste';
 import type { SessionLayout, SessionRow, SessionSource, Stop } from '@/utils/importSessionModel';
-import type { RouteAnswer } from '@/utils/layoutRouteCanvas';
+import type { RouteAnswer } from '@/utils/layoutPainter';
 import { laneItemAt, pictureOf, questionLayoutFeed } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
 import { beltLaneLabel } from '@/utils/entityLabel';

@@ -2,7 +2,7 @@ import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
 import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
-import type { RouteAnswer } from '../utils/layoutRouteCanvas';
+import type { RouteAnswer } from '../utils/layoutPainter';
 import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewBox, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
