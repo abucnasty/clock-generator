@@ -7,6 +7,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { withEntityNames } from "../names/entity-keys-in-text";
 import { validateConfig } from "../plan/validate-config";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
 
 const chest = (id: number) => ({ type: "chest", id }), machine = (id: number) => ({ type: "machine", id }), belt = (id: number) => ({ type: "belt", id });
 const arm = (id: number, source: object, sink: object, ...items: string[]) =>
@@ -25,6 +26,7 @@ const nutrients = (inserters: object[], more = {}) => jellyBuild(maker(2, "nutri
     [arm(4, machine(1), chest(2), "jellynut-seed"), arm(5, chest(1), machine(2), "spoilage"), ...inserters], more);
 const errorOf = (run: () => unknown) => { try { run(); } catch (error) { return error as Error; } return undefined; };
 
+leaveOutBackwardScheduling();
 let close: () => void;
 beforeEach(() => { close = openNativeSession(); });
 afterEach(() => close());

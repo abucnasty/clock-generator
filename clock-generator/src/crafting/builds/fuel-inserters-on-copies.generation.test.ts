@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordedClockOf } from "../../../tests/configs/recorded-clock";
+import { clockOfAnotherStrategyOf } from "../../../tests/configs/recorded-clock";
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { isNotChecked, sharedLaneCheckRead } from "../assessment";
@@ -22,7 +22,7 @@ describe("a build of copies with inserters that carry only fuel", () => {
     ])("checks the lanes its copies share: $state under $name", async ({ open, state }) => {
         const sample = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const config = { ...sample, setpoint: { ...sample.setpoint, copies: 2, items_per_second: 120 } };
-        const { windows: recorded, window_cycle_ticks } = recordedClockOf("config-ROCKET_FUEL_60");
+        const { windows: recorded, window_cycle_ticks } = clockOfAnotherStrategyOf("config-ROCKET_FUEL_60");
         const windows = open ? { ...recorded, ...Object.fromEntries(FROM_SHARED_LANES.map(id => [id, [{ start: 0, end: window_cycle_ticks - 1 }]])) } : recorded;
         const verdict = verdictWithCopies({ config, windows, window_cycle_ticks, expected_output_items: window_cycle_ticks }, () => true, true, "recorded", quiet);
         expect(verdict.lane_check.losses.filter(isNotChecked)).toEqual([]);

@@ -2,11 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {expect, test} from "vitest";
-import {CLOCKS, keptOf, movedIn, selectedInRecord} from "./runs";
+import {CLOCKS, isRecordedSelection, keptOf, movedIn} from "./runs";
 
 test("the runs are for the clocks the record selects", () => {
     const jobs = Object.keys(CLOCKS) as (keyof typeof CLOCKS)[];
-    expect(Object.fromEntries(jobs.map(job => [job, selectedInRecord(job)]))).toEqual(CLOCKS);
+    expect(jobs.filter(job => !isRecordedSelection(job))).toEqual([]);
 });
 
 test("what the hands lost from the first sample of a window cycle on counts in that cycle", () => {

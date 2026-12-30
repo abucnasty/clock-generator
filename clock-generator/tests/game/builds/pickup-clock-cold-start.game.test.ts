@@ -20,6 +20,7 @@ import {readControls} from "./clock-controls";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {COLD_START_CAP_TICKS, perWindowCycle} from "./pickup-clock-cold-start-runs";
 import {reversedDeciders} from "./reversed-deciders";
+import {selectedBeforeLastStep} from "../../crafting/backward-scheduling-test-helpers";
 
 interface Run {
     case: string; clock: string; rotate: number; decider_order: "built" | "reversed";
@@ -88,7 +89,7 @@ for (const [name, run] of Object.entries(controls.runs)) test(`clocked cold star
         let selection: {period: number; terminal_swings: number; clock_windows: unknown; clock_sha256: string} | undefined;
         if (run.rotate === 0) {
             const generated = generateClockAlternatives(config, {logger: quiet});
-            const selected = generated.alternatives[generated.selected_index];
+            const selected = selectedBeforeLastStep(generated);
             exported = selected.result;
             if (calibrating) {
                 p = selected.result.simulation_duration.ticks;

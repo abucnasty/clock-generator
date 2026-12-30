@@ -8,6 +8,7 @@ import { loadConfigFromFile } from "../../../../src/config/loader";
 import { CachedHarnessSession } from "../../../../src/harness/factorio-harness";
 import { scheduledDrillIds } from "../../../../src/harness/factorio-harness-blueprint";
 import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
+import { selectedBeforeLastStep } from "../../../crafting/backward-scheduling-test-helpers";
 
 /** Runs a headless Factorio, so it needs the game and a save to build in; without either it is skipped, not failed */
 const FACTORIO = process.env.FACTORIO_PATH;
@@ -68,7 +69,7 @@ describe("the staged start of a build the harness had two limits on", () => {
         const config_path = config_paths.ELECTRIC_FURNACE_20;
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, { logger: quiet });
-        const selected = generated.alternatives[generated.selected_index];
+        const selected = selectedBeforeLastStep(generated);
         const exported = selected.result.subtick ?? selected.result;
         const clock = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
         const scheduled_drills = scheduledDrillIds(clock.blueprint);
@@ -109,7 +110,7 @@ describe("the staged start of a build the harness had two limits on", () => {
         const config_path = config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK;
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, { logger: quiet });
-        const selected = generated.alternatives[generated.selected_index];
+        const selected = selectedBeforeLastStep(generated);
         const exported = selected.result.subtick ?? selected.result;
         const clock = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
         const settle_ticks = 600;

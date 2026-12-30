@@ -8,6 +8,7 @@ import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { gearRow, gearRowEuclideanWindows } from "../../../configs/gear-row";
+import { selectedBeforeLastStep } from "../../../crafting/backward-scheduling-test-helpers";
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 
@@ -71,7 +72,7 @@ for (const row of ROWS) test(row.name, async context => {
     try {
         const config = gearRow({ machines: row.machines, pitch: row.pitch, items_per_second_each: row.gears_each });
         const generated = generateClockAlternatives(config, { logger: quiet });
-        const alternative = row.clock === SELECTED ? generated.alternatives[generated.selected_index] : generated.alternatives.find(it => it.id === EUCLIDEAN)!;
+        const alternative = row.clock === SELECTED ? selectedBeforeLastStep(generated) : generated.alternatives.find(it => it.id === EUCLIDEAN)!;
         expect(alternative.result.simulation_duration.ticks, "the clock").toBe(row.window_cycle);
         // the windows that the unit test of the engine's lane check judges (src/crafting/shared-lanes/lane-check-from-positions.test.ts)
         if (row.clock === EUCLIDEAN) expect(alternative.result.clock_windows, "the windows of the clock").toEqual(gearRowEuclideanWindows(row.machines));
