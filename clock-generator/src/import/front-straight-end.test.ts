@@ -9,6 +9,7 @@ import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helper
 import type { FactorioBlueprint } from "../blueprints/blueprint";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { pasteRefusals } from "../config/paste-refusals";
+import { insertersScopeProblem } from "../config/inserter-scope";
 import { ConfigSchema } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
@@ -142,6 +143,10 @@ describe("the engine's limits for a pasted pickup in front of the last tile of a
 
     it.each<[string, Entity[], string, Partial<ImportInputs>?]>([
         ["a slower belt", build({ changes: express }), "This front pickup requires a turbo belt."],
+        ["a slower last tile", build({ changes: { 8: { name: "express-transport-belt" } } }), "This front pickup requires a turbo belt."],
+        ["a slower tile that has the lowest number", build({ changes: { 1: { name: "fast-transport-belt" } } }), "This front pickup requires a turbo belt."],
+        ["a slower tile in the middle", build({ changes: { 5: { name: "transport-belt" } } }), "This front pickup requires a turbo belt."],
+        ["a slower underground belt", build({ left_out: [3, 4, 5, 6], more: tunnel.map(it => ({ ...it, name: "express-underground-belt" })) }), "This front pickup requires a turbo belt."],
         ["belt stacks of three", ENTITIES, "This front pickup requires stacks of four on both belt lanes.", { research: less_stacked }],
         ["a smaller hand of the stack inserter", build({ changes: { 13: { override_stack_size: 8 } } }), "This front pickup requires a hand of 16."],
         ["a smaller hand of a bulk inserter", build({ changes: { 13: { name: "bulk-inserter", override_stack_size: 10 } } }), "This front pickup requires a hand of 12."],
@@ -149,5 +154,18 @@ describe("the engine's limits for a pasted pickup in front of the last tile of a
     ])("refuse %s with the engine's words", (_, entities, words, inputs) => {
         expect(refusalsOf(entities, inputs)).toEqual([{ inserter_ids: [expect.any(Number)], text: expect.stringMatching(/^Inserter \d+, Belt 1\. /), kind: "scope" }]);
         expect(refusalsOf(entities, inputs)[0].text.replace(/^Inserter \d+, Belt 1\. /, "")).toBe(words);
+    });
+
+    it("leave the type of a mixed belt as it is where the inserter takes from its side", () => {
+        const beside = paste(build({ changes: { 8: { name: "express-transport-belt" }, 13: { position: { x: 7.5, y: -0.5 }, direction: 8 } }, more: [at(20, "steel-chest", 7.5, -1.5)] }));
+        expect(rowOf(beside).source).toMatchObject({ pickup_layout: "side-straight" });
+        expect(beside.belts[0].type).toBe("turbo-transport-belt");
+    });
+
+    it.each([undefined, "moving", "drained"] as const)("name a last tile that another belt side-loads, and not its supply (%s)", front_end_supply => {
+        const pasted = paste(build({ more: [at(20, "turbo-transport-belt", 7.5, -0.5, { direction: 8 })] }));
+        const inserters = pasted.inserters.map(it => it === rowOf(pasted) ? { ...it, source: { ...it.source, ...(front_end_supply && { front_end_supply }) } } as typeof it : it);
+        const config = ConfigSchema.parse(pasteConfigOf({ ...pasted, inserters }, { item: CIRCUIT, copies: 1, items_per_second: 1 }));
+        expect(insertersScopeProblem(config)).toMatch(/Pickup captured as unsupported \(.*side-loaded\)/);
     });
 });

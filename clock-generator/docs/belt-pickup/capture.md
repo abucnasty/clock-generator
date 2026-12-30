@@ -49,7 +49,7 @@ The blueprint import reads a pickup in front of the last tile of a straight belt
 tile must be the last tile of the belt. An unmirrored inserter prefers lane 1, a mirrored one lane 2. When the belt goes on, the import refuses the pickup
 as `inline`. When another belt side-loads onto the last tile, it refuses the pickup as `side-loaded`.
 Every electric inserter can take there, from a turbo belt with stacks of four and with the hand that all the research gives it.
-The import refuses other belts, stacks and hands with the reason that the engine gives.
+The import refuses other belts, stacks and hands with the reason that the engine gives. One slower tile in the belt is enough for that.
 
 A blueprint does not show if the belt stays full. The import assumes `front_end_supply: "kept_fed"` and adds the note
 `default:front-end-supply`. It assumes nothing when the build itself fills the belt, for example with the inserter of a machine or

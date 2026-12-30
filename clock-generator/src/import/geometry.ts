@@ -15,6 +15,7 @@
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
+import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
 import { stocksItems } from './front-end-supply';
@@ -297,6 +298,13 @@ const BELT_OF: Readonly<Record<string, string>> = {
 
 const beltOf = (name: string) => (Object.prototype.hasOwnProperty.call(BELT_OF, name) ? BELT_OF[name] : name);
 
+/**
+ * The slowest of some belts; one that is not a belt of the game comes first. A pickup in front of a belt's last tile was
+ * recorded on turbo belts only, so one slower tile must show in the type of its line, whatever its entity number.
+ */
+const slowestBeltOf = (belts: readonly string[]): string =>
+    belts.reduce((slowest, belt) => (BELT_PROTOTYPES.indexOf(belt) < BELT_PROTOTYPES.indexOf(slowest) ? belt : slowest));
+
 
 // ---------------------------------------------------------------- the geometry
 
@@ -572,6 +580,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         groups.set(r, [...(groups.get(r) ?? []), p.entity_number]);
     }
     const pickup_pieces = new Set(pickups.map((p) => p.piece));
+    const front_pieces = new Set(pickups.filter((p) => p.pickup_layout.value === "front-straight-end").map((p) => p.piece));
     const line_of_piece = new Map<number, number>();
     for (const [root, members] of groups) for (const m of members) line_of_piece.set(m, root);
 
@@ -628,7 +637,8 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
         const pieces = members.map((n) => world.piece(n)!);
-        const typed = pieces.find((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter") ?? pieces[0];
+        const belt_types = pieces.filter((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter").map((p) => beltOf(p.name));
+        const belt_type = members.some((n) => front_pieces.has(n)) ? slowestBeltOf(belt_types) : belt_types[0] ?? beltOf(pieces[0].name);
         const line_pickups: LinePickupPiece[] = pieces
             .filter((p) => pickup_pieces.has(p.entity_number))
             .map((p) => {
@@ -666,7 +676,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         return {
             first: root,
             pieces: members,
-            belt_type: { value: beltOf(typed.name), basis: "game" },
+            belt_type: { value: belt_type, basis: "game" },
             pickups: line_pickups,
             flow_direction: flow,
             sharing: [sharingOf(1), sharingOf(2)],

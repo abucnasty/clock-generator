@@ -119,7 +119,7 @@ export type BeltLine = {
     first: number;
     /** Its pieces, by entity number */
     pieces: number[];
-    /** The transport belt name of the line */
+    /** The transport belt name of the line: of its first piece, or of its slowest one where an inserter takes in front of its last tile */
     belt_type: Based<string>;
     /** The pieces inserters take from, by entity number */
     pickups: LinePickupPiece[];
