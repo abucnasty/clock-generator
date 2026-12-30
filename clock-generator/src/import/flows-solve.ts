@@ -1,4 +1,4 @@
-import { ItemMap, ItemSet, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
@@ -332,6 +332,12 @@ export function solveFlows(
         });
     };
 
+    // a drill's ore onto its belt; an ore that Check does not take is on the belt too
+    for (const { entity_number, target } of drill_rules) {
+        const ore = ore_of.get(entity_number);
+        if (target?.kind === "belt" && ore) push(world.piece(target.entity_number)!, target.lane, new ItemSet([ore.item]), null, "belt", target.entity_number, true);
+    }
+
     for (;;) {
         const before = changes;
         // drops onto belts: an inserter puts its hand items on the drop lane only when they are one item
@@ -450,6 +456,11 @@ export function solveFlows(
 
     // ------------------------------------------------------ reading the lanes
     const drills_open = new Set(drill_rules.filter((d) => d.target !== null && !ore_of.has(d.entity_number)).map((d) => d.target!.entity_number));
+    // an inserter takes the ore of a drill onto a belt anywhere after the drop
+    const open_drill_lanes = new Set<string>();
+    for (const { entity_number, target } of drill_rules) {
+        if (target?.kind === "belt" && !ore_of.has(entity_number)) walkLane(world.piece(target.entity_number)!, target.lane, open_drill_lanes, (_, piece) => { drills_open.add(piece.entity_number); });
+    }
     const fedByOpenDrill = (start: number): boolean => {
         const seen = new Set<number>();
         const walk = (n: number): boolean => {
@@ -462,7 +473,7 @@ export function solveFlows(
     };
     // every lane that a drop fed by a drill not yet answered runs onto, through splitters and side loads: a line with
     // such a lane waits for that drill, also where the drop is on a line upstream of a splitter
-    const drill_reach = new Set<string>();
+    const drill_reach = new Set(open_drill_lanes);
     for (const ins of inserters) {
         if (ins.sink?.target !== "belt" || ins.source === null || !fedByOpenDrill(ins.source.entity_number)) continue;
         const piece = world.piece(ins.sink.entity_number);
@@ -558,6 +569,10 @@ export function solveFlows(
             continue;
         }
         const ore = ore_of.get(d.entity_number) ?? null;
+        if (d.target.kind === "belt" && ore && !sameItem(ore.item, itemRef("stone"))) {
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target });
+            continue;
+        }
         drills.push({ entity_number: d.entity_number, name: d.name, target: d.target, candidates: sortedOf(d.candidates), ore });
         if (!ore) {
             questions.push({

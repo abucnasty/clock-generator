@@ -86,6 +86,14 @@ describe('the lists the layout view is given while the import is asked', () => {
         expect(feed.drills.map(row => [row.id, row.mined_item_name])).toEqual([[2, fixtureItem('iron-ore')], [1, null]]);
     });
 
+    it('a drill onto a belt is drawn at the place of its belt\'s line, and a held-back one at the place it came with', () => {
+        const source = paste();
+        const onto = (id: number) => ({ type: 'belt' as const, id, drop: { kind: 'side-straight' as const, lane: 2 as const, tile: 2 as const, front_end_position: 6 as const } });
+        source.drills = source.drills.map(row => ({ ...row, target: onto(2) }));
+        source.layout.held_back.drills = source.layout.held_back.drills.map(row => ({ ...row, target: onto(1) }));
+        expect(questionLayoutFeed(source).drills.map(row => row.target)).toEqual([onto(3), onto(1)]);
+    });
+
     it('a paste with no chest gives no chest, and no machine of an empty form is drawn', () => {
         const feed = questionLayoutFeed(paste());
         expect(feed.chests).toEqual([]);

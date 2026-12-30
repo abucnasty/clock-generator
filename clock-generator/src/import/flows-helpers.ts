@@ -1,5 +1,6 @@
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import type { LaneDrops } from './shared-lanes';
@@ -49,6 +50,8 @@ export type FlowsInputs = {
     settled_outlets?: ReadonlyMap<number, number>;
     /** Known conflicts on lanes retained in a section. */
     feed_conflicts?: ReadonlyMap<string, LaneFeedConflict>;
+    /** The drills that drop onto a belt: each with its target or why it is left out. A drill that is not named is left out as `onto-belt`. */
+    drill_belts?: DrillBelts;
     /** Find external supply inserters the section cannot use. */
     find_section_supplies?: true;
 };
@@ -106,6 +109,9 @@ export type ChestFlow = { entity_number: number; items: ItemRef[]; requester?: t
 
 export type TargetRef = { kind: "machine" | "chest"; entity_number: number };
 
+/** What a drill drops into; a belt by the piece at the drop */
+export type DrillTargetRef = TargetRef | { kind: "belt"; entity_number: number; lane: 1 | 2 };
+
 
 export type OreStep = "set-recipe" | "next-machine" | "filters" | "setpoint" | "answered";
 
@@ -113,7 +119,7 @@ export type OreStep = "set-recipe" | "next-machine" | "filters" | "setpoint" | "
 export type DrillFlow = {
     entity_number: number;
     name: string;
-    target: TargetRef;
+    target: DrillTargetRef;
     /** The rule's step 1 candidates, sorted */
     candidates: ItemRef[];
     /** The ore, and the steps that gave it; null where the drill asks */
@@ -121,9 +127,11 @@ export type DrillFlow = {
 };
 
 
-export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-item" | "no-data";
+export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-item" | "no-data"
+    | "belt-several-drills" | "belt-other-supply" | "belt-bonus" | "belt-stack" | "belt-copies" | "belt-ore";
 
-export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason };
+/** `target` is there where the drill is left out for its ore alone: the ore is on that belt */
+export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef };
 
 
 export type RecyclerFlow = {
@@ -283,7 +291,7 @@ export const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
 export type DrillRule = {
     entity_number: number;
     name: string;
-    target: TargetRef | null;
+    target: DrillTargetRef | null;
     left_out: LeftOutReason | null;
     /** Step 1: the item results of the resources the drill can mine */
     candidates: ItemSet;
@@ -551,10 +559,10 @@ export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: 
 };
 
 
-type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[] };
+export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[] };
 
 /** The belt lane onto which a drill or a recycler puts what it makes: both where the lane is not known */
-function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
+export function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
     const piece = drop && world.piece(world.entityAt(tileOf(drop))?.entity_number ?? 0);
     if (!drop || !piece) return null;
     // A direct result has no inserter whose mirroring can resolve a drop on the centre line.
@@ -563,7 +571,7 @@ function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
 }
 
 /** The belt lanes onto which an output loader puts items */
-function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string | undefined): DirectFeed | null {
+export function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string | undefined): DirectFeed | null {
     const ends = loader.placed && CARDINAL.includes(loader.direction) ? loaderEndsOf(world, loader) : null;
     if (ends === null || (world.piece(loader.entity_number)?.end ?? type) !== "output") return null;
     const piece = world.piece(world.entityAt(stepFrom(ends.front, loader.direction))?.entity_number ?? 0);

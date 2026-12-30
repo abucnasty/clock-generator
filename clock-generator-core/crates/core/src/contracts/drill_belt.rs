@@ -101,7 +101,10 @@ pub(crate) fn check(config: &Config) -> Result<(), String> {
         let mut pickups = config.inserters.iter().filter(|arm| arm.source.kind == "belt" && arm.source.id == belt.id);
         let arm = pickups.next().filter(|_| pickups.next().is_none())
             .ok_or_else(|| refuse("target.id", "the drill's belt needs one pickup beside its terminal tile"))?;
-        if arm.source.pickup_layout.as_deref() != Some("side-straight") || arm.source.pickup_capture.is_some() {
+        // the import writes a capture for every pickup, and only `supported` says that the layout holds
+        if arm.source.pickup_layout.as_deref() != Some("side-straight")
+            || arm.source.pickup_capture.as_ref().is_some_and(|capture| capture["status"] != "supported")
+        {
             return Err(refuse("inserter.source.pickup_layout", "the drill's belt requires a side-straight pickup"));
         }
         if arm.source.pickup_length != Some(1.0) {

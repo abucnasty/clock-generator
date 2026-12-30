@@ -3342,7 +3342,7 @@ describe('a pasted blueprint', () => {
 
         it.each([
             ['north', 0, 'screen left', 'screen right'], ['east', 4, 'top', 'bottom'], ['south', 8, 'screen right', 'screen left'], ['west', 12, 'bottom', 'top'],
-        ] as const)('shows lane 1 above lane 2 on a belt that goes %s, each with its side', async (heading, direction, side_1, side_2) => {
+        ] as const)('shows lane 1 before lane 2 on a belt that goes %s, each with its side', async (heading, direction, side_1, side_2) => {
             const upright = direction % 8 === 0;
             const { dialog } = await openPreview(blueprintOf([
                 ...[0.5, 1.5, 2.5].map((along, i) => at(i + 1, 'turbo-transport-belt', upright ? 0.5 : along, upright ? along : 0.5, { direction })),

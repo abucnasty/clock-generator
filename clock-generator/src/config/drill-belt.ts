@@ -63,7 +63,8 @@ export function drillBeltProblems(config: Build): Problem[] {
         for (const { arm, source, ai } of pickups) {
             const arm_path = ["inserters", ai];
             const source_path = [...arm_path, "source"];
-            if (source.pickup_layout !== "side-straight" || source.pickup_capture !== undefined) {
+            // the import writes a capture for every pickup, and only `supported` says that the layout holds
+            if (source.pickup_layout !== "side-straight" || (source.pickup_capture !== undefined && source.pickup_capture.status !== "supported")) {
                 report([...source_path, "pickup_layout"], "The drill's belt requires a side-straight pickup.");
             }
             if (source.pickup_length !== 1) report([...source_path, "pickup_length"], "The pickup must reach 1 tile.");

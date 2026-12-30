@@ -279,7 +279,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
     const [frame, setFrame] = useState<SVGSVGElement | null>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
     // what the user has panned or zoomed to, for the extent and the measured canvas it was made for; else the fit
-    const [moved, setMoved] = useState<{ key: string; transform: Transform } | null>(null);
+    const [moved, setMoved] = useState<{ key: string; size: typeof size; transform: Transform } | null>(null);
     const drag = useRef<{ x: number; y: number; moved: boolean; down: boolean } | null>(null);
     // the box mode: a rectangle drawn in the frame's pixels, a pointer held for it, and a click that a box drag must not make
     const [box_mode, setBoxMode] = useState(false);
@@ -301,10 +301,12 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
         const zoom = clampZoom(Math.min(width / bounds_width, high / bounds_height));
         return { zoom, x: (width - bounds_width * zoom) / 2 - bounds.min_x * LAYOUT_TILE_PX * zoom, y: (high - bounds_height * zoom) / 2 - bounds.min_y * LAYOUT_TILE_PX * zoom };
     }, [bounds, size.width, size.height, height]);
-    // a pan or zoom holds until the build's extent changes or the canvas is first measured, not on every resize
+    // a pan or zoom holds until the build's extent changes or the canvas is first measured; a resize keeps its zoom and its centre
     const fit_key = `${bounds?.min_x},${bounds?.min_y},${bounds?.max_x},${bounds?.max_y}|${size.width > 0}`;
-    const transform = moved?.key === fit_key ? moved.transform : fitted;
-    const setTransform = useCallback((change: (before: Transform) => Transform) => setMoved(before => ({ key: fit_key, transform: change(before?.key === fit_key ? before.transform : fitted) })), [fit_key, fitted]);
+    const shownOf = useCallback((held: typeof moved): Transform => held?.key !== fit_key ? fitted
+        : { ...held.transform, x: held.transform.x + (size.width - held.size.width) / 2, y: held.transform.y + (size.height - held.size.height) / 2 }, [fit_key, fitted, size]);
+    const transform = shownOf(moved);
+    const setTransform = useCallback((change: (before: Transform) => Transform) => setMoved(before => ({ key: fit_key, size, transform: change(shownOf(before)) })), [fit_key, size, shownOf]);
     const fit = () => setMoved(null);
 
     // the wheel zooms about the pointer; a listener of its own, as React's is passive and the page would scroll

@@ -564,7 +564,7 @@ describe('the machines that are not clocked', () => {
         const list = container.querySelector('[aria-label="Left out drills"]');
         expect([...list?.querySelectorAll('li') ?? []].map(item => item.textContent)).toEqual([
             'Drill 2, left out: it drops into nothing the site reads.',
-            'Drill 3, left out: it drops onto a belt, which the site does not take from a mining drill. The site assumes this belt lane is full unless you set its supply rate.',
+            'Drill 3, left out: it drops onto a belt in a way that the site does not take. The site takes a big mining drill that faces north and drops onto a turbo belt running east, four tiles before its dead end, with one inserter south of the last tile. The site assumes this belt lane is full unless you set its supply rate.',
         ]);
         expect(notClocked(container)).toEqual([
             'Machine 4, not clocked: it has no recipe.', expect.stringMatching(/^Machine 7, not clocked: /),
@@ -925,7 +925,7 @@ describe('the paired editor below the picture', () => {
         expect(editor().querySelector('[data-question="lane-export:14:2"]')).not.toBeNull();
     });
 
-    it('shows the export rate of lane 1 above that of lane 2 on a southbound belt', () => {
+    it('shows the export rate of lane 1 before that of lane 2 on a southbound belt', () => {
         drawWith(pastedOf({ written: true, questions: [exportQuestion(14, 1, 1), exportQuestion(14, 1, 2)] }));
         expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, iron-plate, open', 'Belt 1, south, lane 2, screen left, iron-plate, open']);
     });
@@ -1155,7 +1155,7 @@ describe('the paired editor below the picture', () => {
             expect(within(answered).getByRole('button', { name: /^transport-belt/ }).compareDocumentPosition(within(answered).getByRole('spinbutton'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
             expect(within(editor()).queryByText(/^Takes from/)).toBeNull();
             expect(within(editor()).queryByText(/^Where the selection is cut/)).toBeNull();
-            // lane 1 stands above lane 2, in a wide window and on a phone
+            // lane 1 comes first, in a wide window and on a phone; without a measured width the lanes are stacked
             expect(getComputedStyle(laneBox(1).parentElement!).flexDirection).toBe('column');
             expect([...container.querySelectorAll('[data-lane]')].map(box => box.getAttribute('data-lane'))).toEqual(['1', '2']);
             unmount();

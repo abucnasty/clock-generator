@@ -260,10 +260,14 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
     const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : node_at.get(i.source.entity_number), sink: i.sink === null ? undefined : node_at.get(i.sink.entity_number) }));
     for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
     // The links of a drill to what it mines into and of a recycler to what it places into, as in config/copies-validator.ts.
-    for (const { entity_number, target } of [...flows.drills, ...flows.recyclers]) {
+    // A drill onto a belt belongs to what the belt's inserter feeds, also where only its ore leaves it out.
+    const line_at = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
+    const fedFrom = (piece: number) => geometry.ends.find(({ source }) => source?.target === "belt" && line_at.get(source.entity_number) === line_at.get(piece))?.sink?.entity_number;
+    for (const { entity_number, target } of [...flows.drills, ...flows.left_out_drills, ...flows.recyclers]) {
         // The physical target is available even while the drill's ore (and its furnace's recipe) is pending.
         const from = node_at.get(entity_number);
-        const to = target === null ? undefined : node_at.get(target.entity_number);
+        const at = target?.kind === "belt" ? fedFrom(target.entity_number) : target?.entity_number;
+        const to = at === undefined ? undefined : node_at.get(at);
         if (from !== undefined && to !== undefined) join(from, to);
     }
     const groups = new Map<string, string[]>();
@@ -436,6 +440,11 @@ function cutLanesOf(
             const item = itemOf(line, lane);
             if (item !== null && filterLetsThrough(filter, item)) supplied.add(`${line}:${lane}`);
         }
+    }
+    // A drill that is read feeds its lane itself. Without the belt's inserter in the selection, nothing asks about the lane.
+    for (const { target } of flows.drills) {
+        const row = target.kind === "belt" ? roles.get(`${line_of.get(target.entity_number)}:${target.lane}`) : undefined;
+        if (row !== undefined) row.drops = true;
     }
     const listed = [...roles.values()].filter(r => r.takes !== r.drops).map(r => ({ line: r.line, lane: r.lane, role: r.takes ? "takes" as const : "drops" as const, item: itemOf(r.line, r.lane) }))
         .sort((a, b) => a.line - b.line || a.lane - b.lane);

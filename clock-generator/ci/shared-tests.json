@@ -274,6 +274,7 @@
  "src/import/captive-spawner.test.ts",
  "src/import/configuration-from-import.test.ts",
  "src/import/decode.test.ts",
+ "src/import/drill-belts.test.ts",
  "src/import/ee-loader.test.ts",
  "src/import/fluid-setpoint-availability.test.ts",
  "src/import/frames.test.ts",
