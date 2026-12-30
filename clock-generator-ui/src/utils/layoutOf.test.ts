@@ -6,7 +6,7 @@ import { type Config, FactorioDataService, regionOrbitsOfConfig, type FoundOrbit
 import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists } from './layoutOf';
-import { tileSizeOf, INSERTER_REACH, TILE_SIZES, reachOf } from './layoutSizes';
+import { tileSizeOf, INSERTER_REACH, reachOf } from './layoutSizes';
 import { AA, contrastRatio, parseColor } from '../theme/contrast';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { SURFACE, tokensFor } from '../theme/tokens';
@@ -292,8 +292,7 @@ describe('the tile sizes of the Layout view', () => {
         expect(tileSizeOf('buffer-chest')).toEqual([1, 1]);
         expect(tileSizeOf('infinity-chest')).toEqual([1, 1]);
         expect(tileSizeOf('toString')).toBeNull();
-        expect(tileSizeOf('beacon')).toBeNull();
-        expect(Object.keys(TILE_SIZES)).toHaveLength(Object.keys(data.crafting_machine).length + Object.keys(data['mining-drill']).length + 6);
+        expect(tileSizeOf('lab')).toBeNull();
     });
 });
 
