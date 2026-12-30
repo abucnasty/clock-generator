@@ -254,7 +254,8 @@ describe("a sample that is edited", () => {
 
         // three edits as one step: the reader refuses a build with anything in it that only the step needs
         const some = [0, 1, 2].map((): LayoutEdit => (build, data) => {
-            const outcome = KINDS[kinds[roll(kinds.length)]](entitiesOf(build), roll)?.edit(build, data);
+            const entities = entitiesOf(build);
+            const outcome = entities.length === 0 ? undefined : KINDS[kinds[roll(kinds.length)]](entities, roll)?.edit(build, data);
             return outcome === undefined || outcome.kind === "refused" ? { kind: "edited", build, placed: [], belt_notices: [] } : outcome;
         });
         const step = editInOneStep(some)(start, EDIT_DATA);

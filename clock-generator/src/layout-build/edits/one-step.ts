@@ -22,9 +22,9 @@ function withStepNumbers(given: LayoutBuild, { build, placed }: Edited, data: Ed
     const belts = given.numbers?.belts;
     if (belts === undefined || Object.keys(belts).length === 0) return build;
     const present = entitiesByNumber(build);
-    const isNew = new Set(placed);
+    const new_ones = new Set(placed);
     const isKept = keptBeltNumbers(belts, { before: worldIn(given, data), after: worldIn(build, data) });
-    return withFields(build, { numbers: withBeltNumbers({ ...build.numbers, belts }, piece => present.has(piece) && !isNew.has(piece) && isKept(piece)) });
+    return withFields(build, { numbers: withBeltNumbers({ ...build.numbers, belts }, piece => present.has(piece) && !new_ones.has(piece) && isKept(piece)) });
 }
 
 /** The edits one after the other, all or none. Each gets what the earlier ones placed. */

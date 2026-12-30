@@ -177,7 +177,7 @@ export function carriedBelts(belts: BeltTable | undefined, change: BeltChange): 
     const by_piece = groupedBy(statementsOf(belts), ({ at }) => at);
     const copies_of = groupedBy(original_of, ([, original]) => original);
     const partsOf = (pieces: readonly number[]) => [...groupedBy(pieces, piece => carrier.lineOf(piece)).values()];
-    const along: { parts: number[][]; fields: Statement[][]; end: number | undefined; is_whole: (part: readonly number[]) => boolean }[] = [];
+    const along: { parts: number[][]; fields: Statement[][]; end: number | undefined; isWhole: (part: readonly number[]) => boolean }[] = [];
     for (const line of beltLinesOf(before).values()) {
         const stated = line.flatMap(piece => by_piece.get(piece) ?? []);
         for (const piece of line) by_piece.delete(piece);
@@ -189,16 +189,16 @@ export function carriedBelts(belts: BeltTable | undefined, change: BeltChange): 
         // the end of a lane goes with the last piece, also when that one is moved away
         const isEnd = ([{ field }]: Statement[]) => field === "lane_end";
         if (present.length > 0) for (const field of fields) carrier.keep(partsOf(isEnd(field) ? present : staying), field, end);
-        along.push({ fields: fields.filter(field => !isEnd(field)), end, parts: partsOf(away), is_whole: () => false });
+        along.push({ fields: fields.filter(field => !isEnd(field)), end, parts: partsOf(away), isWhole: () => false });
         const copies = line.flatMap(piece => (copies_of.get(piece) ?? []).map(([copy]) => copy));
         const own_lines = new Set(present.map(carrier.lineOf));
-        along.push({ fields, end, parts: partsOf(copies), is_whole: ([copy]) => copies.length === line.length && !own_lines.has(carrier.lineOf(copy)) });
+        along.push({ fields, end, parts: partsOf(copies), isWhole: ([copy]) => copies.length === line.length && !own_lines.has(carrier.lineOf(copy)) });
     }
     // an addition on what is no piece of a belt: the reader names it as unused
     for (const [piece, statements] of by_piece) for (const statement of statements) {
         for (const at of [...(after.entity(piece) === undefined ? [] : [piece]), ...(copies_of.get(piece) ?? []).map(([copy]) => copy)]) carrier.put(at, statement);
     }
-    for (const { parts, fields, end, is_whole } of along) for (const part of parts) for (const field of fields) carrier.takeAlong(part, field, end, is_whole(part));
+    for (const { parts, fields, end, isWhole } of along) for (const part of parts) for (const field of fields) carrier.takeAlong(part, field, end, isWhole(part));
     return { belts: tableOf(carrier.statements), belt_notices: trueNotices(carrier.notices, carrier.statements, carrier.lineOf) };
 }
 
@@ -210,8 +210,8 @@ export function keptBeltNumbers(numbers: Readonly<Record<number, number>> | unde
     if (numbers === undefined || Object.keys(numbers).length === 0) return () => true;
     const whole_change = { ...change, original_of: new Map<number, number>() };
     const lineOf = linesByPiece(change.after);
-    const is_still = (piece: number) => change.after.entity(piece) !== undefined && !isTouched(piece, whole_change);
-    const stands = new Map([...groupedBy(Object.keys(numbers).map(Number).filter(is_still), lineOf)].map(([line, pieces]) => [line, new Set(pieces.map(piece => numbers[piece]))]));
+    const isStill = (piece: number) => change.after.entity(piece) !== undefined && !isTouched(piece, whole_change);
+    const stands = new Map([...groupedBy(Object.keys(numbers).map(Number).filter(isStill), lineOf)].map(([line, pieces]) => [line, new Set(pieces.map(piece => numbers[piece]))]));
     const left = new Set<number>();
     for (const line of beltLinesOf(change.before).values()) {
         const { staying, away } = remainsOf(line, whole_change, lineOf);

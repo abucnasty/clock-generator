@@ -119,6 +119,7 @@ describe("a vehicle", () => {
         ["a car on a rail", [at(1, "straight-rail", 1, 1)], placed("car", 1, 1)],
         ["a belt under a car", [car(1, 1, 1)], drawBelt("transport-belt", [{ x: 0, y: 0 }, { x: 1, y: 0 }])],
         ["a car close to a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("car", 3.45, 1.5)],
+        ["a wagon whose box reaches into a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("cargo-wagon", 3, 1.5, { orientation: 0 })],
         ["a wagon coupled to another", [at(1, "cargo-wagon", 0, 0, { orientation: 0 })], placed("cargo-wagon", 0, 7, { orientation: 0 })],
         ["a car across the corner of a machine", [at(1, "assembling-machine-3", 1.5, 1.5)], placed("car", 3.6, 3.6, { orientation: 0.375 })],
     ])("can stand there: %s", (_what, entities, apply) => {
