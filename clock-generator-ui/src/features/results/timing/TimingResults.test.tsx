@@ -316,6 +316,11 @@ it('keeps the zoom, the selection and the tick while the build is in fullscreen,
     expect(dialog.contains(layout)).toBe(true);
     expect(within(dialog).getByRole('button', { name: 'Play' })).toBeTruthy();
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+    // turned or resized across the widths where the page puts the build elsewhere
+    for (const width of [1200, 800, 1000, 800]) {
+        pageWidth(width);
+        expect(screen.getByRole('dialog').contains(layout)).toBe(true);
+    }
     fireEvent.keyDown(dialog, { key: 'Escape' });
     resize(400, 500);
 

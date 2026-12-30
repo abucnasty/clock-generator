@@ -54,8 +54,9 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         return () => {
             document.documentElement.style.overflow = overflow;
             window.removeEventListener('keydown', onKey, true);
-            // the page stays where it was scrolled to
+            // the page stays where it was scrolled to, unless a turned phone lost the place
             button?.focus({ preventScroll: true });
+            button?.scrollIntoView({ block: 'nearest' });
         };
     }, [full]);
     const legend_hidden = fold_legend && !legend_open;

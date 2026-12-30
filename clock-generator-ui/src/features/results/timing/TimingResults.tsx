@@ -270,6 +270,14 @@ export function TimingResults(props: TimingResultsProps) {
     const [build_shown, setBuildShown] = useState(false);
     const [pinned, setPinned] = useState<EntitySelection | null>(null);
     const [player_slot, setPlayerSlot] = useState<HTMLDivElement | null>(null);
+    // one element holds the dock and moves between its places, so a change of the page's width keeps its zoom and fullscreen
+    const [dock_host] = useState(() => Object.assign(document.createElement('div'), { style: 'height: 100%' }));
+    const placeDock = useCallback((place: HTMLDivElement | null) => { place?.append(dock_host); }, [dock_host]);
+    const holdPlayer = useCallback((slot: HTMLDivElement | null) => {
+        setPlayerSlot(slot);
+        // a build opened in fullscreen stays shown when the window gets narrower
+        if (slot) setBuildShown(true);
+    }, [setPlayerSlot, setBuildShown]);
     const [flow_inspection, setFlowInspection] = useState<TimelineInspection>({ ...DEFAULT_INSPECTION, view: 'flow', replayTransferScope: 'all' });
     const patchFlow = useCallback((change: Partial<TimelineInspection>) => setFlowInspection(previous => ({ ...previous, ...change })), []);
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);
@@ -463,8 +471,8 @@ export function TimingResults(props: TimingResultsProps) {
     })();
     const dock_beside = narrow ? false : wide || (build_shown && tall_build);
     const dock_under = narrow ? build_shown : !wide && build_shown && !tall_build;
-    const dock = () => config && <LayoutDock config={config} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
-        onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={setPlayerSlot} />;
+    const dock = config && (dock_beside || dock_under) && createPortal(<LayoutDock config={config} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
+        onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={holdPlayer} />, dock_host);
     const flow_highlight = hover && hover.from === 'chart' ? hover.rows : undefined;
     const flow = (clock: ClockAlternativeView, recording: typeof rec_a, error: string | null, not_recorded: boolean, tag?: string, color?: string) => {
         const past = recording ? tick > recording.end_tick : false;
@@ -663,14 +671,15 @@ export function TimingResults(props: TimingResultsProps) {
                         <Box sx={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: B && !narrow ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 1, p: 1 }}>{flow(A, rec_a, recording_error_a, no_rec_a, tags?.a, HOVER)}{B && flow(B, rec_b, recording_error_b, no_rec_b, tags?.b, OTHER)}</Box>
                     </> : chart}
                 </Box>
-                {dock_under && <Box data-build-under="" sx={{ flex: '1 1 0', minHeight: 258, p: 0.25, borderTop: '1px solid var(--studio-edge)', [down]: { flex: 'none', minHeight: 0, height: 'min(60vh, 480px)' } }}>{dock()}</Box>}
+                {dock_under && <Box ref={placeDock} data-build-under="" sx={{ flex: '1 1 0', minHeight: 258, p: 0.25, borderTop: '1px solid var(--studio-edge)', [down]: { flex: 'none', minHeight: 0, height: 'min(60vh, 480px)' } }} />}
             </Box>
         </Box>
 
         {dock_beside && <Box sx={{ minHeight: 0, display: 'flex', flexDirection: 'column' }} component="aside" aria-label="The build">
-            <Box sx={{ flex: 1, minHeight: 0 }}>{dock()}</Box>
+            <Box ref={placeDock} sx={{ flex: 1, minHeight: 0 }} />
             {wide && <NextChanges changes={changes} tick={tick} onSeek={seek} tag={tags?.a} drills={drills} />}
         </Box>}
+        {dock}
     </Box>;
 }
 
