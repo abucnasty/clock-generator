@@ -59,9 +59,29 @@ const startsBefore = (starts: Starts, end: number): Starts => Object.fromEntries
 
 const TICKS_PER_MINUTE = 3600;
 
-const sum = (counts: readonly number[]) => counts.reduce((total, it) => total + it, 0);
-
 const countsOf = (starts: Starts) => Object.fromEntries(Object.entries(starts).map(([id, ticks]) => [id, ticks.length]));
+
+/** Copper cables for electronic circuits. Inserter 1 takes the cables to the circuits, and inserter 5, where there is one, to a belt. */
+async function loadCablesAndCircuits(with_belt_taker: boolean): Promise<Config> {
+    const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
+    const item = (name: string) => ({ name, quality: "normal" as const });
+    return {
+        ...cable,
+        machines: [...cable.machines, { ...cable.machines[0], id: 2, recipe: item("electronic-circuit") }],
+        belts: [
+            { ...plates, lanes: [plates.lanes[0], { ...plates.lanes[1], ingredient: item("iron-plate") }] },
+            { ...out, lanes: [with_belt_taker ? { ...out.lanes[0], ingredient: item("copper-cable"), consumption_per_second: 1 } : out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
+        ] as Config["belts"],
+        inserters: [
+            { ...take, id: 1, sink: { type: "machine", id: 2 } },
+            { ...feed, id: 2 },
+            { ...feed, id: 3, sink: { type: "machine", id: 2 }, filters: [item("iron-plate")] },
+            { ...take, id: 4, source: { type: "machine", id: 2 }, filters: [item("electronic-circuit")] },
+            ...with_belt_taker ? [{ ...take, id: 5 }] : [],
+        ] as Config["inserters"],
+        setpoint: { ...cable.setpoint, item: item("electronic-circuit"), items_per_second: 1 },
+    };
+}
 
 describe("a walk with windows starts each hand on the tick of the simulator", () => {
     it.each([
@@ -98,28 +118,6 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
         expect(walked["inserter:1"].find(tick => tick > opens)).toBe(start);
         expect(walked).toEqual(startsInSimulator(config, windows, cycle_ticks, cycles));
     });
-
-    /** Copper cables for electronic circuits. Inserter 1 takes the cables to the circuits, and inserter 5, where there is one, to a belt. */
-    async function loadCablesAndCircuits(with_belt_taker: boolean): Promise<Config> {
-        const cable = await loadBuild(config_paths.COPPER_CABLE_FAST), [feed, take] = cable.inserters, [plates, out] = cable.belts;
-        const item = (name: string) => ({ name, quality: "normal" as const });
-        return {
-            ...cable,
-            machines: [...cable.machines, { ...cable.machines[0], id: 2, recipe: item("electronic-circuit") }],
-            belts: [
-                { ...plates, lanes: [plates.lanes[0], { ...plates.lanes[1], ingredient: item("iron-plate") }] },
-                { ...out, lanes: [with_belt_taker ? { ...out.lanes[0], ingredient: item("copper-cable"), consumption_per_second: 1 } : out.lanes[0], { ...out.lanes[1], ingredient: item("electronic-circuit") }] },
-            ] as Config["belts"],
-            inserters: [
-                { ...take, id: 1, sink: { type: "machine", id: 2 } },
-                { ...feed, id: 2 },
-                { ...feed, id: 3, sink: { type: "machine", id: 2 }, filters: [item("iron-plate")] },
-                { ...take, id: 4, source: { type: "machine", id: 2 }, filters: [item("electronic-circuit")] },
-                ...with_belt_taker ? [{ ...take, id: 5 }] : [],
-            ] as Config["inserters"],
-            setpoint: { ...cable.setpoint, item: item("electronic-circuit"), items_per_second: 1 },
-        };
-    }
 
     it("where the inserter at a full machine is wired after a taker that puts into another machine", async () => {
         const config = await loadCablesAndCircuits(false);
@@ -243,20 +241,38 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
 });
 
 describe("a walk with windows counts the wakeups of the simulator", () => {
-    it.each([
-        { feeder: "whose window has closed", windows: { "inserter:1": [[2, 100], [161, 170]], "inserter:2": [[149, 170]] } as Windows },
-        { feeder: "whose window stays open", windows: { "inserter:1": [[2, 170]], "inserter:2": [[100, 101], [149, 170]] } as Windows },
-    ])("where each craft wakes an inserter at a full machine $feeder", async ({ windows }) => {
-        const config = await loadBuild(config_paths.COPPER_CABLE_FAST), cycle_ticks = 240, cycles = 4;
+    /** The wakeups of each window cycle in the walk and in the simulator */
+    function wakeupsOf(config: Config, windows: Windows, cycle_ticks: number, cycles: number) {
         const { wakeups, misses } = walkOf(modelOf(config), windows, cycle_ticks, cycles, wiredPlacesOf(createEntityRegistryFromConfig(config), windows));
         const stock = simulated(config, windows, cycle_ticks, cycles);
         const counted = misses.map((_, cycle) => {
             const { wake_ups } = wakeUpsAndCountersOfStock(stock, config, cycle * cycle_ticks, (cycle + 1) * cycle_ticks);
             return Math.round(wake_ups.wake_ups_per_minute * cycle_ticks / TICKS_PER_MINUTE);
         });
-        expect(wakeups).toEqual(counted);
-        // each look that found nothing is followed by several wakeups
-        expect(sum(wakeups)).toBeGreaterThan(3 * sum(misses));
+        return { walked: wakeups, counted };
+    }
+
+    it.each([
+        { where: "whose window has closed", windows: { "inserter:1": [[2, 100], [161, 170]], "inserter:2": [[149, 170]] } as Windows, wakeups: [6, 4, 1, 6] },
+        { where: "whose window stays open", windows: { "inserter:1": [[2, 170]], "inserter:2": [[100, 101], [149, 170]] } as Windows, wakeups: [10, 8, 6, 8] },
+        // on tick 103 a take and a craft wake it, which is one wakeup
+        { where: "that a take wakes on the same tick", windows: { "inserter:1": [[2, 170]], "inserter:2": [[102, 102], [149, 170]] } as Windows, wakeups: [9, 7, 6, 9] },
+    ])("where each craft wakes an inserter at a full machine $where", async ({ windows, wakeups }) => {
+        expect(wakeupsOf(await loadBuild(config_paths.COPPER_CABLE_FAST), windows, 240, wakeups.length)).toEqual({ walked: wakeups, counted: wakeups });
+    });
+
+    it.each([
+        { hand: "a stack", stack_size: 4, wakeups: [11, 13, 8, 13] },
+        // the belt moves only after the second one
+        { hand: "half a stack", stack_size: 2, wakeups: [10, 10, 9, 11] },
+    ])("where the belt wakes an inserter once another one has taken hands of $hand from it", async ({ stack_size, wakeups }) => {
+        const build = await loadCablesAndCircuits(false);
+        const config = { ...build, inserters: build.inserters.map(it => it.id === 2 ? { ...it, stack_size } : it) };
+        const windows: Windows = {
+            "inserter:1": [[100, 110], [200, 210]], "inserter:2": [5, 30, 60, 80, 130, 160, 190].map(tick => [tick, tick]),
+            "inserter:3": [[0, 239]], "inserter:4": [[220, 235]],
+        };
+        expect(wakeupsOf(config, windows, 240, wakeups.length)).toEqual({ walked: wakeups, counted: wakeups });
     });
 });
 

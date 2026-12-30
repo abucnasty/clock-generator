@@ -202,6 +202,8 @@ export function unlessLimited(check: () => boolean): boolean {
 export interface WalkStart {
     readonly start?: number;
     readonly stop?: SupplyStop;
+    /** Whether the walk counts the wakeups */
+    readonly counts_wakeups?: boolean;
 }
 
 /** Checks clocks by walking through the build with their windows */
@@ -232,12 +234,12 @@ export class ClockChecks {
      * must also be there right after the simulator's warm-up. A walk that is too short to show that is judged by its last window cycles alone.
      */
     private run({ windows, window_cycle_ticks }: Pick<Candidate, "windows" | "window_cycle_ticks">, cycles: number,
-        { start = 0, stop }: WalkStart = {}): { holds: boolean; misses: number; wakeups: number } {
+        { start = 0, stop, counts_wakeups }: WalkStart = {}): { holds: boolean; misses: number; wakeups: number } {
         const { period_ticks, judged } = this.plan, periods = window_cycle_ticks / period_ticks;
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop, counts_wakeups: this.counts_wakeups && start === 0 && !stop });
+            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop, counts_wakeups });
         const last = lastCyclesOf(run), after_warm_up = stop ? null : cyclesAfterWarmUp(run);
         return {
             holds: makesHands(run.record.slice(-last), judged, hands) && (!after_warm_up || makesHands(after_warm_up, judged, hands)),
@@ -266,7 +268,7 @@ export class ClockChecks {
             starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null };
         this.candidates.push(candidate);
         for (let start = 0; start < this.size.starts; start++) {
-            const { holds, misses, wakeups } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts) });
+            const { holds, misses, wakeups } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts), counts_wakeups: this.counts_wakeups && start === 0 });
             if (!holds) return candidate;
             candidate.starts_held++;
             if (start === 0) candidate.wakeups = wakeups;
