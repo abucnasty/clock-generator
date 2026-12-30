@@ -555,7 +555,7 @@ function convertOutputLines(...[section, ...rest]: Parameters<typeof splitOutput
 }
 
 /** Change the keys of the walked layout while keeping its physical lines and their order. */
-function splitOutputLines(section: OutputLines, config: Config, groups: Iterable<WitnessedUnit[]>, kept: ReadonlySet<Component>,
+function splitOutputLines(section: OutputLines, config: Config, groups: readonly WitnessedUnit[][], kept: ReadonlySet<Component>,
     maps: Pick<Record<ConversionEntityKind, Map<number, number>>, 'inserters' | 'belts'>, split: number, copies: number): OutputLines | undefined {
     const cannotSplit = (): never => refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
     const graph = 'lines' in section ? section : null;
@@ -707,7 +707,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         if (candidate.drills) candidate.drills.configs = retained.drills.map(it => ({ ...candidate.drills!.configs[it.sourceIndex], id: it.resultId }));
         // every row that a kept row names is kept with it
         candidate = followRowNumbers(candidate, (kind, id) => maps[kind].get(id),
-            section => convertOutputLines(section, config, groups.values(), kept_units, maps, split, copies));
+            section => convertOutputLines(section, config, [...groups.values()], kept_units, maps, split, copies));
         // the pipes are not compared between the copies: with one left out, the kept copy's own connections are not known
         const kept_machines = new Set(candidate.machines.map(row => row.id));
         if (candidate.fluid_topology) {

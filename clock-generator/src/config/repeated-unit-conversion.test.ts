@@ -92,6 +92,34 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         }
     });
 
+    it('keeps the other output belts of copies where some share a belt with no side load', () => {
+        const source = gearCopies(4);
+        const output = graph(source);
+        // the first two copies share the straight belt, the third and the fourth have a side load each
+        for (const [drop, line, sender, lane] of [[2, '20/1', '21/1', 1], [3, '30/1', '31/1', 2]] as const) {
+            output.lines.push({ id: line, length: 256, end: 'loader' }, { id: sender, length: 256 });
+            output.side_loads.push({ sender, receiver: line, side: 'upstream', onto: 'belt' });
+            output.drops[drop].line = sender;
+            output.terminal_lanes.push({ line, belt: source.belts[1].id, lane, physical: lane });
+        }
+        const plan = planRepeatedUnitConversion({ ...source, output_lines: output });
+        expect(plan).toMatchObject({ kind: 'available', copies: 4, candidate: { output_lines: {
+            lines: [{ id: '20/1' }, { id: '21/1' }, { id: '30/1' }, { id: '31/1' }],
+            drops: [{ inserter: 2, copy: 3, line: '21/1' }, { inserter: 2, copy: 4, line: '31/1' }],
+        } } });
+    });
+
+    it('keeps the fallbacks of copies where others share a belt with no side load', () => {
+        const source = gearCopies(4);
+        const output = graph(source);
+        output.fallbacks = output.drops.splice(2).map(({ inserter, copy, entity }) => ({
+            inserter, copy, entity, rule: 'belt-not-modelled', reason: 'Not modelled.',
+        }));
+        expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toMatchObject({ kind: 'available', copies: 4, candidate: {
+            output_lines: { fallbacks: [{ inserter: 2, copy: 3 }, { inserter: 2, copy: 4 }] },
+        } });
+    });
+
     it('refuses separate routes that end on the same belt lane', () => {
         const source = gearCopies();
         const output = sideLoaded(source);
