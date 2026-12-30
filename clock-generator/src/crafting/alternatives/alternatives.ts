@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -24,7 +24,8 @@ import { withStartPhaseProof } from '../trial/trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from '../assessment';
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
-import { exploredClocksOf, isExplored, type ExploredNotMade } from './explore';
+import { exploredClocksOf, isExplored } from "./explore";
+import { exploredRuns } from './explored-runs';
 import { closedWindowsRefusal, type NotMadeClock } from '../explain/why-not-stable';
 import { errorWithEntityNames, withEntityNames } from '../names/entity-keys-in-text';
 import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
@@ -42,7 +43,7 @@ import { buildLanesOf } from '../shared-lanes/checked-lanes-types';
 import { withOtherClocks } from '../shared-lanes/other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from '../run-log/find-production-preview';
 import { fillsAreObserved } from '../generate/fill-report';
-import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, withoutStagedCapture, type StagedCapture } from './staged-capture';
+import { captureStaged, inStagedOutside, inStagedPass, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, withoutStagedCapture, type StagedCapture } from './staged-capture';
 import { neighbourClocksOnBuild } from './neighbour-clocks-task';
 import type { SourcesEnd } from '../candidates/sources-end';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withOwnSmallerTimeStudyAllowance, withSmallerTimeStudyAllowance } from './alternatives-types';
@@ -53,7 +54,7 @@ import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
 import { checkSelectedOnBuild } from './selected-check-task';
-import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, noteSlot, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
@@ -71,11 +72,6 @@ interface LiftStep {
     lists: (verdict: ClockAlternative["verdict"]) => boolean;
     /** The clocks of the part; null where it is refused, and the whole build's clocks then stand */
     generate: (made: CutToLift, options: GenerateClockOptions) => ClockAlternativesResult | null;
-}
-
-/** A row of a staged generation's manifest (`staged-capture.ts`): never a cut group's own slot inside the region step */
-function noteSlot(slot: string, status: Parameters<typeof noteStagedSlot>[1], reason: string | null, made?: boolean): void {
-    if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedSlot(slot, status, reason, made);
 }
 
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
@@ -594,8 +590,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const omission = (id: string) => state.omissions.find(o => o.id === id);
     // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
     // The step that runs last can be asked for already where no step between makes a ticket
-    const is_last = (ticket: { slot: number }) => state.slots.some(slot => slot.slot === ticket.slot && slot.group === "last");
-    for (let next; (next = state.pending.find(t => t.slot > 0 && !is_last(t)));) {
+    const isLast = (ticket: { slot: number }) => state.slots.some(slot => slot.slot === ticket.slot && slot.group === "last");
+    for (let next; (next = state.pending.find(t => t.slot > 0 && !isLast(t)));) {
         if (next.kind === "region-input") {
             region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
             send({ kind: "region", ticket: next, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
@@ -710,7 +706,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     }
 
     // the strategy that runs last, once nothing that it makes can change what the others make
-    const last_task = state.pending.find(is_last);
+    const last_task = state.pending.find(isLast);
     if (last_task !== undefined) {
         const { ticket, input } = dispatch(last_task.id, last_task.slot);
         const last_context = { ...plan.context, ...(input.has_stable_clock && { has_stable_clock: input.has_stable_clock }) };
@@ -768,52 +764,4 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, named_not_made),
         ...(explored !== undefined && { explored: exploredClocksOf(combined.alternatives[combined.selected_index], explored.runs, explored.same_as_shipped, explored.not_made, model) }),
     };
-}
-
-/**
- * Makes the clocks of the explored strategies (`STRATEGY_STATUS`), each one whether or not a shipped run would have waited for it: an
- * explore generation is asked for to see them. They are made after every shipped run and read what those made, so that nothing they make
- * reaches a shipped run; a clock a shipped run made too is not assessed again.
- */
-function exploredRuns(model: PreferenceModel, input: {
-    config: Config;
-    logger: Logger;
-    report: (detail?: string) => void;
-    definitions: AlternativeDefinition[];
-    shipped: (ClockAlternativeRun | null)[];
-    refused_parts: (CheckedGroupedPart[] | undefined)[];
-    /** The ids of the shipped runs' clocks in the selection's order, the one they recommend first, which Coordinated Sources composes from when it is explored */
-    ranked_ids: readonly string[];
-    verification_cache: Map<string, VerificationAssessment>;
-    settle_unstable: boolean;
-    options: GenerateClockOptions;
-}): { runs: (ClockAlternativeRun | null)[]; same_as_shipped: string[]; not_made: ExploredNotMade[] } {
-    const { config, logger, report, options } = input;
-    // a copy: what an explored run learns about a clock is not looked up by a shipped run
-    const verification_cache = new Map(input.verification_cache);
-    const shipped_signatures = signaturesOf(input.shipped);
-    const same_as_shipped: string[] = [];
-    const not_made: ExploredNotMade[] = [];
-    const runs: (ClockAlternativeRun | null)[] = [];
-    const made = (id: string, run: ClockAlternativeRun | null) => {
-        if (run !== null && run.alternatives.length === 0) same_as_shipped.push(id);
-        runs.push(run);
-    };
-    for (const definition of input.definitions) {
-        report(definition.label);
-        // the shipped runs' list of clocks not made says why the selected clock is not stable, so these have a list of their own
-        const run = inStagedSlot(definition.id, () =>
-            runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache,
-                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence: withEntityNames(sentence, config.chests) }); }, input.settle_unstable, model).run);
-        noteSlot(definition.id, "attempted", null, run !== null);
-        made(definition.id, run);
-    }
-    if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
-        report(COORDINATED_SOURCES_LABEL);
-        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesOnBuild(model, config,
-            coordinatedSourcesInputOfWithModel(model, input.shipped, input.ranked_ids, input.refused_parts), { ...options, onProgressDetail: report, onNotMade: undefined }, shipped_signatures));
-        noteSlot(COORDINATED_SOURCES_MAKER, "attempted", null, run !== null);
-        made(COORDINATED_SOURCES_MAKER, run);
-    }
-    return { runs, same_as_shipped, not_made };
 }
