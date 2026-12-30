@@ -9,7 +9,8 @@ A saved build in format 3 has two parts: a blueprint, and what the user added to
 in the file. The engine calculates them from the two parts at each read.
 
 The code is in `clock-generator/src/layout-build/`. `readLayoutBuild` reads a build. `layoutBuildOfPaste` makes one from a
-pasted text. `layoutBuildFormatProblem` tells if a value has this format, and loads no other code.
+pasted text. `layoutBuildFormatProblem` tells if a value has this format, and loads no other code. The functions in `edits/`
+change a build. See [Edits](#edits).
 
 ## Example
 
@@ -170,8 +171,8 @@ An addition for a belt is on one tile and applies to the whole belt. `lane_1` an
 in the question keys of the import. They are not the positions in `lanes` of the row: `lane_lines` of the layout line
 gives those.
 
-An addition can move to a neighbor tile of the same belt, and its meaning stays the same. An editor does this when it
-removes the tile.
+An addition can move to another tile of the same belt, and its meaning stays the same. An edit does this when it
+removes the tile, or moves it away from its belt. See [Belts in an edit](#belts-in-an-edit).
 
 When two belts are joined, their tiles can state different values for one field. The reader then uses none of the values. It gives a
 question of the kind `belt-addition`, with each value and its tiles. There is no configuration until the additions agree.
@@ -204,6 +205,8 @@ An open question, an answer, the section and the setpoint do not change it. An e
 - **Joined belts**: the belt gets the lowest number that it keeps.
 - **Cut belt**: the belt with the lowest entity number among the tiles with that number keeps it. Each other belt gets
   a different number of its own tiles if it keeps one. If not, it counts as new.
+- **Tile that an edit moves away from its belt**: the edit removes its entry, so the number stays with the tiles that did not
+  move, also where the moved tile has the lowest entity number.
 - **Second read**: the completed table gives the same numbers again.
 
 The rows are in the order of the entity numbers, as for a paste, also where their numbers are not.
@@ -214,6 +217,75 @@ has a number and no row, and a section has the numbers of the whole blueprint. T
 The numbers can have an effect on which clock the generator finds. It puts the inserters in the order of their numbers as text, so 10
 comes before 9, and in the game that order decides which of two inserters goes first. Each clock is correct for its own
 blueprint. But the same layout with other numbers, for example after an inserter was added, can get another clock.
+
+## Edits
+
+An edit is a function that takes a build and gives a new one. It never changes the build that it gets. It runs on the main
+thread of the page and calculates no rows, so the page can show the result at once. The page then reads the new build
+in its worker.
+
+An edit gives one of two results:
+
+- `edited`, with the new build, the entity numbers of what it placed (`placed`), and what it did to the additions of belts
+  (`belt_notices`)
+- `refused`, with a code, one sentence for the user and the entities that it is about. For `occupied` it also has the tile.
+
+The page gives each edit the `EditData`: the size, belt speed and module slots of each entity, and the modules that it takes.
+`editDataOf` makes it from the game data in the worker. It is plain JSON.
+
+`editInOneStep` makes one edit of several. They run one after the other, and each one gets the entity numbers that the earlier
+ones placed. The numbers and the notices are those of the whole step, so a notice follows its value to another tile. If one is refused, nothing changes, and `edit` tells which one. The page stores one build, so it is one step of **Undo**.
+
+A new entity gets the highest entity number of the blueprint plus 1. An entity that an edit places, moves, turns, copies or
+renames must stand on free tiles of the grid. Two entities that overlap in the pasted blueprint do not block each other.
+Cars, tanks and wagons are not on the grid, so their collision boxes are compared. As in the game, a car or tank can stand on belts
+and rails but not on another entity, and a wagon collides only with other vehicles. An edit does not check that a wagon is on a
+rail. An entity that has no size in the game data, such as a pole, counts with the
+smallest size that its position allows.
+
+A removed entity takes with it its additions, its entries in `circuit_set` and `numbers`, its wires, and its places in trains and
+schedules. A copy gets the settings, additions and circuits of the original and the wires between the copied entities. It
+gets no number.
+
+### Belts in an edit
+
+An addition stays on its tile. When the tile is removed, it goes to the nearest tile of the same belt. The other rules
+are for a belt that does not stay whole:
+
+- **Cut belt**: each belt that is left keeps all that was stated. It is stated again on the tile nearest to where it was.
+- **Repeated rates**: a `supply_rate` or an `export_rate` is about one place on one belt. After a cut it is stated more than
+  once. The edit gives a `repeated` notice for each new one, so that the page can ask the user to look at it.
+- **Lane end**: a `lane_end` is not repeated. It goes to the belt that has the last tile of the old belt. The engine calculates
+  the `lane_end` of each other belt, and the edit gives a `calculated` notice for it. If the old belt has no single last tile,
+  as in a loop, or that tile is removed, `lane_end` stays where it is.
+- **Tile turned or moved that still connects to its belt**: nothing changes. It keeps what is stated on it.
+- **Belt moved in part**: the tiles that did not move keep all that was stated, but `lane_end` goes with the last tile. The moved
+  tiles, and copied tiles, take the rest along by the same rules, but not a field that their new belt already states. A copy of the
+  last tile also gets the `lane_end`, with a `repeated` notice.
+- **Copy of a whole belt**: it keeps all that was stated, also where it joins another belt. A copy that makes its own belt longer
+  states nothing new.
+- **Belt moved as a whole**: its additions stay on it, also where it joins another belt.
+- **Joined belts**: each keeps what it states. A conflict is a question of the reader and never a refusal.
+  `setBeltAdditions` answers it: it states a field on one tile and removes it from the other tiles of the belt.
+- **Reversed belt**: `lane_1` and `lane_2` change places, because each side of the belt keeps its items. `flow_direction` turns
+  around. A belt that a second belt joins has no single way back, and the edit is refused.
+
+`flow_direction` turns with tiles that are turned as a group.
+
+### Section and numbers in an edit
+
+When the last entity of `section.entities` is removed, the edit removes `section` and gives `section_lost`. Without this word to
+the user, a selected section would become the whole blueprint. `withWholeSection` puts all machines, drills, chests and inserters
+that belong to the selected entities into the list. If the user then removes one of them, the others stay selected.
+
+An edit gives no numbers. The next read does. The page has one duty here: it applies a read only if it is a read of its current
+build. It then stores the complete table of numbers in that build and shows the rows. It drops every other read, with its rows and
+its numbers. So each number that a user saw is in the build before the next edit.
+
+A new entity can get the entity number of a removed one. It does not get its row number, because the edit removes that entry.
+
+A belt keeps its number while a tile of it stays. A tile that is moved away from it gets another number. A belt that other tiles
+are moved to keeps its own number.
 
 ## What the reader refuses
 

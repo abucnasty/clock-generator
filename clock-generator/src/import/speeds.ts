@@ -178,7 +178,20 @@ export const EFFECT_LOW = -8_000;
 export const QUALITY_STEP = 0.3;
 
 /** The modules a request of a machine, a beacon and a drill puts in the module inventory */
-const MODULE_INVENTORY = { machine: 4, beacon: 1, drill: 2 } as const;
+export const MODULE_INVENTORY = { machine: 4, beacon: 1, drill: 2 } as const;
+
+type ModuleOwner = "machine" | "silo" | "drill" | "beacon";
+
+/** The effects that an entity lets through. A list left out lets every effect through on a drill and none on the others (BeaconPrototype's default, api-015-005). */
+export const allowedEffectsOf = ({ allowed_effects }: Pick<ReceiverRow, "allowed_effects">, owner: ModuleOwner): readonly SpeedEffect[] =>
+    allowed_effects ?? (owner === "drill" ? EFFECTS : []);
+
+/** Whether an entity's list of allowed effects drops an effect of a module that counts: a negative quality or pollution effect does not */
+const isDropped = (effect: SpeedEffect, value: number, allowed: readonly SpeedEffect[]): boolean =>
+    value !== 0 && !allowed.includes(effect) && !((effect === "quality" || effect === "pollution") && value < 0);
+
+/** Whether an entity with these allowed effects takes a module with this effect */
+export const takesModule = (effect: EffectRow, allowed: readonly SpeedEffect[]): boolean => !EFFECTS.some(name => isDropped(name, effect[name] ?? 0, allowed));
 
 /** The drills that the configuration knows */
 const DRILL_NAMES: readonly string[] = Object.values(MiningDrillType);
@@ -357,8 +370,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const quality = qualityOf(entity.entity_number, read ? read.quality : "normal");
         const slots = row.module_slots + (row.quality_affects_module_slots ? (quality.row?.beacon_module_slots_bonus ?? quality.level) : 0);
         const modules = modulesOf(read, slots, MODULE_INVENTORY.beacon);
-        // A beacon prototype with no allowed_effects allows no effect (BeaconPrototype's default, api-015-005)
-        const allowed = row.allowed_effects ?? [];
+        const allowed = allowedEffectsOf(row, "beacon");
         const efficiency = row.distribution_effectivity + (row.distribution_effectivity_bonus_per_quality_level ?? 0) * quality.level;
         const passed = zeroEffects();
         let drops_an_effect = false;
@@ -368,7 +380,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
             for (const effect of EFFECTS) {
                 if (effects[effect] === 0) continue;
                 if (allowed.includes(effect)) passed[effect] += effects[effect];
-                else if (!((effect === "quality" || effect === "pollution") && effects[effect] < 0)) drops_an_effect = true;
+                else if (isDropped(effect, effects[effect], allowed)) drops_an_effect = true;
             }
         }
         for (const effect of EFFECTS) passed[effect] = beaconEffect(passed[effect], efficiency);
@@ -434,7 +446,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const flags = row.effect_receiver ?? {};
         const use_modules = flags.uses_module_effects !== false;
         const use_beacons = flags.uses_beacon_effects !== false;
-        const allowed: readonly SpeedEffect[] = row.allowed_effects ?? (kind === "drill" ? EFFECTS : []);
+        const allowed = allowedEffectsOf(row, kind);
         const speed_field: SpeedField = kind === "drill" ? "speed_bonus" : "crafting_speed";
         const has_consumption_field = (row.burner_fuel_categories ?? []).includes("nutrients");
         const has_verified_consumption = entity.name === "biochamber";

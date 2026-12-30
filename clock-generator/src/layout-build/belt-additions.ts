@@ -36,7 +36,7 @@ function additionsOnPiece(at: number, { flow_direction, ...lanes }: BeltAddition
     ];
 }
 
-function sameValue(a: LineAddition["value"], b: LineAddition["value"]): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
     if (isItemRef(a) || isItemRef(b)) return isItemRef(a) && isItemRef(b) && sameItem(a, b);
     return a === b;
 }

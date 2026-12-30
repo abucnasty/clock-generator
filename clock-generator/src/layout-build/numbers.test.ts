@@ -2,9 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, buildOf, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity } from "../../tests/import/layout-builds";
+import { arm, at, belts, buildOf, expectOneNumber, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity } from "../../tests/import/layout-builds";
 import type { StoredNumbers } from "./numbers";
-import type { LayoutBuildRead } from "./read";
 import type { LayoutBuild } from "./schema";
 
 /** A unit of gears at `x`: machine `n`, its inserters `n + 1` and `n + 2`, from the belt at y -1.5 onto the one at y 4.5 */
@@ -80,30 +79,6 @@ describe("the stored numbers", () => {
 });
 
 const [IRON, CABLE] = ["iron-plate", "copper-cable"].map(name => ({ name, quality: "normal" as const }));
-
-/** The picture, the table, the questions and the rows call each entity by one number */
-function expectOneNumber({ build, belt_tiles, questions, numbers }: LayoutBuildRead): void {
-    for (const { entities, layout: { lines, drills, inserter_lines, held_back } } of build.whole ? [build, build.whole] : [build]) {
-        for (const { entity_number, row } of entities) if (row !== undefined) expect([row.list, entity_number, row.id]).toEqual([row.list, entity_number, numbers[row.list][entity_number]]);
-        for (const { first, place, belt } of lines) expect([first, place, belt ?? place]).toEqual([first, numbers.belts[first], numbers.belts[first]]);
-        for (const { entity_number, place, drill } of drills) expect([place, drill ?? place]).toEqual([numbers.drills[entity_number], numbers.drills[entity_number]]);
-        const held = new Map(held_back.inserters.map(inserter => [inserter.id, inserter]));
-        for (const { entity_number, id, held_back: waits, source_line, sink_line } of inserter_lines) {
-            expect([entity_number, id]).toEqual([entity_number, numbers.inserters[entity_number]]);
-            const row = waits ? held.get(id)! : [...build.inserters, ...build.whole?.inserters ?? []].find(inserter => inserter.id === id)!;
-            if (source_line !== null) expect(row.source.id).toBe(numbers.belts[source_line]);
-            if (sink_line !== null) expect(row.sink.id).toBe(numbers.belts[sink_line]);
-        }
-        const open_lines = lines.filter(({ belt }) => belt === null).map(({ place }) => place);
-        const open_drills = drills.filter(({ drill }) => drill === null).map(({ place }) => place);
-        expect(open_lines).toEqual(expect.arrayContaining(held_back.belts.map(({ id }) => id)));
-        expect(open_drills).toEqual(expect.arrayContaining(held_back.drills.map(({ id }) => id)));
-    }
-    for (const { entity_number, line } of belt_tiles) expect(numbers.belts[entity_number]).toBe(numbers.belts[line]);
-    for (const { kind, subject } of questions) if (kind !== "output-end") {
-        expect(subject.label).toBe(kind === "drill-ore" ? `Drill ${numbers.drills[subject.entity_number]}` : `Belt ${numbers.belts[subject.entity_number]}`);
-    }
-}
 
 describe("a number while a question is open", () => {
     const read = (entities: readonly RawEntity[], numbers: StoredNumbers | undefined, answered: boolean) => {

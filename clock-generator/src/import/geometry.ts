@@ -16,6 +16,7 @@
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
 import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
+import { beltLinesOf } from './belt-lines';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
 import { stocksItems } from './front-end-supply';
@@ -554,31 +555,8 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         }
     }
 
-    // physical lines: pieces joined through their inputs, outputs and underground partners; a splitter joins no piece,
-    // so it is a line alone and the belts at its sides are lines of their own
-    const parent = new Map<number, number>();
-    const find = (n: number): number => {
-        let r = n;
-        while (parent.get(r) !== r) r = parent.get(r)!;
-        parent.set(n, r);
-        return r;
-    };
-    const join = (a: number, b: number) => {
-        if (!parent.has(a) || !parent.has(b)) return;
-        if (world.piece(a)!.kind === "splitter" || world.piece(b)!.kind === "splitter") return;
-        const ra = find(a), rb = find(b);
-        if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));
-    };
-    for (const p of world.pieces) parent.set(p.entity_number, p.entity_number);
-    for (const p of world.pieces) {
-        for (const q of [...p.inputs, ...p.outputs]) join(p.entity_number, q);
-        if (p.partner !== null) join(p.entity_number, p.partner);
-    }
-    const groups = new Map<number, number[]>();
-    for (const p of world.pieces) {
-        const r = find(p.entity_number);
-        groups.set(r, [...(groups.get(r) ?? []), p.entity_number]);
-    }
+    // physical lines
+    const groups = beltLinesOf(world);
     const pickup_pieces = new Set(pickups.map((p) => p.piece));
     const front_pieces = new Set(pickups.filter((p) => p.pickup_layout.value === "front-straight-end").map((p) => p.piece));
     const line_of_piece = new Map<number, number>();
