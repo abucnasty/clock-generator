@@ -50,6 +50,15 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         };
     }
 
+    /** `graph` with a side belt onto the line, on which the first drop is */
+    function sideLoaded(source: Config): OutputLinesGraph {
+        const output = graph(source);
+        output.lines.push({ id: '12/1', length: 256 });
+        output.side_loads.push({ sender: '12/1', receiver: '10/1', side: 'upstream', onto: 'belt' });
+        output.drops[0].line = '12/1';
+        return output;
+    }
+
     function fallbacks(source: Config): OutputLines {
         return {
             fallbacks: graph(source).drops.map(({ inserter, copy, entity }) => ({
@@ -63,22 +72,62 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         reason: { code: 'output-lines-not-splittable', message: 'The output belts are read for the whole build.' },
     };
 
-    it('refuses the default split of a build with an output graph', () => {
+    it('refuses the default split of a build with a side load on the belt the copies share', () => {
         const source = gearCopies();
-        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) })).toEqual(refusal);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: sideLoaded(source) })).toEqual(refusal);
     });
 
-    it('refuses an explicit split that keeps some copies of a build with an output graph', () => {
+    it('refuses an explicit split that keeps some copies of such a build', () => {
         const source = gearCopies(4);
-        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 2 })).toEqual(refusal);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: sideLoaded(source) }, { split: 2 })).toEqual(refusal);
+    });
+
+    it('splits copies that share a belt with no side load as a build that states no output lines', () => {
+        const source = gearCopies(4);
+        for (const split of [2, 4]) {
+            const plan = planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split });
+            const without = planRepeatedUnitConversion(source, { split });
+            if (plan.kind !== 'available' || without.kind !== 'available') throw new Error('no split');
+            expect(plan.candidate).toEqual(without.candidate);
+        }
+    });
+
+    it('keeps the other output belts of copies where some share a belt with no side load', () => {
+        const source = gearCopies(4);
+        const output = graph(source);
+        // the first two copies share the straight belt, the third and the fourth have a side load each
+        for (const [drop, line, sender, lane] of [[2, '20/1', '21/1', 1], [3, '30/1', '31/1', 2]] as const) {
+            output.lines.push({ id: line, length: 256, end: 'loader' }, { id: sender, length: 256 });
+            output.side_loads.push({ sender, receiver: line, side: 'upstream', onto: 'belt' });
+            output.drops[drop].line = sender;
+            output.terminal_lanes.push({ line, belt: source.belts[1].id, lane, physical: lane });
+        }
+        const plan = planRepeatedUnitConversion({ ...source, output_lines: output });
+        expect(plan).toMatchObject({ kind: 'available', copies: 4, candidate: { output_lines: {
+            lines: [{ id: '20/1' }, { id: '21/1' }, { id: '30/1' }, { id: '31/1' }],
+            drops: [{ inserter: 2, copy: 3, line: '21/1' }, { inserter: 2, copy: 4, line: '31/1' }],
+        } } });
+    });
+
+    it('keeps the fallbacks of copies where others share a belt with no side load', () => {
+        const source = gearCopies(4);
+        const output = graph(source);
+        output.fallbacks = output.drops.splice(2).map(({ inserter, copy, entity }) => ({
+            inserter, copy, entity, rule: 'belt-not-modelled', reason: 'Not modelled.',
+        }));
+        expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toMatchObject({ kind: 'available', copies: 4, candidate: {
+            output_lines: { fallbacks: [{ inserter: 2, copy: 3 }, { inserter: 2, copy: 4 }] },
+        } });
     });
 
     it('refuses separate routes that end on the same belt lane', () => {
         const source = gearCopies();
-        const output = graph(source);
+        const output = sideLoaded(source);
         const second_line = '11/1';
         const second_terminal = { ...output.terminal_lanes[0], line: second_line };
         output.lines.push({ ...output.lines[0], id: second_line });
+        output.lines.push({ ...output.lines[1], id: '13/1' });
+        output.side_loads.push({ ...output.side_loads[0], sender: '13/1', receiver: second_line });
         output.drops[1].line = second_line;
         output.terminal_lanes.push(second_terminal);
         expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toEqual(refusal);
