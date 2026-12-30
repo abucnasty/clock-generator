@@ -40,11 +40,14 @@ const FOCUS_RING = '#4fc3f7';
 const PAN_MARGIN = 24, RING_ROOM = 6;
 /** A press that moves less than this many pixels is a click */
 const DRAG_FROM_PX = 4;
-const SELECT_GUIDE = 'Arrow keys move between entities. Enter or Space selects the one in focus, with Shift it adds or removes it. Shift and an arrow key add the next one. '
+const SELECT_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, with Shift it adds or removes it. Shift and one of these keys add the next one. '
     + 'Ctrl and A selects all, Escape selects none. Plus and minus zoom, Home fits the build.';
 const CURSOR_GUIDE = 'Arrow keys move the tile cursor, with Shift by five tiles. Enter or Space uses the tool. Plus and minus zoom, Home fits the build.';
 const OPPOSITE: Record<string, string> = { ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
 const STEP: Record<string, readonly [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+/** The keys that step through all entities in reading order */
+const PAGE: Record<string, 1 | -1> = { PageDown: 1, PageUp: -1 };
 
 const centreOf = ({ min_x, min_y, max_x, max_y }: TileRect) => ({ x: (min_x + max_x) / 2, y: (min_y + max_y) / 2 });
 const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every(key => b.has(key));
@@ -101,7 +104,9 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const trail = useRef<{ presses: { from: string; arrow: string }[]; selection: ReadonlySet<string> }>({ presses: [], selection });
 
     // what the handle, the session and a repaint read: always the last picture on the page
-    const shown = useRef({ scene, selection, camera, size, layers, ring, icon: icons.icon, answers });
+    const shown = useRef({ scene, selection, camera, size, layers, ring, icon: icons.icon, answers, spoken });
+    /** Has a screen reader read this. The words that are on the page already would change nothing there, and not be read: they get a space at the end */
+    const say = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
     const session = useRef<ToolSession>({});
     const paintMarks = useCallback(() => {
         const context = marks.current === null ? null : contextOf(marks.current, shown.current.size);
@@ -127,7 +132,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         const { scene } = shown.current;
         const found = [...keys].flatMap(key => scene.by_key.get(key) ?? []);
         if (!sameKeys(keys, shown.current.selection)) onSelectionChange(keys);
-        setSpoken(found.length === 0 ? 'Nothing selected' : found.length === 1 ? `${labelOf(found[0])}, selected` : `${found.length} entities selected`);
+        say(found.length === 0 ? 'Nothing selected' : found.length === 1 ? `${labelOf(found[0])}, selected` : `${found.length} entities selected`);
     };
     const itemsAt = (point: { x: number; y: number }) => queryRouteScene(shown.current.scene, { min_x: point.x - 1e-6, min_y: point.y - 1e-6, max_x: point.x + 1e-6, max_y: point.y + 1e-6 }).items;
     const selectAndShow = (key: string): boolean => {
@@ -154,14 +159,23 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         }),
         select: keys => actions.current.select(new Set(keys)),
         selectAndShow: key => actions.current.selectAndShow(key),
-        say: setSpoken,
+        say,
         redraw: () => paintMarks(),
     }));
     useImperativeHandle(ref, () => handle, [handle]);
 
+    const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean } | null>(null);
+    /** Ends the press of the pointer, and gives what it was */
+    const letGo = useCallback(() => {
+        const held = press.current;
+        press.current = null;
+        if (held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
+        return held;
+    }, []);
+
     // before the tool starts and before anything is painted
     useLayoutEffect(() => {
-        shown.current = { scene, selection, camera, size, layers, ring, icon: icons.icon, answers };
+        shown.current = { scene, selection, camera, size, layers, ring, icon: icons.icon, answers, spoken };
         actions.current = { select, selectAndShow };
     });
     useLayoutEffect(() => {
@@ -169,11 +183,13 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         session.current = started;
         paintMarks();
         return () => {
+            // a press that this tool began is not the next one's
+            letGo();
             session.current = {};
             started.cancel?.();
             started.end?.();
         };
-    }, [used, handle, paintMarks]);
+    }, [used, handle, paintMarks, letGo]);
     useLayoutEffect(paintMarks, [paintMarks, scene, selection, camera, size, layers, ring, icons, answers]);
 
     // the layers that move: each frame draws them alone
@@ -200,33 +216,26 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     }, [has_moving]);
 
     // what the ring is on stays in view, whatever moved the camera or the size; a view too small for it is left as it is after one try
-    const kept = useRef<{ camera: RouteCamera; size: ViewSize } | null>(null);
+    const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize } | null>(null);
     useLayoutEffect(() => {
-        if (ring === null || (camera === kept.current?.camera && size === kept.current.size)) return;
+        if (ring === null || (ring === kept.current?.ring && camera === kept.current.camera && size === kept.current.size)) return;
         const inside = panToShow(camera, ring, size, RING_ROOM);
         const clear = uncovered(inside, ring);
         if (clear === camera) return;
         const next = inside === camera ? clear : uncovered(panToShow(camera, ring, size, PAN_MARGIN), ring);
-        kept.current = { camera: next, size };
+        kept.current = { ring, camera: next, size };
         setView(next);
     // `uncovered` follows from the scene, the camera and the size
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ring, camera, size, scene]);
 
     // ---- the pointer
-    const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean } | null>(null);
     const pointerOf = (event: PointerEvent<HTMLDivElement>, phase: ToolPointer['phase']): ToolPointer => {
         const rect = event.currentTarget.getBoundingClientRect();
         const px = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         const { camera } = shown.current;
         const scale = camera.zoom * LAYOUT_TILE_PX;
         return { phase, x: (px.x - camera.x) / scale, y: (px.y - camera.y) / scale, px, shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey, by: 'pointer' };
-    };
-    const letGo = () => {
-        const held = press.current;
-        press.current = null;
-        if (held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
-        return held;
     };
     // React would commit what a move changed a frame later: the tool's changes are on the page before the event ends
     const now = (run: () => void) => flushSync(run);
@@ -269,7 +278,14 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     // ---- the keyboard
-    const walk = (arrow: string, adds: boolean) => {
+    /** Every entity in reading order: some entity can have no arrow that leads to it, and these steps pass all of them */
+    const inOrder = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
+    const pageTo = (by: 1 | -1) => {
+        trail.current.presses = [];
+        const from = focus === null ? -1 : inOrder.findIndex(stop => stop.key === focus.key);
+        return focus === null ? firstSubjectOf(stops, null)?.key : inOrder[from + by]?.key;
+    };
+    const walkTo = (arrow: string) => {
         const { presses } = trail.current;
         // something was selected from elsewhere since: the way back ends here
         if (!sameKeys(trail.current.selection, selection)) presses.length = 0;
@@ -282,13 +298,18 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             next = (focus === null ? firstSubjectOf(stops, [...selection].find(key => scene.by_key.has(key)) ?? null) : nextSubjectOf(stops, { key: focus.key, ...centreOf(focus.rect) }, arrow))?.key;
             if (next !== undefined && focus !== null) presses.push({ from: focus.key, arrow });
         }
+        return next;
+    };
+    const walk = (key: string, adds: boolean) => {
+        const page = PAGE[key];
+        const next = page === undefined ? walkTo(key) : pageTo(page);
         const item = next === undefined ? focus : scene.by_key.get(next)!;
         if (item === null) return;
         setFocusKey(item.key);
         const taken = adds ? new Set([...selection, ...(focus === null ? [] : [focus.key]), item.key]) : selection;
         trail.current.selection = taken;
-        if (adds) { select(taken); setSpoken(`${labelOf(item)}, ${taken.size} selected`); }
-        else setSpoken(selection.has(item.key) ? `${labelOf(item)}, selected` : labelOf(item));
+        if (adds) { select(taken); say(`${labelOf(item)}, ${taken.size} selected`); }
+        else say(selection.has(item.key) ? `${labelOf(item)}, selected` : labelOf(item));
     };
     const selectByKey = (keys: ReadonlySet<string>) => {
         trail.current.selection = keys;
@@ -310,7 +331,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             const to = cursor === null ? from : { x: from.x + step[0] * far, y: from.y + step[1] * far };
             setCursor(to);
             const under = handle.itemAt(to);
-            setSpoken(`${Math.floor(to.x)}, ${Math.floor(to.y)}${under === null ? '' : `: ${labelOf(under)}`}`);
+            say(`${Math.floor(to.x)}, ${Math.floor(to.y)}${under === null ? '' : `: ${labelOf(under)}`}`);
             pointCursor('hover', to, event);
             return true;
         }
@@ -341,7 +362,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         else if (key === '-') zoomStep(1 / ZOOM_STEP);
         else if (key === 'Home' || key === '0') setView(null);
         else if (!walks) return onCursorKey(event);
-        else if (STEP[key] !== undefined) walk(key, shift);
+        else if (STEP[key] !== undefined || PAGE[key] !== undefined) walk(key, shift);
         else if ((key === 'Enter' || key === ' ') && focus !== null) {
             const keys = new Set(shift ? selection : []);
             if (!shift || !selection.has(focus.key)) keys.add(focus.key);

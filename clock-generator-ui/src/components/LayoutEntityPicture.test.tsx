@@ -77,7 +77,7 @@ function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEnti
     return {
         container, diagram, surface, at, now, picture: ref,
         change: (next: Setup) => act(() => change(next)),
-        spoken: () => container.querySelector('[data-route-focus]')!.textContent,
+        spoken: () => container.querySelector('[data-route-focus]')!.textContent!.trim(),
         press: (key: string, more = {}) => fireEvent.keyDown(diagram, { key, ...more }),
         click(x: number, y: number, more = {}) { fireEvent.pointerDown(surface, at(x, y, more)); fireEvent.pointerUp(surface, at(x, y, more)); },
         drag(from: [number, number], to: [number, number], more = {}) {
@@ -142,6 +142,36 @@ describe('selecting', () => {
         expect(page.selected()).toEqual([]);
     });
 
+    it('says a selection that replaces another of the same size', () => {
+        const page = open();
+        const live = page.container.querySelector('[data-route-focus]')!;
+        const heard = [[1, 2], [3, 4], [1, 5]].map(numbers => { act(() => page.picture.current!.select(numbers.map(entityKey))); return live.textContent!; });
+        expect(heard.map(text => text.trim())).toEqual(Array(3).fill('2 entities selected'));
+        // a live region is read only when its text changes
+        expect(heard[1]).not.toBe(heard[0]);
+        expect(heard[2]).not.toBe(heard[1]);
+    });
+
+    it('takes the box off the picture where it changes no selection', () => {
+        const page = open();
+        const start = page.at(5.5, 4), end = page.at(8, 6);
+        fireEvent.pointerDown(page.surface, { ...start, shiftKey: true });
+        fireEvent.pointerMove(page.surface, { ...end, shiftKey: true });
+        page.calls('marks').length = 0;
+        fireEvent.pointerUp(page.surface, { ...end, shiftKey: true });
+        expect(page.calls('marks').map(([name]) => name)).toContain('clearRect');
+        expect(page.calls('marks').map(([name]) => name)).not.toContain('strokeRect');
+    });
+
+    it('reaches with Page Down and Page Up every entity, also one that no arrow leads to', () => {
+        const entities = [[1, 0.5, 0.5], [2, 1.5, 1.5], [3, 2.5, 2.5], [4, 3.5, 3.5], [5, 3.5, 0.5]].map(([entity_number, x, y]) => ({ entity_number, name: 'transport-belt', position: { x, y } }));
+        const page = open({ entities });
+        const heard = ['PageDown', 'PageDown', 'PageDown', 'PageDown', 'PageDown', 'PageDown', 'PageUp'].map(key => { page.press(key); return page.spoken(); });
+        expect(heard).toEqual(['Belt 1', 'Belt 5', 'Belt 2', 'Belt 3', 'Belt 4', 'Belt 4', 'Belt 3']);
+        page.press('PageDown', { shiftKey: true });
+        expect(page.selected()).toEqual([3, 4]);
+    });
+
     it('goes back with the opposite arrow, unless something else was selected in between', () => {
         // the way east from 1 leads to 2, and the closest entity west of 2 is 3
         const entities = [[1, 0.5, 0.5], [2, 3.5, 2.5], [3, 2.5, 3.5]].map(([entity_number, x, y]) => ({ entity_number, name: 'inserter', position: { x, y } }));
@@ -186,6 +216,15 @@ describe('the entity in focus', () => {
         expect(isInView(page, FOURTH, 800, 400)).toBe(true);
         act(() => resize!(330, 260));
         expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+    });
+
+    it('comes into view with each step, also one after a step that moved the view', () => {
+        const entities = [0.5, 50.5, 100.5].map((x, i) => ({ entity_number: i + 1, name: 'transport-belt', position: { x, y: 1.5 } }));
+        const page = open({ entities });
+        for (const x of [0, 50, 100]) {
+            page.press('ArrowRight');
+            expect(isInView(page, [x, 1, x + 1, 2], 800, 400), String(x)).toBe(true);
+        }
     });
 
     it('may leave the view while the pointer moves the picture, and the next key brings it back', () => {
@@ -297,6 +336,18 @@ describe('what is added from outside', () => {
         fireEvent.pointerCancel(page.surface, page.at(8.5, 1.5));
         fireEvent.pointerUp(page.surface, page.at(10.5, 1.5));
         expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('ends a press with the tool that began it', () => {
+        const onMove = vi.fn();
+        const page = open({ tool: moveTool(onMove) });
+        fireEvent.pointerDown(page.surface, page.at(8.5, 1.5));
+        page.change({ tool: undefined });
+        fireEvent.pointerUp(page.surface, page.at(4.5, 1.5));
+        expect(onMove).not.toHaveBeenCalled();
+        expect(page.selected()).toEqual([]);
+        page.click(4.5, 1.5);
+        expect(page.selected()).toEqual([3]);
     });
 
     it('gives a tool the tile cursor of the keyboard as its pointer, also on an empty grid', () => {

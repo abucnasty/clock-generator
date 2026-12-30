@@ -41,6 +41,7 @@ export function selectTool({ boxing = false, onBoxDone }: { boxing?: boolean; on
                     const boxed = box !== null;
                     from = null;
                     box = null;
+                    if (boxed) picture.redraw();
                     if (start !== null && boxed) {
                         const found = picture.itemsIn({ min_x: Math.min(start.x, x), min_y: Math.min(start.y, y), max_x: Math.max(start.x, x), max_y: Math.max(start.y, y) }).map(item => item.key);
                         picture.select(start.adds ? [...picture.selection(), ...found] : found);
