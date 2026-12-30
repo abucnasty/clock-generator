@@ -25,6 +25,8 @@ const ENOUGH_CLOCKS = 4;
 const WINDOW_LENGTHS = [6, 1];
 /** Chosen: the periods that share one spare start. Fewer spare starts cost fewer wakeups, more bring a lost hand back sooner. */
 const SPARE_PERIODS = 8;
+/** Chosen: the periods that share one spare start in the clock that is tried in front, where the best one has wakeups with `SPARE_PERIODS` */
+const RARE_SPARE_PERIODS = 32;
 /** Chosen: the longest window cycle, in ticks, with a spare start in only one of its periods */
 const LONGEST_SPARE_CYCLE = 9000;
 /** Chosen: the ticks of a period from which on one spare start in it can be too few */
@@ -32,6 +34,7 @@ const LONG_PERIOD = 2400;
 /**
  * Chosen: the window cycles that a planning run is asked for, as multiples of the period. The periods that a clock can cover with
  * its spare starts must be among them (`SPARE_PERIODS` here, 1 to 4 or 8 in lane-pace.ts): a build is refused when none can be planned.
+ * `RARE_SPARE_PERIODS` need not be, since a clock with it is offered only where it can be planned as it is.
  */
 const REPEATS = [1, 2, 3, 4, 5, 6, 8];
 /** Chosen: the ticks a period can have, times the root of its inserters, until fewer cycles and rounds are walked */
@@ -65,6 +68,9 @@ export type ProposalRefusal =
     | { readonly code: "no_planning_run"; readonly period_ticks: number }
     | { readonly code: "no_clock_proven"; readonly clocks_tried: number }
     | { readonly code: "walk_limit"; readonly limit_ticks: number };
+
+/** A clock that is offered, with what the walks found against it */
+type Offered = Candidate & Pick<ProposedClock, "refused_for">;
 
 export type Proposal = { readonly work: WalkCount } & ({ readonly clocks: ProposedClock[] } | { readonly refusal: ProposalRefusal });
 
@@ -292,7 +298,7 @@ function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate):
  * take from belts, and `copies` checks those that share a lane there. No clock is offered twice, and each was checked until
  * something was found against it.
  */
-function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): (Candidate & { refused_for: ClockFault | null })[] {
+function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): Offered[] {
     const proven = provenOf(checks), chosen: Candidate[] = copies ? copies.choose(proven) : copies_at_belts ? [...proven] : [];
     // the pace of the lanes can give a clock where no other one is proven
     if (copies ? !chosen.some(isKeptOnCopies) : proven.length === 0) return [];
@@ -336,8 +342,28 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     return walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
 }
 
+/**
+ * The clocks that are offered with one more in front, where it is proven, has a margin and costs less: the first one with a spare start
+ * in fewer periods. Only a first clock with one in `SPARE_PERIODS` that has wakeups is asked, since other builds would walk for nothing.
+ * `canCover` says whether a clock can have so many periods.
+ */
+function withRarerSpare(offered: Offered[], checks: ClockChecks, copies: CopiesChecks | null, canCover: (periods: number) => boolean): Offered[] {
+    const [first] = offered, { place, window_length, spare } = first;
+    if (!first.is_proven || spare.kind !== "one_in" || spare.periods !== SPARE_PERIODS || wakeupsOf(first) === 0 || !canCover(RARE_SPARE_PERIODS)) return offered;
+    try {
+        const rarer = checks.check(place, window_length, { kind: "one_in", periods: RARE_SPARE_PERIODS });
+        if (!rarer || !checks.isGood(rarer) || !checks.hasMargin(rarer)) return offered;
+        const asked = copies ? copies.asked(rarer) : rarer;
+        if (!asked || faultOf(asked) !== null || cheaperThan(first, [asked]).length === 0) return offered;
+        return [{ ...asked, is_proven: true, refused_for: null }, ...offered].slice(0, MAX_CLOCKS);
+    } catch (error) {
+        if (!(error instanceof TickLimitError)) throw error;
+        return offered;
+    }
+}
+
 /** The clock over several of its window cycles */
-function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }: Candidate & Pick<ProposedClock, "refused_for">, times: number): ProposedClock {
+function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }: Offered, times: number): ProposedClock {
     return { window_cycle_ticks: times * ticks, is_proven, refused_for, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * ticks - 1]]
         : merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * ticks, last + cycle * ticks])).flat())])) };
 }
@@ -376,10 +402,13 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
     }
-    const chosen = chosenOf(checks, plan, walks, copies_at_belts, copies && new CopiesChecks(config, plan, copies, walks, checks));
+    const copies_checks = copies && new CopiesChecks(config, plan, copies, walks, checks), chosen = chosenOf(checks, plan, walks, copies_at_belts, copies_checks);
     if (chosen.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
+    // such a clock is offered only where it needs no repeat, and each window cycle that is offered must be one that can be planned
+    const canCover = (periods: number) => periods % times === 0 && periods * period_ticks <= LONGEST_SPARE_CYCLE && plansPeriod(periods * period_ticks);
+    const offered = withRarerSpare(chosen, checks, copies_checks, canCover);
     // a clock over several periods needs no repeat where they are a multiple of those that can be planned
-    return { clocks: chosen.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
+    return { clocks: offered.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
 }

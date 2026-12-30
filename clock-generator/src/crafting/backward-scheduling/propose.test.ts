@@ -108,6 +108,21 @@ describe("the clocks of a build", () => {
         expect(clocks[4].windows["inserter:2"]).toHaveLength(9);
     });
 
+    it("start with a spare start in one of 32 periods where that saves wakeups and can be planned, with the one in eight periods next", async () => {
+        const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), period_ticks = 112, asked: number[] = [];
+        const [rarer, next, ...others] = clocksOf(grenades, ticks => {
+            asked.push(ticks);
+            return true;
+        });
+        expect([rarer.window_cycle_ticks, rarer.is_proven, next.window_cycle_ticks]).toEqual([32 * period_ticks, true, 8 * period_ticks]);
+        expect(others).toHaveLength(4);
+        expect(asked).toEqual([period_ticks, 32 * period_ticks]);
+        // the whole build is refused when one of its clocks cannot be planned
+        const without = clocksOf(grenades, ticks => ticks !== 32 * period_ticks);
+        expect(without.slice(0, 5)).toEqual([next, ...others]);
+        expect(without).toHaveLength(6);
+    });
+
     it("are the same a second time, and the config is only read", () => {
         const before = structuredClone(from_chest);
         expect(proposeClocks(from_chest, always)).toEqual(proposeClocks(from_chest, always));
@@ -141,7 +156,8 @@ describe("the clocks of a build", () => {
         const tank = containerClockCases().find(it => it.name === "container-tank-mixed")!;
         const longestOf = ({ windows }: ProposedClock) => Math.max(...windows["inserter:1"].map(([from, to]) => to - from + 1));
         const longerBy = (config: Config) => {
-            const [first, second] = clocksOf(config);
+            // the clock with rarer spare starts that can stand in front has another window cycle
+            const [first, second] = clocksOf(config).filter((it, _, [, { window_cycle_ticks }]) => it.window_cycle_ticks === window_cycle_ticks);
             return longestOf(first) - longestOf(second);
         };
         // windows of 1 and of 6 ticks. In the simulator the clock with the short ones has 4.7 wakeups a minute, the other one 7.0
