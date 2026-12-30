@@ -144,7 +144,7 @@ export class CopiesChecks {
     }
 
     /**
-     * Whether one copy also holds from every start and leaves no open kit standing, and every copy keeps its output after each stop.
+     * Whether one copy also holds from every start and leaves no machine with a part of a transfer group, and every copy keeps its output after each stop.
      * The stops are asked last, since a walk of all copies takes the most work. No where the limit comes first.
      */
     private isGood(clock: Tried["candidate"]): boolean {
@@ -152,8 +152,8 @@ export class CopiesChecks {
         on_copies.holds_alone ??= unlessLimited(() => this.holdsAlone(clock));
         if (!on_copies.holds_alone) return false;
         // a clock that was not made at the pace of the lanes was asked before
-        clock.closes_kits ??= unlessLimited(() => this.checks.closesKits(clock, from => this.holdsFrom(clock, from)));
-        if (!clock.closes_kits) return false;
+        clock.completes_transfer_groups ??= unlessLimited(() => this.checks.completesTransferGroups(clock, from => this.holdsFrom(clock, from)));
+        if (!clock.completes_transfer_groups) return false;
         on_copies.recovers ??= unlessLimited(() => this.recoversFromStops(clock));
         return on_copies.recovers;
     }
@@ -194,7 +194,7 @@ export class CopiesChecks {
     }
 
     /**
-     * Up to six clocks, the best first: those that keep the output of every copy, also after a stop and with a part of an open kit, with
+     * Up to six clocks, the best first: those that keep the output of every copy, also after a stop and with a part of a transfer group, with
      * the fewest wasted looks. Each is given once, and each that holds was asked for these. `found` has the clocks that one copy accepts. Where
      * none of them does without wasted looks, clocks at the pace of the lanes are tried too, and where still none holds, longer
      * windows at the belts. At the limit it gives what it has found.

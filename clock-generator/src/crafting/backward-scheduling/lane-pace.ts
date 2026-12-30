@@ -5,7 +5,7 @@ import { aMinute, openTicksOf, wiredPlacesOf, type Candidate, type LimitedWalks,
 import { merged, mod, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
 import { handPlanOf, placeHandsByItem, type PlacedHand } from "./place-hands";
-import type { SpareStarts } from "./spare-starts";
+import type { SpareWindows } from "./spare-windows";
 import type { WalkResult } from "./walk-state";
 
 /** Chosen: the part of a lane's items from which on the lane counts as full */
@@ -23,7 +23,7 @@ const OUTPUT_WINDOWS = [1, 6];
 const ROWS_USED = 2;
 /** Chosen: the rounds in which the hands from a belt are moved apart */
 const SPACING_ROUNDS = 3;
-/** Chosen: where only a few output hands have a spare start after them, those are the first two of eight */
+/** Chosen: where only a few output hands have a spare enable window after them, those are the first two of eight */
 const FEW_SPARES = { hands: 2, of: 8 };
 /** Chosen: the wasted looks a minute below which a clock counts as having none */
 const FEW_MISSES = 0.5;
@@ -142,7 +142,7 @@ function spaceHands({ model, period_ticks }: PeriodPlan, hands: PlacedHands, bel
     }
 }
 
-/** Which output hands have a spare start in the middle of the gap after them */
+/** Which output hands have a spare enable window in the middle of the gap after them */
 type Spares = "none" | "few" | "all";
 
 /** The ranges of the ticks that are marked */
@@ -228,7 +228,7 @@ function heldRows(levels: readonly number[]): HeldSteps[] {
 /**
  * Clocks at the pace of the lanes, for a build whose own clocks do not hold with all its copies. The hands from a full lane
  * come evenly, a window at a belt is a whole swing long, and the inputs are moved against the outputs to the middle of the
- * steps that hold. A part of a hand can leave in a spare start of the output inserters, of which there are as few as hold.
+ * steps that hold. A part of a hand can leave in a spare enable window of the output inserters, of which there are as few as hold.
  */
 export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesModel, walks: LimitedWalks): Generator<PacedClock> {
     const { model, period_ticks, terminals, hands: planned } = plan;
@@ -238,7 +238,7 @@ export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesMod
     const step = Math.max(1, Math.round(hand_ticks / PHASE_STEPS));
     const cycles = Math.max(PHASE_CYCLES.least, Math.min(PHASE_CYCLES.most, Math.round(PHASE_WORK / (period_ticks * model.inserters.length))));
     const uses = laneUsesOf(copies.ways[0]());
-    const spare_starts: { spares: Spares; periods: number }[] = [
+    const spare_windows: { spares: Spares; periods: number }[] = [
         { spares: "none", periods: 1 }, { spares: "few", periods: Math.ceil(FEW_SPARES.of / output_hands) }, { spares: "all", periods: 1 },
     ];
     for (const shorter of [0, 2]) {
@@ -247,7 +247,7 @@ export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesMod
         const beltWindow: BeltWindow = item => item.cycle - shorter;
         paceHands(hands, uses, period_ticks);
         spaceHands(plan, hands, beltWindow);
-        for (const { spares, periods } of spare_starts) {
+        for (const { spares, periods } of spare_windows) {
             const window_cycle_ticks = periods * period_ticks, wide = periods === 1 ? step : 2 * step;
             if (window_cycle_ticks > LONGEST_CYCLE) continue;
             for (const window_length of OUTPUT_WINDOWS) {
@@ -261,10 +261,10 @@ export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesMod
                 // a single step that holds is no place to stand in, unless the steps are as wide as the time between two hands
                 const rows = heldRows(levels).filter(it => it.steps > 1 || hand_ticks <= 2 * step).slice(0, ROWS_USED);
                 for (const { steps, middle } of rows) {
-                    const spare: SpareStarts = periods > 1 ? { kind: "one_in", periods } : { kind: "none" };
+                    const spare: SpareWindows = periods > 1 ? { kind: "one_in", periods } : { kind: "none" };
                     const candidate: Candidate = {
                         order: 0, place: { starts: new Map(), source: "lane" }, window_length, spare, windows: windowsAt(middle * wide), window_cycle_ticks, cycles: 0,
-                        starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null,
+                        starts_held: 0, holds: false, recovers: false, completes_transfer_groups: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null,
                     };
                     yield { candidate, origin: `lane ${shorter} ${spares} ${steps}`, held_ticks: steps * step };
                 }

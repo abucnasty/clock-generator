@@ -3,10 +3,10 @@ import { itemKey, ticksPerCraftOf, type BuildModel, type ModelInserter } from ".
 import { merged, mod, wrap, type InserterStarts, type TickRange } from "./clock-parts";
 
 /**
- * The spare starts of a clock: windows in which an inserter finds a hand only where it lost one before. A period has
+ * The spare enable windows of a clock: windows in which an inserter finds a hand only where it lost one before. A period has
  * whole hands, so without them a lost hand is never made up.
  */
-export type SpareStarts =
+export type SpareWindows =
     | { readonly kind: "none" }
     /** One for each inserter, in one of so many periods */
     | { readonly kind: "one_in"; readonly periods: number }
@@ -15,7 +15,7 @@ export type SpareStarts =
 
 type Windows = Record<string, TickRange[]>;
 
-/** What the spare starts are made for: a period with its terminal inserters, and the windows that the config gives */
+/** What the spare enable windows are made for: a period with its terminal inserters, and the windows that the config gives */
 interface SparePlan {
     readonly model: Pick<BuildModel, "inserters">;
     readonly period_ticks: number;
@@ -24,7 +24,7 @@ interface SparePlan {
 }
 
 /**
- * Whether an inserter gets no spare start, since nothing would refuse a hand too many: one that takes the output from a
+ * Whether an inserter gets no spare enable window, since nothing would refuse a hand too many: one that takes the output from a
  * container, or that fills a container of several items, where one item could take the room of another.
  */
 function takesTooMany({ model, terminals }: SparePlan, { id, source, sink }: ModelInserter): boolean {
@@ -38,13 +38,13 @@ function gapsOf(ranges: readonly TickRange[], period_ticks: number): number[] {
     return ranges.map(([, last], index) => (index + 1 < ranges.length ? ranges[index + 1][0] : ranges[0][0] + period_ticks) - last);
 }
 
-/** The window of a spare start half way through the gap after a window, so long that a hand can be picked up in it */
+/** A spare enable window half way through the gap after a window, so long that a hand can be picked up in it */
 function spareWindow({ items: [{ cycle, pickup }] }: ModelInserter, start: number, gap: number, cycle_ticks: number): TickRange[] {
     return wrap(start + Math.max(cycle, gap >> 1), pickup + 1, cycle_ticks);
 }
 
-/** The windows over several periods, with a spare start for each inserter in its longest gap of the last one */
-function withOneSpareStart(plan: SparePlan, windows: Windows, periods: number): Windows {
+/** The windows over several periods, with a spare enable window for each inserter in its longest gap of the last one */
+function withOneSpareWindow(plan: SparePlan, windows: Windows, periods: number): Windows {
     const { model, period_ticks, own_windows } = plan, cycle_ticks = periods * period_ticks;
     return Object.fromEntries(Object.entries(windows).map(([id, ranges]) => {
         const inserter = model.inserters.find(it => it.id === id);
@@ -72,8 +72,8 @@ function canLoseHand({ source, items }: ModelInserter): boolean {
     return result !== undefined && blocked_at !== undefined && blocked_at < hand + result.amount;
 }
 
-/** The windows with a spare start after every hand of the inserters that can lose one, where the gap to the next one is long enough */
-function withSpareStartsAfterHands(plan: SparePlan, windows: Windows): Windows {
+/** The windows with a spare enable window after every hand of the inserters that can lose one, where the gap to the next one is long enough */
+function withSpareWindowsAfterHands(plan: SparePlan, windows: Windows): Windows {
     const { model, period_ticks, own_windows } = plan;
     return Object.fromEntries(Object.entries(windows).map(([id, ranges]) => {
         const inserter = model.inserters.find(it => it.id === id);
@@ -84,12 +84,12 @@ function withSpareStartsAfterHands(plan: SparePlan, windows: Windows): Windows {
     }));
 }
 
-/** The windows of a period with spare starts, and the window cycle that they cover */
-export function withSpareStarts(plan: SparePlan, windows: Windows, spare: SpareStarts): { windows: Windows; window_cycle_ticks: number } {
+/** The windows of a period with spare enable windows, and the window cycle that they cover */
+export function withSpareWindows(plan: SparePlan, windows: Windows, spare: SpareWindows): { windows: Windows; window_cycle_ticks: number } {
     switch (spare.kind) {
         case "none": return { windows, window_cycle_ticks: plan.period_ticks };
-        case "one_in": return { windows: withOneSpareStart(plan, windows, spare.periods), window_cycle_ticks: spare.periods * plan.period_ticks };
-        case "after_every_hand": return { windows: withSpareStartsAfterHands(plan, windows), window_cycle_ticks: plan.period_ticks };
+        case "one_in": return { windows: withOneSpareWindow(plan, windows, spare.periods), window_cycle_ticks: spare.periods * plan.period_ticks };
+        case "after_every_hand": return { windows: withSpareWindowsAfterHands(plan, windows), window_cycle_ticks: plan.period_ticks };
     }
 }
 
