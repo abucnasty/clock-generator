@@ -170,6 +170,31 @@ impl StateKey {
     }
 }
 
+/// The containers that only fill: inserters alone put items in, and nothing takes any out. What lies in one decides
+/// nothing but whether the next hand has room.
+pub(crate) fn filling_containers(world: &World) -> Vec<usize> {
+    (0..world.containers.len()).filter(|&container| {
+        let taken = world.inserters.iter().any(|a| matches!(&a.pickup, super::Pickup::Container { container: from, .. } if *from == container));
+        let filled = world.inserters.iter().any(|a| matches!(&a.drop, super::Drop::Container { container: into } if *into == container));
+        let is_target = |target: &Target| matches!(target, Target::Container { container: into, .. } if *into == container);
+        let placed_into = world.machines.iter().filter_map(|m| m.target.as_ref()).chain(world.drills.iter().map(|d| &d.target)).any(is_target);
+        !matches!(world.containers[container].kind, ContainerKind::Constant) && filled && !taken && !placed_into
+    }).collect()
+}
+
+impl StateKey {
+    /// The same key with nothing in the named containers. A chest that only fills never holds the same stock twice, so a
+    /// build that ends in one repeats only without it.
+    pub(crate) fn without_stock_of(&self, containers: &[usize]) -> Self {
+        let mut key = self.clone();
+        for &container in containers {
+            let row = &mut key.containers[container];
+            *row = ContainerKey { inventory: Default::default(), withheld: Vec::new(), refused: Vec::new(), slots: None, own: None };
+        }
+        key
+    }
+}
+
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
     project(world, fill, !fill, key, &mut ProgressProjection::Rounded)

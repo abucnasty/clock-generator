@@ -19,7 +19,7 @@ import { copyLaneTakes } from "../shared-lanes/shared-lane-verdict-types";
 it("generates one output hand per 105/4 ticks at the entered gear setpoint", () => {
     const result = generateClockAlternatives(gearSetpoint(), { logger: quiet });
     const selected = result.alternatives[result.selected_index];
-    expect(selected).toMatchObject({ id: "takt_batches_observed_subtick", maker: "planned-belt-slack-subtick", verdict: "no recovery" });
+    expect(selected).toMatchObject({ id: "takt_batches_observed_subtick", maker: "planned-belt-slack-subtick", verdict: "stable" });
     const made = selected.result;
     const clock = made.blueprint.entities.find(entity => entity.player_description?.startsWith("Clock for"));
     expect(clock?.player_description).toContain("16/7/s.");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import type { PlannerNode } from "../../data-types/planner-facts";
 import type { BuildModel, ModelInserter } from "./build-model";
-import { answersOf, DistinctClocks, merged, openKits, terminalsOf, wrap, type TickRange } from "./clock-parts";
+import { answersOf, DistinctClocks, merged, transferGroupsOf, terminalsOf, wrap, type TickRange } from "./clock-parts";
 
 describe("merged", () => {
     it("joins ranges that overlap or touch, in any order", () => {
@@ -70,7 +70,7 @@ describe("terminalsOf", () => {
     });
 });
 
-describe("openKits", () => {
+describe("transferGroupsOf", () => {
     const PLATE = "iron-plate|normal", GEAR = "iron-gear-wheel|normal";
     const inserter = (id: string, from: string, to: string, key: string, hand: number) =>
         ({ id, items: [{ key, hand, from, to }] }) as unknown as ModelInserter;
@@ -93,14 +93,14 @@ describe("openKits", () => {
 
     it("finds a rest that blocks the machine and fills no hand", () => {
         // three gears a hand leave 3, 2, 1 and 0 over after hands of four
-        expect(openKits(buildWith(6, 4, 2))).toEqual([{ machine: "machine:1", item: PLATE, feeders: ["inserter:1"], hands: 4 }]);
+        expect(transferGroupsOf(buildWith(6, 4, 2))).toEqual([{ machine: "machine:1", item: PLATE, feeders: ["inserter:1"], hands: 4 }]);
     });
 
     it("finds none where each hand of the ingredient fills a hand of the product", () => {
-        expect(openKits(buildWith(8, 4, 2))).toEqual([]);
+        expect(transferGroupsOf(buildWith(8, 4, 2))).toEqual([]);
     });
 
     it("finds none where the machine blocks only after a whole hand", () => {
-        expect(openKits(buildWith(6, 4, 4))).toEqual([]);
+        expect(transferGroupsOf(buildWith(6, 4, 4))).toEqual([]);
     });
 });

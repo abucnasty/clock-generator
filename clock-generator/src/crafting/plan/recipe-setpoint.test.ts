@@ -140,18 +140,16 @@ describe("item quality in a direct config", () => {
         expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         const clocks = generateClockAlternatives(config, { logger: quiet });
         const selected = clocks.alternatives[clocks.selected_index];
-        expect(selected).toMatchObject({
-            id: "takt_batches_observed_swings_1",
-            verdict: "stable",
-            result: {
-                simulation_duration: { ticks: 60 },
-                stability_check: { actual_output_items: 1 },
-                clock_windows: {
-                    "inserter:1": [{ start: 12, end: 17 }],
-                    "inserter:2": [{ start: 1, end: 8 }],
-                },
-            },
-        });
+        // the steel chest only fills: its clock is the one the same build has with a chest that is emptied
+        const emptied = { ...fixture, chests: [fixture.chests[0], { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true }] };
+        const emptied_clocks = generateClockAlternatives(await parseConfig(JSON.stringify(emptied)), { logger: quiet });
+        const expected = emptied_clocks.alternatives[emptied_clocks.selected_index];
+        expect(selected.verdict).toBe("stable");
+        expect(selected.assessment.items_per_second).toBe(1);
+        expect(selected.result.simulation_duration.ticks).toBe(360);
+        expect(selected.result.stability_check.actual_output_items).toBe(6);
+        expect(selected.id).toBe(expected.id);
+        expect(selected.result.clock_windows).toEqual(expected.result.clock_windows);
     });
 });
 
