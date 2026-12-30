@@ -286,7 +286,9 @@ function expectWholeBeltsKeepAll(sample: LayoutBuild, sample_read: LayoutBuildRe
         const read = readStored(onto.build);
         const line = linesOf(read).get(read.belt_tiles.find(({ entity_number }) => entity_number === other.end)!.line)!;
         if (!landed(onto).every(piece => line.includes(piece)) || (edit === copyEntities && moving.line.some(piece => line.includes(piece)))) continue;
-        expect(statedOn(onto.build, line)).toEqual([...new Set([...statedOn(build, other.line), ...turnedText(quarter_turns)])].sort());
+        // the landed belt can lead on to a third one, which keeps what it states too
+        const standing = [...new Set([...other.line, ...line])].filter(piece => !moving.line.includes(piece));
+        expect(statedOn(onto.build, line)).toEqual([...new Set([...statedOn(build, standing), ...turnedText(quarter_turns)])].sort());
         const asked = read.questions.flatMap((question): string[] => question.kind === "belt-addition" ? [question.field] : []);
         expect(asked).toEqual(expect.arrayContaining(quarter_turns === 0 ? ["supply_rate"] : ["supply_rate", "flow_direction"]));
         if (quarter_turns === 0) joined.agreed++;
