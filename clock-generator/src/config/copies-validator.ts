@@ -105,7 +105,9 @@ function beltSpec(belt: BeltConfig | undefined, near_lane: number | undefined): 
     if (belt === undefined) {
         return 'belt|unknown';
     }
-    return `belt|${belt.type}|${belt.strategy ?? 'normal'}|${JSON.stringify(belt.lanes)}|${near_lane ?? ''}`;
+    // where a lane's feeders and underground entrances stand is a place, and copies of a build differ in their places
+    const lanes = belt.lanes.map(lane => ({ ...lane, supply_tiles: undefined, underground_entrances: undefined }));
+    return `belt|${belt.type}|${belt.strategy ?? 'normal'}|${JSON.stringify(lanes)}|${near_lane ?? ''}`;
 }
 
 function inserterLabel(inserter: InserterConfig): string {
