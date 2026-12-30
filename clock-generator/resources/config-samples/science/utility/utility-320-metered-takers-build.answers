@@ -75,27 +75,27 @@
   },
   "answers": {
     "lane-item:6:1": {
-      "name": "processing-unit",
+      "name": "flying-robot-frame",
       "quality": "normal"
     },
     "lane-item:6:2": {
-      "name": "flying-robot-frame",
+      "name": "processing-unit",
       "quality": "normal"
     },
     "lane-item:210:1": {
-      "name": "processing-unit",
+      "name": "flying-robot-frame",
       "quality": "normal"
     },
     "lane-item:210:2": {
-      "name": "flying-robot-frame",
-      "quality": "normal"
-    },
-    "lane-item:414:1": {
       "name": "processing-unit",
       "quality": "normal"
     },
-    "lane-item:414:2": {
+    "lane-item:414:1": {
       "name": "flying-robot-frame",
+      "quality": "normal"
+    },
+    "lane-item:414:2": {
+      "name": "processing-unit",
       "quality": "normal"
     }
   }
