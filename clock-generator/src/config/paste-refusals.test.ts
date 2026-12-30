@@ -71,6 +71,26 @@ describe("the refusals of the inserters of a build that a paste would make", () 
         expect(pasteRefusals(config)).toEqual([{ inserter_ids: refusal!.inserter_ids, text: refusal!.message, kind: "scope" }]);
     });
 
+    describe("for a pickup in front of the last tile of a straight belt", () => {
+        const plates = (lane_end: string) => ({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: lane_end } });
+        const front = (source: object = {}, more: object = {}) => fromBelt(1, { pickup_layout: "front-straight-end", front_end_supply: "kept_fed", ...source }, more);
+        const refusalsOf = (inserter: object, ends = ["dead_end", "dead_end"]) => pasteRefusals(build([inserter, intoChest(2)], [{ id: 1, type: "turbo-transport-belt", lanes: ends.map(plates) }]));
+
+        it("gives no cause within the engine's limits", () => {
+            expect(refusalsOf(front())).toEqual([]);
+        });
+
+        it.each<[string, object, string[] | undefined, string]>([
+            ["a lane that goes on", front(), ["dead_end", "infinite"], "Both lanes must have a dead end."],
+            ["a hand that was not recorded", front({}, { stack_size: 8 }), undefined, "This front pickup requires a hand of 16."],
+            ["no supply", front({ front_end_supply: undefined }), undefined, "Choose kept-fed supply for this front pickup."],
+            ["no supply, before the hand", front({ front_end_supply: undefined }, { stack_size: 8 }), undefined, "Choose kept-fed supply for this front pickup."],
+            ["the hand, before the filter mode", front({}, { stack_size: 8, ...blacklist }), undefined, "This front pickup requires a hand of 16."],
+        ])("names %s in the engine's words", (_, inserter, ends, words) => {
+            expect(refusalsOf(inserter, ends)).toEqual([{ inserter_ids: [1], text: `Inserter 1, Belt 1. ${words}`, kind: "scope" }]);
+        });
+    });
+
     it("gives no cause for a build that is in scope", () => {
         expect(pasteRefusals(build([fromBelt(1, { pickup_capture: SUPPORTED }), intoChest(2)]))).toEqual([]);
     });

@@ -134,6 +134,9 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
     return null;
 }
 
+const isCapturedOutOfScope = ({ pickup_capture }: PickupSource): boolean =>
+    pickup_capture?.status === "unsupported" && Object.prototype.hasOwnProperty.call(OUT_OF_SCOPE_CAPTURES, pickup_capture.reason);
+
 /**
  * Source declarations that the engine cannot simulate.
  */
@@ -142,6 +145,8 @@ export function pickupScopeProblem(source: PickupSource): string | null {
     if (source.pickup_supply !== undefined) return sideLoadedPickupRefusal("pickup_supply");
     if (source.pickup_merge !== undefined) return sideLoadedPickupRefusal("pickup_merge");
     if (source.pickup_layout === "front-straight-end") {
+        // no supply makes this pickup supported, so its capture is the reason to give
+        if (isCapturedOutOfScope(source)) return null;
         switch (source.front_end_supply) {
             case "kept_fed": return null;
             case "moving": return "A front pickup from an under-fed belt lane is unsupported.";
@@ -211,7 +216,5 @@ export function assertPickupCaptureSupported(id: number, source: PickupSource): 
 export function pickupOutOfScopeProblem(source: PickupSource): string | null {
     const named = pickupScopeProblem(source);
     if (named !== null) return named;
-    const capture = source.type === "belt" ? source.pickup_capture : undefined;
-    return capture?.status === "unsupported" && Object.prototype.hasOwnProperty.call(OUT_OF_SCOPE_CAPTURES, capture.reason)
-        ? pickupCaptureProblem(source) : null;
+    return source.type === "belt" && isCapturedOutOfScope(source) ? pickupCaptureProblem(source) : null;
 }

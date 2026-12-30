@@ -1,4 +1,4 @@
-import { ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
+import { ChestType, ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import { core_assets } from '@/test/coreWasm';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -24,7 +24,7 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { addBelt, duplicateEntity, removeInserter } from '@/utils/configForm/edits';
+import { addBelt, duplicateEntity, enableChestRemoval, removeInserter, switchChestType } from '@/utils/configForm/edits';
 import { updateInserter, updateSetpoint } from '@/features/configuration/editor';
 import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
@@ -32,6 +32,7 @@ import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
 import { encodeShareLink } from '@/test/shareLink';
 import { decodeShareLink, readShareHash } from '@/utils/shareLink';
+import { outputChestIssues } from '@/utils/outputChestIssues';
 import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
@@ -1326,6 +1327,29 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
             expect(planned).not.toContain('enable Remove unfiltered items');
         });
     });
+
+    it('clocks a rocket silo that gets an ingredient of rocket parts once the button of its warning is pressed, as an infinity chest', async () => {
+        const structure = fixtureItem('low-density-structure');
+        const stock = (id: number, name: string) => ({ type: 'infinity-chest', id, item_filter: [{ item_name: fixtureItem(name), request_count: 1000 }] });
+        const form = configToFormData(ConfigSchema.parse({
+            setpoint: { item: structure, items_per_second: 0.1, copies: 1 },
+            machines: [{ id: 1, recipe: structure, crafting_speed: 5, productivity: 0, prototype: 'assembling-machine-3' }],
+            belts: [],
+            inserters: [...[1, 2, 3].map(id => ({ id, source: { type: 'chest', id }, sink: { type: 'machine', id: 1 }, ...legendary })),
+                { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 4 }, ...legendary, filters: [structure] }],
+            chests: [stock(1, 'steel-plate'), stock(2, 'copper-plate'), stock(3, 'plastic-bar'), { type: 'rocket-silo', id: 4 }],
+        }));
+        const { recipeVariants } = await ask({ kind: 'lookups' });
+        const issues = outputChestIssues(form.chests, form.inserters, form.belts, { ...form, drills: [],
+            getRecipeInfo: ({ name, quality }) => recipeVariants.get(name)?.get(quality) ?? null });
+        expect(issues).toEqual([{ kind: 'finite', chest: form.chests[3], index: 3 }]);
+        // the cargo removal is no way out: the engine refuses it for this silo
+        expect(await validate(63, formDataToConfig(enableChestRemoval(form, 3)))).toMatchObject({
+            message: expect.stringContaining('Rocket silo 4 uses Low density structure for rocket parts') });
+        const { results: [messages], selections: [selected] } = await generate(formDataToConfig(switchChestType(form, 3, ChestType.INFINITY_CHEST, true)),
+            core_assets, 1, undefined, undefined, sendAll);
+        expect(selectedClockView(messages, selected).verdict).toBe('stable');
+    }, 60_000);
 
     describe('a belt pickup whose whitelist names an item absent from the belt', () => {
         const keeping = { type: 'infinity-chest', item_filter: [] };

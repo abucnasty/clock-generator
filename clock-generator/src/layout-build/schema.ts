@@ -4,7 +4,7 @@
  * refuses each field that it does not know, at every depth but inside `blueprint`: `layoutBuildOf` is the way in.
  */
 import { z } from "zod";
-import { BeltFlowDirectionConfigSchema, ConfigOverridesSchema, ExportBeltLaneConfigSchema, ItemCountConfigSchema, SlotContentConfigSchema } from "../config/schema";
+import { BeltFlowDirectionConfigSchema, ConfigOverridesSchema, ExportBeltLaneConfigSchema, ItemCountConfigSchema, RocketSiloConfigSchema, SlotContentConfigSchema } from "../config/schema";
 import { EnableControlOverrideConfigSchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, MiningDrillConfigSchema, RecipeRefSchema, TargetProductionRateConfigSchema } from "../config/schema-entities";
 import { FrontEndSupplySchema } from "../config/pickup-capture";
 import { ResearchBlockSchema } from "../config/research-block";
@@ -41,6 +41,7 @@ const EntityAdditionSchema = strictObject({
     speed_bonus: MiningDrillConfigSchema.shape.speed_bonus,
     // a list by slot for a car, tank or cargo wagon, and one without slots for a rocket silo
     contents: z.union([z.array(SlotContentConfigSchema), z.array(ItemCountConfigSchema)]),
+    remove_cargo: RocketSiloConfigSchema.shape.remove_cargo,
     output_end: z.enum(OUTPUT_END_ANSWERS),
 }).partial();
 export type EntityAddition = z.infer<typeof EntityAdditionSchema>;

@@ -33,7 +33,7 @@ Every electric inserter in every quality can take from a belt at these places. E
 | In front of an underground entrance, or over the hood of an exit | `front-entrance`, `over-hood-exit` | All four | 1 to 4 | The same | The same |
 | In front of an underground exit | `front-exit` | All four | 1 to 4 | The same | The same. The belt ends there, so its lanes are under backpressure |
 | At a belt bend | `bend-…` | Turbo | 4 | With all the research: 16, 12 or 4 | One item on both lanes or on one lane. At a bend where the belt ends, its lanes are under backpressure |
-| In front of the last tile of a straight belt | `front-straight-end` | Turbo | 4 | With all the research: 16, 12 or 4 | One item on both lanes or on one lane, or an item of its own on each lane. Both lanes have a dead end and stay fed. The blueprint import does not recognize this place, so choose it by hand |
+| In front of the last tile of a straight belt | `front-straight-end` | Turbo | 4 | With all the research: 16, 12 or 4 | One item on both lanes or on one lane, or an item of its own on each lane. Both lanes have a dead end and stay fed. The blueprint import reads this place, and assumes that the belt stays full unless the build itself fills it. Check this |
 
 These pickups are refused:
 

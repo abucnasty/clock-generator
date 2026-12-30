@@ -303,6 +303,7 @@ const FIELD_WORDS: Record<string, string> = {
     sharing: 'whether the copies share it',
     'copy-offset': 'the step from one copy to the next',
     'lane-item': 'what the lane holds',
+    'front-end-supply': 'Front-end supply',
 };
 
 const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed' | 'inserter:hand-capped'>, string> = {
@@ -374,7 +375,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'pickup:bend': 'this belt bend pickup is not supported.',
     'pickup:splitter': 'it picks up from a splitter, which the clock generator does not take.',
     'pickup:unsupported': 'its pickup is of a kind the clock generator does not take.',
-    'pickup:inline': 'it picks up in line with the belt, which the clock generator does not take.',
+    'pickup:inline': 'it picks up in line with the belt, but not in front of the end of the belt. The clock generator does not take this pickup.',
     'pickup:side-loaded': 'another belt side-loads onto its pickup tile, which the clock generator does not take.',
     'filter-no-item:filters': 'a filter with no item is left out.',
     'filter-no-item:inventory': 'a slot filter with no item is left out.',
@@ -529,6 +530,9 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     }
     if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);
+    if (note.code === 'default:front-end-supply') {
+        return `the blueprint does not show if its belt stays full. The import chose “Full and kept fed” for ${FIELD_WORDS['front-end-supply']}. Check it in the Layout view.`;
+    }
     if (note.code.startsWith('default:')) {
         const field = note.code.slice('default:'.length);
         return `${FIELD_WORDS[field] ?? field}${lane}: the blueprint cannot show it, so the site took the usual value.`;

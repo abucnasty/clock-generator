@@ -38,10 +38,19 @@ function withInserterAddition(row: InserterConfig, addition: EntityAddition, use
     return { ...inserter, source: { ...source, front_end_supply: addition.front_end_supply } };
 }
 
+type SiloRow = Extract<ChestConfig, { type: "rocket-silo" }>;
+
+function withSiloAddition(row: SiloRow, addition: EntityAddition, used: Used): SiloRow {
+    const silo = { ...withValues(row, addition, ["crafting_speed", "productivity", "remove_cargo"], used) };
+    // as the form writes a silo that keeps its cargo
+    if (silo.remove_cargo === false) delete silo.remove_cargo;
+    return silo;
+}
+
 function withChestAddition(row: ChestConfig, addition: EntityAddition, used: Used): ChestConfig {
     const by_slot = row.type === "car" || row.type === "tank" || row.type === "cargo-wagon";
     if (!by_slot && row.type !== "rocket-silo") return row;
-    const chest = by_slot ? row : withValues(row, addition, ["crafting_speed", "productivity"], used);
+    const chest = row.type === "rocket-silo" ? withSiloAddition(row, addition, used) : row;
     return addition.contents?.every(content => "slot" in content === by_slot) === true ? withValues(chest, addition, ["contents"], used) : chest;
 }
 
