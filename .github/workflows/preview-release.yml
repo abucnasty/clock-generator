@@ -1,11 +1,14 @@
-name: Preview a release branch
+name: Preview a release or feature branch
 
-# Uploads a branch release/<slug> as a preview of the site, to try it before it is merged into `prod`. Start it by hand on master:
+# Uploads a branch release/<slug> or feature/<slug> as a preview of the site, to try it before it is merged into `prod` or
+# master. Start it by hand on master:
 #
 #   gh workflow run preview-release.yml -f branch=release/<slug>
+#   gh workflow run preview-release.yml -f branch=feature/<slug>
 #
-# The address is release-<slug>-clock-generator.<account subdomain>.workers.dev. It keeps what it shows until this workflow is
-# started again for the same branch: pushes to master, `prod` or the branch itself do not change it.
+# The address is release-<slug>-clock-generator.<account subdomain>.workers.dev, or the same with feature-<slug>. It keeps
+# what it shows until this workflow is started again for the same branch: pushes to master, `prod` or the branch itself do
+# not change it.
 #
 # Two jobs. `build` checks out the branch and builds it, without secrets. `upload` has the secrets of the environment
 # `cloudflare`, and runs nothing of the branch: it takes the built files as data, and the configuration of the Worker from
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: The branch to preview, release/<slug>
+        description: The branch to preview, release/<slug> or feature/<slug>
         type: string
         required: true
 
@@ -46,8 +49,8 @@ jobs:
         env:
           BRANCH: ${{ inputs.branch }}
         run: |
-          if [[ ! $BRANCH =~ ^release/[a-z0-9]+(-[a-z0-9]+)*$ ]] || [ ${#BRANCH} -gt 47 ]; then
-            echo "::error::The branch has to be release/<slug>, the slug in kebab case, with at most 47 characters in all."
+          if [[ ! $BRANCH =~ ^(release|feature)/[a-z0-9]+(-[a-z0-9]+)*$ ]] || [ ${#BRANCH} -gt 47 ]; then
+            echo "::error::The branch has to be release/<slug> or feature/<slug>, the slug in kebab case, with at most 47 characters in all."
             exit 1
           fi
           echo "alias=${BRANCH/\//-}" >> "$GITHUB_OUTPUT"

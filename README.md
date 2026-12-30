@@ -67,7 +67,7 @@ Cloudflare deploys nothing by itself. The site users use is deployed when a vers
 the commit of its tag and after its GitHub release exists, so `master` can run ahead of what users have. A fix
 reaches them with a release: a version bump and its changelog section.
 Every merge to `master` is also uploaded as a preview, with its address in the summary of the workflow run; the
-UAT of a release runs there. A release branch can have a preview of its own
+UAT of a release runs there. A release or feature branch can have a preview of its own
 (`.github/workflows/preview-release.yml`). The deployments need the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 ([Workflow variables and secrets](docs/maintainer/workflow-variables-and-secrets.md)). Starting the workflow by hand
 on `prod` (a recovery) deploys the latest released tag again; it never makes a release. The old address on Vercel only redirects
