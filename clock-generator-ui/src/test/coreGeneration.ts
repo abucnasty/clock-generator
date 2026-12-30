@@ -102,7 +102,7 @@ export function watchRequests(onRequest: (request: string, closeJob: () => boole
 }
 
 /** Starts the worker through its own entry and copies messages as they would be copied between threads. */
-export async function startWorker(given?: CoreAssets, onRequest?: (request: string) => void) {
+export async function startWorker(given?: CoreAssets, onRequest?: Parameters<typeof watchRequests>[0]) {
     vi.resetModules();
     const posted: WorkerResponse[] = [];
     const port = { postMessage: (response: WorkerResponse) => posted.push(structuredClone(response)), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };

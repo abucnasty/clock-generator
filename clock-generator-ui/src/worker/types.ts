@@ -21,6 +21,7 @@ export type WorkerRequest =
     | CheckSelectedRequest
     | NeighbourClocksRequest
     | TaktWitnessRequest
+    | BackwardSchedulingRequest
     | PricedProofRequest
     | QueryRequest
     | CoreEndRequest;
@@ -167,6 +168,12 @@ export interface TaktWitnessRequest extends GenerationRequest, FindObservationRe
 }
 
 
+/** Backward Scheduling alone, without a plan or another task; answered by a 'backward-scheduling-clocks' for each clock, then 'backward-scheduling-completed' */
+export interface BackwardSchedulingRequest extends GenerationRequest {
+    type: 'backward-scheduling';
+}
+
+
 export interface TaskRequest extends GenerationRequest, FindObservationRequest {
     /** Stop before the smaller Time Study if the parent already qualifies. */
     finding?: boolean;
@@ -211,12 +218,30 @@ export type WorkerResponse =
     | PrimaryCompletedResponse
     | TaskCompletedResponse
     | PricedProofCompletedResponse
+    | BackwardSchedulingClocksResponse
+    | BackwardSchedulingCompletedResponse
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
     | { type: 'find-preview'; runId: number; ticket?: DispatchTicket; preview: import('clock-generator/browser').FindPreviewEvent }
     | { type: 'find-confirmed'; runId: number; ticket?: DispatchTicket; confirmation: import('clock-generator/browser').FindConfirmation }
     | CoreCountsResponse;
+
+
+/** A clock of Backward Scheduling alone, posted as soon as it is checked */
+export interface BackwardSchedulingClocksResponse extends GenerationTicket {
+    type: 'backward-scheduling-clocks';
+    runId: number;
+    run: ClockAlternativeRunView;
+}
+
+
+export interface BackwardSchedulingCompletedResponse extends GenerationTicket {
+    type: 'backward-scheduling-completed';
+    runId: number;
+    /** Why the strategy made no clock; null where it made one */
+    refusal: string | null;
+}
 
 
 export interface PricedProofCompletedResponse {

@@ -216,7 +216,7 @@ export function alternativeDefinitions(
 const BACKWARD_SCHEDULING_ID = "backward-scheduling";
 
 /** Backward Scheduling, whose calculation makes several clocks. The clocks are calculated when it is run. */
-function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions): AlternativeDefinition {
+export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions): AlternativeDefinition {
     const label = nameOf("backward_scheduling");
     const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
     const clocks = () => backwardSchedulingClocks(config, options).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => ({
