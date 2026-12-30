@@ -317,6 +317,8 @@ export type Solved = {
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;
+    /** The feeds of the drills and the inserters, without those of an inserter that moves nothing */
+    lane_feeds: LaneFeed[];
     /** The question keys of the lanes that are not asked, as belts that load the line from its side bring them nothing or one item */
     settled_lanes: ReadonlySet<string>;
     /** By line, the outlet at which such lanes were read, where neither lane of the line is asked, answered or unsettled */
@@ -558,6 +560,9 @@ export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: 
     return unknown.some(at => Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= UNKNOWN_FEEDER_REACH);
 };
 
+
+/** Where something in the build puts items on a belt, a lane at a time: the item, null where the flows do not know it */
+export type LaneFeed = { piece: number; lane: PhysicalLane; item: ItemRef | null };
 
 /** `source` is the entity that an inserter or a loader takes the items from, where one is known */
 export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[]; source?: number };
