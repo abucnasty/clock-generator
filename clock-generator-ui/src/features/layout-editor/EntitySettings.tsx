@@ -8,6 +8,7 @@ import { tabProps } from '@/utils/tabIds';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
+import { LookOnly } from './LookOnly';
 import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
 import { useEntityWords } from './useEntityWords';
@@ -40,13 +41,15 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
 
 /** The settings of the selected entity: a head that stays, and the tabs that the parts give its kind. `onBack` where they stand in the place of the register. */
 export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBack?: () => void }) {
-    const { tabOf, openTab } = useEditor();
+    const { tabOf, openTab, view } = useEditor();
     const parts = useEditorParts();
     const { titleOf, detailOf, nameOf } = useEntityWords();
     const warnings = useWarnings(entity);
     const id = useId();
     const tabs = entriesOf(parts, part => part.tabs, ({ kind, key }) => `${kind}:${key}`).filter(({ kind }) => kind === entity.kind).sort((a, b) => a.order - b.order);
     const open = tabs.find(({ key }) => key === tabOf(entity.kind)) ?? tabs[0];
+    // what is typed in a tab belongs to its entity
+    const bodies = tabs.map(tab => <TabBody key={`${entity.key}:${tab.key}`} prefix={id} tab={tab.key} shown={tab.key === open.key}>{tab.key === open.key && <tab.content entity={entity} />}</TabBody>);
     return <Box id={ELEMENT_IDS.layoutSettings} component="section" tabIndex={-1} aria-label={`Settings of ${nameOf(entity)}`} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, outline: 'none' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
             {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, flexShrink: 0 }}>Back</Button>}
@@ -63,8 +66,7 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
         </Tabs>}
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.75, pb: 2 }}>
             {warnings.map(text => <Typography key={text} variant="body2" sx={{ pt: 1.5, color: 'error.light', fontWeight: 600 }}>{text}</Typography>)}
-            {/* what is typed in a tab belongs to its entity */}
-            {tabs.map(tab => <TabBody key={`${entity.key}:${tab.key}`} prefix={id} tab={tab.key} shown={tab.key === open.key}>{tab.key === open.key && <tab.content entity={entity} />}</TabBody>)}
+            {view === 'diagram' ? <LookOnly>{bodies}</LookOnly> : bodies}
         </Box>
     </Box>;
 }

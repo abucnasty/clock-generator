@@ -10,6 +10,7 @@ import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { FIELD_DECIMALS, NUMBER_FIELD_INPUT_FORMAT, decimalInputToken, formatNumberInput, isUneditedPrecisionLoss, shownNumberText } from '@/utils/numberText';
+import { useLookOnly } from './lookOnly';
 
 /**
  * This component is a placeholder for FormControl to correctly set the shrink label state on SSR.
@@ -87,8 +88,11 @@ export function NumberField({
     select_on_focus = false,
     onInputFocus,
     input_attributes,
+    disabled = false,
     ...other
 }: NumberFieldProps) {
+    // its steppers listen to the pointer, which a disabled fieldset around them does not stop
+    const look_only = useLookOnly();
     let id = React.useId();
     if (id_prop) {
         id = id_prop;
@@ -158,6 +162,7 @@ export function NumberField({
     return (
         <BaseNumberField.Root
             {...other}
+            disabled={disabled || look_only}
             value={value}
             // the steppers' aria-controls point at the input by this id
             id={id}

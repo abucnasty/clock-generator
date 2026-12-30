@@ -1,10 +1,11 @@
 import { createContext, useContext, useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
-import { ItemSet } from 'clock-generator/light';
+import { ItemSet, type ItemRef } from 'clock-generator/light';
 import { InputRoutesPanel } from '@/components/InputRoutesPanel';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
 import { MachineFactsAccordion } from '@/components/fields/MachineFactsAccordion';
 import { RecipeNotMadeNote } from '@/components/fields/MachineFields';
+import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { burnsFuel } from '@/utils/machinePrototype';
@@ -25,9 +26,16 @@ const FiguresContext = createContext<(machine: Machine) => MachineFigures | null
 
 const SECTION = { minWidth: 0 } as const;
 
+/** The fuel that was set, or that the engine picks from what the build brings */
+function FuelChoice({ set, burned }: { set?: ItemRef; burned?: ItemRef }) {
+    if (set !== undefined) return <GameName id={set} />;
+    return <>Automatic{burned && <>: <GameName id={burned} /></>}</>;
+}
+
 /** The routes of a machine and the facts that the clock is made with */
 function MachineDetails({ entity }: { entity: Machine }) {
     const figures = useContext(FiguresContext)(entity);
+    const crafting_machines = useCraftingMachines();
     const build = useReadBuild();
     const { rate_view } = useBuildEditor();
     const { output_transfers, output_generation_issues, output_transfers_loading, getRecipeInfo } = useConfigurationState();
@@ -38,6 +46,7 @@ function MachineDetails({ entity }: { entity: Machine }) {
     const inputs = [...new ItemSet([...facts?.inputs.map(({ item_name }) => item_name) ?? recipe?.ingredients ?? [], ...(facts?.fuel ? [facts.fuel.item_name] : [])])];
     return <Box sx={{ display: 'grid', gap: 2 }}>
         <RecipeNotMadeNote machine={row} />
+        {burnsFuel(row, crafting_machines) && <Facts facts={[['Fuel', <FuelChoice key="fuel" set={row.fuel} burned={facts?.fuel?.item_name} />]]} />}
         {row.result_target && <Facts facts={[['Puts its results into', <EndOf key="target" end={row.result_target} />]]} />}
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))' }}>
             <Box component="section" sx={SECTION}>

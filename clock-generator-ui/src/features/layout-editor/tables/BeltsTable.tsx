@@ -5,7 +5,7 @@ import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { BELT_STRATEGIES } from '@/utils/configForm/formData';
-import { FLOW_DIRECTIONS, LANE_FACT_COPY, beltRoleLine, inputLanesText, isTakenLane, outputBeltSummary } from '@/utils/laneFacts';
+import { FLOW_DIRECTIONS, LANE_FACT_COPY, beltRoleLine, inputLanesText, isSharingShown, isTakenLane, outputBeltSummary } from '@/utils/laneFacts';
 import { formatNumberText } from '@/utils/numberText';
 import { EntityIcon } from '../EntityIcon';
 import { useBuildEditor } from '../editorPart';
@@ -45,7 +45,7 @@ function BeltDetails({ entity: { row } }: { entity: Belt }) {
                         ['Stack size', lane.stack_size],
                         lane.consumption_per_second === undefined && (isTakenLane(fact) || lane.lane_end !== undefined) && [LANE_FACT_COPY.laneEnd, orEngine(lane.lane_end && LANE_FACT_COPY.ends[lane.lane_end.kind], known?.end && LANE_FACT_COPY.ends[known.end])],
                         (isTakenLane(fact) || lane.supply_rate !== undefined) && ['Supply rate', orEngine(lane.supply_rate === undefined ? undefined : perSecond(lane.supply_rate), known && perSecond(known.capacity))],
-                        ((copies > 1 && lane.ingredient !== null) || lane.sharing !== undefined) && [LANE_FACT_COPY.sharing, orEngine(lane.sharing && LANE_FACT_COPY.sharings[lane.sharing], known && LANE_FACT_COPY.sharings[known.sharing])],
+                        isSharingShown(lane, fact, copies) && [LANE_FACT_COPY.sharing, orEngine(lane.sharing && LANE_FACT_COPY.sharings[lane.sharing], known && LANE_FACT_COPY.sharings[known.sharing])],
                         exports && ['Consumed', lane.consumption_per_second === undefined ? 'Automatic' : perSecond(lane.consumption_per_second)],
                         exports && fact?.by_product === true && lane.ingredient !== null && ['By-product', LANE_FACT_COPY.byProductRate(itemLabel(lane.ingredient))],
                     ]} />

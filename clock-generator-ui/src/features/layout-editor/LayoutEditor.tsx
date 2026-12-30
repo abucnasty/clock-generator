@@ -13,6 +13,7 @@ import { EditorToolbar } from './EditorToolbar';
 import { EntitySettings } from './EntitySettings';
 import { entitiesOf, entityOfTarget } from './model/showTarget';
 import { ListTables } from './ListTables';
+import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { Register } from './Register';
@@ -47,7 +48,7 @@ const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, ad
     const { entities } = useBuildEditor();
     return <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         <Register filter={filter} onFilterChange={onFilterChange} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
-        {entities.length > 0 && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
+        {entities.length > 0 && advanced !== null && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
     </Box>;
 });
 
@@ -96,7 +97,9 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues]);
 
-    const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={advanced} />, [filter, advanced]);
+    const looks_only = view === 'diagram';
+    const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={looks_only ? null : advanced} />, [filter, advanced, looks_only]);
+    const setpoint = <SetpointBar research={research} rate_draft={rate_draft} />;
     if (view === 'list') return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
@@ -109,10 +112,10 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
-                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} rate_draft={rate_draft} />{register}</>}
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>{looks_only ? <LookOnly inset>{setpoint}</LookOnly> : setpoint}{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
-                {view === 'diagram' ? <EditorDiagram shown={diagram_view} onLeave={setDiagramView} /> : <><EditorToolbar /><EditorPicture state={state} /></>}
+                {looks_only ? <EditorDiagram shown={diagram_view} onLeave={setDiagramView} /> : <><EditorToolbar /><EditorPicture state={state} /></>}
             </Box>
         </Box>
     </EditorContext></BuildEditorContext>;

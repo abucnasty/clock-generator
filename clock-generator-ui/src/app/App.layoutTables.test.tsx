@@ -291,6 +291,48 @@ it('keeps the place and zoom of the Diagram while another view is open, and chan
     expect(saved()).toEqual(before);
 });
 
+it('shows the settings and the setpoint beside the Diagram without a way to change them', async () => {
+    const now = await open(cableBuild());
+    await show('Diagram');
+    const before = saved();
+    /** Every field, list and button of a group of settings refuses: a native one by its fieldset, a list by itself */
+    const tryAll = async (group: HTMLElement) => {
+        const controls = [...group.querySelectorAll<HTMLElement>('input, button, [role="combobox"]')];
+        for (const control of controls) {
+            const native = control.matches('input, button') && control.closest('fieldset')?.disabled === true;
+            expect(native || control.getAttribute('aria-disabled') === 'true', control.outerHTML).toBe(true);
+            await act(async () => { fireEvent.pointerDown(control); fireEvent.mouseDown(control); fireEvent.click(control); });
+            expect(screen.queryByRole('listbox')).toBeNull();
+        }
+        return controls.length;
+    };
+    expect(await tryAll(inEditor().getByLabelText('Setpoint'))).toBeGreaterThan(3);
+    expect(inEditor().queryByText('Advanced')).toBeNull();
+    await act(async () => { now().select([1]); });
+    expect(await tryAll(inEditor().getByLabelText('Crafting speed').closest('fieldset')!)).toBeGreaterThan(3);
+    expect(saved()).toEqual(before);
+    // the same fields take it in Layout
+    await show('Layout');
+    expect(inEditor().getByLabelText('Crafting speed').closest('fieldset')).toBeNull();
+    await act(async () => { fireEvent.change(inEditor().getByLabelText('Crafting speed'), { target: { value: '7' } }); });
+    expect(saved()).not.toEqual(before);
+});
+
+it('tells a fuel that was set from the one that the engine picks', async () => {
+    const now = await open(cableBuild());
+    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.entity;
+    await act(async () => { now().edit(placeEntities([{ name: 'stone-furnace', position: { x: x + 40.5, y: y + 0.5 } }, { name: 'electric-mining-drill', position: { x: x + 40, y: y + 3 } }])); });
+    await act(async () => { now().edit(setEntityAdditions([now().entities.find(({ kind }) => kind === 'drill')!.entity_number], { ore: itemRef('iron-ore') })); });
+    const furnace = () => now().entities.find(({ entity }) => entity.name === 'stone-furnace')!;
+    await waitFor(() => expect(furnace().row).toBeTruthy(), SLOW);
+    await show('List');
+    await click(button(/^Details of Machine 2/));
+    const fuel = () => inEditor().getAllByText('Fuel').find(({ tagName }) => tagName === 'DT')!.nextElementSibling!.textContent;
+    await waitFor(() => expect(fuel()).toMatch(/^Automatic/), SLOW);
+    await act(async () => { now().edit(setEntityAdditions([furnace().entity_number], { fuel: itemRef('coal') })); });
+    await waitFor(() => expect(fuel()).toBe('Coal'), SLOW);
+});
+
 it('shows machines that make the same in a grid as rows of numbers, with the selected one and its inserters under them', async () => {
     const now = await open(twoMachines('copper-cable'));
     await waitFor(() => expect(inEditor().getByRole('region', { name: 'Copper cable, 2 machines' })).toBeTruthy(), SLOW);
