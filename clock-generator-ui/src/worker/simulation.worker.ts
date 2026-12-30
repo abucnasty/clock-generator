@@ -15,6 +15,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
 import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
+import { backwardSchedulingAnswer } from './backwardScheduling';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
@@ -698,6 +699,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'check-selected':
         case 'neighbour-clocks':
         case 'takt-witness':
+        case 'backward-scheduling':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
 }
@@ -782,6 +784,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'takt-witness':
             await handleTaktWitness(request);
+            break;
+        case 'backward-scheduling':
+            await runStreaming(request, (options, config) => backwardSchedulingAnswer(request, config, options, { clock_generator, toRunView, screenText, postResponse }));
             break;
         case 'priced-proof':
             handlePricedProof(request);

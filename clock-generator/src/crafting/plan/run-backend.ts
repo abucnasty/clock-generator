@@ -16,10 +16,34 @@ import type { OutputBeltRun } from "../shared-lanes/output-belt-run";
 import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
 
+let seen_errors: SimulatorExecutionError[] | undefined;
+
 export class SimulatorExecutionError extends Error {
+    constructor(message: string) {
+        super(message);
+        seen_errors?.push(this);
+    }
+
     /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
     static fromRefusal(reason: string, panic: unknown): SimulatorExecutionError | undefined {
         return panic === true || /^no job /.test(reason) ? new SimulatorExecutionError(reason) : undefined;
+    }
+}
+
+/**
+ * Does the work and throws the first failure of the simulator in it, also one that the work caught and took for a build that cannot
+ * be planned. A member that the simulator refuses for a build (`answerRefusalOf`) is no failure.
+ */
+export function withSimulatorFailuresThrown<T>(work: () => T): T {
+    const outer = seen_errors, seen: SimulatorExecutionError[] = [];
+    seen_errors = seen;
+    try {
+        const value = work();
+        const failure = seen.find(it => !/^\w+ refused: /.test(it.message));
+        if (failure) throw failure;
+        return value;
+    } finally {
+        seen_errors = outer;
     }
 }
 
