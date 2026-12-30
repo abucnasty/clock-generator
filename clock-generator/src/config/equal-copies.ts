@@ -18,18 +18,19 @@ export interface EqualCopies {
 export function equalCopiesOf(given: Config): EqualCopies | null {
     if (given.setpoint.copies !== 1) return null;
     const { output_lines: _lines, ...rest } = given;
-    const { copy_offset: _offset, ...setpoint } = given.setpoint;
-    const whole: Config = { ...rest, setpoint, belts: given.belts.map(belt => {
+    const whole: Config = { ...rest, belts: given.belts.map(belt => {
         const { flow_direction: _flow, ...still } = belt;
         return still as typeof belt;
     }) };
     const plan = convertRepeatedUnits(whole, {}, 'loose');
     if (plan.kind === 'unavailable') return null;
     const { candidate, partners } = plan;
+    // the conversion measures the spacing from the places of the copies, whether the build states one or not
+    const { copy_offset: _measured, ...one_setpoint } = candidate.setpoint;
     const slowest = <T extends object>(kind: 'machine' | 'drill', rows: readonly (T & { id: number })[], speedOf: (row: T) => number, id: number): number =>
         Math.min(...rows.filter(row => partners[`${kind}:${id}`].includes(`${kind}:${row.id}`)).map(speedOf));
     const drills = given.drills?.configs ?? [];
-    return { count: plan.split, partners, one_copy: { ...candidate,
+    return { count: plan.split, partners, one_copy: { ...candidate, setpoint: one_setpoint,
         machines: candidate.machines.map(row => ({ ...row, crafting_speed: slowest('machine', given.machines, it => it.crafting_speed, row.id) })),
         ...(candidate.drills && { drills: { ...candidate.drills,
             configs: candidate.drills.configs.map(row => ({ ...row, speed_bonus: slowest('drill', drills, it => it.speed_bonus, row.id) })) } }) } };

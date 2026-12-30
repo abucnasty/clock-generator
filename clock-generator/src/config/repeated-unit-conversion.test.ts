@@ -868,4 +868,14 @@ describe('the equal copies of a build, for a clock of one of them', () => {
         expect(copies.one_copy.setpoint).not.toHaveProperty('copy_offset');
         copies.one_copy.belts.forEach(belt => expect(belt).not.toHaveProperty('flow_direction'));
     });
+
+    it('leaves out the spacing that the places of the copies give, which "Plan as" states', () => {
+        const build = written(it => {
+            it.machines.forEach((machine, at) => { machine.position = { x: 12 * at - 80.5, y: 3 }; });
+            it.inserters.forEach((inserter, at) => { inserter.position = { x: 12 * Math.floor(at / 2) - 80.5, y: at % 2 === 0 ? 1 : 5 }; });
+        });
+        const plan = planRepeatedUnitConversion(build);
+        expect(plan.kind === 'available' && plan.candidate.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
+        expect(equalCopiesOf(build)!.one_copy.setpoint).not.toHaveProperty('copy_offset');
+    });
 });

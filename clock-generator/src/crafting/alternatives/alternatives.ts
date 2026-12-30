@@ -634,7 +634,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             noteSlot(COORDINATED_SOURCES_MAKER, isExplored("coordinated_sources") ? "excluded" : "inapplicable", fluid ? "a fluid setpoint"
                 : ranked_ids.length === 0 ? "no clock is ranked to compose from" : "an explored strategy, made only where explore_strategies asks for it");
         if (!run_slots.includes(COPIES_LAYER_MAKER)) noteSlot(COPIES_LAYER_MAKER, found_before_composition ? "deferred" : "inapplicable",
-            found_before_composition ? "Find already has a qualifying clock" : fluid ? "a fluid setpoint" : "no equal copies");
+            found_before_composition ? "Find already has a qualifying clock" : fluid ? "a fluid setpoint"
+                : plan.context.regions?.equal_copies === undefined ? "no equal copies" : "no clock is ranked to list one beside");
         if (omission(REGION_LAYER_MAKER)?.status === "deferred")
             noteSlot(REGION_LAYER_MAKER, "deferred", "a stable clock with counted wake-ups is on offer (regionSearchIsNeeded)");
         else if (!run_slots.includes(REGION_LAYER_MAKER))
