@@ -1,5 +1,5 @@
 import type { MachineNode } from "../../data-types/planner-facts";
-import { itemKey, type BuildModel, type ModelInserter } from "./build-model";
+import { itemKey, ticksPerCraftOf, type BuildModel, type ModelInserter } from "./build-model";
 import { merged, mod, wrap, type InserterStarts, type TickRange } from "./clock-parts";
 
 /**
@@ -101,7 +101,7 @@ export function withSpareStarts(plan: SparePlan, windows: Windows, spare: SpareS
 function movedTogether(hands: readonly number[], { items: [{ key, hand, cycle }] }: ModelInserter, machine: MachineNode, leaving: readonly number[],
     sharers: number, period_ticks: number): number[] {
     const limit = machine.input_limits.limits.find(it => itemKey(it.item) === key)?.limit ?? 0;
-    const per_craft = machine.production.inputs.find(it => itemKey(it.item) === key)?.per_craft ?? 0;
+    const per_craft = machine.production.inputs.find(it => itemKey(it.item) === key)?.per_craft ?? 0, ticks_per_craft = ticksPerCraftOf(machine);
     // the first hand of the row is the one after the longest gap
     const gaps = hands.map((tick, index) => tick - (index ? hands[index - 1] : hands[hands.length - 1] - period_ticks));
     const from = gaps.indexOf(Math.max(...gaps));
@@ -113,7 +113,7 @@ function movedTogether(hands: readonly number[], { items: [{ key, hand, cycle }]
         const next = moved[moved.length - 1] + cycle;
         const too_much = (row_hands + 1) * sharers * hand - hand - (limit - 1);
         const follows = moved.length > 0 && next <= tick && !leaving.some(it => mod(it - next, period_ticks) < tick - next)
-            && (too_much <= 0 || next - row_start >= machine.production.ticks_per_craft * Math.ceil(too_much / per_craft) + 2);
+            && (too_much <= 0 || per_craft > 0 && ticks_per_craft.multiply(Math.ceil(too_much / per_craft)).compare(next - row_start - 2) <= 0);
         if (follows) {
             moved.push(next);
             row_hands++;

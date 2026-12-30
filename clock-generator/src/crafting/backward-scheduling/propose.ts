@@ -1,12 +1,13 @@
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { Config } from "../../config/schema";
+import { fraction } from "../../data-types/fraction";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
 import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { DistinctClocks, duesOf, envelope, gcd, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, duesOf, envelope, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
@@ -92,12 +93,12 @@ function ownWindowsOf(id: string, control: EnableControl, period_ticks: number):
 function planOf(config: Config): PeriodPlan {
     const model = modelOf(config), flows = flowsOf(config);
     balance(model, flows.hands);
-    const { ticks_numerator, ticks_denominator, cycles } = flows, divisor = gcd(ticks_numerator * cycles, ticks_denominator);
-    const period_ticks = ticks_numerator * cycles / divisor, output_cycles = cycles * ticks_denominator / divisor;
+    // as many times the output cycles as it takes to have whole ticks
+    const ticks = flows.ticks.multiply(flows.cycles), period_ticks = ticks.get_numerator, output_cycles = flows.cycles * ticks.get_denominator;
     const hands = new Map<string, number>();
     for (const [id, items] of flows.hands) {
         if (!id.startsWith("inserter")) continue;
-        const count = Math.round([...items.values()].reduce((sum, it) => sum + it, 0) * output_cycles);
+        const count = [...items.values()].reduce((sum, it) => sum.add(it), fraction(0)).multiply(output_cycles).round();
         if (count > 0) hands.set(id, count);
     }
     const own_windows: Windows = {};
@@ -110,7 +111,7 @@ function planOf(config: Config): PeriodPlan {
     }
     const terminals = terminalsOf(model, hands);
     return {
-        model, entity_registry: createEntityRegistryFromConfig(config), period_ticks, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
+        model, entity_registry: createEntityRegistryFromConfig(config), period_ticks, output_cycles, hands, flows: flows.hands, own_windows, terminals: terminals.map(it => it.id), judged: judgedOf(model, hands),
         dues: duesOf(terminals, hands, period_ticks),
     };
 }
@@ -127,10 +128,11 @@ function handPlanOrNull(config: Config, { model, flows }: PeriodPlan): HandPlan 
 }
 
 /** The calculated starts on whole ticks, null where an inserter gets none */
-function calculatedStarts({ period_ticks, hands }: PeriodPlan, hand_plan: HandPlan, with_drain: boolean): PlannedStarts | null {
+function calculatedStarts(plan: PeriodPlan, hand_plan: HandPlan, with_drain: boolean): PlannedStarts | null {
+    const { period_ticks, hands } = plan;
     let placed: ReturnType<typeof placeHands>;
     try {
-        placed = placeHands(hand_plan, Math.round(period_ticks / hand_plan.output_cycle.toDecimal()), with_drain);
+        placed = placeHands(hand_plan, plan, with_drain);
     } catch {
         return null;
     }
@@ -141,7 +143,7 @@ function calculatedStarts({ period_ticks, hands }: PeriodPlan, hand_plan: HandPl
         // takes on one tick are one start, which ends a hand where one of them does
         const ends = new Map<number, boolean>();
         for (const { tick, ends_hand } of takes) {
-            const start = mod(Math.floor(tick) + 1, period_ticks);
+            const start = mod(tick + 1, period_ticks);
             ends.set(start, ends_hand || ends.get(start) === true);
         }
         starts.set(id, inOrder([...ends].map(([tick, ends_hand]) => ({ tick, ends_hand }))));

@@ -5,6 +5,7 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { containerClockCases, containerClockConfig } from "../../../tests/game/builds/container-clock-fixtures";
+import { fraction } from "../../data-types/fraction";
 import { DEFAULT_WARMUP_WINDOW_CYCLES } from "../plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
@@ -55,8 +56,8 @@ const withOutputAlwaysOn = (config: Config, ...outputs: number[]): Config => ({
 function plannedHands(config: Config, cycle_ticks: number) {
     const model = modelOf(config), flows = flowsOf(config);
     balance(model, flows.hands);
-    const output_cycles = cycle_ticks * flows.ticks_denominator / flows.ticks_numerator;
-    const planned = new Map(model.inserters.map(({ id }) => [id, [...flows.hands.get(id)!.values()].reduce((sum, hands) => sum + hands, 0) * output_cycles]));
+    const output_cycles = fraction(cycle_ticks).divide(flows.ticks);
+    const planned = new Map(model.inserters.map(({ id }) => [id, [...flows.hands.get(id)!.values()].reduce((sum, hands) => sum.add(hands), fraction(0)).multiply(output_cycles).toDecimal()]));
     return { model, planned };
 }
 
@@ -204,8 +205,8 @@ describe("a build worked out by hand", () => {
         const model = modelOf(config), flows = flowsOf(config);
         balance(model, flows.hands);
         const plan = handPlanOf(config, model.facts, flows.hands);
-        const placed = placeHands(plan, Math.round(period_ticks / plan.output_cycle.toDecimal()), false);
-        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(it => Math.floor(it.tick))]));
+        const placed = placeHands(plan, { period_ticks, output_cycles: fraction(period_ticks).divide(flows.ticks).round() }, false);
+        return Object.fromEntries([...placed].map(([id, ticks]) => [id, ticks.map(it => it.tick)]));
     };
 
     it("gets its period, its hands and its windows, where one machine makes logistic science", async () => {
@@ -227,6 +228,15 @@ describe("a build worked out by hand", () => {
         const [first] = clocksOf(config);
         expect(first).toMatchObject({ window_cycle_ticks: 72, is_proven: true });
         expect(first.windows).toMatchObject({ "inserter:8": [[2, 65]], "inserter:9": [[0, 71]] });
+    });
+
+    it("gets each hand on the tick that the fractions give, where the decimals lie just below it", async () => {
+        const hands = calculated(await loadBuild(config_paths.ADVANCED_CIRCUIT_230), 6336);
+        // hand n of 253 leaves after n * 6336 / 253 ticks, or in the part of 11 hands that begins every 6336 / 23 ticks. As decimals: 3455.9999999999995
+        expect([138, 161, 207].map(hand => hands["inserter:7"][hand])).toEqual([3456, 4032, 5184]);
+        expect(hands["inserter:8"][195]).toBe(4896);
+        // and what one of them needs moves with it
+        expect(hands["inserter:3"][101]).toBe(3458);
     });
 
     /** Walks a clock on all copies, with their lanes between them: the output hands of each copy in a window cycle, and the longest pickup from a belt */
@@ -253,7 +263,7 @@ describe("a build worked out by hand", () => {
         expect(repeat).toBeGreaterThan(0);
         expect(lanes).toHaveLength(2);
         for (const { lane, takers } of lanes) {
-            expect(takers.map(it => it.ticks_from_entry - takers[0].ticks_from_entry)).toEqual(Array.from({ length: 11 }, (_, copy) => 48 * copy));
+            expect(takers.map(it => (it.parts_from_entry - takers[0].parts_from_entry) / lane.speed)).toEqual(Array.from({ length: 11 }, (_, copy) => 48 * copy));
             // one hand of 16 a period for each copy
             expect(lane.supply * 88).toBe(11 * 16);
         }
