@@ -182,7 +182,7 @@ export { drawBelt } from "../layout-build/edits/draw-belt";
 export { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "../layout-build/edits/entities";
 export type { GroupMove, NewEntity } from "../layout-build/edits/entities";
 export { setModules } from "../layout-build/edits/modules";
-export { withNumbers, withWholeSection } from "../layout-build/edits/of-read";
+export { withWholeSection } from "../layout-build/edits/of-read";
 export { editInOneStep } from "../layout-build/edits/one-step";
 export type { BeltAdditionPatch, BeltNotice, EditData, Edited, EditOutcome, EditPrototype, EditRefusal, EditRefusalCode, LayoutEdit, TileStep } from "../layout-build/edits/types";
 export { setValues } from "../layout-build/edits/values";

@@ -88,10 +88,15 @@ class Carrier {
         for (const copy of change.original_of.keys()) this.turned.add(copy);
     }
 
+    /** A statement as it is on a piece */
+    asOn(at: number, statement: Statement): Statement {
+        const { turned } = this.change;
+        return { ...(turned !== undefined && this.turned.has(at) ? turned(statement) : statement), at };
+    }
+
     /** States a field on a piece, and gives it as it is there */
     put(at: number, statement: Statement): Statement {
-        const { turned } = this.change;
-        const placed = { ...(turned !== undefined && this.turned.has(at) ? turned(statement) : statement), at };
+        const placed = this.asOn(at, statement);
         this.statements.push(placed);
         return placed;
     }
@@ -143,7 +148,7 @@ class Carrier {
     /**
      * One field of a belt on pieces that were moved away or copied: they take it along where their belt now states none. The end of
      * a lane goes only with a copy of the last piece, since that copy ends as the belt does. A copy of a whole belt that joins
-     * another one keeps what it states, so that the reader asks where the two disagree.
+     * another one keeps all that it states, so that the reader asks where the two disagree.
      */
     takeAlong(part: readonly number[], stated: readonly Statement[], end: number | undefined, is_whole: boolean): void {
         const originalOf = (piece: number) => this.change.original_of.get(piece) ?? piece;
@@ -151,10 +156,15 @@ class Carrier {
         if (said.length > 0 && !is_whole) return;
         const originals = new Map(part.map(piece => [originalOf(piece), piece]));
         const { statement, at } = this.nearestStatement([...originals.keys()], stated);
-        const has_end = end !== undefined && part.some(piece => this.change.original_of.get(piece) === end);
-        if (statement.field === "lane_end" && !has_end) return this.leaveOut(originals.get(at)!, statement);
         const own = stated.filter(one => originals.has(one.at));
-        for (const one of own.length > 0 ? own : [{ ...statement, at }]) if (!said.some(({ value }) => sameValue(value, one.value))) this.repeat(originals.get(one.at)!, one);
+        // a loop has no last piece, and a copy of all of it is the same loop
+        const has_end = end === undefined ? is_whole && own.length > 0 : originals.has(end);
+        if (statement.field === "lane_end" && !has_end) return this.leaveOut(originals.get(at)!, statement);
+        for (const one of own.length > 0 ? own : [{ ...statement, at }]) {
+            const piece = originals.get(one.at)!;
+            // the value as it is there: a direction turns with the copy
+            if (!said.some(({ value }) => sameValue(value, this.asOn(piece, one).value))) this.repeat(piece, one);
+        }
     }
 
     /** The statement that is nearest to a part, and the piece of the part that is nearest to it */

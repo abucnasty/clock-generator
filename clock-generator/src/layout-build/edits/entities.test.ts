@@ -4,7 +4,8 @@ import { arm, at, belts, blueprintOf, buildOf, DATA, readStored, type RawEntity 
 import type { LayoutBuild } from "../schema";
 import { editDataOf } from "./edit-data";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
-import { withNumbers, withWholeSection } from "./of-read";
+import { withWholeSection } from "./of-read";
+import { editInOneStep } from "./one-step";
 import type { Edited, LayoutEdit } from "./types";
 
 const EDIT_DATA = editDataOf(DATA);
@@ -110,14 +111,11 @@ describe("a chosen section", () => {
     });
 });
 
-it("a late answer gives a new inserter the number that the user saw, though another one is gone since", () => {
-    const first = buildOf(UNITS);
-    const build = { ...first, numbers: readStored(first).numbers };
-    const added = edit(build, placeEntities([{ name: "fast-inserter", position: { x: 2.5, y: -0.5 } }]));
-    const [inserter] = added.placed;
-    const answer = readStored(added.build).numbers;
-    expect(answer.inserters[inserter]).toBe(5);
-    const later = edit(added.build, removeEntities([13]), placeEntities([{ name: "fast-inserter", position: { x: 0.5, y: -0.5 } }]));
-    const { numbers } = readStored(withNumbers(later.build, answer, added.build, EDIT_DATA));
-    expect(numbers.inserters).toEqual({ 2: 1, 3: 2, 12: 3, [inserter]: 5, [later.placed[0]]: 6 });
+it("a new inserter with the entity number of a removed one does not get its number", () => {
+    const build = buildOf([arm(1, 0.5, 0.5), arm(2, 2.5, 0.5)], { numbers: { inserters: { 1: 7, 2: 9 } } });
+    const removed = removeEntities([2]), placed = placeEntities([{ name: "fast-inserter", position: { x: 5.5, y: 0.5 } }]);
+    for (const outcome of [edit(build, removed, placed), edit(build, editInOneStep([removed, placed]))]) {
+        expect(outcome.placed).toEqual([2]);
+        expect(outcome.build.numbers).toEqual({ inserters: { 1: 7 } });
+    }
 });

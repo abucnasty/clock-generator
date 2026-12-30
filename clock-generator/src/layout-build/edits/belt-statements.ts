@@ -57,34 +57,54 @@ export function trueNotices(notices: readonly BeltNotice[], statements: readonly
     return [...result.values()];
 }
 
-const marked = (kind: BeltNotice["kind"], field: string) => `${kind} ${field}`;
-
-/**
- * The statements with a mark beside each one that has a notice. A mark is a field like any other, so the next edit of the same
- * step carries it by the same rules: to another tile, to the other lane, to each part and to a copy.
- */
-export function withMarks(statements: readonly Statement[], notices: readonly BeltNotice[]): Statement[] {
-    return [...statements, ...notices.map(({ kind, entity_number: at, lane, field }): Statement =>
-        ({ at, lane, field: marked(kind, field), value: kind === "calculated" ? true : statements.find(one => one.at === at && one.lane === lane && one.field === field)?.value }))];
-}
-
 const END_FIELDS: readonly EndField[] = ["supply_rate", "export_rate", "lane_end"];
 
-/** The statements without the marks, and the notices that the marks stand for */
-export function withoutMarks(all: readonly Statement[], lineOf: (piece: number) => number): { statements: Statement[]; notices: BeltNotice[] } {
-    const kinds = new Map(END_FIELDS.flatMap(field => (["repeated", "calculated"] as const).map(kind => [marked(kind, field), { kind, field }] as const)));
-    const statements = all.filter(({ field }) => !kinds.has(field));
-    const notices = all.flatMap((mark): BeltNotice[] => {
-        const known = kinds.get(mark.field);
-        if (known === undefined || mark.lane === 0) return [];
-        if (known.kind === "repeated") {
-            // a belt that is whole again states the value beside the one that was repeated
-            const same = (field: string) => all.filter(one => one.field === field && one.lane === mark.lane && one.value === mark.value && lineOf(one.at) === lineOf(mark.at)).length;
-            if (same(known.field) !== same(mark.field)) return [];
-        }
-        return [{ ...known, entity_number: mark.at, lane: mark.lane }];
+/**
+ * A mark is a field beside the others that only the edits of one step see, so each of them carries it by the same rules: to another
+ * tile, to the other lane, to each part and to a copy. `origin` tells which statement of the build at the start a value comes from.
+ */
+type MarkKind = BeltNotice["kind"] | "origin";
+const markOf = (kind: MarkKind, field: EndField) => `${kind} ${field}`;
+const MARKS = new Map(END_FIELDS.flatMap(field => (["repeated", "calculated", "origin"] as const).map(kind => [markOf(kind, field), { kind, field }] as const)));
+
+export const hasMarks = (statements: readonly Statement[]): boolean => statements.some(({ field }) => MARKS.has(field));
+
+/**
+ * The statements after an edit with the marks of its notices, and an origin for each statement about an end that has none yet. Of
+ * a repeated value the mark has the value. `edit` keeps the origins of two edits apart.
+ */
+export function withMarks(statements: readonly Statement[], notices: readonly BeltNotice[], edit: number): Statement[] {
+    const isAt = (one: Statement, at: number, lane: number, field: string) => one.at === at && one.lane === lane && one.field === field;
+    const marks = notices.map(({ kind, entity_number: at, lane, field }): Statement =>
+        ({ at, lane, field: markOf(kind, field), value: kind === "calculated" ? true : statements.find(one => isAt(one, at, lane, field))?.value }));
+    // a repeated value without an origin comes from a step inside this one, which has compared the two already
+    const origins = statements.flatMap(({ at, lane, field }): Statement[] => {
+        if (!isEndField(field) || [...statements, ...marks].some(one => isAt(one, at, lane, markOf("origin", field)) || isAt(one, at, lane, markOf("repeated", field)))) return [];
+        return [{ at, lane, field: markOf("origin", field), value: `${edit}:${at}:${lane}` }];
     });
-    return { statements, notices };
+    return [...statements, ...marks, ...origins];
+}
+
+/** The statements without the marks, and the notices that the marks stand for and that are true at the end of the step */
+export function withoutMarks(all: readonly Statement[], lineOf: (piece: number) => number): { statements: Statement[]; notices: BeltNotice[] } {
+    const statements = all.filter(({ field }) => !MARKS.has(field));
+    const notices = all.flatMap((mark): BeltNotice[] => {
+        const known = MARKS.get(mark.field);
+        if (known === undefined || known.kind === "origin" || mark.lane === 0) return [];
+        const { kind, field } = known;
+        const line = lineOf(mark.at);
+        const on = (name: string, one: Statement) => one.field === name && one.lane === mark.lane && lineOf(one.at) === line;
+        if (kind === "repeated") {
+            // a belt that is whole again states the value beside the one that was repeated
+            const same = (name: string) => all.filter(one => on(name, one) && one.value === mark.value).length;
+            if (same(field) !== same(mark.field)) return [];
+            // and where the first belt is gone, the value is said once
+            const origins = new Set(all.filter(one => on(markOf("origin", field), one)).map(({ value }) => value));
+            if (origins.size > 0 && !all.some(one => one.field === markOf("origin", field) && origins.has(one.value) && lineOf(one.at) !== line)) return [];
+        }
+        return [{ kind, field, entity_number: mark.at, lane: mark.lane }];
+    });
+    return { statements, notices: trueNotices(notices, statements, lineOf) };
 }
 
 /** What was said about one end of its belt: another part of the belt, or a copy, that states it too is worth a word */

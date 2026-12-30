@@ -262,7 +262,8 @@ are for a belt that does not stay whole:
 - **Belt moved in part**: the tiles that did not move keep all that was stated, but `lane_end` goes with the last tile. The moved
   tiles, and copied tiles, take the rest along by the same rules, but not a field that their new belt already states. A copy of the
   last tile also gets the `lane_end`, with a `repeated` notice.
-- **Copy of a whole belt**: it keeps all that was stated, also where it joins another belt.
+- **Copy of a whole belt**: it keeps all that was stated, also where it joins another belt. A copy that makes its own belt longer
+  states nothing new.
 - **Belt moved as a whole**: its additions stay on it, also where it joins another belt.
 - **Joined belts**: each keeps what it states. A conflict is a question of the reader and never a refusal.
   `setBeltAdditions` answers it: it states a field on one tile and removes it from the other tiles of the belt.
@@ -277,9 +278,11 @@ When the last entity of `section.entities` is removed, the edit removes `section
 the user, a selected section would become the whole blueprint. `withWholeSection` puts all machines, drills, chests and inserters
 that belong to the selected entities into the list. If the user then removes one of them, the others stay selected.
 
-An edit gives no numbers. The next read does. `withNumbers` puts the numbers of a late read into a build that has
-changed since. It changes no number that the build has. It also needs the build that was read, to find the belt tiles that left
-their belt since.
+An edit gives no numbers. The next read does. The page has one duty here: it applies a read only if it is a read of its current
+build. It then stores the complete table of numbers in that build and shows the rows. It drops every other read, with its rows and
+its numbers. So each number that a user saw is in the build before the next edit.
+
+A new entity can get the entity number of a removed one. It does not get its row number, because the edit removes that entry.
 
 A belt keeps its number while a tile of it stays. A tile that is moved away from it gets another number. A belt that other tiles
 are moved to keeps its own number.
