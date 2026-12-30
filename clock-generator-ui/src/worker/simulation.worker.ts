@@ -23,7 +23,7 @@ import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
 import { createWorkerCore } from './workerCore';
 import { preflightOf } from './coreSession';
 
-import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
+import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, insertersOf, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
 
 type ClockGenerator = WorkerClockGenerator;
 
@@ -415,15 +415,6 @@ function withoutDestroyedFluidSetpoint(config: unknown): unknown {
     return isItemRef(item) && item.quality === 'normal' && FLUIDS.has(item.name)
         ? { ...config, setpoint: { ...setpoint, item: null } }
         : config;
-}
-
-/** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */
-function insertersOf(lanes: () => readonly { inserter_ids: readonly number[] }[]): number[] {
-    try {
-        return [...new Set(lanes().flatMap(lane => lane.inserter_ids))].sort((a, b) => a - b);
-    } catch {
-        return [];
-    }
 }
 
 function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
