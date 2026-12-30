@@ -1,6 +1,6 @@
 import type { Config } from "../../config/schema";
 import {
-    fillTicksOf, missesAMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited, wiredPlacesOf,
+    fillTicksOf, aMinute, openTicksOf, stopTicksOf, TickLimitError, unlessLimited, wiredPlacesOf,
     type Candidate, type ClockChecks, type CopiesResult, type LimitedWalks, type PeriodPlan, type Place, type WalkStart, type Windows,
 } from "./clock-checks";
 import { DistinctClocks, lossesOf, type TickRange } from "./clock-parts";
@@ -118,19 +118,20 @@ export class CopiesChecks {
             if (count !== undefined) hands.set(id, count * window_cycle_ticks / this.plan.period_ticks);
         }
         const at_lanes = model.inserters.filter(it => it.source.kind === "lane" && hands.has(it.id));
-        let longest_pickup = 0, misses = 0;
+        let longest_pickup = 0, misses = 0, wakeups = 0;
         for (const newLanes of ways) {
             const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-                { cold: true, windows: own_windows, wired_places, cycles, stop, shared_lanes: newLanes() }, model);
+                { cold: true, windows: own_windows, wired_places, cycles, stop, shared_lanes: newLanes(), counts_wakeups: !stop }, model);
             const last = lastHalfOf(run);
             for (const cycle of run.record.slice(-last)) {
                 for (const { id } of at_lanes) for (const { start, end } of cycle.get(id) ?? []) longest_pickup = Math.max(longest_pickup, end - start);
             }
-            misses = Math.max(misses, missesAMinute(run, last, window_cycle_ticks) / copies);
+            misses = Math.max(misses, aMinute(run.misses, last, window_cycle_ticks) / copies);
+            wakeups = Math.max(wakeups, aMinute(run.wakeups, last, window_cycle_ticks) / copies);
             const shortfall = this.shortfallOf(run, hands);
-            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, longest_pickup, holds_alone: null, recovers: null };
+            if (shortfall !== null) return { holds: false, output_share: shortfall, misses, wakeups, longest_pickup, holds_alone: null, recovers: null };
         }
-        return { holds: true, output_share: 1, misses, longest_pickup, holds_alone: null, recovers: null };
+        return { holds: true, output_share: 1, misses, wakeups, longest_pickup, holds_alone: null, recovers: null };
     }
 
     private cyclesOf(window_cycle_ticks: number): number {
