@@ -1,6 +1,6 @@
 import type { LaneItems } from 'clock-generator/browser';
 import { beltColour } from './layoutColours';
-import { paintText, paintThing, RUN, type Painter, type Point } from './layoutPainter';
+import { lanesOf, paintText, paintThing, RUN, type Painter, type Point } from './layoutPainter';
 import type { RoutePiece, RouteScene, UndergroundLink } from './layoutRouteScene';
 
 /** The centre line of a piece in tiles: from where its items come in to where they leave, through `via` on a curve */
@@ -71,7 +71,7 @@ function sideTracksOf(piece: RoutePiece, offset: number): PieceTrack[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // The picture
 
-const BODY = '#353e47', LANE = '#444e59', RIB = '#303943', TEXTURE = '#17202b', HOUSING = '#232b32', HOOD = '#1b2129', SHADE = '#05090c', ARROW_EDGE = '#192129';
+const BODY = '#353e47', LANE = '#444e59', RIB = '#303943', TEXTURE = '#17202b', HOUSING = '#232b32', HOOD = '#1b2129', SHADE = '#05090c', ARROW_EDGE = '#192129', WAYS = '#cad3da';
 /** The belts of the overview, where a tile is too small for more */
 const FAR = '#8290a5';
 export const UNKNOWN_ITEM = '#ffe162';
@@ -114,8 +114,10 @@ function grouped<Thing>(things: readonly Thing[], keyOf: (thing: Thing) => strin
 
 /** Whether a tile has an arrow: each second one, and each piece that is not a straight belt */
 const hasArrow = (piece: RoutePiece) => piece.kind !== 'belt' || isCurve(piece) || (Math.floor(piece.x) + Math.floor(piece.y)) % 2 === 0;
-/** A straight belt tile: the only one that is long enough for items */
-export const showsItems = (piece: RoutePiece) => piece.kind === 'belt' && !isCurve(piece) && RUN[piece.direction] !== undefined;
+const isStraight = (piece: RoutePiece) => piece.kind === 'belt' && !isCurve(piece) && RUN[piece.direction] !== undefined;
+/** What can show items: a belt, and the open half of an underground belt */
+export const showsItems = (piece: RoutePiece) => (piece.kind === 'belt' || piece.kind === 'underground') && RUN[piece.direction] !== undefined;
+const holdsItems = (lane: LaneItems | undefined) => lane !== undefined && (lane.items.length > 0 || lane.not_known === true);
 /** From this size a long belt has items on each of its tiles, and the ticks of its type are shown */
 const CLOSE_PX = 36;
 const LONG_BELT = 10;
@@ -155,7 +157,7 @@ export function paintPieces(painter: Painter, pieces: readonly RoutePiece[]) {
     }
     if (look.belts.direction) for (const [colour, group] of by_colour) paintArrows(painter, group, colour);
     if (lod !== 'detail') return;
-    if (scale >= CLOSE_PX) for (const [colour, group] of grouped(pieces.filter(showsItems), piece => tierOf(piece.name).colour)) {
+    if (scale >= CLOSE_PX) for (const [colour, group] of grouped(pieces.filter(isStraight), piece => tierOf(piece.name).colour)) {
         ctx.strokeStyle = colour;
         ctx.lineWidth = 1.5 * unit;
         ctx.beginPath();
@@ -199,20 +201,34 @@ function paintHood(painter: Painter, piece: RoutePiece) {
     }
 }
 
-/** The bar across both halves of a splitter */
+/** The bar across both halves of a splitter with the ways through it; where one side goes first, the ways of the other are faint and an arrow marks it */
 function paintHousing(painter: Painter, piece: RoutePiece) {
-    const { ctx, unit } = painter;
-    const at = localOf(painter, piece);
-    polygon(ctx, [at(-9, -30), at(2, -30), at(2, 30), at(-9, 30)]);
+    const { ctx, unit, lod } = painter;
+    const at = localOf(painter, piece), { input, output } = piece.priority ?? {};
+    polygon(ctx, [at(-9, -30), at(7, -30), at(7, 30), at(-9, 30)]);
     ctx.fillStyle = HOOD;
     ctx.fill();
     ctx.strokeStyle = edgeColourOf(painter, piece);
     ctx.lineWidth = 2 * unit;
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(...at(-3.5, -26));
-    ctx.lineTo(...at(-3.5, 26));
-    ctx.stroke();
+    const sides = ['left', 'right'] as const;
+    const across = (side: 'left' | 'right') => side === 'left' ? -16 : 16;
+    ctx.strokeStyle = WAYS;
+    ctx.lineWidth = Math.max(1, 2.6 * unit);
+    for (const from of sides) for (const to of sides) {
+        ctx.globalAlpha = (input ?? from) === from && (output ?? to) === to ? 1 : 0.35;
+        ctx.beginPath();
+        ctx.moveTo(...at(-12, across(from)));
+        ctx.lineTo(...at(7, across(to)));
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (lod !== 'detail') return;
+    ctx.fillStyle = WAYS;
+    for (const [side, along] of [[input, -14], [output, 5]] as const) if (side !== undefined) {
+        polygon(ctx, [at(along, across(side) - 7), at(along + 9, across(side)), at(along, across(side) + 7)]);
+        ctx.fill();
+    }
 }
 
 function paintArrows(painter: Painter, pieces: readonly RoutePiece[], colour: string) {
@@ -221,7 +237,9 @@ function paintArrows(painter: Painter, pieces: readonly RoutePiece[], colour: st
     for (const piece of pieces) {
         if (RUN[piece.direction] === undefined || !hasArrow(piece)) continue;
         const at = localOf(painter, piece);
-        const along = piece.kind === 'splitter' ? 9 : piece.kind !== 'belt' ? (piece.end === 'output' ? 10 : -10) : lod === 'detail' && look.belts.items && showsItems(piece) ? 6 : 0;
+        const beside_items = lod === 'detail' && look.belts.items;
+        const under = beside_items && lanesOf(piece, painter.answers)?.some(holdsItems) ? -6 : 10;
+        const along = piece.kind === 'splitter' ? 11 : piece.kind !== 'belt' ? (piece.end === 'output' ? under : -under) : beside_items && isStraight(piece) ? 6 : 0;
         for (const right of piece.kind === 'splitter' ? [-16, 16] : [0]) {
             ctx.moveTo(...at(along - 3, right - 5));
             ctx.lineTo(...at(along + 2, right));
@@ -235,40 +253,73 @@ function paintArrows(painter: Painter, pieces: readonly RoutePiece[], colour: st
     }
 }
 
-const single = new WeakMap<RouteScene, ReadonlySet<RoutePiece>>();
-/** The straight tiles with no other one of their belt before or after them, such as between two underground belts */
-function singleTilesOf(scene: RouteScene): ReadonlySet<RoutePiece> {
-    const kept = single.get(scene);
-    if (kept !== undefined) return kept;
-    const straight = scene.pieces.filter(showsItems);
-    const at = new Map(straight.map(piece => [`${piece.x},${piece.y}`, piece.line]));
-    const alone = new Set(straight.filter(({ x, y, line, direction }) => {
-        const [dx, dy] = RUN[direction];
-        return at.get(`${x - dx},${y - dy}`) !== line && at.get(`${x + dx},${y + dy}`) !== line;
-    }));
-    single.set(scene, alone);
-    return alone;
+type ChosenBelts = readonly [ReadonlySet<RoutePiece>, ReadonlySet<RoutePiece>];
+const chosen = new WeakMap<RouteScene, { answers: Painter['answers']; belts: ChosenBelts }>();
+/**
+ * The belts that show what a lane holds whatever stands on them, so that no visible stretch of it looks empty: one for each
+ * stretch that has neither an underground end nor a straight tile without an arrow, which show their items anyway.
+ */
+function chosenOf({ scene, answers }: Pick<Painter, 'scene' | 'answers'>): ChosenBelts {
+    const kept = chosen.get(scene);
+    if (kept !== undefined && kept.answers === answers) return kept.belts;
+    const at = new Map(scene.pieces.filter(showsItems).map(piece => [`${piece.x},${piece.y}`, piece]));
+    const made = ([0, 1] as const).map(lane => {
+        const holds = (piece: RoutePiece) => holdsItems(lanesOf(piece, answers)?.[lane]);
+        const nextOf = (piece: RoutePiece) => {
+            if (piece.kind === 'underground' && piece.end !== 'output') return undefined;
+            const [dx, dy] = RUN[piece.direction];
+            const next = at.get(`${piece.x + dx},${piece.y + dy}`);
+            return next?.line === piece.line && holds(next) && !(next.kind === 'underground' && next.end === 'output') ? next : undefined;
+        };
+        const holding = [...at.values()].filter(holds);
+        const follows = new Set(holding.map(nextOf));
+        const seen = new Set<RoutePiece>(), picked = new Set<RoutePiece>();
+        // the last ones are of belts that run in a circle
+        for (const start of [...holding.filter(piece => !follows.has(piece)), ...holding]) {
+            const stretch: RoutePiece[] = [];
+            for (let piece: RoutePiece | undefined = start; piece !== undefined && !seen.has(piece); piece = nextOf(piece)) {
+                seen.add(piece);
+                stretch.push(piece);
+            }
+            if (stretch.length === 0 || stretch.some(piece => piece.kind === 'underground' || (isStraight(piece) && !hasArrow(piece)))) continue;
+            const straight = stretch.filter(isStraight), from = straight.length > 0 ? straight : stretch;
+            picked.add(from[from.length >> 1]);
+        }
+        return picked;
+    });
+    const belts = [made[0], made[1]] as const;
+    chosen.set(scene, { answers, belts });
+    return belts;
 }
 
-/** What each lane of a straight tile holds. Where a lane can hold several, the tiles along the belt show them in turn */
+/** What each lane of a belt holds. Where a lane can hold several, the tiles along the belt show them in turn */
 function paintLanes(painter: Painter, piece: RoutePiece) {
-    if (piece.lanes === undefined || !showsItems(piece)) return;
+    const lanes = showsItems(piece) ? lanesOf(piece, painter.answers) : undefined;
+    if (lanes === undefined) return;
     const { unit, scale, scene, look } = painter;
+    const under = piece.kind === 'underground', straight = isStraight(piece);
     const arrow = look.belts.direction && hasArrow(piece);
-    const dense = scale >= CLOSE_PX || (scene.by_line.get(piece.line)?.length ?? 0) <= LONG_BELT || singleTilesOf(scene).has(piece);
-    if (arrow && !dense) return;
+    const dense = scale >= CLOSE_PX || (scene.by_line.get(piece.line)?.length ?? 0) <= LONG_BELT;
+    const each = under || (straight && (dense || !arrow));
     const tile = Math.floor(piece.x) + Math.floor(piece.y);
     const turn = Math.abs(look.belts.direction && !dense ? Math.floor(tile / 2) : tile);
     const at = localOf(painter, piece);
-    piece.lanes.forEach((lane: LaneItems, index) => {
+    const size = (under ? 11.5 : straight ? 14 : 12) * unit;
+    lanes.forEach((lane, index) => {
         const shown = [...lane.items, ...(lane.not_known === true ? [null] : [])];
-        if (shown.length === 0) return;
+        if (shown.length === 0 || !(each || chosenOf(painter)[index].has(piece))) return;
         const item = shown[turn % shown.length];
         // lane 1 is on the left looking the way the belt runs
-        const [x, y] = at(arrow ? -8 : 0, index === 0 ? -7.1 : 7.1);
-        if (item === null) paintText(painter, '?', x, y, 14 * unit, UNKNOWN_ITEM);
-        else paintThing(painter, item, x, y, 14 * unit);
+        const [x, y] = isCurve(piece) ? enteringAt(painter, laneTracksOf(piece)[index]) : at(under ? (piece.end === 'output' ? 10 : -10) : arrow ? -8 : 0, index === 0 ? -7.1 : 7.1);
+        if (item === null) paintText(painter, '?', x, y, size, UNKNOWN_ITEM);
+        else paintThing(painter, item, x, y, size);
     });
+}
+
+/** A point a quarter of the way along the track of a curve, before its arrow */
+function enteringAt({ sx, sy }: Painter, { from, to, via = from }: PieceTrack): [number, number] {
+    const mix = (a: number, b: number, c: number) => 0.5625 * a + 0.375 * b + 0.0625 * c;
+    return [sx(mix(from.x, via.x, to.x)), sy(mix(from.y, via.y, to.y))];
 }
 
 /** The two dashed lines between the ends of each underground belt */

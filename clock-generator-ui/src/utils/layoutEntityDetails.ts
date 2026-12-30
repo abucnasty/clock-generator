@@ -36,12 +36,12 @@ function modulesOf({ name, items }: BlueprintEntity): SceneBox['modules'] {
     return modules;
 }
 
-/** What the blueprint alone says of an entity, before anything is read of the build */
-function ownDetailsOf(entity: BlueprintEntity): EntityDetails {
+/** What the blueprint and its additions say of an entity, before anything is read of the build. `circuit_filters` stand in place of its own items: whether they are let through or kept out stays the blueprint's */
+function ownDetailsOf(entity: BlueprintEntity, circuit_filters?: readonly ItemRef[]): EntityDetails {
     const { name, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
     const kind = entityKindOf(name);
     if (kind === 'inserter') {
-        const items = use_filters === true ? listOf(entity.filters).flatMap(itemOf) : [];
+        const items = circuit_filters ?? (use_filters === true ? listOf(entity.filters).flatMap(itemOf) : []);
         return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
@@ -69,13 +69,12 @@ interface BuildPictureInput {
  */
 export function entitySceneInputOf({ build, read, rates }: BuildPictureInput): Required<EntitySceneInput> {
     const entities = (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
-    const details = new Map(entities.map(entity => [entity.entity_number, ownDetailsOf(entity)]));
+    const details = new Map(entities.map(entity => [entity.entity_number, ownDetailsOf(entity, build.additions?.entities?.[entity.entity_number]?.filters)]));
     const add = (entity_number: number, more: EntityDetails) => {
         const known = details.get(entity_number);
         if (known !== undefined) details.set(entity_number, { ...known, ...more });
     };
     for (const [entity_number, rate] of rates ?? []) add(entity_number, { rate });
-    for (const [entity_number, { filters }] of Object.entries(build.additions?.entities ?? {})) if (filters !== undefined) add(Number(entity_number), { filters: { items: filters } });
     const numbers = read?.numbers ?? build.numbers;
     for (const table of [numbers?.machines, numbers?.drills, numbers?.inserters, numbers?.chests, numbers?.belts]) {
         for (const [entity_number, number] of Object.entries(table ?? {})) add(Number(entity_number), { number });

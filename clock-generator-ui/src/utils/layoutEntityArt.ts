@@ -92,7 +92,7 @@ function paintSlots(painter: Painter, modules: readonly ({ name: string; quality
     });
 }
 
-/** What the import reads nothing of: a pole as a ring, a pipe as a dot, anything else by its icon */
+/** What the import reads nothing of: a pole as a ring, a pipe or anything else of one tile, such as a lamp, as a dot, and what is larger by its icon */
 function paintOther(painter: Painter, box: SceneBox, { left, top, w, h }: Sides) {
     const { ctx, unit } = painter;
     const x = left + w / 2, y = top + h / 2;
@@ -102,7 +102,7 @@ function paintOther(painter: Painter, box: SceneBox, { left, top, w, h }: Sides)
         ctx.beginPath();
         ctx.arc(x, y, 6 * unit, 0, 2 * Math.PI);
         ctx.stroke();
-    } else if (/(^|-)pipe(-|$)/.test(box.name)) dot(ctx, x, y, 5 * unit, '#3f4a5a');
+    } else if (/(^|-)pipe(-|$)/.test(box.name) || (box.width <= 1 && box.height <= 1)) dot(ctx, x, y, 5 * unit, '#3f4a5a');
     else {
         paintPlate(painter, left + unit, top + unit, w - 2 * unit, h - 2 * unit, 3 * unit, QUIET, QUIET_EDGE, Math.max(1, unit));
         ctx.globalAlpha = 0.7;

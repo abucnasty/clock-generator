@@ -31,6 +31,19 @@ it('shows the recipe, the filters and the modules in their slots before the buil
     expect([pieces.size, lines.length]).toEqual([0, 0]);
 });
 
+it('puts the items that stand for a circuit in the place of the own ones, and keeps out what the blueprint keeps out', () => {
+    const filtersOf = (own: object, filters?: ReturnType<typeof itemRef>[]) => {
+        const build = withModules(filters && { additions: { entities: { 2: { filters } } } });
+        Object.assign((build.blueprint.entities as { entity_number: number }[]).find(entity => entity.entity_number === 2)!, own);
+        return entitySceneInputOf({ build, read: null }).details.get(2)?.filters;
+    };
+    const stone = { use_filters: true, filter_mode: 'blacklist', filters: [{ index: 1, name: 'stone', quality: 'normal' }] };
+    expect(filtersOf(stone)).toEqual({ items: [itemRef('stone')], excludes: true });
+    expect(filtersOf(stone, [itemRef('copper-plate')])).toEqual({ items: [itemRef('copper-plate')], excludes: true });
+    expect(filtersOf({ ...stone, filters: [] }, [itemRef('copper-plate')])).toEqual({ items: [itemRef('copper-plate')], excludes: true });
+    expect(filtersOf(stone, [])).toBeUndefined();
+});
+
 it('adds the numbers, the speeds, the hands, the reach of a beacon and what is on each lane from the read', () => {
     const build = withModules();
     const read = readOf(build);

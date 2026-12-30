@@ -11,6 +11,9 @@ export interface PlacedEntity {
     direction?: number;
     /** How a vehicle stands: a part of a whole turn, 0 for north */
     orientation?: number;
+    /** The side of a splitter that goes first, looking the way it runs */
+    input_priority?: string;
+    output_priority?: string;
     /** Which end of an underground belt or a loader it is, `input` when left out */
     type?: string;
 }
@@ -57,6 +60,12 @@ const BOX_DETAILS = ['corner', 'quality', 'modules', 'rate', 'speed', 'productiv
 const given = <Key extends keyof EntityDetails>(details: EntityDetails, keys: readonly Key[]) =>
     Object.fromEntries(keys.flatMap(key => details[key] === undefined ? [] : [[key, details[key]]])) as Pick<EntityDetails, Key>;
 
+function priorityOf({ input_priority, output_priority }: PlacedEntity): Pick<RoutePiece, 'priority'> {
+    const sideOf = (side: string | undefined) => side === 'left' || side === 'right' ? side : undefined;
+    const input = sideOf(input_priority), output = sideOf(output_priority);
+    return input === undefined && output === undefined ? {} : { priority: { ...(input && { input }), ...(output && { output }) } };
+}
+
 /** One entity as an item of a scene, such as the one a tool holds before it stands anywhere */
 export function sceneItemOf(entity: PlacedEntity, details: EntityDetails = {}, joined?: Pick<RoutePiece, 'line' | 'shape' | 'partner'>): SceneItem {
     const { entity_number, name, position: { x, y }, direction = 0 } = entity;
@@ -71,6 +80,7 @@ export function sceneItemOf(entity: PlacedEntity, details: EntityDetails = {}, j
     if (kind === 'belt' || kind === 'underground' || kind === 'splitter' || kind === 'loader') {
         return { kind: 'piece', key, rect, ...marks, piece: {
             entity_number, name, kind, x, y, ...size, direction, line: entity_number, ...joined, ...given(details, ['lanes']),
+            ...(kind === 'splitter' ? priorityOf(entity) : {}),
             ...(kind === 'underground' || kind === 'loader' ? { end: entity.type === 'output' ? 'output' : 'input' } : {}),
         } };
     }

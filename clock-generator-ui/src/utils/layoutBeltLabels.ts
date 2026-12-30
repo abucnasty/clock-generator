@@ -2,7 +2,7 @@ import { LAYOUT_TILE_PX } from './layoutBounds';
 import { showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
 import { beltColour } from './layoutColours';
 import type { PictureLook } from './layoutLook';
-import { dot, INK, paintPlate, paintText, paintThing, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
+import { dot, INK, lanesOf, paintPlate, paintText, paintThing, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
 import type { RouteCamera, ViewBox, ViewSize } from './layoutRouteCamera';
 import type { RoutePiece, RouteScene } from './layoutRouteScene';
 
@@ -28,7 +28,7 @@ const CLEAR = 2, EDGE_ROOM = 3;
 /** At most so many items of a lane; the rest is a number */
 const LANE_ICONS = 3;
 
-interface NumberedBelt { first: number; place: number; tiles: RoutePiece[]; lanes: readonly [Thing[], Thing[]] | null; not_known: readonly [boolean, boolean]; shown: boolean; stacks: readonly [number | null, number | null] }
+interface NumberedBelt { first: number; place: number; tiles: RoutePiece[]; lanes: readonly [Thing[], Thing[]] | null; not_known: readonly [boolean, boolean]; shows: boolean; stacks: readonly [number | null, number | null] }
 /** The tiles of the beacons are apart: a label keeps clear of them only while they are drawn with their modules */
 interface LabelGround { belts: NumberedBelt[]; taken: Set<number>; beacons: Set<number>; machines: Set<number> }
 
@@ -66,7 +66,7 @@ function groundOf(scene: RouteScene): LabelGround {
         const open = ([0, 1] as const).map(lane => pieces.some(piece => piece.lanes?.[lane].not_known === true));
         const known = pieces.some(piece => piece.lanes !== undefined);
         return [{ first, place, tiles: [start, ...pieces.filter(piece => piece !== start)], lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
-            shown: pieces.some(piece => piece.lanes !== undefined && showsItems(piece)), stacks }];
+            shows: pieces.some(showsItems), stacks }];
     });
     const ground = { belts, taken, beacons, machines };
     grounds.set(scene, ground);
@@ -85,10 +85,10 @@ interface BeltLabelInput {
 }
 
 /** What a label says, and how large that makes it */
-function contentsOf({ first, place, lanes, not_known, shown, stacks }: NumberedBelt, { look, lod, answers }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
-    const answered = lanes === null ? answers?.get(first)?.lanes : undefined;
+function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
+    const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
     // the belt shows its items itself, but from afar, or where no tile of it is long enough
-    const with_items = look.belts.items && (lod !== 'detail' || !shown);
+    const with_items = look.belts.items && (lod !== 'detail' || !shows);
     const parts: LabelPart[] = [];
     let right = PAD;
     if (look.belts.numbers) {
@@ -98,13 +98,16 @@ function contentsOf({ first, place, lanes, not_known, shown, stacks }: NumberedB
     }
     const start = right;
     const rows = ([0, 1] as const).map(lane => {
-        const items = !with_items && !look.belts.stacks ? [] : lanes?.[lane] ?? (answered?.[lane] ? [answered[lane]] : []);
-        const open = not_known[lane] || answered?.[lane] === null;
-        const empty = lanes !== null && lanes[lane].length === 0 && !open;
+        const items = !with_items && !look.belts.stacks ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
+        const open = not_known[lane] || answered?.[lane].not_known === true;
+        const empty = (lanes?.[lane] ?? answered?.[lane].items)?.length === 0 && !open;
         const stack = look.belts.stacks && !empty ? stacks[lane] : null;
         return { lane, items: look.belts.items ? items : [], open: open && with_items, stack };
     }).filter(row => row.items.length > 0 || row.open || row.stack !== null);
     const stacked = look.belts.stacks && rows.length > 0;
+    const saidOf = ({ items, open }: (typeof rows)[number]) => JSON.stringify([items.map(({ name, quality = 'normal' }) => [name, quality]), open]);
+    // two lanes with the same on them are said once
+    if (!stacked && rows.length === 2 && saidOf(rows[0]) === saidOf(rows[1])) rows.pop();
     let widest = right;
     rows.forEach(({ lane, items, open, stack }, index) => {
         const y = stacked ? (index - (rows.length - 1) / 2) * (ROW - 1) : 0;
