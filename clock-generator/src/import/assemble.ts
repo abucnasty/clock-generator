@@ -42,7 +42,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
 type Decoded = Extract<DecodeOutcome, { kind: "blueprint" }>;
 
 /** The build of a blueprint that is decoded already. Pure, as `assembleImport`. */
-export function assembleDecoded(decoded: Decoded, inputs: ImportInputs, data: FactorioData): ImportOutcome {
+function assembleDecoded(decoded: Decoded, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const whole = assembleWhole(decoded, inputs, data);
     return "kind" in whole ? whole : chosenPartOf(whole, inputs, data);
 }
