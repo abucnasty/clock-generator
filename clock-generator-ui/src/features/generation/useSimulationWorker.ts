@@ -14,6 +14,7 @@ import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '@/utils/checkThenG
 import { ordinaryListing, pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
 import { pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow } from '@/features/results';
 import { planGenerationRun } from '@/utils/deeperSearch';
+import type { KeptBuildPicture } from '@/utils/layoutBuildPicture';
 import { NO_NAMES, pickerIds, type GameNames } from '@/utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
 import { fullClockName, pendingClockName } from '@/utils/strategyNames';
@@ -471,7 +472,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         }
     }, [invalidateKepler, startWorker, terminateWorkers]);
 
-    const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false) => {
+    const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false, picture: KeptBuildPicture | null = null) => {
         invalidateKepler();
         const retiring = generation_ref.current;
         if (retiring) {
@@ -496,7 +497,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
 
         // the engine may get the deeper search for this run; the results are recorded as made for the form's config
         const original = structuredClone(config);
-        const run = planGenerationRun(original, search_deeper);
+        const run = planGenerationRun(original, search_deeper, picture);
         const engine_config = run.engine_config;
         const rule = pickRuleOf(engine_config);
         const source = deeper_source_ref.current;

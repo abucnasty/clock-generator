@@ -713,7 +713,7 @@ function App() {
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
                             {IS_PREVIEW_BUILD && comparison.is_on && <BackwardSchedulingComparison config={engine_config} build_key={`${library.current_id} ${config_key}`}
                                 page_is_busy={page_is_busy} blocked_by={(note ?? problems.at(0))?.text ?? null} onRunningChange={comparison.setComparing} />}
-                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout_build={layout?.build}
+                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
                                 copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}

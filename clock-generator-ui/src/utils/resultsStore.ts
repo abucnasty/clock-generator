@@ -18,6 +18,7 @@ import {
     shouldReplace,
     TOTAL_BYTES_CAP,
     usableEntry,
+    withoutPicture,
     type ResultsStore,
     type KeptEntry,
     type KeptResults,
@@ -57,7 +58,13 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
     const commit = async (entry: KeptEntry, record?: KeptResults) => {
         if (!Number.isFinite(entry.bytes) || entry.bytes > RECORD_BYTES_CAP) return;
         const others = [...mirror.values()].filter(row => row.key !== entry.key);
-        const evicted = evictions([...others, entry], [entry.key]);
+        /** The entry with the size that it has without the picture of its build, which goes before any clock */
+        const bareEntry = (kept: KeptResults) => ({ ...entry, bytes: entry.bytes - estimateKeptBytes(kept) + estimateKeptBytes(withoutPicture(kept)) });
+        let evicted = evictions([...others, entry], [entry.key]);
+        if (record?.generatedFor.picture !== undefined && evicted.length > 0) {
+            const next = bareEntry(record), fewer = evictions([...others, next], [next.key]);
+            if (fewer.length < evicted.length) { entry = next; record = withoutPicture(record); evicted = fewer; }
+        }
         for (;;) {
             try {
                 await backend.write(entry, record, evicted);
@@ -65,6 +72,11 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             } catch (error) {
                 // Preserve generation quota retries. A pick alone never displaces extra rows on refusal.
                 if (!record || !isQuotaError(error)) throw error;
+                if (record.generatedFor.picture !== undefined) {
+                    entry = bareEntry(record);
+                    record = withoutPicture(record);
+                    continue;
+                }
                 const remaining = others.filter(row => !evicted.includes(row.key));
                 const [oldest] = evictionOrder(remaining, { keep: [], max_kept: remaining.length - 1, total_bytes: Infinity });
                 if (oldest === undefined) throw error;
@@ -101,12 +113,15 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             if (!shouldReplace(mirror.get(key), results)) return;
             const extra = pickBytes(pick);
             if (extra > RECORD_BYTES_CAP) return;
-            let record = results;
-            let bytes = estimateKeptBytes(record) + extra;
-            if (bytes > RECORD_BYTES_CAP) {
-                record = leanResults(record);
-                bytes = estimateKeptBytes(record) + extra;
+            // over the cap the picture of the build goes first, then the timelines
+            const bytesOf = (kept: KeptResults) => estimateKeptBytes(kept) + extra;
+            const fits = (kept: KeptResults) => bytesOf(kept) <= RECORD_BYTES_CAP;
+            let record = fits(results) ? results : withoutPicture(results);
+            if (!fits(record)) {
+                const lean = leanResults(results);
+                record = fits(lean) ? lean : withoutPicture(lean);
             }
+            const bytes = bytesOf(record);
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
         }),

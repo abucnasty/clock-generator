@@ -14,6 +14,7 @@ import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
 import { isUnknownRecipe } from '@/utils/machinePrototype';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { DEEPER_SEARCH_KEPT_ON, withDeeperSearch } from '@/utils/deeperSearch';
+import { keptPictureOf } from '@/utils/layoutBuildPicture';
 import { nextStepOf } from '@/utils/nextStep';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
@@ -32,7 +33,7 @@ import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
 import type { useUndo } from '@/hooks/useUndo';
-import type { ValidationState } from '../simulationWorkerState';
+import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
 /** Whether the build is still the one a captured snapshot saw: same opening, revision and form. */
 function sameBuild(a: BuildMutationSnapshot, b: BuildMutationSnapshot): boolean {
@@ -75,7 +76,7 @@ interface UseCheckAndRunArgs {
     isEditing: () => boolean;
     validate: (config: Config) => Promise<CheckOutcome>;
     cancel: () => void;
-    runSimulation: (config: Config, stream_logs: boolean, search_deeper?: boolean) => void;
+    runSimulation: UseSimulationWorkerResult['runSimulation'];
     updateOverrides: ReturnType<typeof useConfigForm>['updateOverrides'];
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: ReturnType<typeof useConfigForm>['commitBuildReplacement'];
@@ -330,11 +331,12 @@ export function useCheckAndRun({
         });
     }, [cancelRestore, engine_config, validate, captureBuildMutation, isConversionCurrent, goToCheckError]);
 
-    // a checked run: progress and the clocks arrive on Results
+    // a checked run: progress and the clocks arrive on Results, with the picture of a build on its layout as it is now
+    const open_layout = config._layout;
     const runToResults = useCallback((config: Config, search_deeper?: boolean) => {
-        runSimulation(config, run_stream_logs, search_deeper);
+        runSimulation(config, run_stream_logs, search_deeper, open_layout === undefined ? null : keptPictureOf(open_layout));
         showResults();
-    }, [runSimulation, run_stream_logs, showResults]);
+    }, [runSimulation, run_stream_logs, open_layout, showResults]);
     const handleGenerate = useCallback(() => runChecked(config => runToResults(config)), [runChecked, runToResults]);
 
     // only a build that cannot be clocked as it is has the conversion as its next step: one of copies is clocked as given

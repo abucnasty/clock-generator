@@ -11,9 +11,11 @@ import { RichText } from '@/components/RichText';
 import { CombinatorTag } from '@/components/CombinatorTag';
 import { Disclosure } from '@/controls/Disclosure';
 import { LayoutRowPicture } from '@/components/LayoutRowPicture';
+import { BuildRowPicture } from './BuildRowPicture';
 import { combinatorColour } from '@/utils/combinatorColours';
 import { boundsOf } from '@/utils/layoutBounds';
 import { regionColour } from '@/utils/layoutColours';
+import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import type { Layout } from '@/utils/layoutOf';
 import type { RegionTints } from '@/utils/layoutRegions';
 
@@ -30,6 +32,8 @@ export interface WiringPictures {
     layout: Layout;
     /** Null where the answer is null, still loading, or holds no region: no row then shows one */
     regions: RegionTints | null;
+    /** The picture of a build that is edited on its layout, in place of the plan of `layout` */
+    build_picture?: BuildPicture | null;
 }
 
 interface InstallStepsProps {
@@ -181,15 +185,15 @@ function WiringItem({ row, pictures, draw_layout }: { row: WiringRow; pictures?:
         return <Box component="li" sx={{ py: 0.5 }} data-wiring-row={row.combinator} {...(single ? { 'data-wiring-entry': '' } : {})}>{body}</Box>;
     }
     const summary = wiringGroupSummary(row.kind, row.entries.length, row.entries.map(entry => ({ from: entry.from?.label, to: entry.to?.label })));
+    const where = `Where ${row.combinator.charAt(0).toLowerCase()}${row.combinator.slice(1)} ${row.ids.length > 1 ? 'are' : 'is'} in the build`;
     return (
         <Box component="li" sx={{ listStyle: 'none', py: 1, '& + &': { borderTop: 1, borderColor: 'divider' } }} data-wiring-row={row.combinator}>
             <Typography component="p" variant="body2" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, mb: 1, fontWeight: 600 }}>
                 {swatch}<span>{swatch && '· '}{summary}</span>
             </Typography>
-            {has_picture && (
-                <LayoutRowPicture layout={pictures.layout} kind={row.kind} ids={row.ids} colour={combinatorColour(letter)}
-                    label={`Where ${row.combinator.charAt(0).toLowerCase()}${row.combinator.slice(1)} ${row.ids.length > 1 ? 'are' : 'is'} in the build`} />
-            )}
+            {has_picture && (pictures.build_picture
+                ? <BuildRowPicture picture={pictures.build_picture} kind={row.kind} ids={row.ids} colour={combinatorColour(letter)} label={where} />
+                : <LayoutRowPicture layout={pictures.layout} kind={row.kind} ids={row.ids} colour={combinatorColour(letter)} label={where} />)}
             <Disclosure summary={`Show the ${wiringGroupCount(row.kind, row.entries.length)}`} open={starts_open} sx={{ mt: 0.5 }}>
                 {body}
                 {not_drawn.length > 0 && (

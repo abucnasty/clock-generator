@@ -6,6 +6,7 @@ import { generatedForOf } from './resultsStaleness';
 import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
 import { createDefaultConfig } from './configForm/formData';
 import { formDataToConfig } from './configForm/configMapping';
+import type { KeptBuildPicture } from './layoutBuildPicture';
 import { createMemoryResultsStore, openResultsStore } from './resultsStore';
 
 /** A clock whose histories hold `entries` transfers and as many transitions */
@@ -150,6 +151,83 @@ describe('openResultsStore', () => {
         expect(store.persistent).toBe(false);
         await store.put(results('k'), null, 1);
         expect(store.has('k')).toBe(true);
+    });
+});
+
+/** A database that holds one table of entries and one of records, and refuses a record that is longer than `room` characters */
+function smallDatabase(room: number) {
+    const tables: Record<string, Map<string, unknown>> = { entries: new Map(), records: new Map() };
+    const refused: string[] = [];
+    const request = <T,>(result: T) => {
+        const asked = { result, onsuccess: null as null | (() => void) };
+        setTimeout(() => asked.onsuccess?.());
+        return asked;
+    };
+    const transaction = () => {
+        const steps: (() => void)[] = [];
+        const tx = { error: null as DOMException | null, oncomplete: null as null | (() => void), onabort: null as null | (() => void), objectStore: (name: string) => ({
+            get: (key: string) => request(tables[name].get(key)),
+            openCursor: () => request(null),
+            delete: (key: string) => { steps.push(() => tables[name].delete(key)); },
+            put: (row: { key: string }) => {
+                if (JSON.stringify(row).length > room) { tx.error = new DOMException('full', 'QuotaExceededError'); refused.push(row.key); }
+                steps.push(() => tables[name].set(row.key, structuredClone(row)));
+            },
+        }) };
+        setTimeout(() => {
+            if (tx.error !== null) { tx.onabort?.(); return; }
+            for (const step of steps) step();
+            tx.oncomplete?.();
+        }, 5);
+        return tx;
+    };
+    return { refused, factory: { open: () => request({ transaction, close() {} }) } as unknown as IDBFactory };
+}
+
+describe('the picture of a build on its layout', () => {
+    /** Kept results whose picture has so many entities */
+    const pictured = (key: string, entities: number, clocks = [clock('a')]): KeptResults => {
+        const kept = results(key, { clocks });
+        const picture = { shape: 1, items: Array.from({ length: entities }, (_, id) => ({ key: `entity:${id}` })), lines: [], rows: {} } as unknown as KeptBuildPicture;
+        return { ...kept, generatedFor: { ...kept.generatedFor, picture } };
+    };
+
+    it('comes back with the clocks, and leaves them there where it is damaged', async () => {
+        const store = createMemoryResultsStore();
+        await store.put(pictured('whole', 3), null, 1);
+        expect(await store.get('whole')).toEqual(pictured('whole', 3));
+        const damaged = { ...results('damaged').generatedFor, picture: 'half' as never };
+        await store.put({ ...results('damaged'), generatedFor: damaged }, null, 2);
+        expect((await store.get('damaged'))?.alternatives.map(({ id }) => id)).toEqual(['a']);
+    });
+
+    it('goes before the timelines of the clocks where both are over the size cap', async () => {
+        const store = createMemoryResultsStore();
+        const clocks = [clock('a', Math.floor(RECORD_BYTES_CAP / 100) - 100)];
+        await store.put(pictured('k', 200, clocks), null, 1);
+        expect(await store.get('k')).toEqual(results('k', { clocks }));
+    });
+
+    it('goes before an older clock where all results together are over their cap', async () => {
+        const store = createMemoryResultsStore();
+        const large = (id: string) => [clock(id, Math.floor(RECORD_BYTES_CAP / 100) - 100)];
+        for (const key of ['1', '2', '3']) await store.put(results(key, { clocks: large(key) }), null, Number(key));
+        // what the third leaves is room for the clock but not for its picture too
+        await store.put(pictured('4', 0, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 4);
+        expect(store.has('1')).toBe(true);
+        await store.put(pictured('4', 200, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 5);
+        expect(store.entries().map(({ key }) => key).sort()).toEqual(['1', '2', '3', '4']);
+    });
+
+    it('goes before any clock where the storage is full', async () => {
+        const { factory, refused } = smallDatabase(3000);
+        const store = await openResultsStore({ indexedDB: factory });
+        expect(store.persistent).toBe(true);
+        await store.put(results('other'), null, 1);
+        await store.put(pictured('k', 200), null, 2);
+        expect(refused).toEqual(['k']);
+        expect(await store.get('k')).toEqual(results('k'));
+        expect(await store.get('other')).toEqual(results('other'));
     });
 });
 
