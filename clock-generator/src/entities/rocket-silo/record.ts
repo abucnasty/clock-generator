@@ -12,8 +12,8 @@ export const ROCKET_SILO = recordKind({
     blueprint: {
         recipe: value(z.string()),
         recipe_quality: value(z.string()),
-        /** Automatic requests from space platforms */
-        use_transitional_requests: value(z.boolean()),
+        /** Automatic requests from space platforms. The game writes no key where they are off. */
+        use_transitional_requests: value(z.literal(true)),
     },
     items: { module_inventory: 4 },
     stated: {
