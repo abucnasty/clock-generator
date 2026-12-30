@@ -2,20 +2,27 @@
 import { describe, expect, it } from "vitest";
 import { comparable, sampleBlueprints, throughRecord, typeOf } from "../../tests/import/entity-records";
 import { at, blueprintOf, DATA, encode, type Raw, type RawEntity } from "../../tests/import/layout-builds";
+import { BEACON } from "../entities/beacon/record";
 import { BELT } from "../entities/belt/record";
+import { CHEST } from "../entities/chest/record";
+import { DRILL } from "../entities/drill/record";
 import { FLUID } from "../entities/fluid/record";
+import { INSERTER } from "../entities/inserter/record";
 import { LOADER } from "../entities/loader/record";
 import { MACHINE } from "../entities/machine/record";
 import { isCombinator, OTHER } from "../entities/other/record";
 import type { RecordKind } from "../entities/record/kind";
+import { ROCKET_SILO } from "../entities/rocket-silo/record";
 import { SPLITTER } from "../entities/splitter/record";
 import { UNDERGROUND_BELT } from "../entities/underground-belt/record";
+import { VEHICLE } from "../entities/vehicle/record";
 import { decodeBlueprint, isCircuitWire } from "../import/decode";
 import { readBlueprint, writtenBlueprint, type BlueprintRead } from "./blueprint";
 import { recordOfEntity } from "./entity";
 
-const KINDS: RecordKind[] = [BELT, UNDERGROUND_BELT, SPLITTER, LOADER, FLUID, MACHINE];
-const kindOf = (raw: RawEntity) => typeOf(raw) === undefined ? OTHER : KINDS.find(({ types }) => types.includes(typeOf(raw)!));
+const KINDS: RecordKind[] = [BELT, UNDERGROUND_BELT, SPLITTER, LOADER, FLUID, MACHINE, INSERTER, DRILL, BEACON, CHEST, VEHICLE, ROCKET_SILO];
+/** A name counts before the type, for an entity that the game data does not have. Each type has a kind (last test of this file). */
+const kindOf = (raw: RawEntity): RecordKind => KINDS.find(({ names }) => names.includes(raw.name)) ?? (typeOf(raw) === undefined ? OTHER : KINDS.find(({ types }) => types.includes(typeOf(raw)!))!);
 
 function read(blueprint: unknown): BlueprintRead {
     const outcome = readBlueprint(blueprint);
@@ -35,11 +42,7 @@ describe("a blueprint of the samples", () => {
         for (const { file, blueprint } of samples) {
             const { head, entities, repeated, wrong } = read(blueprint);
             expect([repeated, wrong], file).toEqual([[], []]);
-            // the other kinds have tests of their own
-            const back = writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw, wired }) => {
-                const kind = kindOf(raw as RawEntity);
-                return kind === undefined ? raw : throughRecord(kind, raw, wired);
-            }));
+            const back = writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw, wired }) => throughRecord(kindOf(raw as RawEntity), raw, wired)));
             expect({ ...back, entities: back.entities.map(entity => comparable(entity as Raw)) }, file).toEqual({
                 ...blueprint, entities: blueprint.entities.filter(({ name }) => !isCombinator(name)).map(comparable),
                 ...(blueprint.wires && { wires: blueprint.wires.filter(wire => !isCircuitWire(wire)) }),
@@ -83,13 +86,13 @@ describe("what a build keeps beside the entities", () => {
     it("has no circuit, and what the circuits set is with the entities", () => {
         const splitter = at(5, "splitter", 1, 9.5, { filter: { name: "coal" }, output_priority: "left" }), belt = at(6, "transport-belt", 1.5, 10.5, { direction: 4 });
         const blueprint = blueprintOf([
-            at(7, "decider-combinator", 9, 9, { control_behavior: { decider_conditions: {} } }), { ...splitter, control_behavior: { set_filter: true } }, { ...belt, control_behavior: { circuit_enabled: true } }, ...poles,
+            at(7, "decider-combinator", 9, 9, { control_behavior: { decider_conditions: {} } }), { ...splitter, control_behavior: { set_filter: true } }, { ...belt, control_behavior: { circuit_enabled: true } }, ...poles, at(12, "ee-infinity-loader", 5.5, 9.5, { control_behavior: {} }),
             ...["arithmetic", "constant", "selector"].map((name, index) => at(8 + index, `${name}-combinator`, 9, 12 + index)),
         ], { wires: [[7, 4, 5, 1], [5, 1, 6, 2], [1, 5, 2, 5], [7, 3, 7, 1], [1, 2, 8, 1]] });
         const { head, entities, wrong } = read(blueprint);
         expect([head.wires, wrong]).toEqual([[[1, 5, 2, 5]], []]);
-        const records = entities.map(({ raw, wired }) => recordOfEntity(kindOf(raw as RawEntity)!, raw, { wired })).map(read => read.kind === "record" && read.record);
-        expect(records).toMatchObject([{ kind: "splitter", circuit_set: { filter: true } }, { kind: "belt", circuit_set: { enabled: true } }, { kind: "other" }, { kind: "other" }]);
+        const records = entities.map(({ raw, wired }) => recordOfEntity(kindOf(raw as RawEntity), raw, { wired })).map(read => read.kind === "record" && read.record);
+        expect(records).toMatchObject([{ kind: "splitter", circuit_set: { filter: true } }, { kind: "belt", circuit_set: { enabled: true } }, { kind: "other" }, { kind: "other" }, { kind: "loader", circuit_set: { enabled: true } }]);
         expect(JSON.stringify([head, records])).not.toMatch(/combinator|control_behavior|decider/);
         expect(written(blueprint)).toMatchObject({ wires: [[1, 5, 2, 5]] });
     });
@@ -169,8 +172,7 @@ describe("a blueprint that the game did not write", () => {
     });
 });
 
-it("gives each type to one kind, and only types that the game data has", () => {
-    expect(new Set(KINDS.flatMap(({ types }) => types)).size).toBe(KINDS.flatMap(({ types }) => types).length);
+it("gives each type of the game data to one kind", () => {
     const known = new Set(Object.values(DATA.entity_footprint).map(({ type }) => type));
-    expect(KINDS.flatMap(({ types }) => types).filter(type => !known.has(type))).toEqual([]);
+    expect(KINDS.flatMap(({ types }) => types).sort()).toEqual([...known].sort());
 });
