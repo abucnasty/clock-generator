@@ -925,7 +925,7 @@ describe('the paired editor below the picture', () => {
         expect(editor().querySelector('[data-question="lane-export:14:2"]')).not.toBeNull();
     });
 
-    it('shows the export rate of lane 1 above that of lane 2 on a southbound belt', () => {
+    it('shows the export rate of lane 1 before that of lane 2 on a southbound belt', () => {
         drawWith(pastedOf({ written: true, questions: [exportQuestion(14, 1, 1), exportQuestion(14, 1, 2)] }));
         expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, iron-plate, open', 'Belt 1, south, lane 2, screen left, iron-plate, open']);
     });
@@ -1155,7 +1155,7 @@ describe('the paired editor below the picture', () => {
             expect(within(answered).getByRole('button', { name: /^transport-belt/ }).compareDocumentPosition(within(answered).getByRole('spinbutton'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
             expect(within(editor()).queryByText(/^Takes from/)).toBeNull();
             expect(within(editor()).queryByText(/^Where the selection is cut/)).toBeNull();
-            // lane 1 stands above lane 2, in a wide window and on a phone
+            // lane 1 comes first, in a wide window and on a phone; without a measured width the lanes are stacked
             expect(getComputedStyle(laneBox(1).parentElement!).flexDirection).toBe('column');
             expect([...container.querySelectorAll('[data-lane]')].map(box => box.getAttribute('data-lane'))).toEqual(['1', '2']);
             unmount();
