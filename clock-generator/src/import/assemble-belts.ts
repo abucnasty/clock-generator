@@ -127,13 +127,8 @@ export function withSharedLaneTiles(belts: readonly BeltConfig[], context: Share
                 return [{ piece, lane: place?.lanes[line - 1] ?? line, length: configuredPickupLaneLength(source, index + 1) }];
             });
             if (takers.length < (copies > 1 ? 1 : 2)) return lane;
-            const tiles = sharedLaneTilesOf(world, geometry, takers);
-            return {
-                ...lane,
-                ...(tiles.supply_tiles !== undefined && { supply_tiles: tiles.supply_tiles }),
-                // the paste shows the entrances along its own inserters, and not those along the copies that the user adds after them
-                ...(tiles.underground_entrances !== undefined && !(copies > 1) && { underground_entrances: tiles.underground_entrances }),
-            };
+            const tiles = sharedLaneTilesOf(world, geometry, takers, copies > 1);
+            return { ...lane, ...tiles };
         });
         return { ...belt, lanes } as BeltConfig;
     });

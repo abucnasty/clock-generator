@@ -44,10 +44,11 @@ function chainThrough(world: BuildWorld, start: BeltPiece): BeltPiece[] | null {
 
 /**
  * The tiles of the lane that the takers share, from the middle of the pickup tile of the most upstream one. Neither length is
- * known where the takers do not all stand on one belt. No entrance is given where the belt turns between them. The supply length is left out where the paste does not show the first
+ * known where the takers do not all stand on one belt. No entrance is given where the belt turns between them. With
+ * `more_copies` the lane runs on past these takers, so the entrances after the last one count too, up to a turn. The supply length is left out where the paste does not show the first
  * place where items come onto the lane.
  */
-export function sharedLaneTilesOf(world: BuildWorld, { landings }: Pick<BuildGeometry, "landings">, takers: readonly LaneTaker[]): SharedLaneTiles {
+export function sharedLaneTilesOf(world: BuildWorld, { landings }: Pick<BuildGeometry, "landings">, takers: readonly LaneTaker[], more_copies: boolean): SharedLaneTiles {
     const start = takers.length === 0 ? undefined : world.piece(takers[0].piece);
     const chain = beltPiece(start) ? chainThrough(world, start) : null;
     if (chain === null) return {};
@@ -69,17 +70,23 @@ export function sharedLaneTilesOf(world: BuildWorld, { landings }: Pick<BuildGeo
     const first = Math.min(...reaches.map(({ at }) => at));
     const last_end = Math.max(...reaches.map(({ end }) => end));
 
-    // the copies of a row are placed by the map, so a lane that turns between its takers has no entrances in their tiles
+    // the copies of a row are placed by the map, so an entrance counts only where the tiles along the belt are those of the map
     const first_tile = reaches.find(({ at }) => at === first)!.tile;
-    const straight = (["x", "y"] as const).some(axis => reaches.every(({ at, tile }) =>
-        Math.abs(Math.abs(tile[axis] - first_tile[axis]) - (at - first)) < 1e-6));
-    const entrances = !straight ? [] : chain.filter(piece => piece.kind === "underground" && piece.end === "input" && piece.partner !== null)
-        .map(piece => middle_of.get(piece.entity_number)!).filter(at => at < last_end).map(at => onGrid(at - first));
+    const isStraight = (axis: "x" | "y", at: number, tile: { x: number; y: number }) => Math.abs(Math.abs(tile[axis] - first_tile[axis]) - (at - first)) < 1e-6;
+    const axes = (["x", "y"] as const).filter(axis => reaches.every(({ at, tile }) => isStraight(axis, at, tile)));
+    const entrances = axes.length === 0 ? [] : chain.filter(piece => piece.kind === "underground" && piece.end === "input" && piece.partner !== null)
+        .map(piece => ({ at: middle_of.get(piece.entity_number)!, tile: world.entity(piece.entity_number)!.position }))
+        .filter(({ at, tile }) => at < last_end || (more_copies && axes.some(axis => isStraight(axis, at, tile)))).map(({ at }) => onGrid(at - first));
 
     const upstream = chain.filter(piece => middle_of.get(piece.entity_number)! <= first);
-    // an exit with no entrance gets its items from outside the paste, and every other input comes from a splitter or a side load
+    // a belt that loads only the other lane from the side brings this lane nothing
+    const loadsOtherLane = (input: number, piece: BeltPiece) => {
+        const load = world.piece(input)?.side_loads.find(({ receiver }) => receiver === piece.entity_number);
+        return load !== undefined && load.mark === null && load.lane !== lane;
+    };
+    // an exit with no entrance gets its items from outside the paste, and any other input is a splitter or a side load
     const fed_by_chain = !(upstream[0].kind === "underground" && upstream[0].end === "output")
-        && upstream.every((piece, index) => piece.inputs.every(input => input === upstream[index - 1]?.entity_number));
+        && upstream.every((piece, index) => piece.inputs.every(input => input === upstream[index - 1]?.entity_number || loadsOtherLane(input, piece)));
     const before_first = new Map(upstream.slice(0, -1).map(piece => [piece.entity_number, middle_of.get(piece.entity_number)!]));
     const landed = landings.filter(landing => before_first.has(landing.piece) && (landing.line === null || landing.line === lane));
     const supply = fed_by_chain && landed.length > 0 && landed.every(landing => landing.line !== null)

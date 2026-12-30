@@ -75,10 +75,11 @@ describe("a small belt", () => {
         ]);
     });
 
-    it("gives no supply length where another belt loads the lane from the side before the first taker", () => {
-        const side_belt = [1, 2].map(step => at(500 + step, "turbo-transport-belt", 5.5, 0.5 - step, { direction: SOUTH }));
-        const build = paste([...TUNNEL, side_belt, iron(2.5), taker(6.5, "iron-plate"), taker(12.5, "iron-plate")]);
-        expect(tilesOf(build, "iron-plate")).toEqual([{ item: "iron-plate", supply: undefined, entrances: [2] }]);
+    it("gives no supply length for the lane that another belt loads from the side before the first taker, and keeps the other lane's", () => {
+        const loaded = (side: 1 | -1) => paste([...TUNNEL, iron(2.5), taker(6.5, "iron-plate"), taker(12.5, "iron-plate"),
+            [1, 2].map(step => at(500 + step, "turbo-transport-belt", 5.5, 0.5 + side * step, { direction: side === 1 ? NORTH : SOUTH }))]);
+        const lanes = ([-1, 1] as const).map(side => tilesOf(loaded(side), "iron-plate"));
+        expect(lanes).toEqual([[{ item: "iron-plate", supply: undefined, entrances: [2] }], [{ item: "iron-plate", supply: 4, entrances: [2] }]]);
     });
 
     it("leaves out an entrance with no exit, which the last taker takes from, and one past the last taker", () => {
@@ -96,12 +97,27 @@ describe("a small belt", () => {
         expect(tilesOf(turn(after_the_turn), "iron-plate")).toEqual([{ item: "iron-plate", supply: 4, entrances: undefined }]);
     });
 
-    it("gives the supply length alone when asked for more copies, whose entrances the paste does not show, also of a lane with one taker", () => {
-        const parts = [...TUNNEL, iron(2.5), taker(12.5, "iron-plate")];
-        expect(tilesOf(paste(parts), "iron-plate")).toEqual([{ item: "iron-plate", supply: undefined, entrances: undefined }]);
-        const inputs = { setpoint: { copies: 3 }, answers: { "lane-sharing:100": "shared" } };
-        expect(tilesOf(paste(parts, inputs), "iron-plate")).toEqual([{ item: "iron-plate", supply: 10, entrances: undefined }]);
+    it("gives every entrance it shows when asked for more copies, also past its own takers and of a lane with one taker, but none after a turn", () => {
+        const copies = { setpoint: { copies: 3 }, answers: { "lane-sharing:100": "shared" } };
+        const upstream = [...TUNNEL, iron(2.5), taker(12.5, "iron-plate")];
+        expect(tilesOf(paste(upstream), "iron-plate")).toEqual([{ item: "iron-plate", supply: undefined, entrances: undefined }]);
+        expect(tilesOf(paste(upstream, copies), "iron-plate")).toEqual([{ item: "iron-plate", supply: 10, entrances: [-4] }]);
+        const downstream = [...TUNNEL, iron(2.5), taker(6.5, "iron-plate")];
+        expect(tilesOf(paste(downstream, copies), "iron-plate")).toEqual([{ item: "iron-plate", supply: 4, entrances: [2] }]);
+        const turn = [at(700, "turbo-transport-belt", 16.5, 0.5, { direction: NORTH }), at(701, "turbo-underground-belt", 16.5, -0.5, { direction: NORTH, type: "input" }),
+            at(702, "turbo-underground-belt", 16.5, -3.5, { direction: NORTH, type: "output" })];
+        expect(tilesOf(paste([...downstream, turn], copies), "iron-plate")).toEqual([{ item: "iron-plate", supply: 4, entrances: [2] }]);
     });
+});
+
+it("keeps the entrances that the paste shows of one unit planned as two copies", () => {
+    const whole = sample("automation/automation-240");
+    const item = { name: "automation-science-pack", quality: "normal" } as const;
+    const units = [whole.parts[0].units[0]];
+    const build = sample("automation/automation-240", { selection: units, setpoint: { item, copies: 2 }, answers: { "lane-sharing:3": "shared", "lane-sharing:22": "shared" } });
+    const lanes = tilesOf(build, "iron-gear-wheel", "copper-plate");
+    expect(lanes).toHaveLength(2);
+    for (const lane of lanes) expect(lane, lane.item).toMatchObject({ supply: 11, entrances: [-7, 1, 10, 19, 28, 37, 46, 55, 64] });
 });
 
 it("cuts the lanes of a pasted row at the entrances of the copies that are left when the user lowers Copies", () => {
