@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { Config } from 'clock-generator/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
@@ -286,4 +286,41 @@ it('holds the playback while the view is not active and goes on from the same ti
     run(100);
     expect(tick()).toBeGreaterThan(held);
     expect(tick()).toBeLessThan(held + 10);
+});
+
+it('keeps the zoom, the selection and the tick while the build is in fullscreen, and Escape only leaves it', () => {
+    pageWidth(1700);
+    let size = { width: 400, height: 500 };
+    const observers = new Set<() => void>();
+    vi.stubGlobal('ResizeObserver', class {
+        run: () => void;
+        constructor(callback: (entries: unknown[]) => void) { this.run = () => callback([{ contentRect: size }]); }
+        observe() { observers.add(this.run); this.run(); }
+        disconnect() { observers.delete(this.run); }
+    });
+    const resize = (width: number, height: number) => act(() => { size = { width, height }; observers.forEach(run => run()); });
+    show(page([clockOf(), clockOf({ id: 'other' })]));
+    fireEvent.click(screen.getByRole('option', { name: /^Rank 2/ }), { shiftKey: true });
+    const layout = screen.getByRole('group', { name: 'The layout of the build' });
+    const shown = () => ({ transform: layout.querySelector('g[transform^="translate"]')!.getAttribute('transform'),
+        selected: screen.getByText(/^Selected: /).textContent, tick: document.querySelector<HTMLInputElement>('[data-tick-input]')!.value });
+    fireEvent.click(layout.querySelector('[data-entity="inserter:1"], [aria-label^="Inserter 1"]')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Step forward one tick' }));
+    const before = shown();
+    expect(before.tick).toBe('1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
+    resize(1600, 800);
+    const dialog = screen.getByRole('dialog', { name: 'Build · Layout' });
+    expect(dialog.contains(layout)).toBe(true);
+    expect(within(dialog).getByRole('button', { name: 'Play' })).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    resize(400, 500);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(layout.isConnected).toBe(true);
+    expect(shown()).toEqual({ ...before, tick: '2' });
+    expect(document.querySelector('[data-compare-chip]')).toBeTruthy();
 });

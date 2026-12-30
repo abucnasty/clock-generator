@@ -14,6 +14,7 @@ import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { HANDS_TEXT, rateVerbs } from '@/utils/targetCounts';
 import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
@@ -268,6 +269,7 @@ export function TimingResults(props: TimingResultsProps) {
     const [show_text, setShowText] = useState(false);
     const [build_shown, setBuildShown] = useState(false);
     const [pinned, setPinned] = useState<EntitySelection | null>(null);
+    const [player_slot, setPlayerSlot] = useState<HTMLDivElement | null>(null);
     const [flow_inspection, setFlowInspection] = useState<TimelineInspection>({ ...DEFAULT_INSPECTION, view: 'flow', replayTransferScope: 'all' });
     const patchFlow = useCallback((change: Partial<TimelineInspection>) => setFlowInspection(previous => ({ ...previous, ...change })), []);
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);
@@ -338,7 +340,7 @@ export function TimingResults(props: TimingResultsProps) {
         if (!active) return;
         const keys = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement;
-            if (event.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+            if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
             if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
@@ -462,7 +464,7 @@ export function TimingResults(props: TimingResultsProps) {
     const dock_beside = narrow ? false : wide || (build_shown && tall_build);
     const dock_under = narrow ? build_shown : !wide && build_shown && !tall_build;
     const dock = () => config && <LayoutDock config={config} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
-        onPin={pin} title="Build · Layout" fold_legend={!wide} />;
+        onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={setPlayerSlot} />;
     const flow_highlight = hover && hover.from === 'chart' ? hover.rows : undefined;
     const flow = (clock: ClockAlternativeView, recording: typeof rec_a, error: string | null, not_recorded: boolean, tag?: string, color?: string) => {
         const past = recording ? tick > recording.end_tick : false;
@@ -496,6 +498,38 @@ export function TimingResults(props: TimingResultsProps) {
         })}
     </Box>;
 
+    const player = <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, pl: 0.5, borderLeft: '1px solid var(--studio-edge)', [down]: { flexWrap: 'wrap' } }}>
+        <Tooltip title="Step back one tick (←)" disableInteractive>
+            <IconButton size="small" aria-label="Step back one tick" onClick={() => { setPlaying(false); setTick(tick - 1 < 0 ? end - 1 : tick - 1); }} sx={{ p: 0.35, color: 'var(--studio-label)' }}>
+                <SkipPrevious sx={{ fontSize: 18 }} />
+            </IconButton>
+        </Tooltip>
+        <Button size="small" variant="contained" color="success" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
+            sx={{ minWidth: 74, py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
+            {playing ? 'Pause' : 'Play'}
+        </Button>
+        <Tooltip title="Step forward one tick (→)" disableInteractive>
+            <IconButton size="small" aria-label="Step forward one tick" onClick={() => { setPlaying(false); setTick((tick + 1) % end); }} sx={{ p: 0.35, color: 'var(--studio-label)' }}>
+                <SkipNext sx={{ fontSize: 18 }} />
+            </IconButton>
+        </Tooltip>
+        <SelectField value={speed} options={[0.25, 0.5, 1, 2, 4]} onChange={setSpeed} input_aria_label="Speed" render={value => `${value}×`}
+            sx={{ width: 62, '& .MuiSelect-select': { py: 0.3, pl: 0.85, pr: '22px !important', fontSize: 12, fontFamily: MONO } }} />
+        <NumberField size="small" label="Tick" value={tick} min={0} max={end - 1} whole
+            onInputFocus={() => setPlaying(false)} select_on_focus
+            onValueChange={value => { if (value !== null) seek(value); }}
+            input_attributes={{ 'data-tick-input': '' }}
+            sx={{ width: `calc(${Math.max(5, String(end - 1).length)}ch + 44px)`, flexShrink: 0, fontSize: 12.5, fontFamily: MONO,
+                '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 },
+                '& label': { fontSize: 16, fontWeight: 600 }, '& .MuiInputAdornment-root button': { px: 0, minHeight: 0 },
+                '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
+        <Typography variant="caption" sx={{ display: 'inline-grid', fontFamily: MONO, fontVariantNumeric: 'tabular-nums',
+            whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5, '& > span': { gridArea: '1 / 1' } }}>
+            <span>/ {end} · {secondsText(tick)}</span>
+            <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {end} · {longest_tick_time}</span>
+        </Typography>
+    </Box>;
+
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65,
     }}>
@@ -508,37 +542,8 @@ export function TimingResults(props: TimingResultsProps) {
             ))}
         </ToggleButtonGroup>
 
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, pl: 0.5, borderLeft: '1px solid var(--studio-edge)', [down]: { flexWrap: 'wrap' } }}>
-            <Tooltip title="Step back one tick (←)" disableInteractive>
-                <IconButton size="small" aria-label="Step back one tick" onClick={() => { setPlaying(false); setTick(tick - 1 < 0 ? end - 1 : tick - 1); }} sx={{ p: 0.35, color: 'var(--studio-label)' }}>
-                    <SkipPrevious sx={{ fontSize: 18 }} />
-                </IconButton>
-            </Tooltip>
-            <Button size="small" variant="contained" color="success" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
-                sx={{ minWidth: 74, py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
-                {playing ? 'Pause' : 'Play'}
-            </Button>
-            <Tooltip title="Step forward one tick (→)" disableInteractive>
-                <IconButton size="small" aria-label="Step forward one tick" onClick={() => { setPlaying(false); setTick((tick + 1) % end); }} sx={{ p: 0.35, color: 'var(--studio-label)' }}>
-                    <SkipNext sx={{ fontSize: 18 }} />
-                </IconButton>
-            </Tooltip>
-            <SelectField value={speed} options={[0.25, 0.5, 1, 2, 4]} onChange={setSpeed} input_aria_label="Speed" render={value => `${value}×`}
-                sx={{ width: 62, '& .MuiSelect-select': { py: 0.3, pl: 0.85, pr: '22px !important', fontSize: 12, fontFamily: MONO } }} />
-            <NumberField size="small" label="Tick" value={tick} min={0} max={end - 1} whole
-                onInputFocus={() => setPlaying(false)} select_on_focus
-                onValueChange={value => { if (value !== null) seek(value); }}
-                input_attributes={{ 'data-tick-input': '' }}
-                sx={{ width: `calc(${Math.max(5, String(end - 1).length)}ch + 44px)`, flexShrink: 0, fontSize: 12.5, fontFamily: MONO,
-                    '& input': { py: 0.35, px: 0.75, fontSize: 12.5, fontFamily: MONO, fontWeight: 700 },
-                    '& label': { fontSize: 16, fontWeight: 600 }, '& .MuiInputAdornment-root button': { px: 0, minHeight: 0 },
-                    '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
-            <Typography variant="caption" sx={{ display: 'inline-grid', fontFamily: MONO, fontVariantNumeric: 'tabular-nums',
-                whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5, '& > span': { gridArea: '1 / 1' } }}>
-                <span>/ {end} · {secondsText(tick)}</span>
-                <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {end} · {longest_tick_time}</span>
-            </Typography>
-        </Box>
+        {player}
+        {player_slot && createPortal(player, player_slot)}
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
             <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
