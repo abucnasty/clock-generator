@@ -93,11 +93,14 @@ export function inPasteNumbers(read: ImportBuild, paste: ImportBuild): { taken: 
         machines: own("machines", machines), drills: { configs: own("drills", drills) }, inserters: own("inserters", inserters), belts: own("belts", belts), chests: own("chests", chests), research,
         ...(output_lines && { output_lines }), ...(fluid_topology && { fluid_topology }),
     }, numberOf);
-    // the belts of a suggested rate, which are in no configuration
-    const limit = rest.suggested_target?.belt_limit;
-    const suggested_target = limit === undefined ? rest.suggested_target : { ...rest.suggested_target!, belt_limit: {
-        ...limit, belt_id: numberOf("belts", limit.belt_id)!, ...(limit.lanes && { lanes: limit.lanes.map(lane => ({ ...lane, belt: numberOf("belts", lane.belt)! })) }),
-    } };
+    // the belts of a suggested rate, which are in no configuration, and those that the text of its limit names
+    const { belt_limit, build_limit } = rest.suggested_target ?? {};
+    const suggested_target = rest.suggested_target && { ...rest.suggested_target,
+        ...(belt_limit && { belt_limit: {
+            ...belt_limit, belt_id: numberOf("belts", belt_limit.belt_id)!, ...(belt_limit.lanes && { lanes: belt_limit.lanes.map(lane => ({ ...lane, belt: numberOf("belts", lane.belt)! })) }),
+        } }),
+        ...(build_limit && { build_limit: { ...build_limit, text: build_limit.text?.replace(/\bbelt (\d+)/g, (_, id) => `belt ${numberOf("belts", Number(id))}`) ?? null } }),
+    };
     const renumbered = (["machines", "drills", "inserters", "belts", "chests"] as const).filter(list => [...paste_number].some(([key, id]) => key.startsWith(`${list}:`) && key !== `${list}:${id}`));
     return { taken: { ...rest, suggested_target, output_lines, ...followed, drills: followed.drills.configs } as Partial<ReturnType<typeof takenOf>>, renumbered };
 }
