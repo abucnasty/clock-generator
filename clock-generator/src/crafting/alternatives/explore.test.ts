@@ -39,38 +39,34 @@ describe("the explored clocks of a generation", () => {
 });
 
 describe("Backward Scheduling", () => {
-    /** The generation without the option and with it, which selects and lists the same */
-    const both = async (path: string) => {
-        const config = await loadConfigFromFile(path);
-        const without = generateClockAlternatives(config, options);
-        const { explored, ...with_option } = generateClockAlternatives(config, { ...options, explore_strategies: true });
-        expect(without).not.toHaveProperty("explored");
-        expect(with_option.alternatives.map(it => it.id)).toEqual(without.alternatives.map(it => it.id));
-        expect(with_option.selected_index).toBe(without.selected_index);
-        expect(with_option.not_made).toEqual(without.not_made);
-        return { config, without, explored: explored! };
-    };
+    const isIts = (alternative: ClockAlternative) => alternative.strategy.id === "backward_scheduling";
+    const identityOf = (alternative: ClockAlternative) => [alternative.id, alternative.verdict, JSON.stringify(clockIdentity(alternative.result.subtick ?? alternative.result))];
 
-    it("is the only explored strategy", () => {
-        expect(Object.entries(STRATEGY_STATUS).filter(([, status]) => status === "explored").map(([id]) => id)).toEqual(["backward_scheduling"]);
-    });
-
-    it("gives its clocks with the option, and has no task without it", async () => {
-        const { config, without, explored } = await both(config_paths.IRON_PLATE_80_CAR_CHEST);
-        const ids = explored.alternatives.map(it => it.id);
+    it("runs last and changes no other clock, and its best clock can be selected", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const generated = generateClockAlternatives(config, options);
+        STRATEGY_STATUS.backward_scheduling = "explored";
+        let without: typeof generated;
+        try {
+            without = generateClockAlternatives(config, options);
+        } finally {
+            STRATEGY_STATUS.backward_scheduling = "shipped";
+        }
+        expect(without.alternatives.some(isIts)).toBe(false);
+        expect(generated.alternatives.filter(it => !isIts(it)).map(identityOf)).toEqual(without.alternatives.map(identityOf));
+        const ids = generated.alternatives.filter(isIts).map(it => it.id);
         expect(ids.length).toBeGreaterThan(0);
         expect(ids.length).toBeLessThanOrEqual(6);
         expect(new Set(ids).size).toBe(ids.length);
-        expect(explored.alternatives.every(it => it.strategy.id === "backward_scheduling" && it.strategy.tuning_method === "calculated")).toBe(true);
-        expect(explored.alternatives.some(it => it.verdict === "stable")).toBe(true);
-        expect(without.alternatives.map(it => it.strategy.id)).not.toContain("backward_scheduling");
-        expect(planClockAlternatives(config, options).tasks.map(task => task.id)).not.toContain("backward-scheduling");
+        const selected = generated.alternatives[generated.selected_index];
+        expect(isIts(selected)).toBe(true);
+        expect(selected.verdict).toBe("stable");
     }, 120_000);
 
-    it("notes an accepted clock that is not stable, lists the later clocks after the first, and drops one with the same windows", async () => {
+    it("lists its clocks where no step between it and the searches has work, notes an accepted clock that is not stable, and drops one with the same windows", async () => {
         const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
-        const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
-        const [first, second] = explored!.alternatives.map(it => it.result);
+        const { alternatives } = generateClockAlternatives(config, options);
+        const [first, second] = ["backward_scheduling", "backward_scheduling_2"].map(id => alternatives.find(it => it.id === id)!.result);
         const { stability_check } = first;
         const unstable = { ...first, stability_check: { ...stability_check, holds: false, as_built: { ...stability_check.as_built!, holds: false } } };
         const clock = (number: number, result: typeof first): AlternativeDefinition =>
@@ -84,36 +80,28 @@ describe("Backward Scheduling", () => {
             "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable."]]);
     }, 120_000);
 
-    it("has a task without the option once its status is shipped", async () => {
-        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
-        const statuses: Record<string, string> = STRATEGY_STATUS;
-        statuses.backward_scheduling = "shipped";
-        try {
-            expect(planClockAlternatives(config, options).tasks.map(task => task.id)).toContain("backward-scheduling");
-        } finally {
-            statuses.backward_scheduling = "explored";
-        }
-    });
-
     it("does not list a clock as stable that its calculation accepted and the simulator refuses, and lists the later ones", async () => {
         const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
-        const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
-        const verdicts = explored!.alternatives.map(it => [it.id, it.verdict]);
+        const verdicts = generateClockAlternatives(config, options).alternatives.map(it => [it.id, it.verdict]);
         expect(verdicts).toContainEqual(["backward_scheduling_3", "unstable"]);
         expect(verdicts).toContainEqual(["backward_scheduling_4", "unstable"]);
         expect(verdicts).toContainEqual(["backward_scheduling_5", "stable"]);
-        expect(explored!.not_made).toContainEqual({ id: "backward-scheduling-3", code: "proven_not_stable",
-            sentence: "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable." });
-        expect(explored!.alternatives[explored!.best_index!].verdict).toBe("stable");
     }, 120_000);
 
     it("gives the reason where it makes no clock", async () => {
-        const { explored } = await both(config_paths.UTILITY_SCIENCE_120);
-        expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [], not_made: [{
-            id: "backward-scheduling", code: "no_clock_proven",
-            sentence: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
-        }] });
+        const { alternatives, not_made } = generateClockAlternatives(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120), options);
+        expect(alternatives.some(isIts)).toBe(false);
+        expect(not_made).toContainEqual(expect.objectContaining({ id: "backward-scheduling",
+            reason: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop." }));
     }, 120_000);
+
+    it("says that the calculation reached its limit", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        expect(() => backwardSchedulingClocks(config, options, 1)).toThrow(expect.objectContaining({
+            message: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
+            reason: expect.objectContaining({ code: "walk_limit", limit_ticks: 1 }),
+        }));
+    });
 
     it("gives a reason of its own where no planning run can be made on the period of its clocks", async () => {
         const cables = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
@@ -156,14 +144,14 @@ describe("a strategy that is explored", () => {
     it("is planned, run and reported with the option, and the selection is the one without it", () => {
         const plan = planClockAlternatives(config, { ...options, explore_strategies: true });
         expect(plan.tasks.find(task => task.id === "derived")).toMatchObject({ explored: true });
-        expect(plan.tasks.filter(task => task.explored === true).map(task => task.id)).toEqual(["derived", "backward-scheduling"]);
+        expect(plan.tasks.filter(task => task.explored === true).map(task => task.id)).toEqual(["derived"]);
         expect(runClockAlternativeTask(config, plan.context, "derived", { ...options, explore_strategies: true })).not.toBeNull();
 
         const explore = generateClockAlternatives(config, { ...options, explore_strategies: true });
         const { explored, ...selection } = explore;
         expect(explored).toBeDefined();
         expect(explored!.best_index).not.toBeNull();
-        expect(new Set(explored!.alternatives.map(it => it.strategy.id))).toEqual(new Set(["time_study_windows", "backward_scheduling"]));
+        expect(new Set(explored!.alternatives.map(it => it.strategy.id))).toEqual(new Set(["time_study_windows"]));
         // the shipped alternatives and the selected one are the ones without the option
         expect(selection.alternatives.map(it => it.id)).toEqual(without.alternatives.map(it => it.id));
         expect(selection.alternatives.map(identityOf)).toEqual(without.alternatives.map(identityOf));

@@ -13,7 +13,7 @@ import { chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/ches
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
 import { catalogRowOf } from '../clock/strategy-catalog';
 import { isExplored } from './explore';
-import { backwardSchedulingClocks } from '../candidates/backward-scheduling';
+import { backwardSchedulingClocks, TICK_LIMIT_BESIDE_STABLE_CLOCK } from '../candidates/backward-scheduling';
 import { timeDivisionWindowsClock } from '../candidates/time-division-windows';
 import { pitchPickupsClock } from '../candidates/pitch-pickups';
 import { canRoundRobinPollingShorten } from '../candidates/round-robin-polling';
@@ -211,18 +211,18 @@ export function alternativeDefinitions(
     // it calculates every copy and every group of the whole build, so the generation of one of them alone does not make it again
     const is_whole_build = currentRegionScope() === undefined && context.regions?.is_one_copy !== true;
     const is_offered = is_whole_build && (quiet.explore_strategies === true || !isExplored("backward_scheduling"));
-    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet)] : shipped;
+    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet, context.has_stable_clock && TICK_LIMIT_BESIDE_STABLE_CLOCK)] : shipped;
 }
 
 
 
 const BACKWARD_SCHEDULING_ID = "backward-scheduling";
 
-/** Backward Scheduling, whose calculation makes several clocks. The clocks are calculated when it is run. */
-export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions): AlternativeDefinition {
+/** Backward Scheduling, whose calculation makes several clocks. They are calculated when it is run, in at most `tick_limit` ticks of its walks. */
+export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions, tick_limit?: number): AlternativeDefinition {
     const label = nameOf("backward_scheduling");
     const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
-    const clocks = () => backwardSchedulingClocks(config, options).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => ({
+    const clocks = () => backwardSchedulingClocks(config, options, tick_limit).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => ({
         id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description, strategy: "backward_scheduling",
         clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run,
     }));

@@ -183,12 +183,17 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             return responses;
         });
         for (let ticket; (ticket = search.pending[0]);) {
-            const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
+            const { slot } = ticket;
+            const last = search.slots.find(it => it.slot === slot && it.runs_last);
+            const last_request = last && { type: 'task' as const, runId: run_id, config, streamLogs: false, context: planned.context, taskId: last.id,
+                ...taskAssessmentOf(ordinaryDispatchInput(search, ticket)) };
+            if (last_request) onTask?.(last_request);
+            const answer = await send(last_request ?? (ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
                 : ticket.neighbours ? { type: 'neighbour-clocks', runId: run_id, config, streamLogs: false, input: ticket.neighbours }
                 : ticket.input
                 ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
-                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
+                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures }));
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||

@@ -112,7 +112,7 @@ function allowed(b: Binding) {
 }
 
 export function canCaptureReplay(task: ClockAlternativeTask): boolean {
-    return !task.fallback && !task.coordinated_sources && !task.copies_layer && !task.region_layer && !task.runs_last;
+    return !task.fallback && !task.coordinated_sources && !task.copies_layer && !task.region_layer;
 }
 
 export function smallerStudyForReuse(stage: Stage, id: string) {

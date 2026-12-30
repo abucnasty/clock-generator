@@ -17,6 +17,7 @@ import type { CheckOutcome } from '@/utils/checkThenGenerate';
 import type { PickRule } from '@/features/results';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
+import type { KeptPick } from '@/features/results/selection';
 import type { RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
@@ -287,6 +288,10 @@ export interface Generation {
     generated_for: GeneratedFor;
     pick_rule: PickRule;
     searched_deeper: boolean;
+    /** The strategy that runs last is left out: the comparison runs it alone beside this generation */
+    without_last_step: boolean;
+    /** The clock that the user picked while only the strategy that runs last was left. It stays open at the end. */
+    pick_in_last_step?: KeptPick;
     core: CoreTally;
     /** Each worker's counts of the request it finished, posted just before that request's result */
     counted: Map<Worker, CoreTaskCounts>;
@@ -464,7 +469,7 @@ function browserInput(g: Generation, record: Admission): BrowserInput {
 
 function prepareSearch(generation: Generation, response: PlannedResponse, reused: boolean): OrdinaryState {
     const pass = {
-        tasks: response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
+        tasks: generation.without_last_step ? response.tasks.filter(task => !task.runs_last) : response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
         primary_signature: response.primarySignature ?? undefined, reused_plan: reused,
         witness: taktWitnessTaskOf(generation.config, []) ?? undefined,
         output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,

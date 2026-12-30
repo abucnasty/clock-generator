@@ -675,6 +675,11 @@ function allStable(run: Run): boolean {
     return true;
 }
 
+/** Whether the strategy that runs last is all that is left of the pass: its clocks are made or its best one is checked */
+export function inLastStep(s: State): boolean {
+    return s.status === "running" && phases[s.phase] === "check_last" && s.slots.some(slot => slot.group === "last");
+}
+
 /** Resolve dependencies at actual dispatch, after any earlier replies. */
 export function dispatchInput(s: State, ticket: Ticket): {
     assessed_signatures: string[];
@@ -682,6 +687,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
     listed_ids?: string[];
     smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
     find_context?: ReturnType<typeof findContextOf>;
+    has_stable_clock?: true;
 } {
     const t = s.pending.find(item => matches(item, ticket));
     if (!t || t.kind !== "execute") throw Error("No outstanding executable slot");
@@ -702,6 +708,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
         ...(t.incumbent && { confirmation_cut: { incumbent: t.incumbent, stable_signatures: stable() } }),
         ...(listed_ids_before.length && { listed_ids: listed_ids_before }),
         ...(t.id === "derived" && s.allowance && { smaller_time_study_allowance: s.allowance }),
+        ...(task?.runs_last && listing(s).alternatives.some(row => row.verdict === "stable") && { has_stable_clock: true as const }),
         ...(finding && t.id === "derived" && { find_context: findContextOf(before, t.slot) }) };
 }
 

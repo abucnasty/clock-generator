@@ -19,6 +19,17 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 }
 
 
+/**
+ * The signatures that decide what a task lists, in the form of a deeper search. The strategy that runs last leaves out the clocks that
+ * another run has, so only those among its own clocks count. Another list of the other clocks does not change what it makes.
+ */
+function decidingSignatures(task: ClockAlternativeTask, response: SavedResponse, assessed: readonly string[]): string[] {
+    if (!task.runs_last) return [...assessed];
+    const run = response.type === 'task-completed' ? response.run : null;
+    const own = new Set((run === null ? [] : [run.signature, ...run.also?.map(it => it.signature) ?? [], ...run.merged_signatures ?? []]).map(it => deeperVerificationSignature(it)));
+    return assessed.filter(it => own.has(it)).sort();
+}
+
 // Verification resolves the deeper protocol independently for this immutable
 // config and proposal. Reject the entire slot if even one attachment is absent.
 export function reusable(g: Generation, response: SavedResponse, task: ClockAlternativeTask,
@@ -41,6 +52,7 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         || plan.pass !== ticket.pass || ticket.try !== 1) return false;
     const original = primary ? { id: ticket.id, label: task.label, only_when_needed: false }
         : pass?.planned.tasks.find(item => item.id === task.id);
+    if (previous?.hasStableClock !== assessment?.hasStableClock) return false;
     if (!original || (study !== 'absent' && (!previous || !assessment))) return false;
     const runs = response.type === 'primary-completed' ? [response.primary] :
         [response.run, response.smallerTimeStudy?.run ?? null];
@@ -74,7 +86,7 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         ...evidence.saved, run: ticket.run, attempt: ticket.attempt, stage: ticket.stage, slot: ticket.slot, pass: ticket.pass,
         task: original, config: config(source.original, source.effective), data: source.data_revision,
         wait: saved_wait, listing: listing(pass?.listing), observed: source.observed,
-        signatures: previous?.assessedSignatures?.map(value => deeperVerificationSignature(value)) ?? [],
+        signatures: decidingSignatures(task, response, previous?.assessedSignatures?.map(value => deeperVerificationSignature(value)) ?? []),
         listed_ids: previous?.listedIds ?? [],
         allowance: previous?.smallerTimeStudyAllowance, cut: !!previous?.confirmationCut,
     };
@@ -82,7 +94,7 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         ...evidence.deeper, run: String(g.run_id), attempt: current.attempt, stage: stageOf(g),
         slot: current.slot, pass: g.find_pass, task, config: config(g.original, g.config), data: g.data_revision,
         wait: expected_wait,
-        listing: listing(g.plan_listing), signatures: assessment?.assessedSignatures ?? [],
+        listing: listing(g.plan_listing), signatures: decidingSignatures(task, response, assessment?.assessedSignatures ?? []),
         listed_ids: assessment?.listedIds ?? [],
         allowance: assessment?.smallerTimeStudyAllowance, cut: !!assessment?.confirmationCut, observed: fillsAreObserved(),
     }, response.type === 'task-completed' && study !== 'absent' ? response.smallerTimeStudy?.run ?? null : undefined) !== undefined;

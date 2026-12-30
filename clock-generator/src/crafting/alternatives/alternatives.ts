@@ -712,8 +712,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // the strategy that runs last, once nothing that it makes can change what the others make
     const last_task = state.pending.find(is_last);
     if (last_task !== undefined) {
-        const definition = all_definitions.find(it => it.id === last_task.id)!;
         const { ticket, input } = dispatch(last_task.id, last_task.slot);
+        const last_context = { ...plan.context, ...(input.has_stable_clock && { has_stable_clock: input.has_stable_clock }) };
+        const definition = alternativeDefinitions(config, last_context, quiet).find(it => it.id === last_task.id)!;
         current_step = definition.label;
         total++;
         report();

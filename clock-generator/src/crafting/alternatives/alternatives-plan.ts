@@ -204,11 +204,14 @@ function runClocks(
         note(definition.id, sentence, reasonOfError(error));
         return null;
     }
-    const known = new Set(assessed), runs: ClockAlternativeRun[] = [];
+    const known = new Set(assessed), runs: ClockAlternativeRun[] = [], merged_signatures: string[] = [];
     for (const clock of clocks) {
         const { run } = runAlternative(clock, config, logger, report, known, verification_cache, onNotMade, settle_unstable, model);
         if (run === null) continue;
-        for (const { signature } of eachRun([run])) known.add(signature);
+        for (const { signature, merged_away } of eachRun([run])) {
+            if (merged_away !== undefined && assessed?.has(signature) === true) merged_signatures.push(signature);
+            known.add(signature);
+        }
         runs.push(run);
         const listed = run.alternatives[0];
         if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable") {
@@ -218,7 +221,7 @@ function runClocks(
     const first = runs.find(it => it.alternatives.length > 0) ?? runs[0];
     if (first === undefined) return null;
     const others = runs.filter(it => it !== first && it.alternatives.length > 0);
-    return others.length === 0 ? first : { ...first, also: [...first.also ?? [], ...others] };
+    return { ...first, ...(others.length > 0 && { also: [...first.also ?? [], ...others] }), ...(merged_signatures.length > 0 && { merged_signatures }) };
 }
 
 

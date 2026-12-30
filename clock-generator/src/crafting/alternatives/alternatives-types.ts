@@ -172,6 +172,8 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
      * that clock's own check held. The confirmation cut's redo reads it (`madeUnderConfirmationCut`).
      */
     merged_away?: { holds: boolean };
+    /** Of a strategy that makes several clocks: the signatures of those that another run assesses, so that they are not listed here. Absent, never empty */
+    merged_signatures?: string[];
 }
 
 
@@ -186,6 +188,8 @@ export interface ClockAlternativeContext {
     /** The output swings each output cycle the plan started with: more than `swings` when it backed off to a lower count */
     planned_swings?: number;
     primary_stable: boolean;
+    /** Set for the step that runs last: another strategy has a stable clock on the list. Absent, never false */
+    has_stable_clock?: true;
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
