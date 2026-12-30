@@ -146,6 +146,8 @@ describe("item quality in a direct config", () => {
         const expected = emptied_clocks.alternatives[emptied_clocks.selected_index];
         expect(selected.verdict).toBe("stable");
         expect(selected.assessment.items_per_second).toBe(1);
+        expect(selected.result.simulation_duration.ticks).toBe(360);
+        expect(selected.result.stability_check.actual_output_items).toBe(6);
         expect(selected.id).toBe(expected.id);
         expect(selected.result.clock_windows).toEqual(expected.result.clock_windows);
     });
