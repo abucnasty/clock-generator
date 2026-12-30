@@ -146,14 +146,16 @@ plates and continues.
 The strategy finds these machines with a count, hand by hand. It counts up to 64 hands. It does not look at whether the output
 inserter waits for a full hand. So it can also find a machine that has no such problem.
 
-The strategy then tries each clock at the ticks immediately after the transfers of a group. It uses two groups in a row and at most 16 ticks:
+The strategy then tries each clock at the ticks immediately after the transfers of a group. It uses at most two groups in a row and at most
+16 ticks:
 
 - The clock starts at that tick, from empty machines.
 - A stop of the output ends at that tick.
 - A stop of the ingredient ends at that tick.
 
-The clock must keep the output each time. Long periods and builds with many inserters get fewer of these ticks, but at least 4. So this
-check is a sample and no proof. The simulator tries each clock that holds again, with its own stops.
+The strategy accepts the clock only if it keeps the output each time. For long periods and builds with many inserters, the maximum is lower
+than 16, down to 4. A clock with few enable windows can have fewer of these ticks than the maximum. So this check is a sample and no proof.
+The simulator then tries the clocks that the strategy gives, with its own stops.
 
 ### Export belts
 

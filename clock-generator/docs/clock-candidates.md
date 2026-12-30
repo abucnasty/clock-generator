@@ -156,15 +156,19 @@ It calculates when the inserters before it must start their transfers. In one pe
 
 1. It finds the shortest period in whole ticks in which each inserter moves whole hands. The rest of this section calls it the
    whole-hand period.
-2. It finds start ticks for the transfers. It calculates them first. If these do not give enough good clocks, it does a calculation of the
-   build in which each inserter starts when its machine needs items. It then uses the start ticks of that calculation.
-3. It gives each transfer an enable window. At a belt, the window is 2 ticks shorter than the swing. At other sources it is 6 ticks or 1 tick.
-4. It calculates the build with these windows, tick by tick, before the simulator runs. The clock must keep the output from several start
-   ticks and after stops of each supply and of the output. It must also pass the check of the
+2. It finds start ticks for the transfers. It calculates them first. If these do not give enough good clocks, it also
+   calculates the build without a clock. There, each inserter starts when its machine needs items. It then uses those start ticks.
+3. It makes the enable windows for these transfers. At a belt, the window of a transfer is 2 ticks shorter than the swing. At other sources
+   it is 6 ticks or 1 tick. Windows that touch or overlap become one, so one enable window can be for several transfers.
+4. It calculates the build with these windows, tick by tick, before the simulator runs. An accepted clock keeps the output from several
+   start ticks. It also keeps it after stops of each supply and of the output. And it passes the check of the
    [transfer groups](stability.md#transfer-groups-in-backward-scheduling).
 5. If the copies share a lane, it does the calculation again with all the copies. If no clock holds without a wasted look, it also tries
    clocks at the pace of the lanes: the transfers from a full lane come evenly. If still no clock holds, it tries longer windows at the belts.
-6. It gives up to six clocks, the best first, or the reason why there is none.
+6. It gives up to six clocks, the best first. At least one of them must be an accepted clock. If there is none, the strategy gives the reason
+   and no clock.
+
+The other clocks can include some that the strategy did not accept. The simulator tries these too.
 
 A look is wasted when an enabled inserter finds no hand. The strategy also moves each group of equal windows by one tick, earlier and
 later. If a clock that holds with these moves is found, it comes first. The other clocks can be without this margin.
@@ -177,12 +181,13 @@ calculation accepted.
 
 ### Spare enable windows
 
-A whole-hand period has a window for each planned transfer and no more. So a missed transfer does not come back. A spare enable window is
-one more enable window, in the middle of a wait. The inserter finds a hand there only if it missed a transfer before.
+The enable windows of a whole-hand period are for the planned transfers and for no more. So a missed transfer does not come back. A spare
+enable window is one more enable window, in the middle of a wait. The inserter finds a hand there only if it missed a transfer before.
 The strategy adds these windows only if the clock without them does not hold or has wasted looks.
 
-- **One in 8 periods.** Each inserter gets one such window in the last of 8 whole-hand periods. The clock then repeats after 8 of them.
-  The strategy tries this only if 8 of them are not longer than 9,000 ticks.
+- **One in 8 periods.** Each inserter gets one such window in 8 whole-hand periods. The clock then repeats after 8 of them. The window is in
+  the longest wait that starts in the last of them. This wait can continue into the first period of the next repeat, and the window can
+  be there. The strategy tries this only if 8 of them are not longer than 9,000 ticks.
 - **One in each period.** The clock repeats after one whole-hand period.
 - **One in 32 periods.** If the best clock has one in 8 periods and has wakeups, the strategy also tries one in 32. The 32 periods must
   not be longer than 9,000 ticks, and a planning run of that length must be possible. This clock comes first only if it passes the same
@@ -198,6 +203,10 @@ An inserter gets no such window in these cases:
 - It takes the output from a container.
 - It fills a container that gets more than one item.
 - The configuration gives it its own windows.
+
+Clocks at the pace of the lanes have other rules. They have a period of at most 9,000 ticks, and only the inserters
+of the output can get spare enable windows. The strategy tries these clocks without such windows, with one after some of the output transfers, and with one after all of them.
+A wait of at most two swings gets none, and an inserter with its own windows gets none.
 
 ### Periods with a part of a tick
 
@@ -223,12 +232,12 @@ These values are chosen, not derived. The code marks each of them with "Chosen".
 | 8 periods | `SPARE_PERIODS` | The periods with one spare enable window |
 | 32 periods | `RARE_SPARE_PERIODS` | The same for the clock that is tried in front |
 | 9,000 ticks | `LONGEST_SPARE_CYCLE` | The longest period of a clock with one spare enable window in 8 or 32 periods |
-| 2,400 ticks | `LONG_PERIOD` | The whole-hand period above which each transfer can get one |
+| 2,400 ticks | `LONG_PERIOD` | The whole-hand period above which each transfer can get one, for clocks that are not at the pace of the lanes |
 | 1,800 ticks | `MAX_STOP_TICKS` | The most ticks for a build to fill or to become empty in a stop. A stop is one whole-hand period longer |
-| 1,500 million ticks | `DEFAULT_TICK_LIMIT` | The most ticks that the strategy calculates for one build, over all its clocks |
+| 1,500 million ticks | `DEFAULT_TICK_LIMIT` | The calculated ticks of one build, over all its clocks, after which no new calculation starts |
 
-At the limit of 1,500 million ticks the strategy gives the clocks that it accepted until then. If there are none, it gives the reason
-`walk_limit`.
+The last calculation can go above the limit of 1,500 million ticks. At the limit, the strategy gives only the clocks that it accepted until
+then. If there are none, it gives the reason `walk_limit`.
 
 ### What it does not clock
 
