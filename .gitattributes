@@ -1,2 +1,3 @@
 *.scaffold text eol=lf
 *.blueprint text eol=lf
+*.answers text eol=lf
