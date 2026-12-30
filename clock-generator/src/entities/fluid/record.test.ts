@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { expectOwned, expectStored, expectThroughRecord, expectWrong, readEntity, refusedAt, samplesOf, throughRecord } from "../../../tests/import/entity-records";
 import { at } from "../../../tests/import/layout-builds";
-import { FLUID } from "./record";
+import { FLUID, type FluidRecord } from "./record";
 
 const settings = { name: "water", mode: "at-least", percentage: 1, temperature: 15 };
 
@@ -31,7 +31,8 @@ it("keeps that a circuit can stop a pump, without the circuit", () => {
 });
 
 it("opens a stored pump as it was saved, and refuses a wrong value", () => {
-    expectStored(FLUID, "pump", [{ circuit_set: { enabled: true } }]);
+    const stored: Partial<FluidRecord>[] = [{ circuit_set: { enabled: true } }];
+    expectStored(FLUID, "pump", stored);
     for (const [more, refused] of [
         [{ circuit_set: { enabled: null } }, "wrong circuit_set.enabled"], [{ infinity_settings: { name: null } }, "wrong infinity_settings.name"], [{ infinity_settings: { mode: 1 } }, "wrong infinity_settings.mode"],
         [{ infinity_settings: { percentage: -1 } }, "wrong infinity_settings.percentage"], [{ infinity_settings: { temperature: null } }, "wrong infinity_settings.temperature"], [{ infinity_settings: { filters: [] } }, "unknown infinity_settings.filters"],

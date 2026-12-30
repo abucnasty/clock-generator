@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { expectOwned, expectStored, expectThroughRecord, expectWrong, refusedAt, samplesOf } from "../../../tests/import/entity-records";
 import { OUTPUT_END_ANSWERS } from "../../import/outcome";
-import { UNDERGROUND_BELT } from "./record";
+import { UNDERGROUND_BELT, type UndergroundBeltRecord } from "./record";
 
 const NAME = "underground-belt";
 
@@ -20,7 +20,8 @@ it("has the end that the blueprint states, and adds none", () => {
 });
 
 it("keeps what the user stated for an entrance with no exit, in each way that the import can ask for", () => {
-    expectStored(UNDERGROUND_BELT, NAME, OUTPUT_END_ANSWERS.map(output_end => ({ output_end })));
+    const stated: Partial<UndergroundBeltRecord>[] = OUTPUT_END_ANSWERS.map(output_end => ({ output_end }));
+    expectStored(UNDERGROUND_BELT, NAME, stated);
     expect(refusedAt(UNDERGROUND_BELT, NAME, { output_end: "open" })).toBe("wrong output_end");
     expect(refusedAt(UNDERGROUND_BELT, NAME, { circuit_set: { enabled: true } })).toBe("unknown circuit_set");
 });

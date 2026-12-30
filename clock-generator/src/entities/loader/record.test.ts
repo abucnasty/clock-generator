@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { expectOwned, expectStored, expectThroughRecord, expectWrong, readEntity, refusedAt, samplesOf, throughRecord } from "../../../tests/import/entity-records";
 import { at } from "../../../tests/import/layout-builds";
 import { itemRef } from "../../data/item-ref";
-import { LOADER } from "./record";
+import { LOADER, type LoaderRecord } from "./record";
 
 const EDITOR = "ee-infinity-loader";
 const coal = { name: "coal", quality: "normal", comparator: "=" };
@@ -41,7 +41,8 @@ describe("a loader that a circuit sets", () => {
 });
 
 it("opens a stored loader as it was saved, and refuses a wrong value", () => {
-    expectStored(LOADER, "loader", [{ circuit_set: { enabled: true } }, { circuit_set: { filters: null } }, { circuit_set: { filters: [] } }, { circuit_set: { enabled: true, filters: [itemRef("coal")] } }]);
+    const stored: Partial<LoaderRecord>[] = [{ circuit_set: { enabled: true } }, { circuit_set: { filters: null } }, { circuit_set: { filters: [] } }, { circuit_set: { enabled: true, filters: [itemRef("coal")] } }];
+    expectStored(LOADER, "loader", stored);
     for (const [more, refused] of [
         [{ type: null }, "wrong type"], [{ use_filters: "yes" }, "wrong use_filters"], [{ filter_mode: "all" }, "wrong filter_mode"], [{ filters: [{ index: "1" }] }, "wrong filters.0.index"], [{ filters: [{}] }, "missing filters.0.index"],
         [{ filters: [{ index: 1, name: null }] }, "wrong filters.0.name"], [{ filters: [{ index: 1, quality: 1 }] }, "wrong filters.0.quality"], [{ filters: [{ index: 1, comparator: 1 }] }, "wrong filters.0.comparator"],

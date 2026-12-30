@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { expectOwned, expectStored, expectThroughRecord, expectWrong, readEntity, refusedAt, samplesOf, throughRecord } from "../../../tests/import/entity-records";
 import { at } from "../../../tests/import/layout-builds";
-import { SPLITTER } from "./record";
+import { SPLITTER, type SplitterRecord } from "./record";
 
 const filter = { name: "nutrients", quality: "normal", comparator: "=" };
 
@@ -40,7 +40,8 @@ describe("a splitter that a circuit sets", () => {
 });
 
 it("opens a stored splitter as it was saved, and refuses a wrong value", () => {
-    expectStored(SPLITTER, "splitter", [{ circuit_set: { filter: true } }, { circuit_set: { filter: true, input_priority: true, output_priority: true } }]);
+    const stored: Partial<SplitterRecord>[] = [{ circuit_set: { filter: true } }, { circuit_set: { filter: true, input_priority: true, output_priority: true } }];
+    expectStored(SPLITTER, "splitter", stored);
     for (const [more, refused] of [
         [{ input_priority: "up" }, "wrong input_priority"], [{ output_priority: null }, "wrong output_priority"], [{ filter: { name: 1 } }, "wrong filter.name"], [{ filter: { quality: 1 } }, "wrong filter.quality"],
         [{ filter: { comparator: 1 } }, "wrong filter.comparator"], [{ filter: { index: 1 } }, "unknown filter.index"], [{ filter: { blueprint_rest: { name: "coal" } } }, "misplaced filter.blueprint_rest.name"],
