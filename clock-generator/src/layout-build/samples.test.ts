@@ -12,11 +12,6 @@ const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 const WITH_GAPS: Readonly<Record<string, readonly ImportList[]>> = {
     "gleba/rocket-fuel/rocket-fuel-60-build.blueprint": ["inserters", "belts"],
     "gleba/rocket-fuel/rocket-fuel-60.scaffold": ["inserters", "belts"],
-    "science/logistic/logistic-240-build.blueprint": ["belts"],
-    "science/logistic/logistic-240-owner-test-build.blueprint": ["belts"],
-    "science/logistic/logistic-240.scaffold": ["belts"],
-    "science/military/military-240-build.blueprint": ["belts"],
-    "science/military/military-240.scaffold": ["belts"],
 };
 
 /** The tiles of a belt have together, on each lane, the item that the row of the belt has there */
