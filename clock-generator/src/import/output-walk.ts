@@ -14,10 +14,13 @@ import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
  * 3. The component's closure: every line downstream of its drops to each end; every line that feeds one of its lines
  *    in-line or as a sender, both lanes of a side belt included; the other transport line of a walked piece where a drop,
  *    a feed or a side load uses it or where its end stands for a lane of the config (one rule for an unused lane).
- * 4. Each component is a graph, or its drops are fallbacks with the rule that stopped it and one sentence in plain words
+ * 4. The lane of the config that each end stands for: its own piece's. Belts past a splitter that no inserter touches have
+ *    no belt row, so an end there stands for a lane of a row before the splitter (`endSourcesOf`). A component with an
+ *    entrance that has no exit takes no such row: it would then be read, and the import would ask where the entrance goes.
+ * 5. Each component is a graph, or its drops are fallbacks with the rule that stopped it and one sentence in plain words
  *    that says what is not modelled (no rule id, no entity number, the game's names of items and belts). A component that no
  *    side load triggered is a graph or is left out: its drops get no fallback.
- * 5. The marked drops (`drop_capture`) that no component holds are fallbacks too, each with a sentence about the drop.
+ * 6. The marked drops (`drop_capture`) that no component holds are fallbacks too, each with a sentence about the drop.
  *
  * Pure: it reads only its arguments.
  */
@@ -64,6 +67,8 @@ export interface OutputWalkInputs {
     inserters: readonly { id: number; entity_number: number; marked: boolean }[];
     /** The config belt and lane that a piece's transport line 1 or 2 stands for (null where none) */
     sourceOf: (piece: number, physical: 1 | 2) => OutputLineSource;
+    /** Whether the config belt's lane has an item: a row also lists a lane that carries nothing */
+    carriesItem: (source: OutputLineSource) => boolean;
     /**
      * The game's name of an item or entity id for the middle of a sentence ("fast transport belt"); without it, the id with
      * its dashes as spaces
@@ -285,6 +290,71 @@ function nextsOf(line: Line): string[] {
     }
 }
 
+/** The transport line, 1 or 2, of the lane that a line is part of: a tunnel's and a splitter's lines count on from 3 */
+const physicalOf = (line: Line) => ((line.line - 1) % 2 + 1) as 1 | 2;
+
+/** Whether the line is on an entrance with no exit that the import asks about: in a cut, the whole paste can show its way on */
+function isOpenEntrance(inputs: OutputWalkInputs, line: Line): boolean {
+    const piece = inputs.world.piece(line.piece);
+    return piece?.kind === "underground" && piece.end === "input" && piece.partner === null && inputs.whole_edges?.has(line.id) !== true;
+}
+
+/**
+ * The config lane that a line with an end stands for. Belts past a splitter that no inserter touches have no belt row, and
+ * the splitter passes each lane on to the same lane of both outputs. So a row before the splitter stands for such an end:
+ * one with an item on the end's lane, then one with items on more lanes, then the lowest id. An empty lane stands only for
+ * an end that no drop reaches, since the items of a drop come onto the belt past that row. `drop_lines` are the lines that
+ * the drops land on.
+ */
+function endSourcesOf(inputs: OutputWalkInputs, lines: ReadonlyMap<string, Line>, feeders: ReadonlyMap<string, string[]>, drop_lines: Iterable<string>): (line: Line) => OutputLineSource {
+    const reached = new Set<string>();
+    const ahead = [...drop_lines];
+    while (ahead.length > 0) {
+        const id = ahead.pop()!;
+        if (reached.has(id) || !lines.has(id)) continue;
+        reached.add(id);
+        ahead.push(...nextsOf(lines.get(id)!));
+    }
+    /** The lanes of the nearest rows upstream of a line, by belt id: a side load brings items of another belt, so it is no way up */
+    const rowsBefore = (start: string): Map<number, OutputLineSource> => {
+        const rows = new Map<number, OutputLineSource>();
+        const seen = new Set<string>();
+        const stack = [start];
+        while (stack.length > 0) {
+            const id = stack.pop()!;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            for (const from of feeders.get(id) ?? []) {
+                const line = lines.get(from)!;
+                // a splitter's output lists all four input lines as its feeders, and only those of its own lane go on into it
+                if (line.next.kind === "side" || !nextsOf(line).includes(id)) continue;
+                const source = inputs.sourceOf(line.piece, physicalOf(line));
+                if (source.belt === null) stack.push(from);
+                else rows.set(source.belt, source);
+            }
+        }
+        return rows;
+    };
+    const carries = (source: OutputLineSource | undefined) => source !== undefined && source.lane !== null && inputs.carriesItem(source);
+    const sourceOfEnd = (line: Line): OutputLineSource => {
+        const own = inputs.sourceOf(line.piece, physicalOf(line));
+        if (own.belt !== null || isOpenEntrance(inputs, line)) return own;
+        const rows = rowsBefore(line.id);
+        const beside = rowsBefore(lineId(line.piece, physicalOf(line) === 1 ? line.line + 1 : line.line - 1));
+        const full = (source: OutputLineSource) => Number(carries(source)) + Number(carries(beside.get(source.belt!)));
+        const best = [...rows.values()].filter((source) => source.lane !== null)
+            .sort((a, b) => Number(carries(b)) - Number(carries(a)) || full(b) - full(a) || a.belt! - b.belt!)[0];
+        return best === undefined || (!carries(best) && reached.has(line.id)) ? own : best;
+    };
+    // the closure asks for the same ends each time it grows
+    const known = new Map<string, OutputLineSource>();
+    return (line) => {
+        const source = known.get(line.id) ?? sourceOfEnd(line);
+        known.set(line.id, source);
+        return source;
+    };
+}
+
 // ---------------------------------------------------------------- the drops
 
 type Approach = "beside" | "upstream" | "downstream";
@@ -413,12 +483,10 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         }
         return out;
     };
+    const sourceOfEnd = endSourcesOf(inputs, lines, feeders, used_lines);
     const endSource = (id: string): OutputLineSource | null => {
         const line = lines.get(id)!;
-        if (line.next.kind === "loader" || line.next.kind === "end" || line.next.kind === "drain") {
-            return inputs.sourceOf(line.piece, ((line.line - 1) % 2 + 1) as 1 | 2);
-        }
-        return null;
+        return line.next.kind === "loader" || line.next.kind === "end" || line.next.kind === "drain" ? sourceOfEnd(line) : null;
     };
     for (const d of seeds) grow(dropLine(d));
     // the other lines of each walked piece: kept where a drop or a side load uses them, or where an end stands for a lane of the config
@@ -483,7 +551,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             refuse("drop-no-rule", (unplaced.place as { refusal: string }).refusal, "splitter-or-loader-drop");
             continue;
         }
-        const graph = graphOf(lines, component, inputs, placed.map(({ d, place }) => ({ inserter: d.inserter, copy: 1, ...(place as { line: string; spot: number }) })));
+        const graph = graphOf(lines, component, inputs, sourceOfEnd, placed.map(({ d, place }) => ({ inserter: d.inserter, copy: 1, ...(place as { line: string; spot: number }) })));
         // a line with an end that stands for no lane of the config refuses the component, as the writer does
         const unmapped = [...graph.terminal_sources].find(([, source]) => source.belt === null || source.lane === null);
         if (unmapped !== undefined) {
@@ -564,7 +632,7 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     }
     const not_turbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
     if (not_turbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(not_turbo)!.name)}s.`);
-    const stack = ids.map((id) => lines.get(id)!).map(({ piece, line }) => inputs.stackOf(inputs.sourceOf(piece, ((line - 1) % 2 + 1) as 1 | 2)))
+    const stack = ids.map((id) => lines.get(id)!).map((line) => inputs.stackOf(inputs.sourceOf(line.piece, physicalOf(line))))
         .find((size) => size !== MODELLED_STACK);
     if (stack !== undefined) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${stack}.`), cause: "belt-stack-size" };
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
@@ -592,21 +660,17 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
 }
 
 /** The walk of one component for the writer, with its terminal sources, its loader ends and the validator's problems */
-function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs: OutputWalkInputs, drops: OutputLinesWalk["drops"]) {
+function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs: OutputWalkInputs, sourceOfEnd: (line: Line) => OutputLineSource, drops: OutputLinesWalk["drops"]) {
     const { world } = inputs;
     const walk_lines: OutputLinesLine[] = [];
     const side_loads: OutputLinesSideLoad[] = [];
     const terminal_sources = new Map<string, OutputLineSource>();
     const loaders: number[] = [];
-    const unpaired_entrances = new Set<number>();
-    const physical = (line: Line) => ((line.line - 1) % 2 + 1) as 1 | 2;
+    const unpaired_entrances = new Set([...component.lines].map((id) => lines.get(id)!).filter((line) => isOpenEntrance(inputs, line)).map((line) => line.piece));
+    // with such an entrance, an end with no row of its own keeps the lines unread: read, they would make the import ask where the entrance goes
+    const terminalOf = (line: Line) => unpaired_entrances.size > 0 ? inputs.sourceOf(line.piece, physicalOf(line)) : sourceOfEnd(line);
     for (const id of component.lines) {
         const line = lines.get(id)!;
-        const piece = world.piece(line.piece);
-        if (piece?.kind === "underground" && piece.end === "input" && piece.partner === null
-            && inputs.whole_edges?.has(id) !== true) {
-            unpaired_entrances.add(line.piece);
-        }
         const base = { id, length: line.length };
         const named = { entity: line.piece, line: line.line };
         switch (line.next.kind) {
@@ -618,17 +682,17 @@ function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs:
             case "splitter": walk_lines.push({ ...base, ...named }); break;
             case "end":
                 walk_lines.push({ ...base, end: "shut", ...named });
-                terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
+                terminal_sources.set(id, terminalOf(line));
                 break;
             case "loader":
                 walk_lines.push({ ...base, end: "loader", ...named });
-                terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
+                terminal_sources.set(id, terminalOf(line));
                 loaders.push(line.next.loader);
                 break;
             case "drain": {
                 const drain = `${DRAIN}${id}`;
                 walk_lines.push({ ...base, feeds: drain, ...named }, { id: drain, length: LOADER_LINE_LENGTH, end: "loader" });
-                terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
+                terminal_sources.set(id, terminalOf(line));
                 break;
             }
         }
