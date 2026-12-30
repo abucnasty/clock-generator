@@ -170,6 +170,11 @@ through `@/features/results/selection` so they can match a clock without loading
 [Saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have
 their own entry for the same reason. They apply a patch without importing dialog components.
 
+Entity fields and question panels for more than one feature go in
+[components/fields](clock-generator-ui/src/components/fields) and
+[components/questions](clock-generator-ui/src/components/questions). Pass them
+what they need as props so they never read a feature's state.
+
 Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
 and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
 [production build](clock-generator-ui/scripts/ui-boundaries.ts) checks the UI module graph for
@@ -239,7 +244,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   still pick the same clock.
 - **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/features/configuration/editor/inserters/inserterEdits.ts)
   applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
-  an optional setting. [useInserterRule](clock-generator-ui/src/features/configuration/editor/inserters/useInserterRule.ts) keeps a pending rule through
+  an optional setting. [useInserterRule](clock-generator-ui/src/components/fields/useInserterRule.ts) keeps a pending rule through
   a refresh in both List and the diagram.
 - **Which Check reply counts?** [PendingChecks](clock-generator-ui/src/utils/checkThenGenerate.ts) owns the request,
   worker and promise. A replacement worker inherits the request number. Test the old worker answering with that

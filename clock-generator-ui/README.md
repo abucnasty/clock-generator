@@ -48,7 +48,7 @@ One word per idea in every string a user reads. The terms, what they mean and th
 ## Pasting a blueprint
 
 [ConfigImportExport](src/features/import/ConfigImportExport.tsx) (under [src/features/import](src/features/import/index.ts))
-handles files, examples and clipboard input, while [useImportSession](src/features/import/questions/useImportSession.ts)
+handles files, examples and clipboard input, while [useImportSession](src/components/questions/useImportSession.ts)
 tracks questions and [useImportPreviewState](src/features/import/preview/useImportPreviewState.ts) owns preview state.
 It sends pasted text that is not JSON to the simulation worker as the query `pasted-blueprint`, which runs the engine's
 [importBlueprint](../clock-generator/src/import/index.ts). The answer is a problem, or the build with its questions. The

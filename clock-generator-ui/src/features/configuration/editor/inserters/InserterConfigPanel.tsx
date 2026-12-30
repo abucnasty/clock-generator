@@ -9,7 +9,7 @@ import {
     Tabs,
 } from '@mui/material';
 import { useId, useMemo } from 'react';
-import { ruleCopySources } from './useInserterRule';
+import { ruleCopySources } from '@/components/fields/useInserterRule';
 import type { InserterFormData } from '@/utils/configForm/formData';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
@@ -17,7 +17,7 @@ import { InserterEditor } from './InserterEditor';
 import { TabBody } from '@/components/TabBody';
 import { tabProps } from '@/utils/tabIds';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { EnableControlFormContent, type EnableControlFormState } from '../EnableControlModal';
+import { EnableControlFormContent, type EnableControlFormState } from '@/components/fields/EnableControlModal';
 import { useConfigurationState } from '../../useConfiguration';
 
 interface InserterConfigPanelProps {

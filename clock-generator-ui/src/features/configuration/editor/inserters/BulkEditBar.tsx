@@ -9,7 +9,7 @@ import { removeFilterSlot, setFilterSlot, usesBlacklist } from '@/utils/inserter
 import type { BulkEditKind } from '@/utils/undoSnapshot';
 import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
-import { EnableControlModal } from '../EnableControlModal';
+import { EnableControlModal } from '@/components/fields/EnableControlModal';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
 import { StackSizeField } from '@/components/StackSizeField';
 

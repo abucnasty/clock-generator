@@ -82,7 +82,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
             {first_open && <Button size="small" onClick={() => onGo(first_open)}>Go to {nameOf(first_open)}</Button>}
         </Box>}
         {!gone && <ImportPairedEditor part={stop.kind === 'belt' ? stop.part : stop.kind === 'drill' ? 'drill' : 'key'} rows={own} pair={pair}
-            laneItem={(first, lane) => laneItemAt(session.source, first, lane)} cut_lanes={pasted.selection?.lanes ?? []}
+            laneItem={(first, lane) => laneItemAt(session.source, first, lane)} cut_lanes={pasted.selection?.lanes ?? []} pasted={pasted}
             answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} item_names={item_names} mined_item_names={mined_item_names}
             drafts={session.drafts} onFocusLane={onFocusLane}
             onOpenDrill={() => { const drill = session.stops.find(it => it.stop.kind === 'drill'); if (drill) onGo(drill.stop); }} />}

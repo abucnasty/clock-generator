@@ -18,7 +18,7 @@ import { updateInserter } from './inserterEdits';
 import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { EntityEditDialog } from '../EntityEditDialog';
-import { InserterStackSizeControl } from './InserterStackSizeControl';
+import { InserterStackSizeControl } from '@/components/fields/InserterStackSizeControl';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
