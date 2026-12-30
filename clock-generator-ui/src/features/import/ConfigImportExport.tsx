@@ -9,7 +9,7 @@ import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
-import { INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
+import { INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
 import { targetToFill } from '@/utils/pasteTarget';
 import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
@@ -186,24 +186,29 @@ export function ConfigImportExport({
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
     const [profile_store] = useState(() => openProfileStore(profile_storage));
     const blueprint_ask_ref = useRef(0);
-    /** Asks the import for the session, with the item and copies of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, { item, copies }: HeldSetpoint) => {
+    /** What the import is asked with for the session: the item and copies are those of the setpoint that holds after import */
+    const importInputs = useCallback((session: Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'selection' | 'product'>, { item, copies }: HeldSetpoint) => {
         const entry = profile_store.find(session.profile_id) ?? profile_store.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
-        return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
+        const inputs: ImportInputs = {
             research, answers: session.answers, setpoint: {
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
                 copies,
             },
             ...(session.circuit_recipes && { circuit_recipes: session.circuit_recipes }),
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
-            // the pieces of this text are kept from its first reply: they are not sent again for each answer
-            ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
             ...(session.selection.length > 0 && { selection: session.selection }),
             ...(isItemRef(session.product) && (session.selection.length > 0
                 ? { sectionProduct: session.product } : { product: session.product })),
-        } });
+        };
+        return inputs;
     }, [profile_store]);
+    const askBlueprint = useCallback((session: Parameters<typeof importInputs>[0] & Pick<BlueprintSession, 'text' | 'route_pieces'>, setpoint: HeldSetpoint) =>
+        askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
+            ...importInputs(session, setpoint),
+            // the pieces of this text are kept from its first reply: they are not sent again for each answer
+            ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
+        } }), [importInputs]);
 
     const held = useCallback((session: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean) =>
         heldSetpoint(session, ticked, current_target), [current_target]);
@@ -553,6 +558,31 @@ export function ConfigImportExport({
         onBuildReplaced();
     };
 
+    /** The paste as a build whose entities are edited, in place of the open build; what was answered and typed goes along */
+    const handleEditInLayout = async () => {
+        const now = importNow();
+        const session = pending_import?.blueprint;
+        if (now === null || !session || onOpenLayout === undefined || waiting_import_ref.current !== null) return;
+        const { setpoint, overrides } = now.imported;
+        const waiting = { state: stateOf(now) };
+        waiting_import_ref.current = waiting;
+        const opened = await askEngine({
+            kind: 'layout-of-paste', text: session.text, inputs: importInputs(session, setpoint),
+            choices: { items_per_second: setpoint.items_per_second, counts: setpoint.counts, advanced: overrides, machines: session.overrides },
+        }).catch((error: unknown) => {
+            console.error('Layout of a paste error:', error);
+            return null;
+        });
+        if (waiting_import_ref.current !== waiting) return;
+        stopImport();
+        if (opened === null || 'kind' in opened) {
+            error_id_ref.current = notify({ severity: 'error', text: PASTE_INTO_LAYOUT.failed });
+            return;
+        }
+        retireEntry();
+        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts));
+    };
+
     const handleCancelImport = retireEntry;
 
     // the dialog puts the focus back itself: on its opener, unless an import took that off the page (the intro card's
@@ -685,7 +715,7 @@ export function ConfigImportExport({
                     state={preview_state} current_form={current_form} current_target={current_target}
                     profile_store={profile_store} mined_item_names={mined_item_names}
                     names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
-                    handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
+                    handleConfirmImport={handleConfirmImport} handleEditInLayout={onOpenLayout && handleEditInLayout} handleCancelImport={handleCancelImport}
                     handleConfirmExited={handleConfirmExited}
                     toggleBlueprintTarget={toggleBlueprintTarget}
                 />

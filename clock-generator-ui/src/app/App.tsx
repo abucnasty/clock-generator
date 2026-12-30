@@ -8,14 +8,16 @@ import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/b
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
-import { NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import { useAnnounce } from '@/hooks/useMessages';
+import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
+import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -41,7 +43,8 @@ import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { inserterFixProblem } from '@/utils/configForm/inserterFix';
-import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
+import { BuildStateButton, LayoutViewSwitch } from '@/features/layout-editor';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 import { selectBuildEntity } from './buildViewContext';
@@ -49,6 +52,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { startingResearch } from './startingResearch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
 import { useStickyHeaderHeight } from './useStickyHeaderHeight';
@@ -142,7 +146,9 @@ function App() {
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null && isBlankBuild(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, show: showIntro, afterReset } = useIntroCard(blank_build);
+    // a build that is still being read is not known yet, so it is not one to write over
+    const is_untouched = useMemo(() => is_config_loaded && blank_build && isUntouchedForm(config), [is_config_loaded, blank_build, config]);
+    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
         // the card goes first: focus then moves to the recipe, which takes its place at the top
@@ -229,14 +235,22 @@ function App() {
     );
     const { requestFocus } = configuration_focus;
     // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
+    const layout_editor_ref = useRef<LayoutEditorHandle>(null);
+    const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
+        if (is_layout_build) {
+            // the List has no field of the setpoint, the Diagram none of an entity
+            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && target.kind.startsWith('target-'))) && { configView: 'layout' }) }));
+            layout_editor_ref.current?.show(target);
+            return;
+        }
         // shown before the focus moves: a hidden element takes no focus
         flushSync(() => {
             selectSection('all');
             patchContext({ view: 'configure', ...(needsListView(target) && { configView: 'list' }) });
         });
         focusProblemTarget(target);
-    }, [selectSection, patchContext]);
+    }, [is_layout_build, configView, selectSection, patchContext]);
     const goToTarget = useCallback((target: FocusTarget) => {
         // The entity editor may have exited, while its enclosing fullscreen dialog
         // still owns focus. Wait for that modal to release the page as well.
@@ -262,11 +276,12 @@ function App() {
         setCheckErrorFocus(count => count + 1);
     }, [setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
+        if (is_layout_build) return goToTarget({ kind: 'layout-row', type: 'inserter', id });
         closeDiagramFullscreen();
         selectSection('all');
         patchContext({ view: 'configure', configView: 'list' });
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
+    }, [is_layout_build, goToTarget, closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
@@ -360,6 +375,7 @@ function App() {
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
     const announce = useAnnounce();
+    const notify = useNotify();
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const mounted_ref = useRef(false);
     useEffect(() => {
@@ -442,21 +458,11 @@ function App() {
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
     }, [cancelRestore, clearResults]);
-    const handleBuildReplaced = useCallback(() => {
-        resetForReplacement();
+    const handleBuildReplaced = useCallback((config_view?: BuildView) => {
+        resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
-    // a file of a build saved as its blueprint names the build; its Undo takes the name back with the rest
-    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
-        const { name: name_before } = library.current_meta;
-        offerUndoOfBuild(message, name === null || name === name_before ? undefined : { revert: before => {
-            library.renameBuild(name_before);
-            replaceConfig(before);
-        } });
-        replaceConfig(form);
-        if (name !== null) library.renameBuild(name);
-        handleBuildReplaced();
-    }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
         const { build_id, revision, form, name } = captureBuildMutation();
@@ -512,10 +518,35 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
+        cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
+    const { openBeside } = builds;
+    // opens in the Layout view. A form with something in it stays, and the layout is a build beside it. Any other build
+    // gives its place, with Undo, as to a file or a paste in the form. A file names its build; its Undo takes the name back
+    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string) => {
+        if (layout === null && !is_untouched) {
+            if (openBeside(form, name)) notify({ severity: 'info', text: OPENED_BESIDE_MESSAGE });
+            return;
+        }
+        const { name: name_before } = library.current_meta;
+        const renames = name !== null && name !== name_before;
+        offerUndoOfBuild(message, !renames && configView === 'layout' ? undefined : { revert: before => {
+            if (renames) library.renameBuild(name_before);
+            replaceConfig(before);
+            patchContext({ configView });
+        } });
+        replaceConfig(form);
+        if (name !== null) library.renameBuild(name);
+        handleBuildReplaced('layout');
+    }, [layout, is_untouched, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
+    // beside every build that the user has touched, an open layout too
+    const handleBuildInLayout = useCallback(() => {
+        if (is_untouched) openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE);
+        else if (!openBeside(emptyLayout(), null)) return;
+        closeIntro();
+    }, [is_untouched, openLayoutFile, emptyLayout, openBeside, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -531,7 +562,7 @@ function App() {
     </> : null;
 
     const configuration_state: ConfigurationState = {
-        view, config_view: configView, section, load_notice, config, engine_config, error, generation_recovery, validation,
+        view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
@@ -544,7 +575,7 @@ function App() {
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
         updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
+        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
         fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
@@ -639,6 +670,8 @@ function App() {
                                         }
                                         view={view}
                                         onViewChange={setView}
+                                        view_switch={is_layout_build && view === 'configure' ? <LayoutViewSwitch /> : undefined}
+                                        build_state={is_layout_build ? <BuildStateButton /> : undefined}
                                     />
                                 </GenerationProvider>
                             )}
@@ -650,7 +683,9 @@ function App() {
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={{ py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={results_active || show_configure_side_layout || is_layout_build ? false : 'xl'}
+                    // the layout goes to the edges of the page
+                    sx={is_layout_build && !results_active ? { '&&': { p: 0 }, flexGrow: 1 } : { py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.
@@ -669,7 +704,7 @@ function App() {
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
-                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation}
+                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout_build={layout?.build}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
                                 copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}

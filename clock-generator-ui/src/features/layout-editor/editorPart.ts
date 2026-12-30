@@ -1,0 +1,166 @@
+import { createContext, useContext, type ComponentType } from 'react';
+import type { EditOutcome, LayoutEdit } from 'clock-generator/light';
+import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { PictureLook } from '@/utils/layoutLook';
+import type { RouteCamera } from '@/utils/layoutRouteCamera';
+import type { RouteScene } from '@/utils/layoutRouteScene';
+import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
+import type { EditorEntity, SettingsKind } from './model/entities';
+
+/**
+ * How the Layout view is extended without a change to it. A part fills the fields that it needs, in its own file in
+ * `slots/`, and `parts.ts` lists the parts. The frame asks every part for everything here, so an empty one changes nothing.
+ */
+export interface EditorPart {
+    /** Tabs in the settings of a kind of entity. One with the key of an earlier tab of that kind takes its place. */
+    tabs?: readonly SettingsTab[];
+    /** What List shows beside the picture, in place of the register */
+    tables?: readonly EditorTable[];
+    /** Filters above the register, each with rows of its own. One with the key of an earlier filter takes its place. */
+    register_filters?: readonly RegisterFilter[];
+    /** Shown at the end of each row of the register and in the head of the settings, as a warning or a rate is */
+    marks?: readonly EditorMark[];
+    tools?: readonly EditorTool[];
+    layers?: readonly EditorLayer[];
+    /** Controls in the bar above the picture, after Layers */
+    bar_controls?: readonly EditorPiece[];
+    /** Laid over the picture. The pointer goes through to the picture, but for elements that set `pointer-events: auto` */
+    overlays?: readonly EditorPiece[];
+    /** Buttons at the lower edge of the picture */
+    picture_buttons?: readonly EditorPiece[];
+    keys?: readonly EditorKey[];
+    /** Every edit goes through this before it is made: the edit itself, or another in its place */
+    editStep?: (edit: LayoutEdit, editor: Editor) => LayoutEdit;
+}
+
+/** A piece of the page that reads the editor by `useEditor` */
+interface EditorPiece { key: string; content: ComponentType }
+
+export interface SettingsTab {
+    kind: SettingsKind;
+    key: string;
+    label: string;
+    /** From left to right; the frame's General has 0 */
+    order: number;
+    content: ComponentType<{ entity: EditorEntity }>;
+}
+
+export interface EditorTable { key: string; label: string; content: ComponentType }
+
+export interface RegisterFilter {
+    key: string;
+    label: string;
+    /** From left to right; the frame's All has 0 */
+    order: number;
+    /** The number behind the label; none where it is left out */
+    count?: (editor: Editor) => number;
+    content: ComponentType;
+}
+
+export interface EditorMark { key: string; content: ComponentType<{ entity: EditorEntity }> }
+
+/** A tool in use, with what the bar's Turn does to it while it has something to turn */
+export interface HeldTool { tool: PictureTool; turn?: () => void }
+
+export interface EditorTool {
+    key: string;
+    label: string;
+    /** The prototype whose icon it has */
+    icon?: string;
+    /** An entry of Add entity. Without it the tool is a button of its own in the bar. */
+    adds?: boolean;
+    /** Called once each time the tool is taken. `editor` gives the editor as it is at that moment, also later on. */
+    start: (editor: () => Editor) => HeldTool;
+}
+
+export interface EditorLayer {
+    key: string;
+    /** Its entry in the Layers menu; one without a label is always shown */
+    label?: string;
+    hidden_at_first?: boolean;
+    /** What it draws for the editor as it is now, null for nothing. Runs again only when `editor` changed. */
+    layerOf: (editor: Editor) => PictureLayer | null;
+}
+
+export interface EditorKey {
+    /** As `KeyboardEvent.key` has it, in lower case */
+    key: string;
+    ctrl?: boolean;
+    shift?: boolean;
+    /** False where it did nothing, so that the browser and the page still get the key */
+    run: (editor: Editor) => boolean | void;
+}
+
+/** Whether rates are what the machines can make, or what they make at the setpoint */
+export type RateView = 'max' | 'target';
+
+/** The editor as a part sees it. All of it is of one render. */
+export interface Editor {
+    build: LayoutBuild;
+    /** The last read that gave rows; it can be of the build before the last edit */
+    read: LayoutBuildRead | null;
+    /** In the order of the blueprint */
+    entities: readonly EditorEntity[];
+    entityOf: (entity_number: number) => EditorEntity | null;
+    scene: RouteScene;
+
+    /** The selected entities, by entity number */
+    selection: ReadonlySet<number>;
+    select: (entity_numbers: Iterable<number>) => void;
+    /** The entity whose settings are open: the selected one, or the first piece where all that is selected is one belt */
+    selected: EditorEntity | null;
+    /** What the pointer or the focus is on outside the picture, as on a row of the register, by entity number */
+    pointed: ReadonlySet<number>;
+    point: (entity_numbers: Iterable<number>) => void;
+
+    /** Makes one edit, which is one step of Undo. A refusal is told to the user. Edits in a row with the same `joins` are one step. */
+    edit: (edit: LayoutEdit, joins?: string) => EditOutcome | null;
+    undo: () => void;
+    redo: () => void;
+    can_undo: boolean;
+    can_redo: boolean;
+
+    /** The key of the tool in use; null for Select */
+    tool: string | null;
+    takeTool: (key: string | null) => void;
+    /** Turns what is in hand, else the selection, by a quarter */
+    turn: () => void;
+    remove: () => void;
+
+    rate_view: RateView;
+    setRateView: (view: RateView) => void;
+    /** The keys of the layers that are on */
+    layers_on: ReadonlySet<string>;
+    toggleLayer: (key: string) => void;
+
+    /** What the picture shows of the entities; a new object for each change */
+    look: PictureLook;
+    setLook: (look: PictureLook) => void;
+    /** The place and the zoom of the picture; null while it fits the build */
+    camera: RouteCamera | null;
+    setCamera: (camera: RouteCamera | null) => void;
+    /** Shows the whole build as it is now */
+    showWhole: () => void;
+    /** The size of the picture in pixels */
+    picture_size: { width: number; height: number };
+    picture: () => PictureHandle | null;
+
+    /** The key of the open tab of a kind of entity; it stays open when another one of the kind is selected */
+    tabOf: (kind: SettingsKind) => string | null;
+    openTab: (kind: SettingsKind, key: string) => void;
+}
+
+export const EditorContext = createContext<{ editor: Editor; parts: readonly EditorPart[] } | null>(null);
+
+function useEditorContext() {
+    const value = useContext(EditorContext);
+    if (value === null) throw new Error('Use this inside the Layout view.');
+    return value;
+}
+export const useEditor = (): Editor => useEditorContext().editor;
+export const useEditorParts = (): readonly EditorPart[] => useEditorContext().parts;
+
+/** The entries of all parts in their order. A later one with the same key takes the place of the earlier one. */
+export function entriesOf<Entry extends { key: string }>(parts: readonly EditorPart[], of: (part: EditorPart) => readonly Entry[] | undefined, keyOf: (entry: Entry) => string = entry => entry.key): Entry[] {
+    return [...new Map(parts.flatMap(part => of(part) ?? []).map(entry => [keyOf(entry), entry])).values()];
+}

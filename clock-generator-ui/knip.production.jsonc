@@ -4,11 +4,7 @@
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
     "src/globals.d.ts!",
-    // The layout picture that selects and takes tools, with the scene of a blueprint's entities, what a scene says of them and what tools
-    // and layers are written with: no page shows it yet. Remove each once a page imports it.
-    "src/components/LayoutEntityPicture.tsx!",
-    "src/utils/layoutEntityDetails.ts!",
-    "src/utils/layoutEntityScene.ts!",
+    // What tools and layers of the layout picture are written with: no part of the Layout view tints or letters an entity yet
     "src/utils/layoutTools.ts!"
   ],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
@@ -20,6 +16,8 @@
     "src/components/colors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
+    // useEditor, EDITOR_PARTS and their types: only App.layoutBuild.test.tsx, which fills each slot, takes them from here
+    "src/features/layout-editor/index.ts": ["exports", "types"],
     // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
     "src/utils/announcer.ts": ["exports"],
     // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache

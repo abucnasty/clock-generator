@@ -23,6 +23,13 @@ import type { TargetCounts } from '@/utils/targetCounts';
 import type { rateMaxOf } from '@/utils/targetRateLimit';
 
 type OutputTransfers = ReturnType<typeof useOutputTransfers>;
+/** The Layout view of an open layout build, as the page moves the user to a place in it */
+export interface LayoutEditorHandle {
+    show: (target: FocusTarget) => void;
+    /** Selects what was selected in another view of the build */
+    select: (selection: EntitySelection | null) => void;
+}
+
 /**
  * What the Configure view and the page's dialogs read. Functions called while rendering (getRecipeInfo,
  * fixUnavailable, laneFactsOf) are here, not in the actions: they must change with the build they read.
@@ -33,6 +40,9 @@ export interface ConfigurationState {
     section: BuildSection;
     load_notice: string | null;
     config: ConfigFormData;
+    /** The open build and its edits where it is saved as its blueprint, else null */
+    layout: ReturnType<typeof useConfigForm>['layout'];
+    layout_editor_ref: RefObject<LayoutEditorHandle | null>;
     engine_config: Config;
     error: string | null;
     generation_recovery: RepeatedUnitsRecovery | undefined;
@@ -88,6 +98,8 @@ type FormActions = Pick<ReturnType<typeof useConfigForm>,
 export interface ConfigurationActions extends FormActions, ReturnType<typeof useUndoableActions> {
     dismissLoadNotice: () => void;
     handleBuildByHand: () => void;
+    /** Makes the open build an empty one that is edited in the Layout view */
+    handleBuildInLayout: () => void;
     dismissIntro: () => void;
     reviewPickup: (id: number) => void;
     editOutputInserter: (id: number) => void;

@@ -6,6 +6,7 @@
       "@/features/configuration/editor": ["./src/features/configuration/editor/index.ts"],
       "@/features/generation": ["./src/features/generation/index.ts"],
       "@/features/import": ["./src/features/import/index.ts"],
+      "@/features/layout-editor": ["./src/features/layout-editor/index.ts"],
       "@/features/results": ["./src/features/results/index.ts"],
       "@/features/results/selection": ["./src/features/results/selection.ts"],
       "@/features/results/storage/keptResults": ["./src/features/results/storage/keptResults.ts"],

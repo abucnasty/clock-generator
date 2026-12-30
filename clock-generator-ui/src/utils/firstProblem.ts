@@ -50,6 +50,8 @@ export const ELEMENT_IDS = {
     validationError: 'validation-error',
     /** The note in the workflow bar, which describes Generate and Check only */
     blockReason: 'workflow-block-reason',
+    /** The settings of the selected entity in the Layout view */
+    layoutSettings: 'layout-settings',
 } as const;
 
 export function machineRecipeElementId(machine_id: number): string {
@@ -77,7 +79,10 @@ export type FocusTarget =
     | { kind: 'output-chest'; chest_id: number }
     | { kind: 'validation-panel' }
     | { kind: 'validation-issue'; id: string }
-    | { kind: 'validation-error' };
+    | { kind: 'validation-error' }
+    /** In the Layout view: an entity of the blueprint, or the one that a row of the build stands for */
+    | { kind: 'layout-entity'; entity_number: number }
+    | { kind: 'layout-row'; type: string; id: number };
 
 /** Something that keeps the build from being clocked, or the reason the last check failed; and where to go for it */
 export interface Problem {
@@ -209,6 +214,9 @@ export function focusIdOf(target: FocusTarget): string {
             return `validation-issue-${target.id}`;
         case 'validation-error':
             return ELEMENT_IDS.validationError;
+        case 'layout-entity':
+        case 'layout-row':
+            return ELEMENT_IDS.layoutSettings;
     }
 }
 

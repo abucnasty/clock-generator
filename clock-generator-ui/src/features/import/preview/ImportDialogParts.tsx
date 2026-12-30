@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Link, Typography, type SxProps, type Theme } from '@mui/material';
+import { Alert, Box, Button, Link, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
 import { Option, type ItemRef } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import type { GameNames } from '@/utils/gameNames';
@@ -9,6 +9,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { LinkedText } from '@/components/questions/PictureLink';
 import { CLOCK_CAUSES_HEADING, connectedName, groundInserterName, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
 import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
+import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { DENSE_ALERT } from './denseAlert';
 import type { ImportPreviewState } from './useImportPreviewState';
 
@@ -22,6 +23,8 @@ export interface ConfigImportConfirmDialogProps {
     itemLabel: (item: string | ItemRef) => string;
     changeBlueprint: (change: BlueprintChange) => void;
     handleConfirmImport: () => void;
+    /** Opens the paste as a build that is edited in the Layout view */
+    handleEditInLayout?: () => void;
     handleCancelImport: () => void;
     handleConfirmExited: () => void;
     toggleBlueprintTarget: () => void;
@@ -75,10 +78,10 @@ function showCause(code: string, openFirst: (() => void) | null) {
  * The footer's first cause, the progress line and Import; `slot` (Review all and Next) stands between Cancel and Import. A
  * cause that keeps Import off is a link to what it names, with `first_blocker` for an open question or rate entry.
  */
-export function ImportActions({ state, handleConfirmImport, slot, first_blocker }: {
-    state: ImportPreviewState; handleConfirmImport: () => void; slot?: ReactNode; first_blocker?: { current: (() => void) | null };
+export function ImportActions({ state, handleConfirmImport, handleEditInLayout, slot, first_blocker }: {
+    state: ImportPreviewState; handleConfirmImport: () => void; handleEditInLayout?: () => void; slot?: ReactNode; first_blocker?: { current: (() => void) | null };
 }) {
-    const { import_causes, later_progress, pending_import, can_import, import_errors, force_full_import } = state;
+    const { import_causes, later_progress, pending_import, can_import, layout_paste, import_errors, force_full_import } = state;
     const first = import_causes[0];
     return <>
         {/* the first cause beside the button it keeps off: the one cause said twice */}
@@ -90,6 +93,10 @@ export function ImportActions({ state, handleConfirmImport, slot, first_blocker 
             {later_progress.text}
         </Typography>}
         {slot}
+        {handleEditInLayout && layout_paste !== null && <Tooltip title={layout_paste ? '' : PASTE_INTO_LAYOUT.whole}>
+            {/* a button that is off takes no pointer: the hint is on its wrapper */}
+            <span><Button onClick={handleEditInLayout} variant="outlined" color="inherit" disabled={!can_import || !layout_paste}>{PASTE_INTO_LAYOUT.button}</Button></span>
+        </Tooltip>}
         <Button
             id="confirm-factorio-import"
             onClick={handleConfirmImport}

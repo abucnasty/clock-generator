@@ -85,8 +85,13 @@ _Avoid_: config (bare), build file
 **Layout**:
 A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters with their
 numbers, and the belts the inserters reach. The third view of the **Build** card, beside **List** and **Diagram**. The game
-uses the word in "Button layout". A noun only.
+uses the word in "Button layout". A noun only. A build that starts in the **Layout** view, or opens in it from a paste, is edited there: a layout build.
 _Avoid_: map, floor plan, plan view
+
+**Override (of a value)**:
+A value that the user types in place of one that the site calculates, such as the crafting speed of a machine. The clock uses it,
+and the layout stays the same. **Reset** takes it back. A project technical noun (STE rule 1.6), related to **Enable Control Strategy override**.
+_Avoid_: manual value, custom value, correction
 
 **Not clocked** (provisional):
 A machine of a pasted blueprint that the import gives no row: it has no recipe, the site has no data for it, or the site

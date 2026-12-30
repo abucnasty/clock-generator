@@ -10,6 +10,7 @@ export const INTRO_BUTTONS = {
     paste: 'Paste from Factorio',
     example: 'Try an example',
     byHand: 'Build by hand',
+    layout: 'Build in the Layout view',
     hide: 'Hide this introduction',
 } as const;
 
@@ -37,6 +38,13 @@ export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt>
         text: 'That is a configuration file, not a blueprint. To open it, use Open configuration file… in the ⋮ menu.',
     },
 };
+
+/** The second way to import a blueprint: its entities stay what the build is made of */
+export const PASTE_INTO_LAYOUT = {
+    button: 'Edit in the Layout view',
+    whole: 'The Layout view edits a whole blueprint. Select all of it, all parts and Whole build.',
+    failed: 'Could not open the blueprint in the Layout view. Try again.',
+} as const;
 
 /** A sentence ends with a full stop, so the next one can follow it */
 const asSentence = (text: string) => {

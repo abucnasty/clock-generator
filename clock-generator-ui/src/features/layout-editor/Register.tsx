@@ -1,0 +1,43 @@
+import { Box, Button, Link, ToggleButton, Typography } from '@mui/material';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { FIRST_MACHINES } from './placeTool';
+
+/** What an empty grid offers to begin with */
+function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryExample: () => void }) {
+    const { tool, takeTool } = useEditor();
+    return <Box sx={{ p: 2 }}>
+        <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Place the first machine</Typography>
+        <Typography variant="body2" sx={{ mt: 0.5, mb: 1.25 }}>Choose a machine, then click a square on the grid.</Typography>
+        <Box sx={{ display: 'grid', gap: 1.25 }}>
+            {FIRST_MACHINES.map(({ key, label, icon }) => <ToggleButton key={key} value={key} selected={tool === key} onClick={() => takeTool(tool === key ? null : key)}
+                sx={{ justifyContent: 'flex-start', gap: 1, minHeight: 54, color: 'text.primary' }}>
+                <FactorioIcon name={icon!} size={32} alt="" /><Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{label}</Box>{tool === key && <span>In hand</span>}
+            </ToggleButton>)}
+        </Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.75, mt: 2.5 }}>
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none' }} onClick={onPaste}>Paste from Factorio</Button>
+            <Link component="button" type="button" variant="body2" sx={{ fontWeight: 600 }} onClick={onTryExample}>Try an example</Link>
+        </Box>
+    </Box>;
+}
+
+/** The entities of the build at the left of the picture, by the filter that is open */
+export function Register({ filter, onFilterChange, onPaste, onTryExample }: { filter: string; onFilterChange: (key: string) => void; onPaste: () => void; onTryExample: () => void }) {
+    const editor = useEditor();
+    const parts = useEditorParts();
+    if (editor.entities.length === 0) return <EmptyRegister onPaste={onPaste} onTryExample={onTryExample} />;
+    const filters = entriesOf(parts, part => part.register_filters).map(it => ({ ...it, number: it.count?.(editor) ?? null }))
+        .filter(({ key, number }) => key !== 'drills' || number !== 0).sort((a, b) => a.order - b.order);
+    const open = filters.find(({ key }) => key === filter) ?? filters[0];
+    const Rows = open.content;
+    return <>
+        <Box role="group" aria-label="What the register lists" sx={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', flexWrap: 'wrap', gap: 0.25, px: 1, py: 0.5, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
+            {filters.map(({ key, label, number }) => <ToggleButton key={key} value={key} size="small" selected={open.key === key} onClick={() => onFilterChange(key)}
+                sx={{ px: 1, py: 0.25, minHeight: 30, fontSize: 13, ...(open.key !== key && { borderColor: 'transparent' }) }}>
+                {number === null ? label : `${label} (${number})`}
+            </ToggleButton>)}
+        </Box>
+        <Rows />
+    </>;
+}

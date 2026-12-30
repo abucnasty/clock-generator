@@ -10,21 +10,43 @@ import { BuildPanel } from '@/components/BuildPanel';
 import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
+import { LayoutEditor } from '@/features/layout-editor';
 import { AppValidationPanel } from './AppDialogs';
+import { LayoutResearch } from './LayoutResearch';
+
+/** The Advanced settings of the build, with Check only and what it found */
+function AdvancedSection() {
+    const { config, target_counts, validation, check_status, busy, note, show_advanced, advanced_open, section, layout } = useConfigurationState();
+    const { updateOverrides, setAdvancedOpen, handleCheckOnly } = useConfigurationActions();
+    return <Box data-build-anchor="advanced" hidden={layout === null && !show_advanced} sx={{ mt: 0.75, scrollMarginTop: 64 }}>
+        <OverridesForm
+            imported_checks={config.overrides}
+            terminal_swing_count={config.overrides?.terminal_swing_count}
+            counts={target_counts}
+            search_for_fewer_wake_ups={config.overrides?.search_for_fewer_wake_ups}
+            judged_start={config.overrides?.judged_start}
+            onUpdate={updateOverrides}
+            expanded={advanced_open || section === 'advanced'}
+            onExpandedChange={setAdvancedOpen}
+            set_count={advancedSetCount(config.overrides)}
+            plan_slot={<CheckPlanSection validation={validation} check_status={check_status} busy={busy} onCheckOnly={handleCheckOnly} note={note} />}
+        />
+    </Box>;
+}
 
 export function AppConfigureView() {
     const {
         view, load_notice, config, engine_config, error, generation_recovery, validation, check_status, intro_visible,
-        build_entry_ref, show_configure_side_layout, library, target_counts, item_names_composite,
+        build_entry_ref, show_configure_side_layout, library, item_names_composite,
         busy, input_ends,
         config_view, section, drill_configs, blank_build, output_transfers, getRecipeInfo, output_generation_issues,
         output_transfers_loading, recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection,
-        layout_install, replaced_count, mined_item_names, show_advanced, advanced_open, note,
+        layout, layout_editor_ref, layout_install, replaced_count, mined_item_names,
     } = useConfigurationState();
     // the sections' Lists take their edits from the same provider; only the build's rows and facts go to them as props
     const {
-        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, applyResearchProfile,
-        setConfigView, chooseSection, openDiagramFullscreen, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
+        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, applyResearchProfile,
+        setConfigView, chooseSection, openDiagramFullscreen, selectEntity,
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
     const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
@@ -52,12 +74,16 @@ export function AppConfigureView() {
                 onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
                 onTryExample={() => build_entry_ref.current?.openExamples()}
                 onBuildByHand={handleBuildByHand}
+                onBuildInLayout={library.writable ? handleBuildInLayout : undefined}
                 onDismiss={dismissIntro}
             />
         )}
 
-        {/* the fields edit the rows, which a build saved as its blueprint gives and does not take */}
-        <Box inert={config._layout !== undefined} sx={{
+        {layout !== null ? (
+            <LayoutEditor key={`${library.current_id}:${replaced_count}`} ref={layout_editor_ref} layout={layout} view={config_view} active={view === 'configure'}
+                research={<LayoutResearch research={layout.build.research} onChange={layout.setResearch} />} advanced={<AdvancedSection />} />
+        ) : (
+        <Box sx={{
             display: show_configure_side_layout ? 'grid' : 'block',
             gridTemplateColumns: show_configure_side_layout ? 'minmax(0, 1fr) clamp(340px, 31vw, 520px)' : undefined,
             gap: show_configure_side_layout ? 1.25 : undefined,
@@ -156,29 +182,7 @@ export function AppConfigureView() {
             </Box>
         </BuildPanel>
 
-        <Box data-build-anchor="advanced" hidden={!show_advanced}
-            sx={{ mt: 0.75, scrollMarginTop: 64 }}>
-            <OverridesForm
-                imported_checks={config.overrides}
-                terminal_swing_count={config.overrides?.terminal_swing_count}
-                counts={target_counts}
-                search_for_fewer_wake_ups={config.overrides?.search_for_fewer_wake_ups}
-                judged_start={config.overrides?.judged_start}
-                onUpdate={updateOverrides}
-                expanded={advanced_open || section === 'advanced'}
-                onExpandedChange={setAdvancedOpen}
-                set_count={advancedSetCount(config.overrides)}
-                plan_slot={(
-                    <CheckPlanSection
-                        validation={validation}
-                        check_status={check_status}
-                        busy={busy}
-                        onCheckOnly={handleCheckOnly}
-                        note={note}
-                    />
-                )}
-            />
-        </Box>
+        <AdvancedSection />
         </Box>
 
         {show_configure_side_layout && (
@@ -214,6 +218,7 @@ export function AppConfigureView() {
             </Paper>
         )}
         </Box>
+        )}
 
     </Box>
     );

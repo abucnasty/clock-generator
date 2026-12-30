@@ -148,6 +148,11 @@ describe("what the user added", () => {
         expect(itemsOf({ item: null, supply_rate: 3 })).toEqual({ items: [null, IRON], unused: [{ entity_number: 31, field: "supply_rate", lane: 1 }] });
     });
 
+    it("names drills in the configuration only where the build has some, as the form does", () => {
+        expect(readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 10, copies: 1 } })).config).not.toHaveProperty("drills");
+        expect(readStored(EVERYTHING).config).toHaveProperty("drills");
+    });
+
     it("gives no configuration while a circuit's recipe is not chosen", () => {
         const { build, questions, config } = readStored(buildOf([...GEARS, at(9, "assembling-machine-3", 11.5, 1.5)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, circuit_set: { 9: ["recipe"] } }));
         expect(build.missing_circuit_recipes).toEqual([9]);

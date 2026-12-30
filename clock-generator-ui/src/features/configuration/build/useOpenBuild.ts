@@ -4,7 +4,7 @@ import { askEngine } from '@/worker/engineClient';
 import { classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
-import { layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import type { BuildLibrary, RefusedBuild } from '../library/libraryTypes';
@@ -310,7 +310,8 @@ export function useOpenBuild(storage: BuildStorage) {
     useLayoutReads(current.form, form_ref, applyRead, readAgain);
 
     // Reset build keeps the build, now empty, in its place: the save writes the default over it
-    const resetConfig = useCallback(() => setConfig(createDefaultConfig()), [setConfig]);
+    const resetConfig = useCallback(() => setConfig(({ _layout: layout }) =>
+        layout === undefined ? createDefaultConfig() : emptyLayoutForm(layout.build.research)), [setConfig]);
 
     // the saved config while it waits for the check, unless it was replaced in the meantime
     const [stored_form] = useState(() => uncheckedFormOf(stored));
@@ -370,6 +371,23 @@ export function useOpenBuild(storage: BuildStorage) {
         commitIndex((saved) => upsertBuild(saved, meta));
         return meta;
     }, [show, commitIndex]);
+
+    const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
+        // the last changes of the open build are on the page alone while the storage is full
+        if (!writable || storage_full_ref.current) return null;
+        const meta = newBuildMeta(crypto.randomUUID(), form, name, Date.now());
+        const text = serializeConfig(form);
+        if (storage.saveBuild(meta.id, text) === 'failed') return null;
+        storage.writeIndex(upsertBuild(storage.readIndex() ?? index_ref.current, meta));
+        const listed = storage.readIndex();
+        if (!listed?.builds.some(build => build.id === meta.id)) {
+            storage.removeBuild(meta.id);
+            return null;
+        }
+        show({ id: meta.id, form }, text);
+        showIndex(listed);
+        return meta;
+    }, [writable, storage, show, showIndex]);
 
     const duplicateBuild = useCallback(() => {
         const source = ownMeta();
@@ -485,6 +503,7 @@ export function useOpenBuild(storage: BuildStorage) {
         current_meta,
         openBuild,
         newBuild,
+        addSavedBuild,
         duplicateBuild,
         renameBuild,
         deleteBuild,
@@ -495,7 +514,7 @@ export function useOpenBuild(storage: BuildStorage) {
         conflict,
         loadOtherTabVersion,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, conflict, loadOtherTabVersion, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, conflict, loadOtherTabVersion, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

@@ -11,7 +11,7 @@ const builds = [
 ];
 
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
-    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
+    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onNewLayout: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
         onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn() };
     const shown = show(<BuildSwitcher builds={builds} current_id="a" current_title="Utility science 320" {...handlers} {...props} />);
     return { ...shown, ...handlers };

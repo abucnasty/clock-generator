@@ -50,7 +50,7 @@ function useShortWindow(): boolean {
  */
 export function BlueprintConfirmDialog({
     state, current_form, current_target, profile_store, mined_item_names, names, itemLabel,
-    changeBlueprint, handleConfirmImport, handleCancelImport, handleConfirmExited, toggleBlueprintTarget, retryBlueprint,
+    changeBlueprint, handleConfirmImport, handleEditInLayout, handleCancelImport, handleConfirmExited, toggleBlueprintTarget, retryBlueprint,
 }: ConfigImportConfirmDialogProps) {
     const {
         pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, section_copies,
@@ -68,7 +68,7 @@ export function BlueprintConfirmDialog({
     return (
         <AppDialog open={pending_import !== null} bounded full_screen={narrow} onClose={handleCancelImport} title="Confirm Import from Factorio" disable_restore_focus
             onEntered={() => focusSubject(SUBJECT_HEADING)} onExited={handleConfirmExited}
-            cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} first_blocker={first_blocker}
+            cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} handleEditInLayout={handleEditInLayout} first_blocker={first_blocker}
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <PictureLinks pasted={session && !pending_import?.reduction ? session.pasted : null} ground={ground_inserters}>
             {/* a short window's 30% has no room for the sentence on circuits and a warning on a lane under it */}

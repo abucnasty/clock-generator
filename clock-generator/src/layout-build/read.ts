@@ -90,7 +90,7 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
     return {
         setpoint: { item, items_per_second, copies, ...(offset && { copy_offset: offset }), ...(counts !== undefined && { counts }) },
         machines: build.machines,
-        drills: { configs: build.drills },
+        ...(build.drills.length > 0 && { drills: { configs: build.drills } }),
         inserters: build.inserters,
         belts: build.belts,
         chests: build.chests,

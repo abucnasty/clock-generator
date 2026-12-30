@@ -16,7 +16,7 @@ export function ConfigurationProvider({ state, actions, children }: { state: Con
         addChest: (...args) => current().addChest(...args), updateChest: (...args) => current().updateChest(...args),
         addDrill: (...args) => current().addDrill(...args), updateDrill: (...args) => current().updateDrill(...args),
         undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice: () => current().dismissLoadNotice(), handleBuildByHand: () => current().handleBuildByHand(),
+        dismissLoadNotice: () => current().dismissLoadNotice(), handleBuildByHand: () => current().handleBuildByHand(), handleBuildInLayout: () => current().handleBuildInLayout(),
         dismissIntro: () => current().dismissIntro(), reviewPickup: id => current().reviewPickup(id),
         editOutputInserter: id => current().editOutputInserter(id),
         applyResearchProfile: (...args) => current().applyResearchProfile(...args),

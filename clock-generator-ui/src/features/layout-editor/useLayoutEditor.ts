@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { BuildView } from '@/components/BuildPanel';
+import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
+import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import { useNotify } from '@/hooks/useMessages';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
+import type { LayoutRead } from '@/worker/layoutTypes';
+import { askEngine } from '@/worker/engineClient';
+import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
+import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
+import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
+import { routeFitOf, type RouteCamera } from '@/utils/layoutRouteCamera';
+import type { PictureHandle } from '@/utils/layoutTools';
+import { entriesOf, type Editor, type EditorPart, type HeldTool, type RateView } from './editorPart';
+import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
+
+/** The open build and its edits, as the form gives them */
+export interface EditedLayout {
+    build: LayoutBuild;
+    read: LayoutRead | null;
+    edit: (change: LayoutChange, joins?: string) => EditOutcome | null;
+    passEditsThrough: (step: { step: (change: LayoutChange) => LayoutChange; onRefused: (reason: string) => void } | null) => void;
+    undo: () => void;
+    redo: () => void;
+    can_undo: boolean;
+    can_redo: boolean;
+}
+
+/** For an edit that a part changes before the game data is there */
+const STILL_LOADING = 'The game data is still loading. Try again in a moment.';
+
+const NOTHING: ReadonlySet<number> = new Set();
+
+/** What the edits need of the game data, asked once for the page; null until it is there */
+function useEditData(): EditData | null {
+    const [data, setData] = useState<EditData | null>(null);
+    useEffect(() => {
+        let live = true;
+        askEngine({ kind: 'layout-edit-data' }).then(answer => { if (live) setData(answer); }, error => console.error('Edit data error:', error));
+        return () => { live = false; };
+    }, []);
+    return data;
+}
+
+/** The last read with rows. The build is read anew after each edit, and what is shown must not go meanwhile. */
+function useLastRead(read: LayoutRead | null): LayoutBuildRead | null {
+    const [last, setLast] = useState<LayoutBuildRead | null>(null);
+    const now = read?.kind === 'read' ? read : null;
+    if (now !== null && now !== last) setLast(now);
+    return now ?? last;
+}
+
+/** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, parts: readonly EditorPart[], view: BuildView) {
+    const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
+    const notify = useNotify();
+    const edit_data = useEditData();
+    const read = useLastRead(layout.read);
+    const { machines, inserters, belts, chests, drills } = rows;
+    const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
+    const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
+    const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
+    const scene = useMemo(() => {
+        const input = entitySceneInputOf({ build, read });
+        // the numbers of the register, which are those of the build
+        const details = new Map(entities.map(({ entity_number, id }) => [entity_number, { ...input.details.get(entity_number), ...(id !== null && { number: id }) }]));
+        return entitySceneOf({ ...input, details });
+    }, [build, read, entities]);
+
+    const [chosen, setChosen] = useState(NOTHING);
+    // an entity that an edit or Undo took away is not selected; the choice comes back with it
+    const selection = useMemo(() => new Set([...chosen].filter(entity_number => by_number.has(entity_number))), [chosen, by_number]);
+    const [settings_closed, setSettingsClosed] = useState(false);
+    const select = useCallback((entity_numbers: Iterable<number>) => {
+        setChosen(new Set(entity_numbers));
+        setSettingsClosed(false);
+    }, []);
+    const selected = useMemo(() => {
+        const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
+        return each.length === 1 ? each[0] : null;
+    }, [entities, selection]);
+    const [pointed, setPointed] = useState(NOTHING);
+    const point = useCallback((entity_numbers: Iterable<number>) => setPointed(new Set(entity_numbers)), []);
+
+    // the picture beside the List is another one: each view keeps its place and zoom
+    const [cameras, setCameras] = useState<Partial<Record<BuildView, RouteCamera | null>>>({});
+    const camera = cameras[view] ?? null;
+    const setCamera = useCallback((next: RouteCamera | null) => setCameras(each => ({ ...each, [view]: next })), [view]);
+    const [picture_size, setPictureSize] = useState({ width: 0, height: 0 });
+    const picture_ref = useRef<PictureHandle | null>(null);
+    const picture = useCallback(() => picture_ref.current, []);
+    const [look, setLook] = useState<PictureLook>(DEFAULT_LOOK);
+    const [rate_view, setRateView] = useState<RateView>('max');
+    const [tabs, setTabs] = useState<Partial<Record<SettingsKind, string>>>({});
+    const tabOf = useCallback((kind: SettingsKind) => tabs[kind] ?? null, [tabs]);
+    const openTab = useCallback((kind: SettingsKind, key: string) => setTabs(open => ({ ...open, [kind]: key })), []);
+
+    const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
+    const [layers_set, setLayersSet] = useState<Readonly<Record<string, boolean>>>({});
+    const layers_on = useMemo(() => new Set(layers.filter(layer => layer.label === undefined || (layers_set[layer.key] ?? !layer.hidden_at_first)).map(layer => layer.key)), [layers, layers_set]);
+    const toggleLayer = useCallback((key: string) => setLayersSet(set => ({ ...set, [key]: !(set[key] ?? !layers.find(layer => layer.key === key)?.hidden_at_first) })), [layers]);
+
+    // what a tool in hand, the keys and the buttons call long after the render that gave it to them
+    const current = useRef<Editor>(null!);
+    const [held, setHeld] = useState<{ key: string; tool: HeldTool } | null>(null);
+    const tools = useMemo(() => entriesOf(parts, part => part.tools), [parts]);
+    const takeTool = useCallback((key: string | null) => {
+        const taken = tools.find(tool => tool.key === key);
+        setHeld(taken === undefined ? null : { key: taken.key, tool: taken.start(() => current.current) });
+    }, [tools]);
+
+    const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
+        if (edit_data === null) return null;
+        return change(open => wanted(open, edit_data), joins);
+    }, [edit_data, change]);
+    // the setpoint, the research and the Advanced settings are edited outside the editor, and go through the parts all the same
+    useLayoutEffect(() => {
+        const onRefused = (text: string) => notify({ severity: 'warning', text });
+        passEditsThrough({ onRefused, step: made => {
+            const wanted: LayoutEdit = open => made(open);
+            const stepped = parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted);
+            if (stepped === wanted) return made;
+            if (edit_data !== null) return open => stepped(open, edit_data);
+            onRefused(STILL_LOADING);
+            return editedTo;
+        } });
+        return () => passEditsThrough(null);
+    }, [edit_data, parts, passEditsThrough, notify]);
+    const turn = useCallback(() => {
+        if (held !== null) held.tool.turn?.();
+        else if (current.current.selection.size > 0) edit(turnEntities([...current.current.selection], 1));
+    }, [held, edit]);
+    const remove = useCallback(() => {
+        if (current.current.selection.size > 0) edit(removeEntities([...current.current.selection]));
+    }, [edit]);
+    const showWhole = useCallback(() => setCamera(routeFitOf(current.current.scene.bounds, current.current.picture_size)?.camera ?? null), [setCamera]);
+    const tool = held?.key ?? null;
+    const editor = useMemo((): Editor => ({
+        build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
+        edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        rate_view, setRateView, look, setLook, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
+    }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        rate_view, look, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
+    useLayoutEffect(() => { current.current = editor; });
+
+    // the picture has its entities by key
+    const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
+    const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
+    return {
+        editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize,
+        settings: settings_closed ? null : selected,
+        closeSettings: useCallback(() => setSettingsClosed(true), []),
+    };
+}
+export type LayoutEditorState = ReturnType<typeof useLayoutEditor>;

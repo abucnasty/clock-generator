@@ -1,22 +1,25 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { setEntityAdditions } from 'clock-generator/light';
+import { itemRef, placeEntities, removeEntities, setEntityAdditions, setValues } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorEntity, type EditorPart } from '@/features/layout-editor';
 import { cableLayout } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
+import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
+import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 // The whole page mounts on the real worker, which reads each build; only the clocks of a run are made up.
 vi.setConfig({ testTimeout: 30_000 });
-const { build: cableBuild, edit_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, text: cable_text } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
@@ -24,13 +27,14 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let beforeRead: () => Promise<void>;
 /** What the page gives its editor, which these edits go through */
 type Form = ReturnType<typeof Configuration.useConfigForm>;
-const page = vi.hoisted((): { layout: Form['layout']; renameBuild: Form['library']['renameBuild'] | null } => ({ layout: null, renameBuild: null }));
+const page = vi.hoisted((): { layout: Form['layout']; renameBuild: Form['library']['renameBuild'] | null; updateSetpoint: Form['updateSetpoint'] | null } => ({ layout: null, renameBuild: null, updateSetpoint: null }));
 vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
         const form = original.useConfigForm(...args);
         page.layout = form.layout;
         page.renameBuild = form.library.renameBuild;
+        page.updateSetpoint = form.updateSetpoint;
         return form;
     } };
 });
@@ -100,6 +104,8 @@ const click = (element: Element) => act(async () => { fireEvent.click(element); 
 const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as unknown;
 const generateButton = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
+/** The Undo that a message offers; the bar above the picture has one of its own */
+const offeredUndo = () => waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByText('Undo', { selector: 'button' }), SLOW);
 const stale = () => document.querySelector('[data-stale-banner]');
 const setSpeed = (crafting_speed: number) => act(async () => { page.layout!.edit(build => setEntityAdditions([1], { crafting_speed })(build, edit_data)); });
 
@@ -123,7 +129,7 @@ it('opens a file of a build saved as its blueprint under its name, takes it back
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
     expect(saved()).toEqual({ format, ...build });
 
-    await click(await screen.findByText('Undo', { selector: 'button' }, SLOW));
+    await click(await offeredUndo());
     await waitFor(() => expect(header().queryByText('Cable line')).toBeNull(), SLOW);
     expect(saved()).toEqual(before);
 
@@ -137,9 +143,9 @@ it('opens a file of a build saved as its blueprint under its name, takes it back
 
     // an edit ends the offer to put the build before the file back: the build has its own Undo from here on
     await openFile(JSON.stringify(cableBuild(2)));
-    await screen.findByText('Undo', { selector: 'button' }, SLOW);
+    await offeredUndo();
     await setSpeed(99);
-    expect(screen.queryByText('Undo', { selector: 'button' })).toBeNull();
+    expect(message()).not.toContain('Undo');
 });
 
 it('refuses a file whose build the engine does not read, and leaves the open build', async () => {
@@ -195,7 +201,7 @@ it('takes the name back also when the opened file holds the same build', async (
         await openFile(JSON.stringify({ ...cableBuild(), name }));
         await waitFor(() => expect(header().getByText(name)).toBeTruthy(), SLOW);
     }
-    await click(await screen.findByText('Undo', { selector: 'button' }, SLOW));
+    await click(await offeredUndo());
     await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
 });
 
@@ -229,4 +235,482 @@ it('does not put a file over a name given while the file was read', async () => 
     await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
     expect(header().getByText('Cable renamed')).toBeTruthy();
     expect(saved()).toEqual(cableBuild());
+});
+
+const editor = () => document.querySelector('[data-layout-editor]');
+const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
+
+it('starts a build in the Layout view or in the form, as the user chooses, and Reset keeps the choice', async () => {
+    await openPage();
+    expect(editor()).toBeNull();
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, setpoint: { item: null } });
+    expect(message()).toContain('Empty layout opened.');
+
+    const openNew = async (name: string) => {
+        await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+        await click(menuItem(name));
+    };
+    await openNew('New build');
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ format: 3 });
+
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Reset configuration'));
+    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, research: cableBuild().research });
+    await click(await offeredUndo());
+    await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
+});
+
+it('opens a paste in the Layout view, where an edit changes its rows, and Undo of the message goes back to the form', async () => {
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    await openPage();
+    const before = saved();
+    await click(header().getByText('Paste from Factorio'));
+    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    // a part of the paste is no whole blueprint
+    const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
+    await click(machines);
+    expect(edit().disabled).toBe(true);
+    await click(machines);
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    await click(edit());
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(editor()).not.toBeNull();
+    expect(saved()).toMatchObject({ format: 3, blueprint: cableBuild().blueprint, setpoint: { item: cableBuild().setpoint.item } });
+
+    await click(await offeredUndo());
+    await waitFor(() => expect(saved()).toEqual(before), SLOW);
+    expect(editor()).toBeNull();
+    expect(screen.getByText('Build by hand', { selector: 'button' })).toBeTruthy();
+});
+
+/** Fills the slots of the Layout view for one test, as the file of a later part does */
+const own_parts = EDITOR_PARTS.length;
+const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
+afterEach(() => { (EDITOR_PARTS as EditorPart[]).length = own_parts; });
+const inEditor = () => within(editor() as HTMLElement);
+const button = (name: string | RegExp) => inEditor().getAllByRole('button', { name })[0];
+/** Opens the cable build with a part that tells the test what the editor is */
+async function openCable(part: EditorPart = {}) {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ ...part, bar_controls: [...part.bar_controls ?? [], { key: 'spy', content: Spy }] });
+    await openPage();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    return () => now;
+}
+
+it('goes from an empty grid to a clock: the machine and its chests by the pointer, a recipe, a rate', async () => {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ bar_controls: [{ key: 'spy', content: Spy }] });
+    await openPage();
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const place = async (name: string, x: number, y: number) => {
+        await waitFor(async () => {
+            if (inEditor().queryAllByRole('button', { name }).length === 0) await click(button('Add entity'));
+            await click(button(name));
+            expect(now.tool).not.toBeNull();
+        }, SLOW);
+        const surface = document.querySelector('[data-route-surface]')!;
+        const { x: left, y: top, zoom } = now.picture()!.camera();
+        const at = { clientX: left + x * zoom * LAYOUT_TILE_PX, clientY: top + y * zoom * LAYOUT_TILE_PX, button: 0, pointerId: 1 };
+        await act(async () => { fireEvent.pointerDown(surface, at); fireEvent.pointerUp(surface, at); });
+    };
+    await place('Assembling machine 3', 0.5, 0.5);
+    // what was placed is selected, so its settings are open
+    expect(inEditor().getByText('Machine 1', { selector: 'h2, h2 *' })).toBeTruthy();
+    await place('Stack inserter', 0.5, -1.5);
+    await place('Requester chest', 0.5, -2.5);
+    await place('Stack inserter', 0.5, 2.5);
+    await place('Steel chest', 0.5, 3.5);
+    expect(now.entities.map(({ entity }) => [entity.name, entity.position.x, entity.position.y])).toEqual([
+        ['assembling-machine-3', 0.5, 0.5], ['stack-inserter', 0.5, -1.5], ['requester-chest', 0.5, -2.5], ['stack-inserter', 0.5, 2.5], ['steel-chest', 0.5, 3.5]]);
+    expect(generateButton().disabled && document.querySelector('[data-clock-name]') === null).toBe(true);
+    await act(async () => {
+        now.edit(setValues([1], { recipe: 'iron-gear-wheel' }));
+        now.edit(setValues([3], { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }));
+        now.select([]);
+    });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    page.updateSetpoint!('item', itemRef('iron-gear-wheel'));
+    const rate = await waitFor(() => inEditor().getByLabelText(/Items per Second/), SLOW);
+    await act(async () => { fireEvent.change(rate, { target: { value: '3/2' } }); });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
+    expect(saved()).toMatchObject({ setpoint: { item: { name: 'iron-gear-wheel' }, items_per_second: { numerator: 3, denominator: 2 } } });
+});
+
+it('opens the settings in the place of the register, and counts, marks and takes back an override', async () => {
+    await openCable();
+    expect(inEditor().getByLabelText('What the register lists')).toBeTruthy();
+    await click(button(/^Machine 1/));
+    expect(inEditor().queryByLabelText('What the register lists')).toBeNull();
+    const speed = () => inEditor().getByLabelText('Crafting speed') as HTMLInputElement;
+    const calculated = speed().value;
+    await act(async () => { fireEvent.change(speed(), { target: { value: '12.5' } }); });
+    expect(inEditor().getByText('1 override')).toBeTruthy();
+    expect(saved()).toMatchObject({ additions: { entities: { 1: { crafting_speed: 12.5 } } } });
+    // half-typed text stays when the read of the edit comes back
+    let answer!: () => void;
+    beforeRead = () => new Promise(resolve => { answer = resolve; });
+    await act(async () => { fireEvent.change(speed(), { target: { value: '13' } }); });
+    await act(async () => { fireEvent.change(speed(), { target: { value: '' } }); });
+    beforeRead = async () => {};
+    await act(async () => { answer(); });
+    expect(speed().value).toBe('');
+    await act(async () => { fireEvent.change(speed(), { target: { value: '13' } }); });
+    await click(inEditor().getByText(/^Reset to/));
+    expect(speed().value).toBe(calculated);
+    expect(inEditor().queryByText('1 override')).toBeNull();
+    await click(button('Back'));
+    expect(inEditor().getByLabelText('What the register lists')).toBeTruthy();
+});
+
+it('takes the research profile and the Advanced settings for the clock of a layout build, each as a step of its Undo', async () => {
+    await openCable();
+    const before = saved();
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    expect(saved()).not.toEqual(before);
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    expect(saved()).toMatchObject({ advanced: { search_for_fewer_wake_ups: true } });
+    await click(button('Undo'));
+    await click(button('Undo'));
+    expect(saved()).toEqual(before);
+});
+
+it('shows the same selection in Layout, List and Diagram, where nothing can be added', async () => {
+    await openCable();
+    await click(button(/^Machine 1/));
+    for (const view of ['List', 'Diagram', 'Layout']) {
+        await click(header().getByText(view, { selector: 'button' }));
+        expect(inEditor().getByLabelText('Crafting speed')).toBeTruthy();
+        expect(inEditor().queryByText('Add Entity')).toBeNull();
+    }
+    await click(header().getByText('Diagram', { selector: 'button' }));
+    await click(button('Fullscreen'));
+    const dialog = document.querySelector<HTMLElement>('[data-fullscreen-diagram]')!;
+    await click(within(dialog).getAllByText(/^Inserter 1/)[0]);
+    await click(within(dialog).getByLabelText('Exit fullscreen'));
+    expect(inEditor().getByLabelText('Settings of Inserter 1')).toBeTruthy();
+});
+
+it('takes what a part puts in each slot, without a change to the frame', async () => {
+    const RateMark = ({ entity }: { entity: EditorEntity }) => { const { rate_view } = useEditor(); return entity.kind === 'machine' ? <>mark {rate_view}</> : null; };
+    const WholeBuild = () => { const { showWhole } = useEditor(); return <button onClick={showWhole}>Whole build</button>; };
+    const Rates = () => { const { rate_view, setRateView } = useEditor(); return <button onClick={() => setRateView('target')}>Rates {rate_view}</button>; };
+    const seen: string[] = [];
+    const now = await openCable({
+        tabs: [{ kind: 'machine', key: 'effects', label: 'Effects', order: 5, content: ({ entity }) => <>Effects of {entity.entity.name}</> }],
+        tables: [{ key: 'speeds', label: 'Speeds', content: () => <table><tbody><tr><td>Table of speeds</td></tr></tbody></table> }],
+        register_filters: [{ key: 'fast', label: 'Fast', order: 5, count: ({ entities }) => entities.length, content: () => <>Rows of a part</> }],
+        marks: [{ key: 'rate', content: RateMark }],
+        tools: [{ key: 'wand', label: 'Wand', start: () => ({ tool: { key: 'wand', start: () => ({}) } }) }],
+        layers: [{ key: 'glow', label: 'Glow', hidden_at_first: true, layerOf: ({ pointed }) => { seen.push([...pointed].join()); return null; } }],
+        bar_controls: [{ key: 'rates', content: Rates }],
+        overlays: [{ key: 'map', content: () => <>Overview map</> }],
+        picture_buttons: [{ key: 'whole', content: WholeBuild }],
+        keys: [{ key: 'q', run: open => open.takeTool('wand') }],
+        editStep: (edit, { build }) => build.setpoint.copies === 1 ? edit : removeEntities([1]),
+    });
+    await click(inEditor().getByText('Rates max'));
+    expect(inEditor().getAllByText(/mark target/).length).toBeGreaterThan(0);
+    await click(inEditor().getByText(/^Fast \(/));
+    expect(inEditor().getByText('Rows of a part')).toBeTruthy();
+    await click(inEditor().getByText('All'));
+    expect(inEditor().getByText('Overview map')).toBeTruthy();
+    // what a part shows of the entities reaches the picture
+    const { look, setLook } = now();
+    await act(async () => { setLook({ ...look, machines: { ...look.machines, speed: true } }); });
+    expect(now().look.machines).toEqual({ ...look.machines, speed: true });
+    await click(inEditor().getByText('Whole build'));
+
+    // a layer is asked once it is on, also with what the pointer is on in the register
+    expect(seen).toEqual([]);
+    await click(button('Layers'));
+    await click(screen.getByLabelText('Glow'));
+    await act(async () => { fireEvent.keyDown(screen.getByLabelText('Glow'), { key: 'Escape' }); });
+    await waitFor(() => expect(inEditor().queryAllByRole('button', { name: /^Machine 1/ })).not.toEqual([]), SLOW);
+    await act(async () => { fireEvent.pointerEnter(button(/^Machine 1/)); });
+    expect(seen.at(-1)).toBe('1');
+
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'q' }); });
+    expect(now().tool).toBe('wand');
+    await act(async () => { now().takeTool(null); });
+    await click(button(/^Machine 1/));
+    await click(inEditor().getByText('Effects', { selector: '[role="tab"]' }));
+    expect(inEditor().getByText(/^Effects of assembling-machine/)).toBeTruthy();
+    await click(header().getByText('List', { selector: 'button' }));
+    expect(inEditor().getByText('Table of speeds')).toBeTruthy();
+    // the step of the part takes the place of the edit
+    await click(header().getByText('Layout', { selector: 'button' }));
+    page.updateSetpoint!('copies', 2);
+    await waitFor(() => expect(now().build.setpoint.copies).toBe(2), SLOW);
+    await act(async () => { now().edit(setValues([1], { quality: 'rare' })); });
+    expect(now().entityOf(1)).toBeNull();
+});
+
+it('starts the Layout view beside a build with something in it, and closes the card that offered it', async () => {
+    await openCable();
+    const kept = sessionStorage.getItem(TAB_BUILD_KEY)!;
+    const text = localStorage.getItem(buildKey(kept));
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(page.layout!.build.blueprint.entities).toEqual([]), SLOW);
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(kept);
+    expect(localStorage.getItem(buildKey(kept))).toBe(text);
+    expect(screen.queryByText('Build in the Layout view', { selector: 'button' })).toBeNull();
+});
+
+it.each(['Crafting speed', 'Productivity (%)'])('takes the Reset of %s back on its own, also right after typing', async label => {
+    await openCable();
+    await click(button(/^Machine 1/));
+    const field = () => inEditor().getByLabelText(label) as HTMLInputElement;
+    const calculated = field().value;
+    await act(async () => { field().focus(); fireEvent.change(field(), { target: { value: '12.5' } }); });
+    const reset = inEditor().getByText(/^Reset to/);
+    await act(async () => { reset.focus(); });
+    await click(reset);
+    expect(field().value).toBe(calculated);
+    await click(button('Undo'));
+    expect(field().value).toBe('12.5');
+    await click(button('Undo'));
+    expect(field().value).toBe(calculated);
+    await click(button('Redo'));
+    expect(field().value).toBe('12.5');
+    await click(button('Redo'));
+    expect(field().value).toBe(calculated);
+});
+
+it('keeps Copies that are no whole number, with the problem, through every other edit and its Undo', async () => {
+    const now = await openCable();
+    const copies = () => inEditor().getByLabelText(/^Copies/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(copies(), { target: { value: '2' } }); fireEvent.change(copies(), { target: { value: '2.5' } }); });
+    const stays = async () => {
+        await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+        expect(copies().value).toBe('2.5');
+        expect(generateButton().disabled).toBe(true);
+    };
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    await stays();
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    await stays();
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 12.5 })); });
+    await stays();
+    await click(button('Undo'));
+    await stays();
+    await act(async () => { fireEvent.change(copies(), { target: { value: '1' } }); });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved()).toMatchObject({ setpoint: { copies: 1 } });
+
+    // the List has no field of the setpoint, so its problem leads to the Layout view
+    await act(async () => { fireEvent.change(copies(), { target: { value: '1.5' } }); });
+    await click(header().getByText('List', { selector: 'button' }));
+    await click(header().getByText('1 problem'));
+    await click(within(document.querySelector<HTMLElement>('[role="dialog"]')!).getByText(/^Copies must be a whole number/));
+    expect(copies().value).toBe('1.5');
+    expect(document.activeElement).toBe(copies());
+});
+
+it('keeps the place and zoom of the picture in the Layout view apart from those in the List', async () => {
+    const now = await openCable();
+    const show = (view: string) => click(header().getByText(view, { selector: 'button' }));
+    const in_layout = { x: 10, y: 20, zoom: 0.5 }, in_list = { x: -30, y: 5, zoom: 2 };
+    await act(async () => { now().setCamera(in_layout); });
+    let seen: Editor | undefined;
+    const Overlay = () => { seen = useEditor(); return null; };
+    withPart({ overlays: [{ key: 'camera', content: Overlay }] });
+    await show('List');
+    expect(seen!.camera).not.toEqual(in_layout);
+    await act(async () => { seen!.setCamera(in_list); });
+    await show('Layout');
+    expect(seen!.camera).toEqual(in_layout);
+    await show('List');
+    expect(seen!.camera).toEqual(in_list);
+});
+
+it('sends the setpoint, the research and the Advanced settings through the step of a part, and says what it refuses', async () => {
+    const stepped: unknown[] = [];
+    let refuses = false;
+    await openCable({ editStep: edit => (build, data) => {
+        const outcome = edit(build, data);
+        if (outcome.kind === 'edited') stepped.push(Object.keys(outcome.build).filter(key => JSON.stringify(outcome.build[key as 'setpoint']) !== JSON.stringify(build[key as 'setpoint'])).join());
+        return refuses ? { kind: 'refused', code: 'occupied', reason: 'A part refuses this.', entities: [] } : outcome;
+    } });
+    const copies = () => inEditor().getByLabelText(/^Copies/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(copies(), { target: { value: '7' } }); });
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    expect(stepped).toEqual(['setpoint', 'research', 'advanced']);
+    refuses = true;
+    const before = saved();
+    await act(async () => { fireEvent.change(copies(), { target: { value: '8' } }); });
+    expect(saved()).toEqual(before);
+    expect(page.layout!.build.setpoint.copies).toBe(7);
+    expect(document.body.textContent).toContain('A part refuses this.');
+});
+
+const tabBuild = () => sessionStorage.getItem(TAB_BUILD_KEY)!;
+const layoutButton = () => screen.getByText('Build in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+/** Shows the card also over a build with something in it */
+async function getStarted() {
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+}
+/** A form with no item and no recipe, in which the user typed a rate and Copies */
+async function openTouchedForm() {
+    await openPage();
+    await act(async () => { page.updateSetpoint!('copies', 4); page.updateSetpoint!('items_per_second', 12); });
+    return { id: tabBuild(), text: localStorage.getItem(buildKey(tabBuild()))! };
+}
+
+it('keeps a form in which only the setpoint was typed, and starts the Layout view beside it', async () => {
+    const before = await openTouchedForm();
+    expect(JSON.parse(before.text)).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } });
+    await getStarted();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).not.toBe(before.id);
+    await waitFor(() => expect(localStorage.getItem(buildKey(tabBuild()))).not.toBeNull(), SLOW);
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+    expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] }).builds.map(({ id }) => id).sort()).toEqual([before.id, tabBuild()].sort());
+});
+
+it('puts the empty layout in the place of a form as it was made, also after the page read it again', async () => {
+    await openPage();
+    const id = tabBuild();
+    cleanup();
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).toBe(id);
+    expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(1);
+});
+
+it('offers no new build where a newer version of the site wrote the list', async () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 99, builds: [] }));
+    await openTouchedForm();
+    await getStarted();
+    expect(layoutButton().disabled).toBe(true);
+});
+
+it.each([['the build', (key: string) => key !== LIBRARY_KEY], ['the list of builds', (key: string) => key === LIBRARY_KEY]])(
+    'leaves the open build and says so when the storage has no room for %s', async (_what, isFull) => {
+        const before = await openTouchedForm();
+        await getStarted();
+        const keys = Object.keys(localStorage).sort();
+        const setItem = localStorage.setItem.bind(localStorage);
+        const storage = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (isFull(key)) throw new Error('full');
+            setItem(key, value);
+        });
+        await click(layoutButton());
+        await waitFor(() => expect(message()).toContain('This browser could not save a new build, so the open one stays.'), SLOW);
+        expect(editor()).toBeNull();
+        expect(tabBuild()).toBe(before.id);
+        expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+        expect(Object.keys(localStorage).sort()).toEqual(keys);
+        storage.mockImplementation(setItem);
+    });
+
+it('opens a paste and a file of a layout beside a form with something in it', async () => {
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    const before = await openTouchedForm();
+    await click(header().getByText('Paste from Factorio'));
+    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    await click(edit());
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(message()).toContain('Opened as a new build.');
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+    cleanup();
+
+    localStorage.clear();
+    sessionStorage.clear();
+    const again = await openTouchedForm();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable line' }));
+    await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
+    expect(tabBuild()).not.toBe(again.id);
+    expect(localStorage.getItem(buildKey(again.id))).toBe(again.text);
+});
+
+it('opens a share link beside a form in which only the setpoint was typed', async () => {
+    await openCable();
+    const { read } = page.layout!;
+    const config = read?.kind === 'read' ? read.config : null;
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    const before = await openTouchedForm();
+    window.history.replaceState(null, '', await encodeShareLink({ name: 'Shared', config: config! }, ''));
+    await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+    await click(await waitFor(() => screen.getByText('Open build', { selector: 'button' }), SLOW));
+    await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+});
+
+it('keeps typed Copies through the first recipe, which sets the item, and through a read that is asked again', async () => {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ bar_controls: [{ key: 'spy', content: Spy }] });
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const copies = () => inEditor().getByLabelText(/^Copies/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(copies(), { target: { value: '2' } }); fireEvent.change(copies(), { target: { value: '2.5' } }); });
+    await waitFor(async () => { await act(async () => { now.edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 0.5, y: 0.5 } }])); }); expect(now.entities).toHaveLength(1); }, SLOW);
+    await act(async () => { now.select([1]); });
+    // as the first recipe does: the item of the setpoint is set in the same step
+    await act(async () => {
+        now.edit((build, data) => {
+            const outcome = setValues([1], { recipe: 'iron-gear-wheel' })(build, data);
+            return outcome.kind === 'edited' ? { ...outcome, build: { ...outcome.build, setpoint: { ...outcome.build.setpoint, item: itemRef('iron-gear-wheel') } } } : outcome;
+        });
+    });
+    await waitFor(() => expect(page.layout!.build.setpoint.item?.name).toBe('iron-gear-wheel'), SLOW);
+    beforeRead = async () => { throw new Error('The worker stopped.'); };
+    await act(async () => { now.edit(setValues([1], { quality: 'rare' })); });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('failed'), SLOW);
+    beforeRead = async () => {};
+    await act(async () => { page.layout!.readAgain(); });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    await click(button('Back'));
+    expect(copies().value).toBe('2.5');
+    expect(page.layout!.build.setpoint).toMatchObject({ copies: 2, item: { name: 'iron-gear-wheel' } });
+    expect(generateButton().disabled).toBe(true);
+});
+
+it('keeps a half-typed rate while the settings or the List take its place, and an item chosen beside it', async () => {
+    const now = await openCable();
+    const rate = () => inEditor().getByLabelText(/Items per Second/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(rate(), { target: { value: '7/' } }); });
+    await act(async () => { page.updateSetpoint!('counts', 'destroyed'); });
+    await act(async () => { now().select([1]); });
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 12.5 })); });
+    await click(button('Back'));
+    expect(rate().value).toBe('7/');
+    await click(header().getByText('List', { selector: 'button' }));
+    await click(header().getByText('Layout', { selector: 'button' }));
+    expect(rate().value).toBe('7/');
+    expect(generateButton().disabled).toBe(true);
+    expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: 4, counts: 'destroyed' });
+    await act(async () => { fireEvent.change(rate(), { target: { value: '7/2' } }); });
+    expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: { numerator: 7, denominator: 2 }, counts: 'destroyed' });
 });

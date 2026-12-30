@@ -3,6 +3,7 @@ import { footprintOf, sceneOfItems, type RoutePiece, type RouteScene, type Scene
 
 /** An entity as a blueprint holds it: only what the picture reads */
 export interface PlacedEntity {
+    /** 0 while it is in the hand and not in the blueprint yet */
     entity_number: number;
     name: string;
     /** The centre */

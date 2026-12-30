@@ -393,6 +393,8 @@ export interface OpenLayout {
     past: readonly LayoutBuild[];
     /** What Undo took back, the next Redo at the end */
     future: readonly LayoutBuild[];
+    /** What the last edit was of, where it was one of several that make one step, as the letters typed in a field do */
+    joins?: string;
 }
 
 export const createDefaultConfig = (): ConfigFormData => ({

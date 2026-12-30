@@ -123,7 +123,7 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
     terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
     research: [research_profiles_open, setResearchProfilesOpen] }: AppDialogsProps) {
     const { manual_copy, setManualCopy } = clock_copy;
-    const { build_entry_ref, entity_selection, recipe_names } = useConfigurationState();
+    const { build_entry_ref, entity_selection, recipe_names, layout, layout_editor_ref } = useConfigurationState();
     const { selectEntity } = useConfigurationActions();
     return (
         <>
@@ -166,13 +166,17 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
                     <FullscreenExit />
                 </IconButton>
             </Box>
-            <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
+            {layout === null && <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
                 <AppValidationPanel focus_targets={false} />
-            </Box>
+            </Box>}
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram
                     selection={entity_selection}
-                    onSelectionChange={selectEntity}
+                    read_only={layout !== null}
+                    onSelectionChange={selection => {
+                        selectEntity(selection);
+                        layout_editor_ref.current?.select(selection);
+                    }}
                     height="100%"
                 />
             </Box>
