@@ -28,6 +28,7 @@ import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { agricultural_backed_up } from './variants';
 import { assertWitnesses } from './return-witnesses';
+import { ofOtherStrategies, selectedBeforeLastStep } from '../../../crafting/backward-scheduling-test-helpers';
 import { EGG_LOOP_WINDOWS } from '../../../crafting/egg-loop-windows';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -59,14 +60,15 @@ const productivity_chain: JobCheck[] = [
     {
         // the check of the selected clock refuses the first tightened clock (435.625), which loses a hand every hundred window cycles. The
         // clock before it (790) is then tightened again, and each step gets the same check
-        name: 'the selected clock is the one tightened again with each step checked: 506.25 wake-ups and 750 signals a minute',
-        run: ({ generated }) => { expect(selectedOf(generated).assessment).toMatchObject({ wake_ups_per_minute: 506.25, signals_per_minute: 750 }); },
+        name: 'the clock selected before Backward Scheduling is the one tightened again with each step checked: 506.25 wake-ups and 750 signals a minute',
+        run: ({ generated }) => { expect(selectedBeforeLastStep(generated).assessment).toMatchObject({ wake_ups_per_minute: 506.25, signals_per_minute: 750 }); },
     },
     {
-        name: 'the selected clock has 12 deciders, and a decider of inserters that carry different items outputs them all',
+        name: 'the clock selected before Backward Scheduling has 12 deciders, and a decider of inserters that carry different items outputs them all',
         run: ({ generated }) => {
-            expect(selectedOf(generated).deciders).toBe(12);
-            const outputs = selectedOf(generated).result.blueprint.entities.flatMap(entity => {
+            const selected = selectedBeforeLastStep(generated);
+            expect(selected.deciders).toBe(12);
+            const outputs = selected.result.blueprint.entities.flatMap(entity => {
                 const conditions = (entity as { control_behavior?: { decider_conditions?: { outputs?: unknown[] } } }).control_behavior?.decider_conditions;
                 return entity.name === 'decider-combinator' && conditions?.outputs && conditions.outputs.length > 1 ? [conditions.outputs.length] : [];
             });
@@ -201,17 +203,17 @@ const circuit_export: JobCheck[] = [
     },
     {
         // The export belt (2) is consumed outside the config: the selected clock fills its lanes at their consumption rate, which the
-        // two inserters that put circuits on it (16 and 17) move over the simulated window cycle
+        // two inserters that put circuits on it (16 and 17) move over a window cycle after the build has settled
         name: 'the selected clock fills the export belt at its consumption rate, moved by inserters 16 and 17',
         run: ({ config, generated }) => {
             const selected = selectedOf(generated);
             const lanes = config.belts.find(it => it.id === 2)!.lanes;
             const consumption_per_second = lanes.reduce((sum, lane) => sum + ('consumption_per_second' in lane ? lane.consumption_per_second! : 0), 0);
-            const exported = [16, 17].reduce((sum, number) => {
-                const [, transfers] = Array.from(selected.result.transfer_history.entries()).find(([id]) => id.id === EntityId.forInserter(number).id)!;
-                return sum + transfers.reduce((total, transfer) => total + transfer.amount, 0);
-            }, 0);
-            expect(exported).toBe(consumption_per_second * selected.result.simulation_duration.ticks / 60);
+            const window_cycle_ticks = selected.result.simulation_duration.ticks, inserters = [16, 17].map(number => EntityId.forInserter(number).id);
+            const { events } = recordSimulationTimeline({ config, mode: 'clock', window_cycle_ticks, terminal_swing_count: selected.result.used_terminal_swing_count,
+                windows: selected.result.clock_windows, inserter_clocks: selected.result.unplanned_inserter_clocks ?? {}, settle_ticks: 20 * window_cycle_ticks });
+            const exported = events.reduce((sum, event) => sum + (event.kind === 'pickup' && inserters.includes(event.entity_id) ? event.amount : 0), 0);
+            expect(exported).toBe(consumption_per_second * window_cycle_ticks / 60);
         },
     },
     {
@@ -262,8 +264,8 @@ const circuit_export: JobCheck[] = [
 // The steel wagon build (STEEL_PLATE_26_WAGON_CHEST): the drill into the wagon is enabled before the ore is taken
 const steel_wagon: JobCheck[] = [
     {
-        name: 'the drill into the wagon is enabled 1.08 ticks a period on average',
-        run: ({ generated }) => { expect(selectedOf(generated).result.chest_drills?.[0].enabled_ticks).toBeCloseTo(1.078, 3); },
+        name: 'the drill into the wagon is enabled 1.08 ticks a period on average on the clock selected before Backward Scheduling, which has no windows for drills',
+        run: ({ generated }) => { expect(selectedBeforeLastStep(generated).result.chest_drills?.[0].enabled_ticks).toBeCloseTo(1.078, 3); },
     },
     {
         // the window cycle of 11520/13 ticks over a cycle of 480/13 was once divided as doubles, 24.000000000000004, and inserter 4's
@@ -566,9 +568,9 @@ const logistic: JobCheck[] = [
     {
         // from shared-lane-verdict.generation.test.ts. In the game one row of the build, 11 copies 6 tiles apart on a feed belt whose two lanes
         // dead-end, moved 704 packs in every one of 21 window cycles under this clock.
-        name: 'the selected clock is the one recorded in the game, and holds on every copy of its dead-ended feed lanes',
+        name: 'the clock selected before Backward Scheduling is the one recorded in the game, and holds on every copy of its dead-ended feed lanes',
         run: ({ config, generated }) => {
-            const selected = selectedOf(generated);
+            const selected = selectedBeforeLastStep(generated);
             expect(config.belts.filter(belt => belt.lanes.every(lane => lane.lane_end?.kind === 'dead_end')).length).toBeGreaterThan(0);
             expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks, selected.result.used_terminal_swing_count])
                 .toEqual(['takt_batches_observed', 'stable', 176, 4]);
@@ -635,7 +637,7 @@ const voider_exact: JobCheck[] = [
     {
         name: 'names each clock by the hands brought in a cycle',
         run: ({ generated }) => {
-            expect(generated.alternatives.map(it => it.label)).toEqual(['Takt Batches: 5 input swings in a row', 'Time-Division Windows: 5 input swings in a row']);
+            expect(ofOtherStrategies(generated).alternatives.map(it => it.label)).toEqual(['Takt Batches: 5 input swings in a row', 'Time-Division Windows: 5 input swings in a row']);
         },
     },
     {
@@ -701,8 +703,9 @@ const voider_overbeaconed: JobCheck[] = [
 const reasonsOfClocks = (reasons: Record<string, unknown>): JobCheck => ({
     name: 'the reason of each clock with a cause on the shared lanes',
     run: ({ generated }) => {
-        expect(reasonsOf(generated)).toEqual(reasons);
-        expect(swingSumsOf(generated)).toEqual(Object.fromEntries(Object.keys(reasons).map(id => [id, []])));
+        const others = ofOtherStrategies(generated);
+        expect(reasonsOf(others)).toEqual(reasons);
+        expect(swingSumsOf(others)).toEqual(Object.fromEntries(Object.keys(reasons).map(id => [id, []])));
     },
 });
 
@@ -895,7 +898,7 @@ const automation240: JobCheck[] = [
             expect(cause.where.text).toBe("The inserter of copy 4 that drops automation science pack misses 163 of its 1,464 swings in 244 periods, and so does that of copy 8. "
                 + "325 of the 1,301 swings each one makes wait for room.");
             expect(cause.alone.text).toBe("The same inserter makes all 1,464 swings. The clock is right for one copy.");
-            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Coordinated Sources, period 72 ticks.");
+            expect(cause.changes!.text).toBe("Another clock of this build has no full join: Backward Scheduling, period 72 ticks.");
         },
     },
     {
@@ -1023,7 +1026,7 @@ const automation240: JobCheck[] = [
 const rocket_fuel: JobCheck[] = [always_on_reasons, {
     name: 'makes each of its clocks',
     run: ({ generated }) => {
-        expect(generated.alternatives.map(it => it.maker)).toEqual(['planned-belt-slack', 'fractional', 'derived', 'shifted-swings', 'swings-2']);
+        expect(ofOtherStrategies(generated).alternatives.map(it => it.maker)).toEqual(['planned-belt-slack', 'fractional', 'derived', 'shifted-swings', 'swings-2']);
     },
 }, {
     name: 'the four clocks at the planned swing count are stable as built at 60 a second',
@@ -1079,9 +1082,9 @@ const rocket_fuel: JobCheck[] = [always_on_reasons, {
     },
 }, {
     // the observed windows are run as they are for the view, not observed again
-    name: 'has the fuel every burner machine held in the fuel consumption view of every clock alternative',
+    name: 'has the fuel every burner machine held in the fuel consumption view of every clock, except those of Backward Scheduling, which have no view',
     run: ({ generated }) => {
-        for (const alternative of generated.alternatives) {
+        for (const alternative of ofOtherStrategies(generated).alternatives) {
             const view = alternative.result.fuel_consumption_view!;
             expect(view.fuel_levels.map(levels => levels.machine_id), alternative.id).toEqual(['machine:1', 'machine:2', 'machine:3']);
             view.fuel_levels.forEach(levels => expect(Number.isFinite(levels.min_level), alternative.id).toBe(true));
