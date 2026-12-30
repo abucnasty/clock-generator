@@ -204,9 +204,9 @@ An inserter gets no such window in these cases:
 - It fills a container that gets more than one item.
 - The configuration gives it its own windows.
 
-Clocks at the pace of the lanes have other rules. They have a period of at most 9,000 ticks, and only the inserters
-of the output can get spare enable windows. The strategy tries these clocks without such windows, with one after some of the output transfers, and with one after all of them.
-A wait of at most two swings gets none, and an inserter with its own windows gets none.
+Clocks at the pace of the lanes have other rules. They have a period of at most 9,000 ticks, and only the inserters of the output can get
+spare enable windows. The strategy tries these clocks without such windows, with one after some of the output transfers, and with one after
+all of them. A wait of at most two swings gets none, and an inserter with its own windows gets none.
 
 ### Periods with a part of a tick
 
