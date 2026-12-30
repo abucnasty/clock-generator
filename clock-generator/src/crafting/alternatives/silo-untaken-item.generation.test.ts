@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { belt, chest, furnace, lanes, machine, plates, PLATES_IN, silo, siloWithoutDrill, supply } from '../../test-data/silo-builds';
-import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
+import { containerDeadlockRiskText } from '../explain/container-deadlock-risk';
 import { quiet } from '../generate-blueprint-test-helpers';
 import { generateClockAlternatives } from './alternatives';
 
@@ -57,7 +57,7 @@ describe('a rocket silo that no drill fills and in which copper plates stay', ()
     });
 });
 
-describe('a build in which no item of a rocket silo is untaken', () => {
+describe('a small build with a silo, a car or a chest between the ore and the furnace', () => {
     const arm = (source: object, sink: object, more = {}) => ({ source, sink, prototype: 'fast-inserter', quality: 'legendary', stack_size: 4, ...more });
     const slow = (source: object, sink: object, more = {}) => arm(source, sink, { prototype: 'inserter', quality: 'normal', stack_size: 1, ...more });
     const small = (items_per_second: number, inserters: object[], container: object = silo) => ConfigSchema.parse({
@@ -69,18 +69,25 @@ describe('a build in which no item of a rocket silo is untaken', () => {
     const always = { overrides: { enable_control: { mode: 'ALWAYS' } } };
     const through = (taker?: object, container?: object) => small(4, [arm(chest(1), machine(1)), arm(machine(1), belt(1)), ore_in, plates_in, ...(taker ? [taker] : [])], container);
 
+    // the car holds the rate from empty, and does not get back from a supply stop once the plates have its free slots
+    it('makes every clock unstable where a car gets the two cargoes and nothing takes the plates', () => {
+        const { alternatives, why_not_stable } = clocksOf(through(undefined, { id: 1, type: 'car' }));
+        expect(alternatives.map(clock => clock.verdict)).toEqual(alternatives.map(() => 'unstable'));
+        expect(why_not_stable).toEqual({ cause: 'deadlock risk', message: 'Deadlock risk: nothing takes copper plate out of car 1, so it may fill the car and stop the build.' });
+    });
+
     it.each<{ name: string; config: Config }>([
         { name: 'the product alone is collected in the silo', config: small(2, [arm(chest(3), machine(1)), collected]) },
         { name: 'the product and copper plates are collected in the silo', config: small(2, [arm(chest(3), machine(1)), collected, few_plates_in]) },
         { name: 'the silo passes the ore on and collects the product', config: small(0.5, [arm(chest(1), machine(1)), collected, ore_in]) },
         { name: 'an inserter without filters takes the plates to an infinity chest', config: through(slow(chest(1), chest(5), always)) },
         { name: 'an inserter whose filter names the plates takes them there', config: through(slow(chest(1), chest(5), { ...always, filters: [itemRef('copper-plate')] })) },
-        { name: 'a car gets the two cargoes', config: through(undefined, { id: 1, type: 'car' }) },
+        { name: 'a car gets the two cargoes and has a slot for the ore', config: through(undefined, { id: 1, type: 'car', slot_filters: [{ slot: 1, item: itemRef('iron-ore') }] }) },
         { name: 'an infinity chest gets the two cargoes', config: through(undefined, { ...supply(1, 'iron-ore'), item_filter: [...supply(1, 'iron-ore').item_filter, ...plates.item_filter] }) },
     ])('$name', ({ config }) => {
         const { alternatives, why_not_stable } = clocksOf(config);
         expect(alternatives.some(clock => clock.assessment.holds)).toBe(true);
         expect(JSON.stringify([alternatives.map(clock => clock.insights), why_not_stable])).not.toContain('Deadlock risk');
-        expect(siloDeadlockRiskText(config)).toBe('');
+        expect(containerDeadlockRiskText(config)).toBe('');
     });
 });

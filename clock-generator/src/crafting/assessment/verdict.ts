@@ -232,8 +232,8 @@ export interface AsBuiltStabilityCheck {
      * stable. Absent when none fell short.
      */
     export_shortfalls?: ExportShortfall[];
-    /** The clock kept up in every run of the check, and does not hold only because a rocket silo of the build may fill: the text that says so */
-    silo_deadlock_risk?: string;
+    /** The clock kept up in every run of the check, and does not hold only because a container of the build may fill: the text that says so */
+    container_deadlock_risk?: string;
     /**
      * For a target that counts an item destroyed: over the judged part of the long run, whether every result its machines
      * placed went into their containers and their takers kept up (results-taken.ts). Absent for any other target, and

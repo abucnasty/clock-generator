@@ -13,9 +13,9 @@ import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helper
 import { insertersScopeProblem, siloDropRefusals } from "./inserter-scope";
 import { pasteRefusals } from "./paste-refusals";
 import { ConfigSchema, type Config } from "./schema";
-import { siloDeadlockRiskText } from "../crafting/explain/silo-deadlock-risk";
+import { containerDeadlockRiskText } from "../crafting/explain/container-deadlock-risk";
 import { textWords } from "../crafting/names/entity-name";
-import { siloFillsWithUntakenCargo, silosThatMayFill } from "./used-up";
+import { aContainerMayFill, containersThatMayFill } from "./used-up";
 
 const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const research = JSON.parse(readFileSync(path.join(__dirname, "../import/fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
@@ -197,7 +197,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const config = built({ fillers: ["copper-plate"] });
         const inserters = config.inserters.map(row => row.id === 1 && !silo_feeds_target ? { ...row, source: end("chest", 40) } : row);
         const ore = { id: 40, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore"), request_count: 100 }] };
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, ore], inserters: [...inserters, ...more] }))).toBe(fills);
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config, chests: [...config.chests!, ore], inserters: [...inserters, ...more] }))).toBe(fills);
     });
 
     // the plates go from silo 1 into machine 2 (copper cable), chest 50 or belt 50, and from there with `on` further
@@ -221,7 +221,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const config = built({ fillers: ["copper-plate"] }), only = { filters: [itemRef("copper-plate")], stack_size: 1 };
         const type = into === undefined ? "machine" : "type" in into ? "chest" : "belt", from = end(type, splitter ? 51 : 50);
         const belts = [50, 51].map(id => ({ id, type: "turbo-transport-belt", lanes: lanes("copper-plate").map(lane => ({ ...lane, ...into })) }));
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config,
             chests: [...config.chests!, { id: 60, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] }, { id: 61, type: "car" }, ...(type === "chest" ? [{ id: 50, ...into }] : [])],
             belts: [...config.belts, ...(type === "belt" ? belts : [])],
             machines: [...config.machines, { ...config.machines[0], id: 2, recipe: itemRef("copper-cable"), prototype: "assembling-machine-3" }],
@@ -239,7 +239,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
     ])("says that copper plates fill the silo in the end: $fills, where an inserter puts them onto $name", ({ fills, own, other }) => {
         const config = built({ fillers: ["copper-plate"] });
         const belt = { id: 50, type: "turbo-transport-belt", lanes: [other, own].map(([item, kind]) => ({ ingredient: item && itemRef(item), stack_size: 4, ...(kind && { lane_end: { kind } }) })) };
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, belts: [...config.belts, belt],
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config, belts: [...config.belts, belt],
             inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: { ...end("belt", 50), drop: { lane: 2, position: 0.5 } }, filters: [itemRef("copper-plate")], stack_size: 1 }] }))).toBe(fills);
     });
 
@@ -265,7 +265,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const base = built({});
         const config = ConfigSchema.parse({ ...base, chests: [...base.chests!, ...chests], machines: [...base.machines, ...machines], belts: [...base.belts, ...belts],
             drills: { configs: [...base.drills!.configs, ...drills] }, inserters: [...base.inserters, ...(filler ? [{ id: 11, sink: end("chest", 1), stack_size: 1, ...filler }] : []), ...more] });
-        const [silo] = silosThatMayFill(config).filter(({ silo_id }) => silo_id === 1);
+        const [silo] = containersThatMayFill(config).filter(({ id }) => id === 1);
         expect(silo?.cargo[0] ?? itemRef("iron-ore")).toEqual(itemRef("iron-ore"));
         return silo?.cargo.slice(1) ?? [];
     };
@@ -309,7 +309,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const config = built({});
         // the ore keeps the chest a source; the drill brings the same ore
         const supply = { id: 40, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-ore"), request_count: 100 }, { item_name: itemRef("copper-plate"), request_count }] };
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, chests: [...config.chests!, supply],
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config, chests: [...config.chests!, supply],
             inserters: [...config.inserters, { id: 30, source: end("chest", 40), sink: end("chest", 1), stack_size: 1 }] }))).toBe(fills);
     });
 
@@ -319,7 +319,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         { fills: true, cargo: "copper-cable", recipe: "electronic-circuit", prototype: "assembling-machine-3", why: "needs iron plates too" },
     ])("says that $cargo fills the silo in the end: $fills, where the $prototype that uses it $why and an infinity chest removes its products", ({ fills, cargo, recipe, prototype }) => {
         const config = built({ fillers: [cargo] });
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config, machines: [...config.machines, { ...config.machines[0], id: 2, recipe: itemRef(recipe), prototype }],
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config, machines: [...config.machines, { ...config.machines[0], id: 2, recipe: itemRef(recipe), prototype }],
             chests: [...config.chests!, { id: 60, type: "infinity-chest", remove_unfiltered_items: true, item_filter: [] }],
             inserters: [...config.inserters, { id: 30, source: end("chest", 1), sink: end("machine", 2), filters: [itemRef(cargo)], stack_size: 1 },
                 { id: 31, source: end("machine", 2), sink: end("chest", 60), stack_size: 1 }] }))).toBe(fills);
@@ -341,12 +341,12 @@ describe("a mining drill that drops straight into a rocket silo", () => {
             machines: [...base.machines, { ...makes("iron-gear-wheel-recycling"), prototype: "recycler" }, ...(sticks ? [{ ...makes(target), id: 52 }] : [])],
             inserters: [...base.inserters.map(row => sticks && row.id === 9 ? { ...row, sink: end("belt", 51) } : row.id === 11 ? row : { ...row, ...ore }), { id: 30, source: end("chest", 1), sink: end("machine", 50), filters: [gear], stack_size: 1, ...own },
                 { id: 31, source: end("machine", 50), sink: to, stack_size: 1, ...own }, ...(sticks ? [carries(end("belt", 51), end("machine", 52))] : [])] });
-        expect(silosThatMayFill(config)[0]?.unproven ?? []).toEqual(unproven);
+        expect(containersThatMayFill(config)[0]?.unproven ?? []).toEqual(unproven);
     });
 
     it.each([{ type: "car" }, { type: "belt" }])("does not ask where a single cargo goes: one ore over a $type to the target machine", ({ type }) => {
         const config = built({}), way = end(type === "car" ? "chest" : "belt", 50);
-        expect(siloFillsWithUntakenCargo(ConfigSchema.parse({ ...config,
+        expect(aContainerMayFill(ConfigSchema.parse({ ...config,
             chests: [...config.chests!, ...(type === "car" ? [{ id: 50, type }] : [])], belts: [...config.belts, ...(type === "belt" ? [{ ...config.belts[0], id: 50, lanes: lanes("iron-ore") }] : [])],
             inserters: [...config.inserters.filter(({ id }) => id !== 1), { id: 1, source: end("chest", 1), sink: way, stack_size: 1 }, { id: 2, source: way, sink: end("machine", 1), stack_size: 1 }] }))).toBe(false);
     });
@@ -363,7 +363,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const foundry = (id: number, recipe: string) => ({ ...config.machines[0], id, recipe: itemRef(recipe), prototype: "foundry" });
         const fluid_topology = pipes && { machines: [{ machine_id: 1, recipe: "iron-ore-melting", boxes: [{ role: "output", system: pipes[0] }] },
             { machine_id: 3, recipe: read_as, boxes: [{ role: "input", system: pipes[1] }] }] } as unknown as Config["fluid_topology"];
-        expect(siloFillsWithUntakenCargo({ ...config, setpoint: { ...config.setpoint, item: itemRef(target) },
+        expect(aContainerMayFill({ ...config, setpoint: { ...config.setpoint, item: itemRef(target) },
             machines: [foundry(1, "iron-ore-melting"), ...(target === "molten-iron" ? [] : [foundry(3, casts)])], fluid_topology })).toBe(fills);
     });
 
@@ -371,7 +371,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
         const config = built({ fillers: ["copper-plate"] });
         const belt = (id: number) => ({ ...config.belts[0], id, lanes: lanes("iron-ore") });
         const arm = (id: number, source: object, sink: object) => ({ ...config.inserters[0], id, source, sink });
-        expect(siloFillsWithUntakenCargo({ ...config, belts: [...config.belts, belt(2), belt(3)] as Config["belts"],
+        expect(aContainerMayFill({ ...config, belts: [...config.belts, belt(2), belt(3)] as Config["belts"],
             inserters: [...config.inserters.filter(({ id }) => id !== 1), { ...arm(1, end("chest", 1), end("belt", 2)), filters: [itemRef("iron-ore")] },
                 arm(2, { ...end("belt", 3), ...(joined && { splitter_feeds: [{ inserter: 1, belt: 2, lane: 1, item: itemRef("iron-ore") }] }) }, end("machine", 1))] as Config["inserters"] })).toBe(joined);
     });
@@ -402,7 +402,7 @@ describe("a mining drill that drops straight into a rocket silo", () => {
     });
 });
 
-describe("an item that nothing takes out of a rocket silo", () => {
+describe("an item that nothing takes out of a container", () => {
     const only = (...items: ItemRef[]) => ({ filters: items }), copper = itemRef("copper-plate"), ore = itemRef("iron-ore");
     const endless = (id: number, item: string, request_count = 100) => ({ id, type: "infinity-chest", item_filter: [{ item_name: itemRef(item), request_count }] });
     const out = (sink: object, more = {}) => ({ id: 30, source: end("chest", 1), sink, stack_size: 1, ...more });
@@ -421,13 +421,22 @@ describe("an item that nothing takes out of a rocket silo", () => {
     /** The furnace takes its ore from a chest, and puts the plates into the silo */
     const collects = (config: Config) => ({ inserters: [...rowsOf(config, 9, { sink: end("chest", 1) }).filter(row => row.id !== 1), { id: 1, source: end("chest", 21), sink: end("machine", 1), stack_size: 1 }] });
 
+    /** The build with a container with slots in the place of the silo */
+    const inPlace = (type: string, slot_filters: object[] = []) => (config: Config) => ({ chests: config.chests!.map(row => row.id === 1 ? { id: 1, type, slot_filters } : row) });
+
+    it.each([["car", "car"], ["tank", "tank"], ["cargo-wagon", "cargo wagon"]])("is told of copper plates in a %s, also where slots are filtered to them alone", (type, name) => {
+        const text = `Deadlock risk: nothing takes copper plate out of ${name} 1, so it may fill the ${name} and stop the build.`;
+        expect(containerDeadlockRiskText(configOf({ change: inPlace(type) }))).toBe(text);
+        expect(containerDeadlockRiskText(configOf({ change: inPlace(type, [{ slot: 1, item: copper }]) }))).toBe(text);
+    });
+
     it.each<Untaken>([
         { name: "only the furnace takes from the silo" },
         { name: "the filter of another inserter leaves it out", rows: [out(end("belt", 1), only(ore))] },
         { name: "the blacklist of another inserter names it", rows: [out(end("belt", 1), { ...only(copper), filter_mode: "blacklist" })] },
         { name: "the chest behind another inserter is for one other item", rows: [out(into)], chests: [container({ type: "buffer-chest", storage_size: 48, item_filter: ore })] },
         { name: "the machine behind another inserter does not use it", rows: [out(end("machine", 3))], machines: [maker("iron-gear-wheel")] },
-    ])("is told of copper plates where $name", way => expect(siloDeadlockRiskText(configOf(way))).toBe(PLATES));
+    ])("is told of copper plates where $name", way => expect(containerDeadlockRiskText(configOf(way))).toBe(PLATES));
 
     /** Nutrients that a machine other than the furnace takes out of the silo */
     const FED = { rows: [out(end("machine", 3), only(itemRef("nutrients")))], machines: [maker("fish-breeding", { prototype: "biochamber" })] };
@@ -437,16 +446,16 @@ describe("an item that nothing takes out of a rocket silo", () => {
         { name: "copper plates alone, not of what the nutrients beside them spoil into", stays: "copper plate", fillers: ["nutrients", "copper-plate"], change: nutrientsOnly },
         { name: "spoilage that an infinity chest supplies", stays: "spoilage", fillers: ["iron-ore", "spoilage"] },
         { name: "spoilage that an infinity chest supplies beside nutrients", stays: "spoilage", fillers: ["iron-ore", "nutrients", "spoilage"], ...FED },
-    ])("is told of $name", ({ stays, ...way }) => expect(siloDeadlockRiskText(configOf(way))).toBe(`Deadlock risk: n${says(stays)}`));
+    ])("is told of $name", ({ stays, ...way }) => expect(containerDeadlockRiskText(configOf(way))).toBe(`Deadlock risk: n${says(stays)}`));
 
     it("leaves the text about a silo that a drill fills as it is for nutrients that a machine takes, and for what they spoil into", () => {
-        expect(siloDeadlockRiskText(configOf({ ...FED, fillers: ["nutrients"], change: () => ({ drills: built({}).drills }) }))).toBe("Deadlock risk: rocket silo 1 gets iron ore, nutrients and spoilage from different sources. If the build does not use up all the nutrients and spoilage, they may fill the silo and stop the build.");
+        expect(containerDeadlockRiskText(configOf({ ...FED, fillers: ["nutrients"], change: () => ({ drills: built({}).drills }) }))).toBe("Deadlock risk: rocket silo 1 gets iron ore, nutrients and spoilage from different sources. If the build does not use up all the nutrients and spoilage, they may fill the silo and stop the build.");
     });
 
     it("is told of the rare iron ore that a filter leaves beside the iron ore", () => {
         const rare = itemRef("iron-ore", "rare");
         const config = configOf({ change: ({ chests, ...config }) => ({ inserters: rowsOf(config as Config, 1, only(ore)), chests: chests!.map(row => row.id === 22 ? { ...row, item_filter: [{ item_name: rare, request_count: 100 }] } : row) }) });
-        expect(siloDeadlockRiskText(config)).toBe(`Deadlock risk: n${says(textWords().item(rare))}`);
+        expect(containerDeadlockRiskText(config)).toBe(`Deadlock risk: n${says(textWords().item(rare))}`);
         expect(textWords().item(rare)).not.toBe(textWords().item(ore));
     });
 
@@ -455,37 +464,37 @@ describe("an item that nothing takes out of a rocket silo", () => {
         chests: config.chests!.map(row => row.id === 22 ? { ...row, item_filter: [{ item_name: itemRef("nutrients", "legendary"), request_count: 100 }] } : row) }) });
 
     it("is not told of legendary nutrients that a biochamber gets beside normal ones: it burns fuel of every quality", () => {
-        expect(siloDeadlockRiskText(bothNutrients())).toBe("");
-        expect(siloFillsWithUntakenCargo(bothNutrients())).toBe(false);
+        expect(containerDeadlockRiskText(bothNutrients())).toBe("");
+        expect(aContainerMayFill(bothNutrients())).toBe(false);
     });
 
     it("is told the same of legendary bioflux that a captive biter spawner burns as of normal bioflux", () => {
-        const textOf = (quality: "normal" | "legendary") => siloDeadlockRiskText(configOf({ fillers: ["bioflux"], rows: [out(end("machine", 3)), { id: 31, source: end("machine", 3), sink: into, stack_size: 1 }],
+        const textOf = (quality: "normal" | "legendary") => containerDeadlockRiskText(configOf({ fillers: ["bioflux"], rows: [out(end("machine", 3)), { id: 31, source: end("machine", 3), sink: into, stack_size: 1 }],
             machines: [maker("biter-egg", { prototype: "captive-biter-spawner" })], chests: [container({ type: "infinity-chest", item_filter: [], remove_unfiltered_items: true })],
             change: config => ({ drills: built({}).drills, chests: config.chests!.map(row => row.id === 21 ? { ...row, item_filter: [{ item_name: itemRef("bioflux", quality), request_count: 100 }] } : row) }) }));
         expect(textOf("legendary").replaceAll("legendary ", "")).toBe(textOf("normal"));
     });
 
     it("is told of the legendary nutrients that a filter for normal ones leaves", () => {
-        const text = siloDeadlockRiskText(bothNutrients(only(itemRef("nutrients"))));
+        const text = containerDeadlockRiskText(bothNutrients(only(itemRef("nutrients"))));
         expect(text).toBe(`Deadlock risk: n${says(textWords().item(itemRef("nutrients", "legendary")))}`);
     });
 
     it("names several items of a silo, and several silos, with today's doubt about another silo after them", () => {
         const items = ["iron-ore", "copper-plate", "coal", "stone"], they = (list: string) => PLATES.replace("copper plate", list).replace("it may", "they may");
-        expect(siloDeadlockRiskText(configOf({ fillers: items.slice(0, 3) }))).toBe(they("copper plate or coal"));
-        expect(siloDeadlockRiskText(configOf({ fillers: items }))).toBe(they("copper plate, coal or stone"));
+        expect(containerDeadlockRiskText(configOf({ fillers: items.slice(0, 3) }))).toBe(they("copper plate or coal"));
+        expect(containerDeadlockRiskText(configOf({ fillers: items }))).toBe(they("copper plate, coal or stone"));
         // the furnace takes ore from silo 2 as well
         const second = (item: string, drills: object[] = [], more: object[] = []) => configOf({ chests: [{ id: 2, type: "rocket-silo" }, endless(23, item), container({ type: "car" })],
             rows: [{ id: 13, source: end("chest", 21), sink: end("chest", 2), stack_size: 1 }, { id: 14, source: end("chest", 23), sink: end("chest", 2), stack_size: 1 },
                 { id: 2, source: end("chest", 2), sink: end("machine", 1), stack_size: 1 }, ...more], change: () => ({ drills: { configs: drills } }) });
-        expect(siloDeadlockRiskText(second("coal"))).toBe(`${PLATES} N${says("coal", 2)}`);
+        expect(containerDeadlockRiskText(second("coal"))).toBe(`${PLATES} N${says("coal", 2)}`);
         const drilled = second("coal", [{ ...built({}).drills!.configs[0], target: end("chest", 2) }], [{ ...out(into, only(itemRef("coal"))), source: end("chest", 2) }]);
         const doubt = "ocket silo 2 gets iron ore and coal from different sources. If the build does not use up all the coal, it may fill the silo and stop the build.";
-        expect(siloDeadlockRiskText(drilled)).toBe(`${PLATES} R${doubt}`);
+        expect(containerDeadlockRiskText(drilled)).toBe(`${PLATES} R${doubt}`);
         // the silo with the untaken item comes first, whatever the order of the rows
-        expect(siloDeadlockRiskText({ ...drilled, chests: [...drilled.chests!].reverse() })).toBe(`${PLATES} R${doubt}`);
-        expect(siloDeadlockRiskText({ ...drilled, inserters: drilled.inserters.filter(({ id }) => id !== 12) })).toBe(`Deadlock risk: r${doubt}`);
+        expect(containerDeadlockRiskText({ ...drilled, chests: [...drilled.chests!].reverse() })).toBe(`${PLATES} R${doubt}`);
+        expect(containerDeadlockRiskText({ ...drilled, inserters: drilled.inserters.filter(({ id }) => id !== 12) })).toBe(`Deadlock risk: r${doubt}`);
     });
 
     it.each<Untaken>([
@@ -511,11 +520,16 @@ describe("an item that nothing takes out of a rocket silo", () => {
         { name: "it is too heavy for the rocket", fillers: ["iron-ore", "rocket-silo"] },
         { name: "it goes into the recipe of the silo", fillers: ["iron-ore", "rocket-fuel"] },
         { name: "the target does not depend on the silo", change: config => ({ setpoint: { ...config.setpoint, item: itemRef("iron-gear-wheel") }, machines: [...config.machines, maker("iron-gear-wheel")] }) },
-        ...["car", "tank", "cargo-wagon"].map(type => ({ name: `a ${type} gets both`, change: (config: Config) => ({ chests: config.chests!.map(row => row.id === 1 ? { id: 1, type } : row) }) })),
+        // a car, a tank or a wagon in the place of the silo
+        { name: "a car has a slot filtered to the ore", change: inPlace("car", [{ slot: 1, item: ore }]) },
+        { name: "a car has no free slot for the plates", change: inPlace("car", [{ slot: 1, item: copper }, ...Array.from({ length: 79 }, (_, index) => ({ slot: index + 2, item: ore }))]) },
+        { name: "an inserter takes the plates out of a car", rows: [out(into, only(copper))], chests: [container({ type: "tank" })], change: inPlace("car") },
+        { name: "drills fill a car and a furnace takes both ores, one of them over a belt", fillers: ["iron-ore", "copper-ore"], rows: [out(end("belt", 2), only(itemRef("copper-ore")))],
+            change: config => ({ ...inPlace("car")(config), drills: built({}).drills, belts: [...config.belts, { ...config.belts[0], id: 2, lanes: lanes("copper-ore") }] }) },
         { name: "an infinity chest gets both", change: config => ({ chests: config.chests!.map(row => row.id === 1 ? endless(1, "iron-ore") : row) }) },
     ])("is not told where $name", way => {
         const config = configOf(way);
-        expect(siloDeadlockRiskText(config)).toBe("");
-        expect(siloFillsWithUntakenCargo(config)).toBe(false);
+        expect(containerDeadlockRiskText(config)).toBe("");
+        expect(aContainerMayFill(config)).toBe(false);
     });
 });

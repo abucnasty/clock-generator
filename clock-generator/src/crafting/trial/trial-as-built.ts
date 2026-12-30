@@ -137,7 +137,7 @@ function executeAsBuiltCheck(
     // that lists its clock from its own check of the dozen, as the shifted swings do)
     if (start_phases !== FULL_CHECK_START_PHASES && passed?.run.check.confirmation_cut !== undefined) check.confirmation_cut = passed.run.check.confirmation_cut;
     report?.(1, total);
-    copyDefined(check, result.stability_check, check.holds ? ["export_shortfalls"] : ["full_output_chests", "export_shortfalls", "silo_deadlock_risk"]);
+    copyDefined(check, result.stability_check, check.holds ? ["export_shortfalls"] : ["full_output_chests", "export_shortfalls", "container_deadlock_risk"]);
     // a final check (one with a long run) holds each start it measures to the strict amount; a quick trial screens
     const strict = long_run_ticks > 0;
     let stock: StockRecording | undefined;
