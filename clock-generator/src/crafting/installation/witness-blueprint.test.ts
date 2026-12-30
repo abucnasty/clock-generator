@@ -113,7 +113,7 @@ describe("stand-alone residue clock", () => {
 });
 
 describe("the decider order of the as-built check", () => {
-    // inserter:6 and inserter:25 share one mask; inserter:10 stands between them by number and before inserter:6 as a string
+    // inserter:6 and inserter:25 share one mask; inserter:10 stands between them by number
     const windows = new Map([
         ["inserter:6", [OpenRange.from(0, 1), OpenRange.from(11, 11)]],
         ["inserter:10", [OpenRange.from(11, 11)]],
@@ -147,8 +147,8 @@ describe("the decider order of the as-built check", () => {
 
     it("keeps the order of every other clock outside the witness's scope", () => {
         const order = deciderBuildOrderOf(config, windows, 12);
-        // 25 and 6 share a decider, in the order of the windows
-        expect(order["inserter:10"]).toBeLessThan(Math.min(order["inserter:6"], order["inserter:25"]));
+        // 6 and 25 share a decider, which stands for 6 and so comes before that of 10
+        expect(order["inserter:10"]).toBeGreaterThan(Math.max(order["inserter:6"], order["inserter:25"]));
         expect(Math.abs(order["inserter:6"] - order["inserter:25"])).toBe(1);
         expect(() => withWitnessDeciderOrder(true, () => { throw new Error("stop"); })).toThrow("stop");
         expect(witnessDeciderOrderOn()).toBe(false);

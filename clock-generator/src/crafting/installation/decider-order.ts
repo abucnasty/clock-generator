@@ -1,7 +1,7 @@
 import { compareItems, type ItemRef } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { OpenRange } from "../../data-types";
-import { Entity, ReadableEntityRegistry } from "../../entities";
+import { compareEntityKeys, Entity, ReadableEntityRegistry } from "../../entities";
 import { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { ownClockGroups } from "./blueprint";
 
@@ -21,7 +21,7 @@ export type DeciderOrder = "built" | "reversed";
  *
  * As `createSignalPerInserterBlueprint` builds them: one decider for each set of windows that some entity of the plan
  * has, and for each set of windows and items of the inserters outside it, standing for the first entity with it, in the
- * order of those entities' ids as strings;
+ * order of those entities (`compareEntityKeys`);
  * then one for each window of the fuel inserters on clocks of their own, by modulus and window, their inserters taken
  * in the order of their ids. `windows` are those of `withInserterClocks`, in the order the blueprint's history has
  * them. The blueprint tells the inserters outside the plan with the same windows apart by the items they carry: an
@@ -49,7 +49,7 @@ export function deciderBuildOrder(
         representative_of.set(key, representative);
     }
     // the deciders in the order of their first entities; the sort keeps those of one decider in the order of `windows`
-    const wired = Array.from(representative_of).sort(([, a], [, b]) => a.localeCompare(b)).map(([key]) => key);
+    const wired = Array.from(representative_of).sort(([, a], [, b]) => compareEntityKeys(a, b)).map(([key]) => key);
     const own_clocks = ownClockGroups(inserter_clocks).flatMap(({ groups }) => groups).flatMap(({ clocks }) => clocks.map(clock => clock.inserter_id.id));
     // an entity with a clock of its own stands with that clock's decider
     const own = new Set(own_clocks);
@@ -59,8 +59,8 @@ export function deciderBuildOrder(
 /**
  * Where the window decider of each clocked entity stands in the order the blueprint of a takt output witness builds its
  * deciders (`createWitnessBlueprint`), by entity key: one decider for every clocked arm, arms that share their windows
- * included, in the order of the arms' numbers. `deciderBuildOrder` puts arms with the same windows together and takes
- * the ids as strings ("inserter:10" before "inserter:6"), which this blueprint does not do.
+ * included, in the order of the arms' numbers. `deciderBuildOrder` puts arms with the same windows together, which this
+ * blueprint does not do.
  */
 export function witnessDeciderBuildOrder(windows: ReadonlyMap<string, unknown>, entity_registry: ReadableEntityRegistry): Map<string, number> {
     const ids = new Map(entity_registry.getAll().map(entity => [entity.entity_id.id, entity.entity_id] as const));
@@ -68,7 +68,7 @@ export function witnessDeciderBuildOrder(windows: ReadonlyMap<string, unknown>, 
         const id = ids.get(key);
         assert(id !== undefined, `No entity ${key} for a witness decider`);
         return id;
-    }).sort((a, b) => a.type.localeCompare(b.type) || a.number - b.number);
+    }).sort((a, b) => a.compareTo(b));
     return new Map(keys.map((id, place) => [id.id, place] as const));
 }
 

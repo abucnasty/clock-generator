@@ -37,6 +37,10 @@ const config = ConfigSchema.parse({
 const with_drill = ConfigSchema.parse({ ...config, chests: config.chests!.slice(0, 1), inserters: config.inserters.slice(0, 4),
     drills: { configs: [{ id: 5, type: "big-mining-drill", mined_item_name: itemRef("iron-ore"), speed_bonus: 17.5, productivity: 80000, target: chest(1) }] } });
 
+/** Five furnaces with ten inserters: 1 to 5 fill the furnaces, 6 to 10 empty them */
+const ten_inserters = ConfigSchema.parse({ ...config, machines: [1, 2, 3, 4, 5].map(furnace), chests: [supply(1, "iron-ore")],
+    inserters: [...[1, 2, 3, 4, 5].map(id => stack(chest(1), machine(id))), ...[1, 2, 3, 4, 5].map(id => stack(machine(id), belt))] });
+
 /** With two output swings for each output cycle, which leaves every search below a swing to move */
 const two_swings = ConfigSchema.parse({ ...config, overrides: { terminal_swing_count: 2 } });
 
@@ -82,6 +86,18 @@ describe("a clock is checked with the wiring of its blueprint", () => {
         expect(in_blueprint).toContainEqual([3, 1, 2]);
         const place = deciderBuildOrderOf(plan.config, windows, plan.run.duration.ticks);
         expect(Object.keys(place).filter(id => id !== PLATES).sort((a, b) => place[a] - place[b])).toEqual(in_blueprint.flat().map(id => `inserter:${id}`));
+    });
+
+    it("ten inserters have their deciders in the order of their numbers, in the blueprint and in the check", () => {
+        const plan = build.unclockedRun(ten_inserters, { logger: quiet });
+        const planned = clockOfPlan(plan);
+        // each inserter has a window of its own, and the last is listed first
+        const windows = new Map<string, OpenRange[]>([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(id => [`inserter:${id}`, [OpenRange.from(id, id + 20)]]));
+        const { schedule } = exportClock(plan, planned, windows);
+        const in_blueprint = schedule.inserter_combinators.slice().sort((a, b) => a.entity_number - b.entity_number).flatMap(it => it.inserter_ids);
+        expect(in_blueprint).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        const place = deciderBuildOrderOf(plan.config, windows, plan.run.duration.ticks);
+        expect(Object.keys(place).sort((a, b) => place[a] - place[b])).toEqual(in_blueprint.map(id => `inserter:${id}`));
     });
 
     it("an inserter without a combinator does not change the order that the others are built in", () => {

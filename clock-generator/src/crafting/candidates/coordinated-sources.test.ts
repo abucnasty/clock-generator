@@ -30,6 +30,7 @@ describe("the windows of a part on the shared period", () => {
 describe("the groups of the local choice", () => {
     it("come from the output upstream, by the hops to the output, then by the source's id", () => {
         expect(upstreamOrder(CHAIN)).toEqual(["machine:2", "machine:1", "belt:1"]);
+        expect(upstreamOrder([10, 9].map(id => ({ id: `inserter:${id}`, source: `machine:${id}`, sink: "belt:1" })))).toEqual(["machine:9", "machine:10"]);
     });
 
     it("take the inserters of one source together, each distinct set of windows once, in the order of the parts", () => {

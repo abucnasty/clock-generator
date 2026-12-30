@@ -246,6 +246,7 @@
  "src/entities/chest/rocket-silo-chest.test.ts",
  "src/entities/chest/slot-container.test.ts",
  "src/entities/drill/mining-drill.test.ts",
+ "src/entities/entity-id.test.ts",
  "src/entities/inserter/inserter-end-items.test.ts",
  "src/entities/inserter/inserter-filters.test.ts",
  "src/entities/inserter/inserter-hand-size.test.ts",

@@ -27,6 +27,7 @@ import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { exact, feasibilityOf, graphOf, type GroupUtilization } from "../plan";
 import { groupsOf } from "../plan/allocation";
 import { fraction } from "../../data-types/fraction";
+import { compareEntityKeys } from "../../entities";
 
 /** The fewest machines a region holds: a one-machine copy is the grouped hands rule's */
 export const REGION_MIN_MACHINES = 2;
@@ -215,7 +216,7 @@ function takerOrderOf(facts: PlannerFacts, graph: PlannerGraph): string[] {
     }
     const takers = [...new Set(candidates.filter(edge => per_source.get(nodeOf(edge.from))!.size >= 2).map(edge => edge.entity))];
     const source_of = new Map(candidates.map(edge => [edge.entity, nodeOf(edge.from)]));
-    return takers.sort((a, b) => source_of.get(a)!.localeCompare(source_of.get(b)!) || numberOf(a) - numberOf(b));
+    return takers.sort((a, b) => compareEntityKeys(source_of.get(a)!, source_of.get(b)!) || numberOf(a) - numberOf(b));
 }
 
 /**

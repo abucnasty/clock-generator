@@ -1,6 +1,16 @@
 import { EntityType } from "./entity-type";
 
 /**
+ * The order of two entity keys ("inserter:3"): by kind, then by number, so "inserter:9" comes before "inserter:10".
+ * Source of truth: wherever the order of entities can decide a clock, it is this one. The text of the keys would change
+ * the order of two inserters where their numbers go from 9 to 10.
+ */
+export function compareEntityKeys(a: string, b: string): number {
+    const [kind_a, number_a] = a.split(":"), [kind_b, number_b] = b.split(":");
+    return kind_a.localeCompare(kind_b) || Number(number_a) - Number(number_b);
+}
+
+/**
  * An entity of the config: its type and its id there. `id` is the one string both make, as "inserter:3", for keys of
  * maps and records; read the type and number from the fields, not from that string.
  */
@@ -58,7 +68,7 @@ export class EntityId {
     ) { }
 
     compareTo(other: EntityId): number {
-        return this.id.localeCompare(other.id);
+        return compareEntityKeys(this.id, other.id);
     }
 
     valueOf(): string {

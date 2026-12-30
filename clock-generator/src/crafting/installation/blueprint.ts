@@ -498,7 +498,7 @@ export function createSignalPerInserterBlueprint(
     // the config ids of the inserters each schedule combinator enables
     const inserters_of = new Map<DeciderCombinatorEntity, number[]>();
 
-    const sorted_entity_ids = Array.from(inventory_transfers.keys()).sort((a, b) => a.id.localeCompare(b.id));
+    const sorted_entity_ids = Array.from(inventory_transfers.keys()).sort((a, b) => a.compareTo(b));
 
     // a window that runs past the end of the window cycle carries on at its start
     const wholeRangesInWindowCycle = (ranges: OpenRange[]) => wrapRangesIntoWindowCycle(wholeRanges(ranges), total_duration.ticks);

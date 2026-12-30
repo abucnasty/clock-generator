@@ -3,7 +3,7 @@ import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
-import { Entity, EntityId, handSizeFor, Inserter, Machine } from "../../entities";
+import { compareEntityKeys, Entity, EntityId, handSizeFor, Inserter, Machine } from "../../entities";
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 import { fullHandOf } from "../../entities/traits/hand";
 import type { Config } from "../../config";
@@ -47,7 +47,7 @@ function takersOf(plan: UnclockedRun): { takers: Taker[]; target_machines: numbe
     const per_source = new Map<string, number>();
     for (const taker of candidates) per_source.set(taker.source, (per_source.get(taker.source) ?? 0) + 1);
     const takers = candidates.filter(taker => per_source.get(taker.source)! >= 2)
-        .sort((a, b) => a.source.localeCompare(b.source) || a.inserter.entity_id.number - b.inserter.entity_id.number);
+        .sort((a, b) => compareEntityKeys(a.source, b.source) || a.inserter.entity_id.number - b.inserter.entity_id.number);
     return { takers, target_machines: sinks.size };
 }
 

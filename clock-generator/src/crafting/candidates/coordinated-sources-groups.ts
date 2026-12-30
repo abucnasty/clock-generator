@@ -2,7 +2,7 @@ import { planningPeriodOf, type PlanningOverrides } from '../../config/planning-
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
 import { itemLabel } from '../../data/item-ref';
-import { Entity, type ReadableEntityRegistry } from '../../entities';
+import { compareEntityKeys, Entity, type ReadableEntityRegistry } from '../../entities';
 import type { OpenRange } from '../../data-types';
 import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
@@ -103,7 +103,7 @@ export function groupedInsertersOf(registry: ReadableEntityRegistry): GroupedIns
 
 /**
  * The groups in the order the local choice takes them: from the output upstream, by the fewest hops from a group's source to an
- * entity nothing is taken from (the output), then by the source's id
+ * entity nothing is taken from (the output), then by the source (`compareEntityKeys`)
  */
 export function upstreamOrder(inserters: readonly GroupedInserter[]): string[] {
     const sinks = new Map<string, string[]>();
@@ -118,7 +118,7 @@ export function upstreamOrder(inserters: readonly GroupedInserter[]): string[] {
         hops.set(entity, value);
         return value;
     };
-    return [...sinks.keys()].sort((a, b) => hopsOf(a, []) - hopsOf(b, []) || (a < b ? -1 : a > b ? 1 : 0));
+    return [...sinks.keys()].sort((a, b) => hopsOf(a, []) - hopsOf(b, []) || compareEntityKeys(a, b));
 }
 
 

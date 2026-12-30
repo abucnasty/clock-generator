@@ -5,7 +5,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
-import { EntityId } from "../../entities";
+import { compareEntityKeys, EntityId } from "../../entities";
 import { InserterStatus } from "../../state";
 import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
@@ -193,7 +193,8 @@ export function deriveTimeStudyWindows(
     const busy_windows = new Map<string, OpenRange[]>();
     const busy_tails = new Map<string, number>();
     const history = derivation.serializable_state_transition_history;
-    for (const entity of history.entities) {
+    // the simulator lists them by the text of their keys. The order of the windows decides the order in which inserters with the same windows are wired
+    for (const entity of [...history.entities].sort((a, b) => compareEntityKeys(a.entity_id, b.entity_id))) {
         if (entity.entity_type !== "inserter" || output_inserter_ids.has(entity.entity_id) || chest_feed_windows.has(entity.entity_id)
             || always_enabled_by_config.has(entity.entity_id) || always_enabled.has(entity.entity_id)) {
             continue;
