@@ -22,8 +22,8 @@ import { proposeClocks, type ProposedClock } from "./propose";
 
 const loadBuild = async (path: string): Promise<Config> => withoutOutsideSupply(await loadConfigFromFile(path));
 const always = () => true;
-const clocksOf = (config: Config, plansPeriod: (ticks: number) => boolean = always): ProposedClock[] => {
-    const proposal = proposeClocks(config, plansPeriod);
+const clocksOf = (config: Config, plansPeriod: (ticks: number) => boolean = always, limit?: number): ProposedClock[] => {
+    const proposal = proposeClocks(config, plansPeriod, limit);
     if ("refusal" in proposal) throw new Error(`refused: ${proposal.refusal.code}`);
     return proposal.clocks;
 };
@@ -338,6 +338,18 @@ describe("the limit", () => {
         const offered = [proposeClocks(from_belt, always, 7200), ...stopped].flatMap(it => "clocks" in it ? [it.clocks] : []);
         expect(offered.length).toBeGreaterThan(1);
         for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
+    });
+
+    it("gives only proven clocks when the try of a rarer spare start reaches it, also where that clock is taken", async () => {
+        const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const config: Config = { ...grenades, setpoint: { ...grenades.setpoint, items_per_second: { numerator: 8960, denominator: 41 } } };
+        const [{ window_cycle_ticks }] = clocksOf(config), whole = proposeClocks(config, always).work.ticks;
+        const without = proposeClocks(config, ticks => ticks !== window_cycle_ticks);
+        expect("clocks" in without && without.clocks.some(it => !it.is_proven)).toBe(true);
+        // the first limit cuts the try, the second one is reached with its last walk
+        const cut = clocksOf(config, always, without.work.ticks + 1), taken = clocksOf(config, always, whole);
+        expect([cut[0].window_cycle_ticks, taken[0].window_cycle_ticks]).toEqual([window_cycle_ticks / 4, window_cycle_ticks]);
+        for (const clocks of [cut, taken]) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
     it("offers no clock whose check of an open kit it cut", async () => {

@@ -293,8 +293,8 @@ function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate):
 }
 
 /**
- * The clocks that are offered, the first one first, none where none is proven. Once the walks are at their limit only proven
- * clocks are offered, since the check of another one can be unfinished. `copies_at_belts` says whether the build has copies that
+ * The clocks that are offered, the first one first, none where none is proven. Once the walks are at their limit no other than proven
+ * clocks are added, since the check of another one can be unfinished. `copies_at_belts` says whether the build has copies that
  * take from belts, and `copies` checks those that share a lane there. No clock is offered twice, and each was checked until
  * something was found against it.
  */
@@ -333,13 +333,11 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     const equal = chosen[0].is_proven ? chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && isKeptOnCopies(it) && hasMargin(it)) : [];
     const joined = joinedOf(checks, plan, copies, equal, misses);
     const once = new DistinctClocks();
-    const offered = [...[...equal, ...joined].sort(compareEqual), ...chosen.filter(it => !equal.includes(it))]
+    return [...[...equal, ...joined].sort(compareEqual), ...chosen.filter(it => !equal.includes(it))]
         .filter(it => once.add(it)).slice(0, MAX_CLOCKS)
         // a clock that was taken beside enough proven ones was not asked for its kits yet, nor walked on all copies
         .flatMap(it => checks.isGood(it) && copies && !it.on_copies ? copies.asked(it) ?? [] : it)
         .map(it => ({ ...it, refused_for: faultOf(it), is_proven: faultOf(it) === null }));
-    // the checks of the margin can reach the limit too
-    return walks.is_at_limit ? offered.filter(it => it.is_proven) : offered;
 }
 
 /**
@@ -348,8 +346,9 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
  * `canCover` says whether a clock can have so many periods.
  */
 function withRarerSpare(offered: Offered[], checks: ClockChecks, copies: CopiesChecks | null, canCover: (periods: number) => boolean): Offered[] {
+    if (!offered[0]?.is_proven) return offered;
     const [first] = offered, { place, window_length, spare } = first;
-    if (!first.is_proven || spare.kind !== "one_in" || spare.periods !== SPARE_PERIODS || wakeupsOf(first) === 0 || !canCover(RARE_SPARE_PERIODS)) return offered;
+    if (spare.kind !== "one_in" || spare.periods !== SPARE_PERIODS || wakeupsOf(first) === 0 || !canCover(RARE_SPARE_PERIODS)) return offered;
     try {
         const rarer = checks.check(place, window_length, { kind: "one_in", periods: RARE_SPARE_PERIODS });
         if (!rarer || !checks.isGood(rarer) || !checks.hasMargin(rarer)) return offered;
@@ -403,12 +402,14 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
         if (!(error instanceof TickLimitError)) throw error;
     }
     const copies_checks = copies && new CopiesChecks(config, plan, copies, walks, checks), chosen = chosenOf(checks, plan, walks, copies_at_belts, copies_checks);
-    if (chosen.length === 0) {
-        return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
-    }
     // such a clock is offered only where it needs no repeat, and each window cycle that is offered must be one that can be planned
     const canCover = (periods: number) => periods % times === 0 && periods * period_ticks <= LONGEST_SPARE_CYCLE && plansPeriod(periods * period_ticks);
-    const offered = withRarerSpare(chosen, checks, copies_checks, canCover);
+    const with_rarer = withRarerSpare(chosen, checks, copies_checks, canCover);
+    // the checks of the margin and of the rarer spare start can reach the limit too, so this comes after all walks
+    const offered = walks.is_at_limit ? with_rarer.filter(it => it.is_proven) : with_rarer;
+    if (offered.length === 0) {
+        return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
+    }
     // a clock over several periods needs no repeat where they are a multiple of those that can be planned
     return { clocks: offered.map(it => repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
 }
