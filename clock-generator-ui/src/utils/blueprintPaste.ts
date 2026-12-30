@@ -394,6 +394,10 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'inserter:fresh-first': 'it takes fresh items first. The clock does not model spoiling.',
 };
 
+/** Why the import gave an entity no row, by its own notes: "Left out: it takes from nothing the site reads." */
+export const leftOutReasons = (notes: readonly Pick<ImportNote, 'code'>[]): string[] =>
+    [...new Set(notes.flatMap(({ code }) => (NOTE_WORDS as Partial<Record<NoteCode, string>>)[code] ?? []))].map(text => text.charAt(0).toUpperCase() + text.slice(1));
+
 /** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
 const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
     'inserter-left-out:ground-drop': 'inserters', 'inserter-left-out:ground-pickup': 'inserters', 'inserter-left-out:ground-both': 'inserters',

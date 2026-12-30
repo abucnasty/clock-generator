@@ -6,6 +6,7 @@ import { focusProblemTarget } from '@/utils/firstProblem';
 import { EditorContext, entriesOf } from './editorPart';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
+import { EntitySettings } from './EntitySettings';
 import { entityOfTarget } from './model/showTarget';
 import { EDITOR_PARTS } from './parts';
 import { Register } from './Register';
@@ -59,10 +60,12 @@ export function LayoutEditor({ layout, active, research, ref }: LayoutEditorProp
         <Box data-layout-editor="" sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' },
             height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
-                <SetpointBar research={research} />
-                <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                    <Register filter={filter} onFilterChange={setFilter} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
-                </Box>
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>
+                    <SetpointBar research={research} />
+                    <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                        <Register filter={filter} onFilterChange={setFilter} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
+                    </Box>
+                </>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
                 <EditorToolbar />
