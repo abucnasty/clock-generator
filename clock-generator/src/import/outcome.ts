@@ -65,7 +65,8 @@ export interface ImportQuestion {
     kind: QuestionKind;
     /**
      * The entity asked about and its lane. `label` names it by its place in a list that only the blueprint fixes, from 1:
-     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. A
+     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. In a saved
+     * build the label has the number of the drill or belt from `numbers`, which is also the id of its row. A
      * `lane-export` question also names the item of the lane, and its answer is the number of items a second that leave the lane, as
      * the text of a number above 0. It is asked only once that item is known: not while the lane's item is asked or depends on an
      * answer, and never for an empty lane.
@@ -285,7 +286,7 @@ export interface ImportLayout {
     lines: LayoutLine[];
     /** By entity number */
     drills: LayoutDrill[];
-    /** By id */
+    /** By id. In a saved build by entity number: those of the lists, then those held back. */
     inserter_lines: LayoutInserterLines[];
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
@@ -513,7 +514,7 @@ export interface ImportBuild {
     requester_blockers?: RequesterBlocker[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
-    /** The five lists, in the configuration's own types, each sorted by id */
+    /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];
     inserters: InserterConfig[];

@@ -157,7 +157,7 @@ An addition holds only what the blueprint cannot hold.
 An addition replaces the value that the engine calculated. If an addition has no effect, the reader names it in `unused`.
 An example is a speed for an entity that has no row.
 
-The import does not yet recognize a pickup from the end of a straight belt, from in front. Until it does,
+The import does not yet recognize a pickup from the last tile of a straight belt, from in front. Until it does,
 `front_end_supply` has its place in the file, but the reader puts it on no row and names it in `unused`.
 
 ## Belts
