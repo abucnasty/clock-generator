@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config";
+import { itemRef } from "../../data/item-ref";
 import { plantIntoCars } from "../../../tests/crafting/container-output.fixture";
 import { bestOfContainerWindows, highestContainerSwingCount } from "../generate/container-ways";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "../generate/generate-clock";
@@ -46,6 +47,12 @@ describe("a plant that fills two cars, each emptied into two rocket silos", () =
         const held = clock(true);
         expect(clockFrom(held)).toBe(held);
         expect(() => clockFrom(clock(false))).toThrow("too many items together");
+    });
+
+    it("gives the first refusal of a build that cannot be read", () => {
+        const unreadable = plantIntoCars(10, { remove_cargo: true, contents: [{ item: itemRef("rocket-fuel"), count: 1 }] });
+        expect(() => bestOfContainerWindows(unreadable, quiet, () => { throw new Error("the first refusal"); })).toThrow("the first refusal");
+        expect(highestContainerSwingCount(unreadable)).toBe(Infinity);
     });
 
     it("limits the swings of the inserter that takes the most, where one car has two and the other has one", () => {
