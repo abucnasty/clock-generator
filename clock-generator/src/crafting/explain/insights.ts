@@ -29,7 +29,7 @@ import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingReci
 import type { ClockInsight } from './insights-core';
 import { movedText, unitOf, unstableClockInsight } from './refused-clock';
 import { ownWindowsShort } from './own-windows-short';
-import { siloDeadlockRiskText, underItsTitle } from './silo-deadlock-risk';
+import { containerDeadlockRiskText, underItsTitle } from './container-deadlock-risk';
 
 
 /**
@@ -58,11 +58,11 @@ interface ClockOfConfig {
 }
 
 /**
- * The note of a clock that misses the expected output, and after its reason that nothing takes an item out of a rocket silo of
+ * The note of a clock that misses the expected output, and after its reason that nothing takes an item out of a container of
  * the build, where that is so. The user's own enable windows, where they are the reason, stand in its Why, so it goes there.
  */
 function withUntakenCargo(note: ClockInsight, config: Config | undefined): ClockInsight {
-    const untaken = config === undefined ? "" : siloDeadlockRiskText(config, true);
+    const untaken = config === undefined ? "" : containerDeadlockRiskText(config, true);
     if (untaken === "") return note;
     return note.own_windows_short === undefined ? { ...note, what: `${note.what} ${untaken}` } : { ...note, why: `${note.why} ${untaken}` };
 }
@@ -71,8 +71,8 @@ function withUntakenCargo(note: ClockInsight, config: Config | undefined): Clock
 function unstableInsight(result: BlueprintGenerationResult, build: BuildToName, clock?: ClockOfConfig): ClockInsight {
     const check = result.stability_check;
     const as_built = check.as_built;
-    const silo_deadlock_risk = (as_built ?? check).silo_deadlock_risk;
-    if (silo_deadlock_risk !== undefined) return { id: "unstable", scope: "clock", title: "Deadlock risk", what: underItsTitle(silo_deadlock_risk), why: "", explanation: "" };
+    const container_deadlock_risk = (as_built ?? check).container_deadlock_risk;
+    if (container_deadlock_risk !== undefined) return { id: "unstable", scope: "clock", title: "Deadlock risk", what: underItsTitle(container_deadlock_risk), why: "", explanation: "" };
     // a long-run mean is not a whole number of items: shown to two decimals
     const actual = round(as_built?.actual_output_items ?? check.actual_output_items, 2);
     const unit = unitOf(result.output_cycle_plan.fluid_per_cycle === undefined ? undefined : "fluid");

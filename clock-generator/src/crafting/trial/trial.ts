@@ -245,8 +245,8 @@ export function withSettledOutput(
         const long_run = longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, result.stability_check.expected_output_items, quietLogger(logger), FREE_RUNNING_CHECK_TICKS, swings, "hands", undefined, true);
         if (long_run === null) return reported(one_window_cycle);
         // a clock that falls short in the long run is told by that
-        const { silo_deadlock_risk, ...measured } = as_built;
-        return reported({ ...measured, ...(silo_deadlock_risk !== undefined && long_run.keeps_up && { silo_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
+        const { container_deadlock_risk, ...measured } = as_built;
+        return reported({ ...measured, ...(container_deadlock_risk !== undefined && long_run.keeps_up && { container_deadlock_risk }), actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
     } catch (error) {
         logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one period measured: ${error instanceof Error ? error.message : String(error)}`);
         return reported(one_window_cycle);

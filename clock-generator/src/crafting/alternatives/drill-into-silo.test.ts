@@ -3,7 +3,7 @@ import { ConfigSchema, type Config } from '../../config/schema';
 import { itemRef } from '../../data/item-ref';
 import { generateClockForConfig, generateClockWithSwingBackoff } from '../generate/generate-clock';
 import { belt, build, chest, drill, furnace, lanes, machine, plates, PLATES_IN, silo, stack, supply } from '../../test-data/silo-builds';
-import { siloDeadlockRiskText } from '../explain/silo-deadlock-risk';
+import { containerDeadlockRiskText } from '../explain/container-deadlock-risk';
 import { withSettledOutput } from '../trial/trial';
 import { corePrepare } from '../plan/core-check';
 import { validateConfig } from '../plan/validate-config';
@@ -153,29 +153,29 @@ describe('two cargoes that share the weight of one silo', () => {
         const direct = build(40, { chests: [plates], belts: [lanes(2, 'copper-plate', 20), ...(over_a_belt ? [lanes(3, 'iron-ore')] : [])],
             more: [PLATES_IN, stack(chest(1), belt(2), { filters: [itemRef('copper-plate')] }), ...(over_a_belt ? [stack(chest(1), belt(3), { filters: [itemRef('iron-ore')] })] : [])] });
         const config = over_a_belt ? { ...direct, inserters: direct.inserters.map((inserter, index) => index > 1 ? inserter : { ...inserter, source: belt(3) }) as Config['inserters'] } : direct;
-        expect(siloDeadlockRiskText(config)).toBe(over_a_belt ? mayFill('iron ore and copper plate', 'iron ore') : '');
+        expect(containerDeadlockRiskText(config)).toBe(over_a_belt ? mayFill('iron ore and copper plate', 'iron ore') : '');
         const { selected, why_not_stable } = clocksOf(config);
         expect(why_not_stable?.cause).toBe('export belt short');
         expect(selected.insights.find(note => note.id === 'unstable')?.title).toBe('This clock does not hold the setpoint');
-        expect(selected.result.stability_check.as_built).not.toHaveProperty('silo_deadlock_risk');
+        expect(selected.result.stability_check.as_built).not.toHaveProperty('container_deadlock_risk');
     }, 60_000);
 
     it('does not say that the silo may fill of a clock that keeps up in its first check only', () => {
         const config = build(40, { drills: [{ ...drill(1, 'iron-ore'), overrides: always.overrides }], chests: [plates], more: [PLATES_IN] }), { selected: { result } } = clocksOf(config);
         const settled = (clock_windows: typeof result.clock_windows) =>
             withSettledOutput(config, { ...result, clock_windows }, result.simulation_duration.ticks, quiet).stability_check.as_built;
-        expect(settled(result.clock_windows)).toMatchObject({ output_basis: 'long-run mean', silo_deadlock_risk: PLATES_UNTAKEN });
+        expect(settled(result.clock_windows)).toMatchObject({ output_basis: 'long-run mean', container_deadlock_risk: PLATES_UNTAKEN });
         // one of the two output inserters opens in its first enable window alone
         const short = settled({ ...result.clock_windows, 'inserter:3': result.clock_windows['inserter:3'].slice(0, 1) });
         expect(short?.actual_output_items).toBeLessThan(result.stability_check.expected_output_items);
-        expect(short).not.toHaveProperty('silo_deadlock_risk');
+        expect(short).not.toHaveProperty('container_deadlock_risk');
     }, 60_000);
 
     it('names every cargo that it cannot tell to be used up', () => {
         const { inserters, ...config } = build(40, { chests: [plates, { id: 3, type: 'car' }], more: [PLATES_IN] });
-        // the ore goes to the furnaces through a car
-        expect(siloDeadlockRiskText({ ...config, inserters: inserters.flatMap((inserter, index) => index > 1 ? [inserter] : [{ ...inserter, source: chest(3) }, { ...inserter, sink: chest(3) }]) as Config['inserters'] }))
-            .toBe(mayFill('iron ore and copper plate', 'iron ore and copper plate', 'they'));
+        // the ore goes to the furnaces through a car, and so do the plates
+        expect(containerDeadlockRiskText({ ...config, inserters: inserters.flatMap((inserter, index) => index > 1 ? [inserter] : [{ ...inserter, source: chest(3) }, { ...inserter, sink: chest(3) }]) as Config['inserters'] }))
+            .toBe(`Deadlock risk: nothing takes copper plate out of car 3, so it may fill the car and stop the build. ${mayFill('iron ore and copper plate', 'iron ore and copper plate', 'they').replace('Deadlock risk: r', 'R')}`);
     });
 
     /** The build with a belt for what machine 2, and 3 where there is one, makes */

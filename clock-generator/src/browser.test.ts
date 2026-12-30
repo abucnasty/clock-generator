@@ -99,6 +99,7 @@ describe("the light entry", () => {
             "config/row-numbers.ts",
             "config/setpoint-rate.ts",
             "config/setpoint-refusal.ts",
+            "config/shared-room.ts",
             "config/slot-markers.ts",
             "config/splitter-feeds.ts",
             "crafting/alternatives/region-layer-task.ts",

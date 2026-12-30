@@ -205,7 +205,7 @@ describe('the first box of a clock whose status is Oscillates', () => {
 
     it('Deadlock risk, and not that the clock does not hold, where only the rule on a rocket silo refuses it', () => {
         const refused = oscillatingOf(clock('time_study_windows'));
-        expect(said({ ...refused, asBuilt: { ...refused.asBuilt!, output_reason: undefined, silo_deadlock_risk: 'Rocket silo 1 gets two items.' } })).toEqual([
+        expect(said({ ...refused, asBuilt: { ...refused.asBuilt!, output_reason: undefined, container_deadlock_risk: 'Rocket silo 1 gets two items.' } })).toEqual([
             'failed: Deadlock risk | At steady state.', 'not-run: Not run | Deadlock risk.', 'not-run: Not run | Deadlock risk.']);
     });
 
