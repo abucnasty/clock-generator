@@ -30,12 +30,14 @@ Conventions:
 - `<stem>.scaffold` is the one-copy scaffold. The scaffold of a config is `<stem>.scaffold`, else the one whose stem is the
   longest prefix of its own at a hyphen (`advanced-circuit-230` uses `advanced-circuit.scaffold`).
 - Any other blueprint string of a build is `<stem>-<role>.blueprint` (for example `-wiring-guide`, `-hand-clock`).
-- `<stem>-build.blueprint` is the build alone: every copy, where the config's positions say, with nothing that only a test
-  needs. `<stem>-build.answers` beside it holds the rest of the import's input: the setpoint of the whole build (one copy, since
+- `<stem>-build.blueprint` is the build alone: every copy, with nothing that only a test needs. The entities stand where the
+  config's positions say, or where the scaffold has them if the config states none; where the scaffold holds fewer copies,
+  the script lays out the others and joins their belts. `<stem>-build.answers` beside it holds the rest of the import's input: the setpoint of the whole build (one copy, since
   the blueprint holds them all), the research and the answers to the import's questions. It is JSON without the ending `.json`,
   since readers of this folder take every `.json` for a config. `scripts/sample-blueprints.js` writes both from the config and a
   blueprint with the test's supplies, and says what it leaves out. `src/import/sample-blueprints.test.ts` holds the import to
-  the config and names each difference. An infinity chest stays where the config lists it.
+  the config and names each difference. An infinity chest stays where the config lists it, and
+  so does the outlet that shows the import an export lane.
 - Every config is in the current shape: each machine names its `prototype` (the one its scaffold shows) or none, never a
   `type`. `src/config/current-samples.test.ts` fails on a sample that a reader before the schema would change.
 - Most scaffolds have belts closed at the end, so supply backs up once full. Iron bacteria's creeps (below).
