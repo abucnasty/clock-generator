@@ -30,13 +30,39 @@ export function copyOffsetOf(groups: Iterable<{ places: Place[] }[]>, multiplici
 }
 
 /**
- * Puts the units of each group in the order in which they stand (x, then y), where the copies have an even gap in that order
- * and none in the order they are listed in. Else it leaves the groups as they are.
+ * Puts the units of each group in the order of the copies as they stand, where one even step leads from every unit of a copy to
+ * the same unit of the next one and the order they are listed in gives none. The shortest such step counts, from left to right
+ * (then downwards). Where there is none it leaves the groups as they are.
  */
 export function orderByPlace<Unit extends { places: Place[] }>(groups: Map<string, Unit[]>, multiplicity: number): void {
     if (copyOffsetOf(groups.values(), multiplicity) !== undefined) return;
     if ([...groups.values()].some(group => group.some(unit => unit.places.some(place => place.at === undefined)))) return;
-    const corner = ({ places }: Unit, axis: 'x' | 'y'): number => Math.min(...places.map(place => place.at![axis]));
-    const placed = new Map([...groups].map(([key, group]) => [key, [...group].sort((a, b) => corner(a, 'x') - corner(b, 'x') || corner(a, 'y') - corner(b, 'y'))]));
-    if (copyOffsetOf(placed.values(), multiplicity) !== undefined) placed.forEach((group, key) => groups.set(key, group));
+    const corner = ({ places }: Unit): Step => ({ x: Math.min(...places.map(place => place.at!.x)), y: Math.min(...places.map(place => place.at!.y)) });
+    const [first, ...others] = [...groups.values()].reduce((least, group) => group.length < least.length ? group : least).map(corner);
+    const steps = others.map(at => ({ x: at.x - first.x, y: at.y - first.y }))
+        .map(({ x, y }) => x < 0 || (x === 0 && y < 0) ? { x: -x, y: -y } : { x, y }).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    // the first unit is some copy's and its partner in the next one is among the others, so every possible step is tried
+    for (const step of steps) {
+        const rows = new Map<string, Unit[]>();
+        for (const [key, group] of groups) {
+            const row = inSteps(group, corner, step, multiplicity);
+            if (row === null) break;
+            rows.set(key, row);
+        }
+        if (rows.size < groups.size || copyOffsetOf(rows.values(), multiplicity) === undefined) continue;
+        rows.forEach((row, key) => groups.set(key, row));
+        return;
+    }
+}
+
+type Step = { x: number; y: number };
+
+/** The units of the first copy, then those one step on, and so on; null where some unit is in no line of exactly `count` such steps */
+function inSteps<Unit>(units: readonly Unit[], cornerOf: (unit: Unit) => Step, step: Step, count: number): Unit[] | null {
+    const nameOf = (at: Step, steps: number): string => `${(at.x + steps * step.x).toFixed(3)},${(at.y + steps * step.y).toFixed(3)}`;
+    const standing = new Map(units.map(unit => [nameOf(cornerOf(unit), 0), unit]));
+    const heads = units.filter(unit => !standing.has(nameOf(cornerOf(unit), -1)));
+    const copies = Array.from({ length: count }, (_, at) => heads.map(head => standing.get(nameOf(cornerOf(head), at))));
+    const row = copies.flat().filter(unit => unit !== undefined);
+    return standing.size === units.length && heads.length * count === units.length && new Set(row).size === units.length ? row : null;
 }

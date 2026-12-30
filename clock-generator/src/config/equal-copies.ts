@@ -24,7 +24,9 @@ export function equalCopiesOf(given: Config): EqualCopies | null {
         const { flow_direction: _flow, ...still } = belt;
         return still as typeof belt;
     }) };
-    const plan = convertRepeatedUnits(whole, {}, 'loose');
+    // copies that the order of the rows shows stay as they are; else the copies are listed in different orders
+    const listed = convertRepeatedUnits(whole, {}, 'loose');
+    const plan = listed.kind === 'available' ? listed : convertRepeatedUnits(whole, {}, 'joined');
     if (plan.kind === 'unavailable') return null;
     const { candidate, partners } = plan;
     const slowest = <T extends object>(kind: 'machine' | 'drill', rows: readonly (T & { id: number })[], speedOf: (row: T) => number, id: number): number =>

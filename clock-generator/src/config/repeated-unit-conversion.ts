@@ -59,8 +59,11 @@ export interface RepeatedUnitConversionOptions {
     /** How many copies to cut the build into, a divisor of the multiplicity; the whole multiplicity by default (one unit), 1 for the whole build */
     split?: number;
 }
-/** How units are compared: `exact` for a build that is planned as copies, `loose` for a clock that the whole build then judges */
-type Pairing = 'exact' | 'loose';
+/**
+ * How units are compared: `exact` for a build that is planned as copies, `loose` for a clock that the whole build then judges. Both go
+ * by the order of the rows, in which competing inserters run. `joined` is `loose` by how the members are joined, whatever that order is
+ */
+type Pairing = 'exact' | 'loose' | 'joined';
 export type RepeatedUnitConversionResult = RepeatedUnitConversionPlan
     | { kind: 'unavailable'; reason: RepeatedUnitConversionReason };
 
@@ -109,7 +112,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
             const id = row.id ?? index + 1;
             if (ids[kind].has(id)) refuse('invalid-references', `Duplicate ${kind} ID ${id}.`);
             ids[kind].set(id, index);
-            if (id <= previous && pairing === 'exact') refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
+            if (id <= previous && pairing !== 'joined') refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
             previous = id;
         });
     }
@@ -264,7 +267,7 @@ function listedOrder(config: RepeatedUnitSource, component: Component): MemberOr
         inserters: orderedInserters(config, component) };
 }
 
-/** By what each member is and what it is joined to (unit-order.ts), for a loose pairing: whatever order the build lists them in */
+/** By what each member is and what it is joined to (unit-order.ts), for the pairing `joined`: whatever order the build lists them in */
 function joinedOrder(config: RepeatedUnitSource, analysis: Analysis, component: Component, names: Map<string, number>): MemberOrder {
     const listed = listedOrder(config, component), outputs = outputBeltsOf(config);
     const recordOf = (row: object): string => canonical([...LOOSE_DIFFERENCES, 'crafting_speed', 'speed_bonus'].reduce(without, withoutId(row)));
@@ -316,7 +319,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         rows.forEach((row, index) => local.set(keyOf(kind, row.id), keyOf(kind, index))));
     const private_roles = new Map<string, string>();
     // loose: a belt that nothing takes from, by its place among the unit's own output belts, whichever units share it
-    const outputs = pairing === 'loose' ? outputBeltsOf(config) : new Set<string>();
+    const outputs = pairing !== 'exact' ? outputBeltsOf(config) : new Set<string>();
     const output_roles = new Set<string>();
     const resource = (key: string): Row => {
         const [kind, id] = key.split(':');
@@ -371,9 +374,9 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
             return private_roles.has(key) ? [{ role: private_roles.get(key)!, record: withoutId(row) }] : [];
         })),
     };
-    // loose: the roles alone say which is which
-    if (pairing === 'loose') proof.privateResources.forEach(rows => rows.sort((a, b) => a.role.localeCompare(b.role)));
-    return { proof: pairing === 'loose' ? looseProof(proof) : proof, places };
+    // the roles alone say which is which
+    if (pairing === 'joined') proof.privateResources.forEach(rows => rows.sort((a, b) => a.role.localeCompare(b.role)));
+    return { proof: pairing !== 'exact' ? looseProof(proof) : proof, places };
 }
 const outputBeltsOf = ({ belts, inserters }: RepeatedUnitSource): Set<string> => new Set(belts
     .filter(belt => !inserters.some(({ source }) => source.type === 'belt' && source.id === belt.id)).map(belt => keyOf('belt', belt.id)));
@@ -413,11 +416,10 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
 }
 
 /** The units of a build grouped by their witnesses; units that are not exact copies of the first of their group are refused */
-function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing = 'exact',
-    orderOf = (component: Component): MemberOrder => listedOrder(config, component)): Map<string, WitnessedUnit[]> {
-    const groups = new Map<string, WitnessedUnit[]>();
+function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing = 'exact'): Map<string, WitnessedUnit[]> {
+    const groups = new Map<string, WitnessedUnit[]>(), names = new Map<string, number>();
     for (const component of analysis.components) {
-        const order = orderOf(component);
+        const order = pairing === 'joined' ? joinedOrder(config, analysis, component, names) : listedOrder(config, component);
         const { proof, places } = witness(config, analysis, component, pairing, order), signature = canonical(proof);
         const group = groups.get(signature) ?? [];
         if (group.length > 0 && !equalValues(group[0].witness, proof)) {
@@ -429,18 +431,6 @@ function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: P
     return groups;
 }
 const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
-
-/**
- * The units grouped as the pairing compares them: by the rows, and a loose one also by how the members are joined, where that gives
- * more copies. An exact one keeps to the rows: inserters that compete run in that order, and no check of the whole build follows.
- */
-function pairedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing): Map<string, WitnessedUnit[]> {
-    const listed = groupedUnits(config, analysis, pairing);
-    if (pairing === 'exact') return listed;
-    const names = new Map<string, number>();
-    const joined = groupedUnits(config, analysis, pairing, component => joinedOrder(config, analysis, component, names));
-    return multiplicityOf(joined) > multiplicityOf(listed) ? joined : listed;
-}
 
 function orderedComponents(analysis: Analysis): Component[] {
     return [...analysis.components].sort((a, b) => a.minimum_machine - b.minimum_machine);
@@ -664,7 +654,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
     return plan;
 }
 
-/** The plan with the partners of each kept entity. A loose one is only for `equalCopiesOf` (equal-copies.ts) */
+/** The plan with the partners of each kept entity. Only an exact one is for others than `equalCopiesOf` (equal-copies.ts) */
 export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing):
     (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }> {
     // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own.
@@ -673,7 +663,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
     const config = withByProductLanes(withoutPastedBuild(with_pasted));
     try {
         const analysis = analyze(config, ConfigSchema, pairing);
-        const groups = pairedUnits(config, analysis, pairing);
+        const groups = groupedUnits(config, analysis, pairing);
         let multiplicity = multiplicityOf(groups);
         // where the witnesses give no copies, they are compared without machine and drill speeds: units that match then are copies
         // where each makes its share (speed-as-capacity.ts), and the one of least capacity is kept
@@ -704,7 +694,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         const kept_for = new Map<Component, Component>();
         for (const group of groups.values()) group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
         // the gap between the copies does not depend on the order they were listed in either
-        if (pairing === 'loose' && split > 1) orderByPlace(groups, split);
+        if (pairing !== 'exact' && split > 1) orderByPlace(groups, split);
         for (const group of groups.values()) {
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
             // for the copies' gap below
@@ -777,7 +767,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         if (!ConfigSchema.safeParse(candidate_build).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
         // the kept units repeat exactly multiplicity / split times by the proof's own count, never more: a split that keeps
         // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
-        const repeats = split === 1 ? multiplicity : multiplicityOf(pairedUnits(candidate_build, analyze(candidate_build), pairing));
+        const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate_build, analyze(candidate_build, ConfigSchema, pairing), pairing));
         if (Math.max(1, repeats) !== multiplicity / split) {
             refuse('candidate-still-repeated', `The retained groups repeat ${Math.max(1, repeats)} times. This split needs ${multiplicity / split} repetitions.`);
         }
