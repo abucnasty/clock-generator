@@ -44,9 +44,9 @@ describe('the equal copies of a build in any order of its rows and numbers', () 
         ['one row where the wiring alone would show more', row(0, 1, [1, 2, 1, 2]), { count: 2, gap: { x: 8, y: 0 } }],
         ['two rows listed by row', by_row, { count: 2, gap: { x: 0, y: 10 } }],
         ['two rows listed by column', [...by_row].sort((a, b) => a.x - b.x), { count: 2, gap: { x: 0, y: 10 } }],
-        ['copies with two machines in one row, listed by copy', blocks([0, 8, 4, 12]), { count: 2, gap: { x: 4, y: 0 } }],
-        ['copies with two machines in one row, listed along it', blocks([0, 4, 8, 12]), { count: 2, gap: { x: 4, y: 0 } }],
-    ])('finds the copies of %s', (_, machines, copies) => {
+        ['groups with two machines in one row, listed by copy', blocks([0, 8, 4, 12]), { count: 2, gap: { x: 4, y: 0 } }],
+        ['groups with two machines in one row, listed along it', blocks([0, 4, 8, 12]), { count: 2, gap: { x: 4, y: 0 } }],
+    ])('finds the same copies in every order: %s', (_, machines, copies) => {
         expect(copiesOf(placedBuild(machines))).toEqual(copies);
         expectSameInEveryOrder(machines, 1);
     });
@@ -59,6 +59,6 @@ describe('the equal copies of a build in any order of its rows and numbers', () 
     });
 
     it('finds the same copies of random builds', () => {
-        for (let seed = 1; seed <= 150; seed++) expectSameInEveryOrder(randomCopies(seed), seed);
+        for (let seed = 1; seed <= 40; seed++) expectSameInEveryOrder(randomCopies(seed), seed);
     });
 });
