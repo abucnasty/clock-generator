@@ -24,6 +24,10 @@ interface WorkflowBarProps {
     menu?: ReactNode;
     setpoint_summary?: ReactNode;
     hide_start_note?: boolean;
+    /** How the build is shown, where the bar has that choice */
+    view_switch?: ReactNode;
+    /** What the build lacks, in the bar itself; it takes the place of the count of check errors under the bar */
+    build_state?: ReactNode;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
 }
@@ -33,7 +37,7 @@ interface WorkflowBarProps {
  * and keeps the steps of the workflow (check, generate, copy the blueprint) one click away from either.
  * The workflow's state and actions come from the GenerationProvider around it.
  */
-export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view, onViewChange }: WorkflowBarProps) {
+export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view_switch, build_state, view, onViewChange }: WorkflowBarProps) {
     const {
         is_loading, generation_failed, progress_store, invalid_rate = false, primary_action, busy, checking, check_status,
         checked_for_generate, chip, blueprint_string, selected_label, selected_line, selected_id,
@@ -179,6 +183,8 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     )
     );
 
+    const chip_node = chip && !(chip.color === 'error' && problems.length > 0) && <Chip size="small" variant="outlined" label={chip.label} color={chip.color} />;
+    const has_state = build_state !== undefined;
     const progress_node = (is_loading || checking === 'generate') ? (
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, flex: 1, minWidth: 0 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -258,6 +264,9 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                 {/* the actions wrap together and stay on the right, instead of one dropping to a row of its own */}
                 <Box sx={{ gridArea: 'actions', display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: 1,
                     '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
+                    {view_switch}
+                    {build_state}
+                    {has_state && chip_node}
                     {/* the note under the buttons says where they go instead of checking; it describes both, and is their
                         tooltip too. Above the buttons, so that the tooltip does not cover the note it repeats */}
                     <Tooltip title={note?.text ?? CHECK_TEXT.checkOnlyTooltip} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
@@ -344,9 +353,9 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                 </Box>
                 <Box sx={{ gridArea: 'menu', justifySelf: 'end' }}>{menu}</Box>
             </Toolbar>
-            {(problems.length > 0 && !start_here || chip || blueprint_string && (stale_for || rate_warning)) && (
+            {(!has_state && (problems.length > 0 && !start_here || chip) || blueprint_string && (stale_for || rate_warning)) && (
                 <Box sx={{ px: 2, pb: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                    {problems.length > 0 && !start_here && (
+                    {!has_state && problems.length > 0 && !start_here && (
                         <Chip
                             size="small"
                             variant="outlined"
@@ -363,14 +372,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             }}
                         />
                     )}
-                    {chip && !(chip.color === 'error' && problems.length > 0) && (
-                        <Chip
-                            size="small"
-                            variant="outlined"
-                            label={chip.label}
-                            color={chip.color}
-                        />
-                    )}
+                    {!has_state && chip_node}
                     {blueprint_string && (stale_for || rate_warning) && <Typography id={copy_warning_id} variant="body2" color="warning">
                         {stale_for ? STALE_COPY_TOOLTIP : rate_warning}
                     </Typography>}

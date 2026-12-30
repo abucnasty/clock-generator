@@ -72,6 +72,10 @@ export function firstOfEach(entities: readonly EditorEntity[]): EditorEntity[] {
     });
 }
 
+/** The entities of some kinds as a list has them: one of each, by number */
+export const listedOf = (entities: readonly EditorEntity[], kinds: readonly SettingsKind[]): EditorEntity[] =>
+    firstOfEach(entities.filter(({ kind }) => kinds.includes(kind))).sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity));
+
 /** What an inserter or a drill names at one of its ends */
 export interface RowRef { type: string; id: number }
 export const isRow = (entity: EditorEntity, { type, id }: RowRef): boolean => entity.kind === type && entity.id === id;

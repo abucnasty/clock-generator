@@ -100,6 +100,8 @@ const click = (element: Element) => act(async () => { fireEvent.click(element); 
 const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as unknown;
 const generateButton = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
+/** The Undo that a message offers; the bar above the picture has one of its own */
+const offeredUndo = () => waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByText('Undo', { selector: 'button' }), SLOW);
 const stale = () => document.querySelector('[data-stale-banner]');
 const setSpeed = (crafting_speed: number) => act(async () => { page.layout!.edit(build => setEntityAdditions([1], { crafting_speed })(build, edit_data)); });
 
@@ -123,7 +125,7 @@ it('opens a file of a build saved as its blueprint under its name, takes it back
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
     expect(saved()).toEqual({ format, ...build });
 
-    await click(await screen.findByText('Undo', { selector: 'button' }, SLOW));
+    await click(await offeredUndo());
     await waitFor(() => expect(header().queryByText('Cable line')).toBeNull(), SLOW);
     expect(saved()).toEqual(before);
 
@@ -137,9 +139,9 @@ it('opens a file of a build saved as its blueprint under its name, takes it back
 
     // an edit ends the offer to put the build before the file back: the build has its own Undo from here on
     await openFile(JSON.stringify(cableBuild(2)));
-    await screen.findByText('Undo', { selector: 'button' }, SLOW);
+    await offeredUndo();
     await setSpeed(99);
-    expect(screen.queryByText('Undo', { selector: 'button' })).toBeNull();
+    expect(message()).not.toContain('Undo');
 });
 
 it('refuses a file whose build the engine does not read, and leaves the open build', async () => {
@@ -195,7 +197,7 @@ it('takes the name back also when the opened file holds the same build', async (
         await openFile(JSON.stringify({ ...cableBuild(), name }));
         await waitFor(() => expect(header().getByText(name)).toBeTruthy(), SLOW);
     }
-    await click(await screen.findByText('Undo', { selector: 'button' }, SLOW));
+    await click(await offeredUndo());
     await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
 });
 

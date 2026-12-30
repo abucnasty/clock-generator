@@ -10,6 +10,7 @@ import { BuildPanel } from '@/components/BuildPanel';
 import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
+import { LayoutEditor } from '@/features/layout-editor';
 import { AppValidationPanel } from './AppDialogs';
 
 export function AppConfigureView() {
@@ -19,7 +20,7 @@ export function AppConfigureView() {
         busy, input_ends,
         config_view, section, drill_configs, blank_build, output_transfers, getRecipeInfo, output_generation_issues,
         output_transfers_loading, recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection,
-        layout_install, replaced_count, mined_item_names, show_advanced, advanced_open, note,
+        layout, layout_editor_ref, layout_install, replaced_count, mined_item_names, show_advanced, advanced_open, note,
     } = useConfigurationState();
     // the sections' Lists take their edits from the same provider; only the build's rows and facts go to them as props
     const {
@@ -56,8 +57,11 @@ export function AppConfigureView() {
             />
         )}
 
-        {/* the fields edit the rows, which a build saved as its blueprint gives and does not take */}
-        <Box inert={config._layout !== undefined} sx={{
+        {layout !== null ? (
+            <LayoutEditor key={`${library.current_id}:${replaced_count}`} ref={layout_editor_ref} layout={layout} active={view === 'configure'}
+                research={<BuildResearchLine form={config} onApply={applyResearchProfile} compact />} />
+        ) : (
+        <Box sx={{
             display: show_configure_side_layout ? 'grid' : 'block',
             gridTemplateColumns: show_configure_side_layout ? 'minmax(0, 1fr) clamp(340px, 31vw, 520px)' : undefined,
             gap: show_configure_side_layout ? 1.25 : undefined,
@@ -214,6 +218,7 @@ export function AppConfigureView() {
             </Paper>
         )}
         </Box>
+        )}
 
     </Box>
     );

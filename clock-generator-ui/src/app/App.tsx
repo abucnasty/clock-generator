@@ -41,7 +41,8 @@ import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { inserterFixProblem } from '@/utils/configForm/inserterFix';
-import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
+import { BuildStateButton, LayoutViewSwitch } from '@/features/layout-editor';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 import { selectBuildEntity } from './buildViewContext';
@@ -229,14 +230,21 @@ function App() {
     );
     const { requestFocus } = configuration_focus;
     // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
+    const layout_editor_ref = useRef<LayoutEditorHandle>(null);
+    const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
+        if (is_layout_build) {
+            flushSync(() => patchContext({ view: 'configure', ...(configView === 'diagram' && { configView: 'layout' }) }));
+            layout_editor_ref.current?.show(target);
+            return;
+        }
         // shown before the focus moves: a hidden element takes no focus
         flushSync(() => {
             selectSection('all');
             patchContext({ view: 'configure', ...(needsListView(target) && { configView: 'list' }) });
         });
         focusProblemTarget(target);
-    }, [selectSection, patchContext]);
+    }, [is_layout_build, configView, selectSection, patchContext]);
     const goToTarget = useCallback((target: FocusTarget) => {
         // The entity editor may have exited, while its enclosing fullscreen dialog
         // still owns focus. Wait for that modal to release the page as well.
@@ -262,11 +270,12 @@ function App() {
         setCheckErrorFocus(count => count + 1);
     }, [setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
+        if (is_layout_build) return goToTarget({ kind: 'layout-row', type: 'inserter', id });
         closeDiagramFullscreen();
         selectSection('all');
         patchContext({ view: 'configure', configView: 'list' });
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
+    }, [is_layout_build, goToTarget, closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
@@ -531,7 +540,7 @@ function App() {
     </> : null;
 
     const configuration_state: ConfigurationState = {
-        view, config_view: configView, section, load_notice, config, engine_config, error, generation_recovery, validation,
+        view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
@@ -639,6 +648,8 @@ function App() {
                                         }
                                         view={view}
                                         onViewChange={setView}
+                                        view_switch={is_layout_build && view === 'configure' ? <LayoutViewSwitch /> : undefined}
+                                        build_state={is_layout_build ? <BuildStateButton /> : undefined}
                                     />
                                 </GenerationProvider>
                             )}
@@ -650,7 +661,9 @@ function App() {
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={{ py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={results_active || show_configure_side_layout || is_layout_build ? false : 'xl'}
+                    // the layout goes to the edges of the page
+                    sx={is_layout_build && !results_active ? { '&&': { p: 0 }, flexGrow: 1 } : { py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.

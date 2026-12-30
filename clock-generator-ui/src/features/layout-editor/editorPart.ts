@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentType, type RefObject } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import type { EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
@@ -106,7 +106,7 @@ export interface Editor {
     /** The selected entities, by entity number */
     selection: ReadonlySet<number>;
     select: (entity_numbers: Iterable<number>) => void;
-    /** The entity whose settings are open: the selected one, where it is one */
+    /** The entity whose settings are open: the selected one, or the first piece where all that is selected is one belt */
     selected: EditorEntity | null;
     /** What the pointer or the focus is on outside the picture, as on a row of the register, by entity number */
     pointed: ReadonlySet<number>;
@@ -139,7 +139,7 @@ export interface Editor {
     showWhole: () => void;
     /** The size of the picture in pixels */
     picture_size: { width: number; height: number };
-    picture: RefObject<PictureHandle | null>;
+    picture: () => PictureHandle | null;
 
     /** The key of the open tab of a kind of entity; it stays open when another one of the kind is selected */
     tabOf: (kind: SettingsKind) => string | null;

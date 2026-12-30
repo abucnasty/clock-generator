@@ -76,3 +76,10 @@ export function placeTool(name: string, label: string): EditorTool {
         },
     };
 }
+
+/** The machines offered on an empty grid */
+export const FIRST_MACHINES = [
+    placeTool('assembling-machine-3', 'Assembling machine 3'),
+    placeTool('electric-furnace', 'Electric furnace'),
+    placeTool('foundry', 'Foundry'),
+];

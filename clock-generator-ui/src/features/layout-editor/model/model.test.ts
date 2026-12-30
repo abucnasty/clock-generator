@@ -68,7 +68,7 @@ it('names what the build still lacks, and says Ready once it has a configuration
     expect(stateOf(cableBuild())).toEqual({ kind: 'ready' });
     const { entity_number } = machineOf(cableBuild());
     const bare = stateOf(edited(cableBuild(), setValues([entity_number], { recipe: undefined })));
-    expect(bare).toMatchObject({ kind: 'problems', problems: expect.arrayContaining([{ text: 'Choose a recipe for Machine 1.', entity_number }]) });
+    expect(bare).toMatchObject({ kind: 'problems', problems: expect.arrayContaining([{ text: 'Choose a recipe for Machine 1.', target: { kind: 'layout-entity', entity_number } }]) });
     expect(buildStateText(bare)).toMatch(/problem/);
     expect(buildStateText({ kind: 'empty' })).toBeNull();
 });
@@ -77,7 +77,7 @@ it('asks for whole copies', () => {
     expect(wholeCopiesHint(2)).toBeNull();
     const form = read(cableBuild());
     expect(buildStateOf(form._layout!, { ...form.setpoint, copies: 0.5 }, []))
-        .toMatchObject({ kind: 'problems', problems: [{ text: expect.stringContaining('whole number'), problem: { target: { kind: 'target-copies' } } }] });
+        .toMatchObject({ kind: 'problems', problems: [{ text: expect.stringContaining('whole number'), target: { kind: 'target-copies' } }] });
 });
 
 it('places what is in hand on the tile under the pointer, turned as it was turned, and selects it', () => {
