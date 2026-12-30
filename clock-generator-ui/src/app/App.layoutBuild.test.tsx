@@ -881,6 +881,10 @@ it('moves the picture by the overview map with click, drag and arrow keys, and h
     await act(async () => { map()!.focus(); });
     for (const key of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) await act(async () => { fireEvent.keyDown(map()!, { key }); });
     expect(middle()).toEqual(near([Math.min(bounds!.max_x, from[0] + 0.6 * width / 4 / LAYOUT_TILE_PX), Math.min(bounds!.max_y, from[1] + 0.6 * height / 4 / LAYOUT_TILE_PX)]));
+    // nor does it for the first press on the map, which comes before the focus
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    await act(async () => { fireEvent.pointerDown(map()!, onMap(bounds!.max_x, bounds!.max_y)); fireEvent.pointerUp(map()!, onMap(bounds!.max_x, bounds!.max_y)); });
+    expect(middle()).toEqual(near([bounds!.max_x, bounds!.max_y]));
     const last = now().entities.at(-1)!.entity_number;
     await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
     await act(async () => { now().select([last]); button('Focus selection').focus(); });

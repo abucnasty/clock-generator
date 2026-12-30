@@ -78,6 +78,8 @@ export function LayoutLocator({ scene, at, moves }: LayoutLocatorProps) {
     };
     const onPointerDown = (event: PointerEvent<HTMLElement>) => {
         if (event.button !== 0) return;
+        // the browser moves the focus only after this event, and until then the picture keeps the place of its keyboard in view
+        event.currentTarget.focus({ preventScroll: true });
         const point = pointOf(event);
         // a press inside the frame takes it where it is, one outside brings it there
         const inside = point.x >= view.min_x && point.x <= view.max_x && point.y >= view.min_y && point.y <= view.max_y;
