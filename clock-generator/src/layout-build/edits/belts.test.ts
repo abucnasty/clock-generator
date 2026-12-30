@@ -225,6 +225,20 @@ describe("the notices of a step with several edits", () => {
         }
     });
 
+    it("stay for the part that is still apart when another one is joined again", () => {
+        const steps = [removeEntities([2, 4]), drawBelt("turbo-transport-belt", [{ x: 1, y: 0 }], { direction: 4 })];
+        const { build, belt_notices } = edit(withBelts(belts(1, 5, 0.5, 0.5), { 1: { lane_1: { supply_rate: 5 } } }), editInOneStep(steps));
+        expect(beltsOf({ build })).toMatchObject({ 5: { lane_1: { supply_rate: 5 } } });
+        expect(belt_notices).toEqual([{ kind: "repeated", entity_number: 5, lane: 1, field: "supply_rate" }]);
+    });
+
+    it("are none when the first belt goes after a step inside the step", () => {
+        const steps = [removeEntities([2]), editInOneStep([removeEntities([3])]), removeEntities([1])];
+        const outcome = edit(withBelts(FOUR, { 1: { lane_1: { supply_rate: 5 } } }), editInOneStep(steps));
+        expect(beltsOf(outcome)).toEqual({ 4: { lane_1: { supply_rate: 5 } } });
+        expect(outcome.belt_notices).toEqual([]);
+    });
+
     it("are none when the belt is whole again", () => {
         const build = withBelts(FOUR, { 1: { lane_1: { supply_rate: 5, lane_end: "infinite" } } });
         const again = edit(build, editInOneStep([removeEntities([2]), drawBelt("turbo-transport-belt", [{ x: 1, y: 0 }], { direction: 4 })]));

@@ -204,12 +204,12 @@ function expectSameNumbers(start: LayoutBuild, before: LayoutBuildRead, { build,
     const members = new Map<number, Entity[]>();
     for (const piece of pieces) members.set(before.numbers.belts[piece.entity_number], [...members.get(before.numbers.belts[piece.entity_number]) ?? [], piece]);
     const line_after = new Map(after.belt_tiles.map(({ entity_number, line }) => [entity_number, line]));
-    const calledOn = new Map<number, Set<number>>();
-    for (const { entity_number } of pieces) calledOn.set(line_after.get(entity_number)!, (calledOn.get(line_after.get(entity_number)!) ?? new Set()).add(before.numbers.belts[entity_number]));
+    const numbers_on = new Map<number, Set<number>>();
+    for (const { entity_number } of pieces) numbers_on.set(line_after.get(entity_number)!, (numbers_on.get(line_after.get(entity_number)!) ?? new Set()).add(before.numbers.belts[entity_number]));
     for (const [number, all] of members) {
         const still = all.filter(isStill);
         const staying = still.length > 0 ? still : all;
-        if (staying.some(({ entity_number }) => calledOn.get(line_after.get(entity_number)!)!.size > 1)) continue;
+        if (staying.some(({ entity_number }) => numbers_on.get(line_after.get(entity_number)!)!.size > 1)) continue;
         expect([number, staying.some(({ entity_number }) => after.numbers.belts[entity_number] === number)]).toEqual([number, true]);
     }
     const lines = linesOf(after);
@@ -287,7 +287,7 @@ function expectWholeBeltsKeepAll(sample: LayoutBuild, sample_read: LayoutBuildRe
         const line = linesOf(read).get(read.belt_tiles.find(({ entity_number }) => entity_number === other.end)!.line)!;
         if (!landed(onto).every(piece => line.includes(piece)) || (edit === copyEntities && moving.line.some(piece => line.includes(piece)))) continue;
         expect(statedOn(onto.build, line)).toEqual([...new Set([...statedOn(build, other.line), ...turnedText(quarter_turns)])].sort());
-        const asked = read.questions.filter(({ kind }) => kind === "belt-addition").map(({ field }) => field as string);
+        const asked = read.questions.flatMap((question): string[] => question.kind === "belt-addition" ? [question.field] : []);
         expect(asked).toEqual(expect.arrayContaining(quarter_turns === 0 ? ["supply_rate"] : ["supply_rate", "flow_direction"]));
         if (quarter_turns === 0) joined.agreed++;
         else joined.asked++;
