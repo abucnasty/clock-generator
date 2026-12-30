@@ -1,0 +1,122 @@
+---
+$schema: urn:oasis:names:tc:dita:xsd:reference.xsd
+id: entity-records
+---
+
+# Entity records
+
+A build in format 3.0 has one record for each placed entity. The record holds what the blueprint states about the entity and
+what the user added. The site does not save builds in this format yet: it saves the [layout build format](layout-build-format.md).
+
+## Example
+
+```json
+{
+  "kind": "machine", "prototype": "assembling-machine-3", "entity_number": 9, "position": { "x": 1.5, "y": 1.5 },
+  "quality": "legendary", "number": 1, "recipe": "iron-gear-wheel",
+  "modules": [ { "name": "productivity-module-3", "quality": "legendary" }, null ],
+  "item_requests": [ { "item": { "name": "coal" }, "inventory": 1, "slot": 0, "count": 5 } ],
+  "overrides": { "crafting_speed": 5 },
+  "blueprint_rest": { "tags": { "from": "a mod" } }
+}
+```
+
+## Rules
+
+- A record has only stated values. Absent, `null`, `false`, `0` and an empty list are different statements, so no schema
+  of a record has a default.
+- A module has a `quality` and a `count` only where the blueprint states them. An item or a recipe that the user stated always has
+  its quality.
+- A setting of the game has the game's key and shape. Only `items` is different: a record has `modules` by slot and
+  `item_requests`.
+- `blueprint_rest` holds each key that the record does not own. There is one for the record and one inside each owned
+  value that has keys, such as a filter row or a request. When a row moves or goes, its rest goes with it.
+- A saved build with an unknown field is refused, at each depth but inside `blueprint_rest`.
+- A key that the record owns cannot be in `blueprint_rest` with a correct value. The reader refuses that, since the value would have no effect.
+- Circuits are not kept. `circuit_set` tells what a circuit sets on the entity.
+
+### A wrong value in a blueprint
+
+If a blueprint has a value that the game does not write for an owned key, the key goes to `blueprint_rest` and counts as left out.
+`recordOfEntity` also gives it in `wrong`, with its path and value. The caller must tell the user what the import tells today: it
+refuses most of these blueprints. Some values in `wrong` are no fault. For example, the game writes `null` for an inventory
+with nothing in it.
+
+An edit that sets or clears an owned field must also remove that key from the `blueprint_rest` beside it. If it does not, the wrong
+value comes back when the blueprint is written. The functions of `blueprint-io` do not do this.
+
+### What can differ after a blueprint was read and written
+
+- The circuits are gone.
+- `items` can have its requests in another order, and requests for the same item can be one request.
+
+## Format
+
+`buildFormatOf` in `src/build/format.ts` is the one decision on `format` for the page, the command line and the reader. The format is a text
+of two whole numbers, and they are compared as numbers: `"3.10"` is newer than `"3.9"`.
+
+| `format` | Result |
+| --- | --- |
+| `"3.0"` up to the format of the version | `open` |
+| A higher text, or a number above 3 | refused as `newer` |
+| Any other text, such as `"3"`, `"03.0"` or `"2.0"` | refused as `wrong` |
+| The number 3 | refused as `draft`: a preview of the Layout view saved it |
+| The number 2 | `configuration`, which has its own reader |
+| Anything else | refused as `old` |
+
+A new optional field, value or kind raises the second number if a build without it means the same as before. Every other change raises
+the first number. If a new version starts to own a key, its reader must take the key out of the `blueprint_rest` of an older
+build before it checks the record.
+
+## Where the code is
+
+Each layer can import the layers above it in this table, `src/config/`, `src/data/`, `src/common/` and packages. The build of the engine fails on
+any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.js`).
+
+| Layer | What it holds |
+| --- | --- |
+| `src/entities/record/` | What all kinds share: the common fields, the words to describe a kind, and the refusals |
+| `src/entities/<kind>/record.ts` | One kind |
+| `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to a blueprint. No code here is for one kind |
+| `src/build/` | The format, and `readRecord`, which checks one record of a saved build |
+
+The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take only
+`src/build/format.ts`. Take the types of the records with `import type`.
+
+## Add a kind
+
+1. Make `src/entities/<kind>/record.ts` with one constant and one type. Copy
+   [the machine](../../clock-generator/src/entities/machine/record.ts):
+
+   ```ts
+   export const SPLITTER = recordKind({
+       kind: "splitter",
+       types: ["splitter"],
+       blueprint: { filter: object({}, { name: value(z.string()) }) },
+       circuit_set: { schema: strictObject({ filter: z.literal(true) }), of: ({ wired }) => wired ? { filter: true } : undefined },
+       stated: {},
+   });
+   export type SplitterRecord = RecordOfKind<typeof SPLITTER>;
+   ```
+
+2. Fill in the parts:
+
+   | Part | What goes in |
+   | --- | --- |
+   | `types` | The types in the game data that are of this kind |
+   | `names` | Prototypes of this kind that the game data does not have |
+   | `blueprint` | The game's keys that the kind owns, all optional. `value(schema)` for a plain value, `object(needed, optional)` for a value with keys, `rows(needed, optional)` for a list of them |
+   | `items` | `{ module_inventory }` for a kind with modules, `{}` for a kind with other requests only. Leave it out if nothing reads the requests |
+   | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
+   | `stated` | What only the user states, all optional. Use the schemas of the configuration that add no default, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
+
+   Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
+   strict. A kind has one `circuit_set` and cannot use the name of a common field.
+3. If two correct fields can contradict each other, give `recordKind` a function as second argument that returns the path and a
+   sentence for the user.
+4. Write `record.test.ts` beside it. `tests/import/entity-records.ts` has `samplesOf`, `readEntity`, `throughRecord` and `comparable`.
+   Test all samples of the kind, each field with a correct and a wrong value, and each `circuit_set`.
+5. Add the test to `ci/shared-tests.json`, which is sorted.
+
+If a kind does not fit into `recordKind`, it can have functions of its own with the parameters and results of `recordOfEntity`,
+`entityOfRecord` and `readRecord`.

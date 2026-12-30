@@ -26,17 +26,26 @@ export function withConfigFormat<T extends object>(config: T): T & { format: typ
     return { format: CONFIG_FORMAT, ...rest } as T & { format: typeof CONFIG_FORMAT };
 }
 
+/** Why the command line does not read a file: as for a configuration, or a build of the Layout view (`layout`), or a `format` that no version writes (`wrong`) */
+export type FileFormatProblem = ConfigFormatProblem | "layout" | "wrong";
+
+const FORMAT_MESSAGES: Readonly<Record<FileFormatProblem, string>> = {
+    old: "This configuration was made by a version of the clock generator before 0.34.0 and is no longer supported: "
+        + "copy the build as a blueprint in Factorio and paste it on the site to make it again.",
+    newer: "This configuration was made by a newer version of the clock generator: update the clock generator to open it.",
+    layout: "This build was saved from the Layout view of the site, and the command line does not read this kind of build. "
+        + "It reads a configuration, which has \"format\": 2.",
+    wrong: "The field format of this build has a wrong value.",
+};
+
 /** The one line the command line gives for a configuration it does not read */
-export function configFormatMessage(problem: ConfigFormatProblem): string {
-    return problem === "old"
-        ? "This configuration was made by a version of the clock generator before 0.34.0 and is no longer supported: "
-            + "copy the build as a blueprint in Factorio and paste it on the site to make it again."
-        : "This configuration was made by a newer version of the clock generator: update the clock generator to open it.";
+export function configFormatMessage(problem: FileFormatProblem): string {
+    return FORMAT_MESSAGES[problem];
 }
 
 /** A configuration file refused at the door for its format */
 export class ConfigFormatError extends Error {
-    constructor(readonly problem: ConfigFormatProblem, file?: string) {
+    constructor(readonly problem: FileFormatProblem, file?: string) {
         super(file === undefined ? configFormatMessage(problem) : `${file}: ${configFormatMessage(problem)}`);
         this.name = "ConfigFormatError";
     }

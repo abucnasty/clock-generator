@@ -33,6 +33,20 @@ function checkAssessment(from, to) {
     }
 }
 
+// The records of a saved build stand below all that calculates with them. Each layer knows the ones before it, the values of a
+// configuration and the game data, also by type. docs/maintainer/entity-records.md says what each layer is for.
+const recordLayers = [
+    { name: "The record of an entity", files: /^src\/entities\/(?:record\/|[^/]+\/record\.ts$)/ },
+    { name: "src/blueprint-io/", files: /^src\/blueprint-io\// },
+    { name: "src/build/", files: /^src\/build\// },
+];
+const belowRecords = /^(?:src\/(?:common|config|data)\/|.*node_modules\/|zod$)/;
+function checkRecords(from, to) {
+    const layer = recordLayers.findIndex(({ files }) => files.test(from));
+    if (layer < 0 || belowRecords.test(to) || recordLayers.slice(0, layer + 1).some(({ files }) => files.test(to))) return;
+    throw Error(recordLayers[layer].name + " may not import this: " + from + " → " + to);
+}
+
 // Each file is parsed once, for the area check, the package walk and the export check.
 const parsed = new Map();
 function parse(file) {
@@ -102,7 +116,9 @@ const files = fileNames.filter(file => !/(?:\.d\.ts$|\.test\.tsx?$|\/src\/test\/
 for (const file of files) {
     for (const specifier of imports(file)) {
         const target = resolveImport(specifier, file);
-        check(relative(file), target ? relative(target.resolvedFileName) : specifier);
+        const to = target ? relative(target.resolvedFileName) : specifier;
+        check(relative(file), to);
+        if (path.dirname(project) === root) checkRecords(relative(file), to);
     }
 }
 

@@ -745,6 +745,8 @@ src/
 │   └── config-paths.ts     # Path constants for sample configurations
 ├── data/                   # FactorioDataService, item/recipe refs and factorio-data-file.ts
 ├── data-types/             # Duration, Fraction, OpenRange, planner fact/graph types
+├── build/                  # The format of a saved build, and the check of each entity record in it (../docs/maintainer/entity-records.md)
+├── blueprint-io/           # Entities of a blueprint from and to their records
 ├── import/                 # Blueprint import (importBlueprint), research templates and research application
 ├── crafting/               # Planning, search, assessment and blueprint export (tick simulation runs in ../clock-generator-core)
 │   ├── plan/               # Feasibility, cycle allocation, planning runs and core backend binding (run-backend.ts)
@@ -756,7 +758,7 @@ src/
 │   ├── graph/              # Component and build-region graphs
 │   ├── kepler/             # Optimization-model comparison
 │   └── facts/              # Planner facts
-├── entities/               # Machine, inserter, belt, chest and drill models and traits
+├── entities/               # Machine, inserter, belt, chest and drill models and traits; `record.ts` of a kind is its record in a saved build
 ├── state/                  # Entity states, status categories and the reason table of recorded histories
 ├── blueprints/             # Blueprint encoding/decoding
 ├── harness/                # Running a build in a headless Factorio (record, test:game)

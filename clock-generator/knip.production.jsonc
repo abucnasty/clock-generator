@@ -31,6 +31,12 @@
   // The files below hold exports that only tests read, or are files that only tests import, each with its reason.
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
+    // The records of a saved build (docs/maintainer/entity-records.md): only tests read them until the page saves in this
+    // format. The patterns take in the file of each new kind. Remove the four lines then.
+    "src/blueprint-io/*.ts": ["files"],
+    "src/build/read-record.ts": ["files"],
+    "src/entities/*/record.ts": ["files"],
+    "src/entities/record/*.ts": ["files", "exports", "types"],
     // The six entries below re-export names that only tests import from them. A re-export that nothing imports still
     // fails `npm run knip`.
     // chestAcceptsItem and the entity schemas
