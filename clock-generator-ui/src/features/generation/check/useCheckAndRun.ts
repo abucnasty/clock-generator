@@ -298,7 +298,7 @@ export function useCheckAndRun({
         setCheckingFor(null);
     }, [cancel, retireConversion]);
 
-    // checks without moving the page: the result shows as the chip, the alert and the swing plan
+    // checks without moving the page: the result shows as the chip, the alert and the transfer plan
     const handleCheckOnly = useCallback(() => {
         const live_problems = problems.filter(issue => issue.source !== 'engine');
         const decision = preflight(decideCheckOnly, live_problems);

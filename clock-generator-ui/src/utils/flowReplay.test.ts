@@ -128,7 +128,7 @@ describe('exact-tick quantities', () => {
     });
 });
 
-it('uses the Swing Plan definition: five 96-tick output cycles in a 480-tick clock', () => {
+it('uses the definition of the transfer plan: five 96-tick output cycles in a 480-tick clock', () => {
     const cycles = outputCycles(96, 480)!;
     expect(cycles.count).toBe(5);
     expect(outputCycleAt(cycles, 0)).toEqual({ start: 0, end: 96, partial: false });

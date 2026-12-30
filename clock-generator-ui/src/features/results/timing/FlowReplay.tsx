@@ -163,6 +163,9 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
         return { ...base, routes };
     }, [graph, hovered, focused_id, highlight]);
     const node_keys = useMemo(() => new Map(graph.nodes.map(node => [node.id, flowEntityKey(node)])), [graph]);
+    // a route without an inserter: a drill, or a machine that puts down its own results
+    const unrecorded_route = graph.edges.some(edge => focus.routes.has(edge.id)
+        && ![edge.source, edge.target].some(id => node_keys.get(id)?.startsWith('inserter:')));
     // Selection and hover emphasize routes without fading any node labels or values.
     const nodes = useMemo(() => graph.nodes.map(node => {
         const key = flowEntityKey(node);
@@ -192,7 +195,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
         const route = `${from.replace(':', ' ')} to ${to.replace(':', ' ')}`;
         const description = active
             ? `${action} at tick ${tick}: ${amounts.map(value => `${number(value.amount)} ${value.item ? nameInSentence(itemLabel(value.item)) : 'items'}`).join(', ')}; ${route}`
-            : trail ? `Recent swing on ${route} between ticks ${frame.recentStart} and ${tick - 1}; no swing at tick ${tick}` : route;
+            : trail ? `Recent transfer on ${route} between ticks ${frame.recentStart} and ${tick - 1}; no transfer at tick ${tick}` : route;
         const style = flowRouteStyle(tokens, active ? 'transfer' : trail ? 'recent' : highlighted ? 'selected' : 'neutral');
         return { ...edge, type: 'transfer', label: undefined, ariaLabel: description, data: { amounts, description, flowRoute: routes.get(edge.id) },
             markerEnd: { ...(edge.markerEnd as EdgeMarker), color: style.stroke }, style };
@@ -203,7 +206,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
     const legend = <>
         <Box component="ul" aria-label="Connection legend" sx={{ m: 0, mb: 0.5, p: 0, display: 'flex', gap: 2, flexWrap: 'wrap', listStyle: 'none' }}>
             <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 28, borderTop: `3px dashed ${tokens.role.orange.main}` }} /><Typography variant="caption">Selected or hovered route</Typography></Box>
-            <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 28, borderTop: `4px solid ${tokens.role.green.main}` }} /><Typography variant="caption">Swing at this tick · item and quantity</Typography></Box>
+            <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 28, borderTop: `4px solid ${tokens.role.green.main}` }} /><Typography variant="caption">Transfer at this tick · item and quantity</Typography></Box>
             <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 28, borderTop: `2px dotted ${tokens.role.green.main}` }} /><Typography variant="caption">Recent activity · no quantity</Typography></Box>
             <Box component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}><Box aria-hidden sx={{ width: 12, height: 10, border: `1px solid ${tokens.control.border}`, outline: `2px solid ${tokens.role.orange.main}`, outlineOffset: 2, mr: 0.25 }} /><Typography variant="caption">Selected entity outline</Typography></Box>
         </Box>
@@ -211,7 +214,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
         <Box component="ul" aria-label="Flow replay legend" sx={{ m: 0, mb: 1, p: 0, display: 'flex', gap: 1.5, flexWrap: 'wrap', listStyle: 'none' }}>
             {states.map(state => <Box component="li" key={state} sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}><Box aria-hidden sx={{ width: 18, height: 10, border: '1px solid var(--studio-control)', ...timingPaint(timelineStateStyle(state)) }} /><Typography variant="caption">{timelineStateLabel(state)}</Typography></Box>)}
         </Box>
-        <Typography variant="caption" component="p" sx={{ mb: 1 }}>Swing quantities show tick {tick}. ↑ pickup · ↓ delivery. {tick > 0 ? `Dotted trails show recent activity (ticks ${frame.recentStart}–${tick - 1}).` : 'No earlier activity at tick 0.'} Belts show routes, not physical item positions.</Typography>
+        <Typography variant="caption" component="p" sx={{ mb: 1 }}>Transfer quantities show tick {tick}. ↑ pickup · ↓ delivery. {tick > 0 ? `Dotted trails show recent activity (ticks ${frame.recentStart}–${tick - 1}).` : 'No earlier activity at tick 0.'} Belts show routes, not physical item positions.</Typography>
     </>;
     const chooseNode = (node: Node) => {
         onChange({ entityId: flowEntityKey(node), replayFocus: true, replayTransferScope: 'selection' });
@@ -226,17 +229,19 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
             '& > div': { mb: 0.25, gap: 0.6 },
         }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 1 }}>
-                <SelectField label="Swing scope" value={transfer_scope} options={['selection', 'all']}
+                <SelectField label="Transfer scope" value={transfer_scope} options={['selection', 'all']}
                     render={value => value === 'selection' ? selection_label : 'Whole build'} disabled={value => value === 'selection' && !selected_entity}
                     onChange={value => {
                         onChange(value === 'selection' ? { replayTransferScope: 'selection', replayFocus: true } : { replayTransferScope: 'all' });
                     }} sx={{ minWidth: 165 }} />
-                <Button color="inherit" size="small" startIcon={<SkipPrevious />} disabled={previous === null} onClick={() => previous !== null && onTick(previous)}>Previous swing</Button>
-                <Button color="inherit" size="small" endIcon={<SkipNext />} disabled={next === null} onClick={() => next !== null && onTick(next)}>Next swing</Button>
+                <Button color="inherit" size="small" startIcon={<SkipPrevious />} disabled={previous === null} onClick={() => previous !== null && onTick(previous)}>Previous transfer</Button>
+                <Button color="inherit" size="small" endIcon={<SkipNext />} disabled={next === null} onClick={() => next !== null && onTick(next)}>Next transfer</Button>
                 <Button color="inherit" size="small" onClick={() => setLegendOpen(true)}>Legend</Button>
                 {inspection.replayFocus && <Button color="inherit" size="small" onClick={showAllRoutes}>Show all routes</Button>}
             </Box>
-            {transfer_scope === 'selection' && transfer_ticks.length === 0 && <Typography variant="caption" component="p" sx={{ mb: 1 }}>No swings were recorded for these routes. Choose Whole build to step through other swings.</Typography>}
+            {transfer_scope === 'selection' && transfer_ticks.length === 0 && <Typography variant="caption" component="p" sx={{ mb: 1 }}>{unrecorded_route
+                ? 'The drops of a drill and the results of a recycler are not recorded.'
+                : 'No transfers were recorded for these routes. Choose Whole build to step through other transfers.'}</Typography>}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1 }}>
                 {cycle && <>
                     <Button size="small" color="inherit" disabled={cycle.start === 0} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) - 1); if (target) onTick(Math.ceil(target.start)); }}>Previous part</Button>

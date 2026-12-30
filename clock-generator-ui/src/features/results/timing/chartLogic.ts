@@ -1,7 +1,7 @@
 import { formatNumberText, TICK_DECIMALS } from '@/utils/numberText';
 import { shortSwingCount, swingCountText } from '@/utils/swingCounts';
 import { tickAt } from '@/utils/wakeWindows';
-import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
+import { DROPS_NOT_RECORDED, timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });
 /** A tick count as the notes beside the chart give it */
@@ -61,6 +61,7 @@ function sameForGood(a: TimingRow, period_a: number, b: TimingRow, period_b: num
 
 export function recordedSwingText(row: TimingRow, compact = false): string {
     if (row.recorded_end === undefined) return '';
+    if (row.kind === 'drill') return DROPS_NOT_RECORDED;
     const span = { ticks: row.recorded_end };
     if (!compact) return swingCountText(row.swing_count, span);
     const parts = shortSwingCount(row.swing_count, span);

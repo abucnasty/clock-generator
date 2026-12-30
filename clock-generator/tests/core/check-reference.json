@@ -13,7 +13,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:1",
@@ -31,7 +31,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:3",
@@ -44,7 +44,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:4",
@@ -57,7 +57,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:5",
@@ -70,7 +70,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:6",
@@ -83,7 +83,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         }
       ],
       "computed_lcm": 1
@@ -109,7 +109,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:4",
@@ -122,7 +122,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:1",
@@ -135,7 +135,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:3",
@@ -148,7 +148,7 @@
               "denominator": 1
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:5",
@@ -161,7 +161,7 @@
               "denominator": 11
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:7",
@@ -174,7 +174,7 @@
               "denominator": 11
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:11",
@@ -192,7 +192,7 @@
               "denominator": 121
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:12",
@@ -205,7 +205,7 @@
               "denominator": 121
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:10",
@@ -218,7 +218,7 @@
               "denominator": 605
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:6",
@@ -231,7 +231,7 @@
               "denominator": 11
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         },
         {
           "entity_id": "inserter:8",
@@ -244,7 +244,7 @@
               "denominator": 11
             }
           ],
-          "stack_size": 16
+          "items_per_count": 16
         }
       ],
       "computed_lcm": 605

@@ -171,11 +171,12 @@ export function checkEqualOutputTransfers(
         const { entity } = transfer;
         for (const { item_name, transfer_count } of transfer.item_transfers) {
             if (transfer_count.multiply(cycles).get_denominator !== 1) {
-                throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
+                const whole = Entity.isInserter(entity) ? "whole swings" : `a multiple of ${transfer.items_per_count} items`;
+                throw refused(`Equal shares need ${whole} at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
             }
         }
         const cap = Entity.isInserter(entity) ? period.divide(entity.animation.total.ticks)
-            : period.multiply(entity.production_rate.amount_per_tick).divide(transfer.stack_size);
+            : period.multiply(entity.production_rate.amount_per_tick).divide(transfer.items_per_count);
         if (transfer.total_transfer_count.multiply(cycles).toDecimal() > floor(cap)) {
             throw refused(`Equal shares exceed the transfer capacity of ${entity.entity_id.id}.`);
         }

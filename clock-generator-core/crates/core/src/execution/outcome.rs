@@ -318,7 +318,7 @@ impl TransferPlan {
             entities: plan
                 .transfers
                 .iter()
-                .map(|t| (t.entity.clone(), t.items.iter().map(|(i, f)| (i.clone(), f.numerator(), f.denominator())).collect(), t.stack))
+                .map(|t| (t.entity.clone(), t.items.iter().map(|(i, f)| (i.clone(), f.numerator(), f.denominator())).collect(), t.items_per_count))
                 .collect(),
         }
     }

@@ -19,7 +19,10 @@ export interface GlossaryEntry {
 
 export type GlossaryId =
     | 'swing'
-    | 'swing-plan'
+    | 'transfer-plan'
+    | 'item-transfer'
+    | 'source-and-sink'
+    | 'inventory'
     | 'output-machine'
     | 'output-swings'
     | 'crafting-cycle'
@@ -98,16 +101,32 @@ const SIGNAL_DEFINITION: string = 'A signal is the output a decider sends when o
 /** In the order the popover lists them */
 const GLOSSARY: readonly GlossaryEntry[] = [
     {
-        id: 'swing',
-        term: 'swing',
-        definition: 'One trip of an inserter: it picks something up and drops it.',
-        instead_of: 'transfer, trip, "hand" for a trip',
+        id: 'item-transfer',
+        term: 'item transfer',
+        definition: 'One move of items from one place to the next. An inserter makes it with a swing. A drill or a recycler puts the '
+            + 'items down itself.',
     },
     {
-        id: 'swing-plan',
-        term: 'swing plan',
-        definition: 'How many swings each inserter makes in one period.',
-        instead_of: 'transfer plan',
+        id: 'source-and-sink',
+        term: 'source and sink',
+        definition: 'Where a transfer takes items from, and where it puts them.',
+    },
+    {
+        id: 'inventory',
+        term: 'inventory',
+        definition: 'A set of slots that holds items: a chest, or the input or output of a machine. A belt lane is not an inventory.',
+    },
+    {
+        id: 'swing',
+        term: 'swing',
+        definition: 'One item transfer by an inserter: it picks items up and drops them.',
+        instead_of: 'trip, "hand" for a trip, "swing" for a drill',
+    },
+    {
+        id: 'transfer-plan',
+        term: 'transfer plan',
+        definition: 'The swings of each inserter and the items of each drill in one period.',
+        instead_of: 'swing plan',
     },
     {
         id: 'output-machine',
@@ -150,14 +169,14 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'enable-window',
         term: 'enable window',
-        definition: 'The ticks of the period in which the clock makes the Enable if condition of an inserter true. '
-            + 'The inserter is then switched on. A stretch that runs over the end of the period is one enable window.',
+        definition: 'The ticks of the period in which the clock makes the Enable if condition of an inserter or a mining drill true. '
+            + 'It is then switched on. A stretch that runs over the end of the period is one enable window.',
         instead_of: 'wake window, window, clock window, inserter window, enable range',
     },
     {
         id: 'full-duty-cycle',
         term: 'full duty cycle',
-        definition: 'An inserter or drill whose swings take the whole period, or all of it but its window\'s offset. Its '
+        definition: 'An inserter or drill whose item transfers take the whole period, or all of it but its window\'s offset. Its '
             + 'enable windows would have a duty cycle of 1, so the clock leaves it always enabled.',
         instead_of: 'busy',
     },
@@ -341,7 +360,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'hand',
         term: 'hand',
-        definition: 'What an inserter is holding right now. Only for the load, never for the trip.',
+        definition: 'The items that an inserter holds, at most its stack size. A drill or a recycler has no hand.',
         instead_of: 'hand for a swing',
     },
     {

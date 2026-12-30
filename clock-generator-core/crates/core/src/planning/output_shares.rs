@@ -230,7 +230,12 @@ pub(super) fn check_equal_transfers(
     for transfer in &balance.transfers {
         for (item, count) in &transfer.items {
             if count.mul(&cycles)?.denominator() != 1.0 {
-                return Err(first.refusal(&format!("Equal shares need whole transfers at {} for {}.", transfer.entity, crate::export::item_label_in_error(&serde_json::Value::Null, item))));
+                let whole = if build.drills.iter().any(|drill| drill.key == transfer.entity) {
+                    format!("a multiple of {} items", transfer.items_per_count)
+                } else {
+                    "whole swings".to_string()
+                };
+                return Err(first.refusal(&format!("Equal shares need {whole} at {} for {}.", transfer.entity, crate::export::item_label_in_error(&serde_json::Value::Null, item))));
             }
         }
         let hands = transfer.total.mul(&cycles)?;
@@ -238,7 +243,7 @@ pub(super) fn check_equal_transfers(
             let duration = arm.pickup_ticks + arm.drop_ticks.clone()? + 2.0 * arm.swing_ticks;
             period.div(&parse(duration)?)?
         } else if let Some(drill) = build.drills.iter().find(|drill| drill.key == transfer.entity) {
-            period.mul(&parse(drill.out_per_tick)?)?.div(&parse(transfer.stack)?)?
+            period.mul(&parse(drill.out_per_tick)?)?.div(&parse(transfer.items_per_count)?)?
         } else {
             return Err(format!("{} is no inserter or drill of the plan", transfer.entity));
         };

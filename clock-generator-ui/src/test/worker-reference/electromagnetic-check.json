@@ -15,7 +15,7 @@
             "denominator": 2
           }
         ],
-        "stack_size": 16
+        "items_per_count": 16
       },
       {
         "entity_id": "inserter:3",
@@ -31,7 +31,7 @@
             "denominator": 2
           }
         ],
-        "stack_size": 16
+        "items_per_count": 16
       },
       {
         "entity_id": "inserter:1",
@@ -55,7 +55,7 @@
             "denominator": 11
           }
         ],
-        "stack_size": 16
+        "items_per_count": 16
       }
     ],
     "computed_lcm": 22

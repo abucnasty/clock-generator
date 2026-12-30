@@ -128,7 +128,7 @@ describe("a run's saved inserters", () => {
         expect(pictures(row)).not.toContain('/icons/copper-plate.png');
     });
 
-    it('shows the Swing Plan item legend with a pip and a plain name', () => {
+    it('shows the item legend of the transfers with a pip and a plain name', () => {
         const ore = { name: 'iron-plate', quality: 'uncommon' } as const;
         const saved: Config = { ...config, inserters: config.inserters.map(arm => ({ ...arm, filters: [ore] })) };
         showTimeline(saved);

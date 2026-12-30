@@ -198,7 +198,7 @@ describe("EntityTransferCountMap.divide", () => {
             item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, transfer_count: fraction(8, 3) }],
             total_transfer_count: fraction(8, 3),
             needed_transfer_count: fraction(5, 2),
-            stack_size: 16,
+            items_per_count: 16,
         }]]);
         const divided = EntityTransferCountMap.divide(map, fraction(2)).get(inserter.entity_id)!;
         expect(divided.total_transfer_count.toDecimal()).toBeCloseTo(4 / 3, 9);

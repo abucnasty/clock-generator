@@ -22,7 +22,7 @@ export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'flow
 export type GroupBy = 'route' | 'item' | 'none';
 
 export const VIEW_NAMES: Record<TimingView, string> = {
-    windows: 'Enable windows', activity: 'Activity', cycles: 'Period parts', transfers: 'Item swings', flow: 'Flow replay',
+    windows: 'Enable windows', activity: 'Activity', cycles: 'Period parts', transfers: 'Item transfers', flow: 'Flow replay',
 };
 
 /** Ticks [start, end): one drawn mark */
@@ -165,13 +165,16 @@ export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, ItemRe
     return out;
 }
 
+/** Said of a drill: the recording has its state and its stock, not its drops */
+export const DROPS_NOT_RECORDED = 'Drops not recorded';
+
 const GREY: ItemChartStyle = { color: 'var(--studio-neutral)', pattern: 'diagonal' };
 
 /** One hand load of an inserter in the recording: its pickups, then its drops */
 interface Load { start: number; end: number; item?: ItemRef; picked: number; dropped: number; dropping: boolean }
 
 /**
- * The hand loads of an inserter or drill, from the recording's pickup and drop events: a load starts at a pickup that
+ * The hand loads of an inserter, from the recording's pickup and drop events: a load starts at a pickup that
  * follows a drop and ends at its last drop. A load whose pickups fell before the recording (drops only) starts at its
  * first drop; one still held at the end (pickups only) ends at its last pickup.
  */
@@ -194,7 +197,7 @@ function loadsByEntity(recording: TimelineRecording | null) {
     return by_entity;
 }
 
-/** The recorded swings of an inserter or drill, each in its item's colour */
+/** The recorded swings of an inserter, each in its item's colour */
 function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (item: ItemRef) => string): Bar[] {
     return loads.map(load => {
         const what = load.item ? itemLabel(load.item) : 'items';
@@ -230,7 +233,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         if (view === 'transfers') {
             if (!recording) return { ...row, repeats: false, note: no_recording };
             const bars = swingBars(loads, styles, itemLabel);
-            return { ...row, bars, repeats: false, recorded_end: recording.end_tick, note: bars.length ? undefined : 'No swings' };
+            return { ...row, bars, repeats: false, recorded_end: recording.end_tick, note: bars.length ? undefined : route.kind === 'drill' ? DROPS_NOT_RECORDED : 'No swings' };
         }
         if (view === 'activity') return activityRow(row, recording, W, no_recording);
         const own = (row.items[0] && styles.get(row.items[0])) || GREY;
@@ -241,7 +244,8 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
             const start = segment.start, end = untilOf(segment), text = `On (window ${window.start}–${window.end})`;
             // a clock of its own repeats apart from the window cycle, so no window of it stands for the swings of one recording
-            if (!recording || own_clock) return [{ start, end, styles: [own], text, window: index }];
+            // the drops of a drill are not recorded, so no part of its window is known to be idle
+            if (!recording || own_clock || route.kind === 'drill') return [{ start, end, styles: [own], text, window: index }];
             // the swings inside this segment (a swing past the end of the cycle comes round to its start)
             const inside = swings.flatMap(swing => [0, -W, W].flatMap(shift => {
                 const from = Math.max(start, swing.start + shift), to = Math.min(end, swing.end + shift);
