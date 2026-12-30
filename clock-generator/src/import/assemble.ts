@@ -11,7 +11,7 @@
 import { machineCanMake } from "../entities/machine/machine-rule";
 import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
-import { decodeBlueprint } from './decode';
+import { decodeBlueprint, type DecodeOutcome } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
@@ -36,7 +36,11 @@ const assembleForCheck: typeof assemble = (entities, inputs, data, world, paste_
 /** The build of a pasted blueprint, or why there is none. Pure: it reads only its arguments. */
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
-    if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
+    return decoded.kind === "problem" ? { kind: "problem", problem: decoded.problem } : assembleDecoded(decoded, inputs, data);
+}
+
+/** The build of a blueprint that is decoded already. Pure, as `assembleImport`. */
+export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "blueprint" }>, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
     const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
     const options_by_machine = new Map<string, string[]>();

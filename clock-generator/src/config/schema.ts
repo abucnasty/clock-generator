@@ -59,7 +59,7 @@ const LaneEndConfigSchema = withoutOutletWords(z.discriminatedUnion("kind", [
  * 4 east, 8 south, 12 west. Where the belt turns at a pickup, it is the way of the run past the copies, not of the pickup
  * piece.
  */
-const BeltFlowDirectionConfigSchema = z.union([z.literal(0), z.literal(4), z.literal(8), z.literal(12)]);
+export const BeltFlowDirectionConfigSchema = z.union([z.literal(0), z.literal(4), z.literal(8), z.literal(12)]);
 
 
 /** Whether every copy of the unit takes from the same lane, or each copy has a lane of its own (`LaneSharing`) */
@@ -101,7 +101,7 @@ const BeltLaneConfigSchema = z.object({
 });
 
 
-const ExportBeltLaneConfigSchema = BeltLaneConfigSchema.extend({
+export const ExportBeltLaneConfigSchema = BeltLaneConfigSchema.extend({
     /** Items per second taken off this lane by consumers outside the config */
     consumption_per_second: z.number().positive().optional().describe("The items per second that entities outside the configuration take off this lane."),
 });

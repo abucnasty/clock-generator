@@ -39,7 +39,14 @@ export interface ImportInputs {
     sectionProduct?: ItemRef;
     /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
     omitRouteGeometry?: true;
+    /** The numbers of a saved build (layout-build/numbers.ts). Without them the ids count up in the order of the entity numbers. */
+    numbers?: ImportNumbers;
+    /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
+    lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number] }>>;
 }
+
+/** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
+export type ImportNumbers = Readonly<Record<ImportList, Readonly<Record<number, number>>>>;
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
 
@@ -58,7 +65,8 @@ export interface ImportQuestion {
     kind: QuestionKind;
     /**
      * The entity asked about and its lane. `label` names it by its place in a list that only the blueprint fixes, from 1:
-     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. A
+     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. In a saved
+     * build the label has the number of the drill or belt from `numbers`, which is also the id of its row. A
      * `lane-export` question also names the item of the lane, and its answer is the number of items a second that leave the lane, as
      * the text of a number above 0. It is asked only once that item is known: not while the lane's item is asked or depends on an
      * answer, and never for an empty lane.
@@ -229,7 +237,8 @@ export type LayoutLine = { first: number; place: number; belt: number | null; la
 export type LayoutDrill = { entity_number: number; place: number; drill: number | null };
 /**
  * An inserter of the lists, or one held back, with the first piece of the line at each of its belt ends (null at an end that
- * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists.
+ * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists. In a saved build it is
+ * the inserter's own number.
  */
 export type LayoutInserterLines = { entity_number: number; id: number; held_back: boolean; source_line: number | null; sink_line: number | null };
 /**
@@ -277,7 +286,7 @@ export interface ImportLayout {
     lines: LayoutLine[];
     /** By entity number */
     drills: LayoutDrill[];
-    /** By id */
+    /** By id. In a saved build by entity number: those of the lists, then those held back. */
     inserter_lines: LayoutInserterLines[];
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
@@ -505,7 +514,7 @@ export interface ImportBuild {
     requester_blockers?: RequesterBlocker[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
-    /** The five lists, in the configuration's own types, each sorted by id */
+    /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];
     inserters: InserterConfig[];

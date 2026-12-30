@@ -21,6 +21,8 @@ interface BeltRowContext {
     /** The copies that the import is asked for */
     copies: number;
     answers: ImportInputs["answers"];
+    /** What a saved build states for a lane, by `<line>:<lane>` */
+    lane_values: ImportInputs["lane_values"];
     /** The answer to the sharing question of a line, by its first piece */
     sharing_answer: ReadonlyMap<number, (typeof SHARING_ANSWERS)[number]>;
     cut_lanes: readonly CutLaneRole[];
@@ -32,7 +34,7 @@ interface BeltRowContext {
 }
 
 /** Makes the row of a belt. A belt that an open question holds back comes with its place as the id. */
-export function beltRowOf({ geometry, paths, copies, answers, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates, by_products }: BeltRowContext): (belt: BeltId) => BeltConfig {
+export function beltRowOf({ geometry, paths, copies, answers, lane_values, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates, by_products }: BeltRowContext): (belt: BeltId) => BeltConfig {
     const line_of = new Map(geometry.lines.map((line) => [line.first, line]));
     return (b) => {
         const lines = b.lines.map((n) => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
@@ -43,12 +45,14 @@ export function beltRowOf({ geometry, paths, copies, answers, sharing_answer, cu
         const flow = flow_values.length > 0 ? mergedOf<number | null>(flow_values, null) : null;
         const lanes = b.lanes.map((lane, index) => {
             const line = b.lane_lines?.[index] ?? null;
-            const out: Record<string, unknown> = { ingredient: lane.ingredient, stack_size: 1 };
+            const stated = line === null ? undefined : lane_values?.[`${b.first_line}:${line}`];
+            const ingredient = stated?.item === undefined ? lane.ingredient : stated.item;
+            const out: Record<string, unknown> = { ingredient, stack_size: 1 };
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
             // empty lane, nor one whose item the selected pickup's filters block
-            if (takes && supplied_lanes.has(`${takes.line}:${takes.lane}`)) {
+            if (takes && ingredient !== null && supplied_lanes.has(`${takes.line}:${takes.lane}`)) {
                 const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
                 if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
             }
@@ -61,7 +65,7 @@ export function beltRowOf({ geometry, paths, copies, answers, sharing_answer, cu
                 const values = lines.map(l => {
                     const sharing = l.sharing[line - 1];
                     const inferred = (copies > 1 || geometry.copy_offset.value !== null) && sharing.basis !== "default";
-                    return sharing_answer.get(l.first) ?? (inferred ? sharing.value : null);
+                    return stated?.sharing ?? sharing_answer.get(l.first) ?? (inferred ? sharing.value : null);
                 });
                 if (values.every((v) => v !== null)) out.sharing = mergedOf(values, "shared");
             }
