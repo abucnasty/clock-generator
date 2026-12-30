@@ -14,6 +14,8 @@ export function refusal(path: FieldPath, reasonOf: (field: string) => string): R
 
 export const unknownField = (path: FieldPath) => refusal(path, field => `The build has a field that this version does not know: ${field}.`);
 
+export const missingReason = (field: string): string => `The build does not have the field ${field}.`;
+
 /** The path of the first field of `raw` that the parsed value does not have: a schema of the configuration drops what it does not know */
 export function droppedField(raw: unknown, parsed: unknown, path: FieldPath = []): FieldPath | undefined {
     // data that is not ours, such as a blueprint, is the same object after the parse
@@ -43,6 +45,6 @@ export function refusalOfIssue(value: unknown, issue: z.core.$ZodIssue, own_reas
     const path = [...at, ...issue.path];
     if (issue.code === "unrecognized_keys") return unknownField([...path, issue.keys[0]]);
     if (issue.code === "custom" && own_reasons.includes(issue.message)) return refusal(path, () => issue.message);
-    return refusal(path, field => valueAt(value, issue.path) === undefined ? `The build does not have the field ${field}.`
+    return refusal(path, field => valueAt(value, issue.path) === undefined ? missingReason(field)
         : `The field ${field} has a wrong value.`);
 }

@@ -1,7 +1,7 @@
 import { misplacedKeyOf } from "../blueprint-io/entity";
 import type { CommonRecord } from "../entities/record/common";
 import type { RecordKind } from "../entities/record/kind";
-import { droppedField, isRecord, refusal, refusalOfIssue, unknownField, type FieldPath, type Refusal } from "../entities/record/refusal";
+import { droppedField, isRecord, missingReason, refusal, refusalOfIssue, unknownField, type FieldPath, type Refusal } from "../entities/record/refusal";
 
 export const misplacedReason = (field: string): string => `The field ${field} is in the wrong place: blueprint_rest holds only what this version does not read.`;
 
@@ -12,6 +12,9 @@ export function readRecord<Record extends CommonRecord>(kind: RecordKind<Record>
     if (!success) return refusalOfIssue(value, error.issues[0], [], at);
     const dropped = droppedField(value, record, at);
     if (dropped !== undefined) return unknownField(dropped);
+    // a schema of the configuration can add a value that is left out, and a record states nothing by itself
+    const added = droppedField(record, value, at);
+    if (added !== undefined) return refusal(added, missingReason);
     const misplaced = misplacedKeyOf(kind, record);
     if (misplaced !== undefined) return refusal([...at, ...misplaced], misplacedReason);
     const problem = kind.problemOf?.(record);

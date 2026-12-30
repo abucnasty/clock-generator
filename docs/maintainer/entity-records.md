@@ -23,8 +23,8 @@ about the entity and what the user added. The site does not save builds in this 
 
 ## Rules
 
-- A record has only stated values. Absent, `null`, `false`, `0` and an empty list are different statements, so no schema
-  of a record has a default.
+- A record has only stated values. Absent, `null`, `false`, `0` and an empty list are different statements. Where a schema of
+  the configuration would add a value, such as the quality of an item in a rule, a saved build without that value is refused.
 - A module has a `quality` and a `count` only where the blueprint states them. An item or a recipe that the user stated always has
   its quality.
 - A setting of the game has the game's key and shape. Only `items` is different: a record has `modules` by slot and
@@ -33,10 +33,13 @@ about the entity and what the user added. The site does not save builds in this 
   value that has keys, such as a filter row or a request. When a row moves or goes, its rest goes with it.
 - A saved build with an unknown field is refused, at each depth but inside `blueprint_rest`.
 - A key that the record owns cannot be in `blueprint_rest` with a correct value. The reader refuses that, since the value would have no effect.
-- Circuits are not kept. `circuit_set` tells what a circuit sets on the entity. No clock is calculated yet with `enabled` on a belt
-  or on a loader of the game, with `filters` on a loader, or with `input_priority` and `output_priority` on a splitter. They are kept because
-  a saved build cannot get them back later.
-- An entity that the game data does not have, such as one of a mod, is of the kind `other`. All its settings are in `blueprint_rest`.
+- Circuits are not kept. `circuit_set` tells what a circuit sets on the entity. No clock is calculated yet with `enabled`, except on a
+  pump and on the loader of Editor Extensions, with `filters` on a loader, with `override_stack_size` on an inserter, or with
+  `input_priority` and `output_priority` on a splitter. They are kept because a saved build cannot get them back later.
+- On an inserter, `circuit_set.filters` is `null` while the user has not answered, an empty list for no filter, or the list of items.
+- The rule in `overrides.enable_control` of a mining drill cannot read `HAND_QUANTITY` or `INSERTER_STACK_SIZE`, because a mining drill has no hand.
+- An entity that the game data does not have, such as one of a mod, is of the kind `other`. Its settings are in `blueprint_rest`, but its
+  `orientation` is a field. The exception is `ee-infinity-loader`, which is a `loader` by its name: `names` of a kind count before `types`.
 
 ### A wrong value in a blueprint
 
@@ -132,7 +135,7 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    | `blueprint` | The game's keys that the kind owns, all optional. `value(schema)` for a plain value, `object(needed, optional)` for a value with keys, `rows(needed, optional)` for a list of them |
    | `items` | `{ module_inventory }` for a kind with modules, `{}` for a kind with other requests only. Leave it out if nothing reads the requests |
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
-   | `stated` | What only the user states, all optional. Use the schemas of the configuration that add no default, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
+   | `stated` | What only the user states, all optional. Use the schemas of the configuration, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
 
    `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, and `ENABLED_BY_CIRCUIT` for an entity that a
    circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
