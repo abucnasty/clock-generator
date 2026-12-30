@@ -520,8 +520,42 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
     return named('nonuniform-units', `${describe([first], true)} differs from ${describe([units[0]], false)} in its wiring, resources or configuration.`, [first]);
 }
 
+/**
+ * The section without the belts that have no side load and no splitter: the import reads those only where several drops
+ * share them. Undefined where nothing is left.
+ */
+function withoutPlainLines(section: OutputLines): OutputLines | undefined {
+    if (!('lines' in section)) return section;
+    const componentOf = outputLineComponents(section);
+    const kept = new Set([...section.side_loads.map(load => load.receiver), ...section.splitters.map(splitter => splitter.inputs.left[0])].map(componentOf));
+    // the two lanes of a belt stay together
+    for (let size = -1; size !== kept.size;) {
+        size = kept.size;
+        const entities = new Set(section.lines.filter(line => line.entity !== undefined && kept.has(componentOf(line.id))).map(line => line.entity));
+        section.lines.forEach(line => { if (entities.has(line.entity)) kept.add(componentOf(line.id)); });
+    }
+    const stays = (id: string) => kept.has(componentOf(id));
+    if (kept.size === 0) return section.fallbacks.length === 0 ? undefined : { fallbacks: section.fallbacks };
+    return { ...section, lines: section.lines.filter(line => stays(line.id)), drops: section.drops.filter(drop => stays(drop.line)),
+        terminal_lanes: section.terminal_lanes.filter(lane => stays(lane.line)) };
+}
+
+/**
+ * The output lines of the candidate. Copies that share a belt with no side load and no splitter are cut without its lines,
+ * and the result says that the belt was not judged.
+ */
+function convertOutputLines(...[section, ...rest]: Parameters<typeof splitOutputLines>): OutputLines | undefined {
+    try {
+        return splitOutputLines(section, ...rest);
+    } catch (error) {
+        if (!(error instanceof Refusal) || error.code !== 'output-lines-not-splittable') throw error;
+        const joined = withoutPlainLines(section);
+        return joined === undefined ? undefined : splitOutputLines(joined, ...rest);
+    }
+}
+
 /** Change the keys of the walked layout while keeping its physical lines and their order. */
-function convertOutputLines(section: OutputLines, config: Config, groups: Iterable<WitnessedUnit[]>, kept: ReadonlySet<Component>,
+function splitOutputLines(section: OutputLines, config: Config, groups: Iterable<WitnessedUnit[]>, kept: ReadonlySet<Component>,
     maps: Pick<Record<ConversionEntityKind, Map<number, number>>, 'inserters' | 'belts'>, split: number, copies: number): OutputLines | undefined {
     const cannotSplit = (): never => refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
     const graph = 'lines' in section ? section : null;

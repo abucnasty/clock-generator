@@ -114,6 +114,52 @@ describe("the walk of the output lines (supported fixtures)", () => {
     });
 });
 
+describe("two target drops onto one run with no side load", () => {
+    /** Fixture a's main belt and loader, with iron dropped onto it from the south at each x, and from the north */
+    const run = (label: string, south: number[], north: number[] = []) => edited(fixture("a"), label, (es) => added(es.filter((e) => ![6, 7, 8, 9].includes(e.entity_number)), [
+        ...south.flatMap((x) => [{ name: "stack-inserter", position: { x, y: 1.5 }, direction: 8 }, ironChest(x, 2.5)]),
+        ...north.flatMap((x) => [{ name: "stack-inserter", position: { x, y: -0.5 }, direction: 0 }, ironChest(x, -1.5)]),
+    ]));
+
+    it.each([["on one lane", run("one lane", [0.5, 1.5])], ["on both lanes", run("both lanes", [0.5], [1.5])]])("writes the lines of drops %s", (_, blueprint) => {
+        const b = build(blueprint);
+        const lines = section(b) as OutputLinesGraph;
+        expect(lines).toMatchObject({ side_loads: [], fallbacks: [] });
+        expect(lines.drops.map((d) => d.inserter)).toEqual(b.inserters.map((i) => i.id));
+        expect(b.output_lines_item).toEqual(itemRef("iron-plate"));
+    });
+
+    it("writes no section where the run cannot be modelled", () => {
+        const fast = edited(run("fast belts", [0.5, 1.5]), "fast belts", (es) => es.map((e) => e.name === "turbo-transport-belt" ? { ...e, name: "fast-transport-belt" } : e));
+        const b = build(fast);
+        expect(b.inserters).toHaveLength(2);
+        expect(section(b)).toBeNull();
+        expect(b.notes.filter((n) => n.code === "drop:output-line-fallback")).toEqual([]);
+    });
+
+    it("reads the output belt of the iron plate 80 sample as its hand-written section gives it", () => {
+        const engine = path.resolve(__dirname, "../..");
+        const text = fs.readFileSync(path.join(engine, "resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold"), "utf8").trim();
+        const outcome = importBlueprint(text, { ...IRON, answers: { "drill-ore:1": itemRef("iron-ore") } }, DATA);
+        if (outcome.kind !== "build") throw new Error(`no build: ${JSON.stringify(outcome)}`);
+        const hand = JSON.parse(fs.readFileSync(path.join(engine, "src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json"), "utf8")) as OutputLinesGraph;
+        /** For each drop its way to the end in 1/256 tile, and the end's lane: the hand section has one line for many belts */
+        const waysOf = ({ lines, drops, terminal_lanes }: OutputLinesGraph) => drops.map(({ inserter, copy, line, spot }) => {
+            let at = lines.find((l) => l.id === line)!, way = spot;
+            while (at.feeds !== undefined) {
+                at = lines.find((l) => l.id === at.feeds)!;
+                way += at.length;
+            }
+            const { belt, lane, physical } = terminal_lanes.find((t) => t.line === at.id)!;
+            return { inserter, copy, way, end: at.end, belt, lane, physical };
+        });
+        const imported = section(outcome) as OutputLinesGraph;
+        expect(waysOf(imported)).toEqual(waysOf(hand));
+        const { side_loads, splitters, copies, fallbacks } = imported;
+        expect({ side_loads, splitters, copies, fallbacks }).toEqual({ side_loads: hand.side_loads, splitters: hand.splitters, copies: hand.copies, fallbacks: hand.fallbacks });
+    });
+});
+
 describe("one rule for an unused parallel lane", () => {
     it("keeps fixture k's unused lines 1/1 to 4/1, which end on config lane 1", () => {
         const lines = (section(build(fixture("k"))) as OutputLinesGraph).lines.map((l) => l.id);
