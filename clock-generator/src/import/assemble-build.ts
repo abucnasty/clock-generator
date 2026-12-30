@@ -25,7 +25,7 @@ import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } fro
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { placesOf, questionLayoutOf } from './question-layout';
-import { siloBlockersOf } from './silo-blockers';
+import { siloBlockersOf, withEndSiloCargoRemoved } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
 import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
@@ -691,6 +691,7 @@ export function assemble(
         ? terminalsAtCut(lines.section, walk_target, listed, geometry, flows, line_of_piece, belt_ids, belt_places)
         : new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
     const single_item_lanes = singleItemLanesOf(numbered.lines, listed.belts, singleItemFeeders);
+    const listed_rows = { ...listed, drills: listed.drills?.configs ?? [], chests: listed.chests ?? [] };
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
@@ -701,13 +702,13 @@ export function assemble(
         ] : [],
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
-        ...siloBlockersOf({ ...listed, drills: listed.drills?.configs ?? [], chests: listed.chests ?? [] }, kept_chests, entity_of, data, flows_data),
+        ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
         machines: fluid_machine_layout.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id) })) : listed.machines,
         drills: listed.drills?.configs ?? [],
         inserters: listed.inserters,
         belts: listed.belts,
-        chests: listed.chests ?? [],
+        chests: withEndSiloCargoRemoved(listed_rows, kept_chests, data, flows_data),
         ...(ground_inserters.length > 0 && { ground_inserters }),
         suggested_target: O.toNullable(suggestion),
         ...(setpoint_refusal !== undefined && { setpoint_refusal }),

@@ -462,8 +462,9 @@ impl PlanBuild {
         }
     }
 
-    /// outputPathOf: (feeders, the container, takers)
-    fn output_path_of(&self, m: &PlanMachine) -> Res<(Vec<&PlanInserter>, Option<String>, Vec<&PlanInserter>)> {
+    /// outputPathOf: (feeders, takers). The takers take from the containers side by side that the feeders fill; there are none
+    /// where the feeders themselves take the product out of the build
+    fn output_path_of(&self, m: &PlanMachine) -> Res<(Vec<&PlanInserter>, Vec<&PlanInserter>)> {
         let feeders = self.output_inserters_of(m);
         let item = m.main();
         let finite = |key: &str| self.finite_chests.iter().any(|c| c == key);
@@ -476,15 +477,30 @@ impl PlanBuild {
                 containers.push(&f.sink);
             }
         }
-        let Some(&first) = containers.first() else {
-            return Ok((feeders, None, vec![]));
-        };
-        let takers = takers_of(first);
+        if containers.is_empty() {
+            return Ok((feeders, vec![]));
+        }
+        let takers: Vec<&PlanInserter> = self.inserters.iter()
+            .filter(|a| containers.contains(&a.source.as_str()) && takers_of(&a.source).iter().any(|taker| taker.key == a.key)).collect();
         let onward = takers.iter().any(|t| finite(&t.sink) && !takers_of(&t.sink).is_empty());
-        if containers.len() > 1 || feeders.iter().any(|f| f.sink != first) || onward {
+        if feeders.iter().any(|f| !containers.contains(&f.sink.as_str())) || onward {
             return Err(format!("{}: {CONTAINER_OUTPUT_PATH_REFUSAL}", m.key));
         }
-        Ok((feeders, Some(first.to_string()), takers))
+        Ok((feeders, takers))
+    }
+
+    /// outputPartsOf: the inserters that take the product out of the build at the end of the path, each with its part of
+    /// what the machine makes. The feeders share it evenly, and the takers of a container what its feeders put into it
+    fn output_parts_of<'a>(feeders: &[&'a PlanInserter], takers: &[&'a PlanInserter]) -> Res<Vec<(&'a PlanInserter, Fraction)>> {
+        let count = |n: usize| n as f64;
+        if takers.is_empty() {
+            return feeders.iter().map(|a| Ok((*a, Fraction::of(1.0, count(feeders.len()))?))).collect();
+        }
+        takers.iter().map(|a| {
+            let filling = feeders.iter().filter(|f| f.sink == a.source).count();
+            let emptying = takers.iter().filter(|t| t.source == a.source).count();
+            Ok((*a, Fraction::of(count(filling), count(feeders.len() * emptying))?))
+        }).collect()
     }
 
     /// `output_sources` of the enable control factory (`findFinalInserters`, the factory 1438-1458): of a terminal output
@@ -492,10 +508,11 @@ impl PlanBuild {
     /// container it takes it from where the machine's output path passes one; none where no output machine's is it
     pub fn output_source_of(&self, output_machines: &[String], inserter: &str) -> Res<Option<(String, Option<String>)>> {
         for m in self.machines.iter().filter(|m| output_machines.contains(&m.key)) {
-            let (feeders, container, takers) = self.output_path_of(m)?;
-            let output = if container.is_none() { feeders } else { takers };
-            if output.iter().any(|a| a.key == inserter) {
-                return Ok(Some((m.key.clone(), container)));
+            let (feeders, takers) = self.output_path_of(m)?;
+            let through_container = !takers.is_empty();
+            let output = if through_container { takers } else { feeders };
+            if let Some(a) = output.iter().find(|a| a.key == inserter) {
+                return Ok(Some((m.key.clone(), through_container.then(|| a.source.clone()))));
             }
         }
         Ok(None)
@@ -503,8 +520,8 @@ impl PlanBuild {
 
     /// buildOutputInsertersOf
     pub(crate) fn build_output_inserters_of(&self, m: &PlanMachine) -> Res<Vec<&PlanInserter>> {
-        let (feeders, container, takers) = self.output_path_of(m)?;
-        Ok(if container.is_none() { feeders } else { takers })
+        let (feeders, takers) = self.output_path_of(m)?;
+        Ok(if takers.is_empty() { feeders } else { takers })
     }
 }
 
@@ -1265,10 +1282,10 @@ fn fuel_rounded_up(with_fuel: &Transfer, without_fuel: Option<&Transfer>) -> Res
     Ok(Transfer { entity: with_fuel.entity.clone(), items, total, needed: Some(with_fuel.total), stack: with_fuel.stack })
 }
 
-/// One output machine's seed: its machine, takers and feeders (entity, hand)
+/// One output machine's seed: its machine, takers (entity, hand, part of its output swings) and feeders (entity, hand)
 struct OutputSeed {
     machine: String,
-    takers: Vec<(String, f64)>,
+    takers: Vec<(String, f64, Fraction)>,
     feeders: Vec<(String, f64)>,
 }
 
@@ -1284,9 +1301,9 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
     let mut direct = Asked::default();
     for o in outputs {
         let swings = shares.get(o.machine.as_str()).unwrap_or(swings);
-        let per_taker = swings.div(&parse(o.takers.len() as f64)?)?;
-        for (entity, h) in &o.takers {
-            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), per_taker)], total: per_taker, needed: None, stack: *h })?;
+        for (entity, h, part) in &o.takers {
+            let hands = swings.mul(part)?;
+            listing.add(Transfer { entity: entity.clone(), items: vec![(item.clone(), hands)], total: hands, needed: None, stack: *h })?;
         }
         if !o.feeders.is_empty() {
             let per_feeder = swings.mul(&parse(hand)?)?.div(&parse(o.feeders.len() as f64)?)?;
@@ -1297,7 +1314,8 @@ fn balance_made(view: &View, item: &ItemRef, outputs: &[OutputSeed], swings: &Fr
         }
         ask(&mut direct.machines, &o.machine, swings.mul(&parse(hand)?)?)?;
     }
-    let takers = outputs.iter().flat_map(|o| o.takers.iter().chain(&o.feeders)).map(|(key, _)| key.clone()).collect();
+    let takers = outputs.iter()
+        .flat_map(|o| o.takers.iter().map(|(key, _, _)| key).chain(o.feeders.iter().map(|(key, _)| key))).cloned().collect();
     finish_balance(view, listing, direct, cycle_ticks, &[(item.clone(), takers)])
 }
 
@@ -1540,20 +1558,19 @@ pub fn plan_of(
     let view = View::of(b, &targets);
     let mut seeds = Vec::new();
     for m in &targets {
-        let (feeders, container, takers) = b.output_path_of(m)?;
-        let takers = if container.is_none() { feeders.clone() } else { takers };
+        let (feeders, from_containers) = b.output_path_of(m)?;
+        let takers = PlanBuild::output_parts_of(&feeders, &from_containers)?;
         if takers.is_empty() {
             return Err(format!("Output machine {} must have at least one dedicated output inserter, but found 0.", m.key));
         }
-        let first = takers[0].hand_for(m.main());
-        if takers.iter().any(|a| a.hand_for(m.main()) != first) {
+        let first = takers[0].0.hand_for(m.main());
+        if takers.iter().any(|(a, _)| a.hand_for(m.main()) != first) {
             return Err(format!("All output inserters from machine {} must have the same stack size.", m.key));
         }
-        let seed = |a: &&PlanInserter| (a.key.clone(), a.hand_for(m.main()));
         seeds.push(OutputSeed {
             machine: m.key.clone(),
-            takers: takers.iter().map(seed).collect(),
-            feeders: if container.is_none() { vec![] } else { feeders.iter().map(seed).collect() },
+            takers: takers.iter().map(|(a, part)| (a.key.clone(), a.hand_for(m.main()), *part)).collect(),
+            feeders: if from_containers.is_empty() { vec![] } else { feeders.iter().map(|a| (a.key.clone(), a.hand_for(m.main()))).collect() },
         });
     }
     let groups = output_shares::recipe_shares_of(b, &targets, stack)?;

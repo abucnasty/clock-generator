@@ -175,7 +175,7 @@ describe("a loop of machines that uses up everything it makes", () => {
                 : node),
         };
         const science = registry.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("agricultural-science-pack")))!;
-        const takers = outputPathOf(science, registry).feeders.map(it => ({ entity: it.entity_id.id, hand: 16 }));
+        const takers = outputPathOf(science, registry).feeders.map((it, _, all) => ({ entity: it.entity_id.id, hand: 16, part: fraction(1, all.length) }));
         const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
             swings: fraction(1), hand: 16 } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();

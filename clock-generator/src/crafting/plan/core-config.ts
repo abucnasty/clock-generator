@@ -1,10 +1,10 @@
 import { sameItem } from "../../data/item-ref";
-import type { Config } from "../../config";
+import type { ChestConfig, Config } from "../../config";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { withByProductLanes, withoutDemandsMark } from "../../config/by-product-lanes";
 import { withGameSpeeds } from "../../config/game-speeds";
 import { withoutPastedBuild } from "../../config/pasted-build";
-import { withBeltBuffers } from "../../config/modelled-chest";
+import { isSiloWithoutCargo, withBeltBuffers, type SiloWithoutCargo } from "../../config/modelled-chest";
 import { filterRowsOf } from "../../config/belt-buffer";
 import { modeledFluidProducts } from "../../config/setpoint-refusal";
 
@@ -39,9 +39,16 @@ export function configForSimulator(config: Config): Config {
     };
 }
 
-/** The config with every infinity chest holding its filter rows member, as the core requires it; the same object when none lacks it */
+/**
+ * The config with every infinity chest as the core requires it: with its filter rows member, and without the mark of a rocket
+ * silo (modelled-chest.ts); the same object when each is so
+ */
 function withFilterRows(config: Config): Config {
-    if (!config.chests?.some(chest => chest.type === "infinity-chest" && !Array.isArray(chest.item_filter))) return config;
-    return { ...config, chests: config.chests.map(chest => chest.type === "infinity-chest" && !Array.isArray(chest.item_filter)
-        ? { ...chest, item_filter: [...filterRowsOf(chest)] } : chest) };
+    const isRead = (chest: ChestConfig): boolean => chest.type !== "infinity-chest" || (Array.isArray(chest.item_filter) && !isSiloWithoutCargo(chest));
+    if (config.chests === undefined || config.chests.every(isRead)) return config;
+    return { ...config, chests: config.chests.map(chest => {
+        if (chest.type !== "infinity-chest" || isRead(chest)) return chest;
+        const { stands_for: _, ...row } = chest as Partial<SiloWithoutCargo> & typeof chest;
+        return { ...row, item_filter: [...filterRowsOf(chest)] };
+    }) };
 }

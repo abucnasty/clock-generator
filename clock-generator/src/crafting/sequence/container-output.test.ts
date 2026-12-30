@@ -1,19 +1,19 @@
 import { PartScenario } from "../../../tests/core/part-scenario";
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from '../../config/schema';
-import { stack, steelHub } from '../../../tests/crafting/container-output.fixture';
+import { plantIntoCars, stack, steelHub } from '../../../tests/crafting/container-output.fixture';
 import { CONTAINER_OUTPUT_PATH_REFUSAL } from '../../config/errors';
 import { itemRef, sameItem } from '../../data/item-ref';
 import { Entity } from '../../entities';
 import { createEntityRegistryFromConfig } from './config-registry';
-import { outputPathOf } from './cycle/swing-counts';
+import { outputPartsOf, outputPathOf } from './cycle/swing-counts';
 
 describe('a product that leaves through a container', () => {
     it('is taken out of the build by the inserters from the container, which the furnace puts it into', () => {
         const registry = createEntityRegistryFromConfig(steelHub());
         const steel = registry.getAll().filter(Entity.isMachine).find(machine => sameItem(machine.output.item_name, itemRef('steel-plate')))!;
         const path = outputPathOf(steel, registry);
-        expect(path.container?.entity_id.id).toBe('chest:2');
+        expect(path.containers.map(it => it.entity_id.id)).toEqual(['chest:2']);
         expect(path.feeders.map(it => it.entity_id.id)).toEqual(['inserter:2']);
         expect(path.takers.map(it => it.entity_id.id)).toEqual(['inserter:3']);
     });
@@ -23,8 +23,34 @@ describe('a product that leaves through a container', () => {
         const registry = createEntityRegistryFromConfig({ ...config, inserters: config.inserters.filter((_, index) => index !== 2), belts: [] });
         const steel = registry.getAll().filter(Entity.isMachine).find(machine => sameItem(machine.output.item_name, itemRef('steel-plate')))!;
         const path = outputPathOf(steel, registry);
-        expect(path.container).toBeNull();
+        expect(path.containers).toEqual([]);
         expect(path.feeders.map(it => it.entity_id.id)).toEqual(['inserter:2']);
+    });
+
+    it('leaves through two cars side by side, each with its own inserters', () => {
+        const config = plantIntoCars(10);
+        const registry = createEntityRegistryFromConfig(config);
+        const path = outputPathOf(registry.getAll().filter(Entity.isMachine)[0], registry);
+        expect(path.containers.map(it => it.entity_id.id)).toEqual(['chest:1', 'chest:2']);
+        expect(outputPartsOf(path).map(({ inserter, part }) => [inserter.entity_id.id, part.toString()]))
+            .toEqual([['inserter:6', '1/4'], ['inserter:7', '1/4'], ['inserter:8', '1/4'], ['inserter:9', '1/4']]);
+    });
+
+    it('gives the inserters out of each car the part of the inserters into it', () => {
+        const config = plantIntoCars(10);
+        // both of the first car's silos but one of the second's: its one inserter has the whole half
+        const registry = createEntityRegistryFromConfig({ ...config, inserters: config.inserters.slice(0, -1) });
+        const parts = outputPartsOf(outputPathOf(registry.getAll().filter(Entity.isMachine)[0], registry));
+        expect(parts.map(({ inserter, part }) => [inserter.entity_id.id, part.toString()]))
+            .toEqual([['inserter:6', '1/4'], ['inserter:7', '1/4'], ['inserter:8', '1/2']]);
+    });
+
+    it('is refused where one inserter puts it into a car and another straight onto a belt', () => {
+        const config = plantIntoCars(10);
+        const registry = createEntityRegistryFromConfig(ConfigSchema.parse({ ...config,
+            inserters: [...config.inserters, stack({ type: 'machine', id: 1 }, { type: 'belt', id: 4 }, ['quantum-processor'])],
+            belts: [...config.belts, { id: 4, type: 'turbo-transport-belt', lanes: [1, 2].map(() => ({ ingredient: itemRef('quantum-processor'), stack_size: 4 })) }] }));
+        expect(() => outputPathOf(registry.getAll().filter(Entity.isMachine)[0], registry)).toThrow(CONTAINER_OUTPUT_PATH_REFUSAL);
     });
 
     it('is refused when it passes through a second container', () => {

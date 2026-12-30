@@ -37,10 +37,10 @@ export const NOT_SUPPORTED_YET: Readonly<Record<string, string>> = {
 };
 
 
-/** The refusal of a build whose target product passes through more than one container on its way out */
-export const CONTAINER_OUTPUT_PATH_REFUSAL = "the target product passes through more than one container on its way out of the build, "
-    + "which is not modelled yet: the generator models a product taken out of the machine "
-    + "that makes it, or out of the one container that machine's inserters put it into";
+/** The refusal of a build whose target product passes through two containers in a row, or through a container and also straight out */
+export const CONTAINER_OUTPUT_PATH_REFUSAL = "the target product leaves the build in a way that is not modelled yet: "
+    + "the generator models a product that every inserter takes straight out of the build, or that every inserter puts "
+    + "into a container from which other inserters take it out of the build. Two containers in a row are not modelled";
 
 
 /**

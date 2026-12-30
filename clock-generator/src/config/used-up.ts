@@ -32,8 +32,8 @@ export const aContainerMayFill = (config: Config): boolean => containersThatMayF
 export function containersThatMayFill(config: Config): ContainerThatMayFill[] {
     const drills = config.drills?.configs ?? [];
     return (config.chests ?? []).flatMap(row => {
-        // a buffer chest holds one item, and an infinity chest never fills
-        if (row.type === "infinity-chest" || row.type === "buffer-chest") return [];
+        // a buffer chest holds one item, and an infinity chest never fills, nor a rocket silo whose cargo is taken out continuously
+        if (row.type === "infinity-chest" || row.type === "buffer-chest" || (row.type === "rocket-silo" && row.remove_cargo === true)) return [];
         const container = row.type === "rocket-silo" ? RocketSiloChest.fromConfig(row) : SlotContainer.fromConfig(row);
         // an item that is too heavy for the rocket stays in the hand
         const cargo = itemsChestMayHold(config, row.id).filter(item => container.getCapacity(item) > 0);

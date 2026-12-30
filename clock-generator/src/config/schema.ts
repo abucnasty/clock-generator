@@ -16,6 +16,7 @@ import { FluidTopologySchema } from './fluid-topology';
 import { ResearchBlockSchema } from './research-block';
 import { withoutOutletWords } from './infinite-end';
 import { beltBufferItemsOf, isBeltChestOfNoItem } from './belt-buffer';
+import { removedCargoProblem } from './removed-cargo';
 import { withReadablePastedBuild } from './readable-pasted-build';
 import { drillBeltProblems } from './drill-belt';
 import { dropSpotLaneOf } from '../common/belt-drop-spot';
@@ -302,6 +303,8 @@ export const RocketSiloConfigSchema = z.object({
     productivity: z.number().min(0).optional().describe("The productivity bonus of the rocket silo, which changes nothing at this time."),
     /** What it holds when the build starts, placed as an inserter would place it */
     contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts. The simulator does not support it yet and refuses it."),
+    /** Cargo goes out of the rocket as fast as inserters bring it, so the silo never fills: production only, no launch (modelled-chest.ts) */
+    remove_cargo: z.boolean().optional().describe("Whether the cargo is taken out of the rocket silo continuously, so that the silo does not fill. No launch is modelled."),
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
@@ -556,6 +559,10 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
         }
     });
     config.chests?.forEach((chest, index) => {
+        if (chest.type === ChestType.ROCKET_SILO && chest.remove_cargo === true) {
+            const problem = removedCargoProblem(config.inserters, chest.id);
+            if (problem !== null) context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["chests", index, "remove_cargo"], message: problem });
+        }
         // a belt pickup that moves an item into it makes it a chest of that item (belt-buffer.ts), which the scope check judges;
         // so does a belt pickup whose active filters admit none of the belt items, which the scope check refuses
         if (chest.type === ChestType.INFINITY_CHEST && !chest.item_filter.length && !chest.remove_unfiltered_items

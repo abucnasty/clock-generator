@@ -46,14 +46,12 @@ pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMac
         let mut outputs = Vec::new();
         let mut sum = Fraction::whole(0);
         for (machine, rate) in group.into_iter().zip(rates) {
-            let (feeders, container, takers) = build.output_path_of(machine)?;
-            let final_arms = if container.is_some() { &takers } else { &feeders };
+            let (feeders, takers) = build.output_path_of(machine)?;
             let arm_of = |arm: &'a super::PlanInserter, hands| -> Res<OutputArm<'a>> {
                 Ok(OutputArm { id: &arm.key, hands, ticks: arm.pickup_ticks + arm.drop_ticks.clone()? + 2.0 * arm.swing_ticks })
             };
-            let each = Fraction::of(1.0, final_arms.len() as f64)?;
-            let mut arms = final_arms.iter().map(|arm| arm_of(arm, each)).collect::<Res<Vec<_>>>()?;
-            if container.is_some() {
+            let mut arms = PlanBuild::output_parts_of(&feeders, &takers)?.into_iter().map(|(arm, part)| arm_of(arm, part)).collect::<Res<Vec<_>>>()?;
+            if !takers.is_empty() {
                 for arm in &feeders {
                     let hands = Fraction::of(hand, feeders.len() as f64 * arm.hand_for(machine.main()))?;
                     arms.push(arm_of(arm, hands)?);

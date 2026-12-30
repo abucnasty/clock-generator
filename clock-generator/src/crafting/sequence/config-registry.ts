@@ -1,14 +1,15 @@
 import { itemLabel } from "../../data/item-ref";
-import { sameItem } from "../../data/item-ref";
+import { sameItem, type ItemRef } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
-import type { Config } from "../../config";
+import type { Config, RocketSiloConfig } from "../../config";
 import { assertBlacklistedBeltSinks } from "../../config/inserter-scope";
 import { withByProductLanes } from "../../config/by-product-lanes";
 import { withGameSpeeds } from "../../config/game-speeds";
 import { withBurnedFuels } from "../../config/supplied-fuel";
 import { withBeltBuffers } from "../../config/modelled-chest";
 import { Belt, Chest, Entity, EntityId, EntityRegistry, Inserter, InserterFactory, Machine } from "../../entities";
+import { RocketSiloChest } from "../../entities/chest/rocket-silo-chest";
 import { itemsPutInto, type PutIntoView } from "../../entities/chest/items-put-into";
 import { MiningDrill } from "../../entities/drill/mining-drill";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
@@ -42,8 +43,11 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     const chests = config.chests
 
     if (chests) {
-        chests.forEach(chest_config => {
-            entity_registry.add(Chest.fromConfig(chest_config, itemsPutInto(config, chest_config.id, registryPutIntoView(entity_registry))))
+        chests.forEach((chest_config, index) => {
+            const items_put_in = itemsPutInto(config, chest_config.id, registryPutIntoView(entity_registry));
+            const silo = given.chests![index];
+            if (silo.type === "rocket-silo" && silo.remove_cargo === true) assertOnlyCargo(silo, items_put_in);
+            entity_registry.add(Chest.fromConfig(chest_config, items_put_in));
         })
     }
 
@@ -89,6 +93,15 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
         }
     }
     return entity_registry;
+}
+
+/** Refuses what a rocket silo whose cargo is taken out continuously does not take as cargo, as the engine does for a silo that keeps it */
+function assertOnlyCargo(config: RocketSiloConfig, items_put_in: readonly ItemRef[]): void {
+    const silo = RocketSiloChest.fromConfig(config);
+    for (const item of items_put_in) {
+        assert(!silo.toInput(item), `Rocket silo ${config.id} uses ${itemLabel(item)} for rocket parts, which is not modelled yet. Only its cargo is taken out continuously.`);
+        assert(silo.getCapacity(item) > 0, `${itemLabel(item)} is too heavy for the rocket of rocket silo ${config.id}.`);
+    }
 }
 
 /** The machines' products and the belts' lanes as the entities of the registry give them */

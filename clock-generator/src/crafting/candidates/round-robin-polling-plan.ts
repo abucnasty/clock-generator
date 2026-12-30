@@ -322,7 +322,7 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
     const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
     const chests_taken_from = new Set(inserters.filter(it => EntityId.isMachine(it.sink.entity_id) && EntityId.isChest(it.source.entity_id)).map(it => it.source.entity_id.id));
-    for (const path of composition?.output_paths ?? []) if (path.container !== null) chests_taken_from.add(path.container.entity_id.id);
+    for (const path of composition?.output_paths ?? []) for (const container of path.containers) chests_taken_from.add(container.entity_id.id);
     for (const inserter of inserters) {
         if (composition?.retained_clocks.has(inserter.entity_id.id)) continue;
         // an inserter that fills a machine, or a chest that machines are filled from, has its hands rounded up
@@ -460,7 +460,7 @@ export function roundRobinPollingStructure(
     const outputs: Inserter[] = [];
     // the chests something takes from to fill a machine: an inserter that fills one from a machine is a taker of that machine
     const chests_taken_from = new Set(inserters.filter(it => EntityId.isMachine(it.sink.entity_id) && EntityId.isChest(it.source.entity_id)).map(it => it.source.entity_id.id));
-    for (const path of composition?.output_paths ?? []) if (path.container !== null) chests_taken_from.add(path.container.entity_id.id);
+    for (const path of composition?.output_paths ?? []) for (const container of path.containers) chests_taken_from.add(container.entity_id.id);
     for (const inserter of inserters) {
         if (EntityId.isMachine(inserter.source.entity_id) && chests_taken_from.has(inserter.sink.entity_id.id)) sinks.add(inserter.sink.entity_id.id);
     }
