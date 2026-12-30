@@ -66,6 +66,16 @@ export function differencesFromSample(sample: SampleFile, build: ImportBuild, { 
     const theirsAt = (end: End | undefined) => end === undefined ? "nothing" : end.type === "belt" ? "belt"
         : `${end.type} at ${placeOf(theirs[LIST_OF[end.type]].find(({ id }) => id === end.id)!.position)}`;
 
+    /** The sample's belts, each with the belts of the import that its inserters and drills reach */
+    const reached = new Map<number, Set<number>>();
+    const onBelt = (what: string, stated: End, given: End, left_out: readonly string[]) => {
+        reached.set(stated.id, (reached.get(stated.id) ?? new Set()).add(given.id));
+        compare(`${what} on belt ${stated.id}`, stated, given, ["id", ...left_out]);
+    };
+    /** The drops that the output lines hold, by inserter: there the import writes no `drop` on the inserter itself */
+    const line_drops = new Map(build.output_lines !== null && "drops" in build.output_lines
+        ? build.output_lines.drops.map(({ inserter, line }) => [inserter, line] as const) : []);
+
     for (const list of PLACED) {
         const open = new Map(theirs[list].map(row => [placeOf(row.position), row]));
         for (const copy of copies) for (const row of mine[list]) {
@@ -74,15 +84,15 @@ export function differencesFromSample(sample: SampleFile, build: ImportBuild, { 
             if (given === undefined) { differ(`${list}: only in the sample`); continue; }
             compare(list, row, given, ["id", "position", "target", "result_target"]);
             for (const end of ["target", "result_target"] as const) {
-                if (row[end] !== undefined && mineAt(copy, row[end]) !== theirsAt(given[end])) differ(`${list} ${end}: another place`);
+                if (row[end] === undefined) continue;
+                if (mineAt(copy, row[end]) !== theirsAt(given[end])) differ(`${list} ${end}: another place`);
+                else if (row[end].type === "belt") onBelt(`${list} ${end}`, row[end], given[end]!, []);
             }
         }
         open.forEach(() => differ(`${list}: only in the blueprint`));
     }
 
     const open = new Set(theirs.inserters);
-    /** The sample's belts, each with the belts of the import that its inserters reach */
-    const reached = new Map<number, Set<number>>();
     const paired = new Set<string>();
     for (const nearest of [0, NEAR]) for (const copy of copies) for (const row of sample.inserters) {
         const pair = `${copy} ${sample.inserters.indexOf(row)}`;
@@ -94,13 +104,13 @@ export function differencesFromSample(sample: SampleFile, build: ImportBuild, { 
         paired.add(pair);
         open.delete(given);
         if (nearest > 0) differ("inserters: at another place");
-        // the import writes filters only where the blueprint sets them
-        compare("inserters", row, given, ["id", "position", "source", "sink", "overrides", ...(given.filters === undefined ? ["filters"] : [])]);
+        compare("inserters", row, given, ["id", "position", "source", "sink", "overrides"]);
         for (const end of ["source", "sink"] as const) if (row[end]!.type === "belt") {
-            const { id } = row[end]!;
-            reached.set(id, (reached.get(id) ?? new Set()).add(given[end]!.id));
-            // where the output lines hold a drop, the import writes no other word on where it lands
-            compare(`inserters ${end} on belt ${id}`, row[end]!, given[end]!, ["id", ...(build.output_lines === null ? [] : ["drop", "drop_capture"])]);
+            const line = end === "sink" ? line_drops.get(given.id!) : undefined;
+            onBelt(`inserters ${end}`, row[end]!, given[end]!, line === undefined ? [] : ["drop"]);
+            // how far along the belt it lands follows from the inserter's place, so the lane is what is left to compare
+            const lane = (row[end]!.drop as Raw | undefined)?.lane;
+            if (line !== undefined && lane !== undefined && !line.endsWith(`/${lane}`)) differ(`inserters sink on belt ${row[end]!.id} drop: lane ${lane}, imported line ${line}`);
         }
     }
     open.forEach(() => differ("inserters: only in the blueprint"));

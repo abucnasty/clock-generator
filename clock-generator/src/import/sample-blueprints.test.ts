@@ -15,6 +15,10 @@ const RESOURCES = path.resolve(__dirname, "../../resources");
 const SAMPLES = path.join(RESOURCES, "config-samples");
 const DATA = JSON.parse(fs.readFileSync(path.join(RESOURCES, "data-filtered.json"), "utf8")) as FactorioData;
 
+/**
+ * Four of the builds have no filter set on inserters where the sample states one. The filter names all that the inserter's source
+ * gives, so it keeps nothing out.
+ */
 const BUILDS: Record<string, SampleLayout & { differences: string[] }> = {
     // The sample has the drills' speed of a copy that stands alone. Here the beacons of the neighbours reach them too.
     "grenade-240-fills-belt-exactly": { differences: [
@@ -37,12 +41,17 @@ const BUILDS: Record<string, SampleLayout & { differences: string[] }> = {
         "5 x chests item_filter: [{ item_name: agricultural-science-pack, request_count: 1 }], imported []",
     ] },
     // The sample lists the inserters and infinity chests that fill the belt with every copy. The build has them once, and one chest for each inserter.
+    // The import does not write where such an inserter drops, only which way the belt runs.
     "automation-240": { differences: [
         "1 x belt 2 lane 2 ingredient: automation-science-pack, imported null",
+        "1 x inserters sink on belt 1 drop: { lane: 1, position: 0 }, imported nothing",
+        "1 x inserters sink on belt 1 drop: { lane: 2, position: 0 }, imported nothing",
         "16 x chests: only in the sample",
         "2 x chests: only in the blueprint",
         "2 x inserters: only in the blueprint",
         "34 x inserters: only in the sample",
+        "9 x inserters filters: [automation-science-pack], imported nothing",
+        "9 x inserters filters: [copper-plate, iron-gear-wheel], imported nothing",
     ] },
     // The packs land on the other lane of the second output belt than the sample states.
     "chemical-240-shared-foundry": { differences: [
@@ -71,6 +80,12 @@ const BUILDS: Record<string, SampleLayout & { differences: string[] }> = {
     // The belt turns, so the import gives no one direction.
     "metallurgic-45": { differences: [
         "1 x belt 1 flow_direction: 4, imported nothing",
+        "1 x inserters filters: [carbon], imported nothing",
+        "1 x inserters filters: [coal, coal], imported nothing",
+        "1 x inserters filters: [metallurgic-science-pack], imported nothing",
+        "1 x inserters filters: [tungsten-carbide], imported nothing",
+        "1 x inserters filters: [tungsten-plate], imported nothing",
+        "3 x inserters filters: [tungsten-ore, tungsten-ore], imported nothing",
     ] },
     // The output belts run out of the blueprint. The coal goes on through splitters to the next copies, so the import does not know how those lanes end.
     "military-240": { differences: [
@@ -83,10 +98,18 @@ const BUILDS: Record<string, SampleLayout & { differences: string[] }> = {
         "3 x belt 6 lane 1 lane_end: { kind: dead_end }, imported { kind: unknown }",
         "3 x belt 6 lane 2 lane_end: { kind: dead_end }, imported { kind: unknown }",
     ] },
-    "production-120-two-belts": { differences: [] },
+    "production-120-two-belts": { differences: [
+        "7 x inserters filters: [iron-stick], imported nothing",
+        "7 x inserters filters: [production-science-pack], imported nothing",
+        "7 x inserters filters: [rail], imported nothing",
+        "7 x inserters filters: [steel-plate], imported nothing",
+    ] },
     // The import names the packs only on the lane they are dropped on, and the sample on both.
     "utility-120": { differences: [
         "1 x belt 3 lane 2 ingredient: utility-science-pack, imported null",
+        "7 x inserters filters: [flying-robot-frame, low-density-structure], imported nothing",
+        "7 x inserters filters: [processing-unit, low-density-structure], imported nothing",
+        "7 x inserters filters: [utility-science-pack], imported nothing",
     ] },
     // The blueprint is a later form of the build. Eight inserters stand elsewhere, one belt brings what the sample has on two, and packs go onto the output belts in another way.
     "utility-320-metered-takers": { step: { x: 0, y: 40 }, over_diagonal: true, differences: [
