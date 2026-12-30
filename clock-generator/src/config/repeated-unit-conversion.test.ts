@@ -855,7 +855,7 @@ describe('the equal copies of a build, for a clock of one of them', () => {
         expect(equalCopiesOf(written(build => { build.setpoint.copies = 2; }))).toBeNull();
     });
 
-    it('leaves the output lines, the spacing of the copies and the flow of the belts to the check of the whole build', () => {
+    it('leaves the output lines, a stated spacing without places and the flow of the belts to the check of the whole build', () => {
         const copies = equalCopiesOf(written(build => {
             build.belts.forEach(belt => { belt.flow_direction = 4; });
             build.setpoint.copy_offset = { x: 3, y: 0 };
@@ -869,13 +869,13 @@ describe('the equal copies of a build, for a clock of one of them', () => {
         copies.one_copy.belts.forEach(belt => expect(belt).not.toHaveProperty('flow_direction'));
     });
 
-    it('leaves out the spacing that the places of the copies give, which "Plan as" states', () => {
+    it('keeps the spacing that the places of the copies give, on purpose: it shapes only the proposal', () => {
         const build = written(it => {
             it.machines.forEach((machine, at) => { machine.position = { x: 12 * at - 80.5, y: 3 }; });
             it.inserters.forEach((inserter, at) => { inserter.position = { x: 12 * Math.floor(at / 2) - 80.5, y: at % 2 === 0 ? 1 : 5 }; });
         });
-        const plan = planRepeatedUnitConversion(build);
-        expect(plan.kind === 'available' && plan.candidate.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
-        expect(equalCopiesOf(build)!.one_copy.setpoint).not.toHaveProperty('copy_offset');
+        expect(equalCopiesOf(build)!.one_copy.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
+        build.setpoint.copy_offset = { x: 3, y: 0 };
+        expect(equalCopiesOf(build)!.one_copy.setpoint.copy_offset).toEqual({ x: 12, y: 0 });
     });
 });
