@@ -67,7 +67,7 @@ export function timeDivisionWindows(
     for (const inserter of inserters) {
         assertTimeDivisionWindowsSource(inserter);
         const transfer = transfers.get(inserter.entity_id.id);
-        assert(transfer !== undefined, `${inserter.entity_id.id} is not in the plan's hand counts`);
+        assert(transfer !== undefined, `${inserter.entity_id.id} is not in the transfer plan`);
         const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
         const hands = Math.round(exact);
         assert(hands > 0 && Math.abs(exact - hands) < 1e-9, `${inserter.entity_id.id} moves ${exact} hands each period, not a whole number`);

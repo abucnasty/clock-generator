@@ -581,7 +581,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         const check = pending_checks.current;
         if (check) {
             pending_checks.dropAll();
-            // a passed check for this build stays passed, its swing plan in Advanced
+            // a passed check for this build stays passed, its transfer plan in Advanced
             setValidation(validation_before_ref.current);
             replace([check.worker]);
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });

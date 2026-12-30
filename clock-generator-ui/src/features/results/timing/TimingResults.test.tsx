@@ -189,7 +189,7 @@ describe('mining drills in the enabled entities', () => {
 
 describe('a view whose recording does not come', () => {
     const open = async (view: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: view })); }); };
-    it.each(['Item swings', 'Activity', 'Flow replay'])('says the error of a failed recording once in %s', async view => {
+    it.each(['Item transfers', 'Activity', 'Flow replay'])('says the error of a failed recording once in %s', async view => {
         vi.spyOn(client, 'requestTimelineRecording').mockRejectedValue(new Error('The replay stopped.'));
         show(page([clockOf()]));
         await open(view);
@@ -199,13 +199,13 @@ describe('a view whose recording does not come', () => {
         await open('Enable windows');
         expect(screen.queryByText('The replay stopped.')).toBeNull();
     });
-    it.each(['Item swings', 'Activity', 'Flow replay'])('says Not recorded in %s of a clock that cannot be recorded', async view => {
+    it.each(['Item transfers', 'Activity', 'Flow replay'])('says Not recorded in %s of a clock that cannot be recorded', async view => {
         show(page([clockOf({ fuelView: {} as ClockAlternativeView['fuelView'] })]));
         await open(view);
         expect(screen.getAllByText('Not recorded')).toHaveLength(1);
         expect(screen.queryByText(/^Recording(…| this)/)).toBeNull();
     });
-    it.each(['Item swings', 'Activity'])('says in %s of two clocks which recording failed', async view => {
+    it.each(['Item transfers', 'Activity'])('says in %s of two clocks which recording failed', async view => {
         const other = clockOf({ id: 'other', simulationDurationTicks: 60, cycleTicks: 60 });
         vi.spyOn(client, 'requestTimelineRecording').mockImplementation(request =>
             Promise.reject(new Error(JSON.stringify(request).includes('60') ? 'The second stopped.' : 'The first stopped.')));
@@ -216,7 +216,7 @@ describe('a view whose recording does not come', () => {
         expect(screen.getByText('#2: The second stopped.')).toBeTruthy();
         expect(screen.getAllByText('Not recorded')).toHaveLength(2);
     });
-    it.each(['Item swings', 'Activity'])('says Not recorded in %s for the other clock alone', async view => {
+    it.each(['Item transfers', 'Activity'])('says Not recorded in %s for the other clock alone', async view => {
         vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
         show(page([clockOf(), clockOf({ id: 'other', fuelView: {} as ClockAlternativeView['fuelView'] })]));
         fireEvent.click(screen.getByRole('option', { name: /^Rank 2/ }), { shiftKey: true });
@@ -227,7 +227,7 @@ describe('a view whose recording does not come', () => {
     it('says Recording… while the recording runs', async () => {
         vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
         show(page([clockOf()]));
-        await open('Item swings');
+        await open('Item transfers');
         expect(screen.getByText('Recording…')).toBeTruthy();
     });
 });

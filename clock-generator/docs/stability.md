@@ -204,14 +204,14 @@ A build can state its output belt and share no lane that the check runs. An exam
 
 A partial copy is the fraction of `setpoint.copies` after the full copies: 3.5 copies are three full copies and one partial copy. On each shared lane, the partial copy holds that fraction of a copy's takers, rounded up. It also holds the machines that they feed, with what those machines need. It leaves out the later machines that those machines feed. So the check can call a stable clock of such a build unstable. A machine of a partial copy can have fewer takers than the same machine of a full copy. It makes only what its takers take. If it is held to the target of a full copy, it is always behind. Then each shortfall of a taker on the lane is a loss.
 
-So a machine of a partial copy is held to the target of a full copy times a share. The share is the fraction of the transfers of the machine's takers that the partial copy holds. A transfer is one hand that an inserter moves in one part of the period. A machine keeps the target of a full copy if its takers move nothing. This includes a machine that no inserter takes from. The machines of a full copy keep their targets.
+So a machine of a partial copy is held to the target of a full copy times a share. The share is a fraction of hands: those that the takers in the partial copy move in one part of the period, divided by those of all the machine's takers. A machine keeps the target of a full copy if its takers move nothing. This includes a machine that no inserter takes from. The machines of a full copy keep their targets.
 
 An example: in a full copy, a machine has four takers. Each moves one hand in one part of the period. In the judged periods, the machine must make 100 crafts. The partial copy holds two of the four takers, so it holds 2 of 4 hands. Its machine is held to 50 crafts. If it makes 50, it is not behind. If it makes 45, it is 5 crafts behind, and a taker's shortfall on the lane is a loss.
 
 - A machine of a partial copy is behind if it makes less than its share by more than one craft. Then the loss stands.
 - An output inserter of a partial copy is held to its own target, as in a full copy.
 
-One partial copy is recorded in the game: the chemical science build at 5.5 copies, with the Coordinated Sources clock of 352 ticks. Each full copy made 256 in every period and the partial copy made 128, its share of one half. The weighting by transfers, for takers that move unequal hands, comes from the model only.
+One partial copy is recorded in the game: the chemical science build at 5.5 copies, with the Coordinated Sources clock of 352 ticks. Each full copy made 256 in every period and the partial copy made 128, its share of one half. The weighting by hands, for takers that do not move the same number of hands, comes from the model only.
 
 #### When the shared lanes cannot be checked
 
@@ -284,12 +284,12 @@ A clock called stable is proven only where its check reports `long_run_proven` o
 
 ## Active Inserter Windows
 
-An active inserter window is defined as a period where an inserter receives a signal from a decider combinator telling it to be enabled. During that window it has the ability to actively do work and transfer materials from a source to a sink.
+An enable window of an inserter is defined as a period where an inserter receives a signal from a decider combinator telling it to be enabled. During that window it has the ability to move items from a source to a sink.
 
 
 ### Active Inserter Windows Definition of Good
 
-A good clock output reduces an active inserter window to run just in time to transfer the items the machine needs to keep on crafting to meet the target production rate. This means that many times the inserter will transfer multiple times back to back to meet the transfer goal. Reducing the duration of an active window can lead to instability. The measure for a good active inserter window is when the inserter can pick up the items it needs in the least number of ticks. The output from a machine has also another special consideration which is that it should attempt to pick up the full stack size whenever possible. If it cannot do this, it should minimize the amount of time sitting idle over the machine, picking up the output one craft at a time.
+A good clock output reduces an enable window to run just in time to move the items the machine needs to keep on crafting to meet the target production rate. This means that many times the inserter makes some swings one after another to move all its items. Reducing the duration of an enable window can lead to instability. The measure for a good enable window is when the inserter can pick up the items it needs in the least number of ticks. The output from a machine has also another special consideration which is that it should attempt to pick up the full stack size whenever possible. If it cannot do this, it should minimize the amount of time that it waits over the machine, picking up the output one craft at a time.
 
 
 ## Hands in groups

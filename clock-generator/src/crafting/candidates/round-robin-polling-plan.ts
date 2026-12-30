@@ -404,7 +404,7 @@ export interface RoundRobinPollingPlan {
 /** Hands an output inserter moves a window cycle of `recipe_lcm` cycles: a whole number above none, or Round-Robin Polling refuses it */
 function outputHandsOf(transfers: ReadonlyMap<string, EntityTransferCount>, recipe_lcm: number, inserter: Inserter): number {
     const transfer = transfers.get(inserter.entity_id.id);
-    if (transfer === undefined) refuse(`${inserter.entity_id.id} is not in the plan's hand counts`);
+    if (transfer === undefined) refuse(`${inserter.entity_id.id} is not in the transfer plan`);
     const exact = transfer.total_transfer_count.toDecimal() * recipe_lcm;
     const whole = Math.round(exact);
     if (whole <= 0 || Math.abs(exact - whole) > 1e-9) refuse(`${inserter.entity_id.id} moves ${exact} hands each period, not a whole number`);
@@ -723,7 +723,7 @@ export function roundRobinPollingPlan(
     const drill_ticks = new Map<number, number>();
     for (const drill of drills) {
         const transfer = transfers.get(drill.entity_id.id);
-        if (transfer === undefined) refuse(`${drill.entity_id.id} is not in the plan's hand counts`);
+        if (transfer === undefined) refuse(`${drill.entity_id.id} is not in the transfer plan`);
         const sink = entity_registry.getEntityByIdOrThrow(drill.sink_id) as Machine;
         const mined = transfer.item_transfers.reduce((sum, item) => sum + item.transfer_count.toDecimal(), 0) * recipe_lcm * DRILL_ITEMS_PER_SWING;
         const group = group_of.get(drill.sink_id.id)!;
