@@ -749,6 +749,27 @@ it('switches each layer of the picture, keeps it after a reload, and puts all of
     expect(now().rate_view).toBe('target');
 });
 
+/** What the picture writes from now on */
+function recordTexts() {
+    const texts: string[] = [];
+    const context = new Proxy({}, { get: (_, name) => (...args: unknown[]) => { if (name === 'fillText') texts.push(String(args[0])); return name === 'measureText' ? { width: 10 } : undefined; }, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as never);
+    return texts;
+}
+
+it('draws the picture anew for a layer and for the rates', async () => {
+    const texts = recordTexts();
+    await openCable();
+    await waitFor(() => expect(texts.some(text => /^≤.*\/s$/.test(text))).toBe(true), SLOW);
+    expect(texts.some(text => text.endsWith('×'))).toBe(false);
+    await click(button('Layers'));
+    await click(layer('Crafting speed'));
+    expect(texts.some(text => text.endsWith('×'))).toBe(true);
+    expect(texts).not.toContain('4/s');
+    await click(button('At target'));
+    await waitFor(() => expect(texts).toContain('4/s'), SLOW);
+});
+
 it('prints the same rate in the picture and the register, at most or at the setpoint, also above what the machine can make', async () => {
     const now = await openCable();
     const inRegister = () => inEditor().getAllByRole('button', { name: /^Machine 1/ })[0].querySelector('[data-machine-rate]')!.textContent;
