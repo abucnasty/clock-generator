@@ -15,7 +15,7 @@ import { copiesModelOf } from "./copies-model";
 import { fractionalPeriodOf, onFractionalPeriod } from "./fractional-period";
 import { handPlanOf, placeHands, type HandPlan } from "./place-hands";
 import { inOrder, settle, startsOnDemand, type PlannedStarts } from "./settle";
-import { joinedHands } from "./spare-starts";
+import { joinedHands } from "./spare-windows";
 
 /** Chosen, not derived: it counts the ticks that all walks of a build make. Of 171 builds that were measured, the largest needs 1,355 million. */
 const DEFAULT_TICK_LIMIT = 1_500_000_000;
@@ -26,17 +26,17 @@ const MAX_CLOCKS = 6;
 const ENOUGH_CLOCKS = 4;
 /** Chosen: the window lengths that are tried for the inserters that take from no belt. The long one catches a hand that comes late. */
 const WINDOW_LENGTHS = [6, 1];
-/** Chosen: the periods that share one spare start. Fewer spare starts cost fewer wakeups, more bring a lost hand back sooner. */
+/** Chosen: the periods that share one spare enable window. Fewer of them cost fewer wakeups, more bring a lost hand back sooner. */
 const SPARE_PERIODS = 8;
-/** Chosen: the periods that share one spare start in the clock that is tried in front, where the best one has wakeups with `SPARE_PERIODS` */
+/** Chosen: the periods that share one spare enable window in the clock that is tried in front, where the best one has wakeups with `SPARE_PERIODS` */
 const RARE_SPARE_PERIODS = 32;
-/** Chosen: the longest window cycle, in ticks, with a spare start in only one of its periods */
+/** Chosen: the longest window cycle, in ticks, with a spare enable window in only one of its periods */
 const LONGEST_SPARE_CYCLE = 9000;
-/** Chosen: the ticks of a period from which on one spare start in it can be too few */
+/** Chosen: the ticks of a period from which on one spare enable window in it can be too few */
 const LONG_PERIOD = 2400;
 /**
  * Chosen: the window cycles that a planning run is asked for, as multiples of the period. The periods that a clock can cover with
- * its spare starts must be among them (`SPARE_PERIODS` here, 1 to 4 or 8 in lane-pace.ts): a build is refused when none can be planned.
+ * its spare enable windows must be among them (`SPARE_PERIODS` here, 1 to 4 or 8 in lane-pace.ts): a build is refused when none can be planned.
  * `RARE_SPARE_PERIODS` need not be, since a clock with it is offered only where it can be planned as it is.
  */
 const REPEATS = [1, 2, 3, 4, 5, 6, 8];
@@ -63,7 +63,7 @@ export interface ProposedClock {
 }
 
 /** The output falls short, or it does not come back after a stop, or a machine can stand for good with a part of its ingredients */
-type ClockFault = "output" | "stop" | "open_kit";
+type ClockFault = "output" | "stop" | "transfer_group";
 
 /** Why no clock was made */
 export type ProposalRefusal =
@@ -188,12 +188,12 @@ function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: 
 function workSizeOf({ model, period_ticks }: PeriodPlan): WorkSize {
     const scale = Math.min(1, FULL_WORK_TICKS / (period_ticks * Math.sqrt(model.inserters.length)));
     const part = (most: number, least: number) => Math.max(least, Math.round(most * scale));
-    return { rounds: part(24, 4), settle_cycles: part(40, 8), demand_cycles: part(30, 6), check_cycles: part(30, 8), starts: part(12, 3), kit_moments: part(16, 4) };
+    return { rounds: part(24, 4), settle_cycles: part(40, 8), demand_cycles: part(30, 6), check_cycles: part(30, 8), starts: part(12, 3), transfer_moments: part(16, 4) };
 }
 
 const isKept = ({ holds, recovers }: Candidate) => holds && recovers;
 
-/** Checks the clocks of a place: with exact hands, and where those do not hold or waste looks, with spare starts */
+/** Checks the clocks of a place: with exact hands, and where those do not hold or waste looks, with spare enable windows */
 function checkPlace(checks: ClockChecks, place: Place, period_ticks: number): void {
     const exact = WINDOW_LENGTHS.map(length => checks.check(place, length)).filter(it => it !== null);
     if (!exact.some(it => isFree(checks, it))) {
@@ -270,7 +270,7 @@ function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | 
         .flatMap(it => copies ? copies.asked(it) ?? [] : it).filter(it => faultOf(it) === null);
 }
 
-/** The best clocks that are good, each once, marked as proven. The kits are asked down the list until there are enough. */
+/** The best clocks that are good, each once, marked as proven. The transfer groups are asked down the list until there are enough. */
 function provenOf(checks: ClockChecks): Candidate[] {
     const proven: Candidate[] = [], distinct = new DistinctClocks();
     for (const candidate of checks.candidates.filter(isKept).sort(compareCandidates)) {
@@ -283,17 +283,17 @@ function provenOf(checks: ClockChecks): Candidate[] {
 }
 
 /** Whether the walk of all copies found nothing against a clock, or none was made */
-const isKeptOnCopies = ({ closes_kits, on_copies }: Candidate) => !on_copies || on_copies.holds && closes_kits === true && on_copies.recovers === true;
+const isKeptOnCopies = ({ completes_transfer_groups, on_copies }: Candidate) => !on_copies || on_copies.holds && completes_transfer_groups === true && on_copies.recovers === true;
 
-/** What the walks found against a clock, null where they found nothing. A clock at the pace of the lanes says it in `on_copies` and `closes_kits`. */
-function faultOf({ place, holds, recovers, closes_kits, on_copies }: Candidate): ClockFault | null {
+/** What the walks found against a clock, null where they found nothing. A clock at the pace of the lanes says it in `on_copies` and `completes_transfer_groups`. */
+function faultOf({ place, holds, recovers, completes_transfer_groups, on_copies }: Candidate): ClockFault | null {
     if (place.source !== "lane") {
         if (!holds) return "output";
         if (!recovers) return "stop";
     } else if (!on_copies?.holds || !on_copies.holds_alone) {
         return "output";
     }
-    if (!closes_kits) return "open_kit";
+    if (!completes_transfer_groups) return "transfer_group";
     if (!on_copies || on_copies.holds && on_copies.recovers) return null;
     return on_copies.holds ? "stop" : "output";
 }
@@ -341,13 +341,13 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     const once = new DistinctClocks();
     return [...[...equal, ...joined].sort(compareEqual), ...chosen.filter(it => !equal.includes(it))]
         .filter(it => once.add(it)).slice(0, MAX_CLOCKS)
-        // a clock that was taken beside enough proven ones was not asked for its kits yet, nor walked on all copies
+        // a clock that was taken beside enough proven ones was not asked for its transfer groups yet, nor walked on all copies
         .flatMap(it => checks.isGood(it) && copies && !it.on_copies ? copies.asked(it) ?? [] : it)
         .map(it => ({ ...it, refused_for: faultOf(it), is_proven: faultOf(it) === null }));
 }
 
 /**
- * The clocks that are offered with one more in front, where it is proven, has a margin and costs less: the first one with a spare start
+ * The clocks that are offered with one more in front, where it is proven, has a margin and costs less: the first one with a spare enable window
  * in fewer periods. Only a first clock with one in `SPARE_PERIODS` that has wakeups is asked, since other builds would walk for nothing.
  * `canCover` says whether a clock can have so many periods.
  */
@@ -424,7 +424,7 @@ export function proposeClocks(config: Config, plansPeriod: (cycle: WindowCycle) 
     // such a clock is offered only where it needs no repeat, and each window cycle that is offered must be one that can be planned
     const canCover = (periods: number) => periods % times === 0 && periods * period_ticks <= LONGEST_SPARE_CYCLE && plansPeriod(periods * period_ticks);
     const with_rarer = withRarerSpare(chosen, checks, copies_checks, canCover);
-    // the checks of the margin and of the rarer spare start can reach the limit too, so this comes after all walks
+    // the checks of the margin and of the rarer spare enable window can reach the limit too, so this comes after all walks
     const offered = walks.is_at_limit ? with_rarer.filter(it => it.is_proven) : with_rarer;
     if (offered.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
