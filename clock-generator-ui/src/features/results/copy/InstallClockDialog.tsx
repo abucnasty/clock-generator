@@ -17,11 +17,12 @@ import { TabBody } from '@/components/TabBody';
 import { outputSwingDetail, outputSwingText } from '@/utils/swingCounts';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { layoutOf, type LayoutLists } from '@/utils/layoutOf';
+import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { regionTintsOf } from '@/utils/layoutRegions';
 import { tileSizeOf } from '@/utils/layoutSizes';
 
 /** On-demand help shared by the toolbar and fullscreen workspace. Closing keeps the last reference tab. */
-export function InstallClockDialog({ open, onClose, selected, blueprint_string, stale_for, copy_label, copied, onCopy, build = null, orbits = null }: {
+export function InstallClockDialog({ open, onClose, selected, blueprint_string, stale_for, copy_label, copied, onCopy, build = null, build_picture = null, orbits = null }: {
     open: boolean;
     onClose: () => void;
     selected: ClockAlternativeView;
@@ -32,6 +33,8 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
     onCopy: () => void;
     /** The build the clock is for, to draw each group's diagram in the wiring reference */
     build?: LayoutLists | null;
+    /** The picture of a build that is edited on its layout, which the diagrams then show */
+    build_picture?: BuildPicture | null;
     /** What the engine found of the copied regions of the build: null while it loads, where there is none and where it could not tell */
     orbits?: FoundOrbit[] | null;
 }) {
@@ -52,8 +55,8 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
     const warning = cardWarningOf(selected);
     const swings = outputSwingText(selected);
     // the pictures of the rows are of the build as it is, which is the build of the clock while the clock is not stale
-    const pictures = useMemo((): WiringPictures | undefined => open && build !== null && stale_for === null ? { layout: layoutOf(build, tileSizeOf), regions: regionTintsOf(orbits) } : undefined,
-        [open, build, stale_for, orbits]);
+    const pictures = useMemo((): WiringPictures | undefined => open && build !== null && stale_for === null ? { layout: layoutOf(build, tileSizeOf), regions: regionTintsOf(orbits), build_picture } : undefined,
+        [open, build, build_picture, stale_for, orbits]);
     return <AppDialog ref={setModalRoot} open={open} onClose={onClose} max_width="md" dividers title="Install in Factorio" cancel="Close"
         actions={blueprint_string && <Button variant="contained" color={stale_for || warning ? 'warning' : 'secondary'} onClick={onCopy} startIcon={copied ? <Check /> : <ContentCopy />}>
             {copied ? 'Copied' : copy_label}

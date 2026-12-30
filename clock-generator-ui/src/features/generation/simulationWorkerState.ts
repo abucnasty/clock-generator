@@ -12,6 +12,7 @@ import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, Shift
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
+import type { KeptBuildPicture } from '@/utils/layoutBuildPicture';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
 import type { PickRule } from '@/features/results';
@@ -105,7 +106,7 @@ export interface UseSimulationWorkerResult {
     /** How far the start has come, for naming the step that failed or did not answer */
     startup: SimulatorStartup;
     /** Generates clocks for `config`; `searchDeeper` runs the slower searches this once, without changing what is recorded */
-    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean) => void;
+    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean, picture?: KeptBuildPicture | null) => void;
     /** What the last Generate was for; null when nothing is generated */
     generated_for: GeneratedFor | null;
     /**
