@@ -37,8 +37,8 @@ const EVERY_LIST = { machines: true, drills: true, inserters: true, belts: true,
 /**
  * The lists the layout view is given while a pasted blueprint is asked about. They share one numbering, the one the questions
  * use: a belt is its line's place and a drill is its drill's place, so a belt that a question names is the belt that is drawn.
- * Each line has a belt row of its own (a belt of the lists that spans lines is copied for each), the inserters' belt ends are
- * on the place of their line, and the rows that the open questions keep out of the lists come in as they are. The lists are
+ * Each line has a belt row of its own (a belt of the lists that spans lines is copied for each), the belt ends of the inserters
+ * and drills are on the place of their line, and the rows that the open questions keep out of the lists come in as they are. The lists are
  * made on an empty form, never on the open build, so no row of the open build is drawn. They go to the view only.
  */
 export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
@@ -59,10 +59,16 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
         };
         return { ...inserter, source: pointed(inserter.source, row?.source_line), sink: pointed(inserter.sink, row?.sink_line) };
     });
+    // a drill drops onto a belt of one line
+    const place_of_belt = new Map(lines.flatMap(line => line.belt === null ? [] : [[line.belt, line.place] as const]));
+    const drills = pasted.drills.map(drill => ({
+        ...drill, id: place_of_drill.get(drill.id) ?? drill.id,
+        target: drill.target.type === 'belt' ? { ...drill.target, id: place_of_belt.get(drill.target.id) ?? drill.target.id } : drill.target,
+    }));
     const empty_form = { ...createDefaultConfig(), machines: [] };
     const made = applyPaste(empty_form, {
         machines: pasted.machines,
-        drills: pasted.drills.map(drill => ({ ...drill, id: place_of_drill.get(drill.id) ?? drill.id })),
+        drills,
         inserters: [...inserters, ...held_back.inserters],
         belts: [...belts, ...held_back.belts],
         chests: pasted.chests,

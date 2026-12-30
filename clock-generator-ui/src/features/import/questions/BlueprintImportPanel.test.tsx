@@ -564,7 +564,7 @@ describe('the machines that are not clocked', () => {
         const list = container.querySelector('[aria-label="Left out drills"]');
         expect([...list?.querySelectorAll('li') ?? []].map(item => item.textContent)).toEqual([
             'Drill 2, left out: it drops into nothing the site reads.',
-            'Drill 3, left out: it drops onto a belt, which the site does not take from a mining drill. The site assumes this belt lane is full unless you set its supply rate.',
+            'Drill 3, left out: it drops onto a belt in a way that the site does not take. The site takes a big mining drill that faces north and drops onto a turbo belt running east, four tiles before its dead end, with one inserter south of the last tile. The site assumes this belt lane is full unless you set its supply rate.',
         ]);
         expect(notClocked(container)).toEqual([
             'Machine 4, not clocked: it has no recipe.', expect.stringMatching(/^Machine 7, not clocked: /),

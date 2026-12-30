@@ -3,6 +3,7 @@ import { recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadat
 import type { FactorioData } from '../data/factorio-data-types';
 import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
+import type { DrillBelts } from './drill-belts';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
 import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem, type PlaceOnPath } from './geometry-paths';
@@ -160,6 +161,8 @@ export const CIRCUIT_NOTES: Record<BuildFlows["circuit_set"][number]["sets"], No
 
 export const LEFT_OUT_DRILL_NOTES: Record<BuildFlows["left_out_drills"][number]["reason"], LeftOutDrillCode> = {
     "no-target": "drill:no-target", "two-targets": "drill:two-targets", "onto-belt": "drill:onto-belt", "no-ore-item": "drill:no-ore-item", "no-data": "drill:no-data",
+    "belt-several-drills": "drill:belt-several-drills", "belt-other-supply": "drill:belt-other-supply", "belt-bonus": "drill:belt-bonus",
+    "belt-stack": "drill:belt-stack", "belt-copies": "drill:belt-copies", "belt-ore": "drill:belt-ore",
 };
 
 export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number]["reason"]>, NotClockedCode> = {
@@ -275,12 +278,12 @@ export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEnti
 
 /**
  * The mining drills that are left out, by entity number, each with its reason: the flows name what is wrong with its place or
- * its data, the ids that its ore or its target has no row. A drill whose ore is asked (`ore_asked`) waits and is not left out.
+ * its data, the ids that its ore or its target has no row. A drill that waits for an answer (`waiting`) is not left out.
  */
-export function leftOutDrillsOf(world: BuildWorld, flows: BuildFlows, ids: BuildIds, ore_asked: ReadonlySet<number>): LayoutLeftOutDrill[] {
+export function leftOutDrillsOf(world: BuildWorld, flows: BuildFlows, ids: BuildIds, waiting: ReadonlySet<number>): LayoutLeftOutDrill[] {
     const reasons: { entity_number: number; code: LeftOutDrillCode }[] = [
         ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason] })),
-        ...ids.left_out_drills.filter((d) => d.reason !== "no-ore" || !ore_asked.has(d.entity_number))
+        ...ids.left_out_drills.filter((d) => !waiting.has(d.entity_number))
             .map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason] })),
     ];
     return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code }) => {
@@ -445,7 +448,7 @@ export function unknownRecipeCauses(unknown: ReadonlyMap<number, string>, world:
         if (entity.prototype === "loader-1x1") uncertain.add(entity.entity_number);
     }
     for (const drop of [...flows.drills, ...flows.left_out_drills, ...flows.recyclers]) {
-        if ("target" in drop && drop.target !== null) {
+        if ("target" in drop && drop.target !== null && drop.target !== undefined) {
             link(drop.entity_number, drop.target.entity_number);
             continue;
         }
@@ -514,6 +517,8 @@ export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     /** The lines of the whole paste that have a way on, as `<entity>/<transport line>`: a cut line with none drains where the whole paste has one */
     whole_edges: ReadonlySet<string>;
     singleItemFeeders: SingleItemFeeders;
+    /** What the whole paste says of the drills onto a belt: a section no longer shows everything at the belt */
+    drill_belts: DrillBelts;
     /** The lines of the whole paste that end as a dead end: a cut line ends there as a dead end too */
     whole_dead_ends: ReadonlySet<string>;
 };
