@@ -28,7 +28,7 @@ import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
-import { withoutBoundaryAnswers } from './questions/answers';
+import { withoutBoundaryAnswers } from '@/components/questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
 type HeldSetpoint = ReturnType<typeof heldSetpoint>;

@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ConfigImportExport } from './ConfigImportExport';
 import type { BuildEntryHandle } from './configImportExportHelpers';
-import { SUBJECT_HEADING } from './questions/importPicture';
+import { SUBJECT_HEADING } from '@/components/questions/importPicture';
 import * as dialogs from '@/controls/AppDialog';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { preflightOf } from '@/worker/coreSession';

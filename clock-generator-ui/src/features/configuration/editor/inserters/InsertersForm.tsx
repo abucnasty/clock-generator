@@ -1,4 +1,4 @@
-import { ruleCopySources, useInserterRule } from './useInserterRule';
+import { ruleCopySources, useInserterRule } from '@/components/fields/useInserterRule';
 import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
 import { sameItem, entityLabel } from 'clock-generator/light';
 import ArrowDownward from '@mui/icons-material/ArrowDownward';
@@ -22,7 +22,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { PanelSection } from '@/components/Panel';
-import { EnableControlFormContent } from '../EnableControlModal';
+import { EnableControlFormContent } from '@/components/fields/EnableControlModal';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import type { RecipeLookup } from '@/worker/types';
 import { useGameNames } from '@/hooks/useGameNames';

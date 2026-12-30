@@ -5,7 +5,7 @@ import type { ImportCutLane, ImportEntity, ImportNote } from 'clock-generator/br
 import { sameItem } from 'clock-generator/light';
 import { useImportActions, useImportState } from './useImport';
 import { useGameNames } from '@/hooks/useGameNames';
-import { useImportSession } from './useImportSession';
+import { useImportSession } from '@/components/questions/useImportSession';
 import { escapeIsAbove } from '@/utils/escapeOrder';
 import {
     duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, questionText,
@@ -16,7 +16,7 @@ import { beltPair, openRowsOf, type ReviewFilter, type SessionLayout, type Sessi
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
-import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
+import { PartPicker, ProductPicker, type CutLaneAsk } from '@/components/questions/PartPicker';
 import { partTintsOf } from '@/utils/partTints';
 import { announceText } from '@/utils/announcer';
 import { namesOfEnds, type NamedEntity } from '@/utils/entityMentions';
@@ -24,13 +24,13 @@ import { entityAtPicture, lineUnderHand, outlineToWhole, pictureKeyOf, toEntityN
 import { LayoutView } from '@/components/LayoutView';
 import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
-import { ImportReviewPanel } from './ImportReviewPanel';
-import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
-import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from './importPanelWords';
-import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
-import { LinkedText, PictureLink } from './PictureLink';
-import { PictureLinksContext } from './usePictureLinks';
-import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
+import { ImportReviewPanel } from '@/components/questions/ImportReviewPanel';
+import { ImportSettingsButton, ImportSettingsPanel } from '@/components/questions/ImportSettingsPanel';
+import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from '@/components/questions/importPanelWords';
+import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from '@/components/questions/importPicture';
+import { LinkedText, PictureLink } from '@/components/questions/PictureLink';
+import { PictureLinksContext } from '@/components/questions/usePictureLinks';
+import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from '@/components/questions/ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 
 const EDITOR_ID = 'import-editor';

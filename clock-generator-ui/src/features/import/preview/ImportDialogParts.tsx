@@ -6,7 +6,7 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { openProfileStore } from '@/utils/researchProfiles';
 import { GroundInserterList } from '@/components/AdvisoryLine';
 import { useGameNames } from '@/hooks/useGameNames';
-import { LinkedText } from '../questions/PictureLink';
+import { LinkedText } from '@/components/questions/PictureLink';
 import { CLOCK_CAUSES_HEADING, connectedName, groundInserterName, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
 import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
 import { DENSE_ALERT } from './denseAlert';

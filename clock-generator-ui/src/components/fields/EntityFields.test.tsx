@@ -7,7 +7,7 @@ import { ChestType } from 'clock-generator/light';
 import { belt as beltRow, bufferChest, infinityChest, names, show } from '@/test/fixtures';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { ChestFields } from './EntityFields';
-import { BeltLaneFields, BeltStrategyField } from './editor/belts/BeltsForm';
+import { BeltLaneFields, BeltStrategyField } from './BeltFields';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
 

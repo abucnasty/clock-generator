@@ -13,7 +13,7 @@ import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';
 import type { ComponentProps, ContextType } from 'react';
 import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
-import { PictureLinksContext } from './usePictureLinks';
+import { PictureLinksContext } from '@/components/questions/usePictureLinks';
 import { ImportProvider } from './ImportProvider';
 import { useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from './useImport';
 import { BlueprintMachineValues } from '../preview/ImportChoices';
