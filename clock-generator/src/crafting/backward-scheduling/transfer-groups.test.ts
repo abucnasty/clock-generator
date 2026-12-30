@@ -7,7 +7,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { simulateClockOnly } from "../trial/trial-long-run";
 import { modelOf } from "./build-model";
 import { walk } from "./build-walk";
-import { openKits, type TickRange } from "./clock-parts";
+import { transferGroupsOf, type TickRange } from "./clock-parts";
 
 const PERIOD_TICKS = 360, PERIODS = 30, LAST_PERIODS = 10;
 const ALL_TICKS = PERIOD_TICKS * PERIODS;
@@ -61,7 +61,7 @@ describe("a machine that lost one hand of plates", () => {
         { plate_hand: 8, gear_hand: 8, rest: "4 gears" },
     ])("locks at half the rate where one hand leaves $rest and the machine blocks at 4", ({ plate_hand, gear_hand }) => {
         const config = buildWith(plate_hand, gear_hand), hands = new Map([["inserter:1", 2], ["inserter:2", 1]]);
-        expect(openKits({ model: modelOf(config), hands })).toMatchObject([{ machine: "machine:1", feeders: ["inserter:1"], hands: 2 }]);
+        expect(transferGroupsOf({ model: modelOf(config), hands })).toMatchObject([{ machine: "machine:1", feeders: ["inserter:1"], hands: 2 }]);
         expect(plateHandsAfterLostHand(config, 2)).toEqual({ walk: LAST_PERIODS, simulator: LAST_PERIODS });
     });
 
@@ -72,7 +72,7 @@ describe("a machine that lost one hand of plates", () => {
         { plate_hand: 8, gear_hand: 4, hands_in_period: 1, reason: "each hand makes a whole hand of 4 gears" },
     ])("goes on where $reason", ({ plate_hand, gear_hand, hands_in_period }) => {
         const config = buildWith(plate_hand, gear_hand), hands = new Map([["inserter:1", hands_in_period], ["inserter:2", 1]]);
-        expect(openKits({ model: modelOf(config), hands })).toEqual([]);
+        expect(transferGroupsOf({ model: modelOf(config), hands })).toEqual([]);
         const all = LAST_PERIODS * hands_in_period;
         expect(plateHandsAfterLostHand(config, hands_in_period)).toEqual({ walk: all, simulator: all });
     });

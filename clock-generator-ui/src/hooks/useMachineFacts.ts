@@ -92,12 +92,11 @@ interface MachineSettings extends DraftMachineFactsParams {
 }
 
 /**
- * The most the machines making the target `recipe` can make together in one copy of the build (or, for a target that
- * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
- * makes it, and while the facts of a machine are still being worked out.
+ * The facts of each machine with a recipe that are known by now, by its id; the others are asked for and come in one by
+ * one. The same object while it says the same.
  */
-export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const with_recipe = item !== null ? machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]) : [];
+export function useFactsOfMachines(machines: readonly MachineSettings[]): ReadonlyMap<number, SerializableMachineFacts | null> {
+    const with_recipe = machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]);
     const keys = with_recipe.map(keyOf);
     const wanted = with_recipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
     const pending = useKeyedSnapshot(JSON.stringify(wanted.map(request => request.key)), wanted);
@@ -111,7 +110,7 @@ export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[]
                 () => {
                     if (current) setArrived((count) => count + 1);
                 },
-                // facts that fail leave the sum unknown: no problem found, rather than one from a sum that is too low
+                // facts that fail stay unknown
                 () => {},
             );
         }
@@ -120,7 +119,19 @@ export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[]
         };
     }, [pending]);
 
-    const max = item === null ? null : machinesMaxOf(item, with_recipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comes_back: machine.comes_back })), counts);
+    const found = with_recipe.flatMap(({ id }, index): [number, string][] => known.has(keys[index]) ? [[id, keys[index]]] : []);
+    return useKeyedSnapshot(JSON.stringify(found), new Map(found.map(([id, key]) => [id, known.get(key) ?? null])));
+}
+
+/**
+ * The most the machines making the target `recipe` can make together in one copy of the build (or, for a target that
+ * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
+ * makes it, and while the facts of a machine are still being worked out.
+ */
+export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
+    const facts = useFactsOfMachines(item !== null ? machines : []);
+    // facts that are not known leave the sum unknown: no problem found, rather than one from a sum that is too low
+    const max = item === null ? null : machinesMaxOf(item, machines.filter(machine => machine.recipe !== null).map(machine => ({ id: machine.id, facts: facts.get(machine.id), comes_back: machine.comes_back })), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
     const ids = max?.machine_ids.join(',') ?? null;
     const per_copy = max?.per_copy ?? null;

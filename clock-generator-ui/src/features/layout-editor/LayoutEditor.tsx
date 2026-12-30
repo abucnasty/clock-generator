@@ -1,11 +1,11 @@
-import { useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { memo, useEffect, useImperativeHandle, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Box } from '@mui/material';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
 import { focusProblemTarget } from '@/utils/firstProblem';
-import { EditorContext, entriesOf } from './editorPart';
+import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
@@ -13,6 +13,7 @@ import { EntitySettings } from './EntitySettings';
 import { entitiesOf, entityOfTarget } from './model/showTarget';
 import { ListTables } from './ListTables';
 import { EDITOR_PARTS } from './parts';
+import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -27,6 +28,8 @@ interface LayoutEditorProps {
     research: ReactNode;
     /** The settings of the whole build, under the register */
     advanced: ReactNode;
+    /** Keeps what the user chose to see in the picture */
+    storage: ChoiceStorage;
     ref?: Ref<LayoutEditorHandle>;
 }
 
@@ -37,15 +40,25 @@ const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-h
 /** Where a key belongs to what is typed in, or to a dialog over the page */
 const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
+/** The register with the Advanced settings under it. It can be long, and is not drawn again while the picture moves. */
+const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
+    const { build_entry_ref } = useConfigurationState();
+    const { entities } = useBuildEditor();
+    return <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Register filter={filter} onFilterChange={onFilterChange} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
+        {entities.length > 0 && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
+    </Box>;
+});
+
 /** A build that is edited on its picture: the setpoint and the register at the left, the picture with its bar beside them */
-export function LayoutEditor({ layout, view, active, research, advanced, ref }: LayoutEditorProps) {
-    const { config, build_entry_ref, validation_issues } = useConfigurationState();
-    const state = useLayoutEditor(layout, config, EDITOR_PARTS, view);
-    const { editor } = state;
+export function LayoutEditor({ layout, view, active, research, advanced, storage, ref }: LayoutEditorProps) {
+    const { config, engine_config, validation_issues } = useConfigurationState();
+    const state = useLayoutEditor(layout, config, engine_config, storage, EDITOR_PARTS, view);
+    const { editor, build_editor } = state;
     const [filter, setFilter] = useState('all');
     // the settings of an entity and the List take the place of the setpoint, also while its rate is half typed
     const rate_draft = useState<RateDraft>(null);
-    const context = useMemo(() => ({ editor, parts: EDITOR_PARTS }), [editor]);
+    const context = useMemo(() => ({ editor: build_editor, parts: EDITOR_PARTS }), [build_editor]);
 
     useEffect(() => {
         if (!active) return;
@@ -69,11 +82,8 @@ export function LayoutEditor({ layout, view, active, research, advanced, ref }: 
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues]);
 
-    const register = <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        <Register filter={filter} onFilterChange={setFilter} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
-        {editor.entities.length > 0 && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
-    </Box>;
-    if (view === 'list') return <EditorContext value={context}>
+    const register = <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={advanced} />;
+    if (view === 'list') return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables register={register} /></Box>
             <Box sx={COLUMN}>
@@ -81,8 +91,8 @@ export function LayoutEditor({ layout, view, active, research, advanced, ref }: 
                 {editor.selected !== null && <EntitySettings entity={editor.selected} />}
             </Box>
         </Box>
-    </EditorContext>;
-    return <EditorContext value={context}>
+    </EditorContext></BuildEditorContext>;
+    return <BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
                 {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <><SetpointBar research={research} rate_draft={rate_draft} />{register}</>}
@@ -91,5 +101,5 @@ export function LayoutEditor({ layout, view, active, research, advanced, ref }: 
                 {view === 'diagram' ? <EditorDiagram /> : <><EditorToolbar /><EditorPicture state={state} /></>}
             </Box>
         </Box>
-    </EditorContext>;
+    </EditorContext></BuildEditorContext>;
 }

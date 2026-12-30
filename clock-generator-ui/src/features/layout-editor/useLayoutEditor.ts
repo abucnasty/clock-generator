@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BuildView } from '@/components/BuildPanel';
 import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
-import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { Config, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { useNotify } from '@/hooks/useMessages';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
@@ -9,11 +9,14 @@ import type { LayoutRead } from '@/worker/layoutTypes';
 import { askEngine } from '@/worker/engineClient';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
-import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
-import { routeFitOf, type RouteCamera } from '@/utils/layoutRouteCamera';
+import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
-import { entriesOf, type Editor, type EditorPart, type HeldTool, type RateView } from './editorPart';
+import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
+import type { ChoiceStorage } from './pictureLayers/pictureChoices';
+import { useMachineRates } from './pictureLayers/useMachineRates';
+import { usePictureCamera } from './pictureLayers/usePictureCamera';
+import { usePictureChoices } from './pictureLayers/usePictureChoices';
 
 /** The open build and its edits, as the form gives them */
 export interface EditedLayout {
@@ -52,7 +55,7 @@ function useLastRead(read: LayoutRead | null): LayoutBuildRead | null {
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, parts: readonly EditorPart[], view: BuildView) {
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const notify = useNotify();
     const edit_data = useEditData();
@@ -61,48 +64,49 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
+    const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
+    const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
+    const rates = useMachineRates(entities, config, rate_view);
     const scene = useMemo(() => {
-        const input = entitySceneInputOf({ build, read });
+        const input = entitySceneInputOf({ build, read, rates });
         // the numbers of the register, which are those of the build
         const details = new Map(entities.map(({ entity_number, id }) => [entity_number, { ...input.details.get(entity_number), ...(id !== null && { number: id }) }]));
         return entitySceneOf({ ...input, details });
-    }, [build, read, entities]);
+    }, [build, read, entities, rates]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it
     const selection = useMemo(() => new Set([...chosen].filter(entity_number => by_number.has(entity_number))), [chosen, by_number]);
+    const [pointed, setPointed] = useState(NOTHING);
     const [settings_closed, setSettingsClosed] = useState(false);
     const select = useCallback((entity_numbers: Iterable<number>) => {
         setChosen(new Set(entity_numbers));
         setSettingsClosed(false);
+        // the settings take the place of the row that the pointer was on, which then never tells that it left
+        setPointed(NOTHING);
     }, []);
     const selected = useMemo(() => {
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         return each.length === 1 ? each[0] : null;
     }, [entities, selection]);
-    const [pointed, setPointed] = useState(NOTHING);
     const point = useCallback((entity_numbers: Iterable<number>) => setPointed(new Set(entity_numbers)), []);
 
     // the picture beside the List is another one: each view keeps its place and zoom
     const [cameras, setCameras] = useState<Partial<Record<BuildView, RouteCamera | null>>>({});
     const camera = cameras[view] ?? null;
     const setCamera = useCallback((next: RouteCamera | null) => setCameras(each => ({ ...each, [view]: next })), [view]);
-    const [picture_size, setPictureSize] = useState({ width: 0, height: 0 });
+    const [fitted, setFitted] = useState<RouteCamera | null>(null);
+    const shown_camera = camera ?? fitted;
+    const [picture_size, setPictureSize] = useState({ width: 800, height: 600 });
     const picture_ref = useRef<PictureHandle | null>(null);
     const picture = useCallback(() => picture_ref.current, []);
-    const [look, setLook] = useState<PictureLook>(DEFAULT_LOOK);
-    const [rate_view, setRateView] = useState<RateView>('max');
     const [tabs, setTabs] = useState<Partial<Record<SettingsKind, string>>>({});
     const tabOf = useCallback((kind: SettingsKind) => tabs[kind] ?? null, [tabs]);
     const openTab = useCallback((kind: SettingsKind, key: string) => setTabs(open => ({ ...open, [kind]: key })), []);
 
-    const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
-    const [layers_set, setLayersSet] = useState<Readonly<Record<string, boolean>>>({});
-    const layers_on = useMemo(() => new Set(layers.filter(layer => layer.label === undefined || (layers_set[layer.key] ?? !layer.hidden_at_first)).map(layer => layer.key)), [layers, layers_set]);
-    const toggleLayer = useCallback((key: string) => setLayersSet(set => ({ ...set, [key]: !(set[key] ?? !layers.find(layer => layer.key === key)?.hidden_at_first) })), [layers]);
-
     // what a tool in hand, the keys and the buttons call long after the render that gave it to them
     const current = useRef<Editor>(null!);
+    const { focusSelection, following, setFollowing, showWhole } = usePictureCamera(current, selection, setCamera);
     const [held, setHeld] = useState<{ key: string; tool: HeldTool } | null>(null);
     const tools = useMemo(() => entriesOf(parts, part => part.tools), [parts]);
     const takeTool = useCallback((key: string | null) => {
@@ -137,21 +141,21 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const remove = useCallback(() => {
         if (current.current.selection.size > 0) edit(removeEntities([...current.current.selection]));
     }, [edit]);
-    const showWhole = useCallback(() => setCamera(routeFitOf(current.current.scene.bounds, current.current.picture_size)?.camera ?? null), [setCamera]);
     const tool = held?.key ?? null;
-    const editor = useMemo((): Editor => ({
-        build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
+    const build_editor = useMemo((): BuildEditor => ({
+        view, build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, look, setLook, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
-    }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, look, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
+        rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
+    }), [view, build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
+    const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });
 
     // the picture has its entities by key
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
     const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
     return {
-        editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize,
+        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted,
         settings: settings_closed ? null : selected,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
     };
