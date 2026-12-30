@@ -200,8 +200,12 @@ them. They say where an item can be, not what is there at a moment, and no row, 
   still have the items of other drops.
 
 The lane is that of the tile itself. After a side load, an item can be on the lane with the other number than in the row of the
-belt. A splitter has its two lanes once, for both halves. The engine lets the items leave a splitter at both outputs, also when
-the splitter has a filter or a priority.
+belt. A splitter has its two lanes once, for both halves.
+
+An item can leave a splitter at both outputs, also when the splitter has a priority. If the splitter has a filter and an output
+priority, an item that matches the filter leaves only at the priority output, and all other items leave only at the other output.
+If a circuit can change the splitter, or if the engine cannot read the filter, the items can leave at both outputs. The rows do
+not use the filter, so a row can name an item that cannot get to the belt.
 
 The code is in `belt-lanes.ts`. It uses the drops, the lanes and the paths that the import finds.
 

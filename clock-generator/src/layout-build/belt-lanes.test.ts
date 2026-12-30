@@ -1,6 +1,6 @@
 // The picture shows an item on a belt only where it can be: from the drop that brings it, downstream, on the lane that it lies on.
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, buildOf, readStored, type RawEntity } from "../../tests/import/layout-builds";
+import { arm, at, belts, buildOf, readStored, type Raw, type RawEntity } from "../../tests/import/layout-builds";
 import { itemRef } from "../data/item-ref";
 import type { LayoutBuild } from "./schema";
 
@@ -34,6 +34,27 @@ describe("a lane that the build itself fills", () => {
     it("goes on from both outputs of a splitter, and not onto the other belt before it", () => {
         const splitter = [at(50, "turbo-splitter", 3.5, 5, { direction: 4 }), ...belts(51, 2, 4.5, 4.5), ...belts(53, 2, 4.5, 5.5), belt(55, 2.5, 5.5, 4)];
         expect(lanesOf([...DROPPED, ...splitter])).toEqual({ ...BEFORE, ...BEHIND, ...all([50, 51, 52, 53, 54], ["", G]), 55: ["", ""] });
+    });
+
+    it("leaves a splitter with a filter only at the output that the filter gives it", () => {
+        const behind = (more: Raw) => {
+            const lanes = lanesOf([...DROPPED, at(50, "turbo-splitter", 3.5, 5, { direction: 4, ...more }), ...belts(51, 1, 4.5, 4.5), ...belts(53, 1, 4.5, 5.5)]);
+            return [lanes[51][1], lanes[53][1]];
+        };
+        const filter = (name: string | undefined, comparator = "=", quality = "normal") => ({ ...(name !== undefined && { name }), quality, comparator });
+        const LEFT = { output_priority: "left" }, RIGHT = { output_priority: "right" };
+        expect(behind({ ...LEFT, filter: filter(G) })).toEqual([G, ""]);
+        expect(behind({ ...RIGHT, filter: filter(G) })).toEqual(["", G]);
+        expect(behind({ ...LEFT, filter: filter(I) })).toEqual(["", G]);
+        expect(behind({ ...RIGHT, filter: filter(I) })).toEqual([G, ""]);
+        // the quality counts, also in a filter without an item
+        expect(behind({ ...LEFT, filter: filter(G, "=", "rare") })).toEqual(["", G]);
+        expect(behind({ ...LEFT, filter: filter(G, "<", "rare") })).toEqual([G, ""]);
+        expect(behind({ ...LEFT, filter: filter(undefined, "≥", "uncommon") })).toEqual(["", G]);
+        // without an output priority the game does not read the filter, and a priority alone holds nothing back
+        expect(behind({ filter: filter(G) })).toEqual([G, G]);
+        expect(behind(LEFT)).toEqual([G, G]);
+        expect(behind({ ...LEFT, filter: filter(G, "?") })).toEqual([G, G]);
     });
 
     it("goes on on one lane behind a side load, and both lanes are filled only behind the second one", () => {
@@ -70,6 +91,23 @@ describe("a lane that something outside the build fills", () => {
     it("has it on the belt before a splitter too, and on its other output", () => {
         const before = [belt(35, -2.5, -1.5, 4), at(36, "turbo-splitter", -1.5, -2, { direction: 4 }), belt(37, -0.5, -2.5, 4)];
         expect(lanesOf([...SUPPLIED, ...before])).toEqual(all([31, 32, 33, 34, 35, 36, 37], [I, I]));
+    });
+
+    it("does not come from or go to an output of a splitter that its filter keeps free of it", () => {
+        const before = (output_priority: string) => lanesOf([...SUPPLIED, belt(35, -2.5, -1.5, 4), belt(37, -0.5, -2.5, 4),
+            at(36, "turbo-splitter", -1.5, -2, { direction: 4, output_priority, filter: { name: I, quality: "normal", comparator: "=" } })]);
+        // belt 31-34 is at the right output, belt 37 at the left one
+        expect(before("right")).toEqual({ ...all([31, 32, 33, 34, 35, 36], [I, I]), 37: ["", ""] });
+        expect(before("left")).toEqual({ ...all([31, 32, 33, 34], [I, I]), ...all([35, 36, 37], ["", ""]) });
+    });
+
+    it("does not come through a lane that the user says is empty", () => {
+        const entities = [at(1, "assembling-machine-3", 1.5, 1.5, { recipe: G }), arm(12, 1.5, -0.5), belt(33, 1.5, -1.5, 4),
+            at(36, "turbo-splitter", 0.5, -2, { direction: 4 }), belt(35, -0.5, -1.5, 4), belt(37, -0.5, -2.5, 4),
+            at(38, "turbo-splitter", -1.5, -1, { direction: 4 }), belt(39, -2.5, -1.5, 4)];
+        expect(lanesOf(entities)).toEqual(all([33, 35, 36, 37, 38, 39], [I, I]));
+        expect(lanesOf(entities, { additions: { belts: { 35: { lane_1: { item: null } } } } }))
+            .toEqual({ ...all([33, 36, 37], [I, I]), ...all([35, 38, 39], ["", I]) });
     });
 
     it("has nothing where the user says that it is empty", () => {

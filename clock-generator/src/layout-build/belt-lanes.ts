@@ -6,7 +6,7 @@
  */
 import { ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import type { AssembledWhole } from "../import/assemble";
-import { knownLaneItem, laneKey, nextLanes, PHYSICAL_LANES, soleOutlet, sortedOf, walkBeltLane } from "../import/flows-helpers";
+import { knownLaneItem, laneKey, nextLanes, PHYSICAL_LANES, soleOutlet, sortedOf, splitterLetsThrough, walkBeltLane } from "../import/flows-helpers";
 import { pickupPathOf, type BeltLine } from "../import/geometry-paths";
 import type { BeltPiece } from "../import/world";
 import type { BeltAdditionQuestion, LineAddition } from "./belt-additions";
@@ -17,7 +17,7 @@ export interface LaneItems { items: ItemRef[]; not_known?: true }
 /** Lane 1 and lane 2. A splitter has the two lanes once, for both of its halves. */
 export type BeltLanes = [LaneItems, LaneItems];
 
-type Whole = Pick<AssembledWhole, "world" | "geometry" | "flows">;
+type Whole = Pick<AssembledWhole, "world" | "geometry" | "flows" | "entities">;
 
 /**
  * What holds for a whole lane of a line, whatever drops onto it. `asked`: a question about it is open, or it depends on one.
@@ -50,20 +50,25 @@ function lanesBefore(world: Whole["world"]): Map<string, [BeltPiece, 1 | 2][]> {
 }
 
 /** The items by belt piece. `additions` are those that the pieces of a line agree on, at its first piece, and `conflicts` the others. */
-export function beltLanesOf({ world, geometry, flows }: Whole, additions: readonly LineAddition[], conflicts: readonly BeltAdditionQuestion[]): Map<number, BeltLanes> {
+export function beltLanesOf({ world, geometry, flows, entities }: Whole, additions: readonly LineAddition[], conflicts: readonly BeltAdditionQuestion[]): Map<number, BeltLanes> {
     const before = lanesBefore(world);
     const line_of = new Map(geometry.lines.flatMap(({ first, pieces }) => pieces.map(piece => [piece, first] as const)));
     const read_lines = new Set(flows.lanes.map(({ line }) => line));
 
+    const read_of = new Map(entities.map(entity => [entity.entity_number, entity]));
+    /** Where an item can go from a piece to the next one. An item that is not known can go everywhere */
+    const wayOf = (item: ItemRef | null) => (piece: BeltPiece, next: BeltPiece) =>
+        item === null || splitterLetsThrough(piece, read_of.get(piece.entity_number), next, item);
+
     /** The start lanes and all lanes that run onto them, as far as `follows` allows */
-    const upstreamOf = (starts: readonly [BeltPiece, number][], follows: (piece: BeltPiece) => boolean): Map<string, [BeltPiece, number]> => {
+    const upstreamOf = (starts: readonly [BeltPiece, number][], follows: (piece: BeltPiece, lane: 1 | 2, next: BeltPiece) => boolean): Map<string, [BeltPiece, number]> => {
         const found = new Map<string, [BeltPiece, number]>();
         const pending = [...starts];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
             const key = laneKey(next[0].entity_number, next[1]);
             if (found.has(key)) continue;
             found.set(key, next);
-            pending.push(...(before.get(key) ?? []).filter(([piece]) => follows(piece)));
+            pending.push(...(before.get(key) ?? []).filter(([piece, lane]) => follows(piece, lane, next[0])));
         }
         return found;
     };
@@ -113,21 +118,24 @@ export function beltLanesOf({ world, geometry, flows }: Whole, additions: readon
             const whole = whole_at.get(key);
             if (whole?.kind === "stated" && !sameItem(whole.item, item)) return false;
             put(key, item);
-        });
+        }, wayOf(item));
     }
 
-    // what comes from outside: along the whole lane, on the belts before it that no inserter reaches, and on from all of them
+    // what comes from outside: along the whole lane, on the belts before it that no inserter reaches, and on from all of them.
+    // A lane with a state of its own ends the way in both directions
     const supplied = new Set(whole_at.keys());
     for (const { whole, places } of wholes) {
         const item = itemOf(whole);
         if (whole.kind !== "asked" && (item === null || [...places.keys()].some(key => items.get(key)?.has(item)))) continue;
-        const from = upstreamOf([...places.values()], piece => !read_lines.has(line_of.get(piece.entity_number)!));
+        const follows = wayOf(item);
+        const from = upstreamOf([...places.values()], (piece, lane, next) => !read_lines.has(line_of.get(piece.entity_number)!)
+            && !whole_at.has(laneKey(piece.entity_number, lane)) && follows(piece, next));
         for (const key of from.keys()) supplied.add(key);
         const seen = new Set<string>();
         for (const [piece, lane] of from.values()) walkBeltLane(world, piece, lane, seen, key => {
             if (whole_at.has(key) && !places.has(key)) return false;
             put(key, item);
-        });
+        }, follows);
     }
 
     // a feed whose item is not known says nothing of a lane that is supplied, whose item is known in another way
