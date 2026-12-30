@@ -46,6 +46,7 @@ export type GlossaryId =
     | 'configuration'
     | 'your-configurations'
     | 'layout'
+    | 'value-override'
     | 'not-clocked'
     | 'region'
     | 'section'
@@ -196,7 +197,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'layout',
         term: 'Layout',
         definition: 'A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters '
-            + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram.',
+            + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram. '
+            + 'A build that you start in the Layout view, or open in it from a paste, is edited there.',
         instead_of: 'map, floor plan, plan view',
     },
     {
@@ -275,6 +277,13 @@ const GLOSSARY: readonly GlossaryEntry[] = [
             + 'A page without a chosen profile starts on All research. '
             + 'Make a profile from a template, and use Revert to go back to its numbers.',
         instead_of: 'default (for a template), preset',
+    },
+    {
+        id: 'value-override',
+        term: 'override (of a value)',
+        definition: 'A value that you type in place of one that the site calculates, such as the crafting speed of a machine. '
+            + 'The clock uses it, and the layout stays the same. Reset takes it back.',
+        instead_of: 'manual value, custom value, correction',
     },
     {
         id: 'check',
