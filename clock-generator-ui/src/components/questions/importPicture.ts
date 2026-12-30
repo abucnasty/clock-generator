@@ -57,7 +57,7 @@ export function useImportPicture(pasted: PastedBlueprint, paste_key: string): Pi
 
 /**
  * What the drawing says of the answers: each belt's lane items, by its line's first piece, and each output entrance's
- * answer or default. Only the overlay reads it.
+ * answer or default.
  */
 export function routeAnswersOf(rows: readonly SessionRow[], source: SessionSource, lines: LayoutRouteMode['lines']): ReadonlyMap<number, RouteAnswer> {
     const answers = new Map<number, RouteAnswer>();
@@ -65,8 +65,9 @@ export function routeAnswersOf(rows: readonly SessionRow[], source: SessionSourc
     for (const line of lines) {
         const item = (lane: 1 | 2) => {
             const row = rows.find(it => it.kind === 'lane-item' && it.subject.first === line.first && it.lane === lane);
-            const value = row === undefined ? laneItemAt(source, line.first, lane) : isItemRef(row.value) ? row.value : null;
-            return value === null ? null : { name: value.name, quality: value.quality };
+            if (row !== undefined && row.value !== null && !isItemRef(row.value)) return 'open';
+            const value = row === undefined ? laneItemAt(source, line.first, lane) : row.value;
+            return isItemRef(value) ? { name: value.name, quality: value.quality } : null;
         };
         const lanes = [item(1), item(2)] as const;
         if (firsts.has(line.first) || lanes[0] !== null || lanes[1] !== null) answers.set(line.first, { lanes });

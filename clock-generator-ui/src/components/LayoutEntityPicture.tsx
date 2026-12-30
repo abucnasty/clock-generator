@@ -98,7 +98,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
     const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
-    const options = useMemo((): Shown => ({ ...icons, look, labels }), [icons, look, labels]);
+    const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const [spoken, setSpoken] = useState('');
     const marks = useRef<HTMLCanvasElement | null>(null);
     const moving = useRef<HTMLCanvasElement | null>(null);
@@ -422,7 +422,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, walks ? SELECT_GUIDE : CURSOR_GUIDE].filter(Boolean).join(' ')}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}
             surface={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: lost, onLostPointerCapture: lost,

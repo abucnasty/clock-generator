@@ -12,7 +12,7 @@ export interface TileRect { min_x: number; min_y: number; max_x: number; max_y: 
 export type RoutePiece = Pick<LayoutRoutePiece, 'entity_number' | 'line' | 'kind' | 'x' | 'y' | 'width' | 'height' | 'direction'>
     & Partial<Pick<LayoutRoutePiece, 'name' | 'shape' | 'end' | 'partner' | 'inputs' | 'outputs' | 'reached'>>
     /** What can be on its two lanes; absent where nothing is known of the single tile */
-    & { lanes?: BeltLanes };
+    & { lanes?: BeltLanes; /** A splitter: the side that goes first, looking the way it runs */ priority?: { input?: 'left' | 'right'; output?: 'left' | 'right' } };
 
 /** What the picture says of an entity whatever its kind */
 export interface SceneMarks {

@@ -301,7 +301,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         return <Typography variant="body2" sx={{ fontStyle: 'italic', mb: 3 }} data-layout-empty>{empty}</Typography>;
     }
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={LOOK} labels={labels} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={box_mode ? 'crosshair' : 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={LOOK} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={box_mode ? 'crosshair' : 'grab'}
             spoken={focus?.label ?? ''} guide={mode === 'scope' ? SCOPE_GUIDE : QUESTION_GUIDE}
             boxing={box && { on: box_mode, onToggle: () => { if (box_mode) endBox(true); setBoxMode(on => !on); } }}
             surface={{ onPointerDown, onPointerMove, onPointerUp,

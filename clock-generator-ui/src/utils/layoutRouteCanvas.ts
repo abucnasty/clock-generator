@@ -5,7 +5,7 @@ import { paintBeltLabels, type BeltLabel } from './layoutBeltLabels';
 import { LAYOUT_GROUND } from './layoutColours';
 import { inserterEndsOf, paintBeacon, paintBox, paintGround, paintInserter, paintInserterEnds, paintSign } from './layoutEntityArt';
 import { DEFAULT_LOOK, type PictureLook } from './layoutLook';
-import type { Painter, PicturePictures, Point, RouteLod } from './layoutPainter';
+import type { Painter, PicturePictures, Point, RouteAnswer, RouteLod } from './layoutPainter';
 import { visibleTiles, type RouteCamera, type ViewSize } from './layoutRouteCamera';
 import { queryRouteScene, type RouteScene, type SceneBox, type SceneInserter, type SceneItem, type TileRect, type UndergroundLink } from './layoutRouteScene';
 
@@ -17,6 +17,8 @@ export const routeLodOf = (px_per_tile: number): RouteLod => px_per_tile < 6 ? '
 export interface RoutePaintOptions extends PicturePictures {
     /** What is shown; the defaults where it is left out */
     look?: PictureLook;
+    /** What the answers say of the belts, by their line, drawn where nothing is known of a single tile */
+    answers?: ReadonlyMap<number, RouteAnswer>;
     /** The labels of the belts (`beltLabelsOf`), drawn over everything */
     labels?: readonly BeltLabel[];
     /** The level of detail to draw at, in place of the one the zoom gives */
@@ -33,10 +35,10 @@ const MAX_CHECKER_TILES = 12_000;
 /** How far an arrow, a sign or an arm reaches out of its own tiles */
 const OVERHANG = 1.5;
 
-function painterOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: RouteCamera, { lod, look = DEFAULT_LOOK, icon, quality, arms }: RoutePaintOptions, by: Point = { x: 0, y: 0 }): Painter {
+function painterOf(ctx: CanvasRenderingContext2D, scene: RouteScene, camera: RouteCamera, { lod, look = DEFAULT_LOOK, answers, icon, quality, arms }: RoutePaintOptions, by: Point = { x: 0, y: 0 }): Painter {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     ctx.imageSmoothingQuality = 'high';
-    return { ctx, scale, unit: scale / 32, lod: lod ?? routeLodOf(scale), sx: tile => (tile + by.x) * scale + camera.x, sy: tile => (tile + by.y) * scale + camera.y, scene, look, pictures: { icon, quality, arms } };
+    return { ctx, scale, unit: scale / 32, lod: lod ?? routeLodOf(scale), sx: tile => (tile + by.x) * scale + camera.x, sy: tile => (tile + by.y) * scale + camera.y, scene, look, answers, pictures: { icon, quality, arms } };
 }
 
 const grownBy = ({ min_x, min_y, max_x, max_y }: TileRect, by: number): TileRect => ({ min_x: min_x - by, min_y: min_y - by, max_x: max_x + by, max_y: max_y + by });
@@ -145,7 +147,7 @@ export function paintSelectedBeacons(ctx: CanvasRenderingContext2D, scene: Route
     paintBeltLabels(ctx, covered, options);
 }
 
-/** Draws again, over the outlines of a selection, the arrow and ring of each selected inserter and the arrows of those that serve a selected entity */
+/** Draws again, over the outlines of a selection, the ring of each selected inserter and its arrow, and the arrows of those that serve a selected entity */
 export function paintSelectedEnds(ctx: CanvasRenderingContext2D, scene: RouteScene, selection: ReadonlySet<string>, camera: RouteCamera, options: RoutePaintOptions) {
     const painter = painterOf(ctx, scene, camera, options);
     if (selection.size === 0 || painter.lod === 'overview') return;
@@ -158,7 +160,7 @@ export function paintSelectedEnds(ctx: CanvasRenderingContext2D, scene: RouteSce
         for (const inserter of at.get(key) ?? NO_INSERTERS) served.add(inserter);
     }
     for (const inserter of served) if (!chosen.has(inserter)) paintInserterEnds(painter, inserter, { drop: drops, pickup: pickups });
-    for (const inserter of chosen) paintInserterEnds(painter, inserter, { drop: true, pickup: true });
+    for (const inserter of chosen) paintInserterEnds(painter, inserter, { drop: drops, pickup: true });
 }
 
 function paintChecker(ctx: CanvasRenderingContext2D, view: TileRect, scale: number, camera: RouteCamera) {

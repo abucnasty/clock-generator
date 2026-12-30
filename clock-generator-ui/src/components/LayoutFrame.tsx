@@ -11,7 +11,7 @@ import { contextOf } from '../utils/layoutCanvas';
 import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
 import type { BeltLabel } from '../utils/layoutBeltLabels';
 import type { PictureLook } from '../utils/layoutLook';
-import { paintRouteScene } from '../utils/layoutRouteCanvas';
+import { paintRouteScene, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
 import type { RouteScene } from '../utils/layoutRouteScene';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 
@@ -26,6 +26,8 @@ interface LayoutFrameProps {
     icons: ReturnType<typeof useRouteIcons>;
     look: PictureLook;
     labels: readonly BeltLabel[];
+    /** What the answers say of the belts, by their line */
+    answers?: RoutePaintOptions['answers'];
     height: number;
     zoom_slot?: HTMLElement | null;
     onKeyDown(event: KeyboardEvent<HTMLDivElement>): void;
@@ -41,7 +43,7 @@ interface LayoutFrameProps {
 }
 
 /** The picture of a build: its entities on a canvas behind one keyboard stop, the zoom buttons, and the locator while it is cropped */
-export function LayoutFrame({ scene, at, icons, look, labels, height, zoom_slot, onKeyDown, surface, cursor, spoken, guide, boxing, children }: LayoutFrameProps) {
+export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, surface, cursor, spoken, guide, boxing, children }: LayoutFrameProps) {
     const { camera, size, locator, viewport, setFrame, setView, zoomStep, zoom_buttons } = at;
     const canvas = useRef<HTMLCanvasElement | null>(null);
     const locator_canvas = useRef<HTMLCanvasElement | null>(null);
@@ -51,8 +53,8 @@ export function LayoutFrame({ scene, at, icons, look, labels, height, zoom_slot,
     // the canvas: painted from the index for the camera; another look or label repaints it without rebuilding anything
     useEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, size);
-        if (context !== null) paintRouteScene(context, scene, { camera, ...size }, { look, labels, ...icons });
-    }, [scene, camera, size, look, labels, icons]);
+        if (context !== null) paintRouteScene(context, scene, { camera, ...size }, { look, labels, answers, ...icons });
+    }, [scene, camera, size, look, labels, answers, icons]);
 
     const cropped = viewport !== null;
     useEffect(() => {

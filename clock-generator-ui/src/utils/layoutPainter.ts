@@ -1,5 +1,7 @@
+import type { LaneItems } from 'clock-generator/browser';
+import { itemRef, type ItemRef } from 'clock-generator/light';
 import type { PictureLook } from './layoutLook';
-import type { RouteScene } from './layoutRouteScene';
+import type { RoutePiece, RouteScene } from './layoutRouteScene';
 
 /** How much the canvas draws: outlines of the pattern, the shapes with their numbers, or every rib, item and slot */
 export type RouteLod = 'overview' | 'mid' | 'detail';
@@ -8,8 +10,8 @@ export type RouteLod = 'overview' | 'mid' | 'detail';
 interface RouteLaneItem { name: string; quality?: string }
 /** What the answers say of a belt, keyed by its line's first piece (or an entrance by its entity number) */
 export interface RouteAnswer {
-    /** The item of lane 1 and of lane 2; null where the lane is still open */
-    lanes?: readonly [RouteLaneItem | null, RouteLaneItem | null];
+    /** The item of lane 1 and of lane 2; `open` where its question has no answer yet, null where nothing is on it */
+    lanes?: readonly [RouteLaneItem | 'open' | null, RouteLaneItem | 'open' | null];
     /** An output entrance's answer or default in words ("Drains", "Stops here"), shown on its tag */
     end?: string;
 }
@@ -39,6 +41,14 @@ export interface Painter {
     scene: RouteScene;
     look: PictureLook;
     pictures: PicturePictures;
+    /** What the answers say of the lanes of a belt, by its line, where nothing is known of its single tiles */
+    answers?: ReadonlyMap<number, RouteAnswer>;
+}
+
+/** What can be on the two lanes of a piece: what is known of the tile itself, else what the answers say of its whole belt */
+export function lanesOf(piece: RoutePiece, answers: ReadonlyMap<number, RouteAnswer> | undefined): readonly LaneItems[] | undefined {
+    return piece.lanes ?? answers?.get(piece.line)?.lanes?.map((lane): LaneItems =>
+        lane === 'open' ? { items: [], not_known: true } : { items: lane === null ? [] : [itemRef(lane.name, lane.quality as ItemRef['quality'])] });
 }
 
 /** The way of travel of each direction, on a picture with north up */

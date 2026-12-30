@@ -1,3 +1,4 @@
+import type { BeltLanes } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
@@ -409,6 +410,47 @@ describe('what the look asks for', () => {
         expect(ringOf(machine)).toBeUndefined();
         const tip = Math.max(...machine.filter(([name]) => name === 'lineTo').map(([, args]) => args[0] as number));
         expect(Math.floor(tip / LAYOUT_TILE_PX)).toBe(5);
+    });
+
+    it('draws no arrow on a selected inserter where the arrows are off, and still its ring', () => {
+        const off = { ...DEFAULT_LOOK, inserters: { ...DEFAULT_LOOK.inserters, drops: false } };
+        for (const keys of [[entityKey(2)], [entityKey(1), entityKey(2)]]) {
+            const { calls } = paint(off, (context, options) => paintSelectedEnds(context, scene, new Set(keys), at(1), options));
+            expect(calls.filter(([name]) => name === 'arc')).not.toEqual([]);
+            expect(calls.filter(([name]) => name === 'closePath')).toEqual([]);
+        }
+    });
+
+    it('shows an item on each stretch of a lane that holds one, however short, and on none that holds nothing', () => {
+        const ore: BeltLanes = [{ items: [{ name: 'iron-ore', quality: 'normal' }] }, { items: [] }];
+        // an underground end by itself, one curve by itself, one straight tile with an arrow by itself, and a longer belt
+        const pieces = [
+            { ...piece(1, 0.5, 0.5, 4, 1, { kind: 'underground', end: 'input' }), lanes: ore },
+            { ...piece(2, 0.5, 3.5, 4, 2, { shape: 'left' }), lanes: ore },
+            { ...piece(3, 1.5, 7.5, 4, 3), lanes: ore },
+            ...Array.from({ length: 12 }, (_, index) => ({ ...piece(10 + index, index + 0.5, 11.5, 4, 10), lanes: ore })),
+        ];
+        const drawn = (row: number, answers?: RoutePaintOptions['answers']) => {
+            const context = recordingContext();
+            paintRouteScene(context, routeSceneOf({ pieces: pieces.map(it => answers === undefined ? it : { ...it, lanes: undefined }), lines: [] }), { camera: at(1), ...VIEW }, { icon: icons, answers });
+            return context.calls.filter(([name, args]) => name === 'drawImage' && Math.floor(((args[2] as number) + (args[4] as number) / 2) / LAYOUT_TILE_PX) === row).length;
+        };
+        expect([0, 3, 7].map(row => drawn(row))).toEqual([1, 1, 1]);
+        expect(drawn(11)).toBeGreaterThan(3);
+        // what an answer says of the whole belt stands on the same tiles
+        const answers = new Map([1, 2, 3].map(line => [line, { lanes: [{ name: 'iron-ore' }, null] as const }]));
+        expect([0, 3, 7, 11].map(row => drawn(row, answers))).toEqual([1, 1, 1, 0]);
+    });
+
+    it('marks the side of a splitter that goes first', () => {
+        const triangles = (more: object) => {
+            const context = recordingContext();
+            paintRouteScene(context, entitySceneOf({ entities: [{ entity_number: 1, name: 'splitter', position: { x: 1.5, y: 2 }, direction: 4, ...more }] }), { camera: at(1), ...VIEW });
+            return context.calls.filter(([name, args]) => name === 'set:fillStyle' && args[0] === '#cad3da').length > 0 ? context.calls.filter(([name]) => name === 'closePath').length : 0;
+        };
+        const plain = triangles({});
+        expect(triangles({ output_priority: 'left' }) - plain).toBe(1);
+        expect(triangles({ input_priority: 'right', output_priority: 'left' }) - plain).toBe(2);
     });
 });
 

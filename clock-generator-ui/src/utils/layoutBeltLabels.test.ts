@@ -15,7 +15,7 @@ const labelsOf = (scene: RouteScene, scale: number, more: Partial<Parameters<typ
 const wordsOf = (label: ReturnType<typeof labelsOf>[number]) => label.parts.map(part => 'text' in part ? part.text : part.thing.name);
 
 const coal: BeltLanes = [{ items: [itemRef('coal')] }, { items: [], not_known: true }];
-/** Belt 1 runs east over ten tiles with a machine at its start; belt 2 is two underground ends with no straight tile */
+/** Belt 1 runs east over ten tiles with a machine at its start; belt 2 is two underground ends, which show their items too */
 const scene = routeSceneOf({
     pieces: [
         ...Array.from({ length: 10 }, (_, index) => ({ ...piece(index + 1, index + 0.5, 0.5, 4, 1), lanes: coal })),
@@ -29,9 +29,17 @@ const scene = routeSceneOf({
 
 describe('the labels of the belts', () => {
     it('numbers each belt, no splitter, with its items only where the belt does not show them itself', () => {
-        expect(labelsOf(scene, 24).map(wordsOf)).toEqual([['B5'], ['B6', 'coal', '?']]);
+        expect(labelsOf(scene, 24).map(wordsOf)).toEqual([['B5'], ['B6']]);
         expect(labelsOf(scene, 10).map(wordsOf)).toEqual([['B5', 'coal', '?'], ['B6', 'coal', '?']]);
         expect(labelsOf(scene, 5)).toEqual([]);
+    });
+
+    it('says what is on both lanes once', () => {
+        const both = [{ items: [itemRef('coal')] }, { items: [itemRef('coal')] }] as const satisfies BeltLanes;
+        const same = routeSceneOf({ pieces: [{ ...piece(1, 0.5, 0.5, 4, 1), lanes: both }], lines: [{ first: 1, place: 1, stacks: [4, 4] }] });
+        expect(labelsOf(same, 10).map(wordsOf)).toEqual([['B1', 'coal']]);
+        const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, stacks: true } };
+        expect(labelsOf(same, 10, { look }).map(wordsOf)).toEqual([['B1', 'L1', 'coal', '×4', 'L2', 'coal', '×4']]);
     });
 
     it('gives the stack size of each lane when it is asked for', () => {
@@ -41,8 +49,13 @@ describe('the labels of the belts', () => {
 
     it('says what the answers give where nothing is known of the single tile', () => {
         const pasted = routeSceneOf({ pieces: [piece(1, 0.5, 0.5, 4, 1)], lines: [{ first: 1, place: 1 }] });
-        const answers = new Map([[1, { lanes: [{ name: 'stone', quality: 'normal' }, null] as const }]]);
-        expect(labelsOf(pasted, 24, { answers }).map(wordsOf)).toEqual([['B1', 'stone', '?']]);
+        const answers = new Map([[1, { lanes: [{ name: 'stone', quality: 'normal' }, 'open'] as const }]]);
+        expect(labelsOf(pasted, 10, { answers }).map(wordsOf)).toEqual([['B1', 'stone', '?']]);
+        // from near the belt shows them itself
+        expect(labelsOf(pasted, 24, { answers }).map(wordsOf)).toEqual([['B1']]);
+        // a lane that holds nothing is no question
+        const nothing = new Map([[1, { lanes: [{ name: 'stone', quality: 'normal' }, null] as const }]]);
+        expect(labelsOf(pasted, 10, { answers: nothing }).map(wordsOf)).toEqual([['B1', 'stone']]);
     });
 
     it('covers no machine, belt, other label or obstacle', () => {
