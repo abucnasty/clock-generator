@@ -163,6 +163,20 @@ describe('the fields of each type', () => {
         ({ ...show(<ChestFields chest={chest} item_names={['iron-plate', 'coal']} dialog={dialog} onChange={onChange} onSwitchType={vi.fn()} />), onChange });
     const slots = () => screen.getAllByRole('button', { name: /^Slot \d+: / });
 
+    it('turns the cargo removal of a rocket silo on and off, and keeps it while the chest is another type', async () => {
+        const silo = formChest({ type: ChestType.ROCKET_SILO });
+        const { user, onChange } = showFields(silo);
+        const setting = screen.getByRole('checkbox', { name: 'Cargo is taken out continuously', description: /No launch is modelled\.$/ }) as HTMLInputElement;
+        expect(setting.checked).toBe(false);
+        await user.click(setting);
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({ remove_cargo: true });
+
+        // the inserter of this build takes from its chest, which such a silo refuses: only the form is under test
+        const emptied = updateChest(configToFormData(build({ type: ChestType.ROCKET_SILO })), 0, { remove_cargo: true });
+        expect(formDataToConfig(emptied).chests![0]).toEqual({ id: 1, type: ChestType.ROCKET_SILO, remove_cargo: true });
+        expect(switchedChest(switchedChest(containerOf(emptied), ChestType.CAR), ChestType.ROCKET_SILO)).toMatchObject({ type: ChestType.ROCKET_SILO, remove_cargo: true });
+    });
+
     it.each([
         { type: 'car', items: ['coal'], quality: [] },
         { type: 'tank', items: ['iron-plate'], quality: [] },

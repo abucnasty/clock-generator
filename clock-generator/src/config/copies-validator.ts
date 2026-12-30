@@ -7,7 +7,7 @@ import { assertInsertersInScope } from './inserter-scope';
 import { machineRuleOf } from './machine-prototype';
 import { unitsMakeTheirShare } from './speed-as-capacity';
 import { gcdNumberSigned } from '../data-types/fraction';
-import { chestAsModelled } from './modelled-chest';
+import { chestInCopy } from './modelled-chest';
 import type { FactorioData } from '../data/factorio-data-types';
 
 // ============================================================================
@@ -144,7 +144,7 @@ function unitsOf(config: UnitBuild, with_speed = true, data?: FactorioData): { n
     for (const given of config.chests ?? []) {
         // a chest that holds what it holds is part of a unit; an infinity chest is a supply or a sink outside it, unless it
         // keeps what a belt pickup gives it (modelled-chest.ts)
-        const chest = chestAsModelled(config, given, data);
+        const chest = chestInCopy(config, given, data);
         if (chest.type !== 'infinity-chest') {
             const key = nodeKey('chest', chest.id);
             nodes.set(key, { key, kind: 'chest', id: chest.id, spec: chestSpec(chest) });

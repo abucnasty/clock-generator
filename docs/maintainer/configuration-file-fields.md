@@ -387,6 +387,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=rocket-silo}.contents[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `chests[]{type=rocket-silo}.contents[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 | `chests[]{type=rocket-silo}.contents[].count` | integer > 0 | yes | The number of items. |
+| `chests[]{type=rocket-silo}.remove_cargo` | boolean | no | Whether the cargo is taken out of the rocket silo continuously, so that the silo does not fill. No launch is modelled. |
 | `chests[]{type=rocket-silo}.storage_size` | any, see schema.ts | no | Not used: the game data gives the slots, and the generator refuses a configuration with this field. |
 | `chests[]{type=rocket-silo}.position` | object | no | Where the rocket silo is in the game, in tiles, from the blueprint. |
 | `chests[]{type=rocket-silo}.position.x` | number | yes | The x coordinate, in tiles. |

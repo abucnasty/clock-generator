@@ -28,7 +28,7 @@ function importOf(text: string, inputs: Partial<ImportInputs> = {}): ImportBuild
 const sample = (name: string, inputs: Partial<ImportInputs> = {}) => importOf(fs.readFileSync(path.join(RESOURCES, "config-samples/science", `${name}.scaffold`), "utf8").trim(), inputs);
 
 /** What each lane with one of the items states, on the belts that inserters take from */
-function tilesOf(build: ImportBuild, ...items: string[]) {
+function tilesOf(build: Pick<ImportBuild | Config, "inserters" | "belts">, ...items: string[]) {
     const taken = new Set(build.inserters.flatMap(({ source }) => source.type === "belt" ? [source.id] : []));
     return build.belts.filter(belt => taken.has(belt.id)).flatMap(belt => belt.lanes).flatMap(lane => lane.ingredient !== null && items.includes(lane.ingredient.name)
         ? [{ item: lane.ingredient.name, supply: lane.supply_tiles, entrances: lane.underground_entrances }] : []);
@@ -45,6 +45,12 @@ describe("the lanes that the samples' copies share", () => {
         const lanes = tilesOf(sample(name), ...items);
         expect(lanes.map(lane => lane.item).sort()).toEqual(Array.from({ length: belts }, () => items).flat().sort());
         for (const lane of lanes) expect(lane, lane.item).toMatchObject({ supply, entrances });
+        const file = path.join(RESOURCES, "config-samples/science", `${name}.json`);
+        const config = ConfigSchema.parse(JSON.parse(fs.readFileSync(file, "utf8"))) as Config;
+        // the logistic scaffold holds two rows of the sample's build, so each item is compared and not the number of belts
+        const stated = tilesOf(config, ...items);
+        expect([...new Set(stated.map(lane => lane.item))].sort()).toEqual([...items].sort());
+        for (const lane of stated) expect(lane.entrances, `${lane.item} of the sample's file`).toEqual(entrances);
     });
 });
 

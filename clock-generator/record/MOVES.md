@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: state the underground entrances of the military sample as built
+
+The sample counted the underground entrances of its two shared belts from the inserter that brings the grenades, two tiles before the first inserter that takes from the belt. It now counts them from that first inserter, as its blueprint has them. No clock, verdict, rate or wakeups moved.
+
+- config-MILITARY_SCIENCE_240: `config_sha256` only
+
 ## feature: search with Pitch Pickups also when a stable clock is found
 
 Pitch Pickups now runs also where a clock made without a search is stable, unless that clock has no wakeups, or the primary period is one of whole ticks so long that the long run cannot count the wakeups of a clock. One build selects another clock. No verdict and no rate of a selected clock moved, and no clock got more wakeups.

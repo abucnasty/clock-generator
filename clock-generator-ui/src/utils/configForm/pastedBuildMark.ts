@@ -8,7 +8,8 @@ const INSERTER_FIELDS = ['filters', 'filter_mode'] satisfies (keyof InserterForm
 const BELT_FIELDS = ['strategy'] satisfies (keyof BeltFormData)[];
 // Only the export strategy has a consumption rate
 const LANE_FIELDS = ['ingredient', 'supply_rate', 'lane_end', 'sharing', 'consumption_per_second'] satisfies (keyof BeltLaneFormData)[];
-const CHEST_FIELDS = ['_chest_settings'] satisfies (keyof ChestFormData)[];
+// A rocket silo's cargo removal says how the build is modelled: the silo in the blueprint is the same
+const CHEST_FIELDS = ['_chest_settings', 'remove_cargo'] satisfies (keyof ChestFormData | 'remove_cargo')[];
 const RULE_FIELDS = ['enable_control'] satisfies (keyof NonNullable<InserterFormData['overrides'] | DrillFormData['overrides']>)[];
 
 function without(row: object, fields: readonly string[]): object {

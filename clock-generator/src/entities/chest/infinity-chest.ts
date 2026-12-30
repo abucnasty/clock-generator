@@ -2,6 +2,7 @@ import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { filterRowsOf } from "../../config/belt-buffer";
+import { isSiloWithoutCargo } from "../../config/modelled-chest";
 import { InfinityChestConfig, InfinityFilterConfig } from "../../config/schema";
 import { ItemName } from "../../data";
 import { EntityId } from "../entity-id";
@@ -26,8 +27,6 @@ export class InfinityChest implements Chest {
 
     public static fromConfig = fromConfig;
 
-    public readonly chest_type = ChestType.INFINITY_CHEST;
-
     constructor(
         public readonly entity_id: EntityId,
         /**
@@ -36,6 +35,8 @@ export class InfinityChest implements Chest {
          */
         public readonly item_filters: InfinityFilterConfig[],
         public readonly remove_unfiltered_items = false,
+        /** What it is in the build: a rocket silo whose cargo is taken out continuously works as an infinity chest too */
+        public readonly chest_type: ChestType = ChestType.INFINITY_CHEST,
     ) {}
 
     /**
@@ -78,5 +79,6 @@ function fromConfig(config: InfinityChestConfig): InfinityChest {
         // a config that was not parsed may leave the rows out: none
         [...filterRowsOf(config)],
         config.remove_unfiltered_items ?? false,
+        isSiloWithoutCargo(config) ? ChestType.ROCKET_SILO : ChestType.INFINITY_CHEST,
     );
 }

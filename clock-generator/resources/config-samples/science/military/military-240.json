@@ -240,7 +240,7 @@
             "kind": "dead_end"
           },
           "sharing": "shared",
-          "underground_entrances": [-6, 3, 12, 21, 30]
+          "underground_entrances": [-8, 1, 10, 19, 28]
         },
         {
           "ingredient": { "name": "piercing-rounds-magazine", "quality": "normal" },
@@ -249,7 +249,7 @@
             "kind": "dead_end"
           },
           "sharing": "shared",
-          "underground_entrances": [-6, 3, 12, 21, 30]
+          "underground_entrances": [-8, 1, 10, 19, 28]
         }
       ]
     },
@@ -265,7 +265,7 @@
             "kind": "dead_end"
           },
           "sharing": "shared",
-          "underground_entrances": [-6, 3, 12, 21, 30]
+          "underground_entrances": [-8, 1, 10, 19, 28]
         },
         {
           "ingredient": { "name": "stone-wall", "quality": "normal" },
@@ -274,7 +274,7 @@
             "kind": "dead_end"
           },
           "sharing": "shared",
-          "underground_entrances": [-6, 3, 12, 21, 30]
+          "underground_entrances": [-8, 1, 10, 19, 28]
         }
       ]
     },

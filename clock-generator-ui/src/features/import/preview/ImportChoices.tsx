@@ -9,7 +9,7 @@ import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNo
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { InserterDetails } from '@/components/InserterDetails';
 import { Disclosure } from '@/controls/Disclosure';
-import { chestTypesText } from '@/utils/pasteText';
+import { chestTypesText, removedCargoText } from '@/utils/pasteText';
 import { GameName } from '@/controls/GameName';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
 import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
@@ -112,7 +112,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     : row.incoming === 0 ? row.current === 0 ? 'None in this export.' : `None in this export. Your ${row.current} stay unchanged.`
                         : `Not selected. Keep the ${row.current} in your build.`;
                 // the chests are named by what they are: a car and an infinity chest are both "chests" here
-                const consequence = row.category === 'chests' && row.incoming > 0 ? `${chestTypesText(selected_incoming!.chests)}. ${counted}` : counted;
+                const consequence = row.category === 'chests' && row.incoming > 0 ? `${chestTypesText(selected_incoming!.chests)}. ${removedCargoText(selected_incoming!.chests)}${counted}` : counted;
                 return (
                     <Box key={row.category} data-paste-category={row.category}>
                         <FormControlLabel

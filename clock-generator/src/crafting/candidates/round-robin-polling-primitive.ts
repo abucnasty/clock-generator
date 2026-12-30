@@ -12,7 +12,7 @@ import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { mainProductRateOf, neverRefuses, traitsOf } from "../../entities/traits/traits-of";
 import { TargetProductionRate } from "../generate/target-production-rate";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
-import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
+import { EntityTransferCountMap, outputPartsOf, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, clockWindowsOverWindowCycle, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../search/verification/verification-signature";
@@ -128,8 +128,8 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     if ([...clocks.values()].some(clock => clock.kind !== "by-product")) throw new RoundRobinPollingNotApplicable("primitive grouped construction retains by-product clocks only");
     const composition: RoundRobinPollingComposition = { ...route_facts, retained_clocks: clocks };
     const retained_clocks = serializeInserterClocks(clocks) ?? {};
-    const final_output_inserter_ids = [...new Set(output_paths.flatMap(path => path.container === null ? path.feeders : path.takers).map(it => it.entity_id.id))];
-    const drains = new Set(output_paths.filter(path => path.container !== null).flatMap(path => path.feeders).map(it => it.entity_id.id));
+    const final_output_inserter_ids = [...new Set(output_paths.flatMap(outputPartsOf).map(it => it.inserter.entity_id.id))];
+    const drains = new Set(output_paths.filter(path => path.containers.length > 0).flatMap(path => path.feeders).map(it => it.entity_id.id));
     const transfers = new Map([...cycle.entity_transfer_map].map(([id, transfer]) => [id.id, transfer]));
     const inserters: PrimitiveRoundRobinPollingConstruction["inserters"] = registry.getAll().filter(Entity.isInserter).map(inserter => ({
         id: inserter.entity_id.id, source: inserter.source.entity_id.id, sink: inserter.sink.entity_id.id,
@@ -142,7 +142,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     // for one more output swing (`output_room`) come after all the others: they are verified only where none of those
     // holds (see verifiedPrimitiveRoundRobinPollingClock), and made only where a terminal output takes from a machine and drops into
     // a sink that never blocks
-    const machine_outputs = output_paths.some(path => path.container === null
+    const machine_outputs = output_paths.some(path => path.containers.length === 0
         && path.feeders.some(it => Entity.isMachine(registry.getEntityByIdOrThrow(it.source.entity_id))
             && neverRefuses(traits, it.sink.entity_id.id)));
     for (const output_room of machine_outputs ? [false, true] : [false])

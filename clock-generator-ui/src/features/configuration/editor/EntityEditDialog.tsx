@@ -44,7 +44,7 @@ import { ResultTargetField } from '@/components/ResultTargetField';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
-import { switchedChest } from '@/utils/configForm/edits';
+import { removalOf, switchedChest } from '@/utils/configForm/edits';
 import { changedFields, useDraftFields } from './useDraftFields';
 import { DrillTargetField } from '@/components/fields/DrillTargetField';
 import type { DrillTargetBuild } from '@/utils/drillTarget';
@@ -378,7 +378,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                     {draft && entity_type === 'chest' && (
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
-                                onEnableRemoval={() => updateDraft({ remove_unfiltered_items: true })}
+                                onEnableRemoval={() => updateDraft(removalOf(draft as ChestFormData))}
                                 onSwitchType={(_index, type) => switchDraft(type, true)} />
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                 <ChestFields chest={draft as ChestFormData} item_names={item_names} dialog

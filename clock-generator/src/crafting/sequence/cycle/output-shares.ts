@@ -9,13 +9,13 @@ import { CodedError, reasonOf, type MakerReason } from "../../run-log/maker-log"
 import type { Balance } from "../../plan";
 import { periodLimitViolation, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
 import type { TargetProductionRate } from "../../generate/target-production-rate";
-import { EntityTransferCountMap, outputPathOf } from "./swing-counts";
+import { EntityTransferCountMap, outputPartsOf, outputPathOf } from "./swing-counts";
 
 interface OutputMachine {
     id: string;
     order: number;
     rate: Fraction;
-    /** The path's evenly split arm transfers per terminal hand, and their swing times. */
+    /** The path's arm transfers per terminal hand, and their swing times. */
     arms: { id: string; hands: Fraction; ticks: number }[];
 }
 
@@ -42,9 +42,8 @@ export function recipeSharesOf(config: Config, machines: readonly Machine[], reg
         if (rated.every(({ rate }) => rate.subtract(rated[0].rate).get_numerator === 0)) continue;
         const outputs = rated.map(({ machine, rate }) => {
             const path = outputPathOf(machine, registry);
-            const takers = path.container === null ? path.feeders : path.takers;
-            const arms = takers.map(arm => ({ id: arm.entity_id.id, hands: fraction(1, takers.length), ticks: arm.animation.total.ticks }));
-            if (path.container !== null) {
+            const arms = outputPartsOf(path).map(({ inserter, part }) => ({ id: inserter.entity_id.id, hands: part, ticks: inserter.animation.total.ticks }));
+            if (path.containers.length > 0) {
                 for (const arm of path.feeders) {
                     arms.push({ id: arm.entity_id.id, hands: fraction(hand, path.feeders.length * handSizeFor(arm, machine.output.item_name)),
                         ticks: arm.animation.total.ticks });

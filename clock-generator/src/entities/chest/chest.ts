@@ -56,7 +56,7 @@ function isBufferChest(chest: Chest): chest is BufferChest {
 }
 
 function isInfinityChest(chest: Chest): chest is InfinityChest {
-    return chest.chest_type === ChestType.INFINITY_CHEST;
+    return chest instanceof InfinityChest;
 }
 
 function isSlotContainer(chest: Chest): chest is SlotContainer {
