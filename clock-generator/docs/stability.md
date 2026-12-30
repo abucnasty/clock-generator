@@ -124,6 +124,37 @@ Fluids are not cut: the simulator can model them (`fluid_topology`), but a loss 
 
 The trials do not catch the clock that led to this rule. The advanced circuit clock with windows of 4 ticks gets back from all 48 of its trials in the simulator, and made 608 and 624 of 704 in the game. That is a known gap. From the staged start the check of 12 start phases does fail that clock, at the start phase 88 (544 of 704), so the clock is no longer taken for one that meets goal 1; the disturbance trials are only run on clocks that hold, and still do not see it. The trials are not to be changed until they fail that one clock: a check that is tuned to a build is no longer a check for any build.
 
+### Transfer groups in Backward Scheduling
+
+The strategy [Backward Scheduling](clock-candidates.md#backward-scheduling) looks for the problem of
+[a stop between hands that belong together](#how-a-clock-is-tried-for-it) in its own calculation, before the simulator runs. It calls
+these transfers a transfer group: transfers of one ingredient that belong together, because the machine can stand still when only a part of
+them arrives. After the last transfer of the group, the machine has made only whole hands of its product.
+
+A machine can then lose output for good if all of these are true:
+
+- The product that is left over does not fill a hand of the output inserter.
+- It is at or above the output block, so the machine takes no more ingredients.
+- The output inserter waits for a full hand.
+
+Example: a machine makes one gear from two plates and takes no plates from 4 gears on. The hands of plates and of gears have 12 items. One
+hand of plates makes 6 gears. These 6 gears stop the plates and do not fill the output hand. The next hand of plates cannot come in at its
+time. Two hands of plates make 12 gears, and nothing is left over. These two transfers are the transfer group. If one hand of plates is
+lost, this machine runs at half its rate for good. With hands of 6 items, one hand of plates makes 3 gears. The machine takes the next
+plates and continues.
+
+The strategy finds these machines with a count, hand by hand. It counts up to 64 hands. It does not look at whether the output
+inserter waits for a full hand. So it can also find a machine that has no such problem.
+
+The strategy then tries each clock at the ticks immediately after the transfers of a group. It uses two groups in a row and at most 16 ticks:
+
+- The clock starts at that tick, from empty machines.
+- A stop of the output ends at that tick.
+- A stop of the ingredient ends at that tick.
+
+The clock must keep the output each time. Long periods and builds with many inserters get fewer of these ticks, but at least 4. So this
+check is a sample and no proof. The simulator tries each clock that holds again, with its own stops.
+
 ### Export belts
 
 A belt lane with a consumption rate (`consumption_per_second`, "Consumed /s" in the form) is emptied by consumers outside the config, so the inserters that fill it have to put that rate on it. A clock is stable only if each export belt gets that rate (`clock-generator/src/crafting/trial/export-delivery.ts`). The lanes of one belt that carry the same item are one demand, the sum of their rates, filled by all the inserters that put the item on the belt: two lanes of 40 a second need 80 a second from the inserters together, not 40 from each (before 0.22.0 each lane was compared with what all the inserters moved, so a belt that got half passed). It is judged where the output is:

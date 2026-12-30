@@ -101,7 +101,7 @@ describe("the clocks of a build", () => {
         }
     });
 
-    it("have a spare start in one of eight periods where a machine can stand with a part of its ingredients", async () => {
+    it("have a spare enable window in one of eight periods where a machine can stand with a part of its ingredients", async () => {
         const clocks = clocksOf(await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK));
         expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
         expect(clocks.map(it => it.window_cycle_ticks)).toEqual([360, 360, 360, 360, 8 * 360, 8 * 360]);
@@ -109,7 +109,7 @@ describe("the clocks of a build", () => {
         expect(clocks[4].windows["inserter:2"]).toHaveLength(9);
     });
 
-    it("start with a spare start in one of 32 periods where that saves wakeups and can be planned, with the one in eight periods next", async () => {
+    it("start with a spare enable window in one of 32 periods where that saves wakeups and can be planned, with the one in eight periods next", async () => {
         const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), period_ticks = 112, asked: WindowCycle[] = [];
         const [rarer, next, ...others] = clocksOf(grenades, ticks => {
             asked.push(ticks);
@@ -131,7 +131,7 @@ describe("the clocks of a build", () => {
     });
 
     it("are each another one, and each that holds was asked whether it comes back after a stop", async () => {
-        // without the last question the fourth clock counts as one that leaves a kit open
+        // without the last question the fourth clock counts as one that leaves a part of a transfer group
         const lds = await loadBuild(config_paths.LDS_240);
         const clocks = clocksOf({ ...lds, setpoint: { ...lds.setpoint, items_per_second: 160 } }), distinct = new DistinctClocks();
         expect(clocks).toHaveLength(6);
@@ -157,7 +157,7 @@ describe("the clocks of a build", () => {
         const tank = containerClockCases().find(it => it.name === "container-tank-mixed")!;
         const longestOf = ({ windows }: ProposedClock) => Math.max(...windows["inserter:1"].map(([from, to]) => to - from + 1));
         const longerBy = (config: Config) => {
-            // the clock with rarer spare starts that can stand in front has another window cycle
+            // the clock with rarer spare enable windows that can stand in front has another window cycle
             const [first, second] = clocksOf(config).filter((it, _, [, { window_cycle_ticks }]) => it.window_cycle_ticks === window_cycle_ticks);
             return longestOf(first) - longestOf(second);
         };
@@ -341,7 +341,7 @@ describe("the limit", () => {
         for (const clocks of offered) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
-    it("gives only proven clocks when the try of a rarer spare start reaches it, also where that clock is taken", async () => {
+    it("gives only proven clocks when the try of a rarer spare enable window reaches it, also where that clock is taken", async () => {
         const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
         const config: Config = { ...grenades, setpoint: { ...grenades.setpoint, items_per_second: { numerator: 8960, denominator: 41 } } };
         const [{ window_cycle_ticks }] = clocksOf(config), whole = proposeClocks(config, always).work.ticks;
@@ -353,9 +353,9 @@ describe("the limit", () => {
         for (const clocks of [cut, taken]) expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
-    it("offers no clock whose check of an open kit it cut", async () => {
-        const open_kit = await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK), whole = proposeClocks(open_kit, always).work;
-        const stopped = Array.from({ length: 20 }, (_, step) => proposeClocks(open_kit, always, Math.floor(whole.ticks * (step + 1) / 20)));
+    it("offers no clock whose check of a transfer group it cut", async () => {
+        const gears = await loadBuild(config_paths.IRON_GEAR_WHEEL_BULK), whole = proposeClocks(gears, always).work;
+        const stopped = Array.from({ length: 20 }, (_, step) => proposeClocks(gears, always, Math.floor(whole.ticks * (step + 1) / 20)));
         const offered = stopped.flatMap(it => "clocks" in it ? [it.clocks] : []);
         expect(offered.length).toBeGreaterThan(1);
         expect(offered.length).toBeLessThan(stopped.length);
@@ -394,7 +394,7 @@ describe("a build is refused", () => {
         });
         expect(rest).toEqual({ refusal: { code: "no_planning_run", period_ticks } });
         expect(work).toEqual({ walks: 0, ticks: 0 });
-        // a clock with spare starts can cover up to eight periods
+        // a clock with spare enable windows can cover up to eight periods
         expect(asked).toEqual([1, 2, 3, 4, 5, 6, 8].map(it => it * period_ticks));
     });
 

@@ -126,13 +126,114 @@ the configuration, not in a share link and not on the site) makes the explored s
 `explored`: the clocks of the explored strategies, the best of them by the ranking that selects, and whether that clock beats the selected
 one. Without the option the generator does what it does when every strategy is shipped, and the result has no `explored`.
 
-Backward Scheduling (`backward_scheduling`) is explored. It calculates its clocks from the output back to the input, and checks them with a walk
-through the build before the simulator runs. It makes up to six clocks, or gives the reason why it makes none. The reason is in
-`explored.not_made`: the id, the code of the reason and its sentence. A clock that this calculation accepted and that the simulator does not find stable
-is there too: only the simulator decides whether a clock is stable.
-
 To promote a strategy, change its value in `STRATEGY_STATUS` to `shipped`. To demote it, change the value to `explored`. Nothing else
 changes. The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
 
 `blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock, whether it wins, and the reason of
 each explored strategy that made no clock.
+
+## Backward Scheduling
+
+### When it runs
+
+Backward Scheduling (`backward_scheduling`) is an explored strategy. It runs only on request, and the generator never selects its clock.
+There are two ways to run it:
+
+- The option `explore_strategies` runs it after the shipped strategies. The result gives its clocks in `explored`. If the strategy makes no
+  clock, `explored.not_made` has the reason: the id, its code and a sentence. It also has an entry for each clock that the strategy
+  accepted and that the simulator does not find stable.
+- A preview of the site can compare it with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs the
+  generator first and then this strategy alone. The site of the users does not have this item.
+
+### What it does
+
+An item transfer is one time that items go from one place to the next. An inserter makes a transfer with a swing, and the items of that
+transfer are its hand. A mining drill drops its items, and a recycler puts its results into the next place. They have no hand and no
+swing. The strategy plans the transfers of the inserters.
+
+The strategy starts at the output. The transfers of the output go at an even pace. From each of them the strategy goes back to the input.
+It calculates when the inserters before it must start their transfers. In one period, each inserter moves whole hands.
+
+1. It finds the shortest period in whole ticks in which each inserter moves whole hands. The rest of this section calls it the
+   whole-hand period.
+2. It finds start ticks for the transfers. It calculates them first. If these do not give enough good clocks, it does a calculation of the
+   build in which each inserter starts when its machine needs items. It then uses the start ticks of that calculation.
+3. It gives each transfer an enable window. At a belt, the window is 2 ticks shorter than the swing. At other sources it is 6 ticks or 1 tick.
+4. It calculates the build with these windows, tick by tick, before the simulator runs. The clock must keep the output from several start
+   ticks and after stops of each supply and of the output. It must also pass the check of the
+   [transfer groups](stability.md#transfer-groups-in-backward-scheduling).
+5. If the copies share a lane, it does the calculation again with all the copies. If no clock holds without a wasted look, it also tries
+   clocks at the pace of the lanes: the transfers from a full lane come evenly. If still no clock holds, it tries longer windows at the belts.
+6. It gives up to six clocks, the best first, or the reason why there is none.
+
+A look is wasted when an enabled inserter finds no hand. The strategy also moves each group of equal windows by one tick, earlier and
+later. If a clock that holds with these moves is found, it comes first. The other clocks can be without this margin.
+
+If the setpoint is an item to destroy, the first three clocks also get a version with room for results that come by chance. These
+versions come first.
+
+This calculation proves nothing about the game. Only the simulator decides whether a clock is stable, and it can refuse a clock that the
+calculation accepted.
+
+### Spare enable windows
+
+A whole-hand period has a window for each planned transfer and no more. So a missed transfer does not come back. A spare enable window is
+one more enable window, in the middle of a wait. The inserter finds a hand there only if it missed a transfer before.
+The strategy adds these windows only if the clock without them does not hold or has wasted looks.
+
+- **One in 8 periods.** Each inserter gets one such window in the last of 8 whole-hand periods. The clock then repeats after 8 of them.
+  The strategy tries this only if 8 of them are not longer than 9,000 ticks.
+- **One in each period.** The clock repeats after one whole-hand period.
+- **One in 32 periods.** If the best clock has one in 8 periods and has wakeups, the strategy also tries one in 32. The 32 periods must
+  not be longer than 9,000 ticks, and a planning run of that length must be possible. This clock comes first only if it passes the same
+  checks and holds with its windows moved by one tick. It must also cost less by the strategy's own count of wakeups and signals.
+- **After every transfer.** This is for a whole-hand period longer than 2,400 ticks. The strategy tries it if no clock without these windows
+  holds and has recovery. Only the inserters that can miss a transfer get these windows.
+
+Fewer of these windows can give fewer wakeups. But a missed transfer comes back later.
+
+An inserter gets no such window in these cases:
+
+- Each of its waits is at most two swings long.
+- It takes the output from a container.
+- It fills a container that gets more than one item.
+- The configuration gives it its own windows.
+
+### Periods with a part of a tick
+
+The whole-hand period has p ticks. Its exact value can be p/q ticks: the same pattern then repeats q times in p ticks. The strategy
+gives the clock the period p/q, as a subtick clock, only if all of these are true:
+
+- p is 36,000 or more, and p/q is less than 36,000. In its usual check, the simulator counts no wakeups for a period of 36,000 ticks or more.
+- A subtick clock can have this period: q is at most 1,000, and p x q is less than 2^31.
+- The clock repeats after one whole-hand period, and a planning run on p/q ticks is possible.
+- Each enable window opens once in each of the q parts. The signal is then the same on each tick.
+- The setpoint is not an item to destroy, and no inserter has its own windows.
+
+In all other cases the period has whole ticks.
+
+### Constants
+
+These values are chosen, not derived. The code marks each of them with "Chosen".
+
+| Value | Constant | What it sets |
+| --- | --- | --- |
+| 6 clocks | `MAX_CLOCKS` | The most clocks that the strategy gives |
+| 6 and 1 ticks | `WINDOW_LENGTHS` | The enable windows at sources that are not belts |
+| 8 periods | `SPARE_PERIODS` | The periods with one spare enable window |
+| 32 periods | `RARE_SPARE_PERIODS` | The same for the clock that is tried in front |
+| 9,000 ticks | `LONGEST_SPARE_CYCLE` | The longest period of a clock with one spare enable window in 8 or 32 periods |
+| 2,400 ticks | `LONG_PERIOD` | The whole-hand period above which each transfer can get one |
+| 1,800 ticks | `MAX_STOP_TICKS` | The most ticks for a build to fill or to become empty in a stop. A stop is one whole-hand period longer |
+| 1,500 million ticks | `DEFAULT_TICK_LIMIT` | The most ticks that the strategy calculates for one build, over all its clocks |
+
+At the limit of 1,500 million ticks the strategy gives the clocks that it accepted until then. If there are none, it gives the reason
+`walk_limit`.
+
+### What it does not clock
+
+- **A fluid setpoint.** The strategy makes no clock. Its own calculation has no fluids: it does not see a fluid that comes or goes too slowly.
+- **Mining drills and recyclers.** The strategy gives them no enable windows. Mining drills are always enabled.
+- **Inserters with an override.** An inserter that is set to Always on stays enabled. One with its own windows keeps them, if its period divides the
+  whole-hand period. If it does not, or if the inserter has a condition, the strategy makes no clock.
+- **A build with no possible planning run** on the whole-hand period or on 2, 3, 4, 5, 6 or 8 of them.

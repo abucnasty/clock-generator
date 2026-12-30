@@ -3,8 +3,8 @@ import type { ReadableEntityRegistry } from "../../entities";
 import { deciderBuildOrder } from "../installation/decider-order";
 import { itemKey, type BuildModel, type HandsByItem } from "./build-model";
 import { walk, type WalkCount } from "./build-walk";
-import { CYCLES_BEFORE_STOP, kitMoments, lossesOf, merged, mod, openKits, windowsOf, wrap, type OpenKit, type TickRange } from "./clock-parts";
-import { withSpareStarts, type SpareStarts } from "./spare-starts";
+import { CYCLES_BEFORE_STOP, lossesOf, merged, mod, transferGroupsOf, transferMoments, windowsOf, wrap, type TransferGroup, type TickRange } from "./clock-parts";
+import { withSpareWindows, type SpareWindows } from "./spare-windows";
 import type { SupplyStop, WalkOptions, WalkPlan, WalkResult } from "./walk-state";
 
 /** Chosen: the most ticks that a build is given to fill or to empty in a stop, besides one period */
@@ -69,8 +69,8 @@ export interface WorkSize {
     readonly check_cycles: number;
     /** The places in the window cycle from which a clock is started */
     readonly starts: number;
-    /** The ticks after a hand of an open kit at which a clock is started, and at which a stop ends */
-    readonly kit_moments: number;
+    /** The ticks after a hand of a transfer group at which a clock is started, and at which a stop ends */
+    readonly transfer_moments: number;
 }
 
 /** The starts of the hands that a clock is made from, and how they were found */
@@ -103,8 +103,8 @@ export interface Candidate {
     readonly order: number;
     readonly place: Place;
     readonly window_length: number;
-    readonly spare: SpareStarts;
-    /** The windows and the ticks that they cover: one period, or several where not each has a spare start */
+    readonly spare: SpareWindows;
+    /** The windows and the ticks that they cover: one period, or several where not each has a spare enable window */
     readonly windows: Windows;
     readonly window_cycle_ticks: number;
     readonly cycles: number;
@@ -112,8 +112,8 @@ export interface Candidate {
     starts_held: number;
     holds: boolean;
     recovers: boolean;
-    /** Whether it also holds where a machine is left with a part of an open kit, null while it was not asked */
-    closes_kits: boolean | null;
+    /** Whether it also holds where a machine is left with a part of a transfer group, null while it was not asked */
+    completes_transfer_groups: boolean | null;
     /** The most looks a minute that found no hand, over the starts */
     misses: number;
     /** The wakeups a minute with the clock started at its first tick, as the simulator counts them. 0 where only `on_copies` has them. */
@@ -216,7 +216,7 @@ export class ClockChecks {
     private readonly counts_wakeups: boolean;
     private readonly stop_ticks: number;
     private readonly stops: readonly SupplyStop[];
-    private readonly kits: readonly OpenKit[];
+    private readonly transfer_groups: readonly TransferGroup[];
 
     /** `counts_wakeups` is no where the walks of all copies count them */
     constructor(plan: PeriodPlan, walks: LimitedWalks, size: WorkSize, counts_wakeups: boolean) {
@@ -226,7 +226,7 @@ export class ClockChecks {
         this.size = size;
         this.stop_ticks = stopTicksOf(fillTicksOf(plan), plan.period_ticks);
         this.stops = lossesOf(plan.model, plan.judged, plan.period_ticks, this.stop_ticks);
-        this.kits = openKits(plan);
+        this.transfer_groups = transferGroupsOf(plan);
     }
 
     /**
@@ -257,15 +257,15 @@ export class ClockChecks {
      * Checks the clock of a place from several starts, and then after each stop. Null for a clock with windows that were checked
      * before.
      */
-    check(place: Place, window_length: number, spare: SpareStarts = { kind: "none" }): Candidate | null {
+    check(place: Place, window_length: number, spare: SpareWindows = { kind: "none" }): Candidate | null {
         const { model, period_ticks, own_windows } = this.plan;
         const exact = { ...windowsOf(place.starts, model, period_ticks, window_length), ...own_windows };
-        const { windows, window_cycle_ticks } = withSpareStarts(this.plan, exact, spare), key = JSON.stringify([window_cycle_ticks, windows]);
+        const { windows, window_cycle_ticks } = withSpareWindows(this.plan, exact, spare), key = JSON.stringify([window_cycle_ticks, windows]);
         if (this.seen.has(key)) return null;
         this.seen.add(key);
         const cycles = Math.max(6, Math.round(this.size.check_cycles * period_ticks / window_cycle_ticks) + 4);
         const candidate: Candidate = { order: this.candidates.length, place, window_length, spare, windows, window_cycle_ticks, cycles,
-            starts_held: 0, holds: false, recovers: false, closes_kits: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null };
+            starts_held: 0, holds: false, recovers: false, completes_transfer_groups: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null };
         this.candidates.push(candidate);
         for (let start = 0; start < this.size.starts; start++) {
             const { holds, misses, wakeups } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts), counts_wakeups: this.counts_wakeups && start === 0 });
@@ -279,19 +279,22 @@ export class ClockChecks {
         return candidate;
     }
 
-    /** Whether a clock holds, recovers and leaves no open kit standing. The kits are asked last, since they take the most work. No where the limit comes first. */
+    /**
+     * Whether a clock holds, recovers and leaves no machine with a part of a transfer group.
+     * The transfer groups are asked last, since they take the most work. No where the limit comes first.
+     */
     isGood(candidate: Candidate): boolean {
         if (!candidate.holds || !candidate.recovers) return false;
-        candidate.closes_kits ??= unlessLimited(() => this.closesKits(candidate, ({ start, stop }) =>
+        candidate.completes_transfer_groups ??= unlessLimited(() => this.completesTransferGroups(candidate, ({ start, stop }) =>
             stop ? this.recoversFrom(candidate, stop) : this.run(candidate, candidate.cycles, { start }).holds));
-        return candidate.closes_kits;
+        return candidate.completes_transfer_groups;
     }
 
-    /** Starts the clock just after each hand of the open kits, and ends a stop of the output and one of the item there. `holds` walks the clock so. */
-    closesKits({ windows, window_cycle_ticks }: Candidate, holds: (from: WalkStart) => boolean): boolean {
+    /** Starts the clock just after each hand of the transfer groups, and ends a stop of the output and one of the item there. `holds` walks the clock so. */
+    completesTransferGroups({ windows, window_cycle_ticks }: Candidate, holds: (from: WalkStart) => boolean): boolean {
         const { model, judged } = this.plan;
         const from = CYCLES_BEFORE_STOP * window_cycle_ticks, earliest = from + this.stop_ticks, inserters = new Set(judged), asked = new Set<number>();
-        return kitMoments(model, this.kits, windows, window_cycle_ticks, this.size.kit_moments).every(({ item, tick }) => {
+        return transferMoments(model, this.transfer_groups, windows, window_cycle_ticks, this.size.transfer_moments).every(({ item, tick }) => {
             const stop = { from, to: earliest + mod(tick - earliest, window_cycle_ticks) };
             if (!asked.has(tick)) {
                 asked.add(tick);
