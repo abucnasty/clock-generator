@@ -208,9 +208,9 @@
    "cause": "same_tick_store",
    "kind": "starts",
    "clocks": {
-    "containers-container-car-mixed": 4,
-    "containers-container-tank-mixed": 4,
-    "containers-container-wagon-legendary-mixed": 4
+    "containers-container-car-mixed": 3,
+    "containers-container-tank-mixed": 3,
+    "containers-container-wagon-legendary-mixed": 3
    }
   },
   {
@@ -301,12 +301,12 @@
    "kind": "starts",
    "clocks": {
     "config-LITHIUM_PLATE_80_SILO_CHEST": 1,
-    "pickup-same-item-turbo-straight-belt-backed": 2,
-    "pickup-same-item-turbo-straight-belt-moving": 2,
-    "pickup-same-item-turbo-underground-entrance-backed": 2,
-    "pickup-same-item-turbo-underground-entrance-moving": 2,
-    "pickup-same-item-turbo-underground-exit-backed": 2,
-    "pickup-same-item-turbo-underground-exit-moving": 2
+    "pickup-same-item-turbo-straight-belt-backed": 1,
+    "pickup-same-item-turbo-straight-belt-moving": 1,
+    "pickup-same-item-turbo-underground-entrance-backed": 1,
+    "pickup-same-item-turbo-underground-entrance-moving": 1,
+    "pickup-same-item-turbo-underground-exit-backed": 1,
+    "pickup-same-item-turbo-underground-exit-moving": 1
    }
   },
   {
