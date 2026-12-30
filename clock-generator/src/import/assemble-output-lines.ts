@@ -34,9 +34,10 @@ export interface OutputLinesWalk {
 
 
 /**
- * The config belt, lane and transport line that a line of the output lines ends on. `belt` is null where the import has no
- * belt row for the line (a splitter output that no inserter touches); `lane` is null where the belt's lanes have no entry for
- * the transport line (lanes `[2]`: transport line 1)
+ * The config belt, lane and transport line that a line of the output lines ends on. Belts that no inserter touches have no
+ * belt row: past a splitter, the end stands for a lane of a row before it, since the splitter passes that lane on. `belt` is
+ * null where no row can stand for the end; `lane` is null where the belt's lanes have no entry for the transport line (lanes
+ * `[2]`: transport line 1)
  */
 export interface OutputLineSource {
     belt: number | null;

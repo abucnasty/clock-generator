@@ -132,7 +132,9 @@ it("cuts the lanes of a pasted row at the entrances of the copies that are left 
     expect(row_of_eight.copies).toBe(8);
     const item = { name: "automation-science-pack", quality: "normal" } as const;
     const build = sample("automation/automation-240", { selection: row_of_eight.units, setpoint: { item, copies: 1 } });
-    const plan = planRepeatedUnitConversion(ConfigSchema.parse(pasteConfigOf(build, { item, copies: 1, items_per_second: 200 })) as Config);
+    // the conversion refuses copies that share an outlet of the output lines, as these eight do; the entrances are of the input lanes alone
+    const pasted = pasteConfigOf({ ...build, output_lines: null }, { item, copies: 1, items_per_second: 200 });
+    const plan = planRepeatedUnitConversion(ConfigSchema.parse(pasted) as Config);
     if (plan.kind !== "available") throw new Error(plan.reason.message);
     expect(plan.copies).toBe(8);
     const endsAt = (copies: number) => {
