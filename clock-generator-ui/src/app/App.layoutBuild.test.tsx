@@ -13,6 +13,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
+import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -514,7 +515,7 @@ it('shows the same selection in Layout, List and Diagram, where nothing can be a
 
 it('takes what a part puts in each slot, without a change to the frame', async () => {
     const RateMark = ({ entity }: { entity: EditorEntity }) => { const { rate_view } = useEditor(); return entity.kind === 'machine' ? <>mark {rate_view}</> : null; };
-    const WholeBuild = () => { const { showWhole } = useEditor(); return <button onClick={showWhole}>Whole build</button>; };
+    const WholeBuild = () => { const { showWhole } = useEditor(); return <button onClick={showWhole}>Show it all</button>; };
     const Rates = () => { const { rate_view, setRateView } = useEditor(); return <button onClick={() => setRateView('target')}>Rates {rate_view}</button>; };
     const seen: string[] = [];
     const now = await openCable({
@@ -540,7 +541,7 @@ it('takes what a part puts in each slot, without a change to the frame', async (
     const { look, setLook } = now();
     await act(async () => { setLook({ ...look, machines: { ...look.machines, speed: true } }); });
     expect(now().look.machines).toEqual({ ...look.machines, speed: true });
-    await click(inEditor().getByText('Whole build'));
+    await click(inEditor().getByText('Show it all'));
 
     // a layer is asked once it is on, also with what the pointer is on in the register
     expect(seen).toEqual([]);
@@ -818,4 +819,212 @@ it('keeps a half-typed rate while the settings or the List take its place, and a
     expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: 4, counts: 'destroyed' });
     await act(async () => { fireEvent.change(rate(), { target: { value: '7/2' } }); });
     expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: { numerator: 7, denominator: 2 }, counts: 'destroyed' });
+});
+
+/** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */
+async function reload() {
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+}
+const inLayers = () => within(document.querySelector<HTMLElement>('[role="dialog"][aria-label="Layers"]')!);
+const layer = (name: string) => inLayers().getByLabelText(name) as HTMLInputElement;
+
+it('switches each layer of the picture, keeps it after a reload, and puts all of them back but the rates', async () => {
+    const now = await openCable();
+    await click(button('At target'));
+    await click(button('Layers'));
+    const switches = ['Belt contents', 'Direction', 'Underground links', 'Belt numbers', 'Route colors', 'Stack sizes', 'Modules', 'Crafting speed', 'Productivity', 'Items per second', 'Drop arrows', 'Pickup points'];
+    const on = () => switches.filter(name => layer(name).checked);
+    const at_first = ['Belt contents', 'Direction', 'Underground links', 'Belt numbers', 'Items per second', 'Drop arrows'];
+    expect(on()).toEqual(at_first);
+    for (const name of [...switches, 'All beacons', 'Hand size']) await click(layer(name));
+    const turned = { belts: { items: false, direction: false, links: false, numbers: false, colours: true, stacks: true }, inserters: { drops: false, pickups: true, label: 'hand' },
+        machines: { rate: false, modules: true, speed: true, productivity: true }, beacons: 'all' };
+    expect(now().look).toEqual(turned);
+
+    await reload();
+    expect(now().look).toEqual(turned);
+    await click(button('Layers'));
+    expect(on()).toEqual(switches.filter(name => !at_first.includes(name)));
+    expect(layer('All beacons').checked && layer('Hand size').checked).toBe(true);
+    await click(inLayers().getByText('Reset layers'));
+    expect(on()).toEqual(at_first);
+    expect(now().look).toEqual(DEFAULT_LOOK);
+    expect(now().rate_view).toBe('target');
+});
+
+/** What the picture writes from now on */
+function recordTexts() {
+    const texts: string[] = [];
+    const context = new Proxy({}, { get: (_, name) => (...args: unknown[]) => { if (name === 'fillText') texts.push(String(args[0])); return name === 'measureText' ? { width: 10 } : undefined; }, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as never);
+    return texts;
+}
+
+it('draws the picture anew for a layer and for the rates', async () => {
+    const texts = recordTexts();
+    await openCable();
+    await waitFor(() => expect(texts.some(text => /^≤.*\/s$/.test(text))).toBe(true), SLOW);
+    expect(texts.some(text => text.endsWith('×'))).toBe(false);
+    await click(button('Layers'));
+    await click(layer('Crafting speed'));
+    expect(texts.some(text => text.endsWith('×'))).toBe(true);
+    expect(texts).not.toContain('4/s');
+    await act(async () => { fireEvent.keyDown(layer('Crafting speed'), { key: 'Escape' }); });
+    await waitFor(() => expect(inEditor().queryAllByRole('button', { name: 'At target' })).not.toEqual([]), SLOW);
+    await click(button('At target'));
+    await waitFor(() => expect(texts).toContain('4/s'), SLOW);
+});
+
+it('prints the same rate in the picture and the register, at most or at the setpoint, also above what the machine can make', async () => {
+    const now = await openCable();
+    const inRegister = () => inEditor().getAllByRole('button', { name: /^Machine 1/ })[0].querySelector('[data-machine-rate]')!.textContent;
+    const inPicture = () => now().scene.boxes.find(({ kind }) => kind === 'machine')!.rate;
+    await waitFor(() => expect(inPicture()?.most).toBe(true), SLOW);
+    const most = inPicture()!.value;
+    expect(inRegister()).toBe(`≤${Number(most.toFixed(2))}/s`);
+
+    await click(button('At target'));
+    await waitFor(() => expect(inPicture()).toEqual({ value: 4 }), SLOW);
+    expect(inRegister()).toBe('4/s');
+    page.updateSetpoint!('items_per_second', 6000);
+    await waitFor(() => expect(inRegister()).toBe('6000/s'), SLOW);
+    page.updateSetpoint!('items_per_second', Math.ceil(most) * 2);
+    await waitFor(() => expect(inPicture()?.value).toBeCloseTo(Math.ceil(most) * 2, 6), SLOW);
+    expect(inRegister()).toBe(`${Math.ceil(most) * 2}/s`);
+    await click(button('Max'));
+    expect(inPicture()).toEqual({ value: most, most: true });
+});
+
+const surface = () => document.querySelector('[data-route-surface]')!;
+/** Where the middle of an entity is on the page */
+const middleOf = (now: Editor, entity_number: number) => {
+    const { rect } = now.scene.by_key.get(now.entityOf(entity_number)!.key)!, { x, y, zoom } = now.picture()!.camera(), scale = zoom * LAYOUT_TILE_PX;
+    return { clientX: (rect.min_x + rect.max_x) / 2 * scale + x, clientY: (rect.min_y + rect.max_y) / 2 * scale + y, button: 0, pointerId: 1 };
+};
+const clickAt = (at: object) => act(async () => { fireEvent.pointerDown(surface(), at); fireEvent.pointerUp(surface(), at); });
+/** Whether an entity is in the middle of the picture */
+const expectCentred = (now: Editor, entity_number: number) => {
+    const { clientX, clientY } = middleOf(now, entity_number);
+    expect([clientX, clientY]).toEqual([expect.closeTo(now.picture_size.width / 2, 3), expect.closeTo(now.picture_size.height / 2, 3)]);
+};
+
+it('leaves the picture where it is for a selection, and moves it for a double click, Focus, Follow, Whole build and the arrow', async () => {
+    const now = await openCable();
+    const whole = now().picture()!.camera();
+    const [machine, inserter] = (['machine', 'inserter'] as const).map(kind => now().entities.find(entity => entity.kind === kind)!.entity_number);
+    await clickAt(middleOf(now(), inserter));
+    expect(now().selection).toEqual(new Set([inserter]));
+    await click(button('Back'));
+    await click(button(/^Machine 1/));
+    expect(now().selection).toEqual(new Set([machine]));
+    expect(now().picture()!.camera()).toEqual(whole);
+
+    await act(async () => { fireEvent.doubleClick(surface()); });
+    expectCentred(now(), machine);
+    await click(button('Whole build'));
+    expect(now().picture()!.camera()).toEqual(whole);
+    // the row of the first click has made way for the settings when the second one comes
+    await click(button('Back'));
+    const row = button(/^Machine 1/), twice = { clientX: 40, clientY: 300 };
+    await act(async () => { fireEvent.click(row, { ...twice, detail: 1 }); });
+    const back = button('Back');
+    await act(async () => { fireEvent.click(back, { ...twice, detail: 2 }); });
+    expect(back.isConnected).toBe(true);
+    expectCentred(now(), machine);
+
+    // out of sight: the arrow has its name and leads back to it, and the keyboard goes on in the picture
+    expect(document.querySelector('[data-edge-arrow]')).toBeNull();
+    await act(async () => { now().setCamera({ zoom: 2, x: -9000, y: 0 }); });
+    await click(button('Focus Machine 1'));
+    expectCentred(now(), machine);
+    expect(document.activeElement).toBe(document.querySelector('[data-route-diagram]'));
+    expect(document.querySelector('[data-edge-arrow]')).toBeNull();
+
+    await click(button('Follow selection'));
+    await act(async () => { now().select([inserter]); });
+    expectCentred(now(), inserter);
+    await click(button('Whole build'));
+    expect(button('Follow selection').getAttribute('aria-pressed')).toBe('false');
+    await act(async () => { now().select([machine]); });
+    expect(now().picture()!.camera()).toEqual(whole);
+    await click(button('Focus selection'));
+    expectCentred(now(), machine);
+});
+
+it('moves the picture by the overview map with click, drag and arrow keys, and has no map while the whole build is in view', async () => {
+    const now = await openCable();
+    const map = () => inEditor().queryByRole('group', { name: 'Build overview' });
+    expect(map()).toBeNull();
+    const machine = now().entities.find(entity => entity.kind === 'machine')!.entity_number;
+    await act(async () => { now().select([machine]); });
+    await click(button('Focus selection'));
+    await act(async () => { now().setCamera({ ...now().camera!, zoom: 4 }); });
+    const { bounds } = now().scene, { width, height } = now().picture_size;
+    const scale = Math.min(150 / (bounds!.max_x - bounds!.min_x), 100 / (bounds!.max_y - bounds!.min_y));
+    /** A point of the build on the map, which has a border of a pixel */
+    const onMap = (x: number, y: number) => ({ clientX: 1 + (x - bounds!.min_x) * scale, clientY: 1 + (y - bounds!.min_y) * scale, button: 0, pointerId: 1 });
+    const middle = () => { const { x, y, zoom } = now().camera!; return [(width / 2 - x) / zoom / LAYOUT_TILE_PX, (height / 2 - y) / zoom / LAYOUT_TILE_PX]; };
+    const near = ([x, y]: readonly number[]) => [expect.closeTo(x, 3), expect.closeTo(y, 3)];
+    const corner = [bounds!.min_x, bounds!.min_y] as const;
+    await act(async () => { fireEvent.pointerDown(map()!, onMap(bounds!.max_x, bounds!.max_y)); });
+    await act(async () => { fireEvent.pointerMove(map()!, onMap(...corner)); });
+    expect(middle()).toEqual(near(corner));
+    await act(async () => { fireEvent.pointerUp(map()!, onMap(...corner)); });
+    await act(async () => { fireEvent.pointerMove(map()!, onMap(bounds!.max_x, bounds!.max_y)); });
+    expect(middle()).toEqual(near(corner));
+    await act(async () => { fireEvent.keyDown(map()!, { key: 'ArrowRight' }); });
+    expect(middle()).toEqual(near([Math.min(bounds!.max_x, corner[0] + 0.3 * width / 4 / LAYOUT_TILE_PX), corner[1]]));
+    expect(now().camera!.zoom).toBe(4);
+    expect(now().selection).toEqual(new Set([machine]));
+
+    // the place of the keyboard in the picture does not hold the view once the keyboard is on the map or on a button
+    const picture = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    const from = middle();
+    await act(async () => { map()!.focus(); });
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) await act(async () => { fireEvent.keyDown(map()!, { key }); });
+    expect(middle()).toEqual(near([Math.min(bounds!.max_x, from[0] + 0.6 * width / 4 / LAYOUT_TILE_PX), Math.min(bounds!.max_y, from[1] + 0.6 * height / 4 / LAYOUT_TILE_PX)]));
+    // nor does it for the first press on the map, which comes before the focus
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    await act(async () => { fireEvent.pointerDown(map()!, onMap(bounds!.max_x, bounds!.max_y)); fireEvent.pointerUp(map()!, onMap(bounds!.max_x, bounds!.max_y)); });
+    expect(middle()).toEqual(near([bounds!.max_x, bounds!.max_y]));
+    const last = now().entities.at(-1)!.entity_number;
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    await act(async () => { now().select([last]); button('Focus selection').focus(); });
+    await click(button('Focus selection'));
+    expectCentred(now(), last);
+    await click(button('Whole build'));
+    expect(map()).toBeNull();
+});
+
+it('shows the route of the belt that is pointed at, and keeps that of the selected one', async () => {
+    const now = await openCable();
+    const route = () => document.querySelector('[data-belt-route]')?.getAttribute('data-belt-route') ?? null;
+    const belt = now().entities.find(entity => entity.kind === 'belt' && entity.id !== null)!;
+    const at = middleOf(now(), belt.entity_number), away = { clientX: 1, clientY: 1 };
+    await act(async () => { fireEvent.pointerMove(surface(), at); });
+    expect(route()).toBe(`belt:${belt.id}`);
+    await act(async () => { fireEvent.pointerMove(surface(), away); });
+    expect(route()).toBeNull();
+    await clickAt(at);
+    await act(async () => { fireEvent.pointerMove(surface(), away); });
+    expect(route()).toBe(`belt:${belt.id}`);
+    // it makes way for what is in hand, and comes back
+    await act(async () => { now().takeTool('move'); });
+    expect(route()).toBeNull();
+    await act(async () => { now().takeTool(null); });
+    expect(route()).toBe(`belt:${belt.id}`);
+    await act(async () => { now().select([]); });
+    expect(route()).toBeNull();
+
+    // the row that was pointed at goes away with the click, and must not come before what is selected next
+    const row = button(new RegExp(`^${belt.label}`));
+    await act(async () => { fireEvent.pointerEnter(row); });
+    expect(route()).toBe(`belt:${belt.id}`);
+    await click(row);
+    expect(row.isConnected).toBe(false);
+    await act(async () => { now().select([]); });
+    expect(route()).toBeNull();
 });

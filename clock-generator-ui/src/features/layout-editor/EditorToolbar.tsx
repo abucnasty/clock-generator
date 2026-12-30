@@ -1,31 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, Checkbox, FormControlLabel, Popover, ToggleButton } from '@mui/material';
+import { Box, Button, ToggleButton } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
-import Layers from '@mui/icons-material/Layers';
 import NearMe from '@mui/icons-material/NearMe';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { POPOVER_MS } from '@/theme/tokens';
+import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { LayersMenu } from './pictureLayers/LayersMenu';
 import { AddEntityTray } from './placing/AddEntityTray';
-import { entriesOf, useEditor, useEditorParts, type EditorLayer } from './editorPart';
 
 const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, whiteSpace: 'nowrap' } as const;
 
 function BarToggle({ value, on, disabled, onClick, children, ...aria }: { value: string; on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; 'aria-expanded'?: boolean }) {
     return <ToggleButton value={value} selected={on} disabled={disabled} size="small" onClick={onClick} sx={BAR_BUTTON} {...aria}>{children}</ToggleButton>;
-}
-
-function LayersMenu({ layers }: { layers: readonly EditorLayer[] }) {
-    const { layers_on, toggleLayer } = useEditor();
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    return <>
-        <Button size="small" color="inherit" variant="outlined" startIcon={<Layers />} endIcon={<ArrowDropDown />} aria-haspopup="dialog" aria-expanded={anchor !== null}
-            onClick={event => setAnchor(event.currentTarget)} sx={{ ...BAR_BUTTON, textTransform: 'none' }}>Layers</Button>
-        <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            slotProps={{ paper: { role: 'dialog', 'aria-label': 'Layers', sx: { px: 2, py: 1, display: 'flex', flexDirection: 'column' } } }}>
-            {layers.map(({ key, label }) => <FormControlLabel key={key} label={label} control={<Checkbox size="small" checked={layers_on.has(key)} onChange={() => toggleLayer(key)} />} />)}
-        </Popover>
-    </>;
 }
 
 /** The bar above the picture, and under it what Add entity offers */
@@ -34,7 +20,6 @@ export function EditorToolbar() {
     const parts = useEditorParts();
     const tools = entriesOf(parts, part => part.tools);
     const added = tools.filter(tool => tool.adds);
-    const layers = entriesOf(parts, part => part.layers).filter(layer => layer.label !== undefined);
     const in_hand = tools.find(tool => tool.key === editor.tool) ?? null;
     const is_empty = editor.entities.length === 0;
     // open on an empty grid until the user closes it, and closed on any other until the user opens it
@@ -56,7 +41,7 @@ export function EditorToolbar() {
                     {icon && <Box component="span" sx={{ display: 'inline-flex', mr: 0.75 }}><FactorioIcon name={icon} size={18} alt="" /></Box>}{label}
                 </BarToggle>
             ))}
-            {layers.length > 0 && <LayersMenu layers={layers} />}
+            <LayersMenu />
             {entriesOf(parts, part => part.bar_controls).map(control => <control.content key={control.key} />)}
             <Box sx={{ flex: 1 }} />
             {plain('Undo', editor.undo, !editor.can_undo)}

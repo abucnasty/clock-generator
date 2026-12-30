@@ -1,11 +1,11 @@
 import { Box, Button, Link, ToggleButton, Typography } from '@mui/material';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { FIRST_MACHINES } from './placing/palette';
 
 /** What an empty grid offers to begin with */
 function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryExample: () => void }) {
-    const { tool, takeTool } = useEditor();
+    const { tool, takeTool } = useBuildEditor();
     return <Box sx={{ p: 2 }}>
         <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Place the first machine</Typography>
         <Typography variant="body2" sx={{ mt: 0.5, mb: 1.25 }}>Choose a machine, then click a square on the grid.</Typography>
@@ -24,7 +24,7 @@ function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryEx
 
 /** The entities of the build at the left of the picture, by the filter that is open */
 export function Register({ filter, onFilterChange, onPaste, onTryExample }: { filter: string; onFilterChange: (key: string) => void; onPaste: () => void; onTryExample: () => void }) {
-    const editor = useEditor();
+    const editor = useBuildEditor();
     const parts = useEditorParts();
     if (editor.entities.length === 0) return <EmptyRegister onPaste={onPaste} onTryExample={onTryExample} />;
     const filters = entriesOf(parts, part => part.register_filters).map(it => ({ ...it, number: it.count?.(editor) ?? null }))
