@@ -35,7 +35,11 @@ interface LayoutEntityPictureProps {
     /** The camera, where the owner keeps it (null: Fit); absent, the picture keeps its own */
     view?: RouteCamera | null;
     onViewChange?(view: RouteCamera | null): void;
+    /** The camera while the picture fits the build, for what the owner lays over it. Keep the function while it stays the same */
+    onFitted?(camera: RouteCamera): void;
     zoom_slot?: HTMLElement | null;
+    /** The locator is a map that moves the view and shows the selection */
+    map?: boolean;
     ref?: Ref<PictureHandle>;
 }
 
@@ -94,12 +98,13 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, zoom_slot, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
     const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
+    const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
     const [spoken, setSpoken] = useState('');
     const marks = useRef<HTMLCanvasElement | null>(null);
     const moving = useRef<HTMLCanvasElement | null>(null);
@@ -231,6 +236,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             started.end?.();
         };
     }, [used, handle, paintMarks, letGo]);
+    useLayoutEffect(() => { if (view === null) onFitted?.(camera); }, [view, camera, onFitted]);
     useLayoutEffect(() => paintMarks(), [paintMarks, scene, selection, camera, size, layers, ring, options]);
 
     // the layers that move: each frame draws them alone
@@ -425,6 +431,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     return (
         <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, walks ? SELECT_GUIDE : CURSOR_GUIDE].filter(Boolean).join(' ')}
+            locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}
             surface={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: lost, onLostPointerCapture: lost,
                 onPointerLeave: event => { if (press.current === null) session.current.pointer?.(pointerOf(event, 'leave')); } }}>

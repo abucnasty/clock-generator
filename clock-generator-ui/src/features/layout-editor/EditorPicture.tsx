@@ -55,7 +55,7 @@ export function PictureFoot() {
 }
 
 /** The picture of the build with what the parts lay over it. */
-export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize } }: { state: LayoutEditorState }) {
+export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize, setFitted } }: { state: LayoutEditorState }) {
     const editor = useEditor();
     const parts = useEditorParts();
     const { layers_on } = editor;
@@ -68,7 +68,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         observer.observe(frame);
         return () => observer.disconnect();
     }, [frame, setPictureSize]);
-    const { entities, scene, look, camera, setCamera, picture_size } = editor;
+    const { entities, scene, look, camera, setCamera, picture_size, tool, focusSelection } = editor;
     const labelOf = useCallback(({ key }: SceneItem) => {
         const entity = entities.find(it => it.key === key);
         return entity === undefined ? '' : nameOf(entity);
@@ -76,12 +76,14 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
     const buttons = entriesOf(parts, part => part.picture_buttons);
     return <>
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
-        <Box ref={setFrame} data-layout-picture="" sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
+        <Box ref={setFrame} data-layout-picture=""
+            onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
+            sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
-                height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} />
+                height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
-                {buttons.length > 0 && <Box role="group" aria-label="What the picture shows" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                {buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                     {buttons.map(button => <button.content key={button.key} />)}
                 </Box>}
             </Box>

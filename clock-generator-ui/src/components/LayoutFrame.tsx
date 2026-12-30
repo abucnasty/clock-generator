@@ -5,15 +5,16 @@ import Add from '@mui/icons-material/Add';
 import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
 import HighlightAlt from '@mui/icons-material/HighlightAlt';
 import Remove from '@mui/icons-material/Remove';
-import { CORNER_INSET_PX, LOCATOR_BORDER_PX, type LayoutCamera } from '../hooks/useLayoutCamera';
+import { CORNER_INSET_PX, type LayoutCamera } from '../hooks/useLayoutCamera';
 import type { useRouteIcons } from '../hooks/useRouteIcons';
 import { contextOf } from '../utils/layoutCanvas';
-import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
+import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { BeltLabel } from '../utils/layoutBeltLabels';
 import type { PictureLook } from '../utils/layoutLook';
 import { paintRouteScene, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
-import type { RouteScene } from '../utils/layoutRouteScene';
+import type { RouteScene, SceneItem } from '../utils/layoutRouteScene';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
+import { LayoutLocator } from './LayoutLocator';
 
 const FOCUS_OUTLINE = '#4fc3f7';
 export const ZOOM_STEP = 1.25;
@@ -38,15 +39,16 @@ interface LayoutFrameProps {
     guide: string;
     /** The "Draw a box" button, where there is one */
     boxing?: { on: boolean; onToggle(): void };
+    /** The locator moves the view, and marks these items */
+    locator_moves?: { marked: readonly SceneItem[] };
     /** What lies over the canvas */
     children: ReactNode;
 }
 
 /** The picture of a build: its entities on a canvas behind one keyboard stop, the zoom buttons, and the locator while it is cropped */
-export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, surface, cursor, spoken, guide, boxing, children }: LayoutFrameProps) {
-    const { camera, size, locator, viewport, setFrame, setView, zoomStep, zoom_buttons } = at;
+export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, surface, cursor, spoken, guide, boxing, locator_moves, children }: LayoutFrameProps) {
+    const { camera, size, setFrame, setView, zoomStep, zoom_buttons } = at;
     const canvas = useRef<HTMLCanvasElement | null>(null);
-    const locator_canvas = useRef<HTMLCanvasElement | null>(null);
     const spoken_id = useId();
     const guide_id = useId();
 
@@ -56,18 +58,8 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
         if (context !== null) paintRouteScene(context, scene, { camera, ...size }, { look, labels, answers, ...icons });
     }, [scene, camera, size, look, labels, answers, icons]);
 
-    const cropped = viewport !== null;
-    useEffect(() => {
-        const element = locator_canvas.current;
-        if (!cropped || element === null || locator === null) return;
-        const context = contextOf(element, locator);
-        if (context === null) return;
-        context.drawImage(locator.canvas, 0, 0, locator.width, locator.height);
-    // the locator's canvas is mounted while the view is cropped: it is drawn each time it mounts
-    }, [locator, cropped]);
-
     const controls = (
-        <Box ref={zoom_buttons} sx={{ display: 'flex', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1,
+        <Box ref={zoom_buttons} data-picture-cover="" sx={{ display: 'flex', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1,
             ...(zoom_slot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: CORNER_INSET_PX, bottom: CORNER_INSET_PX, flexDirection: 'column' }) }}>
             <IconButton size="small" aria-label="Zoom in" onClick={() => zoomStep(ZOOM_STEP)}><Add fontSize="small" /></IconButton>
             <IconButton size="small" aria-label="Zoom out" onClick={() => zoomStep(1 / ZOOM_STEP)}><Remove fontSize="small" /></IconButton>
@@ -88,12 +80,7 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
                 <span id={spoken_id} aria-live="polite" style={VISUALLY_HIDDEN} data-route-focus="">{spoken}</span>
                 <span id={guide_id} style={VISUALLY_HIDDEN} data-route-guide="">{guide}</span>
             </Box>
-            {viewport !== null && locator !== null && (
-                <Box data-route-locator="" aria-hidden="true" sx={{ position: 'absolute', right: CORNER_INSET_PX, bottom: CORNER_INSET_PX, width: locator.width, height: locator.height, border: `${LOCATOR_BORDER_PX}px solid`, borderColor: 'divider', bgcolor: LAYOUT_GROUND, pointerEvents: 'none' }}>
-                    <canvas ref={locator_canvas} style={{ width: locator.width, height: locator.height, display: 'block' }} />
-                    <Box component="span" data-route-viewport="" sx={{ position: 'absolute', left: viewport.x, top: viewport.y, width: Math.max(2, viewport.width), height: Math.max(2, viewport.height), border: `1.5px solid ${LAYOUT_MARKS.selection.light}` }} />
-                </Box>
-            )}
+            <LayoutLocator scene={scene} at={at} moves={locator_moves} />
             {zoom_slot ? createPortal(controls, zoom_slot) : controls}
         </Box>
     );
