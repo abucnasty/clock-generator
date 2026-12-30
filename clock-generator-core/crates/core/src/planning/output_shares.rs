@@ -231,7 +231,7 @@ pub(super) fn check_equal_transfers(
         for (item, count) in &transfer.items {
             if count.mul(&cycles)?.denominator() != 1.0 {
                 let whole = if build.drills.iter().any(|drill| drill.key == transfer.entity) {
-                    format!("a multiple of {} items", transfer.stack)
+                    format!("a multiple of {} items", transfer.items_per_count)
                 } else {
                     "whole swings".to_string()
                 };
@@ -243,7 +243,7 @@ pub(super) fn check_equal_transfers(
             let duration = arm.pickup_ticks + arm.drop_ticks.clone()? + 2.0 * arm.swing_ticks;
             period.div(&parse(duration)?)?
         } else if let Some(drill) = build.drills.iter().find(|drill| drill.key == transfer.entity) {
-            period.mul(&parse(drill.out_per_tick)?)?.div(&parse(transfer.stack)?)?
+            period.mul(&parse(drill.out_per_tick)?)?.div(&parse(transfer.items_per_count)?)?
         } else {
             return Err(format!("{} is no inserter or drill of the plan", transfer.entity));
         };

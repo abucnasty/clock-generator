@@ -8,7 +8,7 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  * rows are one per edge and one per machine:
  * - an edge that loads a machine moves its share of what the machine's crafts take of its item: the item a craft takes
  *   over what a craft makes, times what the machine makes, split evenly among the inserters that bring it the item, over
- *   the edge's hand (a drill's in DRILL_ITEMS_PER_SWING items). A machine that places a result into the machine supplies
+ *   the edge's hand (a drill's in units of DRILL_PLAN_UNIT items). A machine that places a result into the machine supplies
  *   all of that item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
  * - an edge that fills a container moves its share of what every edge taking from the container moves, split evenly among
  *   the inserters that drop into the container, each at its own hand. What the takers of a destroyed target's results bring
@@ -62,14 +62,14 @@ import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
 
 /**
- * Items a mining drill's "swing" stands for. A drill drops what it mines straight into the machine it faces, with no
- * inserter and no hand, so the number is not any inserter's hand: it is the unit in which the plan counts a drill's
- * output per cycle (swings = items / 16), which sets how many whole drops a base cycle holds and so the cycle's length
- * together with the inserters' hands. It was the hand of the legendary stack inserter that the samples are built with, and
- * it is kept at 16 for every build so that a drill's plan does not move when an inserter's prototype does. Nothing in the
- * game data says what a drill's unit should be; whether it should follow the hand of the inserters beside it is open.
+ * The unit of 16 items in which the plan counts what a mining drill drops. A drill drops what it mines straight into its
+ * sink, with no inserter, no hand and no swing, so the number is not any inserter's hand: it (count = items / 16) sets how
+ * many whole units a base cycle holds and so the cycle's length together with the inserters' hands. It was the hand of the
+ * legendary stack inserter that the samples are built with, and it is kept at 16 for every build so that a drill's plan
+ * does not move when an inserter's prototype does. Nothing in the game data says what a drill's unit should be; whether it
+ * should follow the hand of the inserters beside it is open.
  */
-export const DRILL_ITEMS_PER_SWING = 16;
+export const DRILL_PLAN_UNIT = 16;
 
 /** The planner facts and graph of a build, which the balance is solved over */
 export interface BalanceBuild {
@@ -149,10 +149,10 @@ export interface DestroyedSeed extends SeedBase {
 
 export type BalanceSeed = MadeSeed | FluidSeed | DestroyedSeed;
 
-/** One item an inserter or a drill moves a cycle, in hands */
+/** One item an inserter or a drill moves a cycle, in counts: an inserter's hands, a drill's units of DRILL_PLAN_UNIT items */
 export interface BalancedItem {
     readonly item: ItemRef;
-    readonly hands: Fraction;
+    readonly count: Fraction;
 }
 
 /** What an inserter or a drill moves a cycle */
@@ -167,8 +167,8 @@ export interface BalancedTransfer {
      * inserter or drill that loads a machine of a made target
      */
     readonly needed?: Fraction;
-    /** Its hand of the first item it carries; DRILL_ITEMS_PER_SWING for a drill */
-    readonly hand: number;
+    /** The items of one count: an inserter's hand of the first item it carries; DRILL_PLAN_UNIT for a drill */
+    readonly items_per_count: number;
 }
 
 export interface Balance {
@@ -230,7 +230,7 @@ class Listing {
         for (const added of transfer.items) {
             const at = items.findIndex(it => sameItem(it.item, added.item));
             if (at === -1) items.push({ ...added });
-            else items[at] = { item: added.item, hands: items[at].hands.add(added.hands) };
+            else items[at] = { item: added.item, count: items[at].count.add(added.count) };
         }
         this.by_entity.set(transfer.entity, {
             entity: existing.entity,
@@ -238,7 +238,7 @@ class Listing {
             total: existing.total.add(transfer.total),
             ...(existing.needed === undefined && transfer.needed === undefined ? {}
                 : { needed: (existing.needed ?? existing.total).add(transfer.needed ?? transfer.total) }),
-            hand: existing.hand,
+            items_per_count: existing.items_per_count,
         });
     }
 
@@ -306,7 +306,7 @@ function fuelSuppliersOf(view: BalanceView, node: MachineNode, output_items: Fra
     asked.for_fuel = true;
     for (const entity of inserters) {
         const hands = fuelRatioOf(node, fuel).multiply(output_items).divide(inserters.length).divide(handOf(view, entity, fuel.item));
-        fillersOf(view, entity, hands, [{ item: fuel.item, hands }], listing, asked, []);
+        fillersOf(view, entity, hands, [{ item: fuel.item, count: hands }], listing, asked, []);
     }
     asked.for_fuel = false;
 }
@@ -354,11 +354,11 @@ function loadersOf(
             const ratio = ratios.get(edge.item);
             if (ratio === undefined) continue;
             const hands = ratio.multiply(output_items).divide(inserters_per_item.get(edge.item) ?? 1).divide(edge.hand!);
-            items.push({ item: edge.item, hands });
+            items.push({ item: edge.item, count: hands });
             total = total.add(hands);
         }
         if (items.length > 0) {
-            listing.add({ entity, items, total, hand: handOf(view, entity, items[0].item) });
+            listing.add({ entity, items, total, items_per_count: handOf(view, entity, items[0].item) });
             fillersOf(view, entity, total, items, listing, asked, []);
         }
     }
@@ -368,8 +368,8 @@ function loadersOf(
         const ratio = ratios.get(edge.item);
         if (ratio === undefined) continue;
         const drills = drill_edges.filter(it => sameItem(it.item, edge.item)).length;
-        const hands = ratio.multiply(output_items).divide(drills).divide(DRILL_ITEMS_PER_SWING);
-        listing.add({ entity: edge.entity, items: [{ item: edge.item, hands }], total: hands, hand: DRILL_ITEMS_PER_SWING });
+        const count = ratio.multiply(output_items).divide(drills).divide(DRILL_PLAN_UNIT);
+        listing.add({ entity: edge.entity, items: [{ item: edge.item, count }], total: count, items_per_count: DRILL_PLAN_UNIT });
     }
 }
 
@@ -406,11 +406,11 @@ function fillersOf(
         const maker = view.node.get(source.place) as MachineNode;
         const needed = items.filter(({ item }) => maker.yield.results.some(it => !it.main && sameItem(it.item, item))
             && asked.taker !== undefined && comesFromMachinesAlone(view, asked.taker, item));
-        for (const { item, hands } of needed) {
+        for (const { item, count: hands } of needed) {
             asked.placed.push({ machine: maker.key, item, items: hands.multiply(hand(item)).multiply(perCraftOf(maker)).divide(perCraftOf(maker, item)) });
         }
         const first = items.find(it => !needed.includes(it));
-        if (first !== undefined) ask(asked.machines, maker.key, needed.reduce((rest, it) => rest.subtract(it.hands), total).multiply(hand(first.item)));
+        if (first !== undefined) ask(asked.machines, maker.key, needed.reduce((rest, it) => rest.subtract(it.count), total).multiply(hand(first.item)));
     } else if (source?.kind === "container") {
         if (asked.for_fuel && isConstantSupplyOf(view.node.get(source.place), items[0].item)) return;
         containerFillersOf(view, source.place, hand, items, listing, asked, path);
@@ -449,7 +449,7 @@ function containerFillersOf(
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
-        asked.placed.push({ machine: machine.key, item, items: take.hands.multiply(downstreamHand(item)).divide(sharing(item))
+        asked.placed.push({ machine: machine.key, item, items: take.count.multiply(downstreamHand(item)).divide(sharing(item))
             .multiply(perCraftOf(machine)).divide(perCraftOf(machine, item)) });
     }
     for (const filler of fillers) {
@@ -457,12 +457,12 @@ function containerFillersOf(
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item) || closers.get(take.item)!.includes(filler) || isListedOutput(view, filler, take.item)) continue;
-            const hands = take.hands.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
-            items.push({ item: take.item, hands });
+            const hands = take.count.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
+            items.push({ item: take.item, count: hands });
             total = total.add(hands);
         }
         if (items.length > 0) {
-            listing.add({ entity: filler, items, total, hand: handOf(view, filler, items[0].item) });
+            listing.add({ entity: filler, items, total, items_per_count: handOf(view, filler, items[0].item) });
             fillersOf(view, filler, total, items, listing, asked, path);
         }
     }
@@ -482,8 +482,8 @@ function beltFillersOf(
         if (edge.via !== "placement" || view.node.get(edge.entity)?.kind !== "drill") continue;
         const take = taken.find(it => sameItem(it.item, edge.item));
         if (!take) continue;
-        const hands = take.hands.multiply(downstreamHand(edge.item)).divide(DRILL_ITEMS_PER_SWING);
-        listing.add({ entity: edge.entity, items: [{ item: edge.item, hands }], total: hands, hand: DRILL_ITEMS_PER_SWING });
+        const count = take.count.multiply(downstreamHand(edge.item)).divide(DRILL_PLAN_UNIT);
+        listing.add({ entity: edge.entity, items: [{ item: edge.item, count }], total: count, items_per_count: DRILL_PLAN_UNIT });
     }
     const direct = entitiesOf((view.into.get(belt) ?? []).filter(edge => edge.via === "inserter")).filter(include);
     const fillers = through_splitters === undefined ? direct : [...new Set([...direct, ...[...through_splitters.values()].flat()])];
@@ -497,12 +497,12 @@ function beltFillersOf(
         for (const take of taken) {
             if (!feeds(filler, take.item) || isListedOutput(view, filler, take.item)) continue;
             const sharing = fillers.filter(it => feeds(it, take.item)).length;
-            const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
-            items.push({ item: take.item, hands });
+            const hands = take.count.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
+            items.push({ item: take.item, count: hands });
             total = total.add(hands);
         }
         if (items.length > 0) {
-            listing.add({ entity: filler, items, total, hand: handOf(view, filler, items[0].item) });
+            listing.add({ entity: filler, items, total, items_per_count: handOf(view, filler, items[0].item) });
             fillersOf(view, filler, total, items, listing, asked, path);
         }
     }
@@ -608,20 +608,20 @@ function fueledFromOutside(view: BalanceView, asks: ReadonlyMap<string, Asked>):
 function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransfer | undefined): BalancedTransfer {
     const cycles = without_fuel?.total.get_denominator ?? 1;
     const items = with_fuel.items.map(transfer => {
-        const exact = without_fuel?.items.find(it => sameItem(it.item, transfer.item))?.hands ?? fraction(0);
-        const for_fuel = transfer.hands.toDecimal() - exact.toDecimal();
+        const exact = without_fuel?.items.find(it => sameItem(it.item, transfer.item))?.count ?? fraction(0);
+        const for_fuel = transfer.count.toDecimal() - exact.toDecimal();
         if (for_fuel <= 1e-9) {
-            return { item: transfer.item, hands: exact };
+            return { item: transfer.item, count: exact };
         }
         const parts = Math.max(cycles, exact.get_denominator);
-        return { item: transfer.item, hands: exact.add(fraction(Math.ceil(for_fuel * parts - 1e-9), parts)) };
-    }).filter(it => it.hands.toDecimal() > 0);
+        return { item: transfer.item, count: exact.add(fraction(Math.ceil(for_fuel * parts - 1e-9), parts)) };
+    }).filter(it => it.count.toDecimal() > 0);
     return {
         entity: with_fuel.entity,
         items,
-        total: items.reduce((sum, it) => sum.add(it.hands), fraction(0)),
+        total: items.reduce((sum, it) => sum.add(it.count), fraction(0)),
         needed: with_fuel.total,
-        hand: with_fuel.hand,
+        items_per_count: with_fuel.items_per_count,
     };
 }
 
@@ -639,7 +639,7 @@ function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, l
     const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
     for (const belt of belts) {
         const set = !view.destroyed ? [] : entitiesOf(view.into.get(belt) ?? []).filter(it => isListedOutput(view, it)).flatMap(it =>
-            listing.by_entity.get(it)!.items.map(({ item, hands }) => ({ item, items: hands.multiply(handOf(view, it, item)) })));
+            listing.by_entity.get(it)!.items.map(({ item, count }) => ({ item, items: count.multiply(handOf(view, it, item)) })));
         beltFillersOf(view, belt, () => 1, exportDemandOf(view.node, belt, cycle_ticks, set), listing, direct, [belt],
             filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)) && !(view.destroyed && isListedOutput(view, filler)));
     }
@@ -664,14 +664,14 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
         const swings = seed.output_shares?.get(output.machine) ?? seed.swings;
         for (const taker of output.takers) {
             const hands = swings.multiply(taker.part);
-            listing.add({ entity: taker.entity, items: [{ item: seed.item, hands }], total: hands, hand: taker.hand });
+            listing.add({ entity: taker.entity, items: [{ item: seed.item, count: hands }], total: hands, items_per_count: taker.hand });
         }
         // through containers: the feeders put into them what the takers take out, at their own hands
         if (output.feeders.length > 0) {
             const items_per_feeder = swings.multiply(seed.hand).divide(output.feeders.length);
             for (const feeder of output.feeders) {
                 const hands = items_per_feeder.divide(feeder.hand);
-                listing.add({ entity: feeder.entity, items: [{ item: seed.item, hands }], total: hands, hand: feeder.hand });
+                listing.add({ entity: feeder.entity, items: [{ item: seed.item, count: hands }], total: hands, items_per_count: feeder.hand });
             }
         }
         ask(direct.machines, output.machine, swings.multiply(seed.hand));
@@ -692,7 +692,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                     if (planned === undefined) outlets.push(entity);
                     else {
                         const transfer = planned.items.find(transfer => sameItem(transfer.item, item.item));
-                        if (transfer !== undefined) remaining = remaining.subtract(transfer.hands.multiply(handOf(view, entity, item.item)));
+                        if (transfer !== undefined) remaining = remaining.subtract(transfer.count.multiply(handOf(view, entity, item.item)));
                     }
                 }
                 if (!(remaining.get_numerator > 0) || outlets.length === 0) continue;
@@ -700,7 +700,7 @@ function balanceMade(view: BalanceView, seed: MadeSeed | FluidSeed): Balance {
                 for (const outlet of outlets) {
                     const hand = handOf(view, outlet, item.item);
                     const hands = amount.divide(hand);
-                    listing.add({ entity: outlet, items: [{ item: item.item, hands }], total: hands, hand });
+                    listing.add({ entity: outlet, items: [{ item: item.item, count: hands }], total: hands, items_per_count: hand });
                 }
             }
         }
@@ -715,13 +715,13 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
         const node = view.node.get(destroying.machine) as MachineNode;
         for (const entity of destroying.bringing) {
             const hands = seed.hands.divide(destroying.bringing.length);
-            listing.add({ entity, items: [{ item: seed.item, hands }], total: hands, hand: handOf(view, entity, seed.item) });
+            listing.add({ entity, items: [{ item: seed.item, count: hands }], total: hands, items_per_count: handOf(view, entity, seed.item) });
         }
         for (const result of destroying.results) {
             const per_taker = perCraftOf(node, result.item).multiply(destroying.crafts).divide(result.takers.length);
             for (const taker of result.takers) {
                 const hands = per_taker.divide(handOf(view, taker, result.item));
-                listing.add({ entity: taker, items: [{ item: result.item, hands }], total: hands, hand: handOf(view, taker, result.item) });
+                listing.add({ entity: taker, items: [{ item: result.item, count: hands }], total: hands, items_per_count: handOf(view, taker, result.item) });
             }
         }
         // its other ingredients and fuel, as any machine's making what these crafts make
@@ -753,7 +753,7 @@ function askLessOf(view: BalanceView, listing: Listing, direct: Asked): void {
         const place = nodeKeyOf(view.edges_of.get(entity)![0].to);
         const set = items.filter(({ item }) => isListedOutput(view, entity, item) && sharesRest(view, place, item));
         if (set.length === 0) continue;
-        containerFillersOf(view, place, item => handOf(view, entity, item), set.map(({ item, hands }) => ({ item, hands: hands.multiply(-1) })), listing, direct, []);
+        containerFillersOf(view, place, item => handOf(view, entity, item), set.map(({ item, count: hands }) => ({ item, count: hands.multiply(-1) })), listing, direct, []);
     }
 }
 
@@ -766,5 +766,5 @@ export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: Balanc
 /** The cycles of the window cycle: the lcm of the denominators of every hand a cycle, those of `ignored_items` left out */
 export function windowCycleCyclesOf(transfers: readonly BalancedTransfer[], ignored_items: readonly ItemRef[] = []): number {
     return transfers.flatMap(it => it.items).filter(it => !ignored_items.some(item => sameItem(item, it.item)))
-        .reduce((lcm, it) => lcm / gcdNumberSigned(lcm, it.hands.get_denominator) * it.hands.get_denominator, 1);
+        .reduce((lcm, it) => lcm / gcdNumberSigned(lcm, it.count.get_denominator) * it.count.get_denominator, 1);
 }

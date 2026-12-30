@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import { fraction } from "../../data-types/fraction";
 import type { PlannerNode } from "../../data-types/planner-facts";
-import { balance, type BuildModel, type HandsByItem, type ModelInserter } from "./build-model";
+import { balance, type BuildModel, type TransfersByItem, type ModelInserter } from "./build-model";
 
 const ORE = "iron-ore|normal", PLATE = "iron-plate|normal";
 
@@ -26,7 +26,7 @@ const lineWith = (maker: PlannerNode): Pick<BuildModel, "nodes" | "inserters"> =
         inserter("inserter:3", "chest:2", "chest:3", PLATE),
     ],
 });
-const handsOf = (ore: number, made: number, taken: number): HandsByItem => new Map([
+const handsOf = (ore: number, made: number, taken: number): TransfersByItem => new Map([
     ["inserter:1", new Map([[ORE, fraction(ore)]])], ["inserter:2", new Map([[PLATE, fraction(made)]])], ["inserter:3", new Map([[PLATE, fraction(taken)]])],
 ]);
 

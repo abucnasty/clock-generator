@@ -2,4 +2,4 @@
 export { assertFeasible, feasibilityOf, graphOf } from "./feasibility/assert-feasible";
 export { exact } from "./feasibility/demand";
 export type { GroupUtilization } from "./feasibility/utilization";
-export { balanceBuildOf, balanceOf, DRILL_ITEMS_PER_SWING, type Balance } from "./balance";
+export { balanceBuildOf, balanceOf, DRILL_PLAN_UNIT, type Balance } from "./balance";

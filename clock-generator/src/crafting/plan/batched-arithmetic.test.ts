@@ -113,7 +113,7 @@ function gears({ window = 64, speed = 1, feed = fraction(2), output = fraction(1
         fractional_swings_enabled: false, terminal_swing_count_overridden: false,
     };
     const setHands = (entity: typeof filler, item_name: string, count: ReturnType<typeof fraction>) => transfers.set(entity.entity_id, {
-        entity, item_transfers: [{ item_name: itemRef(item_name), transfer_count: count }], total_transfer_count: count, stack_size: entity.metadata.stack_size,
+        entity, item_transfers: [{ item_name: itemRef(item_name), transfer_count: count }], total_transfer_count: count, items_per_count: entity.metadata.stack_size,
     });
     setHands(filler, "iron-plate", feed);
     if (taker !== undefined) setHands(taker, "iron-gear-wheel", output);

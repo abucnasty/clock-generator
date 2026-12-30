@@ -26,7 +26,7 @@ describe("trimEndsToAvoidBackSwingWakeLists", () => {
             entity: inserter,
             item_transfers: [{ item_name: { name: "jelly", quality: "normal" }, transfer_count: fraction(4) }],
             total_transfer_count: fraction(4),
-            stack_size: 16,
+            items_per_count: 16,
         }]]);
         const trim = (transfers: InventoryTransfer[], window_cycle_ticks?: number) => InventoryTransferHistory
             .trimEndsToAvoidBackSwingWakeLists(new InventoryTransferHistory(new Map([[inserter.entity_id, transfers]])), registry, plan, window_cycle_ticks)

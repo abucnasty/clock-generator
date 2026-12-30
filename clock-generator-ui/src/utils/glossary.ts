@@ -19,7 +19,7 @@ export interface GlossaryEntry {
 
 export type GlossaryId =
     | 'swing'
-    | 'swing-plan'
+    | 'transfer-plan'
     | 'item-transfer'
     | 'source-and-sink'
     | 'inventory'
@@ -122,7 +122,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         instead_of: 'trip, "hand" for a trip, "swing" for a drill',
     },
     {
-        id: 'swing-plan',
+        id: 'transfer-plan',
         term: 'transfer plan',
         definition: 'The swings of each inserter and the items of each drill in one period.',
         instead_of: 'swing plan',

@@ -45,7 +45,7 @@ function exported(windows: [EntityId, Window[]][]) {
     const entity_transfer_map = EntityTransferCountMap.fromEntries([arm, other_arm].map(id => {
         const entity = registry.getEntityByIdOrThrow(id);
         if (!Entity.isInserter(entity)) throw new Error("Expected a planned inserter");
-        return [id, { entity, item_transfers: [], total_transfer_count: fraction(1), stack_size: 1 }];
+        return [id, { entity, item_transfers: [], total_transfer_count: fraction(1), items_per_count: 1 }];
     }));
     const history = new InventoryTransferHistory(new Map(windows.map(([id, ranges]) => [id, ranges.map(({ start, end }) => ({
         item_name: itemRef(EntityId.isDrill(id) ? "iron-ore" : "bioflux"), amount: 1, tick_range: OpenRange.from(start, end) }))])));

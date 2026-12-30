@@ -59,15 +59,15 @@ export interface BuildModel {
     readonly placements: readonly ModelPlacement[];
 }
 
-/** The hands of an output cycle, by the id of the inserter or drill and then by item. They can be fractions. */
-export type HandsByItem = Map<string, Map<string, Fraction>>;
+/** The counts of an output cycle, by the id of the inserter or drill and then by item: hands, or a drill's units of 16 items. They can be fractions. */
+export type TransfersByItem = Map<string, Map<string, Fraction>>;
 
 interface BuildFlows {
     /** The ticks of one output cycle */
     readonly ticks: Fraction;
     /** The output cycles until every inserter has made whole hands */
     readonly cycles: number;
-    readonly hands: HandsByItem;
+    readonly hands: TransfersByItem;
 }
 
 /** An item with its quality as a text, to compare items and to use them as keys of a map */
@@ -99,7 +99,7 @@ export function flowsOf(config: Config): BuildFlows {
     const cycles = EntityTransferCountMap.lcm(plan.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
     const ticks = composedPeriod(plan.total_duration_ticks, 1, target.exact_setpoint);
 
-    const hands: HandsByItem = new Map();
+    const hands: TransfersByItem = new Map();
     for (const [id, { item_transfers }] of plan.entity_transfer_map) {
         const items = new Map<string, Fraction>();
         for (const { item_name, transfer_count } of item_transfers) {
@@ -185,7 +185,7 @@ const MAX_BALANCE_DEPTH = 20;
  * begins at the containers and goes against the flow. Machines that make their own ingredients are left out, since their
  * demand depends on itself. Returns a line for each supply that it changed.
  */
-export function balance(model: Pick<BuildModel, "nodes" | "inserters">, hands: HandsByItem): string[] {
+export function balance(model: Pick<BuildModel, "nodes" | "inserters">, hands: TransfersByItem): string[] {
     const inserters = model.inserters.filter(it => hands.has(it.id));
     const changes: string[] = [];
 
