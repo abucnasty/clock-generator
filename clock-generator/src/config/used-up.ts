@@ -6,6 +6,7 @@ import { filtersExclude } from "./inserter-filters";
 import { chestAsModelled } from "./modelled-chest";
 import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import type { Config } from "./schema";
+import { sharedRoomOf } from "./shared-room";
 import { burns, machineFuelOf } from "./supplied-fuel";
 
 /**
@@ -31,8 +32,8 @@ export function silosThatMayFill(config: Config): SiloThatMayFill[] {
         const silo = RocketSiloChest.fromConfig(row);
         // an item that is too heavy for the rocket stays in the hand
         const cargo = itemsChestMayHold(config, row.id).filter(item => silo.getCapacity(item) > 0);
-        // a single cargo takes no room from another
-        if (cargo.length < 2) return [];
+        // a rocket lifts any cargo and keeps room for none
+        if (sharedRoomOf(cargo, { free: true, kept_for: [] }) === null) return [];
         const untaken = untakenItems(config, silo, cargo);
         const drilled = drills.some(({ target }) => target.type === "chest" && target.id === row.id);
         const unproven = untaken.length === 0 && drilled ? cargo.filter(item => !isUsedUp(config, item, row.id)) : [];
