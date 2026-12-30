@@ -6,7 +6,7 @@ import { gcdNumberSigned } from '../../data-types/fraction';
 import type { Ratio } from '../../entities/traits/ratio';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from '../../entities';
-import { DRILL_ITEMS_PER_SWING } from '../plan';
+import { DRILL_PLAN_UNIT } from '../plan';
 import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '../sequence/cycle/swing-counts';
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
 import type { GuardedTaker } from '../plan/unclocked-run-types';
@@ -725,7 +725,7 @@ export function roundRobinPollingPlan(
         const transfer = transfers.get(drill.entity_id.id);
         if (transfer === undefined) refuse(`${drill.entity_id.id} is not in the transfer plan`);
         const sink = entity_registry.getEntityByIdOrThrow(drill.sink_id) as Machine;
-        const mined = transfer.item_transfers.reduce((sum, item) => sum + item.transfer_count.toDecimal(), 0) * recipe_lcm * DRILL_ITEMS_PER_SWING;
+        const mined = transfer.item_transfers.reduce((sum, item) => sum + item.transfer_count.toDecimal(), 0) * recipe_lcm * DRILL_PLAN_UNIT;
         const group = group_of.get(drill.sink_id.id)!;
         drill_ticks.set(group, Math.max(drill_ticks.get(group) ?? 0, drillWindowTicks(drill, sink, mined)));
     }

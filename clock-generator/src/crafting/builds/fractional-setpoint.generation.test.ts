@@ -29,7 +29,7 @@ it("generates one output hand per 105/4 ticks at the entered gear setpoint", () 
     expect(ratioOf(plan.total_duration_ticks)).toEqual({ numerator: 105, denominator: 4 });
     expect(made.subtick?.clock).toEqual({ window_cycle_ticks: 105, scale: 4 });
     const output = [...plan.entity_transfer_map.entries()].find(([id]) => id.id === "inserter:2")?.[1];
-    expect(output?.stack_size).toBe(1);
+    expect(output?.items_per_count).toBe(1);
     expect(output && ratioOf(output.total_transfer_count)).toEqual({ numerator: 1, denominator: 1 });
     expect(made.used_terminal_swing_count).toBe(1);
     expect(made.stability_check.expected_output_items).toBe(1);

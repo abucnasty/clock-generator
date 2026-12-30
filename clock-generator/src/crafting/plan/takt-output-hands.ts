@@ -73,7 +73,7 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
         const count = transfer?.item_transfers.find(it => sameItem(it.item_name, item))?.transfer_count;
         if (transfer === undefined || count === undefined) return { inserter, item, hands: 0, items: 0 };
         const hands = count.multiply(run.recipe_lcm);
-        return { inserter, item, hands: hands.toDecimal(), items: hands.multiply(transfer.stack_size).toDecimal() };
+        return { inserter, item, hands: hands.toDecimal(), items: hands.multiply(transfer.items_per_count).toDecimal() };
     });
 }
 

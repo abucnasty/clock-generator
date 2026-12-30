@@ -37,10 +37,10 @@ const divisorOf = (a: number, b: number): number => b === 0 ? a : divisorOf(b, a
 
 /**
  * What an entity moves in a whole period, from its count in one of the equal parts: 15/4 in each of 4 parts is
- * "15 swings", 3/2 in one part stays "3/2 swings". A drill has no swings: its count is in units of `stack_size` items.
+ * "15 swings", 3/2 in one part stays "3/2 swings". A drill has no swings: its count is in units of `items_per_count` items.
  */
-function swingsEachPeriod({ entity_type, stack_size }: SerializableTransferPlan['entities'][number], { numerator, denominator }: { numerator: number; denominator: number }, parts: number): string {
-    const [total, unit] = entity_type === 'drill' ? [numerator * parts * stack_size, 'item'] : [numerator * parts, 'swing'];
+function eachPeriodText({ entity_type, items_per_count }: SerializableTransferPlan['entities'][number], { numerator, denominator }: { numerator: number; denominator: number }, parts: number): string {
+    const [total, unit] = entity_type === 'drill' ? [numerator * parts * items_per_count, 'item'] : [numerator * parts, 'swing'];
     const divisor = divisorOf(total, denominator);
     const [amount, of] = [total / divisor, denominator / divisor];
     return `${amount}${of === 1 ? '' : `/${of}`} ${unit}${amount === 1 && of === 1 ? '' : 's'}`;
@@ -60,7 +60,7 @@ function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelP
                 </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ p: 0 }}>
-                <ScrollX label={SCROLL_REGION_NAMES.swingPlan}>
+                <ScrollX label={SCROLL_REGION_NAMES.transferPlan}>
                 {/* from 600px up the columns keep their widths; below it they shrink to their content, with less padding, so that
                     the table stays on screen on a phone (the box scrolls, with an edge fade, only when it still cannot fit) */}
                 <Table size="small" sx={{ '& th, & td': { px: { xs: 0.75, sm: 2 } } }}>
@@ -110,7 +110,7 @@ function TransferPlanPanelComponent({ transfer_plan, parts }: TransferPlanPanelP
                                         </TableCell>
                                         <TableCell align="right">
                                             <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                                                {swingsEachPeriod(entity, transfer, parts)}
+                                                {eachPeriodText(entity, transfer, parts)}
                                             </Typography>
                                         </TableCell>
                                     </TableRow>

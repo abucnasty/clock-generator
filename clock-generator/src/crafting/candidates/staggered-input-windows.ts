@@ -136,7 +136,7 @@ export function outputRelationOf(
  */
 export function ownOutputRelation(arm: Inserter, taker: Inserter, plan: UnclockedRun, service_ticks: number): CircularRun | null {
     const transfer = plan.run.swing_counts.get(arm.entity_id);
-    if (transfer === undefined || !transfer.stack_size) return null;
+    if (transfer === undefined || !transfer.items_per_count) return null;
     const hands = Math.ceil(transfer.total_transfer_count.toDecimal() * service_ticks / plan.run.duration.ticks);
     if (hands < 1) return null;
     const length = hands * arm.animation.total.ticks + MARGIN_SHIFT_TICKS;

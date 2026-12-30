@@ -58,7 +58,7 @@ function wholeHands(plan: UnclockedRun, taker: Taker): number | null {
     if (count.get_denominator !== 1) return null;
     const hands = count.get_numerator;
     const per_craft = taker.sink.inputs.get(taker.item)?.consumption_rate.amount_per_craft;
-    if (per_craft === undefined || (hands * transfer.stack_size) % per_craft !== 0) return null;
+    if (per_craft === undefined || (hands * transfer.items_per_count) % per_craft !== 0) return null;
     return hands;
 }
 
@@ -84,7 +84,7 @@ function checkRoutes(plan: UnclockedRun, takers: Taker[]): void {
         const hand = handSizeFor(inserter, item);
         const transfer = plan.run.swing_counts.get(inserter.entity_id)!;
         if (inserter.filtered_items.size !== 1 || !inserter.filtered_items.has(item) || !fullHandOf(inserter.metadata.type).elsewhere
-            || !Number.isSafeInteger(hand) || hand < 1 || hand !== transfer.stack_size) {
+            || !Number.isSafeInteger(hand) || hand < 1 || hand !== transfer.items_per_count) {
             throw unproved(taker, "hand", "the direct route must wait for a whole hand of one planned item");
         }
         const drill = drills.find(other => other.sink_id.id === taker.sink.entity_id.id && sameItem(other.item.name, item));

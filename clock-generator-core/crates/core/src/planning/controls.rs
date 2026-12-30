@@ -111,7 +111,7 @@ fn own_output_cycles(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan,
             let from_machine = b.output_source_of(&plan.output_machines, key)?.is_some_and(|(source, _)| source == *machine);
             if let Some(t) = plan.transfers.iter().find(|t| from_machine && t.entity == *key) {
                 hands = hands.add(&plan.output_hands(t))?;
-                items += plan.output_hands(t).to_decimal() * t.stack;
+                items += plan.output_hands(t).to_decimal() * t.items_per_count;
             }
         }
         let count = hands.mul(&period)?.div(&plan.swings)?.to_decimal().ceil();
@@ -664,7 +664,7 @@ fn planned_hands_and_no_more(f: &Factory, a: &PlanInserter, relative_start: i64)
         return Ok(None);
     }
     let span_ticks = f.plan.ticks_of_cycles(t.total.denominator())?.to_decimal();
-    Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.stack, span_ticks, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
+    Ok(Some(Node::SpanBudget { items: t.total.numerator() * t.items_per_count, span_ticks, exact_span: None, slack: 0.0, span: None, allowed: 0.0, start: relative_start }))
 }
 
 /// A game clock with its own indexed windows. Its duration has no trial exact pair.
@@ -747,7 +747,7 @@ fn feeds_a_late_output_hand_on_its_latch(f: &Factory, t: &Transfer, m: &PlanMach
         }
         return Ok(false);
     };
-    if f.output_cycle(m).hands(count)?.to_decimal() * t.stack <= m.limits[k] + t.stack {
+    if f.output_cycle(m).hands(count)?.to_decimal() * t.items_per_count <= m.limits[k] + t.items_per_count {
         return Ok(false);
     }
     for key in &f.plan.all_output_inserters {

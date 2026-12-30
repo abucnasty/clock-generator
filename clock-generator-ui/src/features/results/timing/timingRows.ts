@@ -174,7 +174,7 @@ const GREY: ItemChartStyle = { color: 'var(--studio-neutral)', pattern: 'diagona
 interface Load { start: number; end: number; item?: ItemRef; picked: number; dropped: number; dropping: boolean }
 
 /**
- * The hand loads of an inserter or drill, from the recording's pickup and drop events: a load starts at a pickup that
+ * The hand loads of an inserter, from the recording's pickup and drop events: a load starts at a pickup that
  * follows a drop and ends at its last drop. A load whose pickups fell before the recording (drops only) starts at its
  * first drop; one still held at the end (pickups only) ends at its last pickup.
  */
@@ -197,7 +197,7 @@ function loadsByEntity(recording: TimelineRecording | null) {
     return by_entity;
 }
 
-/** The recorded swings of an inserter or drill, each in its item's colour */
+/** The recorded swings of an inserter, each in its item's colour */
 function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (item: ItemRef) => string): Bar[] {
     return loads.map(load => {
         const what = load.item ? itemLabel(load.item) : 'items';

@@ -72,7 +72,7 @@
 //! - `update {inserter}`: one inserter's own tick at the tick that stands, outside the update list (`phase_rule`,
 //!   `phase_step`, `inserter_end_of_tick`); its hand `{item, quantity, picked, dropped}`
 //! - `probe_tick {tick, machines?, drills?}`: one consecutive tick in the recorded probes’ machines/inserters/drills order.
-//!   `drill_hold {drill, quantity}`: the observed ore in the drill hand before that probe.
+//!   `drill_hold {drill, quantity}`: the observed ore that the drill holds before that probe.
 //! - `drop_traffic {inserter, tick}`: the positions of the traffic its belt drop lands on (the first), brought up to the
 //!   tick; a list. `seed_drop {inserter, tick, positions, spot_ticks}`: that traffic set to hold those positions; null
 //!
