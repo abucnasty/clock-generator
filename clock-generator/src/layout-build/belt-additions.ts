@@ -51,7 +51,7 @@ export interface GatheredAdditions {
     astray: LineAddition[];
 }
 
-export function gatherBeltAdditions(belts: NonNullable<LayoutBuild["additions"]>["belts"], { line_of_piece, belt_places }: Pick<Places, "line_of_piece" | "belt_places">): GatheredAdditions {
+export function gatherBeltAdditions(belts: NonNullable<LayoutBuild["additions"]>["belts"], { line_of_piece }: Pick<Places, "line_of_piece">): GatheredAdditions {
     const gathered: GatheredAdditions = { agreed: [], questions: [], astray: [] };
     const stated = new Map<string, { line: number; first: LineAddition; values: BeltAdditionQuestion["values"] }>();
     for (const addition of Object.entries(belts ?? {}).flatMap(([at, belt]) => additionsOnPiece(Number(at), belt)).sort((a, b) => a.at - b.at)) {
@@ -70,7 +70,7 @@ export function gatherBeltAdditions(belts: NonNullable<LayoutBuild["additions"]>
     for (const [key, { line, first, values }] of stated) {
         const lane = laneOf(first);
         if (values.length === 1) gathered.agreed.push({ addition: { ...first, at: line }, tiles: values[0].tiles });
-        else gathered.questions.push({ kind: "belt-addition", key, subject: { label: `Belt ${belt_places.get(line) ?? line}`, entity_number: line, ...(lane !== undefined && { lane }) },
+        else gathered.questions.push({ kind: "belt-addition", key, subject: { label: `Belt ${line}`, entity_number: line, ...(lane !== undefined && { lane }) },
             field: first.field, values });
     }
     return gathered;

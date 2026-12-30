@@ -11,12 +11,12 @@ import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from 
 import type { BlueprintEntityRead } from "../import/blueprint-entities";
 import { decodeBlueprintJson } from "../import/decode";
 import { geometryOf } from "../import/geometry";
-import { completedNumbers } from "../import/numbered-ids";
+import { completedNumbers, waitingNumbers } from "../import/numbered-ids";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportList, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
 import { admitWorldEntities, worldOf } from "../import/world";
-import { answersOf, questionField, type Addition } from "./answers";
+import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { withCircuitSet } from "./circuits";
 import { additionKey, isHeldBack, isImportAdditionUsed, withAdditions } from "./rows";
@@ -36,7 +36,7 @@ export interface LayoutBuildRead {
     /** With the additions on its rows, and on those of `whole` where a section is chosen */
     build: ImportBuild;
     questions: (ImportQuestion | BeltAdditionQuestion)[];
-    /** What the generator takes; null while a blocking question is open or the setpoint has no item */
+    /** What the generator takes; null while the setpoint has no item, a blocking question is open, or the import has a cause that blocks a paste (as `missing_circuit_recipes`) */
     config: Config | null;
     belt_tiles: BeltTile[];
     beacons: BeaconArea[];
@@ -67,12 +67,12 @@ function misplacedNumber({ additions, circuit_set, section }: LayoutBuild, prese
     return undefined;
 }
 
-function inputsOf({ setpoint, research, section, additions, numbers }: LayoutBuild, answers: ImportInputs["answers"]): ImportInputs {
+function inputsOf({ setpoint, research, section, additions, numbers }: LayoutBuild, stated: Pick<ImportInputs, "answers" | "lane_values">): ImportInputs {
     const entities = Object.entries(additions?.entities ?? {});
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
-        research, answers, numbers: numbers ?? {},
+        research, ...stated, numbers: numbers ?? {},
         circuit_recipes: Object.fromEntries(entities.flatMap(([key, { recipe }]) => recipe === undefined ? [] : [[key, recipe]])),
         inserterFilters: Object.fromEntries(entities.flatMap(([key, { filters }]) => filters === undefined ? [] : [[key, filters]])),
         // the import narrows a selection to its product only while no item is chosen
@@ -98,6 +98,12 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
         ...(build.fluid_topology && { fluid_topology: build.fluid_topology }),
         research: build.research,
     };
+}
+
+/** Whether something stands open for which the page does not import a paste either */
+function isBlocked({ missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes }: ImportBuild, questions: LayoutBuildRead["questions"]): boolean {
+    return questions.some(question => question.kind === "belt-addition" || isBlockingQuestion(question))
+        || [missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes].some(list => list.length > 0);
 }
 
 /** The import's question about a field of a lane that the user has to settle among the additions first */
@@ -142,26 +148,34 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
     const on_entities = Object.entries(entity_additions).flatMap(([at, addition]) => Object.entries(addition).filter(([, value]) => value !== undefined)
         .map(([field, value]) => ({ on: "entity", at: Number(at), field, value }) as Addition));
 
-    const imported = assembleDecoded({ ...blueprint, entities }, inputsOf(layout_build, answersOf([...on_entities, ...lines])), data);
+    const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines) });
+    const importWith = (asked: ImportInputs) => assembleDecoded({ ...blueprint, entities }, asked, data);
+    const first = importWith(inputs);
+    // as the page asks: a section that offers no choice of a product is read with the setpoint's item
+    const imported = inputs.sectionProduct === undefined || first.kind === "problem" || (first.products?.length ?? 0) > 1 ? first
+        : importWith({ ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(layout_build.setpoint.item !== null && { item: layout_build.setpoint.item }) } });
     if (imported.kind === "problem") return imported;
     const used = new Set<string>();
     const build = {
         ...withAdditions(imported, entity_additions, lines, used),
         whole: imported.whole && withAdditions(imported.whole, entity_additions, lines, used),
     };
-    const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, belts.questions)), ...belts.questions];
+    const place_of = new Map((build.whole ?? build).layout.lines.map(({ first, place }) => [first, place]));
+    const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${place_of.get(question.subject.entity_number)}` } }));
+    const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
+    const waiting = waitingNumbers((build.whole ?? build).layout, new Map(geometry.lines.map(({ first, pieces }) => [first, pieces])));
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));
     const reach_of = new Map(speedsOf(admitted, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
     const asks_sharing = new Set(layout_build.setpoint.copies === 1 ? [] : geometry.lines
         .filter(({ first, sharing }) => places.arm_lines.includes(first) && sharing.some(({ basis }) => basis === "default")).map(line => line.first));
     return {
         kind: "read", build, questions,
-        config: questions.some(question => question.kind === "belt-addition" || isBlockingQuestion(question)) ? null : configOf(build, layout_build),
+        config: isBlocked(build, questions) ? null : configOf(build, layout_build),
         belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
-        numbers: completedNumbers(layout_build.numbers ?? {}, [...build.whole?.entities ?? [], ...build.entities]),
+        numbers: completedNumbers({ ...layout_build.numbers, belts: { ...layout_build.numbers?.belts, ...waiting.belts }, drills: { ...layout_build.numbers?.drills, ...waiting.drills } }, [...build.whole?.entities ?? [], ...build.entities]),
         unused: unusedOf(build, on_entities, belts, used, asks_sharing),
     };
 }

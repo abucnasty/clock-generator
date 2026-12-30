@@ -59,7 +59,7 @@ An item is `{ "name", "quality" }`.
 | `format` | `3` | The file |
 | `name` | text | The build |
 | `blueprint` | JSON | The inner `blueprint` of a blueprint string, as plain JSON. See [The blueprint](#the-blueprint) |
-| `setpoint.item` | item or `null`; necessary | The product of the build. There is no configuration while it is `null` |
+| `setpoint.item` | item or `null`; necessary | The product of the build. There is no configuration while it is `null`, or while a cause that blocks a paste is open |
 | `setpoint.items_per_second` | number or fraction; necessary | All copies together |
 | `setpoint.copies` | whole number, 1 or more; necessary | The build |
 | `setpoint.copy_offset` | `x` and `y` in tiles | The distance to the next copy. When it is left out, the engine uses the distance that it finds in the blueprint |
@@ -94,7 +94,8 @@ An item is `{ "name", "quality" }`.
 The fields from `crafting_speed` to `output_end` are in `additions.entities`. The fields from `flow_direction` to
 `export_rate` are in `additions.belts`.
 
-When a section has both `entities` and a `product`, the engine does not use `setpoint.item` to find the rows.
+When a section has both `entities` and a `product`, and the section makes more than one product, the engine does not use
+`setpoint.item` to find the rows. If the section offers no choice, the engine uses `setpoint.item` and not `product`.
 
 ## The blueprint
 
@@ -172,6 +173,9 @@ When two belts are joined, their tiles can state different values for one field.
 question of the kind `belt-addition`, with each value and its tiles. There is no configuration until the additions agree.
 The same value on more than one tile is not a conflict.
 
+`item` replaces the item that the engine finds on the lane, and `null` makes the lane empty. `sharing` applies to one lane. With more
+than one copy, the engine asks for the sharing of a belt until both lanes state it, unless the blueprint shows it.
+
 A key on a splitter applies to the splitter only, because the import makes each splitter a line of its own.
 
 ## Numbers
@@ -180,7 +184,7 @@ A key on a splitter applies to the splitter only, because the import makes each 
 the number of its belt. The reader gives the completed table back, to save with the build.
 
 - **New row**: a row without an entry gets the highest number of its list plus 1. The table and the rows count for the
-  highest number. New rows get their numbers in the order of the entity numbers.
+  highest number. If the highest number is 1,000,000, the row gets the lowest free number. New rows get their numbers in the order of the entity numbers.
 - **Removed entity**: its entry is not used, and the completed table does not have it. The number is used again only if it
   was the highest. This is a limit of the format: the table does not keep the highest number of the past.
 - **Entity without a row in the list**: its entry is not used, but the completed table keeps it.
@@ -189,6 +193,8 @@ the number of its belt. The reader gives the completed table back, to save with 
 - **Cut belt**: the belt with the lowest entity number among the tiles with that number keeps it. Each other belt gets
   a different number of its own tiles if it keeps one. If not, it counts as a new row.
 - **Second read**: the completed table gives the same numbers again.
+- **Questions**: a question names a belt or a drill by the number of its row. A belt or drill that waits for an answer has no
+  row yet. The completed table has the number that the question names, and the row gets it.
 
 A selected section has the same numbers as the whole blueprint.
 

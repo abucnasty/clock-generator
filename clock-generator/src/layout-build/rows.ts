@@ -46,8 +46,10 @@ function withChestAddition(row: ChestConfig, addition: EntityAddition, used: Use
 }
 
 function withLaneAddition(row: Lane, addition: LaneAddition, used: Used, number: 1 | 2): Lane {
-    const { stack_size, supply_rate, sharing, export_rate, lane_end } = addition;
+    const { item, stack_size, supply_rate, sharing, export_rate, lane_end } = addition;
     const lane = { ...row };
+    // the import had it before it calculated the lengths of the shared lanes
+    if (item !== undefined) { lane.ingredient = item; used("item", number); }
     // no item comes onto an empty lane or leaves it
     const carries = lane.ingredient !== null;
     if (stack_size !== undefined) { lane.stack_size = stack_size; used("stack_size", number); }

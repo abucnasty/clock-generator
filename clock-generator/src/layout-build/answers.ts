@@ -34,7 +34,6 @@ function answerOf(addition: Addition): ImportInputs["answers"][string] | undefin
     switch (addition.field) {
         case "item":
         case "ore":
-        case "sharing":
         case "output_end": return addition.value;
         case "supply_rate":
         case "export_rate": return String(addition.value);
@@ -42,16 +41,25 @@ function answerOf(addition: Addition): ImportInputs["answers"][string] | undefin
     }
 }
 
-/** The answers that additions give. Of two lanes that both answer for their line, lane 1 does. */
+/** What the additions state for a lane before the import calculates with it: each lane its own sharing, where an answer gives one for both */
+export function laneValuesOf(additions: readonly Addition[]): NonNullable<ImportInputs["lane_values"]> {
+    const values: Record<string, NonNullable<ImportInputs["lane_values"]>[string]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "lane" || (addition.field !== "item" && addition.field !== "sharing")) continue;
+        const key = `${addition.at}:${addition.lane}`;
+        values[key] = { ...values[key], [addition.field]: addition.value };
+    }
+    return values;
+}
+
+/** The answers that additions give. The sharing goes to the import by lane (`laneValuesOf`). */
 export function answersOf(additions: readonly Addition[]): ImportInputs["answers"] {
     const answers: Record<string, ImportInputs["answers"][string]> = {};
     for (const [kind, { on, field }] of Object.entries(PLACES)) {
-        for (const addition of additions) {
+        for (const addition of on === "line" ? [] : additions) {
             if (addition.field !== field) continue;
-            const key = on === "lane" && addition.on === "lane" ? `${kind}:${addition.at}:${addition.lane}` : `${kind}:${addition.at}`;
-            if (key in answers && addition.on === "lane" && addition.lane === 2) continue;
             const answer = answerOf(addition);
-            if (answer !== undefined) answers[key] = answer;
+            if (answer !== undefined) answers[addition.on === "lane" ? `${kind}:${addition.at}:${addition.lane}` : `${kind}:${addition.at}`] = answer;
         }
     }
     return answers;

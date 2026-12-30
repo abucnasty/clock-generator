@@ -20,7 +20,25 @@ const CIRCUITS = [at(9, "assembling-machine-3", 11.5, 1.5), ...belts(51, 4, 9.5,
 const ROCKET = [at(20, "electric-mining-drill", 20.5, 1.5, { direction: 8 }), at(24, "cargo-wagon", 20.5, 6, { orientation: 0, inventory: null }),
     arm(25, 22.5, 6.5, { direction: 12 }), at(26, "rocket-silo", 27.5, 6.5)];
 
-const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET], {
+const plateFilter = (index: number, more: Raw = {}) => ({ index, name: "iron-plate", quality: "normal", comparator: "=", ...more });
+/** What the user sets in the blueprint itself: a machine with modules (70) takes from a requester chest and an infinity chest and fills a limited chest, beside a beacon */
+const STORES = [
+    at(70, "assembling-machine-3", 41.5, 1.5, { quality: "rare", recipe: "iron-gear-wheel", recipe_quality: "normal",
+        items: [{ id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }] }),
+    at(71, "requester-chest", 41.5, -1.5, { request_filters: { sections: [{ index: 1, filters: [plateFilter(1, { count: 50 })] }] } }), arm(72, 41.5, -0.5, { override_stack_size: 5 }),
+    at(73, "infinity-chest", 40.5, -1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [plateFilter(1, { count: 200, mode: "at-least" })] } }),
+    at(74, "fast-inserter", 40.5, -0.5, { quality: "epic", use_filters: true, filter_mode: "whitelist", filters: [plateFilter(1)] }),
+    arm(75, 41.5, 3.5), at(76, "steel-chest", 41.5, 4.5, { bar: 5 }),
+    at(77, "beacon", 46.5, 1.5, { items: [{ id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 1, stack: 0 }] } }] }),
+];
+/** Gears (103) that side-load onto a belt (108) with an entrance (109) that has no exit */
+const outputAt = (x: number, first: number) => [
+    at(first, "assembling-machine-3", x + 3.5, 0.5, { recipe: "iron-gear-wheel" }), arm(first + 2, x + 5.5, 0.5, { direction: 12 }),
+    ...[[3, 6.5, 0.5, 8], [4, 5.5, 1.5, 4], [5, 6.5, 1.5, 4]].map(([n, dx, y, direction]) => at(first + n, "turbo-transport-belt", x + dx, y, { direction })),
+    at(first + 6, "turbo-underground-belt", x + 7.5, 1.5, { direction: 4, type: "input" }),
+];
+
+const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET, ...STORES, ...outputAt(50, 103)], {
     name: "Gears",
     setpoint: { item: GEAR, items_per_second: { numerator: 20, denominator: 3 }, copies: 2, copy_offset: { x: 0, y: 20 }, counts: "made" },
     advanced: { terminal_swing_count: 2, search_for_fewer_wake_ups: true, judged_start: "cold" },
@@ -28,7 +46,8 @@ const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET], {
         entities: {
             1: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") },
             9: { recipe: recipeRef("electronic-circuit") },
-            12: { enable_control: { mode: "ALWAYS" as never } },
+            12: { enable_control: { mode: "ALWAYS" as never }, front_end_supply: "kept_fed" },
+            109: { output_end: "shut" },
             57: { filters: [itemRef("electronic-circuit")] },
             20: { ore: ORE, speed_bonus: 1.5, productivity: 30, enable_control: { mode: "AUTO" as never } },
             24: { contents: [{ slot: 1, item: ORE, count: 10 }] },
@@ -36,40 +55,103 @@ const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET], {
         },
         belts: {
             33: { flow_direction: 12, lane_1: { supply_rate: 12, lane_end: "infinite", sharing: "per_copy", stack_size: 3 }, lane_2: { sharing: "shared" } },
-            42: { lane_2: { export_rate: 2, sharing: "shared" } },
-            51: { lane_1: { item: IRON, sharing: "shared" }, lane_2: { item: CABLE } },
+            42: { lane_1: { sharing: "shared" }, lane_2: { export_rate: 2, sharing: "shared" } },
+            106: { lane_1: { sharing: "shared" }, lane_2: { sharing: "shared" } },
+            51: { lane_1: { item: IRON, sharing: "shared" }, lane_2: { item: CABLE, sharing: "shared" } },
         },
     },
     circuit_set: { 9: ["recipe"], 57: ["filters"] },
+    section: { entities: [1, 70, 103], product: GEAR },
 });
+/** The import gives no pickup from the front at the end of a straight belt yet, so no row can take the supply */
+const NOT_READ_YET = [{ entity_number: 12, field: "front_end_supply" }];
 
 describe("what the user added", () => {
     it("is all in the configuration, which the schema accepts", () => {
-        const { config, unused, questions, numbers } = readStored(EVERYTHING);
-        expect({ unused, questions }).toEqual({ unused: [], questions: [] });
+        const { build, config, unused, questions, numbers } = readStored(EVERYTHING);
+        expect({ unused, questions }).toEqual({ unused: NOT_READ_YET, questions: [] });
+        // the gears are the chosen section, and the other units are in the whole blueprint only
+        const all = build.whole!;
+        expect(build.selection).toMatchObject({ units: [1, 70, 103] });
+        expect(config!.machines).toEqual(all.machines.filter(({ recipe }) => recipe.name === "iron-gear-wheel"));
         const row = <Row extends { id?: number }>(rows: readonly Row[], list: keyof typeof numbers, entity: number) => rows.find(({ id }) => id === numbers[list][entity]);
         expect(config!.setpoint).toEqual(EVERYTHING.setpoint);
         expect(config!.overrides).toEqual(EVERYTHING.advanced);
-        expect(row(config!.machines, "machines", 1)).toMatchObject({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") });
-        expect(row(config!.machines, "machines", 9)).toMatchObject({ recipe: recipeRef("electronic-circuit") });
-        expect(row(config!.inserters, "inserters", 12)).toMatchObject({ overrides: { enable_control: { mode: "ALWAYS" } } });
-        expect(row(config!.inserters, "inserters", 57)).toMatchObject({ filters: [itemRef("electronic-circuit")] });
-        expect(row(config!.drills!.configs, "drills", 20)).toMatchObject({ mined_item_name: ORE, speed_bonus: 1.5, productivity: 30, overrides: { enable_control: { mode: "AUTO" } } });
-        expect(row(config!.chests!, "chests", 24)).toMatchObject({ contents: [{ slot: 1, item: ORE, count: 10 }] });
-        expect(row(config!.chests!, "chests", 26)).toMatchObject({ crafting_speed: 2, productivity: 10, contents: [{ item: ORE, count: 10 }] });
-        expect(row(config!.belts, "belts", 33)).toMatchObject({ flow_direction: 12, lanes: [{ supply_rate: 12, lane_end: { kind: "infinite" }, sharing: "per_copy", stack_size: 3 }, { sharing: "shared" }] });
-        expect(row(config!.belts, "belts", 42)).toMatchObject({ strategy: "export", lanes: [{}, { consumption_per_second: 2, sharing: "shared" }] });
-        expect(row(config!.belts, "belts", 51)!.lanes.map(({ ingredient, sharing }) => [ingredient, sharing])).toEqual([[IRON, "shared"], [CABLE, "shared"]]);
+        expect(row(all.machines, "machines", 1)).toMatchObject({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") });
+        expect(row(all.machines, "machines", 9)).toMatchObject({ recipe: recipeRef("electronic-circuit") });
+        expect(row(all.inserters, "inserters", 12)).toMatchObject({ overrides: { enable_control: { mode: "ALWAYS" } } });
+        expect(row(all.inserters, "inserters", 57)).toMatchObject({ filters: [itemRef("electronic-circuit")] });
+        expect(row(all.drills, "drills", 20)).toMatchObject({ mined_item_name: ORE, speed_bonus: 1.5, productivity: 30, overrides: { enable_control: { mode: "AUTO" } } });
+        expect(row(all.chests, "chests", 24)).toMatchObject({ contents: [{ slot: 1, item: ORE, count: 10 }] });
+        expect(row(all.chests, "chests", 26)).toMatchObject({ crafting_speed: 2, productivity: 10, contents: [{ item: ORE, count: 10 }] });
+        expect(row(all.belts, "belts", 33)).toMatchObject({ flow_direction: 12, lanes: [{ supply_rate: 12, lane_end: { kind: "infinite" }, sharing: "per_copy", stack_size: 3 }, { sharing: "shared" }] });
+        expect(row(all.belts, "belts", 42)).toMatchObject({ strategy: "export", lanes: [{}, { consumption_per_second: 2, sharing: "shared" }] });
+        expect(row(all.belts, "belts", 51)!.lanes.map(({ ingredient, sharing }) => [ingredient, sharing])).toEqual([[IRON, "shared"], [CABLE, "shared"]]);
+        expect(build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "109/2", end: "shut" })]) });
+        // the settings that the blueprint holds
+        expect(row(all.machines, "machines", 70)).toMatchObject({ quality: "rare", recipe: recipeRef("iron-gear-wheel") });
+        expect(build.speeds).toBeDefined();
+        expect(row(all.inserters, "inserters", 72)).toMatchObject({ stack_size: 5 });
+        expect(row(all.inserters, "inserters", 74)).toMatchObject({ prototype: "fast-inserter", quality: "epic", filters: [IRON] });
+        expect(row(all.chests, "chests", 73)).toMatchObject({ type: "infinity-chest", remove_unfiltered_items: true });
+        expect(row(all.chests, "chests", 76)).toMatchObject({ type: "buffer-chest", storage_size: 5 });
         expect(ConfigSchema.safeParse(config).error).toBeUndefined();
     });
 
+    it("gives each lane its own sharing before the entrances of the lane are calculated", () => {
+        const under = [...GEARS, at(35, "turbo-underground-belt", 3.5, -1.5, { direction: 4, type: "input" }), at(36, "turbo-underground-belt", 6.5, -1.5, { direction: 4, type: "output" })];
+        const lanesOf = (one: "shared" | "per_copy", two: "shared" | "per_copy") => {
+            const { build, questions, unused } = readStored(buildOf(under, { setpoint: { item: GEAR, items_per_second: 10, copies: 2 },
+                additions: { belts: { 31: { lane_1: { sharing: one }, lane_2: { sharing: two } }, 41: { lane_1: { sharing: "shared" }, lane_2: { sharing: "shared" } } } } }));
+            expect({ questions, unused }).toEqual({ questions: [], unused: [] });
+            return build.belts[0].lanes.map(({ sharing, underground_entrances }) => [sharing, underground_entrances]);
+        };
+        expect(lanesOf("shared", "shared")).toEqual([["shared", [2]], ["shared", [2]]]);
+        expect(lanesOf("per_copy", "shared")).toEqual([["per_copy", undefined], ["shared", [2]]]);
+        expect(lanesOf("shared", "per_copy")).toEqual([["shared", [2]], ["per_copy", undefined]]);
+
+        // one lane says nothing about the other
+        const { questions, build } = readStored(buildOf(under, { setpoint: { item: GEAR, items_per_second: 10, copies: 2 }, additions: { belts: { 31: { lane_2: { sharing: "per_copy" } } } } }));
+        expect(questions.map(({ key }) => key)).toContain("lane-sharing:31");
+        expect(build.belts[0].lanes.map(({ sharing }) => sharing)).toEqual([undefined, "per_copy"]);
+    });
+
+    it("reads a section that has one product by the setpoint's item, also where it names the product", () => {
+        const section = (product: object) => readStored(buildOf([...GEARS, ...outputAt(50, 103)], {
+            setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, section: { entities: [103], ...product }, additions: { entities: { 109: { output_end: "shut" } } } }));
+        const { build, unused, config } = section({ product: GEAR });
+        expect(unused).toEqual([]);
+        expect(config).toEqual(section({}).config);
+        expect(build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "109/2", end: "shut" })]) });
+    });
+
+    it("narrows a section that makes two products to the chosen one", () => {
+        const circuits = CIRCUITS.map(entity => entity.entity_number === 9 ? { ...entity, recipe: "electronic-circuit" } : entity);
+        const { build, config } = readStored(buildOf([...GEARS, ...circuits, ...outputAt(50, 103)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 },
+            section: { entities: [1, 9], product: GEAR }, additions: { belts: { 51: { lane_1: { item: IRON }, lane_2: { item: CABLE } } } } }));
+        expect(build.selection).toMatchObject({ product: GEAR, units: [1] });
+        expect(config!.machines.map(({ recipe }) => recipe.name)).toEqual(["iron-gear-wheel"]);
+    });
+
+    it("replaces the item that the import finds on a lane, also with nothing", () => {
+        const itemsOf = (lane_1: { item: typeof IRON | null; supply_rate?: number }) => {
+            const { build, unused } = readStored(buildOf(GEARS, { additions: { belts: { 31: { lane_1, lane_2: { item: IRON } } } } }));
+            return { items: build.belts[0].lanes.map(({ ingredient }) => ingredient), unused };
+        };
+        expect(readStored(buildOf(GEARS)).build.belts[0].lanes.map(({ ingredient }) => ingredient)).toEqual([IRON, IRON]);
+        expect(itemsOf({ item: null })).toEqual({ items: [null, IRON], unused: [] });
+        expect(itemsOf({ item: ORE })).toEqual({ items: [ORE, IRON], unused: [] });
+        expect(itemsOf({ item: null, supply_rate: 3 })).toEqual({ items: [null, IRON], unused: [{ entity_number: 31, field: "supply_rate", lane: 1 }] });
+    });
+
+    it("gives no configuration while a circuit's recipe is not chosen", () => {
+        const { build, questions, config } = readStored(buildOf([...GEARS, at(9, "assembling-machine-3", 11.5, 1.5)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, circuit_set: { 9: ["recipe"] } }));
+        expect(build.missing_circuit_recipes).toEqual([9]);
+        expect({ questions, config }).toEqual({ questions: [], config: null });
+    });
+
     it("answers how an output line ends, and gives no supply length to a lane that each copy has to itself", () => {
-        const OUTPUT = [
-            at(3, "assembling-machine-3", 3.5, 0.5, { recipe: "iron-gear-wheel" }), arm(5, 5.5, 0.5, { direction: 12 }),
-            ...[[6, 6.5, 0.5, 8], [7, 5.5, 1.5, 4], [8, 6.5, 1.5, 4]].map(([n, x, y, direction]) => at(n, "turbo-transport-belt", x, y, { direction })),
-            at(9, "turbo-underground-belt", 7.5, 1.5, { direction: 4, type: "input" }),
-        ];
-        const { build, unused } = readStored(buildOf(OUTPUT, { additions: { entities: { 9: { output_end: "shut" } } } }));
+        const { build, unused } = readStored(buildOf(outputAt(0, 3), { additions: { entities: { 9: { output_end: "shut" } } } }));
         expect(unused).toEqual([]);
         expect(build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "9/2", end: "shut" })]) });
 
@@ -109,11 +191,11 @@ describe("what the user added", () => {
     it("is named where it changes nothing", () => {
         const { unused } = readStored(buildOf([...GEARS, at(60, "medium-electric-pole", 5.5, 1.5)], { additions: {
             entities: { 60: { crafting_speed: 5 }, 1: { ore: ORE }, 12: { front_end_supply: "kept_fed" }, 13: { output_end: "shut" } },
-            belts: { 1: { lane_1: { stack_size: 2 } }, 43: { lane_1: { item: IRON, export_rate: 2 }, lane_2: { item: GEAR } } },
+            belts: { 1: { lane_1: { stack_size: 2 } }, 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } },
         } }));
         expect(unused).toEqual([
             { entity_number: 1, field: "ore" }, { entity_number: 1, field: "stack_size", lane: 1 }, { entity_number: 12, field: "front_end_supply" },
-            { entity_number: 13, field: "output_end" }, { entity_number: 43, field: "item", lane: 1 }, { entity_number: 43, field: "export_rate", lane: 1 }, { entity_number: 60, field: "crafting_speed" },
+            { entity_number: 13, field: "output_end" }, { entity_number: 43, field: "export_rate", lane: 1 }, { entity_number: 60, field: "crafting_speed" },
         ]);
     });
 });
@@ -131,12 +213,19 @@ describe("the additions of joined belts", () => {
     ])("ask for %s that they do not agree on, in place of the import's own question", (_, belts, question) => {
         const { questions, config, unused } = joined(belts);
         expect(questions).toEqual([{ kind: "belt-addition", ...question }]);
-        expect({ config, unused }).toEqual({ config: null, unused: [] });
+        expect({ config, unused }).toEqual({ config: null, unused: NOT_READ_YET });
+    });
+
+    it("are asked by the number of the belt's row, as is the sharing", () => {
+        const numbers = { belts: { ...Object.fromEntries([31, 32, 33, 34].map(piece => [piece, 2])), ...Object.fromEntries([41, 42, 43, 44].map(piece => [piece, 1])) } };
+        const { questions, build } = readStored(buildOf(GEARS, { numbers, setpoint: { item: GEAR, items_per_second: 10, copies: 2 }, additions: { belts: { 31: { flow_direction: 4 }, 34: { flow_direction: 12 } } } }));
+        expect(questions.map(({ key, subject }) => [key, subject.label])).toEqual([["lane-sharing:31", "Belt 2"], ["lane-sharing:41", "Belt 1"], ["belt-addition:31:0:flow_direction", "Belt 2"]]);
+        expect(build.belts.map(({ id, lanes }) => [id, lanes[1].ingredient])).toEqual([[1, GEAR], [2, IRON]]);
     });
 
     it("ask nothing for the same value twice", () => {
         const { questions, unused } = joined({ 53: { lane_1: { item: IRON } }, 31: { flow_direction: 12 } });
-        expect({ questions, unused }).toEqual({ questions: [], unused: [] });
+        expect({ questions, unused }).toEqual({ questions: [], unused: NOT_READ_YET });
     });
 });
 
@@ -187,6 +276,12 @@ describe("the build of a paste", () => {
         const stored = saved(text, inputs, build);
         expect(JSON.parse(JSON.stringify(stored)).blueprint).toEqual({ ...blueprintOf([...GEARS, lamp], rest), wires: [[62, 5, 1, 5]] });
         expect(readStored(stored).build.ignored).toEqual([{ name: "mod-lamp", count: 1 }]);
+    });
+
+    it.each([{ schedules: [null] }, { stock_connections: [null] }, { schedules: 1, stock_connections: "x", wires: {} }, { schedules: [{ locomotives: 3 }] }])("keeps what the import reads past: %j", more => {
+        const text = encode(blueprintOf(GEARS, more));
+        const { build, inputs } = settle(text);
+        expect(saved(text, inputs, build).blueprint).toMatchObject(more);
     });
 
     it("takes the typed values and the setpoint, and leaves out an answer that the import did not use", () => {

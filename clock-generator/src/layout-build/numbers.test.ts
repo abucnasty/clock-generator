@@ -40,6 +40,23 @@ describe("the stored numbers", () => {
         expect(numbersOf(UNITS, { belts: { ...pieces(41, 45, 4), ...pieces(47, 52, 2), 61: 3 } }).belts).toEqual({ ...pieces(41, 52, 2), ...pieces(61, 72, 3) });
     });
 
+    it("give the lowest free number once the highest is reached, so that the build can be read again", () => {
+        const numbers = numbersOf(UNITS, { inserters: { 2: 1, 12: 1_000_000 } });
+        expect(numbers.inserters).toEqual({ 2: 1, 3: 2, 12: 1_000_000, 13: 3, 22: 4, 23: 5 });
+        expect(numbersOf(UNITS, numbers)).toEqual(numbers);
+    });
+
+    it("name a belt that waits for an answer, and its row has that number once it is answered", () => {
+        // the machine takes two items, so the lanes of its belt are asked
+        const asked = [at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "electronic-circuit" }), arm(2, 1.5, -0.5), arm(3, 1.5, 3.5), ...belts(41, 4, -0.5, -1.5), ...belts(61, 4, -0.5, 4.5)];
+        const { questions, numbers } = readStored(buildOf(asked, { numbers: { belts: { ...pieces(61, 64, 7) } } }));
+        expect(questions.map(({ subject }) => subject.label)).toEqual(["Belt 8", "Belt 8"]);
+        const [iron, cable] = ["iron-plate", "copper-cable"].map(name => ({ name, quality: "normal" as const }));
+        const answered = readStored(buildOf(asked, { numbers, additions: { belts: { 41: { lane_1: { item: iron }, lane_2: { item: cable } } } } }));
+        expect(answered.questions).toEqual([]);
+        expect(answered.numbers.belts).toEqual({ ...pieces(41, 44, 8), ...pieces(61, 64, 7) });
+    });
+
     it("leave the number of a belt that was cut with its lowest piece, and give the others one of their own or a new one", () => {
         const cut = without(46);
         const stored = { ...pieces(41, 45, 1), ...pieces(47, 52, 1), ...pieces(61, 72, 2) };

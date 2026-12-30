@@ -25,7 +25,7 @@ import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
-import { withStoredNumbers } from './numbered-ids';
+import { placesByNumber, withStoredNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
@@ -128,7 +128,7 @@ export function assemble(
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
     const own_places = placesOf(world, geometry, DRILL_TYPES);
-    const places = { ...own_places, ...(cut !== undefined && {
+    const places = inputs.numbers !== undefined ? placesByNumber(own_places, ids, inputs.numbers, geometry.lines, cut) : { ...own_places, ...(cut !== undefined && {
         belt_places: cut.belt_places,
         drill_places: new Map([...own_places.drill_places].map(([n, place]) => [n, cut.drill_places.get(n) ?? place])),
     }) };
@@ -153,7 +153,7 @@ export function assemble(
     const sharing_answer = new Map<number, (typeof SHARING_ANSWERS)[number]>();
     for (const first of arm_lines) {
         const line = line_of.get(first)!;
-        if (!line.sharing.some((s) => s.basis === "default") || !(copies > 1)) continue;
+        if (!line.sharing.some((s, index) => s.basis === "default" && inputs.lane_values?.[`${first}:${index + 1}`]?.sharing === undefined) || !(copies > 1)) continue;
         const key = `lane-sharing:${first}`;
         const answer = own(answers, key);
         const sharing = SHARING_ANSWERS.find(value => !isItemRef(answer) && value === answer);
@@ -168,7 +168,7 @@ export function assemble(
     const export_lanes = cut === undefined ? throttles
         : cut.discovering_products ? [] : cut_lanes.filter(l => l.role === "drops" && !sameItem(l.item, cut_target));
     const throttle_lanes = [...new Set(export_lanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
-        .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== null);
+        .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== null && inputs.lane_values?.[`${first}:${lane}`]?.item !== null);
     const rate_of = new Map<string, number>();
     const by_product_lanes = new Set<string>();
     const asksRate = (first: number, lane: number) => throttle_lanes.some(([f, l]) => f === first && l === lane);
@@ -200,7 +200,7 @@ export function assemble(
     const { paths, folded_ties } = (inputs.setpoint?.copies ?? 1) > 1 ? { paths: new Map<number, PlaceOnPath>(), folded_ties: new Set<number>() }
         : pickupPlacesOf(world, geometry, ids.belts);
     const beltRow = beltRowOf({
-        geometry, paths, copies, answers, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates: rate_of, by_products: by_product_lanes,
+        geometry, paths, copies, answers, lane_values: inputs.lane_values, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates: rate_of, by_products: by_product_lanes,
     });
     const belts: BeltConfig[] = ids.belts.map(beltRow);
 
@@ -421,7 +421,7 @@ export function assemble(
             ([1, 2] as const).forEach((lane) => {
                 const { basis } = line.sharing[lane - 1];
                 // A path in the paste cannot show how externally repeated copies will connect.
-                if ((basis === "unread" || (copies > 1 && basis !== "default")) && !sharing_answer.has(n)) notes.based("unread", "sharing", n, lane);
+                if ((basis === "unread" || (copies > 1 && basis !== "default")) && !sharing_answer.has(n) && inputs.lane_values?.[`${n}:${lane}`]?.sharing === undefined) notes.based("unread", "sharing", n, lane);
             });
         }
     }

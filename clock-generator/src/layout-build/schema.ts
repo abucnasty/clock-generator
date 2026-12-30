@@ -10,6 +10,7 @@ import { FrontEndSupplySchema } from "../config/pickup-capture";
 import { ResearchBlockSchema } from "../config/research-block";
 import { exceedsRatePrecision, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 import { strictObject } from "../config/zod-issues";
+import { HIGHEST_ROW_NUMBER } from "../import/numbered-ids";
 import { OUTPUT_END_ANSWERS } from "../import/outcome";
 import { LAYOUT_BUILD_FORMAT, layoutBuildFormatMessage, layoutBuildFormatProblem } from "./format";
 
@@ -65,8 +66,6 @@ export type BeltAddition = z.infer<typeof BeltAdditionSchema>;
 export const CIRCUIT_KINDS = ["recipe", "filters", "requests", "enabled"] as const;
 export type CircuitKind = (typeof CIRCUIT_KINDS)[number];
 
-/** So that the next numbers after the highest are whole numbers too */
-const HIGHEST_ROW_NUMBER = 1_000_000;
 const row_numbers = byEntity(z.number().int().positive().max(HIGHEST_ROW_NUMBER));
 
 const LayoutBuildSchema = strictObject({

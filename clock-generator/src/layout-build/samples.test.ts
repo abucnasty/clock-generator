@@ -7,14 +7,22 @@ import type { ImportBuild, ImportInputs } from "../import";
 
 const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 
+/** What the page takes, without the numbers that only name a belt or a drill to the user */
+function withoutLabels(build: ImportBuild): unknown {
+    return JSON.parse(JSON.stringify(takenOf(build), (key, value) => key === "label" || key === "place" ? undefined : value));
+}
+
 function expectSameBuild(text: string, change: Partial<ImportInputs>, known: ImportInputs["answers"] = {}): { build: ImportBuild; answers: ImportInputs["answers"] } {
     const { build, inputs } = settle(text, change, known);
     const stored = saved(text, inputs, build);
     const read = readStored(stored);
-    expect(takenOf(read.build)).toEqual(takenOf(build));
+    expect(withoutLabels(read.build)).toEqual(withoutLabels(build));
+    // a question of a paste counts the belts that inserters reach, and one of a build has the number of the row
+    for (const { place, belt } of read.build.layout.lines) if (belt !== null) expect(place).toBe(belt);
     expect(read.unused).toEqual([]);
-    // the same numbers, so a second read is this read again
-    expect(read.numbers).toEqual(stored.numbers);
+    // the numbers of the paste, and those of the belts that wait for an answer; a second read is this read again
+    expect(read.numbers).toMatchObject(stored.numbers!);
+    expect(readStored({ ...stored, numbers: read.numbers })).toEqual(read);
     return { build, answers: inputs.answers };
 }
 

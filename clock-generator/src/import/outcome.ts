@@ -41,6 +41,8 @@ export interface ImportInputs {
     omitRouteGeometry?: true;
     /** The ids that the rows had before, so that a row keeps its number. Without it the ids count up in the order of the entity numbers. */
     numbers?: ImportNumbers;
+    /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
+    lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number] }>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
