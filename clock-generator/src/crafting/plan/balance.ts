@@ -4,12 +4,13 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  * every inserter and drill moves a cycle, and what every machine makes, for the hands a cycle the target's own edges
  * move (the seed: the cycle plan's choice of output swings, or of hands of a destroyed target brought in).
  *
- * The unknowns are the hands a cycle of every edge and the items of its main product each machine makes a cycle. The
+ * The unknowns are the counts a cycle of every edge and the items of its main product each machine makes a cycle. The
  * rows are one per edge and one per machine:
  * - an edge that loads a machine moves its share of what the machine's crafts take of its item: the item a craft takes
- *   over what a craft makes, times what the machine makes, split evenly among the inserters that bring it the item, over
- *   the edge's hand (a drill's in units of DRILL_PLAN_UNIT items). A machine that places a result into the machine supplies
- *   all of that item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
+ *   over what a craft makes, times what the machine makes. For inserters it is split evenly among those that bring the
+ *   machine the item, over the edge's hand. For drills it is split evenly among those that mine the item into the machine,
+ *   over the DRILL_PLAN_UNIT items of one count. A machine that places a result into the machine supplies all of that
+ *   item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
  * - an edge that fills a container moves its share of what every edge taking from the container moves, split evenly among
  *   the inserters that drop into the container, each at its own hand. What the takers of a destroyed target's results bring
  *   there is set, and the others share the rest. Where machines place results into the container (and
@@ -163,7 +164,7 @@ export interface BalancedTransfer {
     readonly items: readonly BalancedItem[];
     readonly total: Fraction;
     /**
-     * Hands a cycle the machine needs, ingredients and fuel together, before the fuel is rounded up; set on every
+     * The count a cycle that the machine needs, ingredients and fuel together, before the fuel is rounded up; set on every
      * inserter or drill that loads a machine of a made target
      */
     readonly needed?: Fraction;
