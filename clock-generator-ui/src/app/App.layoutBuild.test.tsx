@@ -8,6 +8,7 @@ import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorEntity, type EditorPart } from '@/features/layout-editor';
+import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
 import { encodeShareLink } from '@/test/shareLink';
@@ -97,6 +98,7 @@ afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    pageWidth(1024);
 });
 
 const header = () => within(document.querySelector('header')!);
@@ -178,6 +180,37 @@ it('puts the clocks out of date at an edit, before its rows are read, and makes 
 
     await act(async () => { page.layout!.undo(); });
     await waitFor(() => expect(stale()).toBeNull(), SLOW);
+});
+
+it('shows the clocks on the build that they were made for, also after an edit of it', async () => {
+    pageWidth(1920);
+    vi.stubGlobal('ResizeObserver', class {
+        run: (entries: unknown[]) => void;
+        constructor(run: (entries: unknown[]) => void) { this.run = run; }
+        observe() { this.run([{ contentRect: { width: 600, height: 600 } }]); }
+        disconnect() {}
+    });
+    await openPage();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.querySelector('[data-build-dock] [data-route-diagram]')).not.toBeNull(), SLOW);
+    /** What the keys step to on the picture of the clock */
+    const pictured = async () => {
+        const diagram = document.querySelector('[data-build-dock] [data-route-diagram]')!, stops = new Set<string>();
+        for (const key of ['PageDown', 'PageUp']) for (let step = 0; step < 40; step++) {
+            await act(async () => { fireEvent.keyDown(diagram, { key }); });
+            stops.add(document.getElementById(diagram.getAttribute('aria-describedby')!.split(' ')[0])!.textContent!);
+        }
+        return [...stops].sort();
+    };
+    const before = await pictured();
+    expect(before.join()).toContain('Machine 1');
+
+    await act(async () => { page.layout!.edit(build => removeEntities([1])(build, edit_data)); });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    expect(stale()).not.toBeNull();
+    expect(await pictured()).toEqual(before);
 });
 
 it('lets Generate ask again for a read that failed, once its message is gone', async () => {

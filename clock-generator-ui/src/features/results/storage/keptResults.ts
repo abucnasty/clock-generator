@@ -108,7 +108,7 @@ const BYTES_PER_CHARACTER = 2;
 const BYTES_PER_HISTORY_ENTRY = 100;
 const BYTES_PER_CLOCK = 2048;
 /** An entity of the picture of a build on its layout */
-const BYTES_PER_PICTURED_ENTITY = 1024;
+const BYTES_PER_PICTURED_ENTITY = 512;
 
 export function storableResults(results: KeptResults): boolean {
     const { config, key } = results.generatedFor;

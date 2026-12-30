@@ -111,8 +111,12 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             if (extra > RECORD_BYTES_CAP) return;
             // over the cap the picture of the build goes first, then the timelines
             const bytesOf = (kept: KeptResults) => estimateKeptBytes(kept) + extra;
-            const bare = withoutPicture(results);
-            const record = [results, bare, leanResults(results)].find(kept => bytesOf(kept) <= RECORD_BYTES_CAP) ?? leanResults(bare);
+            const fits = (kept: KeptResults) => bytesOf(kept) <= RECORD_BYTES_CAP;
+            let record = fits(results) ? results : withoutPicture(results);
+            if (!fits(record)) {
+                const lean = leanResults(results);
+                record = fits(lean) ? lean : withoutPicture(lean);
+            }
             const bytes = bytesOf(record);
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);

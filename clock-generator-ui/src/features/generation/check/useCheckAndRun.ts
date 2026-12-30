@@ -33,7 +33,7 @@ import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
 import type { useUndo } from '@/hooks/useUndo';
-import type { ValidationState } from '../simulationWorkerState';
+import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
 /** Whether the build is still the one a captured snapshot saw: same opening, revision and form. */
 function sameBuild(a: BuildMutationSnapshot, b: BuildMutationSnapshot): boolean {
@@ -76,7 +76,7 @@ interface UseCheckAndRunArgs {
     isEditing: () => boolean;
     validate: (config: Config) => Promise<CheckOutcome>;
     cancel: () => void;
-    runSimulation: SimulationWorkerState['runSimulation'];
+    runSimulation: UseSimulationWorkerResult['runSimulation'];
     updateOverrides: ReturnType<typeof useConfigForm>['updateOverrides'];
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: ReturnType<typeof useConfigForm>['commitBuildReplacement'];
