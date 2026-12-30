@@ -9,6 +9,7 @@ const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 
 /** The samples with something that has a number and no row, by list: the numbers of a paste close up there, and those of a build do not */
 const WITH_GAPS: Readonly<Record<string, readonly ImportList[]>> = {
+    "gleba/rocket-fuel/rocket-fuel-60-build.blueprint": ["inserters", "belts"],
     "gleba/rocket-fuel/rocket-fuel-60.scaffold": ["inserters", "belts"],
     "science/logistic/logistic-240-build.blueprint": ["belts"],
     "science/logistic/logistic-240-owner-test-build.blueprint": ["belts"],
