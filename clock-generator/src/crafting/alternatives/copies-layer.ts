@@ -5,7 +5,7 @@
  * judged on the whole build as every listed clock is, and one that is unstable there or misses the rate is not listed.
  */
 import type { Config } from "../../config";
-import { equalCopiesOf } from "../../config/repeated-unit-conversion";
+import { equalCopiesOf } from "../../config/equal-copies";
 import type { RegionLift } from "../candidates/region-lift";
 import type { CutToLift } from "./region-layer";
 

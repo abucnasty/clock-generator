@@ -56,13 +56,6 @@ export interface RepeatedUnitConversionOptions {
     /** How many copies to cut the build into, a divisor of the multiplicity; the whole multiplicity by default (one unit), 1 for the whole build */
     split?: number;
 }
-/** One of the equal copies of a build, for a clock that is planned on it and then judged on the whole build (`equalCopiesOf`) */
-export interface EqualCopies {
-    count: number;
-    one_copy: Config;
-    /** Each entity of the one copy ("inserter:3", "belt:1") with its partner in every copy by its key in the build, the kept copy's first */
-    partners: Record<string, string[]>;
-}
 /** How units are compared: `exact` for a build that is planned as copies, `loose` for a clock that the whole build then judges */
 type Pairing = 'exact' | 'loose';
 export type RepeatedUnitConversionResult = RepeatedUnitConversionPlan
@@ -291,7 +284,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
     const private_roles = new Map<string, string>();
     // loose: a belt that nothing takes from, by its place among the unit's own output belts, whichever units share it
     const outputs = pairing === 'loose' ? outputBeltsOf(config) : new Set<string>();
-    const output_roles = new Map<string, number>();
+    const output_roles = new Set<string>();
     const resource = (key: string): Row => {
         const [kind, id] = key.split(':');
         const category = kind === 'belt' ? 'belts' : 'chests';
@@ -308,8 +301,8 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         const key = keyOf(endpoint.type, endpoint.id);
         let label: unknown = local.get(key);
         if (outputs.has(key)) {
-            if (!output_roles.has(key)) output_roles.set(key, output_roles.size);
-            label = { output: output_roles.get(key) };
+            output_roles.add(key);
+            label = { output: [...output_roles].indexOf(key) };
         }
         if (label === undefined) {
             if (analysis.users.get(key)!.size > 1) label = { shared: key, record: resource(key) };
@@ -352,15 +345,11 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
     };
     return { proof: pairing === 'loose' ? looseProof(proof) : proof, places };
 }
-function outputBeltsOf(config: RepeatedUnitSource): Set<string> {
-    const taken = new Set(config.inserters.flatMap(ins => ins.source.type === 'belt' ? [ins.source.id] : []));
-    return new Set(config.belts.filter(belt => !taken.has(belt.id)).map(belt => keyOf('belt', belt.id)));
-}
+const outputBeltsOf = ({ belts, inserters }: RepeatedUnitSource): Set<string> => new Set(belts
+    .filter(belt => !inserters.some(({ source }) => source.type === 'belt' && source.id === belt.id)).map(belt => keyOf('belt', belt.id)));
 /** What the check of the whole build judges, so that units which differ in nothing else can try one clock */
 const LOOSE_DIFFERENCES = ['mirror', 'belt_direction', 'flow_direction', 'lane_end', 'near_lane', 'drop_capture'];
-function looseProof(proof: unknown): unknown {
-    return LOOSE_DIFFERENCES.reduce(without, withoutSpeed(proof));
-}
+const looseProof = (proof: unknown): unknown => LOOSE_DIFFERENCES.reduce(without, withoutSpeed(proof));
 function equalWitness(a: unknown, b: unknown): boolean {
     if (Object.is(a, b)) return true;
     if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -667,32 +656,6 @@ function partnersOf(config: Config, groups: Iterable<readonly WitnessedUnit[]>, 
 }
 
 /**
- * The equal copies of a build that is written out one by one, paired loosely: units that differ in what the check of the whole
- * build judges are copies here too (`LOOSE_DIFFERENCES`, machine and drill speeds, which output belt they share). The one copy has
- * the slowest machine and drill of each set of partners, and leaves out the output lines, the spacing of the copies and the flow
- * of the belts. It proposes a clock and proves nothing: what can be planned as copies is `planRepeatedUnitConversion`'s to say.
- */
-export function equalCopiesOf(given: Config): EqualCopies | null {
-    if (given.setpoint.copies !== 1) return null;
-    const { output_lines: _lines, ...rest } = given;
-    const { copy_offset: _offset, ...setpoint } = given.setpoint;
-    const whole: Config = { ...rest, setpoint, belts: given.belts.map(belt => {
-        const { flow_direction: _flow, ...still } = belt;
-        return still as typeof belt;
-    }) };
-    const plan = convertRepeatedUnits(whole, {}, 'loose');
-    if (plan.kind === 'unavailable') return null;
-    const { candidate, partners } = plan;
-    const slowest = <T extends object>(kind: 'machine' | 'drill', rows: readonly (T & { id: number })[], speedOf: (row: T) => number, id: number): number =>
-        Math.min(...rows.filter(row => partners[keyOf(kind, id)].includes(keyOf(kind, row.id))).map(speedOf));
-    const drills = given.drills?.configs ?? [];
-    return { count: plan.split, partners, one_copy: { ...candidate,
-        machines: candidate.machines.map(row => ({ ...row, crafting_speed: slowest('machine', given.machines, it => it.crafting_speed, row.id) })),
-        ...(candidate.drills && { drills: { ...candidate.drills,
-            configs: candidate.drills.configs.map(row => ({ ...row, speed_bonus: slowest('drill', drills, it => it.speed_bonus, row.id) })) } }) } };
-}
-
-/**
  * A sufficient ordered structural proof; ordinary candidate planning remains a separate worker Check. With a split, the build is
  * cut into that many copies of `multiplicity / split` units each; by default into one unit times the whole multiplicity.
  */
@@ -703,7 +666,8 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
     return plan;
 }
 
-function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing):
+/** The plan with the partners of each kept entity. A loose one is only for `equalCopiesOf` (equal-copies.ts) */
+export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing):
     (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }> {
     // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own.
     // So does a by-product's lane its rate (by-product-lanes.ts)

@@ -6,7 +6,8 @@
  * the generation runs inside `withBuildRegions`, and a task the site runs in a worker gets it in its context (plain data).
  */
 import type { Config } from "../../config";
-import { equalCopiesOf, planRepeatedUnitConversion, type RepeatedUnitConversionReasonCode } from "../../config/repeated-unit-conversion";
+import { equalCopiesOf } from "../../config/equal-copies";
+import { planRepeatedUnitConversion, type RepeatedUnitConversionReasonCode } from "../../config/repeated-unit-conversion";
 import { regionOrbitsOfConfig, type FoundOrbit, type RegionOrbit } from "./regions";
 
 export interface BuildRegions {
