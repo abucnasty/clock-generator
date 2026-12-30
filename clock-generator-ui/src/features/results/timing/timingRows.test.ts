@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { timelineRequestFor } from '@/utils/timelineRequest';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
+import { recordedSwingText } from './chartLogic';
 import { enableChanges } from './enableChanges';
 import { groupRows, rowsOf } from './timingRows';
 
@@ -37,6 +38,28 @@ describe('timing rows for a saved build', () => {
             bars: [{ start: 0, end: 40, text: 'Working' }, { start: 40, end: 120, state: 'disabled' }],
         });
         expect(groupRows(rows, 'route', itemLabel)[0].title).toMatch(/Drill 1.*Chest 2/);
+    });
+
+    it('says that the drops of a drill are not recorded, and gives no swing in its windows', () => {
+        const build: Config = {
+            ...config, drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" },
+                speed_bonus: 0, productivity: 0, target: { type: 'chest', id: 2 } }] },
+            inserters: [{ id: 1, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 } }],
+        };
+        const recording: TimelineRecording = {
+            version: 1, mode: 'clock', start_tick: 0, end_tick: 120, window_cycle_ticks: 120, requested_ticks: 120,
+            ticks_before_recording: 0, ticks_per_second: 60, copies: 1, truncated: false, events: [], entities: [],
+        };
+        const window = [{ start: 0, end: 40 }];
+        const saved = { ...clock, simulationDurationTicks: 120, roundedWindowCycleTicks: undefined, inserterClocks: undefined,
+            clockWindows: { 'inserter:1': window, 'drill:1': window }, install: { book: false, wiring: [[1]], drills: [[1]], lines: {} } };
+        const [inserter_row, drill_row] = rowsOf('transfers', build, saved, new ItemMap(), recording, itemLabel);
+        expect([inserter_row.note, recordedSwingText(inserter_row)]).toEqual(['No swings', '0 swings recorded over 120 ticks']);
+        expect([drill_row.note, recordedSwingText(drill_row)]).toEqual(['Drops not recorded', 'Drops not recorded']);
+        const [inserter_windows, drill_windows] = rowsOf('windows', build, saved, new ItemMap(), recording, itemLabel);
+        expect(inserter_windows.bars).toMatchObject([{ text: 'On (window 0–40), no swing', idle: true }]);
+        expect(drill_windows.bars).toMatchObject([{ start: 0, end: 41, text: 'On (window 0–40)' }]);
+        expect(drill_windows.bars[0].idle).toBeUndefined();
     });
 
     it('draws the enable windows of an inserter on a clock of its own, which repeat apart from the window cycle', () => {

@@ -329,7 +329,7 @@ The `generateClockForConfig` function executes three distinct steps:
 
 #### 1. **Prepare Phase**
 - Simulates until all machines reach output-blocked state (a machine whose recipe takes no ingredient, until its output holds a whole stack)
-- Establishes steady-state inventory levels
+- Gets each inventory to its steady state
 - Measures the ticks that each group of output swings in a row takes
 
 #### 2. **Warmup Phase**
@@ -338,7 +338,7 @@ The `generateClockForConfig` function executes three distinct steps:
 - Validates that the timing windows are correct
 
 #### 3. **Simulate Phase**
-- Records the exact tick ranges when each inserter transfers items
+- Records the exact tick ranges when each inserter moves items
 - Captures a complete period
 - Generates timing data for the clock signals
 

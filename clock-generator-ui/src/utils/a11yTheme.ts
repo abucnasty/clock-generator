@@ -28,7 +28,7 @@ export function a11yThemeComponents(theme: Theme): ThemeOptions['components'] {
                 root: { '&.Mui-focusVisible': ring },
             },
         },
-        // a Chip that takes Tab but is not clickable (the Status and swing plan chips) is not a ButtonBase,
+        // a Chip that takes Tab but is not clickable (the Status and transfer plan chips) is not a ButtonBase,
         // and MUI sets `outline: 0` on it
         MuiChip: { styleOverrides: { root: { '&:focus-visible': ring } } },
         // an accordion's title keeps the ring outside: some have no side padding, where a ring inside would touch the text

@@ -1158,7 +1158,7 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('views', async () => {
-            for (const name of ['Activity', 'Period parts', 'Item swings', 'Flow replay', 'Enable windows']) {
+            for (const name of ['Activity', 'Period parts', 'Item transfers', 'Flow replay', 'Enable windows']) {
                 const s = `view ${name}`;
                 await fingerTap(page, timeline(name));
                 await waitForView(name);

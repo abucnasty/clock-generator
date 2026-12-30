@@ -2,6 +2,8 @@ import { withPlanningPeriod } from "../../src/config/planning-period";
 import { describe, expect, it, vi } from "vitest";
 import { itemRef, recipeRef } from "../../src/data/item-ref";
 import { ConfigSchema, type Config } from "../../src/config";
+import { config_paths } from "../../src/config/config-paths";
+import { loadConfigFromFile } from "../../src/config/loader";
 import { generateQuietClockAlternatives } from "../../src/crafting/alternatives/alternatives";
 import { roundRobinPollingRefusedBeforeAnyCheck } from "../../src/crafting/candidates/round-robin-polling";
 import { roundRobinPollingCycles } from "../../src/crafting/candidates/round-robin-polling-plan";
@@ -219,7 +221,18 @@ describe("equal output shares at the final repeating period", () => {
         const config = roundedInputHands();
         expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
         const forced = withPlanningPeriod(config, 1);
-        expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
+        expect(() => plan(forced, true)).toThrow(/Equal shares need whole swings.*inserter:[13].*iron-plate/);
+    });
+
+    it.each([typeScriptPlan, nativePlan])("%# refuses a drill in items, not in swings", async plan => {
+        // one swing of 16 bricks takes 64/3 stone from the drill of each furnace, and unlike speeds make the planner check equal shares
+        const one = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const [machine, arm, drill] = [one.machines[0], one.inserters[0], one.drills!.configs[0]];
+        const config = withPlanningPeriod({ ...one, overrides: { terminal_swing_count: 1 },
+            machines: [machine, { ...machine, id: 2, crafting_speed: 95 }],
+            inserters: [arm, { ...arm, id: 2, source: { type: "machine", id: 2 } }],
+            drills: { ...one.drills, configs: [drill, { ...drill, id: 2, target: { type: "machine", id: 2 } }] } }, 1);
+        expect(() => plan(config, true)).toThrow(/Equal shares need a multiple of 16 items at drill:1 for .*stone/i);
     });
 });
 
