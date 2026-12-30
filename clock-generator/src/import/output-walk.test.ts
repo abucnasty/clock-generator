@@ -15,6 +15,7 @@ import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
 import { ConfigSchema, type Config } from "../config/schema";
+import { SIDE_LOAD_POINT } from "../entities/belt/join/join-rules";
 import { validateConfig } from "../crafting/plan/validate-config";
 
 const FIXTURES = path.join(__dirname, "fixtures", "output-lines");
@@ -41,6 +42,39 @@ function build(blueprint: Blueprint, inputs: ImportInputs = IRON): ImportBuild {
 /** The section of a build, read as the import gives it (no field before the walk) */
 const section = (b: ImportBuild): OutputLines | null => (b as unknown as { output_lines?: OutputLines | null }).output_lines ?? null;
 const fallbacksOf = (b: ImportBuild) => section(b)?.fallbacks ?? [];
+const ENGINE = path.resolve(__dirname, "../..");
+/** The import of a sample's scaffold */
+function sampleBuild(sample: string, inputs: ImportInputs): ImportBuild {
+    const outcome = importBlueprint(fs.readFileSync(path.join(ENGINE, "resources/config-samples", `${sample}.scaffold`), "utf8").trim(), inputs, DATA);
+    if (outcome.kind !== "build") throw new Error(`no build: ${JSON.stringify(outcome)}`);
+    return outcome;
+}
+/** The hand-written section of a sample */
+const handSection = (sample: string) => JSON.parse(fs.readFileSync(path.join(ENGINE, "src/entities/belt/join/fixtures/converted-output-lines", `${sample}.json`), "utf8")) as OutputLinesGraph;
+/**
+ * Each drop's way to its ends, in 1/256 tile: the distance to each side load, splitter and end, and what stands there. The
+ * lengths in line are summed, since a hand-written section has one line for many belts. A side load lands at a fixed
+ * distance from its receiver's end, and a splitter splits the way in two.
+ */
+function waysOf({ lines, side_loads, splitters, drops, terminal_lanes }: OutputLinesGraph): unknown[][] {
+    const lineOf = (id: string) => lines.find((l) => l.id === id)!;
+    const wayFrom = (id: string, rest: number): unknown[] => {
+        let at = lineOf(id), distance = rest;
+        while (at.feeds !== undefined) {
+            at = lineOf(at.feeds);
+            distance += at.length;
+        }
+        if (at.end !== undefined) return [[distance, at.end, terminal_lanes.find((t) => t.line === at.id)!.physical]];
+        const load = side_loads.find((s) => s.sender === at.id);
+        if (load !== undefined) return [[distance, load.side, load.onto], ...wayFrom(load.receiver, SIDE_LOAD_POINT[load.onto][load.side]!)];
+        const { inputs, outputs, input_priority, output_priority } = splitters.find((s) => [...s.inputs.left, ...s.inputs.right].includes(at.id))!;
+        const side = inputs.left.includes(at.id) ? "left" : "right";
+        const lane = inputs[side].indexOf(at.id);
+        const [left, right] = [outputs.left[lane], outputs.right[lane]].map((out) => wayFrom(out, lineOf(out).length));
+        return [[distance, "splitter", { side, input_priority, output_priority }], { left, right }];
+    };
+    return drops.map(({ line, spot }) => wayFrom(line, spot));
+}
 /** The titles of the advisories that the fallbacks of a build give */
 const advisoryTitles = (b: ImportBuild) => [...new Set(fallbacksOf(b).map((f) => outputLineFallbackFact(f).kind))]
     .map((kind) => kind === null ? null : OUTPUT_LINE_ADVISORY_COPY[kind].title);
@@ -138,26 +172,32 @@ describe("two target drops onto one run with no side load", () => {
     });
 
     it("reads the output belt of the iron plate 80 sample as its hand-written section gives it", () => {
-        const engine = path.resolve(__dirname, "../..");
-        const text = fs.readFileSync(path.join(engine, "resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold"), "utf8").trim();
-        const outcome = importBlueprint(text, { ...IRON, answers: { "drill-ore:1": itemRef("iron-ore") } }, DATA);
-        if (outcome.kind !== "build") throw new Error(`no build: ${JSON.stringify(outcome)}`);
-        const hand = JSON.parse(fs.readFileSync(path.join(engine, "src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json"), "utf8")) as OutputLinesGraph;
-        /** For each drop its way to the end in 1/256 tile, and the end's lane: the hand section has one line for many belts */
-        const waysOf = ({ lines, drops, terminal_lanes }: OutputLinesGraph) => drops.map(({ inserter, copy, line, spot }) => {
-            let at = lines.find((l) => l.id === line)!, way = spot;
-            while (at.feeds !== undefined) {
-                at = lines.find((l) => l.id === at.feeds)!;
-                way += at.length;
-            }
-            const { belt, lane, physical } = terminal_lanes.find((t) => t.line === at.id)!;
-            return { inserter, copy, way, end: at.end, belt, lane, physical };
-        });
+        const outcome = sampleBuild("smelting/iron-plate/iron-plate-80-car-chest", { ...IRON, answers: { "drill-ore:1": itemRef("iron-ore") } });
+        const hand = handSection("iron-plate-80-car-chest");
         const imported = section(outcome) as OutputLinesGraph;
+        const dropsOf = ({ drops }: OutputLinesGraph) => drops.map(({ inserter, copy }) => ({ inserter, copy }));
+        const endsOf = ({ terminal_lanes }: OutputLinesGraph) => terminal_lanes.map(({ belt, lane, physical }) => ({ belt, lane, physical }));
+        expect(dropsOf(imported)).toEqual(dropsOf(hand));
         expect(waysOf(imported)).toEqual(waysOf(hand));
+        expect(endsOf(imported)).toEqual(endsOf(hand));
         const { side_loads, splitters, copies, fallbacks } = imported;
         expect({ side_loads, splitters, copies, fallbacks }).toEqual({ side_loads: hand.side_loads, splitters: hand.splitters, copies: hand.copies, fallbacks: hand.fallbacks });
     });
+});
+
+it("reads the output belts of the automation science 240 sample, which end past a splitter, as its hand-written section gives them", () => {
+    const b = sampleBuild("science/automation/automation-240", { ...IRON, setpoint: { item: { name: "automation-science-pack", quality: "normal" } } });
+    const imported = section(b) as OutputLinesGraph;
+    expect(fallbacksOf(b)).toEqual([]);
+    expect(b.questions).toEqual([]);
+    expect(imported.drops).toHaveLength(9);
+    // the two belts into the splitter are belt 2 with packs on both lanes and belt 3 with packs on one
+    const pack_item = itemRef("automation-science-pack");
+    expect(imported.terminal_lanes.map(({ belt, lane, physical }) => [belt, lane, physical])).toEqual([[2, 1, 1], [2, 2, 2]]);
+    expect(b.belts.find((belt) => belt.id === 2)!.lanes.map((lane) => lane.ingredient)).toEqual([pack_item, pack_item]);
+    // the import numbers the inserters by entity, the hand-written section by copy
+    const sorted = (graph: OutputLinesGraph) => waysOf(graph).map((way) => JSON.stringify(way)).sort();
+    expect(sorted(imported)).toEqual(sorted(handSection("automation-240")));
 });
 
 describe("one rule for an unused parallel lane", () => {
@@ -288,10 +328,57 @@ describe("component fallbacks", () => {
         expectFallback(build(ring), "cycle-no-end", [1], "Only lines that reach an end are modelled there; this line goes round in a loop.");
     });
 
-    it("falls back (graph-refused) where a splitter output ends on no belt row of the config", () => {
-        const b = build(prioritised("a splitter output that no inserter touches", (es) => es.filter((e) => e.entity_number !== 14 && e.entity_number !== 15)));
-        expect(fallbacksOf(b).map((f) => f.rule)).toEqual(["graph-refused", "graph-refused"]);
-        for (const f of fallbacksOf(b)) expect(f.reason).toBe("This line ends on no belt of the config, so it is not modelled.");
+    const without = (...left_out: number[]) => (es: Entity[]) => es.filter((e) => !left_out.includes(e.entity_number));
+    /** The belt row, its lane and the lane's item that each line with an end stands for */
+    const endRows = (b: ImportBuild) => Object.fromEntries((section(b) as OutputLinesGraph).terminal_lanes.map(({ line, belt, lane }) =>
+        [line, [belt, lane, b.belts.find((row) => row.id === belt)!.lanes[lane - 1].ingredient?.name ?? null]]));
+    const NO_BELT = "This line ends on no belt of the config, so it is not modelled.";
+
+    it("ends a splitter output that no inserter touches on the belt row before the splitter, and an output with a row on its own", () => {
+        const b = build(prioritised("a splitter output that no inserter touches", without(14, 15)));
+        expect(fallbacksOf(b)).toEqual([]);
+        expect(endRows(b)).toEqual({ "7/1": [1, 1, "iron-plate"], "7/2": [1, 2, null], "9/1": [2, 1, "iron-plate"], "9/2": [2, 2, null] });
+    });
+
+    it("takes, of the two belt rows into the splitter, one with an item on the end's lane, and then the one with items on more lanes", () => {
+        /** A second belt into the splitter, with iron on lane 2 from a side belt, and `more` */
+        const twoBelts = (label: string, more: Omit<Entity, "entity_number">[]) => build(prioritised(label, (es) => added(without(14, 15, 16, 17)(es), [
+            ...[0.5, 1.5, 2.5].map((x) => ({ name: "turbo-transport-belt", position: { x, y: 1.5 }, direction: 4 })),
+            { name: "turbo-transport-belt", position: { x: 1.5, y: 2.5 }, direction: 0 }, { name: "stack-inserter", position: { x: 0.5, y: 2.5 }, direction: 12 }, ironChest(-0.5, 2.5),
+            ...more,
+        ])));
+        const rowsOf = (b: ImportBuild) => b.belts.map((row) => row.lanes.map((lane) => lane.ingredient?.name ?? null));
+        const crossed = twoBelts("each belt with iron on its own lane", []);
+        expect(rowsOf(crossed)).toEqual([["iron-plate", null], [null, "iron-plate"]]);
+        expect(fallbacksOf(crossed)).toEqual([]);
+        expect(endRows(crossed)).toEqual({ "7/1": [1, 1, "iron-plate"], "7/2": [2, 2, "iron-plate"], "9/1": [1, 1, "iron-plate"], "9/2": [2, 2, "iron-plate"] });
+        const full = twoBelts("the second belt with iron on both lanes", [{ name: "stack-inserter", position: { x: 2.5, y: 2.5 }, direction: 8 }, ironChest(2.5, 3.5)]);
+        expect(rowsOf(full)).toEqual([["iron-plate", null], ["iron-plate", "iron-plate"]]);
+        expect(fallbacksOf(full)).toEqual([]);
+        expect(endRows(full)).toEqual({ "7/1": [2, 1, "iron-plate"], "7/2": [2, 2, "iron-plate"], "9/1": [2, 1, "iron-plate"], "9/2": [2, 2, "iron-plate"] });
+    });
+
+    it("ends an empty lane past the splitter on the row's empty lane, but refuses it where a drop reaches the end", () => {
+        const one_lane = build(prioritised("items on one lane into the splitter", without(14, 15, 16, 17)));
+        expect(fallbacksOf(one_lane)).toEqual([]);
+        expect(endRows(one_lane)).toEqual({ "7/1": [1, 1, "iron-plate"], "7/2": [1, 2, null], "9/1": [1, 1, "iron-plate"], "9/2": [1, 2, null] });
+        // the right output turns onto lane 2 of the left one and brings it the items of lane 1, so the empty lane does not stand for its end
+        const reached = build(prioritised("one output side-loads onto the other", (es) => added(without(9, 10, 14, 15, 16, 17)(es)
+            .map((e) => [7, 8].includes(e.entity_number) ? { ...e, position: { ...e.position, x: e.position.x + 1 } } : e), [
+            { name: "turbo-transport-belt", position: { x: 5.5, y: 0.5 }, direction: 4 }, { name: "turbo-transport-belt", position: { x: 5.5, y: 1.5 }, direction: 0 },
+        ])));
+        expectFallback(reached, "graph-refused", [1], NO_BELT);
+    });
+
+    it.each([
+        ["that no inserter touches", [14, 15]],
+        // the entrance has a row, so only the other output's end would make the import ask
+        ["beside an output that no inserter touches", [16, 17]],
+    ])("falls back with no question for a splitter output into an entrance with no exit %s", (_, left_out) => {
+        const b = build(prioritised("an entrance with no exit past the splitter", (es) => without(8, ...left_out)(es).map((e) => e.entity_number === 7
+            ? { entity_number: 7, name: "turbo-underground-belt", position: { x: 5.5, y: 0.5 }, direction: 4, type: "input" } : e)));
+        expectFallback(b, "graph-refused", [1, 2], NO_BELT);
+        expect(b.questions).toEqual([]);
     });
 
     it("writes a mixed paste: one graph component and one fallback component (marked drops in the section)", () => {
