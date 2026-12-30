@@ -8,7 +8,7 @@
 // lamps, power poles, belts that lead neither to nor from an inserter of the build, and beacons that reach no machine of it. An
 // infinity chest that an inserter of the build takes from or drops into stays, since the sample lists it too, and so does a supply
 // that the sample itself lists. Each belt keeps its shape: a cut that would change one stops the script. The entities stand where
-// the sample's positions are, except in a blueprint that holds the build `turned`. A sample without positions is paired with the
+// the sample's positions are, except in a blueprint that holds the build `turned`. A sample with a row that states none is paired with the
 // blueprint by what its rows are and what joins them (tests/import/sample-rows.mts), and the entities stay where they are.
 //
 // Where `from` holds fewer copies than the sample, `step` lays the others beside the first. `join` says what changes where two copies
