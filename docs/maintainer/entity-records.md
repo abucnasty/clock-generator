@@ -5,8 +5,8 @@ id: entity-records
 
 # Entity records
 
-A build in format 3.0 has one record for each placed entity. The record holds what the blueprint states about the entity and
-what the user added. The site does not save builds in this format yet: it saves the [layout build format](layout-build-format.md).
+A build in format 3.0 has one record for each placed entity, and a head for all else. A record holds what the blueprint states
+about the entity and what the user added. The site does not save builds in this format yet: it saves the [layout build format](layout-build-format.md).
 
 ## Example
 
@@ -33,7 +33,10 @@ what the user added. The site does not save builds in this format yet: it saves 
   value that has keys, such as a filter row or a request. When a row moves or goes, its rest goes with it.
 - A saved build with an unknown field is refused, at each depth but inside `blueprint_rest`.
 - A key that the record owns cannot be in `blueprint_rest` with a correct value. The reader refuses that, since the value would have no effect.
-- Circuits are not kept. `circuit_set` tells what a circuit sets on the entity.
+- Circuits are not kept. `circuit_set` tells what a circuit sets on the entity. No clock is calculated yet with `enabled` on a belt
+  or on a loader of the game, with `filters` on a loader, or with `input_priority` and `output_priority` on a splitter. They are kept because
+  a saved build cannot get them back later.
+- An entity that the game data does not have, such as one of a mod, is of the kind `other`. All its settings are in `blueprint_rest`.
 
 ### A wrong value in a blueprint
 
@@ -49,6 +52,27 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 
 - The circuits are gone.
 - `items` can have its requests in another order, and requests for the same item can be one request.
+
+## Head
+
+`readHead` in `src/build/head.ts` checks the root of a saved build, and `referenceProblemOf` checks it against the records.
+
+| Field | What it holds |
+| --- | --- |
+| `format`, `name` | The format, and the name that the user gave |
+| `setpoint`, `research`, `advanced`, `section` | What the user stated for the whole build. `advanced.setpoint_swing_count` is `overrides.terminal_swing_count` in a configuration |
+| `entities` | The records |
+| `tiles`, `wires`, `stock_connections`, `schedules` | The game's lists |
+| `blueprint_version` | The game's key `version` |
+| `blueprint_rest` | All other keys of the blueprint, such as its label and icons |
+
+- Each entity has a number of its own. Wires, couplings of wagons, schedules and the section name only entities that the build has.
+- A combinator or a circuit wire is refused.
+
+`readBlueprint` in `src/blueprint-io/blueprint.ts` makes the head from a blueprint, and `writtenBlueprint` is the way back. A wrong row
+of a list goes to `blueprint_rest`, and the good rows stay in the head. A reference to an entity that is not there is left out, also in a
+wrong row, because a new entity could get its number later. `wrong` names each of these, and `repeated` has each entity with the number of
+an earlier one.
 
 ## Format
 
@@ -77,8 +101,8 @@ any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.j
 | --- | --- |
 | `src/entities/record/` | What all kinds share: the common fields, the words to describe a kind, and the refusals |
 | `src/entities/<kind>/record.ts` | One kind |
-| `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to a blueprint. No code here is for one kind |
-| `src/build/` | The format, and `readRecord`, which checks one record of a saved build |
+| `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenBlueprint` for all else. No code here reads a setting of one kind |
+| `src/build/` | The format, `readHead`, and `readRecord`, which checks one record of a saved build |
 
 The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take only
 `src/build/format.ts`. Take the types of the records with `import type`.
@@ -89,14 +113,14 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    [the machine](../../clock-generator/src/entities/machine/record.ts):
 
    ```ts
-   export const SPLITTER = recordKind({
-       kind: "splitter",
-       types: ["splitter"],
-       blueprint: { filter: object({}, { name: value(z.string()) }) },
-       circuit_set: { schema: strictObject({ filter: z.literal(true) }), of: ({ wired }) => wired ? { filter: true } : undefined },
+   export const FLUID = recordKind({
+       kind: "fluid",
+       types: ["pipe", "pump", "infinity-pipe"],
+       blueprint: { infinity_settings: object({}, { name: value(z.string()) }) },
+       circuit_set: ENABLED_BY_CIRCUIT,
        stated: {},
    });
-   export type SplitterRecord = RecordOfKind<typeof SPLITTER>;
+   export type FluidRecord = RecordOfKind<typeof FLUID>;
    ```
 
 2. Fill in the parts:
@@ -110,11 +134,14 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
    | `stated` | What only the user states, all optional. Use the schemas of the configuration that add no default, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
 
+   `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, and `ENABLED_BY_CIRCUIT` for an entity that a
+   circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
+
    Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
    strict. A kind has one `circuit_set` and cannot use the name of a common field.
 3. If two correct fields can contradict each other, give `recordKind` a function as second argument that returns the path and a
    sentence for the user.
-4. Write `record.test.ts` beside it. `tests/import/entity-records.ts` has `samplesOf`, `readEntity`, `throughRecord` and `comparable`.
+4. Write `record.test.ts` beside it. `tests/import/entity-records.ts` has `samplesOf` and a function for each check, such as `expectOwned` and `refusedAt`.
    Test all samples of the kind, each field with a correct and a wrong value, and each `circuit_set`.
 5. Add the test to `ci/shared-tests.json`, which is sorted.
 
