@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config";
 import { plantIntoCars } from "../../../tests/crafting/container-output.fixture";
+import { bestOfContainerWindows, highestContainerSwingCount } from "../generate/container-ways";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "../generate/generate-clock";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 
@@ -34,6 +35,23 @@ describe("a plant that fills two cars, each emptied into two rocket silos", () =
         const { swing_backoff_report } = generateClockWithSwingBackoff(plantIntoCars(5), { logger: quiet, verify_as_built: true });
         expect(swing_backoff_report?.stable_terminal_swing_count).toBeGreaterThan(0);
         for (const { terminal_swing_count } of swing_backoff_report!.attempts) expect(terminal_swing_count).toBeLessThanOrEqual(48);
+    });
+
+    it("tries to fill the cars one at a time also where filling them together gives no clock", () => {
+        const clock = (holds: boolean) => ({ stability_check: { as_built: { holds } } }) as BlueprintGenerationResult;
+        const clockFrom = (turns: BlueprintGenerationResult) => bestOfContainerWindows(plantIntoCars(10), quiet, way => {
+            if (way !== "turns") throw new Error("too many items together");
+            return turns;
+        });
+        const held = clock(true);
+        expect(clockFrom(held)).toBe(held);
+        expect(() => clockFrom(clock(false))).toThrow("too many items together");
+    });
+
+    it("limits the swings of the inserter that takes the most, where one car has two and the other has one", () => {
+        const plant = plantIntoCars(5);
+        const uneven = { ...plant, inserters: plant.inserters.slice(0, -1), chests: plant.chests!.slice(0, -1) };
+        expect([highestContainerSwingCount(plant), highestContainerSwingCount(uneven)]).toEqual([48, 24]);
     });
 
     it("stops where the silos keep their cargo, since they fill up", () => {

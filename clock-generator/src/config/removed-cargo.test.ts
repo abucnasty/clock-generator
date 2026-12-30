@@ -45,6 +45,11 @@ describe("a rocket silo whose cargo is taken out continuously", () => {
             + "Its cargo cannot be taken out continuously yet. Turn off continuous cargo removal for this rocket silo.");
     });
 
+    it("must start empty, as one that keeps its cargo", () => {
+        const config = plantIntoCars(10, { remove_cargo: true, contents: [{ item: itemRef("rocket-fuel"), count: 1 }] });
+        expect(() => createEntityRegistryFromConfig(config)).toThrow("Rocket silo 3 has contents at the start, which is not supported yet: the silo must start empty.");
+    });
+
     it("refuses the ingredients of rocket parts, which are no cargo", () => {
         const config = plantIntoCars(10);
         const fed = ConfigSchema.parse({ ...withInserter(config, stack({ type: "chest", id: 7 }, { type: "chest", id: 3 }, ["low-density-structure"])),

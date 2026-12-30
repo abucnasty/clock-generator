@@ -2,7 +2,9 @@ import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { canHoldSideBySide, sideBySidePaths, type ContainerWindows } from "../plan/container-windows";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { fraction } from "../../data-types/fraction";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { outputPartsOf } from "../sequence/cycle/swing-counts";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
 
 /**
@@ -10,11 +12,18 @@ import { disturbanceTrialVerdictOf } from "../trial/trial";
  * built, then one that gets back from every loss, then the one with fewer wake-ups. The one clock on every other build.
  */
 export function bestOfContainerWindows(config: Config, logger: Logger, make: (way?: ContainerWindows) => BlueprintGenerationResult): BlueprintGenerationResult {
-    const together = make();
-    if (together.stability_check.as_built === undefined || !canHoldSideBySide(config)
-        || sideBySidePaths(config, createEntityRegistryFromConfig(config)).length === 0) return together;
-    const turns = turnsClock(make, logger);
+    const hasTwoWays = () => canHoldSideBySide(config) && sideBySidePaths(config, createEntityRegistryFromConfig(config)).length > 0;
     const holds = (clock: BlueprintGenerationResult) => clock.stability_check.as_built?.holds ?? false;
+    let together: BlueprintGenerationResult;
+    try {
+        together = make();
+    } catch (error) {
+        const turns = hasTwoWays() ? turnsClock(make, logger) : null;
+        if (turns !== null && holds(turns)) return turns;
+        throw error;
+    }
+    if (together.stability_check.as_built === undefined || !hasTwoWays()) return together;
+    const turns = turnsClock(make, logger);
     if (turns === null || !holds(turns)) return together;
     if (!holds(together)) return turns;
     const survives = (clock: BlueprintGenerationResult) => disturbanceTrialVerdictOf(config, clock, logger).disturbance_trial?.survives === true;
@@ -33,7 +42,7 @@ function turnsClock(make: (way: ContainerWindows) => BlueprintGenerationResult, 
     }
 }
 
-/** Output swings a cycle of each taker, at most, in the counts the generator tries where containers stand side by side */
+/** Output swings a cycle of any one taker, at most, in the counts the generator tries where containers stand side by side */
 const MAX_TAKER_SWINGS = 12;
 
 /**
@@ -44,5 +53,6 @@ const MAX_TAKER_SWINGS = 12;
 export function highestContainerSwingCount(config: Config): number {
     if (!canHoldSideBySide(config)) return Infinity;
     const side_by_side = sideBySidePaths(config, createEntityRegistryFromConfig(config)).filter(it => it.containers.length > 1);
-    return side_by_side.length === 0 ? Infinity : MAX_TAKER_SWINGS * Math.max(...side_by_side.map(it => it.takers.length));
+    // the taker with the largest part of its machine's swings is the first to reach the limit
+    return Math.min(...side_by_side.flatMap(outputPartsOf).map(({ part }) => fraction(MAX_TAKER_SWINGS).divide(part).floor()));
 }

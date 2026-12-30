@@ -97,6 +97,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
 
 /** Refuses what a rocket silo whose cargo is taken out continuously does not take as cargo, as the engine does for a silo that keeps it */
 function assertOnlyCargo(config: RocketSiloConfig, items_put_in: readonly ItemRef[]): void {
+    assert(config.contents === undefined, `Rocket silo ${config.id} has contents at the start, which is not supported yet: the silo must start empty.`);
     const silo = RocketSiloChest.fromConfig(config);
     for (const item of items_put_in) {
         assert(!silo.toInput(item), `Rocket silo ${config.id} uses ${itemLabel(item)} for rocket parts, which is not modelled yet. Only its cargo is taken out continuously.`);

@@ -152,6 +152,7 @@ const EDITS = {
             'slot filters': hook => hook.updateChest(2, { slot_filters: [{ slot: 1, blocked: true }] } as object),
         },
     },
+    enableChestRemoval: { marked: { 'removal in a car': hook => hook.enableChestRemoval(2) } },
     switchChestType: { marked: {
         type: hook => hook.switchChestType(0, ChestType.INFINITY_CHEST),
         'type and back': hook => { hook.switchChestType(0, ChestType.INFINITY_CHEST); hook.switchChestType(0, ChestType.BUFFER_CHEST); },
@@ -223,6 +224,19 @@ describe('the edits of a pasted build', () => {
         const hook = openForm(pasted());
         act(() => change(hook.current));
         expect(hook.current.config.pasted_build).toEqual({ blueprint, changed: true });
+    });
+
+    it.each<[string, Change]>([
+        ['the warning', hook => hook.enableChestRemoval(3)],
+        ['the settings', hook => hook.updateChest(3, { remove_cargo: true })],
+    ])('stays as pasted when the cargo is taken out of a rocket silo from %s', (_where, change) => {
+        const form = pasted();
+        const hook = openForm({ ...form, chests: [...form.chests, containerChest(4, ChestType.ROCKET_SILO, { entity_number: 44 })] });
+        const before = formDataToConfig(hook.current.config);
+        act(() => change(hook.current));
+        const after = formDataToConfig(hook.current.config);
+        expect(after).toEqual({ ...before, chests: before.chests!.map(chest => chest.id === 4 ? { ...chest, remove_cargo: true } : chest) });
+        expect(after.pasted_build).toEqual({ blueprint });
     });
 
     it('keeps the mark when the value is set back and through later edits, until the form from before is put back', () => {
