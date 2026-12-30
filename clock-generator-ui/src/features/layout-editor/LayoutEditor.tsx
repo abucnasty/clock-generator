@@ -39,7 +39,7 @@ const isTyping = (target: EventTarget | null) => target instanceof Element && ta
 /** A build that is edited on its picture: the setpoint and the register at the left, the picture with its bar beside them */
 export function LayoutEditor({ layout, view, active, research, advanced, ref }: LayoutEditorProps) {
     const { config, build_entry_ref, validation_issues } = useConfigurationState();
-    const state = useLayoutEditor(layout, config, EDITOR_PARTS);
+    const state = useLayoutEditor(layout, config, EDITOR_PARTS, view);
     const { editor } = state;
     const [filter, setFilter] = useState('all');
     const context = useMemo(() => ({ editor, parts: EDITOR_PARTS }), [editor]);

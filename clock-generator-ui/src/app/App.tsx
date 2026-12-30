@@ -145,7 +145,7 @@ function App() {
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null && isBlankBuild(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, show: showIntro, afterReset } = useIntroCard(blank_build);
+    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
         // the card goes first: focus then moves to the recipe, which takes its place at the top
@@ -236,7 +236,8 @@ function App() {
     const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
         if (is_layout_build) {
-            flushSync(() => patchContext({ view: 'configure', ...(configView === 'diagram' && { configView: 'layout' }) }));
+            // the List has no field of the setpoint, the Diagram none of an entity
+            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && target.kind.startsWith('target-'))) && { configView: 'layout' }) }));
             layout_editor_ref.current?.show(target);
             return;
         }
@@ -471,7 +472,6 @@ function App() {
         handleBuildReplaced('layout');
     }, [library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
-    const handleBuildInLayout = useCallback(() => openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE), [openLayoutFile, emptyLayout]);
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
         const { build_id, revision, form, name } = captureBuildMutation();
@@ -531,6 +531,13 @@ function App() {
         cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
+    // over a blank build only: one with something in it stays, and the empty layout is a build beside it
+    const { onNewLayout } = builds.switcher;
+    const handleBuildInLayout = useCallback(() => {
+        closeIntro();
+        if (blank_build || !library.writable) openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE);
+        else onNewLayout();
+    }, [closeIntro, blank_build, library.writable, openLayoutFile, emptyLayout, onNewLayout]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);

@@ -1,4 +1,5 @@
 import { exceedsRatePrecision, isPositiveRate, LAYOUT_BUILD_FORMAT, layoutBuildFormatProblem } from 'clock-generator/light';
+import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { configToFormData } from './configMapping';
@@ -95,9 +96,17 @@ export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: L
     };
 }
 
-/** The form at another state of its build. The rows wait for the read of it; what the build says itself does not. */
-const atBuild = (form: ConfigFormData, layout: Omit<OpenLayout, 'read'>): ConfigFormData =>
-    ({ ...form, ...ownValues(layout.build), _layout: { ...layout, read: null } });
+const sameSetpoint = (a: LayoutBuild['setpoint'], b: LayoutBuild['setpoint']) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The form at another state of its build. The rows wait for the read of it; what the build says itself does not. What is
+ * typed and is no setpoint yet stays, with its problem, until it is corrected or the setpoint of the build changes.
+ */
+const atBuild = (form: ConfigFormData, layout: Omit<OpenLayout, 'read'>): ConfigFormData => ({
+    ...form, ...ownValues(layout.build),
+    ...(!layoutTakesSetpoint(form.setpoint) && form._layout && sameSetpoint(form._layout.build.setpoint, layout.build.setpoint) && { setpoint: form.setpoint }),
+    _layout: { ...layout, read: null },
+});
 
 /**
  * One edit, which is one step; the same form for a form without such a build, and for an edit that changes nothing. Edits
@@ -110,18 +119,26 @@ export function editLayout(form: ConfigFormData, build: LayoutBuild, joins?: str
     return atBuild(form, { build, past, future: [], ...(joins !== undefined && { joins }) });
 }
 
-/** The setpoint of the build, or only that of the form while the build cannot hold it */
-export function editLayoutSetpoint(form: ConfigFormData, setpoint: ConfigFormData['setpoint'], joins?: string): ConfigFormData {
+/** An edit of a build, with the game data that it needs already given */
+export type LayoutChange = (build: LayoutBuild) => EditOutcome;
+
+/** The outcome of an edit that puts nothing on the grid */
+export const editedTo = (build: LayoutBuild): EditOutcome => ({ kind: 'edited', build, placed: [], belt_notices: [] });
+
+/** The setpoint of the build, or only that of the form while the build cannot hold it. `make` makes the edit; null when it is refused */
+export function editLayoutSetpoint(form: ConfigFormData, setpoint: ConfigFormData['setpoint'], make: (form: ConfigFormData, change: LayoutChange) => ConfigFormData | null): ConfigFormData {
     if (form._layout === undefined) return { ...form, setpoint };
     // a layout of its own tells this from an edit of a row, which counts for nothing in such a form
     const only_in_form = { ...form, setpoint, _layout: { ...form._layout } };
     if (!layoutTakesSetpoint(setpoint)) return only_in_form;
     const { item, items_per_second, copies, copy_offset, counts } = setpoint;
     const next = { item, items_per_second, copies, ...(copy_offset && { copy_offset }), ...(counts !== undefined && { counts }) };
-    const { build } = form._layout;
     // back at the setpoint of the build after one that it could not hold
+    const { build } = form._layout;
     if (JSON.stringify(next) === JSON.stringify(ownValues(build).setpoint)) return only_in_form;
-    return editLayout(form, { ...build, setpoint: next }, joins);
+    const made = make({ ...form, setpoint }, open => editedTo({ ...open, setpoint: next }));
+    // an edit that was not made leaves no setpoint on the page that the build does not have
+    return made === null || made._layout?.build === build ? form : made;
 }
 
 export function undoLayout(form: ConfigFormData): ConfigFormData {

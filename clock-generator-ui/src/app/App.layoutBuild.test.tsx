@@ -456,3 +456,108 @@ it('takes what a part puts in each slot, without a change to the frame', async (
     await act(async () => { now().edit(setValues([1], { quality: 'rare' })); });
     expect(now().entityOf(1)).toBeNull();
 });
+
+it('starts the Layout view beside a build with something in it, and closes the card that offered it', async () => {
+    await openCable();
+    const kept = sessionStorage.getItem(TAB_BUILD_KEY)!;
+    const text = localStorage.getItem(buildKey(kept));
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await waitFor(() => expect(page.layout!.build.blueprint.entities).toEqual([]), SLOW);
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(kept);
+    expect(localStorage.getItem(buildKey(kept))).toBe(text);
+    expect(screen.queryByText('Build in the Layout view', { selector: 'button' })).toBeNull();
+});
+
+it.each(['Crafting speed', 'Productivity (%)'])('takes the Reset of %s back on its own, also right after typing', async label => {
+    await openCable();
+    await click(button(/^Machine 1/));
+    const field = () => inEditor().getByLabelText(label) as HTMLInputElement;
+    const calculated = field().value;
+    await act(async () => { field().focus(); fireEvent.change(field(), { target: { value: '12.5' } }); });
+    const reset = inEditor().getByText(/^Reset to/);
+    await act(async () => { reset.focus(); });
+    await click(reset);
+    expect(field().value).toBe(calculated);
+    await click(button('Undo'));
+    expect(field().value).toBe('12.5');
+    await click(button('Undo'));
+    expect(field().value).toBe(calculated);
+    await click(button('Redo'));
+    expect(field().value).toBe('12.5');
+    await click(button('Redo'));
+    expect(field().value).toBe(calculated);
+});
+
+it('keeps Copies that are no whole number, with the problem, through every other edit and its Undo', async () => {
+    const now = await openCable();
+    const copies = () => inEditor().getByLabelText(/^Copies/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(copies(), { target: { value: '2' } }); fireEvent.change(copies(), { target: { value: '2.5' } }); });
+    const stays = async () => {
+        await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+        expect(copies().value).toBe('2.5');
+        expect(generateButton().disabled).toBe(true);
+    };
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    await stays();
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    await stays();
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 12.5 })); });
+    await stays();
+    await click(button('Undo'));
+    await stays();
+    await act(async () => { fireEvent.change(copies(), { target: { value: '1' } }); });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved()).toMatchObject({ setpoint: { copies: 1 } });
+
+    // the List has no field of the setpoint, so its problem leads to the Layout view
+    await act(async () => { fireEvent.change(copies(), { target: { value: '1.5' } }); });
+    await click(header().getByText('List', { selector: 'button' }));
+    await click(header().getByText('1 problem'));
+    await click(within(document.querySelector<HTMLElement>('[role="dialog"]')!).getByText(/^Copies must be a whole number/));
+    expect(copies().value).toBe('1.5');
+    expect(document.activeElement).toBe(copies());
+});
+
+it('keeps the place and zoom of the picture in the Layout view apart from those in the List', async () => {
+    const now = await openCable();
+    const show = (view: string) => click(header().getByText(view, { selector: 'button' }));
+    const in_layout = { x: 10, y: 20, zoom: 0.5 }, in_list = { x: -30, y: 5, zoom: 2 };
+    await act(async () => { now().setCamera(in_layout); });
+    let seen: Editor | undefined;
+    const Overlay = () => { seen = useEditor(); return null; };
+    withPart({ overlays: [{ key: 'camera', content: Overlay }] });
+    await show('List');
+    expect(seen!.camera).not.toEqual(in_layout);
+    await act(async () => { seen!.setCamera(in_list); });
+    await show('Layout');
+    expect(seen!.camera).toEqual(in_layout);
+    await show('List');
+    expect(seen!.camera).toEqual(in_list);
+});
+
+it('sends the setpoint, the research and the Advanced settings through the step of a part, and says what it refuses', async () => {
+    const stepped: unknown[] = [];
+    let refuses = false;
+    await openCable({ editStep: edit => (build, data) => {
+        const outcome = edit(build, data);
+        if (outcome.kind === 'edited') stepped.push(Object.keys(outcome.build).filter(key => JSON.stringify(outcome.build[key as 'setpoint']) !== JSON.stringify(build[key as 'setpoint'])).join());
+        return refuses ? { kind: 'refused', code: 'occupied', reason: 'A part refuses this.', entities: [] } : outcome;
+    } });
+    const copies = () => inEditor().getByLabelText(/^Copies/) as HTMLInputElement;
+    await act(async () => { fireEvent.change(copies(), { target: { value: '7' } }); });
+    await act(async () => { fireEvent.mouseDown(inEditor().getByRole('combobox', { name: /Research/ })); });
+    await click(screen.getAllByRole('option').find(option => option.getAttribute('aria-selected') !== 'true')!);
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    expect(stepped).toEqual(['setpoint', 'research', 'advanced']);
+    refuses = true;
+    const before = saved();
+    await act(async () => { fireEvent.change(copies(), { target: { value: '8' } }); });
+    expect(saved()).toEqual(before);
+    expect(page.layout!.build.setpoint.copies).toBe(7);
+    expect(document.body.textContent).toContain('A part refuses this.');
+});

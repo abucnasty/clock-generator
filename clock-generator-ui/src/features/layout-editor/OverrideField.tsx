@@ -29,6 +29,12 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
     // what is in the field and is no value yet, as after it was cleared to type another
     const [draft, setDraft] = useState<{ value: Value | null } | null>(null);
     const write = (value: Value | undefined) => edit(overrideEdit(entity.entity_number, name, value), joins);
+    // a step of its own, also right after typing: Undo gives the typed value back
+    const reset = () => {
+        setDraft(null);
+        edit(overrideEdit(entity.entity_number, name, undefined));
+        endStep();
+    };
     const is_set = set !== undefined;
     const shown = set ?? calculated;
     return (
@@ -54,7 +60,7 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
             })}
             {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
                 <Typography variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>Override</Typography>
-                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={() => { setDraft(null); write(undefined); endStep(); }}>
+                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
                     {calculated === null ? 'Reset' : `Reset to ${textOf(calculated)}`}
                 </Link>
             </Box>}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { BuildView } from '@/components/BuildPanel';
 import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { useNotify } from '@/hooks/useMessages';
 import type { ConfigFormData } from '@/utils/configForm/formData';
+import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { askEngine } from '@/worker/engineClient';
 import { entityKey, entitySceneOf, type EntityDetails } from '@/utils/layoutEntityScene';
@@ -15,12 +17,16 @@ import { beltPiecesOf, blueprintEntitiesOf, editorEntitiesOf, firstOfEach, type 
 export interface EditedLayout {
     build: LayoutBuild;
     read: LayoutRead | null;
-    edit: (change: (build: LayoutBuild) => EditOutcome, joins?: string) => EditOutcome | null;
+    edit: (change: LayoutChange, joins?: string) => EditOutcome | null;
+    passEditsThrough: (step: { step: (change: LayoutChange) => LayoutChange; onRefused: (reason: string) => void } | null) => void;
     undo: () => void;
     redo: () => void;
     can_undo: boolean;
     can_redo: boolean;
 }
+
+/** For an edit that a part changes before the game data is there */
+const STILL_LOADING = 'The game data is still loading. Try again in a moment.';
 
 const NOTHING: ReadonlySet<number> = new Set();
 
@@ -44,8 +50,8 @@ function useLastRead(read: LayoutRead | null): LayoutBuildRead | null {
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, parts: readonly EditorPart[]) {
-    const { build, edit: change, undo, redo, can_undo, can_redo } = layout;
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, parts: readonly EditorPart[], view: BuildView) {
+    const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const notify = useNotify();
     const edit_data = useEditData();
     const read = useLastRead(layout.read);
@@ -77,7 +83,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const [pointed, setPointed] = useState(NOTHING);
     const point = useCallback((entity_numbers: Iterable<number>) => setPointed(new Set(entity_numbers)), []);
 
-    const [camera, setCamera] = useState<RouteCamera | null>(null);
+    // the picture beside the List is another one: each view keeps its place and zoom
+    const [cameras, setCameras] = useState<Partial<Record<BuildView, RouteCamera | null>>>({});
+    const camera = cameras[view] ?? null;
+    const setCamera = useCallback((next: RouteCamera | null) => setCameras(each => ({ ...each, [view]: next })), [view]);
     const [picture_size, setPictureSize] = useState({ width: 0, height: 0 });
     const picture_ref = useRef<PictureHandle | null>(null);
     const picture = useCallback(() => picture_ref.current, []);
@@ -102,11 +111,21 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
 
     const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
         if (edit_data === null) return null;
-        const stepped = parts.reduce((made, part) => part.editStep?.(made, current.current) ?? made, wanted);
-        const outcome = change(open => stepped(open, edit_data), joins);
-        if (outcome?.kind === 'refused') notify({ severity: 'warning', text: outcome.reason });
-        return outcome;
-    }, [edit_data, parts, change, notify]);
+        return change(open => wanted(open, edit_data), joins);
+    }, [edit_data, change]);
+    // the setpoint, the research and the Advanced settings are edited outside the editor, and go through the parts all the same
+    useLayoutEffect(() => {
+        const onRefused = (text: string) => notify({ severity: 'warning', text });
+        passEditsThrough({ onRefused, step: made => {
+            const wanted: LayoutEdit = open => made(open);
+            const stepped = parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted);
+            if (stepped === wanted) return made;
+            if (edit_data !== null) return open => stepped(open, edit_data);
+            onRefused(STILL_LOADING);
+            return editedTo;
+        } });
+        return () => passEditsThrough(null);
+    }, [edit_data, parts, passEditsThrough, notify]);
     const turn = useCallback(() => {
         if (held !== null) held.tool.turn?.();
         else if (current.current.selection.size > 0) edit(turnEntities([...current.current.selection], 1));
@@ -114,14 +133,14 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, part
     const remove = useCallback(() => {
         if (current.current.selection.size > 0) edit(removeEntities([...current.current.selection]));
     }, [edit]);
-    const showWhole = useCallback(() => setCamera(routeFitOf(current.current.scene.bounds, current.current.picture_size)?.camera ?? null), []);
+    const showWhole = useCallback(() => setCamera(routeFitOf(current.current.scene.bounds, current.current.picture_size)?.camera ?? null), [setCamera]);
     const tool = held?.key ?? null;
     const editor = useMemo((): Editor => ({
         build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab,
     }), [build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, layers_on, toggleLayer, camera, showWhole, picture_size, picture, tabOf, openTab]);
+        rate_view, layers_on, toggleLayer, camera, setCamera, showWhole, picture_size, picture, tabOf, openTab]);
     useLayoutEffect(() => { current.current = editor; });
 
     // the picture has its entities by key
