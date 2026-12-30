@@ -4,7 +4,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';
-import { MIN_OFF_TARGET, rateNotChecked, shownOffTargetOf, shownRateOf, siloDeadlockRiskOf } from './shownRate';
+import { MIN_OFF_TARGET, rateNotChecked, shownOffTargetOf, shownRateOf, containerDeadlockRiskOf } from './shownRate';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /** The fields of a clock its summary is worked out from, so the tests need not build a whole view */
@@ -54,7 +54,7 @@ export const SUMMARY_COPY = {
         ['Error', 'The loss trials gave no answer. The line under the clock\'s name gives the reason.'],
         ['Start-dependent', 'It holds the setpoint from some start points and not from others.'],
         ['No lane check', 'The check of the lanes its copies share gave no result. The clock is not counted as stable.'],
-        ['Deadlock risk', 'It holds the setpoint, but a rocket silo gets two or more different items. If the build does not use up one of them, it may fill the silo and stop the build.'],
+        ['Deadlock risk', 'It holds the setpoint, but a rocket silo, car, tank or cargo wagon gets two or more different items. If the build does not use up one of them, it may fill the container and stop the build.'],
     ] as const,
     // under the statuses in the help of the Status column: how the clocks are checked
     statusChecks: (start: JudgedStart) => `The simulator checks the blueprint's enable windows from ${startNameOf(start)}, including clock-phase checks where available. `
@@ -157,7 +157,7 @@ export function oscillationWords(facts: OscillationFacts, copies = 1, counts?: T
  * below, Underproduces; above, Overproduces; with the rate beside it. At the setpoint, a clock that is not unstable is
  * Stable; an unstable one whose lanes its copies share were not checked No lane check, with why (no rate was measured on
  * them); an unstable one with a loss on a lane its copies share Underproduces, with the words for the engine's reason;
- * one that only the rule on a rocket silo's cargo refuses (`silo_deadlock_risk`) Deadlock risk; one whose long run makes the expected output on average with bins off it (the engine's reason `oscillation`) Oscillates,
+ * one that only the rule on what may fill a container refuses (`container_deadlock_risk`) Deadlock risk; one whose long run makes the expected output on average with bins off it (the engine's reason `oscillation`) Oscillates,
  * with its numbers; any other unstable one by its judged output against the expected output: above, Overproduces; else
  * Underproduces.
  */
@@ -178,7 +178,7 @@ export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | '
         const code = clock.checkedLanes?.cause?.reason?.code;
         return { term: SUMMARY_COPY.underproduces, ...(code !== undefined && { detail: REASON_WORDS[code] }) };
     }
-    if (siloDeadlockRiskOf(clock) !== undefined) return { term: SUMMARY_COPY.deadlockRisk };
+    if (containerDeadlockRiskOf(clock) !== undefined) return { term: SUMMARY_COPY.deadlockRisk };
     const reason = clock.asBuilt?.output_reason;
     if (reason?.code === 'oscillation') return { term: SUMMARY_COPY.oscillates, detail: oscillationWords(reason.data, clock.copies, clock.counts) };
     const judged = clock.asBuilt?.actual_output_items;

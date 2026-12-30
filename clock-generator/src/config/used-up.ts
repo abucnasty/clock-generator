@@ -1,59 +1,71 @@
-import { sameItem, type ItemRef } from "../data/item-ref";
+import { isItemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
+import { SlotContainer } from "../entities/chest/slot-container";
 import { inserterMoves, laneFactsOfConfig } from "../entities/traits/build-traits";
 import { itemsChestMayHold } from "./may-hold";
 import { filtersExclude } from "./inserter-filters";
 import { chestAsModelled } from "./modelled-chest";
 import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
-import type { Config } from "./schema";
-import { sharedRoomOf } from "./shared-room";
+import type { Config, SlotContainerConfig } from "./schema";
+import { sharedRoomOf, type ContainerRoom, type SharedRoom } from "./shared-room";
 import { burns, machineFuelOf } from "./supplied-fuel";
 
 /**
- * A rocket silo that may fill: every cargo it may get, those that nothing takes out (`untakenItems`) and, where there is none
- * and a drill fills it, those that the build does not show to be used up
+ * A container that may fill: every item it may get, those that nothing takes out (`untakenItems`) and, where there is none in
+ * a rocket silo that a drill fills, those that the build does not show to be used up
  */
-interface SiloThatMayFill { silo_id: number; cargo: ItemRef[]; untaken: ItemRef[]; unproven: ItemRef[] }
+interface ContainerThatMayFill { type: "rocket-silo" | SlotContainerConfig["type"]; id: number; cargo: ItemRef[]; untaken: ItemRef[]; unproven: ItemRef[] }
 
-/** Whether a rocket silo of the build may fill (`silosThatMayFill`): no clock of the build is then called stable */
-export const siloFillsWithUntakenCargo = (config: Config): boolean => silosThatMayFill(config).length > 0;
+/** Whether a container of the build may fill (`containersThatMayFill`): no clock of the build is then called stable */
+export const aContainerMayFill = (config: Config): boolean => containersThatMayFill(config).length > 0;
 
 /**
- * The rocket silos that the target depends on and that may get two cargoes or more (`itemsChestMayHold`), one of which stays:
- * nothing takes it out (`untakenItems`), or a drill fills the silo and `isUsedUp` cannot tell it to be used up. A cargo that
- * stays takes the room of the other by weight, a little at each hand, until the silo is full of it. A stock that is too small
- * for that counts too: the rule does not weigh it. No clock is then called stable: a run long enough to show it would take
+ * The rocket silos, cars, tanks and cargo wagons that the target depends on and that may get two items or more
+ * (`itemsChestMayHold`), one of which stays and can take the room of another (`sharedRoomOf`): nothing takes it out
+ * (`untakenItems`), or a drill fills a silo and `isUsedUp` cannot tell it to be used up. In a silo, what stays takes the room
+ * of the other by weight, a little at each hand, until the silo is full of it. In a slot container an item keeps the slot it
+ * lies in: the build can run on until that item stops for a while and loses the slot. So the rule for drills is the silo's
+ * alone: a car whose items are all taken out is left to the disturbance trials. A stock that is too small to fill the
+ * container counts too: the rule does not weigh it. No clock is then called stable: a run long enough to show it would take
  * hours of game time. It is read off the build: that an inserter can take the item to its use does not say that it keeps up.
  */
-export function silosThatMayFill(config: Config): SiloThatMayFill[] {
+export function containersThatMayFill(config: Config): ContainerThatMayFill[] {
     const drills = config.drills?.configs ?? [];
     return (config.chests ?? []).flatMap(row => {
-        if (row.type !== "rocket-silo") return [];
-        const silo = RocketSiloChest.fromConfig(row);
+        // a buffer chest holds one item, and an infinity chest never fills
+        if (row.type === "infinity-chest" || row.type === "buffer-chest") return [];
+        const container = row.type === "rocket-silo" ? RocketSiloChest.fromConfig(row) : SlotContainer.fromConfig(row);
         // an item that is too heavy for the rocket stays in the hand
-        const cargo = itemsChestMayHold(config, row.id).filter(item => silo.getCapacity(item) > 0);
-        // a rocket lifts any cargo and keeps room for none
-        if (sharedRoomOf(cargo, { free: true, kept_for: [] }) === null) return [];
-        const untaken = untakenItems(config, silo, cargo);
-        const drilled = drills.some(({ target }) => target.type === "chest" && target.id === row.id);
+        const cargo = itemsChestMayHold(config, row.id).filter(item => container.getCapacity(item) > 0);
+        const room = sharedRoomOf(cargo, roomOf(container));
+        if (room === null) return [];
+        const untaken = untakenItems(config, container, room);
+        const drilled = row.type === "rocket-silo" && drills.some(({ target }) => target.type === "chest" && target.id === row.id);
         const unproven = untaken.length === 0 && drilled ? cargo.filter(item => !isUsedUp(config, item, row.id)) : [];
-        return untaken.length + unproven.length > 0 && targetDependsOn(config, row.id) ? [{ silo_id: row.id, cargo, untaken, unproven }] : [];
+        return untaken.length + unproven.length > 0 && targetDependsOn(config, row.id) ? [{ type: row.type, id: row.id, cargo, untaken, unproven }] : [];
     });
 }
 
+/** A rocket lifts any cargo and keeps room for none; a free slot takes any item, and a filtered one keeps room for its own */
+const roomOf = (container: RocketSiloChest | SlotContainer): ContainerRoom => container instanceof RocketSiloChest ? { free: true, kept_for: [] }
+    : { free: container.slot_filters.some(filter => filter === null), kept_for: container.slot_filters.filter(isItemRef) };
+
 /**
- * The cargoes that no inserter takes out of the silo, where one takes another cargo. A silo that nothing empties, or that
- * only collects the item of the setpoint beside what passes through it, is the end of the line, and has none. Nor is an item
- * one that gets into the silo only because another item spoils: nobody brings it, and in the simulator no item spoils.
+ * The items that no inserter takes out of the container, where one takes another item that has no room once they fill it. A
+ * container that nothing empties, or that only collects the item of the setpoint beside what passes through it, is the end of
+ * the line, and has none. Nor is an item one that gets into it only because another item spoils: nobody brings it, and in the
+ * simulator no item spoils.
  */
-function untakenItems(config: Config, silo: RocketSiloChest, cargo: readonly ItemRef[]): ItemRef[] {
-    const takers = config.inserters.filter(({ source }) => source.type === "chest" && source.id === silo.entity_id.number);
-    // an ingredient of the silo's own recipe goes into its input slots, not into the rocket
-    const loaded = cargo.filter(item => !silo.toInput(item));
+function untakenItems(config: Config, container: RocketSiloChest | SlotContainer, { can_fill, without_room }: SharedRoom): ItemRef[] {
+    const id = container.entity_id.number;
+    const takers = config.inserters.filter(({ source }) => source.type === "chest" && source.id === id);
+    // an ingredient of a silo's own recipe goes into its input slots, not into the rocket
+    const isLoaded = (item: ItemRef) => !(container instanceof RocketSiloChest && container.toInput(item));
     const isTaken = (item: ItemRef) => takers.some(taker => mayTake(config, taker, item));
-    const left = loaded.some(isTaken) ? loaded.filter(item => !isTaken(item) && !sameItem(item, config.setpoint.item)) : [];
+    if (!without_room.some(item => isLoaded(item) && isTaken(item))) return [];
+    const left = can_fill.filter(item => isLoaded(item) && !isTaken(item) && !sameItem(item, config.setpoint.item));
     if (left.length === 0) return left;
-    const supplied = itemsChestMayHold(config, silo.entity_id.number, false);
+    const supplied = itemsChestMayHold(config, id, false);
     return left.filter(item => supplied.some(other => sameItem(other, item)));
 }
 

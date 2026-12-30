@@ -3,7 +3,7 @@ import type { TrialCount } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText } from './numberText';
 import { notTriedReasonOf, SUMMARY_COPY, targetOf } from './clockSummary';
-import { isOffTarget, shownRateOf, siloDeadlockRiskOf } from './shownRate';
+import { isOffTarget, shownRateOf, containerDeadlockRiskOf } from './shownRate';
 import { rateVerbs } from './targetCounts';
 
 /**
@@ -135,13 +135,13 @@ function oneCopyBox(clock: PipelineClock): TestBox {
     const rate = clock.assessment.items_per_second;
     if (clock.assessment.holds) return { ...box, state: 'passed', result: rateResult(clock, rate) };
     const result = isOffTarget(clock) ? rateResult(clock, rate)
-        : siloDeadlockRiskOf(clock) !== undefined ? SUMMARY_COPY.deadlockRisk : clock.asBuilt?.output_reason?.code === 'oscillation' ? SUMMARY_COPY.oscillates : TEST_PIPELINE_COPY.doesNotHold;
+        : containerDeadlockRiskOf(clock) !== undefined ? SUMMARY_COPY.deadlockRisk : clock.asBuilt?.output_reason?.code === 'oscillation' ? SUMMARY_COPY.oscillates : TEST_PIPELINE_COPY.doesNotHold;
     return { ...box, state: 'failed', result };
 }
 
 /** Why the tests after the first are not run, where one copy alone does not pass it */
 const whyNotRunOf = (clock: PipelineClock): string =>
-    siloDeadlockRiskOf(clock) !== undefined ? `${SUMMARY_COPY.deadlockRisk}.` : TEST_PIPELINE_COPY.oneCopyFails(clock.copies);
+    containerDeadlockRiskOf(clock) !== undefined ? `${SUMMARY_COPY.deadlockRisk}.` : TEST_PIPELINE_COPY.oneCopyFails(clock.copies);
 
 /**
  * Whether the run of the copies stopped with an error: a loss of kind `not_checked`, with its reason, and whether it is a

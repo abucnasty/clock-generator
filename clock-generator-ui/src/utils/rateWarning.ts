@@ -1,6 +1,6 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { STALE_COPY_LABEL } from './resultsStaleness';
-import { rateNotChecked, shownOffTargetOf, shownRateOf, siloDeadlockRiskOf } from './shownRate';
+import { rateNotChecked, shownOffTargetOf, shownRateOf, containerDeadlockRiskOf } from './shownRate';
 import { formatRateText, formatRateValue, sentencePercent } from './numberText';
 
 /**
@@ -123,7 +123,7 @@ function clockWarningOf(
             && (alternative.assessment.shared_lane_losses?.length ?? 0) === 0;
         const checks = no_clock_card ? 'the simulator' : 'the modeled clock checks';
         const period = no_clock_card ? 'period measured by the simulator' : 'period';
-        warnings.push(siloDeadlockRiskOf(alternative) ?? (oscillates
+        warnings.push(containerDeadlockRiskOf(alternative) ?? (oscillates
             ? `${run} makes the setpoint on average, but not in every ${period}.`
             : `${run} does not hold its expected output in ${checks}.`));
     }

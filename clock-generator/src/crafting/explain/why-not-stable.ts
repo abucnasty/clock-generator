@@ -16,11 +16,11 @@ import { itemLabel } from "../../data/item-ref";
  *   (`assessment.shared_lane_losses`), or those lanes could not be checked: the message then says so, and why.
  * - **Join full:** it holds the rate on one copy, and the side belt of the outputs has no room for them at its join.
  * - **No recovery:** it holds the rate, and does not get back to it after the losses it names.
- * - **Deadlock risk:** the clock moves the target in every run, and nothing takes an item out of a rocket silo, or a drill
- *   fills the silo and the build does not show that it uses up every item in it (`siloDeadlockRiskText`).
+ * - **Deadlock risk:** the clock moves the target in every run, and nothing takes an item out of a container, or a drill
+ *   fills a rocket silo and the build does not show that it uses up every item in it (`containerDeadlockRiskText`).
  * - **Nothing holds:** it does not hold the rate; the nearest clock is selected, and the clocks that could not be made
  *   are listed with their reasons. Where the user's own enable windows are why it falls short, it says so,
- *   and then that a rocket silo gets an item that nothing takes out, where one does.
+ *   and then that a container gets an item that nothing takes out, where one does.
  *
  * The UI calls this on its own view of the clocks, so the same words show there as in the result.
  */
@@ -108,8 +108,8 @@ export interface WhyNotStableClock {
     export_shortfalls: readonly ExportShortfall[];
     /** For a machine that places its results into a container: what was taken of them over the clock's long run */
     results_taken?: readonly ResultsTaken[];
-    /** What says that a rocket silo of the build may fill, where only that refuses the clock */
-    silo_deadlock_risk?: string;
+    /** What says that a container of the build may fill, where only that refuses the clock */
+    container_deadlock_risk?: string;
 }
 
 /**
@@ -144,7 +144,7 @@ export function whyNotStableClockOf(clock: {
         ...(own_windows_short !== undefined && { own_windows_short }),
         full_output_chests: as_built?.full_output_chests ?? [],
         export_shortfalls: as_built?.export_shortfalls ?? [],
-        ...(as_built?.silo_deadlock_risk !== undefined && { silo_deadlock_risk: as_built.silo_deadlock_risk }),
+        ...(as_built?.container_deadlock_risk !== undefined && { container_deadlock_risk: as_built.container_deadlock_risk }),
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };
 }
@@ -208,7 +208,7 @@ export interface WhyNotStableBuild {
      * other, and one that removes the items refuses the belt pickup, so an infinity chest is no advice for it
      */
     belt_buffer_chests?: readonly number[];
-    /** What says that nothing takes an item out of a rocket silo of the build, with its "Deadlock risk: "; absent where none is */
+    /** What says that nothing takes an item out of a container of the build, with its "Deadlock risk: "; absent where none is */
     untaken_cargo?: string;
 }
 
@@ -492,6 +492,6 @@ export function whyNotStable(clocks: readonly WhyNotStableClock[], selected_inde
         ?? resultsNotTaken(clock, at_target, build)
         ?? sharedLaneShort(clock)
         ?? movingLanePhases(clock, build)
-        ?? (clock.silo_deadlock_risk !== undefined && at_target ? { cause: "deadlock risk", message: clock.silo_deadlock_risk } satisfies WhyNotStable : null)
+        ?? (clock.container_deadlock_risk !== undefined && at_target ? { cause: "deadlock risk", message: clock.container_deadlock_risk } satisfies WhyNotStable : null)
         ?? (clock.verdict === "no recovery" && at_target ? noRecovery(clock) : nothingHolds(clock, build, nearer_without_windows));
 }
