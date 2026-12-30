@@ -77,16 +77,18 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it
     const selection = useMemo(() => new Set([...chosen].filter(entity_number => by_number.has(entity_number))), [chosen, by_number]);
+    const [pointed, setPointed] = useState(NOTHING);
     const [settings_closed, setSettingsClosed] = useState(false);
     const select = useCallback((entity_numbers: Iterable<number>) => {
         setChosen(new Set(entity_numbers));
         setSettingsClosed(false);
+        // the settings take the place of the row that the pointer was on, which then never tells that it left
+        setPointed(NOTHING);
     }, []);
     const selected = useMemo(() => {
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         return each.length === 1 ? each[0] : null;
     }, [entities, selection]);
-    const [pointed, setPointed] = useState(NOTHING);
     const point = useCallback((entity_numbers: Iterable<number>) => setPointed(new Set(entity_numbers)), []);
 
     // the picture beside the List is another one: each view keeps its place and zoom

@@ -16,4 +16,7 @@ it('gives each machine the same share just below and just above what the machine
     expect(below.size).toBe(advancedCircuit.machines.length);
     expect([...above.keys()]).toEqual([...below.keys()]);
     for (const [id, rate] of below) expect(above.get(id)! / high).toBeCloseTo(rate / low, 9);
+    // also far above it
+    const far = await askTargetRates(at(1_000_000));
+    for (const [id, rate] of below) expect(far.get(id)! / 1_000_000).toBeCloseTo(rate / low, 9);
 });

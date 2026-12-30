@@ -32,6 +32,8 @@ interface LayoutFrameProps {
     height: number;
     zoom_slot?: HTMLElement | null;
     onKeyDown(event: KeyboardEvent<HTMLDivElement>): void;
+    /** The keyboard has left the picture */
+    onLeave?(): void;
     surface: SurfaceHandlers;
     cursor: string;
     /** What a screen reader is told as it changes, and the keys */
@@ -46,7 +48,7 @@ interface LayoutFrameProps {
 }
 
 /** The picture of a build: its entities on a canvas behind one keyboard stop, the zoom buttons, and the locator while it is cropped */
-export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, surface, cursor, spoken, guide, boxing, locator_moves, children }: LayoutFrameProps) {
+export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, onLeave, surface, cursor, spoken, guide, boxing, locator_moves, children }: LayoutFrameProps) {
     const { camera, size, setFrame, setView, zoomStep, zoom_buttons } = at;
     const canvas = useRef<HTMLCanvasElement | null>(null);
     const spoken_id = useId();
@@ -71,7 +73,7 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
     return (
         <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
             <Box ref={setFrame} tabIndex={0} role="application" aria-roledescription="interactive layout" aria-label="The layout of the build" aria-describedby={`${spoken_id} ${guide_id}`}
-                onKeyDown={onKeyDown} data-route-diagram=""
+                onKeyDown={onKeyDown} onBlur={({ target, currentTarget }) => { if (target === currentTarget) onLeave?.(); }} data-route-diagram=""
                 sx={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none', '&:focus-visible': { outline: `3px solid ${FOCUS_OUTLINE}`, outlineOffset: '-3px' } }}>
                 <div data-route-surface="" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor, userSelect: 'none' }} {...surface}>
                     <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />

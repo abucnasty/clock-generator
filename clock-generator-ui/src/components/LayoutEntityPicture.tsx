@@ -114,7 +114,8 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const used = tool ?? selecting;
     const walks = used.walks === true;
 
-    // the keyboard's place: an entity, or a tile while a tool is in use. The ring is shown while the keys were used last
+    // the keyboard's place: an entity, or a tile while a tool is in use. The ring is shown while the keys were used last. It
+    // keeps its place in view, so it ends when the keyboard leaves the picture: a button, the map or the register can then move the view away
     const [focus_key, setFocusKey] = useState<string | null>(null);
     const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
     const [by_keys, setByKeys] = useState(false);
@@ -429,7 +430,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onLeave={() => setByKeys(false)} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, walks ? SELECT_GUIDE : CURSOR_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}

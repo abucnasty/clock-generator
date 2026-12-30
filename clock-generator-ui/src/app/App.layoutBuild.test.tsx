@@ -783,6 +783,8 @@ it('prints the same rate in the picture and the register, at most or at the setp
     await click(button('At target'));
     await waitFor(() => expect(inPicture()).toEqual({ value: 4 }), SLOW);
     expect(inRegister()).toBe('4/s');
+    page.updateSetpoint!('items_per_second', 6000);
+    await waitFor(() => expect(inRegister()).toBe('6000/s'), SLOW);
     page.updateSetpoint!('items_per_second', Math.ceil(most) * 2);
     await waitFor(() => expect(inPicture()?.value).toBeCloseTo(Math.ceil(most) * 2, 6), SLOW);
     expect(inRegister()).toBe(`${Math.ceil(most) * 2}/s`);
@@ -871,6 +873,19 @@ it('moves the picture by the overview map with click, drag and arrow keys, and h
     expect(middle()).toEqual(near([Math.min(bounds!.max_x, corner[0] + 0.3 * width / 4 / LAYOUT_TILE_PX), corner[1]]));
     expect(now().camera!.zoom).toBe(4);
     expect(now().selection).toEqual(new Set([machine]));
+
+    // the place of the keyboard in the picture does not hold the view once the keyboard is on the map or on a button
+    const picture = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    const from = middle();
+    await act(async () => { map()!.focus(); });
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) await act(async () => { fireEvent.keyDown(map()!, { key }); });
+    expect(middle()).toEqual(near([Math.min(bounds!.max_x, from[0] + 0.6 * width / 4 / LAYOUT_TILE_PX), Math.min(bounds!.max_y, from[1] + 0.6 * height / 4 / LAYOUT_TILE_PX)]));
+    const last = now().entities.at(-1)!.entity_number;
+    await act(async () => { picture.focus(); fireEvent.keyDown(picture, { key: 'PageDown' }); });
+    await act(async () => { now().select([last]); button('Focus selection').focus(); });
+    await click(button('Focus selection'));
+    expectCentred(now(), last);
     await click(button('Whole build'));
     expect(map()).toBeNull();
 });
@@ -887,6 +902,15 @@ it('shows the route of the belt that is pointed at, and keeps that of the select
     await clickAt(at);
     await act(async () => { fireEvent.pointerMove(surface(), away); });
     expect(route()).toBe(`belt:${belt.id}`);
+    await act(async () => { now().select([]); });
+    expect(route()).toBeNull();
+
+    // the row that was pointed at goes away with the click, and must not come before what is selected next
+    const row = button(new RegExp(`^${belt.label}`));
+    await act(async () => { fireEvent.pointerEnter(row); });
+    expect(route()).toBe(`belt:${belt.id}`);
+    await click(row);
+    expect(row.isConnected).toBe(false);
     await act(async () => { now().select([]); });
     expect(route()).toBeNull();
 });
