@@ -3,6 +3,10 @@ import { generateClockAlternatives } from "../alternatives/alternatives";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { config_paths } from "../../config/config-paths";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // The exact-speed recycler cell of the ore voider benchmark (save F, the benchmark's waste inserters clocked): a recycler at
 // crafting speed 16.875 (540 crafts a second) destroys 400 iron ore a second, brought in by four stack inserters from the

@@ -18,6 +18,10 @@ import { withRunMemo } from "../plan/run-memo";
 import { currentRunMemo } from "../plan/run-backend";
 import { disturbanceTrialKey } from "../trial/trial";
 import type { MakerLogEvent, MakerReason } from "../run-log/maker-log";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const options = { logger: quiet };
 /** Two copies of a foundry with two assemblers. Its clocks have the same window cycle, and the copies share the lanes of their belts. */

@@ -4,6 +4,10 @@ import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { windowMap } from "../installation";
 import { disturbanceTrialOf } from "./trial-long-run";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // One gear machine at 5/s from chest to chest that refuses plates from 8 gears on. Two hands of 16 plates make the 16
 // gears of one output hand, so a supply that stops after the first of them leaves 8 gears.

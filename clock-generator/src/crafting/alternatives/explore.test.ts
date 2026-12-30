@@ -8,6 +8,7 @@ import { backwardSchedulingClocks } from "../candidates/backward-scheduling";
 import { clockIdentity } from "../clock/clock-identity";
 import { exploredClocksOf, isExplored, STRATEGY_STATUS } from "./explore";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import type { ClockRanking } from "../search";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
@@ -63,7 +64,7 @@ describe("Backward Scheduling", () => {
         expect(selected.verdict).toBe("stable");
     }, 120_000);
 
-    it("lists its clocks where no step between it and the searches has work, notes an accepted clock that is not stable, and drops one with the same windows", async () => {
+    it("lists its clocks where no step between it and the searches has work, logs an accepted clock that is not stable, and drops one with the same windows", async () => {
         const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         const { alternatives } = generateClockAlternatives(config, options);
         const [first, second] = ["backward_scheduling", "backward_scheduling_2"].map(id => alternatives.find(it => it.id === id)!.result);
@@ -71,13 +72,14 @@ describe("Backward Scheduling", () => {
         const unstable = { ...first, stability_check: { ...stability_check, holds: false, as_built: { ...stability_check.as_built!, holds: false } } };
         const clock = (number: number, result: typeof first): AlternativeDefinition =>
             ({ id: `made-${number}`, label: "Made", description: "", strategy: "backward_scheduling", clock_number: number, is_proven: true, run: () => result });
-        const not_made: string[][] = [];
-        const { run: made } = runAlternative({ ...clock(1, first), clocks: () => [clock(1, unstable), clock(2, second), clock(3, second)] }, config, quiet,
-            undefined, undefined, undefined, ({ id, reason }, { code, verdict }) => { not_made.push([id, code, String(verdict), reason]); }, false);
+        const not_made: string[] = [], events: MakerLogEvent[] = [];
+        const { run: made } = withMakerLog(event => events.push(event), () => runAlternative({ ...clock(1, first), clocks: () => [clock(1, unstable), clock(2, second), clock(3, second)] }, config, quiet,
+            undefined, undefined, undefined, ({ id }) => { not_made.push(id); }, false));
         expect(made!.alternatives.map(it => [it.id, it.verdict])).toEqual([["backward_scheduling", "unstable"]]);
         expect(made!.also!.flatMap(it => it.alternatives).map(it => [it.id, it.verdict])).toEqual([["backward_scheduling_2", "stable"]]);
-        expect(not_made).toEqual([["made-1", "proven_not_stable", "unstable",
-            "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable."]]);
+        // it is in the list, so the result does not say that it is not made
+        expect(not_made).toEqual([]);
+        expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "made-1", reason: expect.objectContaining({ code: "proven_not_stable", verdict: "unstable" }) }));
     }, 120_000);
 
     it("does not list a clock as stable that its calculation accepted and the simulator refuses, and lists the later ones", async () => {

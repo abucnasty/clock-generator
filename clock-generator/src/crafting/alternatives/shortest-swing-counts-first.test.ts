@@ -15,6 +15,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { userForcedTerminalSwingCount, type OutputSwingPass } from "../generate/output-swing-pass";
 import { otherSwingCountsOffered } from "../plan/allocation";
 import { CodedError, reasonOf } from "../run-log/maker-log";
+import { withoutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
 
@@ -182,6 +183,7 @@ describe("shortest swing counts first", () => {
             { id: "full-hand", label: "Pitch Pickups", only_when_needed: true, wake_ups_uncounted: true },
             { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
+            { id: "backward-scheduling", label: "Backward Scheduling", only_when_needed: false, runs_last: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
         ];
         const military_tasks = [
@@ -195,6 +197,7 @@ describe("shortest swing counts first", () => {
             { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
             { id: "primitive-grouped", label: "Round-Robin Polling, shorter period", only_when_needed: true, fallback: true },
             { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
+            { id: "backward-scheduling", label: "Backward Scheduling", only_when_needed: false, runs_last: true },
             { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
         ];
 
@@ -387,6 +390,7 @@ describe("shortest swing counts first", () => {
                 return originalForConfig(given, opts);
             });
 
+            withoutBackwardScheduling();
             const result = generateClockAlternatives(config, {
                 ...options,
                 logger: { log: msg => logs.push(msg), warn: () => {}, error: () => {}, debug: () => {} },

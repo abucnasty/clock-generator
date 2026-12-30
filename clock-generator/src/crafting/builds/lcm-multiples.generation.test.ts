@@ -10,6 +10,10 @@ import { type ClockAlternative } from "../alternatives/alternatives-types";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, withExportedWiring } from "../trial/trial-core";
 import { disturbanceTrialOf } from "../trial/trial-long-run";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 

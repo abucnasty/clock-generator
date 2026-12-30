@@ -727,6 +727,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         reply(ticket, finding ? make() : withoutFindPreview(make));
         completed++;
         settle();
+    } else if (open) {
+        for (const { id } of every_definition.filter(it => it.runs_last)) noteSlot(id, "excluded", "layer 1 made its clocks, and nothing that layer 2 opens changes them");
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only

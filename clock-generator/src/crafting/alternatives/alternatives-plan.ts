@@ -10,7 +10,6 @@ import { warnSideLoadedDrops } from '../../config/side-loaded-drop';
 import { warnMachinePrototypes } from '../../config/machine-prototype';
 import { Logger, default_logger } from '../../common/logger';
 import { hasPlannedChestDrill } from '../generate/chest-drill-windows';
-import { PROVEN_NOT_STABLE } from '../candidates/backward-scheduling';
 import { perHandWindowsClock } from '../candidates/round-robin-polling';
 import { timeStudyWindowsClock } from '../candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from '../generate/generate-clock';
@@ -214,8 +213,9 @@ function runClocks(
         }
         runs.push(run);
         const listed = run.alternatives[0];
-        if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable") {
-            note(clock.id, PROVEN_NOT_STABLE, reasonOf("proven_not_stable", { window_cycle_ticks: listed.result.simulation_duration.ticks, verdict: listed.verdict }));
+        // for the log alone: the clock is in the list with its verdict, so it is not one of those not made
+        if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable" && onNotMade !== undefined) {
+            emitMakerLog(() => notMadeEvent(clock.id, reasonOf("proven_not_stable", { window_cycle_ticks: listed.result.simulation_duration.ticks, verdict: listed.verdict })));
         }
     }
     const first = runs.find(it => it.alternatives.length > 0) ?? runs[0];

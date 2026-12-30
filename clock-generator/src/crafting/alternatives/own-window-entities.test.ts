@@ -16,6 +16,7 @@ import { recordSimulationTimeline } from "../run-log/record-timeline";
 import { deciderBuildOrderOf } from "../trial/trial-core";
 import { finishedClockOf, startPlacesOf } from "../trial/selected-clock-check";
 import { generateClockAlternatives } from "./alternatives";
+import { isOfAnotherStrategy } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import { runCheckSelectedTask } from "./selected-check-task";
 
@@ -250,7 +251,8 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
                 ...["iron-plate", "copper-cable"].map((name, index) => ({ id: index + 2, source: chest(14), sink: chest(2), ...arm, filters: [item(name)] })),
             ],
         });
-        const clocks = (window_cycle_ticks?: number) => generated(recycler(window_cycle_ticks)).alternatives.map(({ id, verdict, result }) =>
+        // Backward Scheduling reads windows without a window cycle as none that it can keep, and makes no clock
+        const clocks = (window_cycle_ticks?: number) => generated(recycler(window_cycle_ticks)).alternatives.filter(isOfAnotherStrategy).map(({ id, verdict, result }) =>
             ({ id, verdict, windows: result.clock_windows, wakeups: result.stability_check.as_built?.wake_ups?.wake_ups_per_minute }));
         const named = clocks(3840);
         expect(named.length).toBeGreaterThan(0);

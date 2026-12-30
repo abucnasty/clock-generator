@@ -7,6 +7,10 @@ import * as trial from "../../trial/trial";
 import * as planning from "../../plan/unclocked-run";
 import {combineClockAlternativeRuns} from "../index";
 import {windowCycleClocksOf} from "../../candidates/coordinated-sources-parts";
+import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const signature = trial.clockVerificationSignature;
 /** Windows by inserter, in one text whatever the order of the inserters */

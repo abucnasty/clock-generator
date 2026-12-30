@@ -9,6 +9,7 @@ import { sha256 } from "../../common/sha256";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession } from "../../node";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { withoutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { clockIdentity } from "../clock/clock-identity";
 import { currentRunBackend, freshRunBackend } from "../plan/run-backend";
 import * as backends from "../plan/run-backend";
@@ -32,7 +33,9 @@ function ordinaryOf(config: ReturnType<typeof parseConfigFromObject>) {
     const key = JSON.stringify(config);
     let made = ordinary_cache.get(key);
     if (!made) {
+        const last_step = withoutBackwardScheduling();
         made = generateClockAlternatives(config, { logger: new CollectingLogger() });
+        last_step.mockRestore();
         ordinary_cache.set(key, made);
     }
     return made;

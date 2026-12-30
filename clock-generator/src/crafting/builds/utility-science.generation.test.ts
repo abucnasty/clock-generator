@@ -5,6 +5,10 @@ import type {Config} from "../../config/schema";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { planClockAlternatives } from "../alternatives/alternatives-plan";
 import {quiet, withSearches, SEARCH_MAKERS} from "../generate-blueprint-test-helpers";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // Compare the ordinary clocks even when recovery opens the searches on both paths.
 describe("the searches only run when they are needed", () => {

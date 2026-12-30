@@ -156,7 +156,9 @@ describe("the maker log keeps the start-phase checks a quiet generation keeps", 
         // the command's own generation keeps its start checks: both memos are open for every request
         expect([...quiet.memos]).toEqual(["sampled starts true, short starts true"]);
         expect(log.events.length).toBeGreaterThan(0);
-        expectSameRuns(quiet, log);
+        // at which tick a clock came depends on the warm-ups taken over, which the log's side does not do (below)
+        const { ticks: _arrival, ...note } = quiet.result.find_note!, { ticks: _logged_arrival, ...logged_note } = log.result.find_note!;
+        expectSameRuns({ ...quiet, result: { ...quiet.result, find_note: note } }, { ...log, result: { ...log.result, find_note: logged_note } });
         // The two sides may simulate different ticks. The log's one-copy run records its timetable from its start, so it cannot
         // go on from a warm-up that an earlier run made without one, where the quiet run does. It then simulates that warm-up
         // again: what it steps more is what the quiet side took over.

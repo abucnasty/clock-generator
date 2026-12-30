@@ -67,9 +67,6 @@ const REFUSAL_SENTENCES: Record<ProposalRefusal["code"], string> = {
     walk_limit: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
 };
 
-/** What a result says of a clock that the strategy's own calculation accepted and the simulator does not find stable */
-export const PROVEN_NOT_STABLE = "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable.";
-
 function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work"]): CodedError {
     const reason = (): MakerReason => {
         switch (refusal.code) {
