@@ -327,3 +327,12 @@ export function validateEntries<T>(schema: z.ZodType<T>, entries: unknown, label
         return result.data;
     });
 }
+
+/** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */
+export function insertersOf(lanes: () => readonly { inserter_ids: readonly number[] }[]): number[] {
+    try {
+        return [...new Set(lanes().flatMap(lane => lane.inserter_ids))].sort((a, b) => a - b);
+    } catch {
+        return [];
+    }
+}
