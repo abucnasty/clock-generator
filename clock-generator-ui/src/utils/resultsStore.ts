@@ -58,7 +58,13 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
     const commit = async (entry: KeptEntry, record?: KeptResults) => {
         if (!Number.isFinite(entry.bytes) || entry.bytes > RECORD_BYTES_CAP) return;
         const others = [...mirror.values()].filter(row => row.key !== entry.key);
-        const evicted = evictions([...others, entry], [entry.key]);
+        /** The entry with the size that it has without the picture of its build, which goes before any clock */
+        const bareEntry = (kept: KeptResults) => ({ ...entry, bytes: entry.bytes - estimateKeptBytes(kept) + estimateKeptBytes(withoutPicture(kept)) });
+        let evicted = evictions([...others, entry], [entry.key]);
+        if (record?.generatedFor.picture !== undefined && evicted.length > 0) {
+            const next = bareEntry(record), fewer = evictions([...others, next], [next.key]);
+            if (fewer.length < evicted.length) { entry = next; record = withoutPicture(record); evicted = fewer; }
+        }
         for (;;) {
             try {
                 await backend.write(entry, record, evicted);
@@ -66,11 +72,9 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             } catch (error) {
                 // Preserve generation quota retries. A pick alone never displaces extra rows on refusal.
                 if (!record || !isQuotaError(error)) throw error;
-                // the picture of the build goes before any clock
-                const bare = withoutPicture(record);
-                if (bare !== record) {
-                    entry = { ...entry, bytes: entry.bytes - estimateKeptBytes(record) + estimateKeptBytes(bare) };
-                    record = bare;
+                if (record.generatedFor.picture !== undefined) {
+                    entry = bareEntry(record);
+                    record = withoutPicture(record);
                     continue;
                 }
                 const remaining = others.filter(row => !evicted.includes(row.key));

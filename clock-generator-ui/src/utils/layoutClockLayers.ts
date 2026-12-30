@@ -11,7 +11,7 @@ import type { PictureLayer, PictureSurface, PictureTool } from './layoutTools';
 
 const OUTLINE = '#ffa600', RIM = '#e4e4e4';
 /** Below so many pixels a tile a number does not fit: only what is on has a mark */
-const NUMBERS_FROM = 11;
+const NUMBERS_FROM = 12;
 
 const itemsOf = ({ scene }: PictureSurface, { keys }: BuildPicture, row: string): SceneItem[] => (keys.get(row) ?? []).flatMap(key => scene.by_key.get(key) ?? []);
 const middleOf = ({ at }: PictureSurface, { rect }: SceneItem) => at({ x: (rect.min_x + rect.max_x) / 2, y: (rect.min_y + rect.max_y) / 2 });
@@ -25,13 +25,15 @@ function badgeOf(surface: PictureSurface, item: SceneItem, text: string): Badge 
         const { x, y } = middleOf(surface, item), size = Math.max(surface.scale, 6);
         return { left: x - size / 2, top: y - size / 2, width: size, height: size };
     }
-    const font = fontOf(surface.scale, 0.42);
-    const width = Math.max(font * 1.25, text.length * font * 0.6 + font * 0.5), height = font * 1.3;
     if (item.kind === 'inserter') {
+        // no wider than its tile, so that the inserter in the next tile keeps its own
+        const wide = Math.max(1.25, text.length * 0.6 + 0.2), font = Math.min(fontOf(surface.scale, 0.42), surface.scale / wide);
+        const width = font * wide, height = font * 1.3;
         const { x, y } = middleOf(surface, item);
         return { left: x - width / 2, top: y - height / 2, width, height };
     }
-    const box = surface.boxOf(item.rect);
+    const font = fontOf(surface.scale, 0.42), box = surface.boxOf(item.rect);
+    const width = Math.max(font * 1.25, text.length * font * 0.6 + font * 0.5), height = font * 1.3;
     return { left: box.x + 1, top: box.y + 1, width, height };
 }
 
@@ -75,19 +77,55 @@ export function numbersLayer(picture: BuildPicture, on: ReadonlySet<string>, onl
     } };
 }
 
+const sharedArea = (a: Badge, b: Badge) => Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left))
+    * Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
+
+/** Where a letter of this size stands: beside the number of its inserter, or over or under it where the first place would cover another number or letter */
+function besideNumber(number: Badge, { width, height }: { width: number; height: number }, taken: readonly Badge[]): Badge {
+    const top = number.top + (number.height - height) / 2, left = number.left + (number.width - width) / 2;
+    const places = [[number.left + number.width, top], [number.left - width, top], [left, number.top - height], [left, number.top + number.height]].map(([left, top]) => ({ left, top, width, height }));
+    let best = places[0], least = Infinity;
+    for (const place of places) {
+        const covered = taken.reduce((sum, badge) => sum + sharedArea(place, badge), 0);
+        // less than a pixel is rounding
+        if (covered < 1) return place;
+        if (covered < least) { best = place; least = covered; }
+    }
+    return best;
+}
+
 /** The letter of each combinator on what it switches on: a square, or round where its colour is used a second time. Those of `selected` have the rim of a selection */
 export function lettersLayer(picture: BuildPicture, combinators: readonly LayoutCombinator[], selected?: LayoutCombinator): PictureLayer {
-    return { key: 'letters', paint(surface) {
-        const { ctx, scale } = surface;
+    // the places from the middle of each entity: they stay the same until the zoom changes, also while the picture moves
+    let placed: { scale: number; at: Map<string, Badge> } | null = null;
+    const placesOf = (surface: PictureSurface): Map<string, Badge> => {
+        const { scale, scene } = surface;
+        if (placed?.scale === scale) return placed.at;
         const font = fontOf(scale, 0.34);
+        const numbers = new Map(scene.items.flatMap(item => {
+            const row = picture.rows.get(item.key);
+            return item.kind === 'inserter' && row !== undefined ? [[item.key, badgeOf(surface, item, numberOf(surface, row))] as const] : [];
+        }));
+        const taken = [...numbers.values()], at = new Map<string, Badge>();
+        for (const { kind, ids, letter: { letter } } of combinators) for (const id of ids) for (const item of itemsOf(surface, picture, `${kind}:${id}`)) {
+            const size = { width: Math.max(font * 1.3, letter.length * font * 0.7 + font * 0.5), height: font * 1.3 };
+            const number = numbers.get(item.key), box = surface.boxOf(item.rect), middle = middleOf(surface, item);
+            const badge = number === undefined ? { left: box.x + box.width - size.width - 1, top: box.y + 1, ...size } : besideNumber(number, size, taken);
+            taken.push(badge);
+            at.set(item.key, { ...size, left: badge.left - middle.x, top: badge.top - middle.y });
+        }
+        placed = { scale, at };
+        return at;
+    };
+    return { key: 'letters', paint(surface) {
+        const { ctx } = surface;
+        const places = placesOf(surface);
         for (const combinator of combinators) for (const id of combinator.ids) for (const item of itemsOf(surface, picture, `${combinator.kind}:${id}`)) {
             const { letter, round } = combinator.letter;
-            const { x, y, width: wide } = surface.boxOf(item.rect);
-            const width = Math.max(font * 1.3, letter.length * font * 0.7 + font * 0.5), height = font * 1.3;
-            // beside the number of an inserter, or its mark, so that both show; at the upper right in a drill
-            const number = item.kind === 'inserter' ? badgeOf(surface, item, numberOf(surface, `${combinator.kind}:${id}`)) : null;
-            const badge = number === null ? { left: x + wide - width - 1, top: y + 1, width, height }
-                : { left: number.left + number.width, top: number.top + (number.height - height) / 2, width, height };
+            const place = places.get(item.key);
+            if (place === undefined) continue;
+            const { x, y } = middleOf(surface, item), { width, height } = place;
+            const badge = { ...place, left: x + place.left, top: y + place.top };
             if (combinator === selected) {
                 for (const [stroke, line] of [[LAYOUT_MARKS.selection.dark, 7], [LAYOUT_MARKS.selection.light, 4]] as const) {
                     ctx.beginPath();
@@ -166,7 +204,7 @@ const selectionOf = (row: string | undefined): EntitySelection | null => {
 /** Selects one entity at a time, by click or key, and tells which one is under the pointer */
 export function pinTool({ rows }: BuildPicture, onPoint: (entity: EntitySelection | null) => void): PictureTool {
     const selecting = selectTool();
-    return { ...selecting, key: 'pin', start(picture) {
+    return { ...selecting, key: 'pin', guide: 'One entity is selected at a time, so Shift and Ctrl add none.', start(picture) {
         const session = selecting.start(picture);
         let pointed: string | undefined;
         const point = (row: string | undefined) => {

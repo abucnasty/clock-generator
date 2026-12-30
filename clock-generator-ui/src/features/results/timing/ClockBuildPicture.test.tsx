@@ -42,17 +42,20 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); contexts.clear(); pageWidth(1024); });
 
-/** What the picture painted since the last look: each text with the fill of its badge, and the colours of its strokes */
+/** What the picture painted since the last look: each text with the fill of its badge, the colours of its strokes, and where the numbers of what is on stand */
 function painted() {
     const calls = [...contexts.values()].flatMap(context => context.calls.splice(0));
-    const texts: [text: string, fill: unknown][] = [], strokes = new Set<unknown>();
+    const texts: [text: string, fill: unknown][] = [], strokes = new Set<unknown>(), places = new Map<string, [number, number]>();
     let fills: unknown[] = [];
     for (const [name, args] of calls) {
         if (name === 'set:fillStyle') fills = [...fills.slice(-1), args[0]];
         else if (name === 'set:strokeStyle') strokes.add(args[0]);
-        else if (name === 'fillText') texts.push([args[0] as string, fills[0]]);
+        else if (name === 'fillText') {
+            texts.push([args[0] as string, fills[0]]);
+            if (fills[0] === BADGE_FILL.on) places.set(args[0] as string, [args[1] as number, args[2] as number]);
+        }
     }
-    return { texts, strokes };
+    return { texts, strokes, places };
 }
 const install: ClockInstallFacts = { book: false, wiring: [[first], [second]], drills: [], lines: {},
     letters: { [`inserter:${first}`]: { letter: 'A', colour: 0, round: false }, [`inserter:${second}`]: { letter: 'C', colour: 2, round: false } } };
@@ -85,6 +88,20 @@ it('outlines the inserter of the row that the pointer is on', () => {
     expect(painted().strokes.has(HOVERED)).toBe(true);
     fireEvent.mouseLeave(row);
     expect(painted().strokes.has(HOVERED)).toBe(false);
+});
+
+it('keeps the row of the inserter under the pointer lit, also while the tick changes', () => {
+    showTiming();
+    const surface = document.querySelector('[data-build-dock] [data-route-surface]')!;
+    const row = () => document.querySelector(`[data-row="inserter:${first}"] > *`)!.className;
+    const plain = row();
+    const [clientX, clientY] = painted().places.get(String(first))!;
+    act(() => { fireEvent.pointerMove(surface, { clientX, clientY, pointerId: 1 }); });
+    expect(row()).not.toBe(plain);
+    fireEvent.change(screen.getByLabelText('Tick'), { target: { value: '55' } });
+    expect(row()).not.toBe(plain);
+    act(() => { fireEvent.pointerLeave(surface, { pointerId: 1 }); });
+    expect(row()).toBe(plain);
 });
 
 it('pins what a combinator of the legend switches on, one entity at a time', async () => {

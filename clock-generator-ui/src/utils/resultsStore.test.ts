@@ -208,6 +208,17 @@ describe('the picture of a build on its layout', () => {
         expect(await store.get('k')).toEqual(results('k', { clocks }));
     });
 
+    it('goes before an older clock where all results together are over their cap', async () => {
+        const store = createMemoryResultsStore();
+        const large = (id: string) => [clock(id, Math.floor(RECORD_BYTES_CAP / 100) - 100)];
+        for (const key of ['1', '2', '3']) await store.put(results(key, { clocks: large(key) }), null, Number(key));
+        // what the third leaves is room for the clock but not for its picture too
+        await store.put(pictured('4', 0, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 4);
+        expect(store.has('1')).toBe(true);
+        await store.put(pictured('4', 200, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 5);
+        expect(store.entries().map(({ key }) => key).sort()).toEqual(['1', '2', '3', '4']);
+    });
+
     it('goes before any clock where the storage is full', async () => {
         const { factory, refused } = smallDatabase(3000);
         const store = await openResultsStore({ indexedDB: factory });

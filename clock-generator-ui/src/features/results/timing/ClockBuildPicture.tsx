@@ -41,7 +41,8 @@ export function ClockBuildPicture({ picture, form, install, selection, onSelecti
     const outlines = useMemo(() => outlinesLayer(picture, outlined), [picture, outlined]);
     const join = useMemo(() => selected === undefined ? [] : [joinLayer(picture, selected)], [picture, selected]);
     const letters = useMemo(() => lettersLayer(picture, combinators, selected), [picture, combinators, selected]);
-    const layers = useMemo(() => [...join, numbers, outlines, letters], [join, numbers, outlines, letters]);
+    // the numbers last: the rim of a selected letter covers none
+    const layers = useMemo(() => [...join, outlines, letters, numbers], [join, outlines, letters, numbers]);
 
     const keys = useMemo(() => row === null ? NOTHING : new Set(picture.keys.get(row)), [picture, row]);
     const onPicked = useCallback((next: ReadonlySet<string>) => onSelectionChange(pinnedOf(picture, next)), [picture, onSelectionChange]);

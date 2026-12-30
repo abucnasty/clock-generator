@@ -4,7 +4,7 @@ import { Box, Button, IconButton, Typography, useMediaQuery, useTheme } from '@m
 import FocusTrap from '@mui/material/Unstable_TrapFocus';
 import Fullscreen from '@mui/icons-material/Fullscreen';
 import FullscreenExit from '@mui/icons-material/FullscreenExit';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import type { ClockInstallFacts } from '@/worker/installFacts';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -74,14 +74,16 @@ export const LayoutDock = memo(function LayoutDock({ config, build_picture, inst
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
+    // it stays the same while the pointer and the tick move: a picture that gets another one starts its pointing again.
+    // A hovered inserter names only its own row; the chart treats ends as a pointed route
+    const onPoint = useCallback((entity: EntitySelection | null) => onHover(entity
+        ? { rows: inserterRowsOf(config.inserters, entity), ends: entity.kind === 'inserter' ? [] : [`${entity.kind}:${entity.id}`], from: 'build' }
+        : null), [onHover, config.inserters]);
     const playback = useMemo(() => ({
         on: new Set(on),
         outlined: new Set(hover && hover.from === 'chart' ? [...hover.rows, ...hover.ends] : []),
-        // a hovered inserter names only its own row; the chart treats ends as a pointed route
-        onPoint: (entity: EntitySelection | null) => onHover(entity
-            ? { rows: inserterRowsOf(config.inserters, entity), ends: entity.kind === 'inserter' ? [] : [`${entity.kind}:${entity.id}`], from: 'build' }
-            : null),
-    }), [on, hover, onHover, config.inserters]);
+        onPoint,
+    }), [on, hover, onPoint]);
 
     const content = useRef<HTMLDivElement>(null);
     const measured = height > 0;
