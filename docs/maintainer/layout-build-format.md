@@ -89,7 +89,7 @@ An item is `{ "name", "quality" }`.
 | `stack_size` | whole number | A lane |
 | `export_rate` | items per second | A lane that machines outside the build take from |
 | `circuit_set` | list of `recipe`, `filters`, `requests` and `enabled` | An entity. See [Circuits](#circuits) |
-| `numbers` | a table for each of `machines`, `drills`, `inserters`, `chests` and `belts` | The number of a row. See [Numbers](#numbers) |
+| `numbers` | a table for each of `machines`, `drills`, `inserters`, `chests` and `belts` | The number of an entity. See [Numbers](#numbers) |
 
 The fields from `crafting_speed` to `output_end` are in `additions.entities`. The fields from `flow_direction` to
 `export_rate` are in `additions.belts`.
@@ -180,23 +180,36 @@ A key on a splitter applies to the splitter only, because the import makes each 
 
 ## Numbers
 
-`numbers` holds the number of each row, from 1 to 1,000,000, so that "Inserter 5" stays the same inserter after a save. Each tile of a belt has
-the number of its belt. The reader gives the completed table back, to save with the build.
+`numbers` holds the number of each machine, drill, inserter, chest and belt, from 1 to 1,000,000, so that "Inserter 5" stays the same
+inserter after a save. Each tile of a belt has the number of its belt.
 
-- **New row**: a row without an entry gets the highest number of its list plus 1. The table and the rows count for the
-  highest number. If the highest number is 1,000,000, the row gets the lowest free number. New rows get their numbers in the order of the entity numbers.
+The rule: a number depends only on the blueprint and the stored table, and one table numbers everything before the first question.
+
+The reader completes the table, uses it for the rows, the picture and the questions, and gives it back to save with the build.
+An open question, an answer, the section and the setpoint do not change it. An entity has its number also while it has no row.
+
+- **First table**: when none is stored, each list counts from 1 in the order of the entity numbers. The belts that no items can
+  get onto come after the other belts. These are the belts that no inserter, drill, recycler or loader touches, and that are not
+  connected to a belt that one touches.
+- **New entity**: an entity without an entry gets the highest number of its list plus 1. All entries of the table count for the
+  highest number. If the highest number is 1,000,000, the entity gets the lowest free number.
 - **Removed entity**: its entry is not used, and the completed table does not have it. The number is used again only if it
   was the highest. This is a limit of the format: the table does not keep the highest number of the past.
-- **Entity without a row in the list**: its entry is not used, but the completed table keeps it.
-- **Two rows with one number**: the row with the lower entity number keeps it. The other row counts as a new row.
+- **Entity that the list cannot have**, for example a belt among the machines: the same as a removed entity.
+- **Two entities with one number**: the one with the lower entity number keeps it. The other one counts as new.
 - **Joined belts**: the belt gets the lowest number that it keeps.
 - **Cut belt**: the belt with the lowest entity number among the tiles with that number keeps it. Each other belt gets
-  a different number of its own tiles if it keeps one. If not, it counts as a new row.
+  a different number of its own tiles if it keeps one. If not, it counts as new.
 - **Second read**: the completed table gives the same numbers again.
-- **Questions**: a question names a belt or a drill by the number of its row. A belt or drill that waits for an answer has no
-  row yet. The completed table has the number that the question names, and the row gets it.
 
-A selected section has the same numbers as the whole blueprint.
+The rows are in the order of the entity numbers, as for a paste, also where their numbers are not.
+
+The import of a paste numbers only the rows, from 1. A build can thus have other numbers than its paste: a machine with no recipe
+has a number and no row, and a section has the numbers of the whole blueprint. The rows are the same but for the numbers.
+
+The numbers can have an effect on which clock the generator finds. It puts the inserters in the order of their numbers as text, so 10
+comes before 9, and in the game that order decides which of two inserters goes first. Each clock is correct for its own
+blueprint. But the same layout with other numbers, for example after an inserter was added, can get another clock.
 
 ## What the reader refuses
 

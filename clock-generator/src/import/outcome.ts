@@ -39,14 +39,14 @@ export interface ImportInputs {
     sectionProduct?: ItemRef;
     /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
     omitRouteGeometry?: true;
-    /** The ids that the rows had before, so that a row keeps its number. Without it the ids count up in the order of the entity numbers. */
+    /** The numbers of a saved build (layout-build/numbers.ts). Without them the ids count up in the order of the entity numbers. */
     numbers?: ImportNumbers;
     /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
     lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number] }>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
-export type ImportNumbers = Readonly<Partial<Record<ImportList, Readonly<Record<number, number>>>>>;
+export type ImportNumbers = Readonly<Record<ImportList, Readonly<Record<number, number>>>>;
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
 
@@ -236,7 +236,8 @@ export type LayoutLine = { first: number; place: number; belt: number | null; la
 export type LayoutDrill = { entity_number: number; place: number; drill: number | null };
 /**
  * An inserter of the lists, or one held back, with the first piece of the line at each of its belt ends (null at an end that
- * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists.
+ * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists. In a saved build it is
+ * the inserter's own number.
  */
 export type LayoutInserterLines = { entity_number: number; id: number; held_back: boolean; source_line: number | null; sink_line: number | null };
 /**

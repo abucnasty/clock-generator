@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, blueprintOf, buildOf, DATA, encode, importOf, readStored, RESEARCH, saved, settle, takenOf, type Raw, type RawEntity } from "../../tests/import/layout-builds";
+import { arm, at, belts, blueprintOf, buildOf, DATA, encode, importOf, inPasteNumbers, readStored, RESEARCH, saved, settle, takenOf, type Raw, type RawEntity } from "../../tests/import/layout-builds";
 import { ConfigSchema } from "../config/schema";
 import { itemRef, recipeRef } from "../data/item-ref";
 import type { ImportBuild, ImportInputs } from "../import";
@@ -220,7 +220,7 @@ describe("the additions of joined belts", () => {
         const numbers = { belts: { ...Object.fromEntries([31, 32, 33, 34].map(piece => [piece, 2])), ...Object.fromEntries([41, 42, 43, 44].map(piece => [piece, 1])) } };
         const { questions, build } = readStored(buildOf(GEARS, { numbers, setpoint: { item: GEAR, items_per_second: 10, copies: 2 }, additions: { belts: { 31: { flow_direction: 4 }, 34: { flow_direction: 12 } } } }));
         expect(questions.map(({ key, subject }) => [key, subject.label])).toEqual([["lane-sharing:31", "Belt 2"], ["lane-sharing:41", "Belt 1"], ["belt-addition:31:0:flow_direction", "Belt 2"]]);
-        expect(build.belts.map(({ id, lanes }) => [id, lanes[1].ingredient])).toEqual([[1, GEAR], [2, IRON]]);
+        expect(build.belts.map(({ id, lanes }) => [id, lanes[1].ingredient])).toEqual([[2, IRON], [1, GEAR]]);
     });
 
     it("ask nothing for the same value twice", () => {
@@ -314,7 +314,7 @@ describe("the build of a paste", () => {
     const loader = blueprintOf([...CIRCUITS.map(entity => entity.entity_number === 9 ? { ...entity, recipe: "electronic-circuit" } : entity), at(64, "ee-infinity-loader", 8.5, -1.5, { direction: 4, type: "output", filter_mode: "whitelist", filters: [plates(1), plates(2)], control_behavior: { circuit_enabled: true } })]);
 
     /** The rows, and what the page shows for the circuits */
-    const shownOf = (build: ImportBuild) => ({ ...takenOf(build), recipes: build.circuit_recipe_choices, blockers: build.requester_blockers,
+    const shownOf = (build: ImportBuild, taken: Partial<ReturnType<typeof takenOf>> = takenOf(build)) => ({ ...taken, recipes: build.circuit_recipe_choices, blockers: build.requester_blockers,
         filters: build.entities.flatMap(({ entity_number, circuit_filters }) => circuit_filters === undefined ? [] : [[entity_number, circuit_filters]]) });
 
     it.each<[string, Raw, Partial<ImportInputs>, LayoutBuild["circuit_set"]]>([
@@ -333,7 +333,7 @@ describe("the build of a paste", () => {
         expect(shownOf(readStored({ ...stored, circuit_set: {}, additions: undefined }).build)).not.toEqual(shownOf(build));
         expect(stored.circuit_set).toEqual(circuit_set);
         const read = readStored(stored);
-        expect(shownOf(read.build)).toEqual(shownOf(build));
+        expect(shownOf(read.build, inPasteNumbers(read.build, build).taken)).toEqual(shownOf(build));
         expect(read.unused).toEqual([]);
     });
 });

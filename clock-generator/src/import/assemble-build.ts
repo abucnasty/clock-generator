@@ -25,7 +25,7 @@ import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
-import { placesByNumber, withStoredNumbers } from './numbered-ids';
+import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
@@ -70,7 +70,7 @@ export function assemble(
     if (cut === undefined && flows.silo_filter_mismatch !== undefined) {
         return { kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: flows.silo_filter_mismatch };
     }
-    const ids: BuildIds = withStoredNumbers(idsOf(world, entities, geometry, flows, ids_data), inputs.numbers, geometry.lines);
+    const ids: BuildIds = withRowNumbers(idsOf(world, entities, geometry, flows, ids_data), inputs.numbers);
     // The drop still describes the pasted lane. It does not become a config row or an export of the cut.
     const omitted_supplies = new Set([...(flows.section_supplies?.unused ?? []), ...(flows.section_supplies?.unlinked ?? [])]);
     const selected_inserters = new Set([...(cut?.selected_inserters ?? [])].filter(inserter => !omitted_supplies.has(inserter)));
@@ -128,7 +128,7 @@ export function assemble(
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
     const own_places = placesOf(world, geometry, DRILL_TYPES);
-    const places = inputs.numbers !== undefined ? placesByNumber(own_places, ids, inputs.numbers, geometry.lines, cut) : { ...own_places, ...(cut !== undefined && {
+    const places = inputs.numbers !== undefined ? withPlaceNumbers(own_places, inputs.numbers) : { ...own_places, ...(cut !== undefined && {
         belt_places: cut.belt_places,
         drill_places: new Map([...own_places.drill_places].map(([n, place]) => [n, cut.drill_places.get(n) ?? place])),
     }) };
@@ -502,7 +502,7 @@ export function assemble(
         : !picked_fluid && products.length === 1 ? products[0] : undefined;
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
     const numbered = questionLayoutOf({
-        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies,
+        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies, inserter_numbers: inputs.numbers?.inserters,
         include_route_geometry: cut === undefined && inputs.omitRouteGeometry !== true,
     });
     // a rate is asked where the lane's item is a demand of the setpoint's item (by-product-lanes.ts): the rates can only lower the

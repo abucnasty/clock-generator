@@ -53,6 +53,8 @@ export type QuestionLayoutParts = {
     kept_chests: readonly ChestId[];
     /** Supply inserters the cut can leave out even when a lane is still open. */
     omitted_inserters?: ReadonlySet<number>;
+    /** The number of each inserter of a saved build. Without it a held-back inserter gets one after the kept ids. */
+    inserter_numbers?: Readonly<Record<number, number>>;
     /** Include all placed belt-network pieces as `route_pieces` for full-route display. */
     include_route_geometry?: boolean;
 };
@@ -128,7 +130,7 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     const isOpen = (first: number) => line_id_of.get(first)?.why === "open";
     const held_belts: HeldBeltPlan[] = lines.filter((l) => isOpen(l.first)).map((l) => ({ first: l.first, place: l.place, items: [itemOf(l.first, 1), itemOf(l.first, 2)] }));
 
-    // each inserter by the line at its belt ends; the ones left out for an open line are held back, after the kept ids
+    // each inserter by the line at its belt ends; the ones left out for an open line are held back
     const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));
     const lineAt = (end: { target: string; entity_number: number } | null | undefined): number | null => (end && end.target === "belt" ? (line_of_piece.get(end.entity_number) ?? null) : null);
     const kept_numbers = new Set(kept_inserters.map((i) => i.entity_number));
@@ -154,11 +156,11 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
         const source = endOf(end.source);
         const sink = endOf(end.sink);
         if (source === null || sink === null || !(source.open || sink.open)) continue;
-        next_id += 1;
-        held_inserters.push({ id: next_id, entity_number: end.inserter, source: source.id, sink: sink.id });
-        inserter_lines.push({ entity_number: end.inserter, id: next_id, held_back: true, source_line: lineAt(end.source), sink_line: lineAt(end.sink) });
+        const id = parts.inserter_numbers?.[end.inserter] ?? ++next_id;
+        held_inserters.push({ id, entity_number: end.inserter, source: source.id, sink: sink.id });
+        inserter_lines.push({ entity_number: end.inserter, id, held_back: true, source_line: lineAt(end.source), sink_line: lineAt(end.sink) });
     }
-    inserter_lines.sort((a, b) => a.id - b.id);
+    if (parts.inserter_numbers === undefined) inserter_lines.sort((a, b) => a.id - b.id);
 
     const route_pieces: LayoutRoutePiece[] | undefined = parts.include_route_geometry ? [...world.pieces]
         .sort((a, b) => a.entity_number - b.entity_number)

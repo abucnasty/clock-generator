@@ -10,9 +10,9 @@ import { FrontEndSupplySchema } from "../config/pickup-capture";
 import { ResearchBlockSchema } from "../config/research-block";
 import { exceedsRatePrecision, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 import { strictObject } from "../config/zod-issues";
-import { HIGHEST_ROW_NUMBER } from "../import/numbered-ids";
 import { OUTPUT_END_ANSWERS } from "../import/outcome";
 import { LAYOUT_BUILD_FORMAT, layoutBuildFormatMessage, layoutBuildFormatProblem } from "./format";
+import { HIGHEST_ROW_NUMBER } from "./numbers";
 
 export const PART_COPIES_ERROR = "The number of copies must be a whole number, 1 or more: a build with a smaller last copy is pasted whole as one build.";
 

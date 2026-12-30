@@ -1,13 +1,16 @@
 /** A build to save from a pasted blueprint: its blueprint without circuits, and what the user added in the import */
 import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioData } from "../data/factorio-data-types";
+import { geometryDataOf, worldDataOf } from "../import/assemble-data";
 import { decodeBlueprint } from "../import/decode";
-import { numbersOfPaste } from "../import/numbered-ids";
+import { geometryOf } from "../import/geometry";
 import type { ImportBuild, ImportInputs, ImportProblem } from "../import/outcome";
 import { isCombinator, withoutCircuits } from "../import/stored-blueprint";
+import { admitWorldEntities, worldOf } from "../import/world";
 import { additionsOf, type Addition } from "./answers";
 import { circuitSetOf } from "./circuits";
 import { LAYOUT_BUILD_FORMAT } from "./format";
+import { rowNumbersOf } from "./numbers";
 import { isHeldBack, isImportAdditionUsed, isLaneAnswerStated } from "./rows";
 import type { EntityAddition, LayoutBuild } from "./schema";
 
@@ -67,6 +70,8 @@ export function layoutBuildOfPaste(text: string, inputs: ImportInputs, build: Im
     const { name, items_per_second, counts, copy_offset, advanced, machines } = choices;
     const { profile, template, bonuses } = inputs.research;
     const circuit_set = circuitSetOf(decoded.entities, data);
+    const admitted = admitWorldEntities(decoded.entities).entities;
+    const world = worldOf(admitted, worldDataOf(data));
     return {
         format: LAYOUT_BUILD_FORMAT,
         ...(name !== undefined && { name }),
@@ -78,6 +83,6 @@ export function layoutBuildOfPaste(text: string, inputs: ImportInputs, build: Im
         ...sectionOf(inputs, new Set(decoded.entities.filter(entity => !isCombinator(entity)).map(entity => entity.entity_number))),
         ...additionTables(chosenAdditions(inputs, build, machines)),
         ...(Object.keys(circuit_set).length > 0 && { circuit_set }),
-        numbers: numbersOfPaste(build.entities, (build.whole ?? build).entities),
+        numbers: rowNumbersOf(world, geometryOf(world, admitted, geometryDataOf(data)), data),
     };
 }

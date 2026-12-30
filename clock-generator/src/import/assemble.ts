@@ -13,7 +13,6 @@ import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint, type DecodeOutcome } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
-import { completedNumbers, withoutTakenNumbers } from './numbered-ids';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
 import { sharedLanesOf } from './shared-lanes';
@@ -97,8 +96,6 @@ export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "bluepri
             if (number !== undefined && lane.ingredient !== null) answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
         }
     }
-    // a cut numbers its rows as the whole paste does
-    const numbers = inputs.numbers && withoutTakenNumbers(completedNumbers(inputs.numbers, whole.entities), whole.entities);
     const assembleCut = (kept: ImportUnit[], product?: ItemRef, discovering_products = false) => {
         const removed = removedEntities(all_units, kept);
         const removed_belt_pieces = new Set<number>();
@@ -110,7 +107,7 @@ export function assembleDecoded(decoded: Extract<DecodeOutcome, { kind: "bluepri
         const cut_entities = entities.filter(e => !removed.has(e.entity_number));
         const selected_inserters = new Set(kept.flatMap(u => u.inserters));
         return assembleForCheck(cut_entities, {
-            ...inputs, answers: { ...answers, ...inputs.answers }, product, ...(numbers && { numbers }),
+            ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, worldOf(cut_entities, world_data), paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, decoded, {
             removed, removed_belt_pieces, whole_landings: geometry.landings, whole_fluid: whole.fluid_topology, selected_inserters, outside_feed_keys, settled, singleItemFeeders, drill_belts, discovering_products,

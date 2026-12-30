@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { encodeBlueprintFileBrowser } from "../../src/blueprints/serde-browser";
 import type { FactorioData } from "../../src/data/factorio-data-types";
-import { importBlueprint, type ImportBuild, type ImportInputs } from "../../src/import";
+import { followRowNumbers } from "../../src/config/row-numbers";
+import { importBlueprint, type ImportBuild, type ImportInputs, type ImportList } from "../../src/import";
 import { layoutBuildOfPaste, type PasteChoices } from "../../src/layout-build/of-paste";
 import { readLayoutBuild, type LayoutBuildRead } from "../../src/layout-build/read";
 import type { LayoutBuild } from "../../src/layout-build/schema";
@@ -66,3 +67,37 @@ export function readStored(build: LayoutBuild): LayoutBuildRead {
 /** What the page takes of an import */
 export const takenOf = ({ machines, drills, inserters, belts, chests, suggested_target, output_lines, output_lines_item, research, questions, fluid_topology, copy_offset, selection }: ImportBuild) =>
     ({ machines, drills, inserters, belts, chests, suggested_target, output_lines, output_lines_item, research, questions, fluid_topology, copy_offset, selection });
+
+/** Without the numbers that only name a belt or a drill to the user */
+export const withoutLabels = (taken: unknown): unknown => JSON.parse(JSON.stringify(taken, (key, value) => key === "label" || key === "place" ? undefined : value));
+
+/**
+ * What the page takes of a read build, each row with the number that the paste gives the same entity, references included and
+ * in the order of the read. `renumbered` are the lists where a number differs. It throws where the two have other rows.
+ */
+export function inPasteNumbers(read: ImportBuild, paste: ImportBuild): { taken: Partial<ReturnType<typeof takenOf>>; renumbered: ImportList[] } {
+    const rows = ({ entities }: ImportBuild) => new Map(entities.flatMap(({ entity_number, row }) => row === undefined ? [] : [[`${row.list}:${entity_number}`, row] as const]));
+    const [of_read, of_paste] = [rows(read), rows(paste)];
+    const paste_number = new Map<string, number>(), read_number = new Map<string, number>();
+    for (const [key, { list, id }] of of_read) {
+        const other = of_paste.get(key)?.id;
+        if (other === undefined || (paste_number.get(`${list}:${id}`) ?? other) !== other || (read_number.get(`${list}:${other}`) ?? id) !== id) throw new Error(`${key} has no row of its own in both`);
+        paste_number.set(`${list}:${id}`, other);
+        read_number.set(`${list}:${other}`, id);
+    }
+    if (of_read.size !== of_paste.size) throw new Error("the paste has more rows");
+    const numberOf = (list: ImportList, id: number) => paste_number.get(`${list}:${id}`);
+    const own = <Row extends { id?: number }>(list: ImportList, table: readonly Row[]): Row[] => table.map(row => ({ ...row, id: numberOf(list, row.id!) }));
+    const { machines, drills, inserters, belts, chests, research, output_lines, fluid_topology, ...rest } = takenOf(read);
+    const followed = followRowNumbers({
+        machines: own("machines", machines), drills: { configs: own("drills", drills) }, inserters: own("inserters", inserters), belts: own("belts", belts), chests: own("chests", chests), research,
+        ...(output_lines && { output_lines }), ...(fluid_topology && { fluid_topology }),
+    }, numberOf);
+    // the belts of a suggested rate, which are in no configuration
+    const limit = rest.suggested_target?.belt_limit;
+    const suggested_target = limit === undefined ? rest.suggested_target : { ...rest.suggested_target!, belt_limit: {
+        ...limit, belt_id: numberOf("belts", limit.belt_id)!, ...(limit.lanes && { lanes: limit.lanes.map(lane => ({ ...lane, belt: numberOf("belts", lane.belt)! })) }),
+    } };
+    const renumbered = (["machines", "drills", "inserters", "belts", "chests"] as const).filter(list => [...paste_number].some(([key, id]) => key.startsWith(`${list}:`) && key !== `${list}:${id}`));
+    return { taken: { ...rest, suggested_target, output_lines, ...followed, drills: followed.drills.configs } as Partial<ReturnType<typeof takenOf>>, renumbered };
+}

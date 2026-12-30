@@ -11,14 +11,14 @@ import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from 
 import type { BlueprintEntityRead } from "../import/blueprint-entities";
 import { decodeBlueprintJson } from "../import/decode";
 import { geometryOf } from "../import/geometry";
-import { completedNumbers, waitingNumbers } from "../import/numbered-ids";
-import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportList, type ImportProblem, type ImportQuestion } from "../import/outcome";
+import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
 import { admitWorldEntities, worldOf } from "../import/world";
 import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { withCircuitSet } from "./circuits";
+import { rowNumbersOf } from "./numbers";
 import { additionKey, isHeldBack, isImportAdditionUsed, withAdditions } from "./rows";
 import { layoutBuildOf, type LayoutBuild, type LayoutBuildRefusal } from "./schema";
 
@@ -40,8 +40,8 @@ export interface LayoutBuildRead {
     config: Config | null;
     belt_tiles: BeltTile[];
     beacons: BeaconArea[];
-    /** The number of each row, to store with the build: a read with them gives the same numbers */
-    numbers: Record<ImportList, Record<number, number>>;
+    /** The number of all that can be a row, to store with the build: a read with them gives the same numbers */
+    numbers: ImportNumbers;
     unused: UnusedAddition[];
 }
 
@@ -67,12 +67,12 @@ function misplacedNumber({ additions, circuit_set, section }: LayoutBuild, prese
     return undefined;
 }
 
-function inputsOf({ setpoint, research, section, additions, numbers }: LayoutBuild, stated: Pick<ImportInputs, "answers" | "lane_values">): ImportInputs {
+function inputsOf({ setpoint, research, section, additions }: LayoutBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers">): ImportInputs {
     const entities = Object.entries(additions?.entities ?? {});
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
-        research, ...stated, numbers: numbers ?? {},
+        research, ...stated,
         circuit_recipes: Object.fromEntries(entities.flatMap(([key, { recipe }]) => recipe === undefined ? [] : [[key, recipe]])),
         inserterFilters: Object.fromEntries(entities.flatMap(([key, { filters }]) => filters === undefined ? [] : [[key, filters]])),
         // the import narrows a selection to its product only while no item is chosen
@@ -148,7 +148,8 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
     const on_entities = Object.entries(entity_additions).flatMap(([at, addition]) => Object.entries(addition).filter(([, value]) => value !== undefined)
         .map(([field, value]) => ({ on: "entity", at: Number(at), field, value }) as Addition));
 
-    const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines) });
+    const numbers = rowNumbersOf(world, geometry, data, layout_build.numbers);
+    const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers });
     const importWith = (asked: ImportInputs) => assembleDecoded({ ...blueprint, entities }, asked, data);
     const first = importWith(inputs);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
@@ -160,10 +161,8 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
         ...withAdditions(imported, entity_additions, lines, used),
         whole: imported.whole && withAdditions(imported.whole, entity_additions, lines, used),
     };
-    const place_of = new Map((build.whole ?? build).layout.lines.map(({ first, place }) => [first, place]));
-    const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${place_of.get(question.subject.entity_number)}` } }));
+    const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
     const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
-    const waiting = waitingNumbers((build.whole ?? build).layout, new Map(geometry.lines.map(({ first, pieces }) => [first, pieces])));
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));
     const reach_of = new Map(speedsOf(admitted, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
     const asks_sharing = new Set(layout_build.setpoint.copies === 1 ? [] : geometry.lines
@@ -175,7 +174,7 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
-        numbers: completedNumbers({ ...layout_build.numbers, belts: { ...layout_build.numbers?.belts, ...waiting.belts }, drills: { ...layout_build.numbers?.drills, ...waiting.drills } }, [...build.whole?.entities ?? [], ...build.entities]),
+        numbers,
         unused: unusedOf(build, on_entities, belts, used, asks_sharing),
     };
 }
