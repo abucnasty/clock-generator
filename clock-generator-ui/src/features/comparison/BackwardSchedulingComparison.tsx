@@ -30,6 +30,7 @@ function TimeSoFar({ since }: { since: number }) {
 const unknownOf = (is_running: boolean) => is_running ? NOT_KNOWN_YET : NOTHING;
 
 function firstStableOf(run: ComparedRun, is_running: boolean): ReactNode {
+    if (run.state === 'failed') return NOTHING; // a clock it showed before the error is not final
     if (run.first_stable_ms !== null) return `after ${secondsText(run.first_stable_ms)}`;
     if (run.state === 'running') return TEXT.noneYet;
     return run.state === 'done' ? 'None' : unknownOf(is_running);

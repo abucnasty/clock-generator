@@ -65,11 +65,12 @@ it('keeps the figures of a finished run after a cancel', () => {
     expect(rows[0][0]).toBe('after 1.6 s');
 });
 
-it('shows the error of a failed run in place of a better clock', () => {
-    const failed = show('failed', done(1600, 15_900), { ...WAITING, state: 'failed', started_at: 600, total_ms: 9400 }, { error: 'The run stopped.' });
+it('shows the error of a failed run in place of a better clock, and none of its figures', () => {
+    const failed = show('failed', done(1600, 15_900), { ...WAITING, state: 'failed', started_at: 600, first_stable_ms: 100, total_ms: 9400 }, { error: 'The run stopped.' });
     expect(failed.card.getByRole('alert').textContent).toBe('The run stopped.');
     expect(failed.card.queryByText(/Better clock/)).toBeNull();
-    expect(failed.rows[1]).toEqual(['15.9 s', '—']);
+    expect(failed.rows.map(([value]) => value)).toEqual(['after 1.6 s', '15.9 s', 'Stable', '20 a minute', '61 a minute', 'Yes']);
+    expect(failed.rows.map(([, value]) => value)).toEqual(Array(6).fill('—'));
 });
 
 it('shows what the check says of a refused build, and no figures', () => {
