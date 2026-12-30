@@ -364,7 +364,9 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     const { period_ticks } = plan, times = REPEATS.find(it => plansPeriod(period_ticks * it));
     if (times === undefined) return { refusal: { code: "no_planning_run", period_ticks }, work: { walks: 0, ticks: 0 } };
     const walks = new LimitedWalks(plan.model, limit), work = walks.count, size = workSizeOf(plan);
-    const checks = new ClockChecks(plan, walks, size);
+    const copies_at_belts = config.setpoint.copies > 1 && plan.model.inserters.some(it => it.source.kind === "lane");
+    const copies = copies_at_belts ? copiesModelOf(config, plan.model) : null;
+    const checks = new ClockChecks(plan, walks, size, copies === null);
     try {
         for (const place of placesOf(config, plan, walks, size)) {
             if (checks.candidates.filter(it => isFree(checks, it)).length >= ENOUGH_CLOCKS) break;
@@ -374,8 +376,6 @@ export function proposeClocks(config: Config, plansPeriod: (ticks: number) => bo
     } catch (error) {
         if (!(error instanceof TickLimitError)) throw error;
     }
-    const copies_at_belts = config.setpoint.copies > 1 && plan.model.inserters.some(it => it.source.kind === "lane");
-    const copies = copies_at_belts ? copiesModelOf(config, plan.model) : null;
     const chosen = chosenOf(checks, plan, walks, copies_at_belts, copies && new CopiesChecks(config, plan, copies, walks, checks));
     if (chosen.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };

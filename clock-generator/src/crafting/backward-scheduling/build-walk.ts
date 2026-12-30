@@ -438,7 +438,8 @@ function insertersThatMayAct(state: WalkState, tick: number): WalkInserter[] {
     const { inserters, now } = state;
     const acting: WalkInserter[] = [];
     for (const inserter of inserters) {
-        dropArrived(state, inserter);
+        // asked here, since most ticks have nothing that arrives
+        if (inserter.drops.length && inserter.drops[0].at <= now) dropArrived(state, inserter);
         for (const index of inserter.starts?.get(tick) ?? []) askFor(inserter, { index, since: now });
         if (now < inserter.home_at) continue;
         // on the first tick of all no window is open yet

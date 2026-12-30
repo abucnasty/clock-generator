@@ -116,7 +116,7 @@ export interface Candidate {
     closes_kits: boolean | null;
     /** The most looks a minute that found no hand, over the starts */
     misses: number;
-    /** The wakeups a minute with the clock started at its first tick, as the simulator counts them */
+    /** The wakeups a minute with the clock started at its first tick, as the simulator counts them. 0 where only `on_copies` has them. */
     wakeups: number;
     is_proven: boolean;
     /** Whether it holds with each group of windows moved a tick, null while it was not asked */
@@ -211,11 +211,14 @@ export class ClockChecks {
     private readonly plan: PeriodPlan;
     private readonly walks: LimitedWalks;
     private readonly size: WorkSize;
+    private readonly counts_wakeups: boolean;
     private readonly stop_ticks: number;
     private readonly stops: readonly SupplyStop[];
     private readonly kits: readonly OpenKit[];
 
-    constructor(plan: PeriodPlan, walks: LimitedWalks, size: WorkSize) {
+    /** `counts_wakeups` is no where the walks of all copies count them */
+    constructor(plan: PeriodPlan, walks: LimitedWalks, size: WorkSize, counts_wakeups: boolean) {
+        this.counts_wakeups = counts_wakeups;
         this.plan = plan;
         this.walks = walks;
         this.size = size;
@@ -234,7 +237,7 @@ export class ClockChecks {
         const hands = new Map([...this.plan.hands].map(([id, count]) => [id, count * periods]));
         const opened = openTicksOf(windows, window_cycle_ticks, start);
         const run = this.walks.walk({ cycle_ticks: window_cycle_ticks, hands, dues: new Map(), slack: 0 },
-            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop, counts_wakeups: start === 0 && !stop });
+            { cold: true, windows: opened, wired_places: wiredPlacesOf(this.plan.entity_registry, windows), cycles, stop, counts_wakeups: this.counts_wakeups && start === 0 && !stop });
         const last = lastCyclesOf(run), after_warm_up = stop ? null : cyclesAfterWarmUp(run);
         return {
             holds: makesHands(run.record.slice(-last), judged, hands) && (!after_warm_up || makesHands(after_warm_up, judged, hands)),
