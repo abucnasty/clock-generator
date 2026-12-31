@@ -1,19 +1,24 @@
-/** What a busy generation pool worker is running right now. */
+/** Non-validation work currently running on a pool worker. */
+export type WorkerActivity<T> =
+    | { readonly kind: 'plan' }
+    | { readonly kind: 'task'; readonly task: T }
+    | { readonly kind: 'proof' }
+    | { readonly kind: 'longer-check'; readonly with_proof: boolean };
+
+/** What a busy generation pool worker is running right now (at least one of `activity` or `checking`). */
 export type WorkerWork<T> =
-    | { kind: 'plan' }
-    | { kind: 'task'; task: T }
-    | { kind: 'proof' }
-    | { kind: 'longer-check'; with_proof: boolean };
+    | { readonly activity: WorkerActivity<T>; readonly checking: boolean }
+    | { readonly activity: null; readonly checking: true };
 
 /**
  * The one state of a place in the worker pool.
  * States that cannot exist together — such as idle and busy, or free with a worker — cannot be written.
  */
 export type WorkerPlace<W, T = unknown> =
-    | { status: 'free' }
-    | { status: 'starting'; worker: W }
-    | { status: 'idle'; worker: W }
-    | { status: 'busy'; worker: W; work: WorkerWork<T>; ready: boolean };
+    | { readonly status: 'free' }
+    | { readonly status: 'starting'; readonly worker: W }
+    | { readonly status: 'idle'; readonly worker: W }
+    | { readonly status: 'busy'; readonly worker: W; readonly work: WorkerWork<T>; readonly ready: boolean };
 
 interface PlaceSlot<W, T> {
     place: WorkerPlace<W, T>;
@@ -21,6 +26,16 @@ interface PlaceSlot<W, T> {
     available_order: number;
     /** Dispatch order for active tasks, so progress keeps the order tasks started. */
     task_order: number;
+}
+
+function clonePlace<W, T>(place: WorkerPlace<W, T>): WorkerPlace<W, T> {
+    if (place.status === 'free') return { status: 'free' };
+    if (place.status === 'starting') return { status: 'starting', worker: place.worker };
+    if (place.status === 'idle') return { status: 'idle', worker: place.worker };
+    const work: WorkerWork<T> = place.work.activity === null
+        ? { activity: null, checking: true }
+        : { activity: { ...place.work.activity }, checking: place.work.checking };
+    return { status: 'busy', worker: place.worker, work, ready: place.ready };
 }
 
 /**
@@ -63,9 +78,9 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         return this.slots.length;
     }
 
-    /** Current state of every place, for inspection without exposing mutable storage. */
+    /** Detached snapshot of every place, for inspection without exposing mutable internal state. */
     snapshot(): readonly WorkerPlace<W, T>[] {
-        return this.slots.map(slot => slot.place);
+        return this.slots.map(slot => clonePlace(slot.place));
     }
 
     /** Terminates any existing workers and starts `count` fresh places in `starting` state. */
@@ -133,24 +148,50 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         }
     }
 
-    /** The live worker in the dedicated check place, if any, without starting a free place. */
-    checkWorker(): W | undefined {
-        const first = this.slots[0]?.place;
-        return first && first.status !== 'free' ? first.worker : undefined;
-    }
-
-    /** Ensures a live worker for validation checks, replacing any active proof and starting a free place if needed. */
+    /**
+     * Claims a live worker for validation checks, replacing any active proof and starting a free place
+     * when needed. Prefers the first place and falls back to any other available live or free place if
+     * creation fails.
+     */
     acquireForCheck(): W | undefined {
         this.replaceProof();
         if (this.slots.length === 0) return undefined;
-        const first = this.slots[0];
-        if (first.place.status === 'free') return this.startInSlot(first);
-        return first.place.worker;
+        const target = this.pickCheckSlot(true);
+        if (!target) return undefined;
+        this.clearCheck();
+        return this.markChecking(target);
+    }
+
+    /**
+     * Transfers a displaced validation check onto a live place without starting another worker
+     * (preferring the first place, then any other live place). Returns `undefined` if no live place exists.
+     */
+    transferCheckWorker(): W | undefined {
+        const target = this.pickCheckSlot(false);
+        if (!target) return undefined;
+        this.clearCheck();
+        return this.markChecking(target);
+    }
+
+    /** Clears validation state from `worker` once its check settles. */
+    finishCheck(worker: W): void {
+        const slot = this.slotOf(worker);
+        if (!slot || slot.place.status !== 'busy' || !slot.place.work.checking) return;
+        this.clearCheckOnSlot(slot);
+    }
+
+    /** Clears validation state from whichever place currently holds a check. */
+    clearCheck(): void {
+        for (const slot of this.slots) {
+            if (slot.place.status === 'busy' && slot.place.work.checking) {
+                this.clearCheckOnSlot(slot);
+            }
+        }
     }
 
     /**
      * Prepares the pool for a new generation (replacing any active proof and starting free places)
-     * and claims the planning worker.
+     * and claims the planning worker, preserving any pending validation on that place.
      */
     beginGenerationPlan(): W | undefined {
         this.replaceProof();
@@ -162,90 +203,106 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
             ? this.slots[0]
             : this.slots.find(slot => slot.place.status !== 'free');
         if (!planner_slot || planner_slot.place.status === 'free') return undefined;
-        const worker = planner_slot.place.worker;
-        const ready = planner_slot.place.status === 'idle' || (planner_slot.place.status === 'busy' && planner_slot.place.ready);
-        planner_slot.place = { status: 'busy', worker, work: { kind: 'plan' }, ready };
-        return worker;
+        return this.assignActivity(planner_slot, { kind: 'plan' });
     }
 
     /** Resets available LIFO order to pool order once a pass plan arrives, keeping existing dispatch order. */
     resetAvailableOrder(): void {
         this.slots.forEach((slot, index) => {
-            if (slot.place.status !== 'busy') slot.available_order = index;
+            if (slot.place.status !== 'busy' || slot.place.work.activity === null) {
+                slot.available_order = index;
+            }
         });
         this.next_available_order = this.slots.length;
     }
 
-    /** Whether at least one place is idle, starting, or free (free places count as capacity). */
+    /** Whether at least one place is idle, starting, or free (not busy with any work, including validation). */
     hasAvailable(): boolean {
         return this.slots.some(slot => slot.place.status !== 'busy');
     }
 
-    /** Claims an available place for a generation task, starting a free place only when none is live. */
+    /**
+     * Whether at least one place can accept a generation step: any free, starting, or idle place,
+     * or a place holding only a pending validation check (generation and check share a worker).
+     */
+    hasGenerationCapacity(): boolean {
+        return this.slots.some(slot => slot.place.status !== 'busy' || slot.place.work.activity === null);
+    }
+
+    /** Claims a place for a generation task, starting a free place only when none is live and idle. */
     acquireForTask(task: T): W | undefined {
-        const claimed = this.claimAvailable();
-        if (!claimed) return undefined;
-        claimed.slot.place = { status: 'busy', worker: claimed.worker, work: { kind: 'task', task }, ready: claimed.ready };
-        claimed.slot.task_order = this.next_task_order++;
-        return claimed.worker;
+        const slot = this.claimGenerationSlot();
+        if (!slot) return undefined;
+        slot.task_order = this.next_task_order++;
+        return this.assignActivity(slot, { kind: 'task', task });
     }
 
-    /** Claims an available place to plan the next output-swing pass. */
+    /** Claims a place to plan the next output-swing pass. */
     acquireForNextPassPlan(): W | undefined {
-        const claimed = this.claimAvailable();
-        if (!claimed) return undefined;
-        claimed.slot.place = { status: 'busy', worker: claimed.worker, work: { kind: 'plan' }, ready: claimed.ready };
-        return claimed.worker;
+        const slot = this.claimGenerationSlot();
+        if (!slot) return undefined;
+        return this.assignActivity(slot, { kind: 'plan' });
     }
 
-    /** Releases a worker from generation planning or task work back to `idle` or `starting`. */
+    /** Releases a worker from generation planning or task work, preserving any pending validation on it. */
     release(worker: W): void {
         const slot = this.slotOf(worker);
-        if (!slot || slot.place.status !== 'busy') return;
-        if (slot.place.work.kind !== 'plan' && slot.place.work.kind !== 'task') return;
-        slot.place = slot.place.ready ? { status: 'idle', worker } : { status: 'starting', worker };
+        if (!slot || slot.place.status !== 'busy' || slot.place.work.activity === null) return;
+        const kind = slot.place.work.activity.kind;
+        if (kind !== 'plan' && kind !== 'task') return;
+        if (slot.place.work.checking) {
+            slot.place = { status: 'busy', worker, work: { activity: null, checking: true }, ready: slot.place.ready };
+        } else {
+            slot.place = slot.place.ready ? { status: 'idle', worker } : { status: 'starting', worker };
+        }
         slot.available_order = this.next_available_order++;
     }
 
     hasBusyTasks(): boolean {
-        return this.slots.some(slot => slot.place.status === 'busy' && slot.place.work.kind === 'task');
+        return this.slots.some(slot => slot.place.status === 'busy' && slot.place.work.activity?.kind === 'task');
     }
 
     /** Tasks currently running, in the order they were dispatched. */
     runningTasks(): T[] {
-        return this.slots
-            .filter((slot): slot is PlaceSlot<W, T> & { place: { status: 'busy'; worker: W; work: { kind: 'task'; task: T }; ready: boolean } } =>
-                slot.place.status === 'busy' && slot.place.work.kind === 'task')
-            .sort((a, b) => a.task_order - b.task_order)
-            .map(slot => slot.place.work.task);
+        const active: { order: number; task: T }[] = [];
+        for (const slot of this.slots) {
+            if (slot.place.status === 'busy' && slot.place.work.activity?.kind === 'task') {
+                active.push({ order: slot.task_order, task: slot.place.work.activity.task });
+            }
+        }
+        return active.sort((a, b) => a.order - b.order).map(item => item.task);
     }
 
     taskOf(worker: W): T | undefined {
         const place = this.slotOf(worker)?.place;
-        return place?.status === 'busy' && place.work.kind === 'task' ? place.work.task : undefined;
+        return place?.status === 'busy' && place.work.activity?.kind === 'task' ? place.work.activity.task : undefined;
     }
 
     isPlanner(worker: W): boolean {
         const place = this.slotOf(worker)?.place;
-        return place?.status === 'busy' && place.work.kind === 'plan';
+        return place?.status === 'busy' && place.work.activity?.kind === 'plan';
     }
 
-    /** Marks a live worker as running a post-generation priced proof. */
+    /** Marks a live worker as running a post-generation priced proof, preserving any pending validation. */
     markProof(worker: W): void {
         const slot = this.slotOf(worker);
         if (!slot || slot.place.status === 'free') return;
-        const ready = slot.place.status === 'idle' || (slot.place.status === 'busy' && slot.place.ready);
-        slot.place = { status: 'busy', worker, work: { kind: 'proof' }, ready };
+        this.assignActivity(slot, { kind: 'proof' });
     }
 
     finishProof(worker: W): void {
         const slot = this.slotOf(worker);
-        if (!slot || slot.place.status !== 'busy') return;
-        if (slot.place.work.kind === 'proof') {
-            slot.place = slot.place.ready ? { status: 'idle', worker } : { status: 'starting', worker };
+        if (!slot || slot.place.status !== 'busy' || slot.place.work.activity === null) return;
+        const { activity, checking } = slot.place.work;
+        if (activity.kind === 'proof') {
+            if (checking) {
+                slot.place = { status: 'busy', worker, work: { activity: null, checking: true }, ready: slot.place.ready };
+            } else {
+                slot.place = slot.place.ready ? { status: 'idle', worker } : { status: 'starting', worker };
+            }
             slot.available_order = this.next_available_order++;
-        } else if (slot.place.work.kind === 'longer-check' && slot.place.work.with_proof) {
-            slot.place = { ...slot.place, work: { kind: 'longer-check', with_proof: false } };
+        } else if (activity.kind === 'longer-check' && activity.with_proof) {
+            slot.place = { ...slot.place, work: { activity: { kind: 'longer-check', with_proof: false }, checking } };
         }
     }
 
@@ -258,10 +315,7 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         for (let i = this.slots.length - 1; i >= 0; i--) {
             const slot = this.slots[i];
             if (slot.place.status === 'idle' || slot.place.status === 'starting') {
-                const worker = slot.place.worker;
-                const ready = slot.place.status === 'idle';
-                slot.place = { status: 'busy', worker, work: { kind: 'longer-check', with_proof: false }, ready };
-                return worker;
+                return this.assignActivity(slot, { kind: 'longer-check', with_proof: false });
             }
         }
         for (let i = this.slots.length - 1; i >= 0; i--) {
@@ -269,16 +323,13 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
             if (slot.place.status === 'free') {
                 const worker = this.startInSlot(slot);
                 if (!worker) continue;
-                slot.place = { status: 'busy', worker, work: { kind: 'longer-check', with_proof: false }, ready: false };
-                return worker;
+                return this.assignActivity(slot, { kind: 'longer-check', with_proof: false });
             }
         }
         for (let i = this.slots.length - 1; i >= 0; i--) {
             const slot = this.slots[i];
-            if (slot.place.status === 'busy' && slot.place.work.kind === 'proof') {
-                const worker = slot.place.worker;
-                slot.place = { status: 'busy', worker, work: { kind: 'longer-check', with_proof: true }, ready: slot.place.ready };
-                return worker;
+            if (slot.place.status === 'busy' && !slot.place.work.checking && slot.place.work.activity?.kind === 'proof') {
+                return this.assignActivity(slot, { kind: 'longer-check', with_proof: true });
             }
         }
         return undefined;
@@ -286,9 +337,13 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
 
     finishLongerCheck(worker: W): void {
         const slot = this.slotOf(worker);
-        if (!slot || slot.place.status !== 'busy' || slot.place.work.kind !== 'longer-check') return;
-        if (slot.place.work.with_proof) {
-            slot.place = { status: 'busy', worker, work: { kind: 'proof' }, ready: slot.place.ready };
+        if (!slot || slot.place.status !== 'busy' || slot.place.work.activity?.kind !== 'longer-check') return;
+        const { with_proof } = slot.place.work.activity;
+        const { checking } = slot.place.work;
+        if (with_proof) {
+            slot.place = { status: 'busy', worker, work: { activity: { kind: 'proof' }, checking }, ready: slot.place.ready };
+        } else if (checking) {
+            slot.place = { status: 'busy', worker, work: { activity: null, checking: true }, ready: slot.place.ready };
         } else {
             slot.place = slot.place.ready ? { status: 'idle', worker } : { status: 'starting', worker };
             slot.available_order = this.next_available_order++;
@@ -303,22 +358,80 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
     /** Replaces every worker currently running a priced proof so new work does not wait behind it. */
     replaceProof(): void {
         this.replaceMatching(place => place.status === 'busy'
-            && (place.work.kind === 'proof' || (place.work.kind === 'longer-check' && place.work.with_proof)));
+            && (place.work.activity?.kind === 'proof'
+                || (place.work.activity?.kind === 'longer-check' && place.work.activity.with_proof)));
     }
 
     /**
      * Replaces every worker busy with generation planning or tasks (except `except`, if given),
-     * and releases `except` back to idle/starting so no generation work stays attached.
+     * and releases `except` back to idle/starting/checking so no generation work stays attached.
      */
     replaceGenerationBusy(except?: W): void {
         this.replaceMatching(place => place.status === 'busy'
-            && (place.work.kind === 'plan' || place.work.kind === 'task')
+            && (place.work.activity?.kind === 'plan' || place.work.activity?.kind === 'task')
             && place.worker !== except);
         if (except !== undefined) this.release(except);
     }
 
     private slotOf(worker: W): PlaceSlot<W, T> | undefined {
         return this.slots.find(slot => slot.place.status !== 'free' && slot.place.worker === worker);
+    }
+
+    private readyOf(place: Exclude<WorkerPlace<W, T>, { status: 'free' }>): boolean {
+        return place.status === 'idle' || (place.status === 'busy' && place.ready);
+    }
+
+    private checkingOf(place: Exclude<WorkerPlace<W, T>, { status: 'free' }>): boolean {
+        return place.status === 'busy' && place.work.checking;
+    }
+
+    private assignActivity(slot: PlaceSlot<W, T>, activity: WorkerActivity<T>): W {
+        if (slot.place.status === 'free') throw new Error('Cannot assign work to a free place');
+        const worker = slot.place.worker;
+        const ready = this.readyOf(slot.place);
+        const checking = this.checkingOf(slot.place);
+        slot.place = { status: 'busy', worker, work: { activity, checking }, ready };
+        return worker;
+    }
+
+    private markChecking(slot: PlaceSlot<W, T>): W {
+        if (slot.place.status === 'free') throw new Error('Cannot run check on a free place');
+        const worker = slot.place.worker;
+        const ready = this.readyOf(slot.place);
+        const activity = slot.place.status === 'busy' ? slot.place.work.activity : null;
+        slot.place = { status: 'busy', worker, work: activity === null ? { activity: null, checking: true } : { activity, checking: true }, ready };
+        return worker;
+    }
+
+    private clearCheckOnSlot(slot: PlaceSlot<W, T>): void {
+        if (slot.place.status !== 'busy' || !slot.place.work.checking) return;
+        const { worker, ready, work } = slot.place;
+        if (work.activity !== null) {
+            slot.place = { status: 'busy', worker, work: { activity: work.activity, checking: false }, ready };
+        } else {
+            slot.place = ready ? { status: 'idle', worker } : { status: 'starting', worker };
+            slot.available_order = this.next_available_order++;
+        }
+    }
+
+    private pickCheckSlot(allow_start: boolean): PlaceSlot<W, T> | undefined {
+        const first = this.slots[0];
+        if (!first) return undefined;
+        if (first.place.status !== 'free') return first;
+        if (allow_start && this.startInSlot(first) !== undefined) return first;
+        // Fall back to another live place (idle/starting first, then any other live place).
+        for (const slot of this.slots) {
+            if (slot.place.status === 'idle' || slot.place.status === 'starting') return slot;
+        }
+        for (const slot of this.slots) {
+            if (slot.place.status !== 'free') return slot;
+        }
+        if (allow_start) {
+            for (const slot of this.slots) {
+                if (slot.place.status === 'free' && this.startInSlot(slot) !== undefined) return slot;
+            }
+        }
+        return undefined;
     }
 
     private startInSlot(slot: PlaceSlot<W, T>): W | undefined {
@@ -334,24 +447,27 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         return worker;
     }
 
-    private claimAvailable(): { slot: PlaceSlot<W, T>; worker: W; ready: boolean } | undefined {
+    private claimGenerationSlot(): PlaceSlot<W, T> | undefined {
+        // Prefer live idle/starting places in LIFO order.
         let best: PlaceSlot<W, T> | undefined;
         for (const slot of this.slots) {
             if (slot.place.status === 'idle' || slot.place.status === 'starting') {
                 if (!best || slot.available_order > best.available_order) best = slot;
             }
         }
-        if (best && (best.place.status === 'idle' || best.place.status === 'starting')) {
-            return { slot: best, worker: best.place.worker, ready: best.place.status === 'idle' };
-        }
+        if (best) return best;
+        // Next, start a free place if one exists.
         for (let i = this.slots.length - 1; i >= 0; i--) {
             const slot = this.slots[i];
-            if (slot.place.status === 'free') {
-                const worker = this.startInSlot(slot);
-                if (worker !== undefined) return { slot, worker, ready: false };
+            if (slot.place.status === 'free' && this.startInSlot(slot) !== undefined) return slot;
+        }
+        // Finally, allow generation work to share a live place holding only a pending validation check.
+        for (const slot of this.slots) {
+            if (slot.place.status === 'busy' && slot.place.work.activity === null) {
+                if (!best || slot.available_order > best.available_order) best = slot;
             }
         }
-        return undefined;
+        return best;
     }
 
     private replaceMatching(match: (place: WorkerPlace<W, T>) => boolean): void {

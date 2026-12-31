@@ -232,10 +232,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const config = pending_checks.settle(worker, response.requestId, response.type === 'validated'
             ? { kind: 'valid', validation: response.validation }
             : { kind: 'invalid', message: response.message, recovery: response.recovery });
-        if (config) setValidation(response.type === 'validated'
-            ? { status: 'valid', config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
-            : { status: 'invalid', config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
-                ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
+        if (config) {
+            places.finishCheck(worker);
+            setValidation(response.type === 'validated'
+                ? { status: 'valid', config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
+                : { status: 'invalid', config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
+                    ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
+        }
         return;
     }
     // queries go to the query worker (see askEngine), not to the pool

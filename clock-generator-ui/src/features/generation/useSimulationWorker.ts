@@ -120,8 +120,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     useEffect(() => terminateWorkers, [terminateWorkers]);
 
     /**
-     * Clears any proof or manual longer check whose worker was replaced, and transfers a pending
-     * validation check to the current check worker if its place was replaced.
+     * Clears any proof or manual longer check whose worker was replaced, and moves a displaced
+     * validation check onto an available live place — or settles it once as crashed if none exists.
      */
     const syncAfterReplace = useCallback(() => {
         if (longer_check_ref.current && !places.owns(longer_check_ref.current.worker)) {
@@ -131,11 +131,17 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         if (finished_proof_ref.current && !places.owns(finished_proof_ref.current.worker)) {
             finished_proof_ref.current = null;
         }
-        const check_worker = places.checkWorker();
-        if (check_worker) {
-            const resend = pending_checks.transfer(check_worker);
-            if (resend) {
-                resend.worker.postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
+        const check = pending_checks.current;
+        if (check && !places.owns(check.worker)) {
+            const next_worker = places.transferCheckWorker();
+            if (next_worker) {
+                const resend = pending_checks.transfer(next_worker);
+                if (resend) {
+                    resend.worker.postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
+                }
+            } else {
+                setValidation({ status: 'invalid', config: check.config, message: CHECK_TEXT.crashText, crashed: true });
+                pending_checks.settle(check.worker, check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
             }
         }
     }, [pending_checks, places]);
@@ -362,6 +368,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         if (outcome.settle_check && check) {
             setValidation({ status: 'invalid', config: check.config, message: CHECK_TEXT.crashText, crashed: true });
             pending_checks.settle(worker, check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
+            places.finishCheck(worker);
         }
         // any crash ends a generation on screen (one dropped by Import, Paste or Reset is not on screen)
         if (outcome.end_run) {
@@ -528,6 +535,13 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
         cancelLongerCheck();
+        // Cancel restores the state before the first of several consecutive checks.
+        const had_pending_check = pending_checks.current !== null;
+        const previous_validation = validation_state_ref.current;
+        if (had_pending_check) {
+            pending_checks.dropAll();
+            places.clearCheck();
+        }
         const worker = places.acquireForCheck();
         syncAfterReplace();
         if (!worker) {
@@ -535,8 +549,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             setErrorRecovery(null);
             return Promise.resolve({ kind: 'dropped' });
         }
-        // Cancel restores the state before the first of several consecutive checks.
-        if (!pending_checks.current) validation_before_ref.current = validation_state_ref.current;
+        if (!had_pending_check) validation_before_ref.current = previous_validation;
         const { request_id, outcome } = pending_checks.begin(worker, config);
         setValidation({ status: 'running', config });
         worker.postMessage({ type: 'validate', requestId: request_id, config } satisfies WorkerRequest);
@@ -554,12 +567,13 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const check = pending_checks.current;
         if (check) {
             pending_checks.dropAll();
+            places.clearCheck();
             // a passed check for this build stays passed, its transfer plan in Advanced
             setValidation(validation_before_ref.current);
             replaceWorker(check.worker);
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
-    }, [pending_checks, replaceWorker, stopGeneration]);
+    }, [pending_checks, places, replaceWorker, stopGeneration]);
 
     const discardDroppedResults = useCallback(() => { dropped_ref.current = null; }, []);
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
@@ -569,6 +583,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
         const check = pending_checks.current;
         pending_checks.dropAll();
+        places.clearCheck();
         // A check runs synchronously on its worker. The next build must not wait for it or end with its crash.
         if (check) replaceWorker(check.worker);
         places.replaceProof();

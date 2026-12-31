@@ -2717,6 +2717,49 @@ describe('ordinary worker ownership', () => {
         expect(run_id).toBeGreaterThan(0);
     });
 
+    it('transfers a displaced check to an idle worker when replacement creation throws, and uses it for a fresh check', async () => {
+        const engine_client = await import('@/worker/engineClient');
+        await startGeneration();
+        const [old_planner, idle_worker] = workers;
+        const pending = call(hook => hook.validate(config));
+        vi.mocked(engine_client.createSimulationWorker).mockImplementation(() => {
+            throw new Error('worker blocked');
+        });
+        call(hook => hook.cancel());
+        expect(old_planner.terminate).toHaveBeenCalledOnce();
+        expect(idle_worker.requests('validate')).toHaveLength(1);
+        const transferred_id = idle_worker.requests('validate')[0].requestId;
+        idle_worker.send({ type: 'validated', requestId: transferred_id, validation });
+        expect(await pending).toEqual({ kind: 'valid', validation });
+        expect(latest().validation).toEqual({ status: 'valid', config, validation });
+
+        // Slot 0 is still free and creation still throws; a fresh Check uses idle slot 1 instead of failing.
+        const fresh = call(hook => hook.validate(config));
+        expect(idle_worker.requests('validate')).toHaveLength(2);
+        const fresh_id = idle_worker.requests('validate')[1].requestId;
+        idle_worker.send({ type: 'validated', requestId: fresh_id, validation });
+        expect(await fresh).toEqual({ kind: 'valid', validation });
+        expect(latest().error).toBeNull();
+    });
+
+    it('settles a displaced check once as crashed when replacement creation throws and no live worker remains', async () => {
+        const engine_client = await import('@/worker/engineClient');
+        const settle = vi.spyOn(PendingChecks.prototype, 'settle');
+        cores(2);
+        await startGeneration();
+        const [only_worker] = workers;
+        const pending = call(hook => hook.validate(config));
+        const request_id = only_worker.requests('validate')[0].requestId;
+        vi.mocked(engine_client.createSimulationWorker).mockImplementation(() => {
+            throw new Error('worker blocked');
+        });
+        call(hook => hook.cancel());
+        expect(await pending).toEqual({ kind: 'invalid', message: CHECK_TEXT.crashText });
+        expect(latest().validation).toEqual({ status: 'invalid', config, message: CHECK_TEXT.crashText, crashed: true });
+        only_worker.send({ type: 'validated', requestId: request_id, validation });
+        expect(settle).toHaveBeenCalledOnce();
+    });
+
     it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
         await startGeneration();
         const run_id = answerPlan(two_tasks);

@@ -92,7 +92,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     if (previous !== generation.skipped.length || waiting !== generation.waiting.length || issued(TAKT_WITNESS_MAKER)) publishAlternatives(generation);
     // Free places count as capacity; only when no worker can be started and none is active can the run not progress.
-    if (!places.hasAvailable() && !generation.tickets.size && search.status !== 'complete') {
+    if (!places.hasGenerationCapacity() && !generation.tickets.size && search.status !== 'complete') {
         deps.endRunWithError('No simulation worker available');
         return;
     }
@@ -132,7 +132,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     // An in-process worker can reply and dispatch more tickets before postMessage returns.
     for (;;) {
         if (!stillCurrent()) return;
-        if (!places.hasAvailable()) break;
+        if (!places.hasGenerationCapacity()) break;
         const assigned = new Set([...generation.tickets.values()].map(({ ticket }) => ticket.id));
         const ticket = search.pending.find(t => t.kind === 'execute' && !assigned.has(t.id));
         if (!ticket) break;
