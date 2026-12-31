@@ -92,6 +92,13 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         return each.length === 1 ? each[0] : null;
     }, [entities, selection]);
+    const selected_many = useMemo(() => {
+        const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
+        if (each.length <= 1) return null;
+        const kind = each[0].kind;
+        if (!each.every(entity => entity.kind === kind)) return null;
+        return entriesOf(parts, part => part.multi_tabs).some(tab => tab.kind === kind) ? each : null;
+    }, [entities, selection, parts]);
     const point = useCallback((entity_numbers: Iterable<number>) => setPointed(new Set(entity_numbers)), []);
 
     // the picture beside the List is another one: each view keeps its place and zoom
@@ -225,6 +232,8 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     return {
         editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval,
         settings: settings_closed ? null : selected,
+        selected_many,
+        settings_many: settings_closed ? null : selected_many,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
     };
 }

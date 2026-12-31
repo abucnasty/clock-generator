@@ -1,12 +1,15 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Box, Button, Typography } from '@mui/material';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
 import { FactorioIcon } from '@/controls/FactorioIcon';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
 import type { SceneItem } from '@/utils/layoutRouteScene';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
+import { selectionInserterSummary } from './inserters/inserterState';
 import type { EditorEntity } from './model/entities';
 import { itemWayOf } from './model/itemWay';
 import { useEntityWords } from './useEntityWords';
@@ -42,16 +45,31 @@ function ItemWay({ subject }: { subject: EditorEntity }) {
 
 /** Below the picture: what is in hand, else the way of the items through the selection */
 export function PictureFoot() {
-    const { tool, takeTool, selected, selection } = useEditor();
+    const { tool, takeTool, selected, selection, entities, select } = useEditor();
     const held = entriesOf(useEditorParts(), part => part.tools).find(({ key }) => key === tool);
-    return <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, minHeight: 46, bgcolor: 'var(--studio-bar)', borderTop: '1px solid var(--studio-frame)' }}>
+    const summary = useMemo(() => selectionInserterSummary(entities, selection), [entities, selection]);
+    const keepOnlyInserters = () => {
+        flushSync(() => {
+            select(summary.inserters.map(({ entity_number }) => entity_number));
+        });
+        document.getElementById(ELEMENT_IDS.layoutSettings)?.focus();
+    };
+    const count_text = summary.inserters.length === summary.total_selected && summary.inserters.length > 1
+        ? `${countOf(summary.inserters.length, 'inserter', 'inserters')} selected`
+        : summary.total_selected > 0 ? `${countOf(summary.total_selected, 'entity', 'entities')} selected` : '';
+    return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 1.5, minHeight: 46, bgcolor: 'var(--studio-bar)', borderTop: '1px solid var(--studio-frame)' }}>
         {held !== undefined ? <>
             {held.icon && <FactorioIcon name={held.icon} size={22} alt="" />}
             <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{held.label}</Typography>
             <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{held.hint}</Typography>
             <Button size="small" color="inherit" variant="outlined" onClick={() => takeTool(null)}>Cancel</Button>
         </> : selected !== null ? <ItemWay subject={selected} />
-            : <Typography variant="body2" color="textSecondary">{selection.size > 0 ? `${countOf(selection.size, 'entity', 'entities')} selected` : ''}</Typography>}
+            : <>
+                <Typography variant="body2" color="textSecondary">{count_text}</Typography>
+                {summary.is_mixed && <Button size="small" color="inherit" variant="outlined" data-keep-only-inserters="" onClick={keepOnlyInserters} sx={{ textTransform: 'none', flexShrink: 0 }}>
+                    Keep only {summary.inserters.length === 1 ? 'the 1 inserter' : `the ${summary.inserters.length} inserters`}
+                </Button>}
+            </>}
     </Box>;
 }
 

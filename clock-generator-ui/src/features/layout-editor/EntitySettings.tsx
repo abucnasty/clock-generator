@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Box, Button, ButtonBase, Popover, Tab, Tabs, Typography } from '@mui/material';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import { TabBody } from '@/components/TabBody';
+import { useGameNames } from '@/hooks/useGameNames';
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { tabProps } from '@/utils/tabIds';
@@ -18,12 +19,16 @@ import { useWarnings } from './useWarnings';
 
 const CHIP = { px: 1, minHeight: 26, borderRadius: 1, bgcolor: 'var(--studio-panel)', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 } as const;
 
+/** Active overrides for an entity, excluding a stored `AUTO` enable rule which is equivalent to unset. */
+const activeOverridesOf = (entity: EditorEntity) => overridesOf(entity).filter(({ name }) =>
+    !(name === 'enable_control' && (entity.kind === 'inserter' || entity.kind === 'drill') && entity.stated.enable_control?.mode === 'AUTO'));
+
 /** The number of values set in place of calculated ones, with the way to the field of each */
 function OverrideCount({ entity }: { entity: EditorEntity }) {
     const { openTab } = useEditor();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [wanted, setWanted] = useState<string | null>(null);
-    const overrides = overridesOf(entity);
+    const overrides = activeOverridesOf(entity);
     if (overrides.length === 0) return null;
     return <>
         <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
@@ -32,7 +37,7 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             // the field takes the focus once the popover has given it back
             slotProps={{ paper: { role: 'dialog', 'aria-label': 'Overrides', sx: { py: 0.5 } }, transition: { onExited: () => {
-                if (wanted !== null) document.getElementById(wanted)?.querySelector<HTMLElement>('input, [role="combobox"]')?.focus();
+                if (wanted !== null) document.getElementById(wanted)?.querySelector<HTMLElement>('input, [role="combobox"], button')?.focus();
                 setWanted(null);
             } } }}>
             {overrides.map(({ name, label, tab }) => <ButtonBase key={name} onClick={() => { openTab(entity.kind, tab); setWanted(overrideFieldId(name)); setAnchor(null); }}
@@ -72,6 +77,80 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
             {warnings.map(text => <Typography key={text} variant="body2" sx={{ pt: 1.5, color: 'error.light', fontWeight: 600 }}>{text}</Typography>)}
             <OutsideSectionNote entity={entity} />
             <EntityOpenQuestions entity={entity} />
+            {view === 'diagram' ? <LookOnly hint="The Diagram only shows these. Change them in List or Layout.">{bodies}</LookOnly> : bodies}
+        </Box>
+    </Box>;
+}
+
+/** Override count across many selected entities of one kind, jumping to each overridden field. */
+function MultiOverrideCount({ entities }: { entities: readonly EditorEntity[] }) {
+    const { openTab } = useEditor();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [wanted, setWanted] = useState<string | null>(null);
+    const kind = entities[0].kind;
+    const by_name = new Map<string, { name: ReturnType<typeof overridesOf>[number]['name']; label: string; tab: string; count: number }>();
+    let total = 0;
+    for (const entity of entities) {
+        for (const info of activeOverridesOf(entity)) {
+            total += 1;
+            const prev = by_name.get(info.name);
+            by_name.set(info.name, { ...info, count: (prev?.count ?? 0) + 1 });
+        }
+    }
+    if (total === 0) return null;
+    const entries = [...by_name.values()];
+    return <>
+        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
+            {countOf(total, 'override', 'overrides')}
+        </ButtonBase>
+        <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            slotProps={{ paper: { role: 'dialog', 'aria-label': 'Overrides', sx: { py: 0.5 } }, transition: { onExited: () => {
+                if (wanted !== null) document.getElementById(wanted)?.querySelector<HTMLElement>('input, [role="combobox"], button')?.focus();
+                setWanted(null);
+            } } }}>
+            {entries.map(({ name, label, tab, count }) => <ButtonBase key={name} onClick={() => { openTab(kind, tab); setWanted(overrideFieldId(name)); setAnchor(null); }}
+                sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>
+                {label} ({count})
+            </ButtonBase>)}
+        </Popover>
+    </>;
+}
+
+/** The settings of many selected entities of one kind, with the tabs their part provides. */
+export function MultiEntitySettings({ entities, onBack }: { entities: readonly EditorEntity[]; onBack?: () => void }) {
+    const { tabOf, openTab, view } = useEditor();
+    const parts = useEditorParts();
+    const { iconLabel } = useGameNames();
+    const id = useId();
+    const first = entities[0];
+    const kind = first.kind;
+    const tabs = entriesOf(parts, part => part.multi_tabs, ({ kind: tab_kind, key }) => `${tab_kind}:${key}`)
+        .filter(({ kind: tab_kind }) => tab_kind === kind)
+        .sort((a, b) => a.order - b.order);
+    if (tabs.length === 0) return null;
+    const open = tabs.find(({ key }) => key === tabOf(kind)) ?? tabs[0];
+    const same_prototype = entities.every(entity => entity.prototype === first.prototype);
+    const heading = kind === 'inserter' ? countOf(entities.length, 'inserter', 'inserters') : countOf(entities.length, 'entity', 'entities');
+    const detail = same_prototype ? iconLabel(first.prototype) : 'Mixed types';
+    const selection_key = entities.map(entity => entity.entity_number).sort((a, b) => a - b).join(',');
+    const bodies = tabs.map(tab => <TabBody key={`many:${selection_key}:${tab.key}`} prefix={id} tab={tab.key} shown={tab.key === open.key}>
+        {tab.key === open.key && <tab.content entities={entities} />}
+    </TabBody>);
+    return <Box id={ELEMENT_IDS.layoutSettings} component="section" tabIndex={-1} aria-label={`Settings of ${heading}`}
+        sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
+            {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, flexShrink: 0 }}>Back</Button>}
+            <EntityIcon entity={first} size={26} itself />
+            <Typography component="h2" variant="subtitle1" noWrap sx={{ fontWeight: 700, flexShrink: 0 }}>{heading}</Typography>
+            <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{detail}</Typography>
+            <MultiOverrideCount entities={entities} />
+        </Box>
+        {tabs.length > 0 && <Tabs value={open.key} onChange={(_, key: string) => openTab(kind, key)} aria-label={`Settings of ${heading}`} variant="scrollable" scrollButtons="auto"
+            sx={{ flexShrink: 0, borderBottom: '1px solid var(--studio-frame)', minHeight: 40 }}>
+            {tabs.map(({ key, label }) => <Tab key={key} value={key} label={label} {...tabProps(id, key)} sx={{ minHeight: 40, textTransform: 'none', minWidth: 0, '&.Mui-selected': { color: 'text.primary' } }} />)}
+        </Tabs>}
+        <Box data-settings-scroll="" sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.75, pb: 2, '&:focus-visible': { outline: '2px solid var(--studio-pulse)', outlineOffset: -2 } }}
+            {...(view === 'diagram' && { tabIndex: 0, role: 'region', 'aria-label': `Values of ${heading}` })}>
             {view === 'diagram' ? <LookOnly hint="The Diagram only shows these. Change them in List or Layout.">{bodies}</LookOnly> : bodies}
         </Box>
     </Box>;

@@ -1,0 +1,466 @@
+import { useId, useMemo, useRef, useState } from 'react';
+import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { EnableControlMode, type ItemRef } from 'clock-generator/light';
+import type { EnableControlOverrideConfig } from 'clock-generator/browser';
+import { EnableControlModal } from '@/components/fields/EnableControlModal';
+import { FilterSlotSelector } from '@/components/FilterSlotSelector';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { NumberField } from '@/controls/NumberField';
+import { QualityField } from '@/controls/QualityBadge';
+import { SelectField } from '@/controls/SelectField';
+import { useConfigurationState } from '@/features/configuration';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useAnnounce } from '@/hooks/useMessages';
+import { commonValue, itemsUnion } from '@/utils/bulkEdit';
+import { describeEnableRule } from '@/utils/enableRuleLabel';
+import { inferInserterItems, itemsAround, sourceItemsOf } from '@/utils/inferInserterItems';
+import { BLACKLIST_NOTE, removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
+import { FRONT_END_SUPPLY_LABELS } from '@/utils/pickupGeometry';
+import { countOf } from '@/utils/undoSnapshot';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { useEditor } from '../editorPart';
+import { rowsOf } from '../model/entities';
+import { overrideFieldId } from '../model/overrides';
+import { stateEdit } from '../model/statements';
+import { useCalculatedRows } from '../useCalculatedRow';
+import { useEntityWords } from '../useEntityWords';
+import { useTypedStep } from '../useTypedStep';
+import { useFieldDraft } from './inserterDrafts';
+import {
+    activeFilterModeOf,
+    calculatedHandSizeOf,
+    comparableRuleOf,
+    effectiveMovedItemsOf,
+    type effectiveRuleOf,
+    explicitFiltersOf,
+    frontPickupEntitiesOf,
+    hasHandOverride,
+    hasRuleOverride,
+    inserterTypesFor,
+    MAX_INSERTER_FILTERS,
+    parseHandSizeText,
+    ruleCopySourcesOf,
+    sharedValue,
+    unusedInserterFieldsOf,
+    type FrontEndSupply,
+    type InserterEntity,
+    type Quality,
+} from './inserterState';
+
+const SUPPLY_OPTIONS: readonly FrontEndSupply[] = ['kept_fed', 'moving', 'drained'];
+const DIFFERENT_VALUES = 'Different values';
+
+const withCount = (label: string, count: number): string =>
+    count === 1 ? label : `${label} for ${countOf(count, 'inserter', 'inserters')}`;
+
+/** Type dropdown for one or many selected inserters. */
+export function InserterTypeField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit } = useEditor();
+    const { itemLabel } = useGameNames();
+    const shared = sharedValue(entities, entity => entity.prototype);
+    const options = useMemo(() => inserterTypesFor(entities.map(entity => entity.prototype)), [entities]);
+    const numbers = entities.map(entity => entity.entity_number);
+    return <SelectField label="Type" shrink fullWidth
+        value={shared.kind === 'same' ? shared.value : undefined}
+        placeholder={shared.kind === 'mixed' ? DIFFERENT_VALUES : undefined}
+        input_aria_label={withCount('Type', entities.length)}
+        options={options}
+        render={prototype => <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+            <FactorioIcon name={prototype} size={16} alt="" />
+            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{itemLabel(prototype)}</Box>
+        </Box>}
+        onChange={prototype => edit(stateEdit(numbers, { prototype }))} />;
+}
+
+/** Quality dropdown for one or many selected inserters. */
+export function InserterQualityField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit } = useEditor();
+    const shared = sharedValue(entities, entity => (entity.quality ?? 'normal') as Quality);
+    const numbers = entities.map(entity => entity.entity_number);
+    return <QualityField label="Quality"
+        value={shared.kind === 'same' ? shared.value : undefined}
+        placeholder={shared.kind === 'mixed' ? DIFFERENT_VALUES : undefined}
+        input_aria_label={withCount('Quality', entities.length)}
+        onChange={quality => edit(stateEdit(numbers, { quality }))} />;
+}
+
+/** Filter slots and allow/block list mode for one or many selected inserters. */
+export function InserterFiltersField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit, entities: all_entities, facts } = useEditor();
+    const { item_names_composite, getRecipeInfo } = useConfigurationState();
+    const crafting_machines = useCraftingMachines();
+    const announce = useAnnounce();
+    const first_slot = useRef<HTMLButtonElement>(null);
+    const is_single = entities.length === 1;
+    const single = entities[0];
+    const numbers = entities.map(entity => entity.entity_number);
+
+    const shared_filters = sharedValue(entities, explicitFiltersOf);
+    const shared_mode = sharedValue(entities, activeFilterModeOf);
+    const any_explicit = entities.some(entity => explicitFiltersOf(entity).length > 0);
+    const all_explicit = entities.every(entity => explicitFiltersOf(entity).length > 0);
+    const is_mixed = shared_filters.kind === 'mixed' || shared_mode.kind === 'mixed';
+    const shown_filters: ItemRef[] | undefined = is_mixed
+        ? []
+        : shared_filters.value.length > 0 ? [...shared_filters.value] : undefined;
+
+    // Infer source items and automatic filters only for a single active inserter so large selections stay fast.
+    const read_rows = useMemo(() => is_single && single.row !== null ? rowsOf(all_entities) : null, [is_single, single.row, all_entities]);
+    const inferred = useMemo(() => {
+        if (!is_single || single.row === null || read_rows === null) return [];
+        return inferInserterItems(single.row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
+    }, [is_single, single.row, read_rows, getRecipeInfo, crafting_machines]);
+    const priority = useMemo(() => {
+        if (!is_single || single.row === null || read_rows === null) return undefined;
+        const ids = sourceItemsOf(single.row.source, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, read_rows.drills);
+        return ids.length > 0 ? { label: 'From source', ids } : undefined;
+    }, [is_single, single.row, read_rows, getRecipeInfo]);
+
+    const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).filter_mode);
+
+    const applyFilterList = (next: ItemRef[] | undefined) => {
+        const cleaned = next?.filter(Boolean);
+        if (!cleaned || cleaned.length === 0) {
+            edit(stateEdit(numbers, { filters: undefined, filter_mode: undefined }));
+            return;
+        }
+        // When applying over mixed filters/modes, start cleanly as an allow list unless all selected already share blacklist.
+        const keep_blacklist = !is_mixed && shared_mode.kind === 'same' && shared_mode.value === 'blacklist';
+        edit(stateEdit(numbers, { filters: cleaned, filter_mode: keep_blacklist ? 'blacklist' : undefined }));
+    };
+
+    const current_mode: 'whitelist' | 'blacklist' | null = shared_mode.kind === 'same' ? shared_mode.value : null;
+
+    return <Box sx={{ display: 'grid', gap: 0.75 }}>
+        <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Filters</Typography>
+        {is_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filters="">
+            {DIFFERENT_VALUES} across {countOf(entities.length, 'inserter', 'inserters')}. Choose an item to set filters for all of them.
+        </Typography>}
+        <FilterSlotSelector
+            first_ref={first_slot}
+            filters={shown_filters}
+            inferred_filters={is_mixed ? [] : inferred}
+            item_names={item_names_composite}
+            priority={priority}
+            max_slots={MAX_INSERTER_FILTERS}
+            group_aria_label={withCount('Inserter filter slots', entities.length)}
+            hide_empty_hint
+            onFilterChange={(slot, item) => {
+                const base = is_mixed ? [] : shown_filters;
+                const result = setFilterSlot(base, is_mixed ? [] : inferred.slice(0, MAX_INSERTER_FILTERS), slot, item);
+                applyFilterList(result.filters);
+            }}
+            onRemoveFilter={slot => {
+                const base = is_mixed ? [] : shown_filters;
+                const result = removeFilterSlot(base, is_mixed ? [] : inferred.slice(0, MAX_INSERTER_FILTERS), slot);
+                applyFilterList(result.filters);
+            }}
+        />
+        {!is_mixed && shown_filters === undefined && <Typography variant="caption" color="textSecondary">
+            {is_single
+                ? inferred.length > 0 ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred'
+                : 'Automatic filters'}
+        </Typography>}
+        {(all_explicit || any_explicit) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 0.25 }}>
+            {all_explicit && <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={current_mode}
+                aria-label={withCount('Filter mode', entities.length)}
+                onChange={(_, mode: 'whitelist' | 'blacklist' | null) => {
+                    if (mode === null) return;
+                    edit(stateEdit(numbers, { filter_mode: mode === 'blacklist' ? 'blacklist' : undefined }));
+                }}>
+                <ToggleButton value="whitelist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Allow list</ToggleButton>
+                <ToggleButton value="blacklist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Block list</ToggleButton>
+            </ToggleButtonGroup>}
+            {any_explicit && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
+                first_slot.current?.focus();
+                edit(stateEdit(numbers, { filters: undefined, filter_mode: undefined }));
+                announce(is_single ? 'Filters follow source and destination again.' : `Automatic filters set for ${countOf(entities.length, 'inserter', 'inserters')}.`);
+            }}>
+                {is_single ? 'Use automatic filters' : `Use automatic filters for ${entities.length}`}
+            </Button>}
+        </Box>}
+        {current_mode === 'blacklist' && <Typography variant="caption" color="textSecondary">{BLACKLIST_NOTE}</Typography>}
+        {unused_mode_entities.length > 0 && <Box data-unused-field="filter_mode" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+            <Typography variant="caption" color="textSecondary">
+                {is_single
+                    ? 'Filter mode: Not used by this inserter.'
+                    : `Filter mode: Not used by ${countOf(unused_mode_entities.length, 'inserter', 'inserters')}.`}
+            </Typography>
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', py: 0, minHeight: 24 }}
+                onClick={() => edit(stateEdit(unused_mode_entities.map(e => e.entity_number), { filter_mode: undefined }))}>
+                Remove
+            </Button>
+        </Box>}
+    </Box>;
+}
+
+/** Hand size override field (under Used for the clock) for one or many selected inserters, preserving unfinished text. */
+export function InserterHandSizeField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit, facts } = useEditor();
+    const calculatedOf = useCalculatedRows(entities);
+    const { joins, endStep } = useTypedStep('override_stack_size');
+    const status_id = useId();
+    const is_single = entities.length === 1;
+    const numbers = entities.map(entity => entity.entity_number);
+
+    const draft_key = is_single ? `hand:${entities[0].key}` : `hand:many:${[...numbers].sort((a, b) => a - b).join(',')}`;
+    const base_key = entities.map(entity => `${entity.entity_number}:${entity.stated.override_stack_size ?? ''}`).join('|');
+    const [draft_text, setDraftText] = useFieldDraft(draft_key, base_key);
+
+    const overridden = entities.filter(hasHandOverride);
+    const is_set = overridden.length > 0;
+    const calculated_values = entities.map(entity => calculatedHandSizeOf(entity, calculatedOf(entity), facts.research_bonuses));
+    const shared_calc = sharedValue(entities, (_, index) => calculated_values[index]);
+    const calculated = shared_calc.kind === 'same' ? shared_calc.value : null;
+
+    const shown_values = entities.map((entity, index) => entity.stated.override_stack_size ?? calculated_values[index]);
+    const shared_shown = sharedValue(entities, (_, index) => shown_values[index]);
+    const common_shown = shared_shown.kind === 'same' ? shared_shown.value : null;
+    const is_mixed = shared_shown.kind === 'mixed';
+
+    const parsed = draft_text === undefined ? null : parseHandSizeText(draft_text);
+    const shown_text = draft_text ?? (common_shown === null ? '' : String(common_shown));
+    const numeric_value = draft_text !== undefined
+        ? (parsed?.kind === 'valid' ? parsed.value : null)
+        : common_shown;
+
+    const handleTextChange = (text: string) => {
+        const next = parseHandSizeText(text);
+        if (next.kind === 'valid') {
+            setDraftText(undefined);
+            if (is_mixed || next.value !== common_shown) {
+                edit(stateEdit(numbers, { override_stack_size: next.value }), joins);
+            }
+            return;
+        }
+        setDraftText(text);
+    };
+
+    const handleReset = () => {
+        setDraftText(undefined);
+        edit(stateEdit(overridden.map(entity => entity.entity_number), { override_stack_size: undefined }));
+        endStep();
+    };
+
+    const reset_label = calculated !== null
+        ? `Reset to ${calculated}`
+        : is_single ? 'Reset' : `Reset ${countOf(overridden.length, 'override', 'overrides')}`;
+
+    return <Box id={overrideFieldId('override_stack_size')} data-override={is_set ? '' : undefined}
+        sx={{ minWidth: 0, ...(is_set && {
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
+            '& .MuiInputLabel-root': { color: 'info.main' },
+        }) }}>
+        <NumberField
+            label="Hand size"
+            size="small"
+            step={1}
+            min={1}
+            shrink_label={is_mixed || draft_text !== undefined}
+            placeholder={is_mixed ? DIFFERENT_VALUES : common_shown === null ? 'Unavailable' : undefined}
+            input_aria_label={withCount('Hand size', entities.length)}
+            described_by={is_set ? status_id : undefined}
+            problem={parsed?.kind === 'invalid' ? parsed.message : undefined}
+            draft={{
+                text: shown_text,
+                value: numeric_value,
+                onChange: handleTextChange,
+                onBlur: endStep,
+            }}
+        />
+        {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
+            <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
+                {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
+                {calculated !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calculated}</Box>}
+            </Typography>
+            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+                {reset_label}
+            </Link>
+        </Box>}
+    </Box>;
+}
+
+/** Mounted only while the rule modal is open so large multi-selections pay zero cost during ordinary renders. */
+function InserterRuleDialog({ entities, shared_rule, is_mixed, onClose }: {
+    entities: readonly InserterEntity[];
+    shared_rule: ReturnType<typeof effectiveRuleOf>;
+    is_mixed: boolean;
+    onClose: () => void;
+}) {
+    const { edit, entities: all_entities } = useEditor();
+    const { getRecipeInfo } = useConfigurationState();
+    const crafting_machines = useCraftingMachines();
+    const { titleOf } = useEntityWords();
+    const is_single = entities.length === 1;
+    const single = entities[0];
+    const numbers = entities.map(entity => entity.entity_number);
+    const exclude = useMemo(() => new Set(numbers), [numbers]);
+
+    const read_rows = useMemo(() => rowsOf(all_entities), [all_entities]);
+    const active_rows = useMemo(() => entities.flatMap(entity => entity.row === null ? [] : [entity.row]), [entities]);
+    const available_items = useMemo(
+        () => itemsUnion(active_rows.map(row => itemsAround(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills))),
+        [active_rows, read_rows, getRecipeInfo, crafting_machines],
+    );
+    const moved_items = useMemo(
+        () => itemsUnion(entities.map(entity => {
+            const inferred = entity.row === null ? [] : inferInserterItems(entity.row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
+            return effectiveMovedItemsOf(entity.stated.filters, entity.stated.filter_mode, inferred);
+        })),
+        [entities, read_rows, getRecipeInfo, crafting_machines],
+    );
+    const copy_from_options = useMemo(
+        () => ruleCopySourcesOf(all_entities, exclude, titleOf),
+        [all_entities, exclude, titleOf],
+    );
+
+    const source_type = commonValue(active_rows, row => row.source.type) ?? undefined;
+    const sink_type = commonValue(active_rows, row => row.sink.type) ?? undefined;
+    const stack_size = commonValue(active_rows, effectiveInserterStackSize) ?? undefined;
+
+    return <EnableControlModal
+        open
+        onClose={onClose}
+        entity_type="inserter"
+        entity_id={is_single ? single.id ?? 0 : 0}
+        entity_label={is_single ? titleOf(single) : countOf(entities.length, 'inserter', 'inserters')}
+        current_override={is_mixed ? undefined : shared_rule}
+        apply_unchanged={is_mixed}
+        source_type={source_type}
+        sink_type={sink_type}
+        stack_size={stack_size}
+        available_items={available_items}
+        moved_items={moved_items}
+        copy_from_options={copy_from_options}
+        onSave={next => {
+            const normalized = next?.mode === EnableControlMode.AUTO ? undefined : (next as EnableControlOverrideConfig | undefined);
+            edit(stateEdit(numbers, { enable_control: normalized }));
+        }}
+    />;
+}
+
+/** Enabled override field (under Used for the clock) reading "Auto" when unset, opening EnableControlModal to edit or copy. */
+export function InserterEnabledField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit, facts, view } = useEditor();
+    const [open, setOpen] = useState(false);
+    const status_id = useId();
+    const is_single = entities.length === 1;
+
+    const shared_rule = sharedValue(entities, comparableRuleOf);
+    const overridden = entities.filter(hasRuleOverride);
+    const is_set = overridden.length > 0;
+    const is_mixed = shared_rule.kind === 'mixed';
+    const display_text = is_mixed ? DIFFERENT_VALUES : describeEnableRule(shared_rule.value).summary;
+    const unused_rule_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).enable_control);
+
+    const handleReset = () => {
+        edit(stateEdit(overridden.map(entity => entity.entity_number), { enable_control: undefined }));
+    };
+
+    const button_aria_label = `${withCount('Enabled', entities.length)}: ${display_text}`;
+
+    return <Box id={overrideFieldId('enable_control')} data-override={is_set ? '' : undefined} sx={{ minWidth: 0 }}>
+        <ButtonBase
+            type="button"
+            disabled={view === 'diagram'}
+            aria-label={button_aria_label}
+            aria-describedby={is_set ? status_id : undefined}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+            sx={{
+                display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center',
+                width: '100%', minHeight: 40, px: 1.5, py: 0.5, borderRadius: 1, textAlign: 'left',
+                border: is_set ? '2px solid' : '1px solid',
+                borderColor: is_set ? 'info.main' : 'action.disabled',
+                bgcolor: 'transparent',
+                '&:hover': { borderColor: is_set ? 'info.main' : 'text.primary' },
+                '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)', outlineOffset: 1 },
+            }}>
+            <Typography component="span" variant="caption" sx={{ lineHeight: 1.1, color: is_set ? 'info.main' : 'text.secondary' }}>
+                Enabled
+            </Typography>
+            <Typography component="span" variant="body2" noWrap sx={{ width: '100%', fontWeight: is_set ? 600 : 400, color: is_mixed ? 'text.secondary' : 'text.primary' }}>
+                {display_text}
+            </Typography>
+        </ButtonBase>
+        {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
+            <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
+                {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
+                <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>
+            </Typography>
+            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+                Reset to Auto
+            </Link>
+        </Box>}
+        {unused_rule_entities.length > 0 && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
+            {is_single ? 'Not used by this inserter.' : `Not used by ${countOf(unused_rule_entities.length, 'inserter', 'inserters')}.`}
+        </Typography>}
+        {open && view !== 'diagram' && <InserterRuleDialog
+            entities={entities}
+            shared_rule={shared_rule.kind === 'same' ? shared_rule.value : undefined}
+            is_mixed={is_mixed}
+            onClose={() => setOpen(false)}
+        />}
+    </Box>;
+}
+
+/** Front-end supply control in Connections: applies only to front-straight-end belt pickups and surfaces unused saved values. */
+export function InserterFrontEndSupplyField({ entities }: { entities: readonly InserterEntity[] }) {
+    const { edit, facts } = useEditor();
+    const is_single = entities.length === 1;
+    const front_entities = frontPickupEntitiesOf(entities);
+    const unused_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).front_end_supply);
+
+    if (front_entities.length === 0 && unused_entities.length === 0) return null;
+
+    const front_numbers = front_entities.map(entity => entity.entity_number);
+    const shared_supply = front_entities.length > 0
+        ? sharedValue(front_entities, entity => entity.stated.front_end_supply ?? (entity.row?.source.type === 'belt' ? entity.row.source.front_end_supply : undefined))
+        : null;
+    const any_stated_front = front_entities.some(entity => entity.stated.front_end_supply !== undefined);
+    const partial_count = !is_single && front_entities.length > 0 && front_entities.length < entities.length;
+    const field_aria_label = is_single
+        ? 'Front-end supply'
+        : partial_count
+            ? `Front-end supply for ${front_entities.length} of ${entities.length} inserters`
+            : withCount('Front-end supply', front_entities.length);
+
+    return <Box sx={{ display: 'grid', gap: 1 }}>
+        {front_entities.length > 0 && <Box sx={{ display: 'grid', gap: 0.5 }}>
+            <SelectField
+                label="Front-end supply"
+                shrink
+                fullWidth
+                value={shared_supply?.kind === 'same' ? shared_supply.value : undefined}
+                placeholder={shared_supply?.kind === 'mixed' ? DIFFERENT_VALUES : 'Not set'}
+                input_aria_label={field_aria_label}
+                helper_text={partial_count ? `Applies to ${front_entities.length} of ${entities.length} selected inserters (front pickups only).` : undefined}
+                options={SUPPLY_OPTIONS}
+                render={value => FRONT_END_SUPPLY_LABELS[value]}
+                onChange={value => edit(stateEdit(front_numbers, { front_end_supply: value }))}
+            />
+            {any_stated_front && <Box>
+                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                    onClick={() => edit(stateEdit(front_numbers, { front_end_supply: undefined }))}>
+                    {is_single ? 'Clear stated supply' : `Clear stated supply for ${countOf(front_entities.length, 'inserter', 'inserters')}`}
+                </Link>
+            </Box>}
+        </Box>}
+        {unused_entities.length > 0 && <Box data-unused-field="front_end_supply" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" color="textSecondary">
+                {is_single
+                    ? `Front-end supply (${FRONT_END_SUPPLY_LABELS[unused_entities[0].stated.front_end_supply!]}): Not used by this inserter.`
+                    : `Front-end supply: Not used by ${countOf(unused_entities.length, 'inserter', 'inserters')}.`}
+            </Typography>
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none' }}
+                onClick={() => edit(stateEdit(unused_entities.map(e => e.entity_number), { front_end_supply: undefined }))}>
+                Remove
+            </Button>
+        </Box>}
+    </Box>;
+}
