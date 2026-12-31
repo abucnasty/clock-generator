@@ -22,7 +22,7 @@ import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDeci
 import { inserterSignalsOf } from '../generate/tighten-verified-clock';
 import { TargetProductionRate } from '../generate/target-production-rate';
 import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from '../assessment';
-import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from '../clock/clock-strategy';
+import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, StrategyId, StrategyRef } from '../clock/clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from '../clock/strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from '../explain/why-not-stable';
@@ -398,8 +398,7 @@ export function onlyWhenNeeded(definition: AlternativeDefinition, config: Config
 
 /** The definitions a generation may run: the explored ones only where `explore_strategies` asks for them */
 export function runnable(definitions: AlternativeDefinition[], options: GenerateClockOptions): AlternativeDefinition[] {
-    return definitions.filter(definition => definition.strategy !== "kepler_chest_v1"
-        && (options.explore_strategies === true || !isExplored(definition.strategy)));
+    return options.explore_strategies === true ? definitions : definitions.filter(definition => !isExplored(definition.strategy));
 }
 
 
@@ -461,7 +460,7 @@ export const PER_HAND_WINDOWS_NOTE = "Inserters whose machines have room for mor
  */
 export function nameOf(definition: DefinitionStrategyId): string {
     if (definition === "coordinated_sources") return routerRowOf("coordinated_sources").name;
-    const id: ListedStrategyId = definition === "batched_swings" ? "takt_batches" : definition;
+    const id: StrategyId = definition === "batched_swings" ? "takt_batches" : definition;
     return catalogRowOf({ id, tuning_method: fixedTuningMethodOf(id) ?? "calculated" }).name;
 }
 

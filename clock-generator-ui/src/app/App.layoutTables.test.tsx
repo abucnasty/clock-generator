@@ -7,7 +7,8 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, recordIn } from '@/test/layoutBuild';
+import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
@@ -57,6 +58,7 @@ beforeAll(async () => {
     };
 });
 beforeEach(() => {
+    pointerHits();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
@@ -104,8 +106,8 @@ async function clickPicture(now: Editor, x: number, y: number) {
 
 /** Another machine of the build, to the right of it, that makes `recipe` */
 const beside = (build: LayoutBuild, recipe: string): LayoutEdit => {
-    const { position: { x, y }, name } = (build.blueprint.entities as unknown as { name: string; position: { x: number; y: number } }[]).find(entity => /machine|plant/.test(entity.name))!;
-    return placeEntities([{ name, position: { x: x + 40, y }, recipe }]);
+    const { position: { x, y }, prototype } = build.entities.find(({ kind }) => kind === 'machine')!;
+    return placeEntities([{ name: prototype, position: { x: x + 40, y }, recipe }]);
 };
 const twoMachines = (recipe: string) => edited(cableBuild(), beside(cableBuild(), recipe));
 
@@ -325,7 +327,7 @@ it('makes an entity from List only by its place in the picture, however the tool
     await clickPicture(now(), max_x + 3.5, max_y + 3.5);
     expect(now().entities).toHaveLength(count + 1);
     expect(now().entities.at(-1)!.placed).toMatchObject({ name: 'steel-chest', position: { x: expect.any(Number), y: expect.any(Number) } });
-    expect(saved().blueprint.entities).toHaveLength(count + 1);
+    expect(saved().entities).toHaveLength(count + 1);
 });
 
 it('keeps the place and zoom of the Diagram while another view is open, and changes nothing there', async () => {
@@ -377,7 +379,7 @@ it('shows the settings and the setpoint beside the Diagram without a way to chan
         expect([...now().selection]).toEqual([1]);
         expect(isInert(speed())).toBe(false);
         await act(async () => { fireEvent.change(speed(), { target: { value: view === 'List' ? '7' : '8' } }); });
-        expect(saved()).toMatchObject({ additions: { entities: { 1: { crafting_speed: view === 'List' ? 7 : 8 } } } });
+        expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: view === 'List' ? 7 : 8 });
         await show('Diagram');
         expect(isInert(speed())).toBe(true);
     }

@@ -90,7 +90,7 @@ vi.mock('@/worker/engineClient', () => ({
                     planBuild(message);
                     failPlan = (text = 'Held plan failed') => send({ type: 'error', runId: message.runId, message: text });
                     if (planned_view) {
-                        send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
+                        send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
                             assumptions: { startDependenceRequested: false }, tasks: planned_tasks });
                         send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [planned_view] } });
@@ -1152,21 +1152,6 @@ if (part === 'edits') describe('Undo of the highest rounded setpoint', () => {
         await undo();
         expect(field.value).toBe('121');
     });
-});
-
-if (part === 'main') it('withdraws a comparison when switching to a duplicate of the same build', async () => {
-    vi.stubEnv('VITE_KEPLER_COMPARE', '1');
-    try {
-        await generated({ ...clock(false), qualification: { qualifies: true, labels: [] } });
-        const previous = activeBuild();
-        fireEvent.click(screen.getByText('Compare Kepler'));
-        expect(screen.getByText('Cancel comparison')).toBeDefined();
-        await switchBuild('Duplicate build');
-        expect(activeBuild()).not.toBe(previous);
-        expect(screen.queryByLabelText('Kepler comparison')).toBeNull();
-    } finally {
-        vi.unstubAllEnvs();
-    }
 });
 
 if (part === 'comparison') describe('the comparison with Backward Scheduling', () => {

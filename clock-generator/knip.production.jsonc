@@ -31,19 +31,8 @@
   // The files below hold exports that only tests read, or are files that only tests import, each with its reason.
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
-    // The records of a saved build (docs/maintainer/entity-records.md): only tests read them until the page saves in this
-    // format. The patterns take in the file of each new kind. Remove these lines then.
-    "src/blueprint-io/*.ts": ["files"],
-    "src/stored-build/*.ts": ["files"],
-    // CIRCUIT_FLAGS: src/stored-build/ reads it
-    "src/layout-build/circuits.ts": ["exports"],
-    "src/build/build.ts": ["files"],
-    "src/build/head.ts": ["files"],
-    "src/build/read-record.ts": ["files"],
-    // the edits on records. The edits of today use the other files of this folder.
-    "src/build/edits/*.ts": ["files"],
-    "src/entities/*/record.ts": ["files"],
-    "src/entities/record/*.ts": ["files", "exports", "types"],
+    // The type of each record: the build takes them all as EntityRecord, and an edit names those that it needs
+    "src/entities/*/record.ts": ["types"],
     // The six entries below re-export names that only tests import from them. A re-export that nothing imports still
     // fails `npm run knip`.
     // chestAcceptsItem and the entity schemas
@@ -76,10 +65,14 @@
     "src/crafting/trial/trial.ts": ["exports"],
     // wasCut: tests and scripts/blast/blast.blastrun.ts (copied under tests/ by blast.sh, so no entry)
     "src/blueprints/components/player-description.ts": ["exports"],
-    // clockIdentity: tests, src/crafting/kepler/ and the per-job checks
+    // clockIdentity: tests and the per-job checks
     "src/crafting/clock/clock-identity.ts": ["exports"],
     // observeFills: tests and blast.blastrun.ts, which loads it by path
     "src/crafting/generate/fill-report.ts": ["exports"],
+    // runAlternativeOf: only tests call it, with a definition of their own
+    "src/crafting/alternatives/alternatives-run-one.ts": ["exports"],
+    // tickLedgerOn: only tests read it
+    "src/crafting/run-log/tick-ledger.ts": ["exports"],
     // MAKER_LOG_EVENTS: only tests read it
     "src/crafting/run-log/maker-log.ts": ["exports"],
     // game harness: matchBuiltInserters and CachedHarnessSession, only tests read them

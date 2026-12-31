@@ -2,7 +2,7 @@ import type { ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, Past
 import type { EditData } from 'clock-generator/light';
 
 /**
- * What the page asks of a build that is saved as its blueprint and what the user added. A new request goes here and into
+ * What the page asks of a build that is saved as its entities. A new request goes here and into
  * `answerLayoutQuery` (./layoutQueries), and nowhere else.
  */
 export type LayoutQuery =

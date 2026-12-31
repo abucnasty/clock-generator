@@ -6,7 +6,7 @@ import { sameValue } from "../build/edits/belt-statements";
 import type { ImportQuestion } from "../import/outcome";
 import type { Places } from "../import/question-layout";
 import type { Addition } from "./answers";
-import type { BeltAddition, LaneAddition, LayoutBuild } from "./schema";
+import type { BeltAddition, BuildStatements, LaneAddition } from "./additions";
 
 export type LineAddition = Exclude<Addition, { on: "entity" }>;
 type BeltField = keyof LaneAddition | "flow_direction";
@@ -46,7 +46,7 @@ export interface GatheredAdditions {
     astray: LineAddition[];
 }
 
-export function gatherBeltAdditions(belts: NonNullable<LayoutBuild["additions"]>["belts"], { line_of_piece }: Pick<Places, "line_of_piece">): GatheredAdditions {
+export function gatherBeltAdditions(belts: NonNullable<BuildStatements["additions"]>["belts"], { line_of_piece }: Pick<Places, "line_of_piece">): GatheredAdditions {
     const gathered: GatheredAdditions = { agreed: [], questions: [], astray: [] };
     const stated = new Map<string, { line: number; first: LineAddition; values: BeltAdditionQuestion["values"] }>();
     for (const addition of Object.entries(belts ?? {}).flatMap(([at, belt]) => additionsOnPiece(Number(at), belt)).sort((a, b) => a.at - b.at)) {

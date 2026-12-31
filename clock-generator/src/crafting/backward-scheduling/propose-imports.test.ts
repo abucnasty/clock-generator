@@ -8,7 +8,7 @@ const ENTRY = "crafting/backward-scheduling/propose.js";
 const EXCEPTIONS = ["crafting/candidates/exhaust.js", "crafting/candidates/random-margins.js"];
 const PLANNER = /^crafting\/plan\/allocation\//;
 /** The folders that run or choose clocks, and the makers that lie outside `candidates` */
-const FORBIDDEN = /^crafting\/(trial|search|candidates|kepler)\/|^crafting\/generate\/generate-clock\.js$/;
+const FORBIDDEN = /^crafting\/(trial|search|candidates)\/|^crafting\/generate\/generate-clock\.js$/;
 
 const nameOf = (file: string) => path.relative(BUILT, file).split(path.sep).join("/");
 

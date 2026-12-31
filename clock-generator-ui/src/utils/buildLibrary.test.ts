@@ -97,6 +97,7 @@ describe('openLibrary: migration', () => {
             ['on empty storage', undefined, ''],
             ['from the single saved build, with its recipe', savedForm('logistic-science-pack'), 'logistic-science-pack'],
             ['when the saved text cannot be read, with no recipe', '{broken', ''],
+            ['when this version refuses the draft, with nothing read from it', JSON.stringify({ format: 3, blueprint: {}, setpoint: { item: itemRef('copper-cable') } }), ''],
         ];
         for (const [, text, recipe] of cases) {
             const { storage, map, writes } = fakeStorage(text === undefined ? {} : { [LEGACY_BUILD_KEY]: text });

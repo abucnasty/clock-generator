@@ -6,7 +6,8 @@ import type { PictureHandle, ToolSession } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import type { Editor, EditorTool } from '../editorPart';
 import { placesIn } from '../model/entities';
-import { boundsOf, carry, type Carried } from './carry';
+import { boundsOf, carry, PICK_HINT, type Carried } from './carry';
+import { placeOf } from './pointerPlace';
 
 interface Point { x: number; y: number }
 
@@ -32,7 +33,7 @@ const middleOf = (rects: readonly TileRect[]): Point => {
 
 /** Moves or copies the selected entities as a group. With nothing selected, a click or a box first takes what is meant. */
 function groupTool({ key, label, copies }: { key: string; label: string; copies: boolean }): EditorTool {
-    const hint = `Click where ${copies ? 'the copy' : 'it'} goes${copies ? ', with Shift to keep it in hand' : ''}. With nothing selected, first click an entity or draw a box. R turns it.`;
+    const hint = `Click where ${copies ? 'the copy' : 'it'} goes${copies ? ', with Shift to keep it in hand' : ''}. With nothing selected, first click an entity or draw a box. R turns it. ${PICK_HINT}`;
     return {
         key, label, hint, needs_entities: true,
         start(editor: () => Editor) {
@@ -65,7 +66,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                     }) };
                     return group;
                 };
-                return carry(editor, picture, {
+                const session = carry(editor, picture, {
                     at({ x, y }): Carried | null {
                         const { numbers, middle, items } = groupNow();
                         if (middle === null) return null;
@@ -75,6 +76,12 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                     },
                     ...(!copies && { leaves: keys }), again: copies, done: () => `${countOf(group.numbers.length, 'entity', 'entities')} ${copies ? 'copied' : 'moved'}`,
                 });
+                return { ...session, paint(surface) {
+                    // the scene that is painted is newer than the editor here
+                    if ([...keys].some(key => surface.scene.by_key.has(key))) session.paint?.(surface);
+                    // an edit or Undo took all of it away
+                    else session.cancel?.();
+                } };
             };
             return {
                 turn: () => { quarters = (quarters + 1) % 4; redraw(); },
@@ -98,7 +105,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                             return true;
                         } };
                         return {
-                            pointer(event) { point = { x: event.x, y: event.y }; return session.pointer?.(event); },
+                            pointer(event) { point = placeOf(picture, event) ?? point; return session.pointer?.(event); },
                             cancel: () => session.cancel?.(),
                             paint: surface => session.paint?.(surface),
                             end() { ended = true; session.end?.(); },

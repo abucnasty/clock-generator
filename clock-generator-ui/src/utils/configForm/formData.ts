@@ -378,13 +378,13 @@ export interface ConfigFormData {
     /** The blueprint the build was pasted from, which the site keeps with the build */
     pasted_build?: Config['pasted_build'];
     /**
-     * Only for a build that is saved as its blueprint and what the user added: the build itself. The lists are then what
+     * Only for a build that is saved as its entities: the build itself. The lists are then what
      * its last read gave, and no edit of a row counts. Without it the form is the build.
      */
     _layout?: OpenLayout;
 }
 
-/** A build that is saved as its blueprint, as it is open on the page. Nothing here is changed in place. */
+/** A build that is saved as its entities, as it is open on the page. Nothing here is changed in place. */
 export interface OpenLayout {
     build: LayoutBuild;
     /** What the worker read of `build`; null while it reads, when the form's lists are those of an earlier state */

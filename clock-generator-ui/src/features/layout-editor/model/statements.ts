@@ -1,7 +1,6 @@
-import { editInOneStep, setEntityAdditions, setModules, setValues, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { EnableControlOverrideConfig, EntityAddition, LayoutBuild } from 'clock-generator/browser';
-import { modulesOf } from '@/utils/layoutEntityDetails';
-import type { PlacedEntity } from '@/utils/layoutEntityScene';
+import { editInOneStep, setEntityAdditions, setModules, setValues, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import type { EnableControlOverrideConfig, LayoutBuild } from 'clock-generator/browser';
+import { modulesOf, type PicturedRecord } from '@/utils/layoutEntityDetails';
 import { entityKindOf } from '@/utils/layoutSizes';
 import type { SettingsKind } from './entities';
 
@@ -32,7 +31,7 @@ interface EveryStatement {
     filter_mode: 'whitelist' | 'blacklist';
     /** The hand size */
     override_stack_size: number;
-    front_end_supply: NonNullable<EntityAddition['front_end_supply']>;
+    front_end_supply: StatedOfEntity['front_end_supply'];
     /** The number of slots that are open */
     slot_limit: number;
     /** Of a car, a tank or a wagon; a slot counts from 1 */
@@ -42,11 +41,11 @@ interface EveryStatement {
     /** The items that a logistic chest asks for, in all its sections */
     requests: readonly ItemRef[];
     /** What it holds at the start */
-    contents: NonNullable<EntityAddition['contents']>;
+    contents: StatedOfEntity['contents'];
     /** Whether the cargo of a silo is taken out all the time */
     remove_cargo: boolean;
     /** Of an underground entrance with no exit */
-    output_end: NonNullable<EntityAddition['output_end']>;
+    output_end: StatedOfEntity['output_end'];
 }
 type Field = keyof EveryStatement;
 
@@ -72,13 +71,8 @@ export type StatedPatch = { readonly [Name in Field]?: EveryStatement[Name] | un
 
 type ItemRow = { index?: number; name?: string; quality?: string; count?: number; [key: string]: unknown };
 type Inventory = { bar?: number; filters?: readonly ItemRow[]; [key: string]: unknown };
-/** An entity as the game writes it into a blueprint */
-export interface BlueprintEntity extends PlacedEntity {
-    quality?: string;
-    recipe?: string;
-    recipe_quality?: string;
-    override_stack_size?: number;
-    use_filters?: boolean;
+/** The record of an entity: all that a build holds of it. What is stated there has the name and the form that the game gives it, and each kind has only some of these fields. */
+export interface StatedRecord extends PicturedRecord {
     filters?: readonly ItemRow[];
     filter_mode?: 'whitelist' | 'blacklist';
     bar?: number;
@@ -88,12 +82,7 @@ export interface BlueprintEntity extends PlacedEntity {
     request_filters?: { sections?: readonly { filters?: readonly ItemRow[] }[] };
 }
 
-/** All that a build holds of one entity */
-export interface Holding { raw: BlueprintEntity; addition: EntityAddition | undefined; circuit_set: readonly string[] | undefined }
-
-export const entitiesIn = (build: LayoutBuild): readonly BlueprintEntity[] => (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
-export const holdingOf = ({ additions, circuit_set }: LayoutBuild, raw: BlueprintEntity): Holding =>
-    ({ raw, addition: additions?.entities?.[raw.entity_number], circuit_set: circuit_set?.[raw.entity_number] });
+export const recordsIn = (build: LayoutBuild): readonly StatedRecord[] => build.entities;
 
 /** Enough for any hand; the clock takes a requester chest as always filled */
 const REQUEST_COUNT = 100;
@@ -105,99 +94,104 @@ const rowOf = ({ name, quality }: ItemRef, index: number): ItemRow => ({ index, 
 
 interface Change { values?: EntityValues; additions?: EntityAdditionPatch; modules?: EveryStatement['modules'] }
 type FieldRule<Name extends Field> = {
-    read: (holding: Holding) => EveryStatement[Name] | undefined;
-    write: (value: EveryStatement[Name] | undefined, holding: Holding) => Change;
+    read: (record: StatedRecord) => EveryStatement[Name] | undefined;
+    write: (value: EveryStatement[Name] | undefined, record: StatedRecord) => Change;
 };
 
-const inAdditions = <Name extends Field & keyof EntityAddition>(name: Name) => ({
-    read: ({ addition }: Holding) => addition?.[name],
+/** What the blueprint cannot hold, where the engine has it. One that waits for an answer is null there. */
+const beside = <Name extends Field & keyof StatedOfEntity>(name: Name) => ({
+    read: (record: StatedRecord) => {
+        const [field, part] = STATED_PLACES[name];
+        const held = record[field as keyof StatedRecord] as Record<string, unknown> | undefined;
+        return ((part === undefined ? held : held?.[part]) ?? undefined) as EveryStatement[Name] | undefined;
+    },
     write: (value: unknown): Change => ({ additions: { [name]: value } }),
 });
 const inBlueprint = <Name extends 'filter_mode' | 'override_stack_size'>(name: Name) => ({
-    read: ({ raw }: Holding) => raw[name],
+    read: (record: StatedRecord) => record[name],
     write: (value: unknown): Change => ({ values: { [name]: value } }),
 });
 
 /** The inventory of a vehicle by its key; null for what is none */
-const inventoryKeyOf = ({ name }: BlueprintEntity): 'inventory' | 'trunk_inventory' | null =>
-    entityKindOf(name) !== 'vehicle' ? null : name === 'cargo-wagon' ? 'inventory' : 'trunk_inventory';
-function withInventory({ raw }: Holding, part: Partial<Inventory>): Change {
-    const key = inventoryKeyOf(raw) ?? 'inventory';
-    const held = Object.fromEntries(Object.entries({ ...raw[key], ...part }).filter(([, value]) => value !== undefined));
+const inventoryKeyOf = ({ prototype }: StatedRecord): 'inventory' | 'trunk_inventory' | null =>
+    entityKindOf(prototype) !== 'vehicle' ? null : prototype === 'cargo-wagon' ? 'inventory' : 'trunk_inventory';
+function withInventory(record: StatedRecord, part: Partial<Inventory>): Change {
+    const key = inventoryKeyOf(record) ?? 'inventory';
+    const held = Object.fromEntries(Object.entries({ ...record[key], ...part }).filter(([, value]) => value !== undefined));
     return { values: { [key]: Object.keys(held).length === 0 ? undefined : held } };
 }
 
 const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     recipe: {
-        read: ({ raw, addition }) => raw.recipe === undefined ? addition?.recipe : { name: raw.recipe, quality: (raw.recipe_quality ?? 'normal') as ItemQuality },
+        read: record => record.recipe === undefined ? beside('recipe').read(record) : { name: record.recipe, quality: (record.recipe_quality ?? 'normal') as ItemQuality },
         // beside a recipe of the blueprint a circuit's cannot be chosen: the edit of the blueprint says so
-        write: (value, { raw, circuit_set }) => circuit_set?.includes('recipe') === true && raw.recipe === undefined ? { additions: { recipe: value } }
+        write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && recipe === undefined ? { additions: { recipe: value } }
             : { values: { recipe: value?.name, recipe_quality: qualityOf(value?.quality) } },
     },
-    fuel: inAdditions('fuel'),
+    fuel: beside('fuel'),
     modules: {
-        read: ({ raw }) => modulesOf(raw),
+        read: modulesOf,
         write: (value = []) => ({ modules: value }),
     },
-    crafting_speed: inAdditions('crafting_speed'),
-    productivity: inAdditions('productivity'),
-    energy_consumption_bonus: inAdditions('energy_consumption_bonus'),
-    speed_bonus: inAdditions('speed_bonus'),
-    enable_control: inAdditions('enable_control'),
-    ore: inAdditions('ore'),
+    crafting_speed: beside('crafting_speed'),
+    productivity: beside('productivity'),
+    energy_consumption_bonus: beside('energy_consumption_bonus'),
+    speed_bonus: beside('speed_bonus'),
+    enable_control: beside('enable_control'),
+    ore: beside('ore'),
     filters: {
-        read: ({ raw, addition }) => {
-            const held = raw.use_filters === true ? (raw.filters ?? []).flatMap(itemOf) : [];
-            return addition?.filters ?? (held.length === 0 ? undefined : held);
+        read: ({ use_filters, filters = [], circuit_set }) => {
+            const held = use_filters === true ? filters.flatMap(itemOf) : [];
+            return circuit_set?.filters ?? (held.length === 0 ? undefined : held);
         },
-        write: (value, { circuit_set }) => circuit_set?.includes('filters') === true ? { additions: { filters: value && [...value] } }
+        write: (value, { circuit_set }) => circuit_set?.filters !== undefined ? { additions: { filters: value && [...value] } }
             : { values: value === undefined || value.length === 0 ? { use_filters: undefined, filters: undefined } : { use_filters: true, filters: value.map((item, at) => rowOf(item, at + 1)) } },
     },
     filter_mode: inBlueprint('filter_mode'),
     override_stack_size: inBlueprint('override_stack_size'),
-    front_end_supply: inAdditions('front_end_supply'),
+    front_end_supply: beside('front_end_supply'),
     slot_limit: {
-        read: ({ raw }) => { const key = inventoryKeyOf(raw); return key === null ? raw.bar : raw[key]?.bar; },
-        write: (value, holding) => inventoryKeyOf(holding.raw) === null ? { values: { bar: value } } : withInventory(holding, { bar: value }),
+        read: record => { const key = inventoryKeyOf(record); return key === null ? record.bar : record[key]?.bar; },
+        write: (value, record) => inventoryKeyOf(record) === null ? { values: { bar: value } } : withInventory(record, { bar: value }),
     },
     slot_filters: {
-        read: ({ raw }) => { const key = inventoryKeyOf(raw); return key === null ? undefined : raw[key]?.filters?.flatMap(row => itemOf(row).map(item => ({ slot: row.index ?? 0, item }))); },
-        write: (value, holding) => withInventory(holding, { filters: value?.map(({ slot, item }) => rowOf(item, slot)) }),
+        read: record => { const key = inventoryKeyOf(record); return key === null ? undefined : record[key]?.filters?.flatMap(row => itemOf(row).map(item => ({ slot: row.index ?? 0, item }))); },
+        write: (value, record) => withInventory(record, { filters: value?.map(({ slot, item }) => rowOf(item, slot)) }),
     },
     infinity: {
-        read: ({ raw: { infinity_settings: held } }) => held === undefined ? undefined
+        read: ({ infinity_settings: held }) => held === undefined ? undefined
             : { stock: (held.filters ?? []).flatMap(row => itemOf(row).map(item => ({ item, count: row.count ?? 0 }))), remove_unfiltered_items: held.remove_unfiltered_items === true },
-        write: (value, { raw: { infinity_settings: held } }) => ({ values: { infinity_settings: value && {
+        write: (value, { infinity_settings: held }) => ({ values: { infinity_settings: value && {
             ...held, remove_unfiltered_items: value.remove_unfiltered_items,
             // how the chest keeps the number of an item is no part of the contract, and stays as it was
             filters: value.stock.map(({ item, count }, at) => ({ mode: 'at-least', ...held?.filters?.find(row => row.name === item.name && (row.quality ?? 'normal') === item.quality), index: at + 1, name: item.name, quality: item.quality, count })),
         } } }),
     },
     requests: {
-        read: ({ raw }) => raw.request_filters === undefined ? undefined : (raw.request_filters.sections ?? []).flatMap(({ filters }) => filters ?? []).flatMap(itemOf),
+        read: ({ request_filters }) => request_filters === undefined ? undefined : (request_filters.sections ?? []).flatMap(({ filters }) => filters ?? []).flatMap(itemOf),
         write: value => ({ values: { request_filters: value && { sections: [{ index: 1, filters: value.map((item, at) => ({ ...rowOf(item, at + 1), count: REQUEST_COUNT })) }] } } }),
     },
-    contents: inAdditions('contents'),
-    remove_cargo: inAdditions('remove_cargo'),
-    output_end: inAdditions('output_end'),
+    contents: beside('contents'),
+    remove_cargo: beside('remove_cargo'),
+    output_end: beside('output_end'),
 };
 
 /** What is stated of an entity of this kind, with no key for what is not */
-export function statedOf<Kind extends SettingsKind>(kind: Kind, holding: Holding): StatedOf<Kind> {
+export function statedOf<Kind extends SettingsKind>(kind: Kind, record: StatedRecord): StatedOf<Kind> {
     return Object.fromEntries((FIELDS[kind] as readonly Field[]).flatMap(name => {
-        const value = RULES[name].read(holding);
+        const value = RULES[name].read(record);
         return value === undefined ? [] : [[name, value]];
     })) as StatedOf<Kind>;
 }
 
 /** The change of one entity, each field on top of those before it */
-function changeOf({ prototype, quality, ...fields }: StatedPatch, given: Holding, sets_quality: boolean): Change {
-    let holding = given;
+function changeOf({ prototype, quality, ...fields }: StatedPatch, given: StatedRecord, sets_quality: boolean): Change {
+    let record = given;
     const change: Change = { values: { ...(prototype !== undefined && { name: prototype }), ...(sets_quality && { quality: qualityOf(quality) }) } };
     for (const [name, value] of Object.entries(fields)) {
-        const { values, additions, modules } = (RULES[name as Field] as FieldRule<Field>).write(value as never, holding);
+        const { values, additions, modules } = (RULES[name as Field] as FieldRule<Field>).write(value as never, record);
         if (values !== undefined) {
-            holding = { ...holding, raw: { ...holding.raw, ...values } as BlueprintEntity };
+            record = { ...record, ...values } as StatedRecord;
             change.values = { ...change.values, ...values };
         }
         if (additions !== undefined) change.additions = { ...change.additions, ...additions };
@@ -212,12 +206,12 @@ function changeOf({ prototype, quality, ...fields }: StatedPatch, given: Holding
  */
 export function stateEdit(entity_numbers: readonly number[], patch: StatedPatch): LayoutEdit {
     return (build, data, placed) => {
-        const by_number = new Map(entitiesIn(build).map(raw => [raw.entity_number, raw]));
+        const by_number = new Map(recordsIn(build).map(record => [record.entity_number, record]));
         const groups = new Map<string, { numbers: number[]; change: Change }>();
         for (const number of entity_numbers) {
             // one that is gone is for the edit to refuse
-            const raw = by_number.get(number) ?? { entity_number: number, name: '', position: { x: 0, y: 0 } };
-            const change = changeOf(patch, holdingOf(build, raw), 'quality' in patch);
+            const record = by_number.get(number) ?? { entity_number: number, prototype: '', position: { x: 0, y: 0 } };
+            const change = changeOf(patch, record, 'quality' in patch);
             // the text of a change leaves out what is `undefined`, which is the same for all of them but for where it is kept
             const key = JSON.stringify(change, (_, value: unknown) => value === undefined ? null : value);
             const group = groups.get(key) ?? { numbers: [], change };

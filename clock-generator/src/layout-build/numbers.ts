@@ -1,7 +1,7 @@
 /**
  * The number of each machine, drill, inserter, chest and belt of a saved build. A number depends only on the blueprint and on
  * the stored table: no answer, chosen section or setpoint is read here. So "Inserter 5" stays the same inserter, also while a
- * question is open. The rules are in docs/maintainer/layout-build-format.md.
+ * question is open. The rules are in docs/maintainer/entity-records.md.
  */
 import type { FactorioData } from "../data/factorio-data-types";
 import { HIGHEST_ROW_NUMBER } from "../entities/record/common";

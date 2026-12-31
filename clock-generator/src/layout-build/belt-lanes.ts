@@ -2,7 +2,7 @@
  * The items that can be on each lane of each belt piece: from the drop that brings them downstream, or along the whole belt
  * where something outside the build supplies the lane. What a drop brings, the lane it lands on, the way of a lane and what
  * the lanes of a line hold are the import's (import/flows.ts, import/geometry.ts). The rules for the user are in
- * docs/maintainer/layout-build-format.md.
+ * docs/maintainer/entity-records.md.
  */
 import { ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import type { AssembledWhole } from "../import/assemble";

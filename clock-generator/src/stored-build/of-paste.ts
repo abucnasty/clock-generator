@@ -3,6 +3,7 @@ import { readBlueprint } from "../blueprint-io/blueprint";
 import { recordOfEntity } from "../blueprint-io/entity";
 import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { StoredBuild } from "../build/build";
+import { BUILD_FORMAT } from "../build/format";
 import type { FactorioData } from "../data/factorio-data-types";
 import { recordKindOf } from "../entities/record/all";
 import { kindOf } from "../entities/record/kinds";
@@ -31,6 +32,6 @@ export function storedBuildOfPaste(text: string, inputs: ImportInputs, build: Im
         entities.push(withStatements(outcome.record, { additions, numbers }));
     }
     const { terminal_swing_count: setpoint_swing_count, ...settings } = advanced ?? {};
-    return { entities, head: { ...stated, ...read.head,
-        ...(advanced !== undefined && { advanced: { ...settings, ...(setpoint_swing_count !== undefined && { setpoint_swing_count }) } }) } };
+    return { format: BUILD_FORMAT, ...stated, ...read.head,
+        ...(advanced !== undefined && { advanced: { ...settings, ...(setpoint_swing_count !== undefined && { setpoint_swing_count }) } }), entities };
 }

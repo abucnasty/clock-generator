@@ -1,16 +1,8 @@
 import { isPositiveRate } from 'clock-generator/light';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { Config, TargetRateMax } from 'clock-generator/browser';
-import { useConfigSnapshot } from "./useConfigSnapshot";
-import { askEngine } from '../worker/engineClient';
-
-interface Answer {
-    /** The build the answer is for, whatever its rate */
-    build: string;
-    /** The build with its rate */
-    key: string;
-    max: TargetRateMax | null;
-}
+import { useConfigSnapshot } from './useConfigSnapshot';
+import { useDelayedEngineQuery } from './useDelayedEngineQuery';
 
 /** The result of `useTargetRateMax`: the maximum, and whether what it says of the target typed in is for that target */
 interface TargetRateMaxResult {
@@ -28,22 +20,12 @@ export function useTargetRateMax(config: Config, enabled: boolean): TargetRateMa
     const { key, config: snapshot } = useConfigSnapshot(config);
     // a rate of nothing yet, or not a number, is asked as 1: the maximum is the same, and the engine can work it out
     const build = useMemo(() => JSON.stringify({ ...config, setpoint: { ...config.setpoint, items_per_second: 0 } }), [config]);
-    const [answer, setAnswer] = useState<Answer | null>(null);
-    useEffect(() => {
-        if (!enabled || !snapshot.setpoint.item) return;
-        const asked = isPositiveRate(snapshot.setpoint.items_per_second) ? snapshot
-            : { ...snapshot, setpoint: { ...snapshot.setpoint, items_per_second: 1 } };
-        let current = true;
-        const timer = setTimeout(() => {
-            askEngine({ kind: 'target-rate-max', config: asked }).then(
-                max => { if (current) setAnswer({ build, key, max }); },
-                // an answer that fails leaves the machines' maximum standing
-                () => { if (current) setAnswer({ build, key, max: null }); },
-            );
-        }, 200);
-        return () => { current = false; clearTimeout(timer); };
-    }, [enabled, key, build, snapshot]);
-    const max = answer !== null && answer.build === build ? answer.max : null;
-    const current = answer !== null && answer.build === build && answer.key === key;
+    const { answer: max, current } = useDelayedEngineQuery({
+        key, keep_key: build, delay_ms: 200, enabled: enabled && Boolean(snapshot.setpoint.item),
+        buildQuery: () => ({
+            kind: 'target-rate-max',
+            config: isPositiveRate(snapshot.setpoint.items_per_second) ? snapshot : { ...snapshot, setpoint: { ...snapshot.setpoint, items_per_second: 1 } },
+        }),
+    });
     return useMemo(() => ({ max, current }), [max, current]);
 }

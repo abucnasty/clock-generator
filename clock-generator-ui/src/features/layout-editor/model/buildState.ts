@@ -24,7 +24,7 @@ export const wholeCopiesHint = (copies: number): string | null => copies > 0 && 
  * has no configuration only those of the setpoint count, as the rest are of rows that are not complete.
  */
 export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>, setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown }, problems: readonly Problem[]): BuildState {
-    if (!(build.blueprint.entities as unknown[] | undefined)?.length) return { kind: 'empty' };
+    if (build.entities.length === 0) return { kind: 'empty' };
     if (read === null) return { kind: 'reading' };
     if (read.kind === 'failed') return { kind: 'problems', problems: [{ text: `The build could not be read: ${read.message}`, target: null }] };
     if (read.kind === 'refused') return { kind: 'problems', problems: [{ text: read.reason, target: null }] };

@@ -5,43 +5,51 @@ import type { RoutePiece, SceneBox, SceneLine } from './layoutRouteScene';
 import { entityKindOf, moduleSlotsOf } from './layoutSizes';
 
 interface NamedItem { name?: string; quality?: string }
-/** An entity as the game writes it into a blueprint: what the picture shows of it. A part that a mod wrote otherwise is not shown */
-interface BlueprintEntity extends PlacedEntity {
+/** The record of an entity: what the picture shows of it. A part that a mod wrote otherwise is not here */
+export interface PicturedRecord extends Omit<PlacedEntity, 'name'> {
+    prototype: string;
+    /** The number it is called by */
+    number?: number;
     quality?: string;
     recipe?: string;
     recipe_quality?: string;
-    items?: readonly { id?: NamedItem; items?: { in_inventory?: readonly { inventory?: number; stack?: number; count?: number }[] } }[];
+    /** By slot, null for an empty one, up to the last module */
+    modules?: readonly (NamedItem | null)[];
     use_filters?: boolean;
     filters?: readonly NamedItem[];
-    filter_mode?: string;
-    infinity_settings?: { filters?: readonly NamedItem[] };
+    filter_mode?: 'whitelist' | 'blacklist';
+    /** Of a chest, or of a pipe, which has the name of a fluid */
+    infinity_settings?: { filters?: readonly NamedItem[]; name?: string };
     override_stack_size?: number;
+    /** What the user set in place of a calculated value */
+    overrides?: { crafting_speed?: number; productivity?: number; [name: string]: unknown };
+    /** What a circuit sets; the recipe and the filters are null until the user says what to calculate with */
+    circuit_set?: { recipe?: ItemRef | null; filters?: readonly ItemRef[] | null; [name: string]: unknown };
+}
+
+const placed = new WeakMap<PicturedRecord, PlacedEntity>();
+/** The entity as the picture places it: the same object for the same record */
+export function placedOf(record: PicturedRecord): PlacedEntity {
+    const known = placed.get(record) ?? { ...record, name: record.prototype };
+    placed.set(record, known);
+    return known;
 }
 
 const itemOf = ({ name, quality }: NamedItem): ItemRef[] => typeof name === 'string' ? [itemRef(name, quality as ItemRef['quality'])] : [];
 const listOf = <T>(value: readonly T[] | undefined): readonly T[] => Array.isArray(value) ? value : [];
 
-/** The inventory of the module slots, as the game numbers it */
-const MODULE_INVENTORY: Partial<Record<ReturnType<typeof entityKindOf>, number>> = { machine: 4, silo: 4, beacon: 1, drill: 2 };
-
 /** The module slots of an entity in their order; none where it has no slot */
-export function modulesOf({ name, items }: BlueprintEntity): SceneBox['modules'] {
-    const slots = moduleSlotsOf(name), inventory = MODULE_INVENTORY[entityKindOf(name)];
-    if (slots === 0) return undefined;
-    const modules = Array.from({ length: slots }, (): ItemRef | null => null);
-    for (const request of listOf(items)) {
-        const [module] = itemOf(request.id ?? {});
-        if (module !== undefined) for (const { inventory: at, stack = -1 } of listOf(request.items?.in_inventory)) if (at === inventory && stack >= 0 && stack < slots) modules[stack] = module;
-    }
-    return modules;
+export function modulesOf({ prototype, modules = [] }: Pick<PicturedRecord, 'prototype' | 'modules'>): SceneBox['modules'] {
+    const slots = moduleSlotsOf(prototype);
+    return slots === 0 ? undefined : Array.from({ length: slots }, (_, slot) => itemOf(modules[slot] ?? {})[0] ?? null);
 }
 
-/** What the blueprint and its additions say of an entity, before anything is read of the build. `circuit_filters` stand in place of its own items: whether they are let through or kept out stays the blueprint's */
-function ownDetailsOf(entity: BlueprintEntity, circuit_filters?: readonly ItemRef[]): EntityDetails {
-    const { name, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
-    const kind = entityKindOf(name);
+/** What a record says of its entity, before anything is read of the build. The filters that are chosen for a circuit stand in place of its own items: whether they are let through or kept out stays the blueprint's */
+function ownDetailsOf(entity: PicturedRecord): EntityDetails {
+    const { prototype, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
+    const kind = entityKindOf(prototype);
     if (kind === 'inserter') {
-        const items = circuit_filters ?? (use_filters === true ? listOf(entity.filters).flatMap(itemOf) : []);
+        const items = entity.circuit_set?.filters ?? (use_filters === true ? listOf(entity.filters).flatMap(itemOf) : []);
         return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
@@ -64,21 +72,20 @@ interface BuildPictureInput {
 }
 
 /**
- * What `entitySceneOf` draws of a layout build: its entities from the blueprint, so that an edit shows at once, and what the
+ * What `entitySceneOf` draws of a layout build: its entities as they are now, so that an edit shows at once, and what the
  * last read says of each: numbers, recipes, speeds, the reach of the beacons, the belts and what can be on their lanes.
  */
 export function entitySceneInputOf({ build, read, rates }: BuildPictureInput): Required<EntitySceneInput> {
-    const entities = (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
-    const details = new Map(entities.map(entity => [entity.entity_number, ownDetailsOf(entity, build.additions?.entities?.[entity.entity_number]?.filters)]));
+    const records: readonly PicturedRecord[] = build.entities;
+    const entities = records.map(placedOf);
+    const details = new Map(records.map(record => [record.entity_number, ownDetailsOf(record)]));
     const add = (entity_number: number, more: EntityDetails) => {
         const known = details.get(entity_number);
         if (known !== undefined) details.set(entity_number, { ...known, ...more });
     };
     for (const [entity_number, rate] of rates ?? []) add(entity_number, { rate });
-    const numbers = read?.numbers ?? build.numbers;
-    for (const table of [numbers?.machines, numbers?.drills, numbers?.inserters, numbers?.chests, numbers?.belts]) {
-        for (const [entity_number, number] of Object.entries(table ?? {})) add(Number(entity_number), { number });
-    }
+    if (read === null) for (const { entity_number, number } of records) if (number !== undefined) add(entity_number, { number });
+    for (const table of Object.values(read?.numbers ?? {})) for (const [entity_number, number] of Object.entries(table)) add(Number(entity_number), { number });
     if (read === null) return { entities, details, pieces: new Map(), lines: [] };
 
     const rowsById = <Row extends { id?: number }>(rows: readonly Row[]) => new Map(rows.map(row => [row.id, row]));
@@ -96,9 +103,9 @@ export function entitySceneInputOf({ build, read, rates }: BuildPictureInput): R
             if (hand !== undefined) add(entity_number, { hand });
         }
     }
-    for (const [entity_number, { crafting_speed: speed, productivity, ...others }] of Object.entries(build.additions?.entities ?? {})) {
+    for (const { entity_number, overrides: { crafting_speed: speed, productivity, ...others } = {} } of records) {
         const overridden = [...(speed === undefined ? [] : ['speed' as const]), ...(productivity === undefined ? [] : ['productivity' as const]), ...(OTHER_OVERRIDES.some(field => others[field] !== undefined) ? ['other' as const] : [])];
-        if (overridden.length > 0) add(Number(entity_number), { overridden, ...(speed !== undefined && { speed }), ...(productivity !== undefined && { productivity }) });
+        if (overridden.length > 0) add(entity_number, { overridden, ...(speed !== undefined && { speed }), ...(productivity !== undefined && { productivity }) });
     }
     for (const { entity_number, reaches } of read.beacons) add(entity_number, { reaches });
     for (const { entity_number, lanes } of read.belt_tiles) add(entity_number, { lanes });

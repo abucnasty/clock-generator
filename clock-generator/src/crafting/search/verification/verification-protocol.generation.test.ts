@@ -1,6 +1,6 @@
 import { observeVerification, type VerificationEvent } from "./record";
 import { expect, test, vi } from "vitest";
-import { sample } from "../../../../tests/configs/kepler-chest";
+import { sample } from "../../../../tests/configs/circuit-two-chests";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { generateClockAlternatives } from "../../alternatives/alternatives";
 import { quiet } from "../../generate-blueprint-test-helpers";

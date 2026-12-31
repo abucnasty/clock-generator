@@ -74,5 +74,5 @@ The ESLint rule `standard/layout-model` runs in `npm run lint:types`. It refuses
 read outside the model. It also refuses a build that is written out or copied with a change, and the edits of the engine
 that name those fields.
 
-Two helpers outside the model also know the format: `utils/layoutEntityDetails.ts` for the picture, which Results uses too, and
+[Builds of the Layout view](layout-build.md) says what a build holds. Two helpers outside the model also know it: `utils/layoutEntityDetails.ts` for the picture, which Results uses too, and
 `utils/configForm/layoutForm.ts` for the form.

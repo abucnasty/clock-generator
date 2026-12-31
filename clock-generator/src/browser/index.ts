@@ -421,19 +421,14 @@ export type {
 export { hasPricedProof, priceClockLedger } from "../crafting/trial/priced-proof";
 export { clockHash } from "../crafting/clock/clock-identity";
 
-export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
-export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";
-export type { Versions as KeplerVersions, PlainExport as KeplerExport } from "../crafting/kepler/occurrence";
-export type { ComparisonCost as KeplerCost } from "../crafting/kepler/ledger";
-export { proposeChest } from "../crafting/kepler/propose";
-
-// a build saved as its blueprint and what the user added
-export { readLayoutBuild } from "../layout-build/read";
+// a build that is saved as one record for each entity
+export { readStoredBuild as readLayoutBuild } from "../stored-build/read";
+export { storedBuildOfPaste as layoutBuildOfPaste } from "../stored-build/of-paste";
+export type { StoredBuild as LayoutBuild } from "../build/build";
+export type { EntityRecord } from "../entities/record/all";
 export type { BeltLanes, LaneItems } from "../layout-build/belt-lanes";
 export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, UnusedAddition } from "../layout-build/read";
-export { layoutBuildOfPaste } from "../layout-build/of-paste";
 export type { PasteChoices } from "../layout-build/of-paste";
 export type { BeltAdditionQuestion } from "../layout-build/belt-additions";
-export type { BeltAddition, CircuitKind, EntityAddition, LaneAddition, LayoutBuild, LayoutBuildRefusal } from "../layout-build/schema";
 // what the edits of the light entry need of the game data
 export { editDataOf } from "../stored-build/edit-data";

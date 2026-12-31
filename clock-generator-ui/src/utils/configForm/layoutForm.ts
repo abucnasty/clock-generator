@@ -1,34 +1,22 @@
-import { buildFormatOf, exceedsRatePrecision, isPositiveRate, LAYOUT_BUILD_FORMAT, layoutBuildFormatProblem } from 'clock-generator/light';
+import { BUILD_FORMAT, buildFormatOf, exceedsRatePrecision, isPositiveRate, withReadRecords } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
-import { REFUSES_DRAFTS } from '@/utils/refusesDrafts';
 import { configToFormData } from './configMapping';
 import type { ConfigFormData, MachineFormData, OpenLayout } from './formData';
 
-// The form of a build that is saved as its blueprint and what the user added. Such a build is edited here, on the main
+// The form of a build of the Layout view, which is saved as its entities with what is stated of each. It is edited here, on the main
 // thread, and read in the worker; the rows of the form are what the last read gave.
 
 /** How many edits Undo keeps: each keeps the whole build */
 const MOST_STEPS = 100;
 
-/**
- * Whether a value is saved as its blueprint, by its format and its blueprint alone: the worker checks the rest. One that
- * has this format and no blueprint is none of ours, and is refused as every other unknown format. Once drafts are refused,
- * a build of the Layout view is one saved as its records, by its format alone.
- */
-export function isLayoutBuild(value: unknown): value is LayoutBuild {
-    if (REFUSES_DRAFTS) return buildFormatOf(value).kind === 'open';
-    if (layoutBuildFormatProblem(value) !== null) return false;
-    const { blueprint } = value as { blueprint?: unknown };
-    return typeof blueprint === 'object' && blueprint !== null && !Array.isArray(blueprint);
-}
+/** Whether a value is a build of the Layout view, by its format alone: the worker checks the rest */
+export const isLayoutBuild = (value: unknown): value is LayoutBuild => buildFormatOf(value).kind === 'open';
 
 /** A build with nothing on the grid yet */
 export function emptyLayoutForm(research: LayoutBuild['research']): ConfigFormData {
-    return layoutForm({
-        format: LAYOUT_BUILD_FORMAT, blueprint: { item: 'blueprint', entities: [] }, setpoint: { item: null, items_per_second: 1, copies: 1 }, research,
-    }, null);
+    return layoutForm({ format: BUILD_FORMAT, setpoint: { item: null, items_per_second: 1, copies: 1 }, research, entities: [] }, null);
 }
 
 /** The build that a saved text holds; null for every other text */
@@ -44,9 +32,10 @@ export function layoutBuildOfText(text: string): LayoutBuild | null {
 /** What the build says itself, which the page shows without waiting for a read */
 function ownValues({ setpoint, advanced }: LayoutBuild): Pick<ConfigFormData, 'setpoint' | 'overrides'> {
     const { item, items_per_second, copies, copy_offset, counts } = setpoint;
+    const { setpoint_swing_count, ...settings } = advanced ?? {};
     return {
         setpoint: { item, items_per_second, copies, ...(copy_offset && { copy_offset }), ...(counts !== undefined && { counts }) },
-        overrides: advanced,
+        overrides: advanced && { ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }), ...settings },
     };
 }
 
@@ -77,14 +66,14 @@ function withRowIdentity<Row extends Pick<MachineFormData, 'id' | '_uuid'>>(rows
 
 /**
  * The form with a read of `build`, and the same form when the read is not of the build as it is now: a late one, whose
- * rows and numbers are of an earlier state. The read's numbers go into the build, which is no step of the user's.
+ * rows and numbers are of an earlier state. The read's numbers go into the records, which is no step of the user's.
  */
 export function withLayoutRead(form: ConfigFormData, build: LayoutBuild, read: LayoutRead | null): ConfigFormData {
     const layout = form._layout;
     if (read === null || layout?.build !== build || (layout.read !== null && layout.read.kind !== 'failed')) return form;
     // the rows of the last read stay on the page, out of date
     if (read.kind === 'failed') return { ...form, _layout: { ...layout, read } };
-    const numbered = read.kind === 'read' && JSON.stringify(read.numbers) !== JSON.stringify(build.numbers) ? { ...build, numbers: read.numbers } : build;
+    const numbered = read.kind === 'read' ? withReadRecords(build, read) : build;
     const rows = rowsOf(build, read);
     return {
         ...rows,

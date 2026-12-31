@@ -1,7 +1,4 @@
-import { comparisonConfig } from './generationConfig';
-import { keplerClient } from '@/worker/keplerClient';
-import { useKepler } from '@/hooks/useKepler';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
 import { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
@@ -69,14 +66,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     const unusable_workers_ref = useRef(new Set<Worker>());
     const generation_ref = useRef<Generation | null>(null);
     const data_ref = useRef<string>('');
-    const enabled = import.meta.env.VITE_KEPLER_COMPARE === '1';
-    const [comparison] = useState(keplerClient);
-    const { kepler, complete, invalidate } = useKepler(enabled, comparison);
-    const invalidateKepler = useCallback(() => {
-        if (generation_ref.current) delete generation_ref.current.onQualifiedCompletion;
-        invalidate();
-    }, [invalidate]);
-    useLayoutEffect(() => { if (!enabled) invalidateKepler(); }, [enabled, invalidateKepler]);
     const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
@@ -430,7 +419,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     }, [startWorker]);
 
     const initialize = useCallback(async () => {
-        invalidateKepler();
         // the steps done so far, read when one fails, as the render may not have caught up
         let progress = NOT_STARTED;
         const done = (step: keyof SimulatorStartup) => {
@@ -470,10 +458,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             setError(startupFailureText(err instanceof Error ? err.message : 'Failed to initialize', pendingStartupStep(progress)));
             setErrorRecovery(null);
         }
-    }, [invalidateKepler, startWorker, terminateWorkers]);
+    }, [startWorker, terminateWorkers]);
 
     const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false, picture: KeptBuildPicture | null = null) => {
-        invalidateKepler();
         const retiring = generation_ref.current;
         if (retiring) {
             generation_ref.current = null;
@@ -531,18 +518,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
-        if (enabled) {
-            const original = config.overrides?.search_for_fewer_wake_ups;
-            generation.onQualifiedCompletion = ({ assessment, ranking, id, verdict, qualification }) => {
-                if (!generation.comparison_config) return;
-                const parsed = comparisonConfig(generation.comparison_config, search_deeper, original);
-                complete(run_id, parsed, {
-                    rate: assessment.items_per_second, periodTicks: ranking.window_cycle_ticks,
-                    wakesPerMinute: assessment.wake_ups_per_minute, signalsPerMinute: assessment.signals_per_minute,
-                    recoveryTicks: ranking.recovery_ticks,
-                }, { id, verdict, qualification, ranking });
-            };
-        }
         generation_ref.current = generation;
         if (reusePlan(generation, progress_store)) {
             generation.idle = [...workers_ref.current];
@@ -551,7 +526,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [complete, enabled, find, replace, invalidateKepler, generation_deps, prepareWorkers, progress_store, updateResults]);
+    }, [find, replace, generation_deps, prepareWorkers, progress_store, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -571,7 +546,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     }, [pending_checks, prepareWorkers]);
 
     const cancel = useCallback(() => {
-        invalidateKepler();
         setErrorRecovery(null);
         const generation = generation_ref.current;
         if (generation) {
@@ -587,11 +561,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             replace([check.worker]);
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
-    }, [invalidateKepler, pending_checks, replace, stopGeneration]);
+    }, [pending_checks, replace, stopGeneration]);
 
     const discardDroppedResults = useCallback(() => { dropped_ref.current = null; }, []);
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
-        invalidateKepler();
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
         restore_token_ref.current = null;
@@ -618,11 +591,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         setLogs([]);
         setValidation({ status: 'none' });
         clearError();
-    }, [clearError, invalidateKepler, pending_checks, prepareWorkers, progress_store, replace, showNothing, stopGeneration]);
+    }, [clearError, pending_checks, prepareWorkers, progress_store, replace, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
-        invalidate();
         restore_token_ref.current = null;
         user_selection_ref.current = pick;
         const shown = shown_ref.current;
@@ -630,7 +602,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             setShown({ ...shown, pick });
             void store_ref.current?.setPick(shown.results.generatedFor.key, pick);
         }
-    }, [invalidate, setShown]);
+    }, [setShown]);
 
     const selectAlternative = useCallback((index: number) => {
         const clock = alternatives[index];
@@ -653,7 +625,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {
-        invalidateKepler();
         const token = Symbol();
         restore_token_ref.current = token;
         const store = store_ref.current;
@@ -688,7 +659,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             setRestoredId(id => id + 1);
         }
         return true;
-    }, [invalidateKepler, showResults, storage]);
+    }, [showResults, storage]);
 
     const clearLogs = useCallback(() => {
         setLogs([]);
@@ -700,7 +671,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     const selected: ClockAlternativeView | undefined = alternatives[selected_alternative_index];
 
     return {
-        kepler, invalidateKepler,
         run_stats: current_run_stats,
         generation_assumptions,
         is_initialized,

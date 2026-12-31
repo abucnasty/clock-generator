@@ -5,6 +5,14 @@ import type { InserterRecord } from "../../entities/inserter/record";
 import type { RocketSiloRecord } from "../../entities/rocket-silo/record";
 import type { UndergroundBeltRecord } from "../../entities/underground-belt/record";
 import type { VehicleRecord } from "../../entities/vehicle/record";
+import type { KindName } from "../../entities/record/kinds";
+import type { ImportList } from "../../import/outcome";
+
+/** The list whose rows the entities of a kind can be. The number of any other entity names no row. */
+export const LIST_OF: Readonly<Partial<Record<KindName, ImportList>>> = {
+    machine: "machines", drill: "drills", inserter: "inserters", chest: "chests", vehicle: "chests", "rocket-silo": "chests",
+    belt: "belts", "underground-belt": "belts", splitter: "belts", loader: "belts",
+};
 
 /** What the user can state for an entity and the blueprint cannot hold */
 export interface StatedOfEntity {

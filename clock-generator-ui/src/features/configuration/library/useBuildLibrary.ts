@@ -27,6 +27,7 @@ import {
     UNTITLED_BUILD,
     type BuildMeta,
 } from '@/utils/buildLibrary';
+import { downloadText } from '@/utils/downloadText';
 import { sharedBuildSummary, sharedOpenedMessage, sharedPlaceNote, type SharedBuild } from '@/utils/shareLink';
 
 type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
@@ -86,14 +87,7 @@ export function useBuildLibrary({
     const handleDownloadRefused = useCallback((id: string) => {
         const refused = library.refused.get(id);
         if (!refused) return;
-        const url = URL.createObjectURL(new Blob([refused.text], { type: 'application/json' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName(titles.get(id) ?? UNTITLED_BUILD);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadText(refused.text, buildFileName(titles.get(id) ?? UNTITLED_BUILD));
     }, [library.refused, titles]);
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
