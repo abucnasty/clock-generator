@@ -98,9 +98,11 @@ export function withValues(record: EntityRecord, values: Readonly<Record<string,
     const settings: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(values)) {
         const known = Object.hasOwn(SETTINGS, key) ? SETTINGS[key as keyof typeof SETTINGS] : undefined;
-        if (known === undefined || known.types !== null && !(is_known && known.types.includes(type))) return refused("not-a-setting", [entity_number]);
+        const clearing_held = value === undefined && fieldOf(record, key as never) !== undefined;
+        if (known === undefined || (!clearing_held && known.types !== null && !(is_known && known.types.includes(type)))) return refused("not-a-setting", [entity_number]);
         const by_circuit = SET_BY_CIRCUIT[key];
-        if (by_circuit !== undefined && fieldOf(record, "circuit_set")?.[by_circuit] !== undefined) return refused("circuit-sets-it", [entity_number]);
+        const belongs_to_type = known.types === null || (is_known && known.types.includes(type));
+        if (by_circuit !== undefined && belongs_to_type && fieldOf(record, "circuit_set")?.[by_circuit] !== undefined) return refused("circuit-sets-it", [entity_number]);
         settings[key] = isLeftOut(key, value) ? undefined : known.taker(type ?? "")(value);
         if (settings[key] === undefined && !isLeftOut(key, value)) return refused("wrong-value", [entity_number], known.advice === undefined ? {} : { reason: known.advice });
     }

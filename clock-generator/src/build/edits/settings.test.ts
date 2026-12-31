@@ -65,6 +65,18 @@ it("sets and clears recipe_quality on a rocket silo across read and refuses a wr
     expect(EDIT_DATA["cargo-wagon"].inventory_size_by_quality).toEqual({ normal: 40, uncommon: 50, rare: 60, epic: 70, legendary: 100 });
 });
 
+it("clears leftover request_filters and infinity_settings after switching a chest to steel-chest, while still refusing them when absent", () => {
+    const req = buildOf([at(1, "requester-chest", 0.5, 0.5, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: "iron-plate", count: 50 }] }] } })]);
+    const switched_req = edited(req, setValues([1], { name: "steel-chest" }));
+    expect(entityOf(edited(switched_req, setValues([1], { request_filters: undefined })), 1)).not.toHaveProperty("request_filters");
+    expect(setValues([1], { request_filters: undefined })(buildOf([at(1, "steel-chest", 0.5, 0.5)]), EDIT_DATA)).toMatchObject({ kind: "refused", code: "not-a-setting", entities: [1] });
+
+    const inf = buildOf([at(1, "infinity-chest", 0.5, 0.5, { infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }], remove_unfiltered_items: true } })]);
+    const switched_inf = edited(inf, setValues([1], { name: "steel-chest" }));
+    expect(entityOf(edited(switched_inf, setValues([1], { infinity_settings: undefined })), 1)).not.toHaveProperty("infinity_settings");
+    expect(setValues([1], { infinity_settings: undefined })(buildOf([at(1, "steel-chest", 0.5, 0.5)]), EDIT_DATA)).toMatchObject({ kind: "refused", code: "not-a-setting", entities: [1] });
+});
+
 /** A machine with four modules, an inserter with circuit filters, a pair of undergrounds seven tiles apart and a belt that two others feed from its sides */
 const BUILD = buildOf([
     at(1, "assembling-machine-3", 1.5, 1.5, { items: [{ id: { name: "productivity-module" }, items: { in_inventory: [0, 1, 2, 3].map(stack => ({ inventory: 4, stack })) } }] }),

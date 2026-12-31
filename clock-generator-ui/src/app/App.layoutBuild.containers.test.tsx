@@ -215,17 +215,23 @@ it('warns on an unsupplied chest, switches to requester chest in one Undo step, 
     expect(reloaded().entityOf(1)).toMatchObject({ prototype: 'requester-chest', stated: { requests: [itemRef('iron-plate')] } });
     expect(savedBuild().entities.find(e => e.entity_number === 1)).toMatchObject({ prototype: 'requester-chest' });
 
-    // Undo in a fresh edit restores steel-chest in one step
+    // Undo in a fresh edit restores steel-chest in one step, and clicking Remove on unused requests actually clears them
     await selectEntity(reloaded, 1);
     await chooseSelectOption(inSettings(), 'Type', /Steel chest/);
     expect(reloaded().entityOf(1)?.prototype).toBe('steel-chest');
     // Lingering requests on a plain chest stay saved and are flagged as not used with Remove
-    expect(document.querySelector('[data-unused-field="requests"]')).not.toBeNull();
+    const unused_req = document.querySelector('[data-unused-field="requests"]')!;
+    expect(unused_req).not.toBeNull();
+    await click(within(unused_req as HTMLElement).getByRole('button', { name: 'Remove' }));
+    expect(document.querySelector('[data-unused-field="requests"]')).toBeNull();
+    expect(chestOf(reloaded(), 1).stated.requests).toBeUndefined();
+    await act(async () => { reloaded().undo(); });
+    expect(chestOf(reloaded(), 1).stated.requests).toEqual([itemRef('iron-plate')]);
     await act(async () => { reloaded().undo(); });
     expect(reloaded().entityOf(1)?.prototype).toBe('requester-chest');
 });
 
-it('edits infinity chest filters and removal, and persists across reload', async () => {
+it('edits infinity chest filters and removal, warns when stock is 0, removes unused infinity settings after type switch, and persists across reload', async () => {
     const build = makeBuild([
         at('infinity-chest', 1.5, -0.5), // 1
         at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2
@@ -235,12 +241,15 @@ it('edits infinity chest filters and removal, and persists across reload', async
     const now = await openBuild(build);
     await selectEntity(now, 1);
 
+    // Zero-stock infinity chest with an outgoing inserter warns that it needs a supply
+    expect(document.querySelector('[data-unsupplied-chest]')).not.toBeNull();
+
     // Toggle "Also remove unfiltered items"
     const checkbox = inSettings().getByRole('checkbox', { name: 'Also remove unfiltered items' });
     await click(checkbox);
     expect(chestOf(now(), 1).stated.infinity).toEqual({ stock: [], remove_unfiltered_items: true });
 
-    // Add an infinity stock filter via ChestFilterSlotSelector
+    // Add an infinity stock filter via ChestFilterSlotSelector -> clears unsupplied warning
     await click(inSettings().getByRole('button', { name: 'Configure filter 1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
     const search = within(dialog).getByRole('textbox', { name: /Search/i });
@@ -254,12 +263,22 @@ it('edits infinity chest filters and removal, and persists across reload', async
         stock: [{ item: itemRef('iron-plate'), count: 50 }],
         remove_unfiltered_items: true,
     });
+    await waitFor(() => expect(document.querySelector('[data-unsupplied-chest]')).toBeNull(), SLOW);
 
     const reloaded = await reloadPage();
     expect(chestOf(reloaded(), 1).stated.infinity).toEqual({
         stock: [{ item: itemRef('iron-plate'), count: 50 }],
         remove_unfiltered_items: true,
     });
+
+    // Switching infinity chest to steel chest flags unused infinity settings and clicking Remove clears them
+    await selectEntity(reloaded, 1);
+    await chooseSelectOption(inSettings(), 'Type', /Steel chest/);
+    const unused_inf = document.querySelector('[data-unused-field="infinity"]')!;
+    expect(unused_inf).not.toBeNull();
+    await click(within(unused_inf as HTMLElement).getByRole('button', { name: 'Remove' }));
+    expect(document.querySelector('[data-unused-field="infinity"]')).toBeNull();
+    expect(chestOf(reloaded(), 1).stated.infinity).toBeUndefined();
 });
 
 it('handles cargo wagon quality slot scaling, red bar, behind-bar filters, shared free slots warning, and 3-state contents with validation and post-filter conflict', async () => {
@@ -322,6 +341,20 @@ it('handles cargo wagon quality slot scaling, red bar, behind-bar filters, share
     expect(document.querySelector('[data-contents-state="items"]')).not.toBeNull();
     expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
 
+    // Editing slot 1 -> 2 -> 10 keeps the same focused input mounted (no unmount on key change)
+    const row_slot_input = inSettings().getByRole('spinbutton', { name: 'Contents slot 1' }) as HTMLInputElement;
+    row_slot_input.focus();
+    await act(async () => { fireEvent.change(row_slot_input, { target: { value: '3' } }); });
+    expect(document.activeElement).toBe(row_slot_input);
+    await act(async () => { fireEvent.change(row_slot_input, { target: { value: '1' } }); });
+    expect(document.activeElement).toBe(row_slot_input);
+    await act(async () => { fireEvent.change(row_slot_input, { target: { value: '10' } }); });
+    expect(document.activeElement).toBe(row_slot_input);
+    expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 10, item: itemRef('iron-ore'), count: 25 }]);
+    // Move back to slot 1 to test post-filter conflict
+    await act(async () => { fireEvent.change(row_slot_input, { target: { value: '1' } }); });
+    expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
+
     // Filtering slot 1 to copper-ore afterwards is NOT refused; contents stay saved and name the conflict
     await act(async () => {
         now().edit(setValues([1], { inventory: { bar: 10, filters: [{ index: 1, name: 'copper-ore', quality: 'normal', comparator: '=' }] } }));
@@ -362,9 +395,18 @@ it('edits rocket silo recipe quality, blocked automatic requests, remove_cargo, 
     await click(inSettings().getByRole('button', { name: 'Keep in silo' }));
     expect(chestOf(now(), 1).stated.remove_cargo).toBe(false);
 
-    // Overrides under Used for the clock: Productivity & Crafting speed (with remove_cargo: false still active)
-    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' });
-    const speed_input = inSettings().getByRole('spinbutton', { name: 'Crafting speed' });
+    // Overrides under Used for the clock: typing 1.05 char-by-char preserves intermediate "1.0" prefix
+    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }) as HTMLInputElement;
+    const speed_input = inSettings().getByRole('spinbutton', { name: 'Crafting speed' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1' } }); });
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.' } }); });
+    expect(speed_input.value).toBe('1.');
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.0' } }); });
+    expect(speed_input.value).toBe('1.0');
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.05' } }); });
+    expect(speed_input.value).toBe('1.05');
+    expect(chestOf(now(), 1).stated.crafting_speed).toBe(1.05);
+
     await act(async () => { fireEvent.change(prod_input, { target: { value: '25' } }); });
     await act(async () => { fireEvent.change(speed_input, { target: { value: '2.5' } }); });
     expect(chestOf(now(), 1).stated).toMatchObject({ remove_cargo: false, productivity: 25, crafting_speed: 2.5 });
@@ -419,9 +461,15 @@ it('edits mining drill type, ore, speed bonus, productivity, and Auto enable rul
     const now = await openBuild(build);
     await selectEntity(now, 1);
 
-    // Speed bonus & productivity overrides
-    const speed_input = inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' });
-    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' });
+    // Speed bonus & productivity overrides: char-by-char typing "1.05" keeps "1.0" prefix without collapsing
+    const speed_input = inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' }) as HTMLInputElement;
+    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1' } }); });
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.' } }); });
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.0' } }); });
+    expect(speed_input.value).toBe('1.0');
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '1.05' } }); });
+    expect(drillOf(now(), 1).stated.speed_bonus).toBeCloseTo(0.0105, 6);
     await act(async () => { fireEvent.change(speed_input, { target: { value: '50' } }); });
     await act(async () => { fireEvent.change(prod_input, { target: { value: '30' } }); });
     expect(drillOf(now(), 1).stated).toMatchObject({ speed_bonus: 0.5, productivity: 30 });
@@ -504,15 +552,18 @@ it('keeps settings and Connections outside a chosen section, handles rapid edits
     await act(async () => { now().edit((open) => ({ kind: 'edited', build: { ...open, section: { entities: [5, 6, 7] } }, placed: [], belt_notices: [] })); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
 
-    // Excluded drill 1 keeps Connections drop target via whole_rows and does not flag speed_bonus as unused
+    // Excluded drill 1 keeps calculated defaults, named Reset ("Reset to 0%"), and Connections via whole_rows
     await selectEntity(now, 1);
     expect(document.querySelector('[data-unused-field="speed_bonus"]')).toBeNull();
+    await waitFor(() => expect(within(document.getElementById('layout-override-speed_bonus')!).getByRole('button', { name: 'Reset to 0%' })).toBeTruthy(), SLOW);
+    expect((inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }) as HTMLInputElement).value).not.toBe('');
     await click(inSettings().getByRole('tab', { name: 'Connections' }));
     expect(inSettings().getByRole('button', { name: /Chest 1/ })).toBeTruthy();
 
-    // Car 5 switches to tank, rapid consecutive edits both persist, and tryEdit does not mutate
+    // Car 5 with stated contents (10 iron-ore) and no refill still warns that it needs a supply (contents are no lasting supply)
     await selectEntity(now, 5);
     await click(inSettings().getByRole('tab', { name: 'General' }));
+    expect(document.querySelector('[data-unsupplied-chest]')).not.toBeNull();
     await chooseSelectOption(inSettings(), 'Type', /Tank/);
     expect(now().entityOf(5)?.prototype).toBe('tank');
 
@@ -561,4 +612,43 @@ it('flags wagon stated contents as unused when fed from a chest with unknown con
         type: 'cargo-wagon',
         contents: [{ slot: 1, item: itemRef('iron-ore'), count: 5 }],
     });
+});
+
+it('keeps requester slot limit when only inactive requests exist and preserves inactive/zero-count requests and inexact wagon filters across edits', async () => {
+    const build = makeBuild([
+        at('requester-chest', 1.5, -0.5, {
+            request_filters: {
+                sections: [
+                    { index: 1, active: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                ],
+            },
+        }), // 1: requester with only inactive section -> finite buffer
+        at('stack-inserter', 1.5, -1.5, { direction: 0 }), // 2: feeds 1 from infinity 3
+        at('infinity-chest', 1.5, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } }), // 3
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 4: takes from 1 into machine 5
+        at('assembling-machine-3', 1.5, 2.5), // 5
+    ], setValues([5], { recipe: 'iron-gear-wheel' }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Inactive copper request is not shown as supplied, note is shown, and Slot limit remains editable
+    expect(chestOf(now(), 1).stated.requests).toEqual([]);
+    expect(document.querySelector('[data-ignored-requests]')).not.toBeNull();
+    expect(inSettings().getByRole('spinbutton', { name: 'Slot limit' })).toBeTruthy();
+
+    // Adding an active request (stone) keeps the inactive copper section untouched in storage
+    await click(inSettings().getByRole('button', { name: 'Configure filter 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+    const search = within(dialog).getByRole('textbox', { name: /Search/i });
+    await act(async () => { fireEvent.change(search, { target: { value: 'stone' } }); });
+    await click(within(dialog).getByRole('button', { name: /^Stone$/i }));
+    await click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    expect(chestOf(now(), 1).stated.requests).toEqual([itemRef('stone')]);
+    expect(now().facts.ignored_requests.has(1)).toBe(true);
+    const stored_req = savedBuild().entities.find(entity => entity.entity_number === 1) as {
+        request_filters?: { sections?: { active?: boolean; filters?: { name?: string }[] }[] };
+    };
+    expect(stored_req.request_filters?.sections?.find(section => section.active === false)?.filters?.[0]?.name).toBe('copper-plate');
 });

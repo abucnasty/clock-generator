@@ -9,7 +9,7 @@ import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
-import { recordsIn, stateEdit } from './statements';
+import { hasIgnoredRequests, recordsIn, stateEdit } from './statements';
 
 /** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
 export interface GroundInserterEnds {
@@ -88,9 +88,11 @@ export interface BuildFacts {
     circuit_filters: ReadonlyMap<number, boolean>;
     /** Chests whose logistic requests a circuit sets (from the open build) */
     circuit_requests: ReadonlySet<number>;
+    /** Logistic chests with inactive sections or zero-count/non-equality request rows preserved untouched (from the open build) */
+    ignored_requests: ReadonlySet<number>;
     /** Ground-pickup or ground-drop inserters left out of the clock across the whole build, with their connected end when one exists */
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
-    /** Finite chests that inserters take from with no inserter, drill, recycler, request, infinity stock, or stated content filling them */
+    /** Chests that inserters take from with no incoming inserter, drill, recycler, active request, or positive infinity stock supplying them */
     unsupplied_chests: ReadonlySet<number>;
     /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
     whole_rows: {
@@ -159,9 +161,8 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
             ...view.machines.flatMap(({ result_target }) => result_target?.type === 'chest' ? [result_target.id] : []),
         ]);
         for (const chest of view.chests) {
-            if (chest.type === 'infinity-chest') continue;
+            if (chest.type === 'infinity-chest' && chest.item_filter.some(filter => filter.request_count > 0)) continue;
             if (!taken.has(chest.id) || supplied.has(chest.id)) continue;
-            if ('contents' in chest && (chest.contents?.length ?? 0) > 0) continue;
             const entity_number = entity_by_chest_id.get(chest.id);
             if (entity_number === undefined) continue;
             if (skip_active && active_entities.has(entity_number)) continue;
@@ -173,7 +174,7 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
     return unsupplied;
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests' | 'ignored_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
@@ -257,6 +258,10 @@ const circuitRequestNumbersIn = (build: LayoutBuild): number[] =>
     recordsIn(build)
         .filter(record => entityKindOf(record.prototype) === 'chest' && record.circuit_set?.requests === true)
         .map(record => record.entity_number);
+const ignoredRequestNumbersIn = (build: LayoutBuild): number[] =>
+    recordsIn(build)
+        .filter(record => entityKindOf(record.prototype) === 'chest' && hasIgnoredRequests(record))
+        .map(record => record.entity_number);
 
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
@@ -264,6 +269,7 @@ export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): Build
         ...readFactsOf(read),
         circuit_filters: new Map(circuitFilterEntriesIn(build)),
         circuit_requests: new Set(circuitRequestNumbersIn(build)),
+        ignored_requests: new Set(ignoredRequestNumbersIn(build)),
         has_section: hasSectionIn(build),
         beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)),
     };
@@ -285,10 +291,15 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
         () => new Set(JSON.parse(circuit_request_entries) as number[]),
         [circuit_request_entries],
     );
+    const ignored_request_entries = useMemo(() => JSON.stringify(ignoredRequestNumbersIn(build)), [build]);
+    const ignored_requests = useMemo(
+        () => new Set(JSON.parse(ignored_request_entries) as number[]),
+        [ignored_request_entries],
+    );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, circuit_filters, circuit_requests, has_section, beltOf }), [of_read, status, circuit_filters, circuit_requests, has_section, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, circuit_filters, circuit_requests, ignored_requests, has_section, beltOf }), [of_read, status, circuit_filters, circuit_requests, ignored_requests, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;

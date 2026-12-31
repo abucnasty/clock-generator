@@ -70,9 +70,8 @@ function toGridSlotFilters(filters: ChestEntity['stated']['slot_filters']): Slot
     );
 }
 
-/** Converts `ContainerFilterGrid` output back to model `slot_filters` (`undefined` when empty). */
-export function fromGridSlotFilters(filters: readonly SlotFilterFormData[]): { slot: number; item: ItemRef }[] | undefined {
-    if (filters.length === 0) return undefined;
+/** Converts `ContainerFilterGrid` output back to model `slot_filters` (`[]` when cleared so untouched non-equality filters stay). */
+export function fromGridSlotFilters(filters: readonly SlotFilterFormData[]): { slot: number; item: ItemRef }[] {
     return filters.map(filter => ({ slot: filter.slot, item: shownSlotFilter(filter) }));
 }
 

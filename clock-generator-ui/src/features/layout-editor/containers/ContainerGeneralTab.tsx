@@ -1,4 +1,4 @@
-import { useId, useMemo, type FocusEvent } from 'react';
+import { useId, useMemo, useState, type FocusEvent } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { ChestType, type ItemRef } from 'clock-generator/light';
 import { ChestFilterSlotSelector } from '@/components/fields/ChestFilterSlotSelector';
@@ -118,9 +118,11 @@ function SlotLimitField({ entity, max_slots, label = 'Slot limit' }: { entity: C
         return current?.kind === 'chest' && String(current.stated.slot_limit ?? '') === base_key;
     }, [entity.entity_number, base_key]);
     const [draft_text, setDraftText] = useFieldDraft(`slot-limit:${entity.key}`, base_key, stillValid);
+    const [typed, setTyped] = useState<{ text: string; value: number } | null>(null);
 
     const parsed = draft_text === undefined ? null : parseWholeNumber(draft_text, 0, max_slots, 'a slot count');
-    const shown_text = draft_text ?? (stated === undefined ? '' : String(stated));
+    const kept_typed = typed !== null && typed.value === stated ? typed.text : undefined;
+    const shown_text = draft_text ?? kept_typed ?? (stated === undefined ? '' : String(stated));
     const numeric_value = draft_text !== undefined
         ? (parsed?.kind === 'valid' ? parsed.value : null)
         : (stated ?? null);
@@ -129,14 +131,17 @@ function SlotLimitField({ entity, max_slots, label = 'Slot limit' }: { entity: C
         const next = parseWholeNumber(text, 0, max_slots, 'a slot count');
         if (next.kind === 'valid') {
             setDraftText(undefined);
+            setTyped(text === String(next.value) ? null : { text, value: next.value });
             if (next.value !== stated) edit(stateEdit([entity.entity_number], { slot_limit: next.value }), joins);
             return;
         }
+        setTyped(null);
         setDraftText(text);
     };
 
     const handleBlur = (event: FocusEvent<HTMLElement>) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
+        setTyped(null);
         if (parsed?.kind === 'empty') {
             setDraftText(undefined);
             if (stated !== undefined) edit(stateEdit([entity.entity_number], { slot_limit: undefined }), joins);
@@ -234,10 +239,12 @@ function SiloOverrideNumberField({
         return current?.kind === 'chest' && String(current.stated[name] ?? '') === base_key;
     }, [entity.entity_number, name, base_key]);
     const [draft_text, setDraftText] = useFieldDraft(`silo:${name}:${entity.key}`, base_key, stillValid);
+    const [typed, setTyped] = useState<{ text: string; value: number } | null>(null);
 
     const shown = stated ?? calculated;
     const parsed = draft_text === undefined ? null : parseDecimalNumber(draft_text, 0, strict_min);
-    const shown_text = draft_text ?? (shown === null ? '' : String(shown));
+    const kept_typed = typed !== null && typed.value === shown ? typed.text : undefined;
+    const shown_text = draft_text ?? kept_typed ?? (shown === null ? '' : String(shown));
     const numeric_value = draft_text !== undefined
         ? (parsed?.kind === 'valid' ? parsed.value : null)
         : shown;
@@ -246,14 +253,17 @@ function SiloOverrideNumberField({
         const next = parseDecimalNumber(text, 0, strict_min);
         if (next.kind === 'valid') {
             setDraftText(undefined);
+            setTyped(text === String(next.value) ? null : { text, value: next.value });
             if (next.value !== shown) edit(stateEdit([entity.entity_number], { [name]: next.value }), joins);
             return;
         }
+        setTyped(null);
         setDraftText(text);
     };
 
     const handleBlur = (event: FocusEvent<HTMLElement>) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
+        setTyped(null);
         if (parsed?.kind === 'empty') {
             setDraftText(undefined);
             if (is_set) edit(stateEdit([entity.entity_number], { [name]: undefined }), joins);
@@ -262,6 +272,7 @@ function SiloOverrideNumberField({
     };
 
     const handleReset = () => {
+        setTyped(null);
         setDraftText(undefined);
         edit(stateEdit([entity.entity_number], { [name]: undefined }));
         endStep();
@@ -400,6 +411,10 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
     const is_circuit_requests = facts.circuit_requests.has(entity.entity_number);
+    const has_ignored_requests = facts.ignored_requests.has(entity.entity_number);
+    const has_inexact_slot_filters = facts.notes.some(
+        note => note.code === 'filter-inexact-quality:inventory' && note.entity_number === entity.entity_number,
+    );
 
     const inferred_buffer_item = row !== null && isBufferChest(row) ? row.item_filter : null;
     const grid_chest = useMemo(() => isSlotVehicleCategory(category) ? slotContainerForGrid(entity) : null, [category, entity]);
@@ -423,7 +438,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
 
     const requests = entity.stated.requests ?? [];
     const updateRequests = (next: readonly ItemRef[]) => {
-        edit(stateEdit([entity.entity_number], { requests: next.length === 0 ? undefined : next }));
+        edit(stateEdit([entity.entity_number], { requests: next.length === 0 && !has_ignored_requests ? undefined : next }));
     };
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -433,7 +448,9 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             <Typography variant="caption" color="textSecondary">
                 {canSwitchToRequester(entity.prototype)
                     ? 'Inserters take from it, and nothing puts items in. Add a supply, or switch it to a requester chest with a requested item.'
-                    : 'Inserters take from it, and nothing puts items in. Add a supply, or state its starting contents.'}
+                    : category === 'infinity'
+                        ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
+                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.'}
             </Typography>
             {canSwitchToRequester(entity.prototype) && <Box>
                 <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none' }}
@@ -485,9 +502,12 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                     />
                     <Typography variant="caption" color="textSecondary">
                         {requests.length === 0
-                            ? 'No requested items. With incoming inserters, this chest acts as a finite buffer.'
-                            : 'Requested items are treated as always available.'}
+                            ? 'No active requested items. With incoming inserters, this chest acts as a finite buffer.'
+                            : 'Active requested items are treated as always available.'}
                     </Typography>
+                    {has_ignored_requests && <Typography data-ignored-requests="" variant="caption" color="textSecondary">
+                        Inactive sections or zero-count requests from the blueprint are not counted and stay untouched.
+                    </Typography>}
                 </>}
             </Box>
             {requests.length === 0 && !unused.slot_limit && <SlotLimitField entity={entity} max_slots={max_slots} />}
@@ -532,6 +552,9 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                 slot_limit={category === 'cargo-wagon' ? entity.stated.slot_limit : undefined}
                 onChange={next => edit(stateEdit([entity.entity_number], { slot_filters: fromGridSlotFilters(next) }))}
             />
+            {has_inexact_slot_filters && <Typography data-inexact-slot-filters="" variant="caption" color="textSecondary">
+                Slots with inexact quality filters from the blueprint are not counted and stay untouched.
+            </Typography>}
             {non_counted_filters.behind_limit.length > 0 && <Box data-behind-limit-filters="" sx={{ ...CARD_SX, display: 'grid', gap: 0.5 }}>
                 <Typography variant="caption" color="textSecondary">
                     {non_counted_filters.behind_limit.length} filtered {non_counted_filters.behind_limit.length === 1 ? 'slot is' : 'slots are'} behind the slot limit and not counted:

@@ -64,10 +64,12 @@ function DrillSpeedOverrideField({ entity, calculated }: { entity: DrillEntity; 
         return current?.kind === 'drill' && String(current.stated.speed_bonus ?? '') === base_key;
     }, [entity.entity_number, base_key]);
     const [draft_text, setDraftText] = useFieldDraft(`drill:speed_bonus:${entity.key}`, base_key, stillValid);
+    const [typed, setTyped] = useState<{ text: string; value: number } | null>(null);
 
     const shown = stated ?? calculated;
     const parsed = draft_text === undefined ? null : parseDrillSpeedPercent(draft_text);
-    const shown_percent_text = draft_text ?? (shown === null ? '' : String(speedBonusPercent(shown)));
+    const kept_typed = typed !== null && typed.value === shown ? typed.text : undefined;
+    const shown_percent_text = draft_text ?? kept_typed ?? (shown === null ? '' : String(speedBonusPercent(shown)));
     const numeric_percent = draft_text !== undefined
         ? (parsed?.kind === 'valid' ? speedBonusPercent(parsed.value) : null)
         : (shown === null ? null : speedBonusPercent(shown));
@@ -76,14 +78,17 @@ function DrillSpeedOverrideField({ entity, calculated }: { entity: DrillEntity; 
         const next = parseDrillSpeedPercent(text);
         if (next.kind === 'valid') {
             setDraftText(undefined);
+            setTyped(text === String(speedBonusPercent(next.value)) ? null : { text, value: next.value });
             if (next.value !== shown) edit(stateEdit([entity.entity_number], { speed_bonus: next.value }), joins);
             return;
         }
+        setTyped(null);
         setDraftText(text);
     };
 
     const handleBlur = (event: FocusEvent<HTMLElement>) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
+        setTyped(null);
         if (parsed?.kind === 'empty') {
             setDraftText(undefined);
             if (is_set) edit(stateEdit([entity.entity_number], { speed_bonus: undefined }), joins);
@@ -92,6 +97,7 @@ function DrillSpeedOverrideField({ entity, calculated }: { entity: DrillEntity; 
     };
 
     const handleReset = () => {
+        setTyped(null);
         setDraftText(undefined);
         edit(stateEdit([entity.entity_number], { speed_bonus: undefined }));
         endStep();
@@ -143,10 +149,12 @@ function DrillProductivityOverrideField({ entity, calculated }: { entity: DrillE
         return current?.kind === 'drill' && String(current.stated.productivity ?? '') === base_key;
     }, [entity.entity_number, base_key]);
     const [draft_text, setDraftText] = useFieldDraft(`drill:productivity:${entity.key}`, base_key, stillValid);
+    const [typed, setTyped] = useState<{ text: string; value: number } | null>(null);
 
     const shown = stated ?? calculated;
     const parsed = draft_text === undefined ? null : parseDrillProductivity(draft_text);
-    const shown_text = draft_text ?? (shown === null ? '' : String(shown));
+    const kept_typed = typed !== null && typed.value === shown ? typed.text : undefined;
+    const shown_text = draft_text ?? kept_typed ?? (shown === null ? '' : String(shown));
     const numeric_value = draft_text !== undefined
         ? (parsed?.kind === 'valid' ? parsed.value : null)
         : shown;
@@ -155,14 +163,17 @@ function DrillProductivityOverrideField({ entity, calculated }: { entity: DrillE
         const next = parseDrillProductivity(text);
         if (next.kind === 'valid') {
             setDraftText(undefined);
+            setTyped(text === String(next.value) ? null : { text, value: next.value });
             if (next.value !== shown) edit(stateEdit([entity.entity_number], { productivity: next.value }), joins);
             return;
         }
+        setTyped(null);
         setDraftText(text);
     };
 
     const handleBlur = (event: FocusEvent<HTMLElement>) => {
         if (event.currentTarget.contains(event.relatedTarget)) return;
+        setTyped(null);
         if (parsed?.kind === 'empty') {
             setDraftText(undefined);
             if (is_set) edit(stateEdit([entity.entity_number], { productivity: undefined }), joins);
@@ -171,6 +182,7 @@ function DrillProductivityOverrideField({ entity, calculated }: { entity: DrillE
     };
 
     const handleReset = () => {
+        setTyped(null);
         setDraftText(undefined);
         edit(stateEdit([entity.entity_number], { productivity: undefined }));
         endStep();

@@ -53,6 +53,7 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     circuit_recipes: new Map(),
     circuit_filters: new Map(),
     circuit_requests: new Set(),
+    ignored_requests: new Set(),
     ground_inserters: new Map(),
     unsupplied_chests: new Set(),
     whole_rows: null,

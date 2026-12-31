@@ -325,4 +325,51 @@ it('flags finite chests taken from with no supply and omits supplied, requester,
     // Switching to a requester chest with iron-plate removes it from unsupplied_chests
     const supplied = seen(made(build, stateEdit([1], { prototype: 'requester-chest', requests: [itemRef('iron-plate')] })));
     expect(supplied.facts.unsupplied_chests.has(1)).toBe(false);
+    // An infinity chest with zero stock is still flagged as unsupplied until stock > 0 is set
+    const zero_inf = seen(made(build, stateEdit([1], { prototype: 'infinity-chest', infinity: { stock: [{ item: itemRef('iron-plate'), count: 0 }], remove_unfiltered_items: false } })));
+    expect(zero_inf.facts.unsupplied_chests.has(1)).toBe(true);
+    const stocked_inf = seen(made(build, stateEdit([1], { prototype: 'infinity-chest', infinity: { stock: [{ item: itemRef('iron-plate'), count: 50 }], remove_unfiltered_items: false } })));
+    expect(stocked_inf.facts.unsupplied_chests.has(1)).toBe(false);
+});
+
+it('preserves inactive or zero-count requester requests and non-equality wagon slot filters when editing another filter', () => {
+    const build = made(empty(), placeEntities([
+        at('requester-chest', 1.5, -0.5, {
+            request_filters: {
+                sections: [
+                    { index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 50 }, { index: 2, name: 'coal', quality: 'normal', comparator: '=', count: 0 }] },
+                    { index: 2, active: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                ],
+            },
+        }),
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 2.5),
+        at('cargo-wagon', 10.5, 3.5, {
+            orientation: 0,
+            inventory: { filters: [{ index: 1, name: 'iron-ore', quality: 'rare', comparator: '>=' }] },
+        }),
+        at('stack-inserter', 12.5, 3.5, { direction: 12 }),
+        at('assembling-machine-3', 14.5, 3.5),
+    ]), stateEdit([3], { recipe: recipeRef('iron-gear-wheel') }), stateEdit([6], { recipe: recipeRef('iron-gear-wheel') }));
+
+    const before = seen(build);
+    // Only the active positive-count request is exposed; inactive/zero-count rows are flagged via ignored_requests
+    expect(before.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate')]);
+    expect(before.facts.ignored_requests.has(1)).toBe(true);
+    // Non-equality wagon filter is not shown as an active equality filter
+    expect(before.entityOf(4, 'chest').stated.slot_filters).toEqual([]);
+
+    // Adding stone to requester keeps copper inactive and coal at count 0
+    const req_added = made(build, stateEdit([1], { requests: [itemRef('iron-plate'), itemRef('stone')] }));
+    const req_seen = seen(req_added);
+    expect(req_seen.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate'), itemRef('stone')]);
+    expect(req_seen.facts.ignored_requests.has(1)).toBe(true);
+    const req_row = req_seen.entityOf(1, 'chest').row;
+    expect(req_row?.type === 'infinity-chest' ? req_row.item_filter.map(f => f.item_name?.name) : []).toEqual(['iron-plate', 'stone']);
+
+    // Painting wagon slot 2 does NOT rewrite slot 1's non-equality filter into an active filter
+    const wagon_edited = made(build, stateEdit([4], { slot_filters: [{ slot: 2, item: itemRef('copper-ore') }] }));
+    const wagon_seen = seen(wagon_edited);
+    expect(wagon_seen.entityOf(4, 'chest').stated.slot_filters).toEqual([{ slot: 2, item: itemRef('copper-ore') }]);
+    expect(wagon_seen.facts.notes.some(n => n.code === 'filter-inexact-quality:inventory' && n.entity_number === 4)).toBe(true);
 });

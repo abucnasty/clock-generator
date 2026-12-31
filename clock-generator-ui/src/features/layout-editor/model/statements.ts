@@ -1,4 +1,4 @@
-import { editInOneStep, setEntityAdditions, setModules, setValues, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import { BLOCKED_SLOT_MARKERS, editInOneStep, setEntityAdditions, setModules, setValues, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import type { EnableControlOverrideConfig, LayoutBuild } from 'clock-generator/browser';
 import { modulesOf, type PicturedRecord } from '@/utils/layoutEntityDetails';
 import { entityKindOf } from '@/utils/layoutSizes';
@@ -73,7 +73,8 @@ export type StatedPatch = { readonly [Name in Field]?: EveryStatement[Name] | un
     readonly quality?: ItemQuality | undefined;
 };
 
-type ItemRow = { index?: number; name?: string; quality?: string; count?: number; [key: string]: unknown };
+type ItemRow = { index?: number; name?: string; quality?: string; count?: number; comparator?: string; type?: string; [key: string]: unknown };
+type RequestSection = { index?: number; active?: boolean; group?: string; multiplier?: number; filters?: readonly ItemRow[]; [key: string]: unknown };
 type Inventory = { bar?: number; filters?: readonly ItemRow[]; [key: string]: unknown };
 /** The record of an entity: all that a build holds of it. What is stated there has the name and the form that the game gives it, and each kind has only some of these fields. */
 export interface StatedRecord extends PicturedRecord {
@@ -83,7 +84,7 @@ export interface StatedRecord extends PicturedRecord {
     inventory?: Inventory;
     trunk_inventory?: Inventory;
     infinity_settings?: { filters?: readonly ItemRow[]; remove_unfiltered_items?: boolean; [key: string]: unknown };
-    request_filters?: { sections?: readonly { filters?: readonly ItemRow[] }[] };
+    request_filters?: { sections?: readonly RequestSection[]; trash_not_requested?: boolean; [key: string]: unknown };
     use_transitional_requests?: true;
 }
 
@@ -117,6 +118,82 @@ const inBlueprint = <Name extends 'filter_mode' | 'override_stack_size'>(name: N
     write: (value: unknown): Change => ({ values: { [name]: value } }),
 });
 
+/** Whether a logistic request section is active and counts for supply (mirrors `requestsOf` in the engine). */
+const isActiveRequestSection = (section: RequestSection): boolean =>
+    section.active !== false && (section.multiplier ?? 1) > 0;
+
+/** Whether a single request row counts as an active item request (mirrors `requestsOf` in the engine). */
+const isCountedRequestRow = (row: ItemRow): boolean =>
+    typeof row.name === 'string' && (row.count ?? 0) > 0 && (row.type ?? 'item') === 'item' && (row.comparator ?? '=') === '=';
+
+/** Whether a vehicle inventory filter row counts as an equality filter or slot block (mirrors `assemble-build.ts`). */
+const isCountedSlotFilter = (row: ItemRow): boolean =>
+    typeof row.name === 'string' && ((BLOCKED_SLOT_MARKERS as readonly string[]).includes(row.name) || (row.comparator ?? '=') === '=');
+
+/** True when a record holds inactive sections or zero-count/non-equality request rows that are preserved untouched. */
+export function hasIgnoredRequests(record: StatedRecord): boolean {
+    const sections = record.request_filters?.sections ?? [];
+    return sections.some(section =>
+        !isActiveRequestSection(section) || (section.filters ?? []).some(row => !isCountedRequestRow(row)),
+    );
+}
+
+/** Updates only active counted request rows while keeping inactive sections, zero-count rows, and untouched metadata intact. */
+function writeRequestFilters(value: readonly ItemRef[] | undefined, record: StatedRecord): Change {
+    if (value === undefined) return { values: { request_filters: undefined } };
+    const prev_sections = record.request_filters?.sections ?? [];
+    let cursor = 0;
+    let first_active_at = -1;
+    const next_sections: RequestSection[] = prev_sections.map((section, section_index) => {
+        if (!isActiveRequestSection(section)) return section;
+        if (first_active_at === -1) first_active_at = section_index;
+        const next_filters: ItemRow[] = [];
+        for (const row of section.filters ?? []) {
+            if (!isCountedRequestRow(row)) {
+                next_filters.push(row);
+                continue;
+            }
+            if (cursor >= value.length) continue;
+            const target = value[cursor++];
+            const same = row.name === target.name && (row.quality ?? 'normal') === target.quality;
+            next_filters.push(same ? row : { ...row, name: target.name, quality: target.quality, comparator: '=' });
+        }
+        return { ...section, filters: next_filters };
+    });
+    const remaining = value.slice(cursor);
+    if (remaining.length > 0) {
+        if (first_active_at >= 0) {
+            const target_section = next_sections[first_active_at];
+            const existing = target_section.filters ?? [];
+            let next_index = existing.reduce((max, row) => Math.max(max, row.index ?? 0), 0) + 1;
+            const appended = remaining.map(item => ({ ...rowOf(item, next_index++), count: REQUEST_COUNT }));
+            next_sections[first_active_at] = { ...target_section, filters: [...existing, ...appended] };
+        } else {
+            const next_section_index = next_sections.reduce((max, section) => Math.max(max, section.index ?? 0), 0) + 1;
+            next_sections.push({
+                index: next_section_index,
+                filters: remaining.map((item, at) => ({ ...rowOf(item, at + 1), count: REQUEST_COUNT })),
+            });
+        }
+    }
+    const sections = next_sections.length === 0 ? [{ index: 1, filters: [] }] : next_sections;
+    return { values: { request_filters: { ...record.request_filters, sections } } };
+}
+
+/** Updates counted vehicle slot filters while preserving untouched non-equality blueprint filters. */
+function writeSlotFilters(value: readonly { slot: number; item: ItemRef }[] | undefined, record: StatedRecord): Change {
+    if (value === undefined) return withInventory(record, { filters: undefined });
+    const key = inventoryKeyOf(record) ?? 'inventory';
+    const existing = record[key]?.filters ?? [];
+    const replaced_slots = new Set(value.map(({ slot }) => slot));
+    const preserved_ignored = existing.filter(row => !isCountedSlotFilter(row) && !replaced_slots.has(row.index ?? 0));
+    const existing_counted = new Map(existing.filter(isCountedSlotFilter).map(row => [row.index ?? 0, row]));
+    const next_counted = value.map(({ slot, item }) => {
+        const prev = existing_counted.get(slot);
+        return prev !== undefined && prev.name === item.name && (prev.quality ?? 'normal') === item.quality ? prev : rowOf(item, slot);
+    });
+    return withInventory(record, { filters: [...preserved_ignored, ...next_counted] });
+}
 /** The inventory of a vehicle by its key; null for what is none */
 const inventoryKeyOf = ({ prototype }: StatedRecord): 'inventory' | 'trunk_inventory' | null =>
     entityKindOf(prototype) !== 'vehicle' ? null : prototype === 'cargo-wagon' ? 'inventory' : 'trunk_inventory';
@@ -160,8 +237,14 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
         write: (value, record) => inventoryKeyOf(record) === null ? { values: { bar: value } } : withInventory(record, { bar: value }),
     },
     slot_filters: {
-        read: record => { const key = inventoryKeyOf(record); return key === null ? undefined : record[key]?.filters?.flatMap(row => itemOf(row).map(item => ({ slot: row.index ?? 0, item }))); },
-        write: (value, record) => withInventory(record, { filters: value?.map(({ slot, item }) => rowOf(item, slot)) }),
+        read: record => {
+            const key = inventoryKeyOf(record);
+            if (key === null) return undefined;
+            const filters = record[key]?.filters;
+            if (filters === undefined) return undefined;
+            return filters.filter(isCountedSlotFilter).flatMap(row => itemOf(row).map(item => ({ slot: row.index ?? 0, item })));
+        },
+        write: writeSlotFilters,
     },
     infinity: {
         read: ({ infinity_settings: held }) => held === undefined ? undefined
@@ -173,8 +256,9 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
         } } }),
     },
     requests: {
-        read: ({ request_filters }) => request_filters === undefined ? undefined : (request_filters.sections ?? []).flatMap(({ filters }) => filters ?? []).flatMap(itemOf),
-        write: value => ({ values: { request_filters: value && { sections: [{ index: 1, filters: value.map((item, at) => ({ ...rowOf(item, at + 1), count: REQUEST_COUNT })) }] } } }),
+        read: ({ request_filters }) => request_filters === undefined ? undefined
+            : (request_filters.sections ?? []).filter(isActiveRequestSection).flatMap(({ filters }) => (filters ?? []).filter(isCountedRequestRow)).flatMap(itemOf),
+        write: writeRequestFilters,
     },
     contents: beside('contents'),
     remove_cargo: beside('remove_cargo'),
