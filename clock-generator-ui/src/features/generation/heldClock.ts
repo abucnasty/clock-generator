@@ -1,11 +1,11 @@
 import type { Config } from 'clock-generator/browser';
-import { canonicalVerificationJson, deeperVerificationSignature, type OrdinaryState } from 'clock-generator/light';
+import { canonicalVerificationJson, type OrdinaryState } from 'clock-generator/light';
 import { recommendedIndexOf } from '@/features/results';
 import { occurrenceOf } from '@/features/results/selection';
 import type { ShownResults } from '@/features/results/storage/keptResults';
 import { generatedForOf } from '@/utils/resultsStaleness';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
-import { proofClocksOf, type ProofReplays } from '@/worker/types';
+import { proofClocksOf } from '@/worker/types';
 import type { Generation, PlanWait } from './simulationWorkerState';
 
 /** Checked recommendation kept from a completed default run so a deeper search never ends worse. */
@@ -15,7 +15,6 @@ export interface HeldClock {
     wait: PlanWait | 'any';
     planner: NonNullable<OrdinaryState['request']['held']>;
     view: ClockAlternativeRunView;
-    proof_replay?: NonNullable<ProofReplays[number]>;
 }
 
 export function heldMatchesWait(held: HeldClock | undefined, wait: PlanWait): boolean {
@@ -84,12 +83,11 @@ export function captureHeldClock(generation: Generation): HeldClock | undefined 
     const source_run = generation.runs[occ.slot];
     const view_clock = proofClocksOf(source_run)[occ.offset];
     if (!source_run || !view_clock) return undefined;
-    const signature = `held:${deeperVerificationSignature(source_run.signature)}`;
+    const signature = `held:${source_run.signature}`;
     const planner_row = { ...result.alternatives[result.display] };
     delete planner_row.finished;
     delete planner_row.confirmation_cut;
-    const replay = generation.proof_replays.get(view_clock);
-    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: replay?.identity };
+    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: undefined };
     const modified = (generation.untightened !== undefined && generation.runs[occ.slot] !== generation.untightened[occ.slot])
         || (generation.search?.changes ?? []).some(change =>
             (change.kind === 'pre_tighten' || change.kind === 'neighbour' || change.kind === 'displaced') && change.slot === occ.slot);
@@ -99,7 +97,6 @@ export function captureHeldClock(generation: Generation): HeldClock | undefined 
         wait: generation.plan_wait,
         planner: { run: { signature, alternatives: [planner_row] }, source_task: occ.task, modified },
         view: { signature, alternatives: [clean_view] },
-        ...(replay && { proof_replay: replay }),
     };
 }
 

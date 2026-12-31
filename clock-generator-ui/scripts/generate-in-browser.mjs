@@ -702,13 +702,6 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
                         }
                         delete result.ticket;
                         delete result.runId;
-                        const evidence = result.resumeEvidence;
-                        if (evidence) {
-                            if (!/^[a-f0-9]{64}$/.test(evidence.saved.engine) || evidence.saved.model !== expectedModel
-                                || (evidence.deeper && JSON.stringify(evidence.saved) !== JSON.stringify(evidence.deeper)))
-                                console.error('Invalid ordinary worker evidence');
-                            delete result.resumeEvidence;
-                        }
                         window.__generated.push(freeze(result));
                     }
                 });

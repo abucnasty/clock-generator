@@ -21,7 +21,7 @@ import type { TightenSelectedInput, WindowMergeCost } from '../generate/tighten-
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from '../installation';
 import { inserterSignalsOf } from '../generate/tighten-verified-clock';
 import { TargetProductionRate } from '../generate/target-production-rate';
-import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from '../assessment';
+import { isNotChecked, aggregateRecoveryCoverage, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from '../assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, StrategyId, StrategyRef } from '../clock/clock-strategy';
 import type { MachineDrillFallbackFailure } from '../clock/enable-control-router';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from '../clock/strategy-catalog';
@@ -703,11 +703,6 @@ export function outputCapacityPerSecond(config: Config): number {
     return machinesInOrder(config, traitsOf(config)).map(machine => machine.yield.results[0])
         .filter(main => sameItem(main.item, item))
         .reduce((sum, main) => sum + decimalOf(main.per_second), 0) * copies;
-}
-
-
-export function shouldRecordProof(config: Config, options: GenerateClockOptions): boolean {
-    return options.record_proof_replay === true || proofRequested(config, options);
 }
 
 
