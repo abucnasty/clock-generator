@@ -5,6 +5,7 @@ import { useConfigurationActions, useConfigurationState } from '@/features/confi
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
 import { NOTES_HEADING, PLEASE_CHECK, questionText } from '@/utils/blueprintPaste';
+import { mentionsIn } from '@/utils/entityMentions';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
@@ -57,7 +58,9 @@ function useOpenQuestions() {
 
 function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: NonNullable<IssueItem['target']>) => void }) {
     const { entityOf } = useBuildEditor();
-    const has_mentions = item.mentions.some(mention => 'entity_number' in mention.entity && entityOf(mention.entity.entity_number) !== null);
+    const has_mentions = mentionsIn(item.text, item.mentions).some(
+        ({ entity }) => entityOf('entity_number' in entity ? entity.entity_number : entity.line) !== null,
+    );
     const has_target_link = !has_mentions && item.target !== null && item.target.kind.startsWith('target-');
     const border_colour = item.severity === 'error' ? 'error.main' : item.severity === 'warning' ? 'var(--studio-warning)' : 'info.main';
     return <Box component="li" data-layout-issue={item.key} sx={{

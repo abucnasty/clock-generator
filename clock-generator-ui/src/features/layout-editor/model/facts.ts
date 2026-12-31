@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { isBlockingQuestion, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { ImportBuild, ImportCutLane, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
-import { BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
+import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
+import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { editedTo } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
@@ -44,6 +44,10 @@ export type BuildReadState = 'current' | 'reading' | 'failed' | 'refused' | 'pro
 export interface BuildFacts {
     questions: readonly BuildQuestion[];
     notes: readonly ImportNote[];
+    /** Entities the import does not read, counted by prototype name */
+    ignored: ImportBuild['ignored'];
+    /** Read values used to word unread:* import notes; null before the first read */
+    note_context: (BlueprintNoteValues & { entities: readonly Pick<ImportEntity, 'entity_number' | 'row'>[] }) | null;
     /** Lanes that carry more than the item they are read with */
     shared_lanes: NonNullable<ImportBuild['shared_lanes']>;
     /** Lanes read with stack size 1 under research that gives larger stacks */
@@ -93,9 +97,17 @@ function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState
 
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf'> {
     const {
-        notes = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
+        notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
     }: Partial<ImportBuild> = read?.build ?? {};
+    const note_context: BuildFacts['note_context'] = read === null ? null : {
+        copy_offset: read.build.copy_offset,
+        belts: read.build.belts,
+        inserters: read.build.inserters,
+        chests: read.build.chests,
+        layout: { lines: read.build.layout.lines },
+        entities: read.build.entities,
+    };
     const units_by_key = new Map(units.map(({ key, machines, drills, chests, inserters }) => [key, [...machines, ...drills, ...chests, ...inserters]]));
     const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => units_by_key.get(key) ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
@@ -106,6 +118,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     return {
         questions: (read?.questions ?? []).map(questionOf),
         notes,
+        ignored,
+        note_context,
         shared_lanes,
         single_item_lanes,
         research_bonuses: research?.bonuses ?? null,

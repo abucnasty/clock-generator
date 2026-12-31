@@ -27,6 +27,7 @@ const SLOW = { timeout: 10_000 };
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let beforeRead: () => Promise<void>;
 let overrideRead: ((query: Extract<EngineQuery, { kind: 'layout-read' }>) => Promise<unknown> | null) | null;
+let skip_feasible_rate = false;
 type Form = ReturnType<typeof Configuration.useConfigForm>;
 const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
 
@@ -41,6 +42,7 @@ vi.mock('@/features/configuration', async importOriginal => {
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
+        if (skip_feasible_rate && query.kind === 'target-rate-max') return null;
         if (query.kind === 'layout-read') {
             await beforeRead();
             if (overrideRead !== null) {
@@ -102,6 +104,7 @@ beforeEach(() => {
     sessionStorage.clear();
     beforeRead = async () => {};
     overrideRead = null;
+    skip_feasible_rate = false;
 });
 afterEach(() => {
     (EDITOR_PARTS as EditorPart[]).length = own_parts;
@@ -129,13 +132,18 @@ async function openFile(text: string) {
 }
 
 /** Makes a format-3.0 LayoutBuild directly from a plain list of Factorio blueprint entities */
-function buildFromEntities(entities: Record<string, unknown>[], setpoint_item: ReturnType<typeof itemRef> | null, copies = 1): LayoutBuild {
+function buildFromEntities(
+    entities: Record<string, unknown>[],
+    setpoint_item: ReturnType<typeof itemRef> | null,
+    copies = 1,
+    choices: Partial<engine.PasteChoices> = {},
+): LayoutBuild {
     const text = `0${deflateSync(Buffer.from(JSON.stringify({ blueprint: { item: 'blueprint', version: 562949958139904, entities } }))).toString('base64')}`;
     const research = cableBuild().research;
     const inputs = { research, answers: {}, setpoint: { ...(setpoint_item && { item: setpoint_item }), copies } };
     const imported = engine.importBlueprint(text, inputs, factorio_data);
     if (imported.kind === 'problem') throw new Error(imported.problem);
-    const built = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1 });
+    const built = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1, ...choices });
     if ('kind' in built) throw new Error(built.problem);
     return built;
 }
@@ -498,4 +506,123 @@ it('leads from a problem link to its entity in the picture, works in List Issues
     // Entity link in the question heading still selects in Diagram
     await click(within(questionEl('lane-item:')!).getByRole('button', { name: 'Belt 1' }));
     await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 1/ })).toBeTruthy(), SLOW);
+});
+
+it('links lowercase entity names in a real 61 gears/s refusal so each selects and centres its own entity, and links missing setpoint rate', async () => {
+    // 61 gears/s needs 122 iron plates/s; lane 1 of turbo belt 1 brings at most 120/s -> C2 refusal names "belt 1" and "machine 1"
+    skip_feasible_rate = true;
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'stack-inserter', 0.5, -0.5, { direction: 0 }),
+        at(21, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+        at(22, 'stack-inserter', 0.5, 3.5, { direction: 0 }),
+        at(23, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(30, 'infinity-chest', 1.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        at(31, 'infinity-chest', 0.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], itemRef('iron-gear-wheel'), 1, { items_per_second: 61, machines: { 1: { crafting_speed: 1000 } } });
+
+    const editor = await openBuild(build);
+    // Answer lane 1 as iron-plate and lane 2 as nothing, then run Generate so the real worker validates and returns the C2 refusal
+    await act(async () => {
+        editor().edit(setBeltAdditions(10, { lane_1: { item: itemRef('iron-plate'), lane_end: 'infinite' }, lane_2: { item: null } }));
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('lane 1 of belt 1'), SLOW);
+    expect(issuesBox()!.textContent).toContain('machine 1');
+
+    // Click "belt 1" -> selects Belt 1 and centres the camera on it
+    await click(within(issuesBox()!).getByRole('button', { name: 'Belt 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 1/ })).toBeTruthy(), SLOW);
+    const belt_camera = editor().picture()!.camera();
+
+    // Return to the register/issues column, then click "machine 1" -> selects Machine 1 and centres the camera on it
+    await act(async () => { editor().select([]); });
+    await waitFor(() => expect(issuesBox()).not.toBeNull(), SLOW);
+    await click(within(issuesBox()!).getByRole('button', { name: 'Machine 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    const machine_camera = editor().picture()!.camera();
+    expect(machine_camera.y).not.toBe(belt_camera.y);
+
+    // Setting rate to 0 shows a clickable link to the setpoint rate field even though entities exist in the build
+    await act(async () => { editor().select([]); });
+    await waitFor(() => expect(issuesBox()).not.toBeNull(), SLOW);
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '0' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(within(issuesBox()!).getByRole('button', { name: /Items per Second/i })).toBeTruthy(), SLOW);
+});
+
+it('shows the copy-spacing warning for differing copies and ignored names for unknown mod entities', async () => {
+    // 1. Two copies with differing tank requests -> unread:copy-offset warning
+    const requests = (quality: string) => ({
+        request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality, comparator: '=', count: 5 }] }] },
+    });
+    const differing_copies = buildFromEntities([
+        ...belts(1, 20, 0.5, 0.5),
+        at(31, 'bulk-inserter', 3.5, 1.5, { direction: 0 }),
+        at(32, 'tank', 3.5, 3.5, requests('rare')),
+        at(41, 'bulk-inserter', 13.5, 1.5, { direction: 0 }),
+        at(42, 'tank', 13.5, 3.5, requests('normal')),
+    ], null, 2);
+
+    await openBuild(differing_copies);
+    await waitFor(() => expect(within(issuesBox()!).getByRole('button', { name: /Show .*note/i })).toBeTruthy(), SLOW);
+    await click(within(issuesBox()!).getByRole('button', { name: /Show .*note/i }));
+    await waitFor(() => expect(issuesBox()!.textContent).toContain('The next copy stands 10 tiles east. Check Next copy stands in Configure.'), SLOW);
+
+    // 2. Paste containing unknown mod entities -> Not read line names them
+    const with_mod = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+        at(60, 'a-mod-machine', 31.5, 1.5),
+        at(61, 'a-mod-inserter', 35.5, 1.5),
+    ], itemRef('iron-gear-wheel'));
+    await openFile(JSON.stringify(with_mod));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const show_notes = await waitFor(() => within(issuesBox()!).queryByRole('button', { name: /Show .*note/i }), SLOW);
+    if (show_notes !== null) await click(show_notes);
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Not read:'), SLOW);
+    expect(issuesBox()!.textContent).toContain('a-mod-machine');
+    expect(issuesBox()!.textContent).toContain('a-mod-inserter');
+});
+
+it('distinguishes fine belt-conflict rates (1.001 vs 1.002) and keeps the chosen rate after rereading', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(10, 'turbo-transport-belt', -0.5, -1.5, { direction: 4 }),
+        at(12, 'turbo-transport-belt', 1.5, -1.5, { direction: 4 }),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('iron-gear-wheel'));
+
+    const editor = await openBuild(build);
+    await act(async () => {
+        editor().edit(setBeltAdditions(10, { lane_1: { item: itemRef('iron-plate'), supply_rate: 1.001 } }));
+        editor().edit(setBeltAdditions(12, { lane_1: { item: itemRef('iron-plate'), supply_rate: 1.002 } }));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+
+    // Join the two belts -> supply_rate conflict with two distinct buttons
+    await act(async () => {
+        editor().edit(placeEntities([{ name: 'turbo-transport-belt', position: { x: 0.5, y: -1.5 }, direction: 4 }]));
+    });
+    await waitFor(() => expect(questionEl('belt-addition:')).not.toBeNull(), SLOW);
+    const conflict_card = questionEl('belt-addition:')!;
+    expect(within(conflict_card).getByRole('button', { name: '1.001 a second' })).toBeTruthy();
+    const pick_1002 = within(conflict_card).getByRole('button', { name: '1.002 a second' });
+    await click(pick_1002);
+
+    await waitFor(() => expect(questionEl('belt-addition:')).toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const belt_entity = editor().entityOf(10)!;
+    const lane_1_rates = editor().facts.beltOf(belt_entity)?.lanes[0].stated.supply_rate;
+    expect(lane_1_rates?.map(entry => entry.value)).toEqual([1.002]);
 });

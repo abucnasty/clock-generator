@@ -1,10 +1,10 @@
 import { entityLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportNote } from 'clock-generator/browser';
 import {
-    GROUPED_NOTE, IMPORT_CAUSE_WORDS, noteText, otherLanesText, pasteCauseName, sharedLaneText, singleItemLaneTexts,
+    duplicateNoteText, GROUPED_NOTE, IMPORT_CAUSE_WORDS, noteText, notReadText, otherLanesText, pasteCauseName, sharedLaneText, singleItemLaneTexts,
 } from '@/utils/blueprintPaste';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
-import { beltLaneLabel, chestLabel } from '@/utils/entityLabel';
+import { beltLaneLabel, chestLabel, sentenceStart } from '@/utils/entityLabel';
 import type { NamedEntity } from '@/utils/entityMentions';
 import type { FocusTarget } from '@/utils/firstProblem';
 import { wholeCopiesHint } from '../model/buildState';
@@ -195,7 +195,13 @@ function entityMentionsOf(entities: readonly EditorEntity[]): NamedEntity[] {
         seen.add(key);
         const name = entity.kind === 'chest' ? chestLabel({ id: entity.id, type: entity.prototype }) : entity.label;
         if (name === null) continue;
-        names.push({ name, entity: { entity_number: entity.entity_number }, ...(entity.kind === 'inserter' && { listed: entity.id }) });
+        const generic = entity.kind === 'chest' ? entityLabel('chest', entity.id) : null;
+        names.push({
+            name,
+            entity: { entity_number: entity.entity_number },
+            listed: entity.id,
+            ...(generic !== null && generic !== name && { aliases: [generic] }),
+        });
     }
     return names;
 }
@@ -316,18 +322,19 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
 
     const notes_and_warnings: IssueItem[] = [];
     for (const issue of validation_issues) {
-        if (copies_hint !== null && issue.target?.kind === 'target-copies') continue;
+        const dest = issue.field_target ?? issue.target;
+        if (copies_hint !== null && dest?.kind === 'target-copies') continue;
         // Ground inserters have their own dedicated section from `facts.notes`
         if (issue.advisory?.kind === 'ground-inserters') continue;
         // While blocking questions or import blockers hold back rows, only setpoint problems count (as in `buildStateOf`)
-        if (issue.blocks_generation && incomplete_rows && !issue.target?.kind.startsWith('target-')) continue;
+        if (issue.blocks_generation && incomplete_rows && !dest?.kind.startsWith('target-')) continue;
         const resolved = issue.target === null ? null : entityOfTarget(issue.target, entities, validation_issues);
         const entry: IssueItem = {
             key: `validation:${issue.id}`,
             text: issue.text,
             severity: issue.severity,
             blocks: issue.blocks_generation,
-            target: resolved !== null ? { kind: 'layout-entity', entity_number: resolved.entity_number } : issue.target,
+            target: resolved !== null ? { kind: 'layout-entity', entity_number: resolved.entity_number } : dest,
             entity_number: resolved?.entity_number ?? null,
             mentions: all_mentions,
         };
@@ -396,21 +403,66 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         }
     }
 
+    const not_read = notReadText(facts.ignored, id => itemLabel(id));
+    if (not_read !== null) {
+        const has_unknown = facts.notes.some(note => note.code === GROUPED_NOTE);
+        notes_and_warnings.push({
+            key: 'ignored:not-read',
+            text: not_read,
+            severity: has_unknown ? 'warning' : 'info',
+            blocks: false,
+            target: null,
+            entity_number: null,
+            mentions: [],
+        });
+    }
+
+    const row_by_number = new Map((facts.note_context?.entities ?? []).map(entry => [entry.entity_number, entry.row]));
+    const lane_ends_shown = new Set<string>();
     for (const [index, note] of facts.notes.entries()) {
         if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
         const entity = note.entity_number === 0 ? null : entityOf(note.entity_number);
-        if (note.entity_number !== 0 && entity === null) continue;
-        const body = noteText(note);
+        if (note.entity_number !== 0 && entity === null && note.duplicate === undefined) continue;
+        if (note.duplicate !== undefined) {
+            const { summary, dropped } = duplicateNoteText(note.entity_number, note.duplicate, id => itemLabel(id));
+            notes_and_warnings.push({
+                key: `note:${index}:${note.entity_number}:${note.code}`,
+                text: [summary, ...dropped].join(' '),
+                severity: note.please_check ? 'warning' : 'info',
+                blocks: false,
+                target: entity ? { kind: 'layout-entity', entity_number: note.entity_number } : null,
+                entity_number: entity ? note.entity_number : null,
+                mentions: all_mentions,
+                please_check: note.please_check,
+            });
+            continue;
+        }
+        const context = facts.note_context === null ? undefined : {
+            pasted: facts.note_context,
+            copies: setpoint.copies,
+            row: row_by_number.get(note.entity_number),
+            entity_number: note.entity_number,
+        };
+        const body = noteText(note, context);
         if (body === '') continue;
+        if (note.code === 'unread:lane-end') {
+            const dedupe = `${note.entity_number}|${body}`;
+            if (lane_ends_shown.has(dedupe)) continue;
+            lane_ends_shown.add(dedupe);
+        }
         const subject = note.entity_number === 0 ? 'The build' : displayNameOf(entity, note.entity_number, id => itemLabel(id));
+        const text = note.code === 'unread:copy-offset' ? sentenceStart(body) : `${subject}: ${body}`;
+        const mentions = entity
+            ? [{ name: subject, entity: { entity_number: note.entity_number } }, ...all_mentions]
+            : all_mentions;
         notes_and_warnings.push({
             key: `note:${index}:${note.entity_number}:${note.code}:${note.lane ?? ''}:${note.field ?? ''}`,
-            text: `${subject}: ${body}`,
+            text,
             severity: note.please_check ? 'warning' : 'info',
             blocks: false,
             target: entity ? { kind: 'layout-entity', entity_number: note.entity_number } : null,
             entity_number: entity ? note.entity_number : null,
-            mentions: entity ? [{ name: subject, entity: { entity_number: note.entity_number } }] : all_mentions,
+            mentions,
             please_check: note.please_check,
         });
     }

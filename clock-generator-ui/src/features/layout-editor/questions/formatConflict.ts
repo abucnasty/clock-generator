@@ -1,7 +1,7 @@
-import { isItemRef, type ItemRef } from 'clock-generator/light';
+import { isItemRef, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { NOTHING, SHARING_ANSWER_TEXT } from '@/utils/blueprintPaste';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY } from '@/utils/laneFacts';
-import { formatNumberText } from '@/utils/numberText';
+import { ALL_DECIMALS, formatRateValue } from '@/utils/numberText';
 import type { BeltConflict } from '../model/facts';
 
 const CONFLICT_FIELD_LABELS: Record<BeltConflict['field'], string> = {
@@ -23,6 +23,15 @@ export function beltConflictHeading(question: BeltConflict): string {
     return `${where}: joined belts disagree on ${conflictFieldLabel(question.field)}`;
 }
 
+function asRate(value: unknown): SetpointRate | null {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'object' && value !== null && 'numerator' in value && 'denominator' in value) {
+        const { numerator, denominator } = value;
+        if (typeof numerator === 'number' && typeof denominator === 'number') return { numerator, denominator };
+    }
+    return null;
+}
+
 /** Formats one conflicting value of a joined belt in the site's own words */
 export function conflictValueText(field: BeltConflict['field'], value: unknown, itemLabel: (item: ItemRef) => string): string {
     if (value === null) return field === 'item' ? NOTHING : 'None';
@@ -36,8 +45,9 @@ export function conflictValueText(field: BeltConflict['field'], value: unknown, 
     if (field === 'sharing' && (value === 'shared' || value === 'per_copy')) {
         return SHARING_ANSWER_TEXT[value];
     }
-    if ((field === 'supply_rate' || field === 'secondary_setpoint') && typeof value === 'number') {
-        return `${formatNumberText(value, { max_decimals: 2 })} a second`;
+    if (field === 'supply_rate' || field === 'secondary_setpoint') {
+        const rate = asRate(value);
+        if (rate !== null) return `${formatRateValue(rate, { max_decimals: ALL_DECIMALS })} a second`;
     }
     if (field === 'stack_size' && typeof value === 'number') {
         return `Stack size ${value}`;

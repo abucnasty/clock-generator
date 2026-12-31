@@ -31,6 +31,8 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
     return {
         questions: [],
         notes: [],
+        ignored: [],
+        note_context: null,
         shared_lanes: [],
         single_item_lanes: [],
         research_bonuses: null,
@@ -179,6 +181,75 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         expect(issues.notes_and_warnings.map(n => n.text)).toContain('Inserter 2: it takes spoiled items first. The clock does not model spoiling.');
     });
 
+    it('surfaces ignored unknown mod entities, unread:* notes with context, and field_target setpoint navigation', () => {
+        const belt = makeEntity({ entity_number: 10, kind: 'belt', id: 1, label: 'Belt 1' });
+        const machine = makeEntity({ entity_number: 20, kind: 'machine', id: 1, label: 'Machine 1' });
+        const inserter = makeEntity({ entity_number: 30, kind: 'inserter', id: 1, label: 'Inserter 1' });
+        const by_number = new Map([[10, belt], [20, machine], [30, inserter]]);
+        const facts = makeFacts({
+            ignored: [{ name: 'a-mod-machine', count: 1 }, { name: 'a-mod-inserter', count: 2 }],
+            note_context: {
+                copy_offset: { x: 10, y: 0 },
+                belts: [{
+                    id: 1,
+                    flow_direction: 4,
+                    lanes: [
+                        { ingredient: itemRef('iron-plate'), stack_size: 4, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
+                        { ingredient: itemRef('iron-plate'), stack_size: 4, lane_end: { kind: 'unknown' }, sharing: 'shared' },
+                    ],
+                }],
+                inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }],
+                chests: [],
+                layout: { lines: [{ first: 10, belt: 1, lane_lines: [1, 2] }] as unknown as NonNullable<BuildFacts['note_context']>['layout']['lines'] },
+                entities: [
+                    { entity_number: 10, row: { list: 'belts', id: 1 } },
+                    { entity_number: 20, row: { list: 'machines', id: 1 } },
+                    { entity_number: 30, row: { list: 'inserters', id: 1 } },
+                ],
+            },
+            notes: [
+                { code: 'world:unknown-name', entity_number: 60, please_check: false },
+                { code: 'unread:copy-offset', entity_number: 0, please_check: true },
+                { code: 'unread:flow-direction', entity_number: 10, please_check: true },
+                { code: 'unread:lane-end', entity_number: 10, lane: 1, please_check: true },
+                { code: 'unread:lane-end', entity_number: 10, lane: 1, please_check: true }, // duplicate deduped
+                { code: 'unread:sharing', entity_number: 10, lane: 1, please_check: true },
+                { code: 'unread:inserter-ends', entity_number: 30, please_check: true },
+            ],
+        });
+        const issues = collectIssues({
+            entities: [belt, machine, inserter],
+            entityOf: n => by_number.get(n) ?? null,
+            facts,
+            validation_issues: [{
+                id: 'field:setpoint.items_per_second',
+                source: 'field',
+                text: 'Items per Second must be more than 0.',
+                severity: 'error',
+                blocks_generation: true,
+                target: { kind: 'validation-issue', id: 'field:setpoint.items_per_second' },
+                field_target: { kind: 'target-rate' },
+            }],
+            setpoint: { copies: 2 },
+            itemLabel,
+        });
+
+        expect(issues.problems).toHaveLength(1);
+        expect(issues.problems[0].target).toEqual({ kind: 'target-rate' });
+
+        const note_texts = issues.notes_and_warnings.map(n => n.text);
+        expect(note_texts).toEqual([
+            'Not read: 1 × a-mod-machine, 2 × a-mod-inserter.',
+            'The next copy stands 10 tiles east. Check Next copy stands in Configure.',
+            'Belt 1: items flow east. Check Flow direction in the Layout view.',
+            'Belt 1: lane 1 has a dead end. Check Lane end in the Layout view.',
+            'Belt 1: each copy has its own lane 1. Check Sharing in the Layout view.',
+            'Inserter 1: takes from Belt 1 and drops into Machine 1. Check Source and Destination in the Layout view.',
+        ]);
+        // unread:inserter-ends carries mentions for Inserter 1, Belt 1, and Machine 1
+        expect(issues.notes_and_warnings[5].mentions.map(m => m.name)).toEqual(expect.arrayContaining(['Inserter 1', 'Belt 1', 'Machine 1']));
+    });
+
     it('paints a distinct blue dashed ground-pickup mark and circular i badge in questionsLayerOf', () => {
         const inserter = makeEntity({ entity_number: 5, kind: 'inserter', id: 2, label: 'Inserter 2' });
         const facts = makeFacts({ notes: [{ code: 'inserter-left-out:ground-pickup', entity_number: 5, please_check: false }] });
@@ -220,7 +291,10 @@ describe('formatConflict', () => {
         expect(conflictValueText('item', itemRef('iron-plate'), itemLabel)).toBe('iron-plate');
         expect(conflictValueText('item', null, itemLabel)).toBe('Nothing');
         expect(conflictValueText('supply_rate', 30, itemLabel)).toBe('30 a second');
+        expect(conflictValueText('supply_rate', 1.001, itemLabel)).toBe('1.001 a second');
+        expect(conflictValueText('supply_rate', 1.002, itemLabel)).toBe('1.002 a second');
         expect(conflictValueText('secondary_setpoint', 12.5, itemLabel)).toBe('12.5 a second');
+        expect(conflictValueText('secondary_setpoint', { numerator: 10, denominator: 3 }, itemLabel)).toBe('10/3 a second');
         expect(conflictValueText('lane_end', 'dead_end', itemLabel)).toBe('Dead end');
         expect(conflictValueText('sharing', 'per_copy', itemLabel)).toBe('No, each copy has its own');
         expect(conflictValueText('stack_size', 4, itemLabel)).toBe('Stack size 4');

@@ -573,7 +573,7 @@ export function ConfigImportExport({
             return;
         }
         retireEntry();
-        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts), leftOutOverridesNotice(overrides));
+        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts), leftOutOverridesNotice(overrides, opened.advanced));
     };
 
     const handleCancelImport = retireEntry;
