@@ -203,7 +203,7 @@ function markWindows(marks: Uint8Array, { hands, parts }: InserterStarts, length
 
 /**
  * The windows that let each inserter start on its ticks. An inserter at a belt gets a window as long as its swing less 2
- * ticks, every other one a window of `length` ticks. Drills get none (see `madeClock`).
+ * ticks, every other one a window of `length` ticks. Drills get none here; `madeClock` adds windows for drills into chests and drills into machines.
  */
 export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pick<BuildModel, "inserters">,
     cycle_ticks: number, length: number): Record<string, TickRange[]> {

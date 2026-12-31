@@ -1,4 +1,4 @@
-import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from '../search';
+import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf, type PrismClockCounts, type PrismClockEstimate } from '../search';
 import { sameItem } from '../../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from '../generate/output-swing-pass';
 import type { TargetCounts, Config } from '../../config';
@@ -23,6 +23,7 @@ import { inserterSignalsOf } from '../generate/tighten-verified-clock';
 import { TargetProductionRate } from '../generate/target-production-rate';
 import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from '../assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, StrategyId, StrategyRef } from '../clock/clock-strategy';
+import type { MachineDrillFallbackFailure } from '../clock/enable-control-router';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from '../clock/strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from '../explain/why-not-stable';
@@ -81,6 +82,10 @@ export interface ClockAlternative {
      * can leave them out; absent where the description has none
      */
     shared_lane_loss_note?: string;
+    /** Prism 1.0 counts over the same starts as Axiom and exported clock wiring; null when required counts are missing. */
+    prism_counts?: PrismClockCounts | null;
+    /** Prism 1.0 cost estimate in ns per tick for one copy; null when counts are missing. */
+    prism_estimate?: PrismClockEstimate | null;
     result: BlueprintGenerationResult;
 }
 
@@ -371,6 +376,11 @@ export interface AlternativeDefinition {
      * chestDrillFallbackConfig). Absent where the generator makes no such windows.
      */
     chest_drill_fallbacks?: (() => AlternativeDefinition | undefined)[];
+    /**
+     * The same alternative with planned windows of drills into machines a tick longer, then with those drills always
+     * enabled: tried in turn when the clock is not stable under the full verdict or an attempt throws.
+     */
+    machine_drill_fallbacks?: ((failed_checks?: readonly MachineDrillFallbackFailure[]) => AlternativeDefinition | undefined)[];
     /**
      * The same alternative with the windows of the takers that open together shared (`shared_windows` of
      * GenerateClockOptions), made when this one is a clock of the grouped hands rule. Throws or gives nothing where

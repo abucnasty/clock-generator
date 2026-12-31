@@ -8,9 +8,8 @@ import { OpenRange } from '../../data-types';
 import { Entity, handSizeFor, type ReadableEntityRegistry } from '../../entities';
 import { Logger, default_logger } from '../../common/logger';
 import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
-import { wakeUpsOfCounts, wakeUpsOfStock } from '../wake-ups/wake-ups';
-import { countedInserters, inserterEnds, type CountedInserter } from '../wake-ups/inserter-counters';
-import { wakeCountOver, wakeCountRequestOf, type WakeCount } from '../wake-ups/wake-count';
+import { countedInserters, type CountedInserter, type InserterCounters } from '../wake-ups/inserter-counters';
+import { longRunCounts, wakeCountRequestOf, type WakeCount } from '../wake-ups/wake-count';
 import {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
     attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
@@ -31,7 +30,7 @@ import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
-import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
+import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, meanInserterCounters, rememberStartCounters, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
@@ -647,10 +646,11 @@ export function wakeUpsFromStartsOf(
         return null;
     }
     const windows = withChestDrillWindows(check_config, windowMap(clock_windows), window_cycle_ticks);
-    const ends = inserterEnds(check_config);
+    const counted = countedInserters(check_config);
     const repeat = subtickClockForWindowCycle(window_cycle_ticks, swings.exact_window_cycle);
     const bin = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks : repeat?.window_cycle_ticks ?? null;
     const quiet = quietLogger(logger);
+    const per_start_counters: InserterCounters[] = [];
     const figureAt = (place: number): number | null => {
         const standing = place === 0 ? windows
             : new Map(Array.from(windows, ([key, ranges]) => [key, rotateRanges(ranges, place, window_cycle_ticks)] as const));
@@ -660,13 +660,18 @@ export function wakeUpsFromStartsOf(
             return null;
         }
         const span = long_run.rateObservation(bin);
-        const { stock, from_tick, to_tick } = span;
-        const ticks = to_tick - Math.max(1, from_tick);
-        const counted = wakeCountOver(long_run.wake_count?.count, span);
-        return ticks <= 0 ? null : (counted !== undefined ? wakeUpsOfCounts(ticks, counted.inserters, [])
-            : wakeUpsOfStock({ ...stock, ticks: to_tick }, ends, from_tick)).wake_ups_per_minute;
+        const ticks = span.to_tick - Math.max(1, span.from_tick);
+        if (ticks <= 0) return null;
+        const measured = longRunCounts(span, check_config, long_run.wake_count, counted);
+        per_start_counters.push(measured.counters);
+        return measured.wake_ups.wake_ups_per_minute;
     };
-    return wakeUpsFromStarts(window_cycle_ticks, figureAt);
+    const from_starts = wakeUpsFromStarts(window_cycle_ticks, figureAt);
+    if (from_starts !== null) {
+        const mean = meanInserterCounters(per_start_counters);
+        if (mean !== null) rememberStartCounters(from_starts, mean);
+    }
+    return from_starts;
 }
 
 /**

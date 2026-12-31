@@ -31,9 +31,17 @@ export {
 } from "./rank";
 export { TARGET_RATE_TOLERANCE, ROUNDED_CLOCK_MAX_FAST, roundedRateAllowed, rankingOf, selectableAsStable, findFailedClause, findQualification, type ClockRanking, type RoundedClock, type FindTopology, type FindFailedClause, type FindQualification } from "./verification/eligibility";
 export {
-    RANKING_MODEL, isKnownRankingModel,
-    type OrdinaryRankingModelId, type PreferenceModel, type RankingModelIdentity,
+    RANKING_MODEL, PRISM_RANKING_MODEL, RANKING_MODELS, isKnownRankingModel, rankingModelOf,
+    type OrdinaryRankingModelId, type PrismRankingModelId, type RankingModelId, type PreferenceModel, type RankingModelIdentity, type SemanticVersion,
 } from "./models/ordinary";
+export {
+    PRISM_1_0_PRICES, PRISM_1_0_UNPRICED_ITEMS, estimatePrismClock, rankFinishedList,
+    type FinishedListClock, type FinishedListReason, type PrismBorrowedCount, type PrismBorrowedEstimate,
+    type PrismClockCounts, type PrismClockEstimate, type PrismCountUnit, type PrismDisputedPartId,
+    type PrismEstimatePart, type PrismPartId, type PrismPickUncertainty, type PrismPriceReversal,
+    type PrismPriceRule, type PrismUnpricedDifference, type PrismUnpricedItem, type PrismUnpricedItemId,
+    type PrismUnpricedRule, type RankedFinishedList,
+} from "./models/prism";
 export { wakeLessFallbacksToRun, smallerAfterParent } from "./ordinary/gates";
 export { stagesFor } from "./ordinary/stages";
 export {

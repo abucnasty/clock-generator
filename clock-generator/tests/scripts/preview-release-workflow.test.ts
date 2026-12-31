@@ -19,11 +19,43 @@ describe('preview-release.yml', () => {
         for (const id of ['build', 'upload']) expect(jobs[id].if, id).toContain("github.ref == 'refs/heads/master'");
     });
 
-    it('builds the branch without environment, secrets or cache', () => {
+    it('builds the branch without environment, secrets or cache saves, staging master helpers to restore exact master keys', () => {
+        const expected_modules_restore = read('test.yml').steps('ui-shards').find(item => item.id === 'modules')!.with;
         expect(jobs.build.environment).toBeUndefined();
         expect(source('build').body).not.toMatch(/secrets\./);
-        expect(uses('build')).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7']);
+        expect(uses('build')).toEqual([
+            'actions/checkout@v7',
+            'actions/checkout@v7',
+            'actions/setup-node@v7',
+            'actions/cache/restore@v6',
+            'actions/cache/restore@v6',
+            'actions/upload-artifact@v7',
+        ]);
         expect(JSON.stringify(env)).not.toContain('secrets');
+        const [helper_checkout, branch_checkout] = steps('build').filter(item => item.uses === 'actions/checkout@v7');
+        expect(helper_checkout.with).toEqual({
+            path: '.preview-helpers',
+            'sparse-checkout': '.github/scripts',
+            'sparse-checkout-cone-mode': false,
+            'persist-credentials': false,
+        });
+        expect(branch_checkout.with).toEqual({
+            ref: 'refs/heads/${{ inputs.branch }}',
+            'persist-credentials': false,
+        });
+        expect(step('build', 'Stage preview build helpers').run).toContain('$RUNNER_TEMP/preview-scripts');
+        expect(step('build', 'Shipping WASM cache key').run).toBe('"$RUNNER_TEMP/preview-scripts/preview-build.sh" key');
+        const wasm_restore = step('build', 'Restore shipping WASM');
+        expect(wasm_restore.with).toEqual({
+            path: 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm',
+            key: '${{ steps.wasm-key.outputs.key }}',
+        });
+        expect(wasm_restore.with).not.toHaveProperty('restore-keys');
+        const modules_restore = step('build', 'Restore node_modules');
+        expect(modules_restore.with).toEqual(expected_modules_restore);
+        expect(modules_restore.with).not.toHaveProperty('restore-keys');
+        expect(source('build').body).not.toContain('SIMULATOR_BUILD');
+        expect(step('build', 'Build').run).toBe('PREVIEW_COMMIT="${COMMIT::7}" "$RUNNER_TEMP/preview-scripts/preview-build.sh" build');
     });
 
     it('uploads from master, with the files of the branch outside the checkout', () => {
