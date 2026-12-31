@@ -215,7 +215,7 @@ it('edits a belt and its lanes through General, Lanes, and Connections, preserve
     await waitFor(() => expect(inSettings().getByText('input belt')).toBeTruthy(), SLOW);
     expect(inSettings().getByText('Strategy')).toBeTruthy();
     expect(inSettings().getByText('Normal')).toBeTruthy();
-    await chooseSelectOption(inSettings(), 'Line tier', /Blue/);
+    await chooseSelectOption(inSettings(), 'Belt type', /Blue/);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect([1, 2, 3].map(n => savedEntity(n).prototype)).toEqual(['express-transport-belt', 'express-transport-belt', 'express-transport-belt']);
     await act(async () => { now().undo(); });
@@ -318,7 +318,7 @@ it('edits a belt and its lanes through General, Lanes, and Connections, preserve
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { item?: null }>)['1']?.item).toBeNull();
     expect((savedEntity(2).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(1.05);
-    expect(lane1_sec.getByText(/this lane is stated as empty/i)).toBeTruthy();
+    expect(lane1_sec.getByText(/this lane is set to empty/i)).toBeTruthy();
     expect(lane1_sec.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
 
     // Reload preserves ALL stated fields (empty item, stack_size, supply_rate, lane_end)
@@ -326,7 +326,7 @@ it('edits a belt and its lanes through General, Lanes, and Connections, preserve
     await selectEntity(reloaded, 2);
     await openTab('Lanes');
     const lane1_reloaded = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
-    expect(lane1_reloaded.getByText('Stated as empty')).toBeTruthy();
+    expect(lane1_reloaded.getByText('Set to empty')).toBeTruthy();
     expect((savedEntity(1).lanes as Record<string, { item?: null }>)['1']?.item).toBeNull();
     expect((savedEntity(2).lanes as Record<string, { stack_size?: number; supply_rate?: number; lane_end?: string }>)['1']).toMatchObject({
         stack_size: 2,
@@ -437,7 +437,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                 return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 } }, target: 1 };
             },
             general: async check => {
-                await chooseSelectOption(inSettings(), 'Line tier', /Express|Blue/);
+                await chooseSelectOption(inSettings(), 'Belt type', /Express|Blue/);
                 await check('tier -> express', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'express-transport-belt' })));
             },
         },
@@ -455,7 +455,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
             general: async check => {
                 expect(inSettings().queryByRole('combobox', { name: 'Direction' })).toBeNull();
                 expect(inSettings().getByText(/Reverse belt/i)).toBeTruthy();
-                await chooseSelectOption(inSettings(), 'Line tier', /Red/);
+                await chooseSelectOption(inSettings(), 'Belt type', /Red/);
                 await check('tier -> fast', entities =>
                     withEntity(withEntity(entities, 1, ent => ({ ...ent, prototype: 'fast-underground-belt' })), 2, ent => ({ ...ent, prototype: 'fast-underground-belt' })));
             },
@@ -469,7 +469,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                 return { build: { ...b, setpoint: { ...b.setpoint, copies: 2 } }, target: 1 };
             },
             general: async check => {
-                await chooseSelectOption(inSettings(), 'Line tier', /Blue/);
+                await chooseSelectOption(inSettings(), 'Belt type', /Blue/);
                 await check('tier -> express', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'express-splitter' })));
             },
         },
@@ -484,7 +484,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
             general: async check => {
                 await chooseSelectOption(inSettings(), 'Direction', /Output/);
                 await check('loader type -> output + turn 180', entities => withEntity(entities, 1, ent => ({ ...ent, type: 'output', direction: 12 })));
-                await chooseSelectOption(inSettings(), 'Line tier', /Red/);
+                await chooseSelectOption(inSettings(), 'Belt type', /Red/);
                 await check('tier -> fast', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'fast-loader' })));
             },
         },
@@ -550,7 +550,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
         const sec2 = lane2().getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 2' });
         await act(async () => { fireEvent.change(sec2, { target: { value: '3' } }); fireEvent.blur(sec2); });
         await check('lane 2 secondary_setpoint -> 3', entities => setLane(entities, target, '2', { secondary_setpoint: 3 }));
-        expect(lane2().getByText(/this lane is stated as empty/i)).toBeTruthy();
+        expect(lane2().getByText(/this lane is set to empty/i)).toBeTruthy();
 
         if (entry.kind === 'transport-belt') {
             await openTab('General');
@@ -563,7 +563,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
         expectExactEntities(savedBuild(), expected_entities);
         await selectEntity(now, target);
         await openTab('Lanes');
-        expect(lane2().getByText('Stated as empty')).toBeTruthy();
+        expect(lane2().getByText('Set to empty')).toBeTruthy();
 
         cleanup();
         (EDITOR_PARTS as EditorPart[]).length = own_parts;

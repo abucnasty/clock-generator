@@ -88,7 +88,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 }
 
 function EndIcon({ end }: { end: End }) {
-    const name = end.type === 'belt' ? 'turbo-transport-belt' : end.type === 'chest' ? 'steel-chest' : end.type === 'drill' ? 'electric-mining-drill' : end.recipe ?? 'assembling-machine-3';
+    const name = end.type === 'belt' ? 'turbo-transport-belt' : end.type === 'chest' ? end.chest ?? 'steel-chest' : end.type === 'drill' ? 'electric-mining-drill' : end.recipe ?? 'assembling-machine-3';
     return <FactorioIcon name={name} recipe={end.recipe !== undefined} with_quality size={15} alt="" />;
 }
 

@@ -352,11 +352,12 @@ export function nextConflict(
 
 // ---- the words, in one place
 
-export const BUILDS_HEADING = 'Your configurations';
+export const BUILDS_HEADING = 'Your builds';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab. Your next edit here will save over that change.';
 export const LOAD_OTHER_TAB_LABEL = "Load the other tab's version";
 export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.';
 export const DELETED_ELSEWHERE_MESSAGE = 'This build was deleted in another tab. It is still open here, and your next edit saves it again.';
+export const SAVED_AGAIN_MESSAGE = 'This build is saved in this browser again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
@@ -373,7 +374,7 @@ export const REFUSED_BUILD_LABELS: Readonly<Partial<Record<SavedBuildProblem, st
     retired: 'uses a setting this version removed',
 };
 
-/** What Your configurations says below such a build, which it cannot open: the sentence of this build, or else the general words */
+/** What Your builds says below such a build, which it cannot open: the sentence of this build, or else the general words */
 export function refusedBuildText({ problem, text }: { problem: SavedBuildProblem; text: string }): string | undefined {
     return formatSentenceOfText(text) ?? REFUSED_BUILD_LABELS[problem];
 }

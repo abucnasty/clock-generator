@@ -103,7 +103,7 @@ function LaneStackSizeField({
         return <Box id={beltOverrideFieldId('stack_size', lane)} sx={{ minWidth: 0 }}>
             <UnusedBeltCard
                 field={`lane-${lane}-stack_size`}
-                label={`Stack size: ${stated ?? 'stated'}`}
+                label={`Stack size: ${stated ?? 'set'}`}
                 reason="Not used by this build."
                 tiles={values[0]?.tiles}
                 selected_tile={entity.entity_number}
@@ -205,7 +205,7 @@ function LaneRateSettingField({
         return <Box id={beltOverrideFieldId(field, lane)} sx={{ minWidth: 0 }}>
             <UnusedBeltCard
                 field={`lane-${lane}-${field}`}
-                label={`${label}: ${stated !== undefined ? formatBeltRate(stated) : 'stated'}`}
+                label={`${label}: ${stated !== undefined ? formatBeltRate(stated) : 'set'}`}
                 reason={unused_reason}
                 tiles={values[0]?.tiles}
                 selected_tile={entity.entity_number}
@@ -228,7 +228,7 @@ function LaneRateSettingField({
             input_aria_label={`${label}, ${owner_name}`}
             value={stated}
             capacity={is_override ? (calculated ?? undefined) : undefined}
-            placeholder={!is_override || calculated === null ? 'Not stated' : undefined}
+            placeholder={!is_override || calculated === null ? 'Not set' : undefined}
             shrink_label
             field_disabled={disabled}
             described_by={described_by}
@@ -364,12 +364,12 @@ function BeltLaneSection({
             <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Lane {lane}</Typography>
             {!item_is_set && read_item !== null && (
                 <Typography variant="caption" color="textSecondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                    Found by read: <GameName id={read_item} icon_size={16} />
+                    Automatic: <GameName id={read_item} icon_size={16} />
                 </Typography>
             )}
             {is_stated_empty && (
                 <Typography data-lane-empty="" variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
-                    Stated as empty
+                    Set to empty
                 </Typography>
             )}
         </Box>
@@ -410,7 +410,7 @@ function BeltLaneSection({
                         input_aria_label={`Item, ${owner_name}`}
                         value={is_known_stated_item ? item_stated : is_stated_empty ? null : read_item}
                         placeholder={is_stated_empty
-                            ? 'Stated as empty'
+                            ? 'Set to empty'
                             : is_unknown_stated_item
                                 ? rawItemDisplay(item_stated, itemLabel)
                                 : 'Not known yet'}
@@ -480,7 +480,7 @@ function BeltLaneSection({
             {unused.lane_end ? (
                 <UnusedBeltCard
                     field={`lane-${lane}-lane_end`}
-                    label={`Lane end: ${end_stated === undefined ? 'stated' : LANE_FACT_COPY.ends[end_stated]}`}
+                    label={`Lane end: ${end_stated === undefined ? 'set' : LANE_FACT_COPY.ends[end_stated]}`}
                     reason={unusedLaneReason('lane_end', stated.item, has_secondary)}
                     tiles={end_values[0]?.tiles}
                     selected_tile={entity.entity_number}
@@ -519,7 +519,7 @@ function BeltLaneSection({
                 {unused.sharing ? (
                     <UnusedBeltCard
                         field={`lane-${lane}-sharing`}
-                        label={`Sharing: ${sharing_stated === undefined ? 'stated' : LANE_FACT_COPY.sharings[sharing_stated]}`}
+                        label={`Sharing: ${sharing_stated === undefined ? 'set' : LANE_FACT_COPY.sharings[sharing_stated]}`}
                         reason="Not used by this build."
                         tiles={sharing_values[0]?.tiles}
                         selected_tile={entity.entity_number}

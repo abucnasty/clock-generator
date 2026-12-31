@@ -57,20 +57,20 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
     return <Box onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setEmptyDraft(false);
     }} sx={{ display: 'flex', flexDirection: compact ? 'row' : 'column', flexWrap: 'wrap', alignItems: compact ? 'flex-start' : 'stretch', gap: 1.5, minWidth: 0 }}>
-        <FormControlLabel label="Override stack size" sx={{ m: 0 }} control={<Checkbox
+        <FormControlLabel label="Override hand size" sx={{ m: 0 }} control={<Checkbox
             checked={overriding}
-            slotProps={{ input: { 'aria-label': `Override stack size, ${label}` } }}
+            slotProps={{ input: { 'aria-label': `Override hand size, ${label}` } }}
             onChange={(_, checked) => {
                 setEditingUnknown(checked && !known_capacity);
                 setEmptyDraft(false);
                 if (!checked) onChange?.(undefined);
                 else if (known_capacity) onChange?.(automatic_size);
             }} />} />
-        <StackSizeField id={id} disabled={!overriding}
+        <StackSizeField id={id} label="Hand size" disabled={!overriding}
             value={overriding ? empty_draft ? null : value.stack_size ?? null : known_capacity ? automatic_size : null}
             placeholder={known_capacity ? undefined : 'Unavailable'}
             helper_text={known_capacity ? undefined
-                : overriding ? 'Capacity unavailable for this type. Enter a stack size.' : 'Capacity unavailable for this inserter type.'}
+                : overriding ? 'Capacity unavailable for this type. Enter a hand size.' : 'Capacity unavailable for this inserter type.'}
             onValueChange={n => {
                 // Keep the field blank while replacing text, retaining the last committed override.
                 setEmptyDraft(n === null);

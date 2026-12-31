@@ -1,7 +1,7 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildTitles, classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildTitles, classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, SAVED_AGAIN_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
@@ -220,7 +220,7 @@ export function useOpenBuild(storage: BuildStorage) {
             }),
             (e) => complete(() => {
                 console.warn('Failed to check the config from localStorage:', e);
-                setLoadError(e instanceof Error ? e.message : 'Failed to check the saved configuration');
+                setLoadError(e instanceof Error ? e.message : 'Failed to check the saved build');
             }),
         );
         return () => {
@@ -268,6 +268,8 @@ export function useOpenBuild(storage: BuildStorage) {
             // deleted in another tab: this edit lists it again
             deleted_elsewhere_ref.current = false;
             commitIndex((saved) => upsertBuild(saved, { ...own, item }), { force: true });
+            // in the place of the message that it was deleted
+            notify({ text: SAVED_AGAIN_MESSAGE });
         } else if (own && !sameItem(own.item, item)) {
             // the menu names a build after its target recipe without reading it: the index keeps a copy
             commitIndex((saved) => setBuildItem(saved, current.id, item));
@@ -413,10 +415,11 @@ export function useOpenBuild(storage: BuildStorage) {
             deleted_elsewhere_ref.current = false;
             storage.saveBuild(own.id, serializeConfig(form_ref.current));
             commitIndex((saved) => upsertBuild(saved, { ...own, name }), { force: true });
+            notify({ text: SAVED_AGAIN_MESSAGE });
             return;
         }
         commitIndex((saved) => renameIndexBuild(saved, own.id, name));
-    }, [ownMeta, storage, commitIndex]);
+    }, [ownMeta, storage, notify, commitIndex]);
 
     const deleteBuild = useCallback(async (beforeApply?: () => void) => {
         const load = beginLoad();

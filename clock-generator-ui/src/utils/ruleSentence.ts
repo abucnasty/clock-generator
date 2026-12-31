@@ -28,7 +28,7 @@ export const RULE_COPY = {
     legend: (entity_type: EntityType) => `Choose when this ${entityNoun(entity_type)} is switched on.`,
     sentenceLabel: 'In words',
     blueprintLabel: 'In the blueprint',
-    auto: 'Auto: the generator decides when it is on.',
+    auto: 'Automatic: the generator decides when it is on.',
     always: 'On all the time.',
     noWindows: 'No enable windows yet.',
     noWindowsTyped: 'No enable windows yet: enter a start and an end tick.',
@@ -96,7 +96,7 @@ function valueText(value: ValueReference, itemLabel: ItemLabel): string {
         case ValueReferenceType.HAND_QUANTITY:
             return value.item_name ? `${nameInSentence(itemLabel(value.item_name))} in its hand` : 'items in its hand';
         case ValueReferenceType.INSERTER_STACK_SIZE:
-            return 'its stack size';
+            return 'its hand size';
         case ValueReferenceType.MACHINE_STATUS:
             return `${END_NAMES[value.entity].the} status`;
     }

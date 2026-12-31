@@ -38,7 +38,7 @@ export function BeltNews() {
         if (last === null || last.before[0].facts.questions === facts.questions) return;
         joining.current = null;
         const joined = joinedEnds(last.before, now, last.placed).map(({ lane, value, belt }) =>
-            `The end of lane ${lane} is stated as "${LANE_FACT_COPY.ends[value]}". That now counts for the whole of ${entityOf(belt.tiles[0])?.label ?? 'the belt'}, with all that is joined to it.`);
+            `The end of lane ${lane} is set to "${LANE_FACT_COPY.ends[value]}". That now counts for the whole of ${entityOf(belt.tiles[0])?.label ?? 'the belt'}, with all that is joined to it.`);
         if (joined.length > 0) notify({ severity: 'warning', text: [...last.words, ...joined].join(' ') });
     }, [build, facts, scene, entities, entityOf, notify]);
     return null;

@@ -7,7 +7,7 @@ import { windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
 import { normalizeWindows, opensOncePerCycle, untilOf } from '@/utils/wakeWindows';
 import { sentenceStart } from '@/utils/entityLabel';
-import { chestConfigItems } from '@/utils/configForm/formData';
+import { chestConfigItems, chestTypeIcon } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 
@@ -49,7 +49,7 @@ export function barLabel(bar: Bar, own?: { start: number; end: number }): string
     return own && own.start !== bar.start ? `${bar.text}, ${ticks} (ticks ${own.start}–${own.end - 1} of its period, repeated)` : `${bar.text}, ${ticks}`;
 }
 
-export interface End { type: string; id: number; key: string; recipe?: RecipeRef }
+export interface End { type: string; id: number; key: string; recipe?: RecipeRef; chest?: string }
 
 export type RowKind = 'inserter' | 'drill' | 'machine';
 
@@ -91,7 +91,8 @@ function endOf(config: Config | null | undefined, end: { type: string; id: numbe
         const recipe = config?.machines?.find(machine => machine.id === end.id)?.recipe;
         return { type: 'machine', id: end.id, key: recipe ? `machine:${recipe.name}:${recipe.quality}` : `machine:${end.id}`, recipe };
     }
-    return { type: end.type, id: end.id, key: `${end.type}:${end.id}` };
+    const chest = end.type === 'chest' ? config?.chests?.find(it => it.id === end.id) : undefined;
+    return { type: end.type, id: end.id, key: `${end.type}:${end.id}`, ...(chest && { chest: 'prototype' in chest && chest.prototype || chestTypeIcon(chest.type) }) };
 }
 
 const idOf = (id: string | undefined) => id ? { type: id.split(':')[0], id: Number(id.split(':')[1]) } : undefined;

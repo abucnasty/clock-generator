@@ -20,7 +20,7 @@ const VALUE_TYPES = [
     { value: ValueReferenceType.CRAFTING_PROGRESS, label: 'Crafting progress %' },
     { value: ValueReferenceType.BONUS_PROGRESS, label: 'Bonus progress %' },
     { value: ValueReferenceType.HAND_QUANTITY, label: 'Items in hand' },
-    { value: ValueReferenceType.INSERTER_STACK_SIZE, label: 'Stack size' },
+    { value: ValueReferenceType.INSERTER_STACK_SIZE, label: 'Hand size' },
 ] as const;
 
 type SourceSinkType = typeof TargetType[keyof typeof TargetType];

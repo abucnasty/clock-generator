@@ -119,7 +119,7 @@ export function BulkEditBar({ selected, filters_only = false, total, priority_id
             <Button variant="outlined" color="inherit" size="small" onClick={() => onApply({ filters: undefined }, 'auto-filters')}>Use Automatic for {selected.length}</Button>
         </> : <>
         <Box sx={{ display: 'flex', alignItems: 'start', gap: 1 }}>
-            <StackSizeField defer_validation value={stack} onValueChange={value => setStack(value)} placeholder="Automatic"
+            <StackSizeField label="Hand size" defer_validation value={stack} onValueChange={value => setStack(value)} placeholder="Automatic"
                 preserve_input_on_blur problem={!valid_stack ? 'Enter a whole number of at least 1, or clear for Automatic.' : undefined} sx={{ width: 130 }} />
             <Button variant="outlined" color="inherit" size="small" onClick={() => onApply({ stack_size: stack ?? undefined }, 'stack')} disabled={!valid_stack}>Set</Button>
         </Box>
@@ -128,7 +128,7 @@ export function BulkEditBar({ selected, filters_only = false, total, priority_id
             setFilterDraftEdited(false);
             setFiltersAnchor(event.currentTarget);
         }} aria-haspopup="dialog" aria-expanded={filters_anchor !== null} aria-controls={filters_anchor ? filters_id : undefined}>Filters…</Button>
-        <Button variant="outlined" color="inherit" size="small" onClick={() => setRuleOpen(true)}>Enable control override…</Button>
+        <Button variant="outlined" color="inherit" size="small" onClick={() => setRuleOpen(true)}>Enabled override…</Button>
         </>}
         </Box>
         <Popover open={filters_anchor !== null} anchorEl={filters_anchor} onClose={closeFilters}

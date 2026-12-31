@@ -13,7 +13,7 @@ export interface Replacement {
 
 /** More tiles than any underground belt reaches and any entity is wide */
 const APART = 1000;
-const TWO_VALUES = 'The belts here have different values stated, and what you place can keep only one of them. Give them the same values first, or remove one of them.';
+const TWO_VALUES = 'The belts here have different values set, and what you place can keep only one of them. Give them the same values first, or remove one of them.';
 
 /** What is stated on some tiles, as a change that states it; null where that is nothing, and `different` where one field has two values */
 function patchOf(tiles: readonly { number: number; belt: StatedBelt }[]): BeltPatch | 'different' | null {
