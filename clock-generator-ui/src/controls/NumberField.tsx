@@ -287,6 +287,8 @@ export function NumberField({
                                         '& button': {
                                             py: 0,
                                             flex: 1,
+                                            minWidth: 0,
+                                            minHeight: 0,
                                             borderRadius: 0.5,
                                         },
                                     }}

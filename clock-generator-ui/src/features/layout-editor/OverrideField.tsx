@@ -1,4 +1,5 @@
-import { Box, Link, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { useId, useState, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from './editorPart';
@@ -66,9 +67,9 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
                 <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                     Override{calculated !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {textOf(calculated)}</Box>}
                 </Typography>
-                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
+                <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
                     {calculated === null ? 'Reset' : `Reset to ${textOf(calculated)}`}
-                </Link>
+                </ActionLink>
             </Box>}
         </Box>
     );

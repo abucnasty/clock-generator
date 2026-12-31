@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { Box, Button, Chip, Link, Typography } from '@mui/material';
+import { Box, Button, Chip, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import type { ItemRef, LayoutEdit } from 'clock-generator/light';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -74,7 +75,7 @@ function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: 
     }}>
         <Typography variant="body2" component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>
             {has_target_link && item.target !== null
-                ? <Link component="button" type="button" variant="inherit" color="inherit" sx={{ textAlign: 'left' }} onClick={() => onGoTarget(item.target!)}>{item.text}</Link>
+                ? <ActionLink variant="inherit" color="inherit" sx={{ textAlign: 'left' }} onClick={() => onGoTarget(item.target!)}>{item.text}</ActionLink>
                 : <LinkedText text={item.text} matches={matches} />}
         </Typography>
         {item.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}

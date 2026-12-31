@@ -6,9 +6,6 @@ import { tokensFor, type ResolvedColorScheme, type ThemeTokens } from './tokens'
 /** A role of `tokens.ts` as an MUI palette colour, including the resolved text on its filled shades */
 const paletteColor = ({ main, light, dark, on }: ThemeTokens['role'][keyof ThemeTokens['role']]) => ({ main, light, dark, contrastText: on });
 
-/** Minimum height (px) for tappable controls below `md` (900 px). */
-const TOUCH_TARGET_PX = 40;
-
 /**
  * The Factorio look and the colour roles, on top of MUI's components: flat surfaces (each exactly its token), title bars,
  * square chips, quiet cancel and delete controls, and the control lines at 3:1
@@ -28,25 +25,6 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
                         outlineOffset: -1,
                     },
                 }),
-                // Below `md` (900 px), give every tappable control — including dialogs and menus in MUI portals —
-                // at least 40 px height (and icon buttons 40 px width). Named exceptions:
-                // - `.MuiCheckbox-root`, `.MuiRadio-root`, `.MuiSwitch-switchBase`: keep native control shapes
-                //   (their wrapping `.MuiFormControlLabel-root` gets 40 px instead).
-                // - `.MuiLink-root`: inline text links keep text height.
-                // - `.MuiInputAdornment-root .MuiIconButton-root`: vertical +/- steppers inside a 40 px NumberField
-                //   split the field height (20 px each) so the field does not double to 80 px.
-                [theme.breakpoints.down('md')]: {
-                    'html body .MuiButton-root, html body .MuiToggleButton-root, html body .MuiIconButton-root, html body .MuiTab-root, html body .MuiMenuItem-root, html body .MuiFormControlLabel-root, html body .MuiButtonBase-root:not(.MuiCheckbox-root):not(.MuiRadio-root):not(.MuiSwitch-switchBase):not(.MuiLink-root), html body .react-flow__controls-button': {
-                        minHeight: TOUCH_TARGET_PX,
-                    },
-                    'html body .MuiIconButton-root, html body .react-flow__controls-button': {
-                        minWidth: TOUCH_TARGET_PX,
-                    },
-                    'html body .MuiInputAdornment-root .MuiIconButton-root': {
-                        minHeight: 0,
-                        minWidth: 0,
-                    },
-                },
             },
         },
         // the dark theme lightens every raised surface with a white gradient; off, so each surface is its token and every

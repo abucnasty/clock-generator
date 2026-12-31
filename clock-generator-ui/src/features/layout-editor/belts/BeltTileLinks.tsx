@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { Box, Button, Link, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { useGameNames } from '@/hooks/useGameNames';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
@@ -85,21 +86,21 @@ export function BeltOverrideFooter({ status_id, calc_text, onReset }: {
         <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
             Override{calc_text !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calc_text}</Box>}
         </Typography>
-        <Link component="button" type="button" variant="caption"
+        <ActionLink variant="caption"
             sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
             onClick={onReset}>
             {calc_text === null ? 'Reset' : `Reset to ${calc_text}`}
-        </Link>
+        </ActionLink>
     </Box>;
 }
 
 /** Shared Clear link for plain belt settings. */
 export function BeltClearLink({ disabled, onClear }: { disabled: boolean; onClear: () => void }) {
-    return <Link component="button" type="button" variant="caption" disabled={disabled}
+    return <ActionLink variant="caption" disabled={disabled}
         sx={{ fontWeight: 600 }}
         onClick={onClear}>
         Clear
-    </Link>;
+    </ActionLink>;
 }
 
 /** Card for a belt or lane statement flagged as unused by `facts.unused`. */

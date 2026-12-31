@@ -24,6 +24,7 @@ import { outputChestIssues } from '@/utils/outputChestIssues';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ItemIcon } from '@/controls/FactorioIcon';
+import { TouchTargets } from '@/controls/TouchTargets';
 import { formatNumberText } from '@/utils/numberText';
 import { PREVIEW_BAR_LINE, PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
@@ -628,6 +629,7 @@ function App() {
                 <PreviewBanner />
                 <AppBar position="sticky" ref={header_ref}>
                     {is_initialized ? (
+                        <TouchTargets active={is_layout_build}>
                         <ConfigImportExport
                             profile_storage={page_local}
                             onEntryStart={conversion_pending ? retireConversion : undefined}
@@ -692,6 +694,7 @@ function App() {
                                 </GenerationProvider>
                             )}
                         />
+                        </TouchTargets>
                     ) : <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography component="h1" variant="subtitle1">Clock Generator</Typography>
                     </Box>}

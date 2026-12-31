@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type FocusEvent } from 'react';
-import { Box, Button, Checkbox, FormControlLabel, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Button, Checkbox, FormControlLabel, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { ChestType, decodedItemRef, isItemQuality } from 'clock-generator/light';
 import { ChestFilterSlotSelector } from '@/components/fields/ChestFilterSlotSelector';
 import { ContainerFilterGrid } from '@/components/fields/ContainerFilterGrid';
@@ -191,10 +192,10 @@ function SlotLimitField({ entity, max_slots, label = 'Slot limit' }: { entity: C
                 : `Stated ${stated} slots (this chest has ${max_slots}).`}
         </Typography>}
         {stated !== undefined && <Box>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+            <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                 onClick={() => { setDraftText(undefined); edit(stateEdit([entity.entity_number], { slot_limit: undefined })); endStep(); }}>
                 {max_slots !== null ? `Use all ${max_slots} slots` : 'Remove limit'}
-            </Link>
+            </ActionLink>
         </Box>}
     </Box>;
 }
@@ -308,9 +309,9 @@ function SiloOverrideNumberField({
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 Override{calculated !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {textOf(calculated)}</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {calculated === null ? 'Reset' : `Reset to ${textOf(calculated)}`}
-            </Link>
+            </ActionLink>
         </Box>}
     </Box>;
 }

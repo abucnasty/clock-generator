@@ -8,7 +8,7 @@ import { canUseCommand, WIDER_SCREEN_MESSAGE } from './narrow';
 import { ReadStatusNotice } from './EditorPicture';
 import { AddEntityTray } from './placing/AddEntityTray';
 
-const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, textTransform: 'none', whiteSpace: 'nowrap' } as const;
+const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: { md: 32 }, textTransform: 'none', whiteSpace: 'nowrap' } as const;
 
 /**
  * What List shows beside the picture: the tables that the parts give, and the register while there are none. It is not

@@ -36,7 +36,7 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
         }));
     if (items.length === 0) return null;
     return <>
-        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
+        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, minHeight: { xs: 40, md: 26 }, color: 'info.main' }}>
             {countOf(items.length, 'override', 'overrides')}
         </ButtonBase>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
@@ -46,7 +46,7 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
                 setWanted(null);
             } } }}>
             {items.map(({ key, label, tab, field_id }) => <ButtonBase key={key} onClick={() => { openTab(entity.kind, tab); setWanted(field_id); setAnchor(null); }}
-                sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{label}</ButtonBase>)}
+                sx={{ display: 'block', width: '100%', textAlign: 'left', minHeight: { xs: 40, md: 0 }, px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{label}</ButtonBase>)}
         </Popover>
     </>;
 }
@@ -106,7 +106,7 @@ function MultiOverrideCount({ entities }: { entities: readonly EditorEntity[] })
     if (total === 0) return null;
     const entries = [...by_name.values()];
     return <>
-        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
+        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, minHeight: { xs: 40, md: 26 }, color: 'info.main' }}>
             {countOf(total, 'override', 'overrides')}
         </ButtonBase>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
@@ -115,7 +115,7 @@ function MultiOverrideCount({ entities }: { entities: readonly EditorEntity[] })
                 setWanted(null);
             } } }}>
             {entries.map(({ name, label, tab, count }) => <ButtonBase key={name} onClick={() => { openTab(kind, tab); setWanted(overrideFieldId(name)); setAnchor(null); }}
-                sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>
+                sx={{ display: 'block', width: '100%', textAlign: 'left', minHeight: { xs: 40, md: 0 }, px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>
                 {label} ({count})
             </ButtonBase>)}
         </Popover>

@@ -17,7 +17,7 @@ export function LineButtons() {
     const can_reverse = canUseCommand('reverse-belt', is_narrow);
     const button = (label: string, icon: ReactNode, made: LayoutEdit) => (
         <Button size="small" color="inherit" startIcon={narrow ? undefined : icon} aria-label={label} title={label} onClick={() => edit(made)}
-            sx={{ order: 1, minWidth: 0, px: 1.25, minHeight: 34, textTransform: 'none', whiteSpace: 'nowrap' }}>
+            sx={{ order: 1, minWidth: 0, px: 1.25, minHeight: { md: 34 }, textTransform: 'none', whiteSpace: 'nowrap' }}>
             {narrow ? icon : label}
         </Button>
     );
