@@ -1,4 +1,4 @@
-import { convertJoinedUnits, convertRepeatedUnits } from './repeated-unit-conversion';
+import { convertPlacedUnits, convertRepeatedUnits } from './repeated-unit-conversion';
 import type { Config } from './schema';
 
 /** One of the equal copies of a build, for a clock that is planned on it and then judged on the whole build (`equalCopiesOf`) */
@@ -40,7 +40,7 @@ export function equalCopiesOf(given: Config): EqualCopies | null {
 function copiesPlanOf(whole: Config) {
     const listed = convertRepeatedUnits(whole, {}, 'loose');
     if (listed.kind === 'available' && listed.candidate.setpoint.copy_offset !== undefined) return listed;
-    const placed = convertJoinedUnits(whole);
+    const placed = convertPlacedUnits(whole);
     if (listed.kind === 'unavailable') return placed;
     return placed?.candidate.setpoint.copy_offset !== undefined && placed.split >= listed.split ? placed : listed;
 }

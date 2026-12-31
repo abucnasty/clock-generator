@@ -17,26 +17,26 @@ function copiesOf(build: Config): Copies {
     return copies === null ? NONE : { count: copies.count, gap: copies.one_copy.setpoint.copy_offset };
 }
 
-/** The copies of one build in several orders of its rows and numbers, as made first */
-function expectSameInEveryOrder(machines: readonly PlacedMachine[], seed: number): void {
-    const free: Copies[] = [];
-    for (const build of inOrders(machines, seed)) {
-        const listed = listedCopies(build), found = copiesOf(build);
-        if (listed.gap !== undefined) {
-            expect(found, `seed ${seed}`).toEqual(listed);
-            continue;
-        }
-        expect(found.count, `seed ${seed}`).toBeGreaterThanOrEqual(listed.count);
-        // copies without a gap give way only to at least as many with one
-        if (listed.count > 1 && found.gap === undefined) expect(found, `seed ${seed}`).toEqual(listed);
-        else free.push(found);
-    }
-    free.forEach(found => expect(found, `seed ${seed}`).toEqual(free[0]));
+/**
+ * The copies of one build in several orders of its rows and numbers. Those with a gap are found in each order, except where the order
+ * of the rows gives more copies without one, and where the order of the rows gives a gap by itself that is the answer
+ */
+function expectSameInEveryOrder(machines: readonly PlacedMachine[], seed: number): Copies[] {
+    const orders = inOrders(machines, seed).map(build => ({ listed: listedCopies(build), found: copiesOf(build) }));
+    const most = Math.max(0, ...orders.filter(({ found }) => found.gap !== undefined).map(({ found }) => found.count));
+    const by_place = orders.filter(({ listed }) => listed.gap === undefined && listed.count <= Math.max(most, 1)).map(({ found }) => found);
+    by_place.forEach(found => {
+        expect(found, `seed ${seed}`).toEqual(by_place[0]);
+        if (most > 0) expect(found, `seed ${seed}`).toEqual({ count: most, gap: expect.anything() });
+    });
+    for (const { listed, found } of orders) if (listed.gap !== undefined || listed.count > Math.max(most, 1)) expect(found, `seed ${seed}`).toEqual(listed);
+    return orders.map(({ found }) => found);
 }
 
 describe('the equal copies of a build in any order of its rows and numbers', () => {
     const row = (y: number, belt: number, speeds: number[]) => speeds.map((speed, at): PlacedMachine => ({ x: 4 * at, y, belt, speed, hands: at % 2 === 0 ? [1, 2] : [2, 1] }));
     const by_row = [0, 10].flatMap(y => [0, 4, 8].map((x): PlacedMachine => ({ x, y, hands: [x === 8 ? 2 : 1] })));
+    const hands_by_row = [0, 4].flatMap((x): PlacedMachine[] => [{ x: 2 * x, y: 0, speed: 3, hands: [2, 1] }, { x: 2 * x + 4, y: 10, belt: 2 + x / 4, hands: [1, 2] }]);
     const blocks = (xs: number[]): PlacedMachine[] => [...xs.map(x => ({ x, y: 0, hands: [1] })), ...[0, 4].map(x => ({ x, y: 10, hands: [2] }))];
 
     it.each<[string, PlacedMachine[], Copies]>([
@@ -46,12 +46,13 @@ describe('the equal copies of a build in any order of its rows and numbers', () 
         ['two rows listed by column', [...by_row].sort((a, b) => a.x - b.x), { count: 2, gap: { x: 0, y: 10 } }],
         ['groups with two machines in one row, listed by copy', blocks([0, 8, 4, 12]), { count: 2, gap: { x: 4, y: 0 } }],
         ['groups with two machines in one row, listed along it', blocks([0, 4, 8, 12]), { count: 2, gap: { x: 4, y: 0 } }],
+        ['two rows that differ in which hand stands first', hands_by_row, { count: 2, gap: { x: 8, y: 0 } }],
     ])('finds the same copies in every order: %s', (_, machines, copies) => {
         expect(copiesOf(placedBuild(machines))).toEqual(copies);
-        expectSameInEveryOrder(machines, 1);
+        expectSameInEveryOrder(machines, 1).forEach(({ count }) => expect(count).toBe(copies.count));
     });
 
-    it('keeps the copies that the order of the rows shows where they have no even gap and the places show none', () => {
+    it('keeps the copies that the order of the rows shows where the places show none', () => {
         const machines: PlacedMachine[] = [{ x: 4, y: 0, belt: 1, speed: 1, hands: [1, 2] }, { x: 0, y: 0, belt: 1, speed: 2, hands: [1, 2] },
             { x: 0, y: 10, belt: 3, speed: 2, hands: [2, 1] }, { x: 4, y: 10, belt: 3, speed: 2, hands: [2, 1] }];
         expect(copiesOf(placedBuild(machines))).toMatchObject({ count: 2 });

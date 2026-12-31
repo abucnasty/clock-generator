@@ -30,7 +30,7 @@ export function copyOffsetOf(groups: Iterable<{ places: Place[] }[]>, multiplici
 }
 
 type Point = { x: number; y: number };
-/** A way to cut the units into copies: how many, and the even step from each copy to the next, null where there is none */
+/** A way to cut the units into copies: how many, and the even step from each copy to the next, null where none is known */
 export type CopyCut = { count: number; step: Point | null };
 
 const nameOf = ({ x, y }: Point): string => `${x.toFixed(3)},${y.toFixed(3)}`;
@@ -58,24 +58,22 @@ function inBlocks<Unit>(units: readonly (Point & { unit: Unit })[], at: Readonly
 }
 const byPlace = <Unit>(units: readonly (Point & { unit: Unit })[]): Map<string, Unit> => new Map(units.map(it => [nameOf(it), it.unit]));
 
-/** The ways to cut groups of equal units into copies: by the shortest even step, most copies first, and last all of them without one */
-export function* copyCuts<Unit extends { places: Place[] }>(groups: ReadonlyMap<string, Unit[]>, multiplicity: number): Generator<CopyCut> {
-    const counts = Array.from({ length: multiplicity - 1 }, (_, at) => multiplicity - at).filter(count => multiplicity % count === 0);
-    if (hasPlaces([...groups.values()].flat())) {
-        const placed = [...groups.values()].map(standing).map(units => ({ units, at: byPlace(units) })).sort((a, b) => a.units.length - b.units.length);
-        // every unit is one step from its partner in a neighboring copy, so the steps from the first unit are all there can be
-        const [first, ...others] = placed[0]?.units ?? [];
-        const steps = others.map(({ x, y }) => ({ x: x - first.x, y: y - first.y })).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || a.y - b.y);
-        for (const count of counts) {
-            const step = steps.find(it => placed.every(({ units, at }) => inBlocks(units, at, it, count) !== null));
-            if (step !== undefined) yield { count, step };
-        }
+/** The ways to cut groups of equal units into copies an even step apart: for each number of copies the shortest step, most copies first */
+export function* evenCuts<Unit extends { places: Place[] }>(groups: ReadonlyMap<string, Unit[]>, multiplicity: number): Generator<CopyCut> {
+    if (!hasPlaces([...groups.values()].flat())) return;
+    const placed = [...groups.values()].map(standing).map(units => ({ units, at: byPlace(units) })).sort((a, b) => a.units.length - b.units.length);
+    // every unit is one step from its partner in a neighboring copy, so the steps from the first unit are all there can be
+    const [first, ...others] = placed[0]?.units ?? [];
+    const steps = others.map(({ x, y }) => ({ x: x - first.x, y: y - first.y })).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || a.y - b.y);
+    for (let count = multiplicity; count > 1; count--) {
+        if (multiplicity % count !== 0) continue;
+        const step = steps.find(it => placed.every(({ units, at }) => inBlocks(units, at, it, count) !== null));
+        if (step !== undefined) yield { count, step };
     }
-    if (multiplicity > 1) yield { count: multiplicity, step: null };
 }
 
-/** Puts the units of each group in the order of the copies of the cut, or from left to right where it has no step */
-export function lineUp<Unit extends { places: Place[] }>(groups: Map<string, Unit[]>, { count, step }: CopyCut): void {
+/** Puts the units of each group in the order of the copies a step apart, or from left to right where no step is known */
+export function lineUp<Unit extends { places: Place[] }>(groups: Map<string, Unit[]>, count: number, step: CopyCut['step']): void {
     if (!hasPlaces([...groups.values()].flat())) return;
     for (const [key, group] of groups) {
         const units = standing(group);

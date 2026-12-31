@@ -11,9 +11,9 @@ import { chestInCopy } from './modelled-chest';
 import { gcdNumberSigned } from '../data-types/fraction';
 import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
-import { outputLineComponents, type OutputLines } from './output-lines';
+import { outputLineComponents, withoutPlainLines, type OutputLines } from './output-lines';
 import { canonical, clone, equalValues, own, without } from './plain-data';
-import { copyCuts, copyOffsetOf, lineUp, type CopyCut, type Place } from './copy-gap';
+import { copyOffsetOf, evenCuts, lineUp, type CopyCut, type Place } from './copy-gap';
 import { orderOfParts, type UnitPart } from './unit-order';
 import { listed, unitsText } from './unit-text';
 
@@ -62,9 +62,11 @@ export interface RepeatedUnitConversionOptions {
 }
 /**
  * How units are compared: `exact` for a build that is planned as copies, `loose` for a clock that the whole build then judges. Both go
- * by the order of the rows, in which competing inserters run. `joined` is `loose` by how the members are joined, whatever that order is
+ * by the order of the rows, in which competing inserters run. `placed` and `joined` are `loose` whatever that order is: by where the
+ * members of a unit stand, and by what they are and how they are joined
  */
-type Pairing = 'exact' | 'loose' | 'joined';
+type Pairing = 'exact' | 'loose' | 'placed' | 'joined';
+const inAnyOrder = (pairing: Pairing): boolean => pairing === 'placed' || pairing === 'joined';
 export type RepeatedUnitConversionResult = RepeatedUnitConversionPlan
     | { kind: 'unavailable'; reason: RepeatedUnitConversionReason };
 
@@ -113,7 +115,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
             const id = row.id ?? index + 1;
             if (ids[kind].has(id)) refuse('invalid-references', `Duplicate ${kind} ID ${id}.`);
             ids[kind].set(id, index);
-            if (id <= previous && pairing !== 'joined') refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
+            if (id <= previous && !inAnyOrder(pairing)) refuse('unsupported-order', 'Entity IDs must increase in their original row order.');
             previous = id;
         });
     }
@@ -268,6 +270,17 @@ function listedOrder(config: RepeatedUnitSource, component: Component): MemberOr
         inserters: orderedInserters(config, component) };
 }
 
+/** From left to right, then downwards, for the pairing `placed`: a copy moved along keeps this order */
+function placedOrder(config: RepeatedUnitSource, analysis: Analysis, component: Component): MemberOrder {
+    const { machines, chests, drills, inserters } = listedOrder(config, component);
+    const along = (rows: readonly unknown[], rowAt: (member: number) => number | undefined, members: number[]): number[] => {
+        const at = (member: number) => (rows[rowAt(member)!] as { position?: Place['at'] }).position ?? { x: 0, y: 0 };
+        return [...members].sort((a, b) => at(a).x - at(b).x || at(a).y - at(b).y);
+    };
+    const of = (kind: 'machines' | 'chests' | 'drills', members: number[]) => along(analysis.rows[kind], id => analysis.ids[kind].get(id), members);
+    return { machines: of('machines', machines), chests: of('chests', chests), drills: of('drills', drills), inserters: along(config.inserters, index => index, inserters) };
+}
+
 /** By what each member is and what it is joined to (unit-order.ts), for the pairing `joined`: whatever order the build lists them in */
 function joinedOrder(config: RepeatedUnitSource, analysis: Analysis, component: Component, names: Map<string, number>): MemberOrder {
     const listed = listedOrder(config, component), outputs = outputBeltsOf(config);
@@ -376,7 +389,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         })),
     };
     // the roles alone say which is which
-    if (pairing === 'joined') proof.privateResources.forEach(rows => rows.sort((a, b) => a.role.localeCompare(b.role)));
+    if (inAnyOrder(pairing)) proof.privateResources.forEach(rows => rows.sort((a, b) => a.role.localeCompare(b.role)));
     return { proof: pairing !== 'exact' ? looseProof(proof) : proof, places };
 }
 const outputBeltsOf = ({ belts, inserters }: RepeatedUnitSource): Set<string> => new Set(belts
@@ -420,7 +433,8 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
 function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: Pairing = 'exact'): Map<string, WitnessedUnit[]> {
     const groups = new Map<string, WitnessedUnit[]>(), names = new Map<string, number>();
     for (const component of analysis.components) {
-        const order = pairing === 'joined' ? joinedOrder(config, analysis, component, names) : listedOrder(config, component);
+        const order = pairing === 'joined' ? joinedOrder(config, analysis, component, names)
+            : pairing === 'placed' ? placedOrder(config, analysis, component) : listedOrder(config, component);
         const { proof, places } = witness(config, analysis, component, pairing, order), signature = canonical(proof);
         const group = groups.get(signature) ?? [];
         if (group.length > 0 && !equalValues(group[0].witness, proof)) {
@@ -507,26 +521,6 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
     if (findRepeatedUnits(config).gcd <= 1) return null;
     const first = units.find(unit => !equalValues(unit.witness, units[0].witness))!;
     return named('nonuniform-units', `${describe([first], true)} differs from ${describe([units[0]], false)} in its wiring, resources or configuration.`, [first]);
-}
-
-/**
- * The section without the belts that have no side load and no splitter: the import reads those only where several drops
- * share them. Undefined where nothing is left.
- */
-function withoutPlainLines(section: OutputLines): OutputLines | undefined {
-    if (!('lines' in section)) return section;
-    const componentOf = outputLineComponents(section);
-    const kept = new Set([...section.side_loads.map(load => load.receiver), ...section.splitters.map(splitter => splitter.inputs.left[0])].map(componentOf));
-    // the two lanes of a belt stay together
-    for (let size = -1; size !== kept.size;) {
-        size = kept.size;
-        const entities = new Set(section.lines.filter(line => line.entity !== undefined && kept.has(componentOf(line.id))).map(line => line.entity));
-        section.lines.forEach(line => { if (entities.has(line.entity)) kept.add(componentOf(line.id)); });
-    }
-    const stays = (id: string) => kept.has(componentOf(id));
-    if (kept.size === 0) return section.fallbacks.length === 0 ? undefined : { fallbacks: section.fallbacks };
-    return { ...section, lines: section.lines.filter(line => stays(line.id)), drops: section.drops.filter(drop => stays(drop.line)),
-        terminal_lanes: section.terminal_lanes.filter(lane => stays(lane.line)) };
 }
 
 /**
@@ -641,25 +635,26 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
 type PartneredResult = (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }>;
 
 /**
- * The copies by what stands where and how it is joined, whatever order the rows are in: the first of `copyCuts` that the check of
- * the candidate accepts. Only for `equalCopiesOf` (equal-copies.ts)
+ * The copies whatever order the rows are in: those an even step apart, by where everything stands, else all of the equal units by how
+ * they are joined. The first that the check of the candidate accepts. Only for `equalCopiesOf` (equal-copies.ts)
  */
-export function convertJoinedUnits(given: Config): Extract<PartneredResult, { kind: 'available' }> | null {
+export function convertPlacedUnits(given: Config): Extract<PartneredResult, { kind: 'available' }> | null {
     const config = withByProductLanes(withoutPastedBuild(canonicalRate(given)));
     try {
-        const groups = groupedUnits(config, analyze(config, ConfigSchema, 'joined'), 'joined');
-        for (const cut of copyCuts(groups, multiplicityOf(groups))) {
-            const plan = convertRepeatedUnits(given, { split: cut.count }, 'joined', cut);
-            if (plan.kind === 'available') return plan;
+        const groups = groupedUnits(config, analyze(config, ConfigSchema, 'placed'), 'placed');
+        for (const cut of evenCuts(groups, multiplicityOf(groups))) {
+            const plan = convertRepeatedUnits(given, { split: cut.count }, 'placed', cut);
+            if (plan.kind === 'available' && plan.candidate.setpoint.copy_offset !== undefined) return plan;
         }
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;
     }
-    return null;
+    const joined = convertRepeatedUnits(given, {}, 'joined', { step: null });
+    return joined.kind === 'available' ? joined : null;
 }
 
 /** The plan with the partners of each kept entity. Only an exact one is for others than `equalCopiesOf` (equal-copies.ts) */
-export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing, cut?: CopyCut): PartneredResult {
+export function convertRepeatedUnits(given: Config, options: RepeatedUnitConversionOptions, pairing: Pairing, cut?: Pick<CopyCut, 'step'>): PartneredResult {
     // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own.
     // So does a by-product's lane its rate (by-product-lanes.ts)
     const with_pasted = canonicalRate(given);
@@ -695,7 +690,7 @@ export function convertRepeatedUnits(given: Config, options: RepeatedUnitConvers
         }
         const kept_nodes = new Set<string>(), kept_inserters = new Set<number>(), kept_units = new Set<Component>();
         const kept_for = new Map<Component, Component>();
-        if (cut !== undefined) lineUp(groups, cut);
+        if (cut !== undefined) lineUp(groups, split, cut.step);
         for (const group of groups.values()) {
             if (cut === undefined) group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
