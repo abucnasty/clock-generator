@@ -13,7 +13,7 @@ import {
 } from 'clock-generator/light';
 import { isCondition } from '../components/ruleSetUtils';
 import type { Condition, EnableControlOverride, RuleSet, ValueReference } from './configForm/formData';
-import { ticksText, type RuleTiming } from './ruleTiming';
+import { plannedWindowsOf, ticksText, type RuleTiming } from './ruleTiming';
 import { nameInSentence } from './entityLabel';
 
 type EntityType = 'inserter' | 'drill';
@@ -162,6 +162,18 @@ export function ruleSentenceOf(override: EnableControlOverride | undefined, ctx:
 /** What of the rule reaches the blueprint, for a mode */
 export function blueprintNoteOf(mode: EnableControlMode, entity_type: EntityType): string {
     return RULE_COPY.blueprint[mode](entityNoun(entity_type));
+}
+
+/** When the clock on Results has an inserter or a drill on, by its `entityKey`; null while Results has no clock for the build */
+export function plannedLineOf(label: string, timing: RuleTiming, key: string): string | null {
+    const planned = plannedWindowsOf(timing, key);
+    if (planned === null) {
+        return timing.from === 'results' && timing.window_cycle_ticks !== null && Number.isInteger(timing.window_cycle_ticks)
+            ? `The clock on Results has no enable windows for ${label}.` : null;
+    }
+    // it repeats by itself only where it has a counter of its own
+    const every = planned.window_cycle_ticks === timing.window_cycle_ticks ? '' : ` of every ${planned.window_cycle_ticks} ticks`;
+    return `In the clock on Results, ${label} is on at ${windowsText(planned.ranges)}${every}.`;
 }
 
 /** The clock's period, its equal parts (one for each group of output swings in a row), and where they come from */

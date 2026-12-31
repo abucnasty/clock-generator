@@ -115,9 +115,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [tools]);
 
     const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
-        if (edit_data === null) return null;
+        // the Diagram only looks and selects, whatever stands beside it
+        if (edit_data === null || view === 'diagram') return null;
         return change(open => wanted(open, edit_data), joins);
-    }, [edit_data, change]);
+    }, [edit_data, change, view]);
     /** The edit as the parts change it before it is made */
     const throughParts = useCallback((wanted: LayoutEdit) => parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted), [parts]);
     const tryEdit = useCallback((wanted: LayoutEdit) => edit_data === null ? null : throughParts(wanted)(current.current.build, edit_data), [edit_data, throughParts]);

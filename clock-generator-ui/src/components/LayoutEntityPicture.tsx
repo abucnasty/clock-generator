@@ -51,6 +51,7 @@ const PAN_MARGIN = 24, RING_ROOM = 6;
 const DRAG_FROM_PX = 4;
 const SELECT_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, with Shift it adds or removes it. Shift and one of these keys add the next one. '
     + 'Ctrl and A selects all, Escape selects none. Plus and minus zoom, Home fits the build.';
+const SELECT_ONE_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, Escape selects none. Plus and minus zoom, Home fits the build.';
 const CURSOR_GUIDE = 'Arrow keys move the tile cursor, with Shift by five tiles. Enter or Space uses the tool. Plus and minus zoom, Home fits the build.';
 const OPPOSITE: Record<string, string> = { ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
 const STEP: Record<string, readonly [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -433,7 +434,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
 
     return (
         <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onLeave={() => setByKeys(false)} cursor={used.cursor ?? 'grab'}
-            spoken={spoken} guide={[used.guide, walks ? SELECT_GUIDE : CURSOR_GUIDE].filter(Boolean).join(' ')}
+            spoken={spoken} guide={[used.guide, !walks ? CURSOR_GUIDE : used.selects_one ? SELECT_ONE_GUIDE : SELECT_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}
             surface={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel: lost, onLostPointerCapture: lost,

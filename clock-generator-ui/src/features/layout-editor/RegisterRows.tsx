@@ -1,15 +1,15 @@
 import { useMemo, type ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
+import { BeltLanePreview } from '@/components/BeltLanePreview';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
-import { isRow, listedOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
+import { isRow, listedOf, piecesOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
+import { machineGridOf, type MachineGrid } from './model/machineGrid';
+import { NumberRows } from './tables/NumberRows';
 import { useEntityWords } from './useEntityWords';
-
-/** The entity as the register lists it: a belt with all its pieces */
-const piecesOf = (entities: readonly EditorEntity[], { kind, id, entity_number }: EditorEntity): number[] =>
-    kind === 'belt' && id !== null ? entities.filter(it => it.kind === kind && it.id === id).map(it => it.entity_number) : [entity_number];
 
 /** One entity: a click selects it, and pointing at it is told to the picture. The parts' marks stand at its end. */
 function RegisterRow({ entity, lead, indent = false, children }: { entity: EditorEntity; lead: ReactNode; indent?: boolean; children: ReactNode }) {
@@ -56,10 +56,10 @@ function InserterRow({ entity, under }: { entity: EntityOf<'inserter'>; under?: 
 function BeltRow({ entity }: { entity: EntityOf<'belt'> }) {
     const { titleOf } = useEntityWords();
     return <RegisterRow entity={entity} lead={entity.id}>
-        <EntityIcon entity={entity} size={22} />{titleOf(entity)}
+        {entity.row === null ? <EntityIcon entity={entity} size={22} /> : <BeltLanePreview belt={entity.row} />}{titleOf(entity)}
         <Box component="span" sx={{ flex: 1 }} />
         {entity.row?.lanes.map(({ ingredient }, lane) => <Box component="span" key={lane} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 400 }}>
-            L{lane + 1} {ingredient === null ? 'empty' : <><ItemIcon item={ingredient} size={20} alt="" titled /><Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}><GameName id={ingredient} /></Box></>}
+            L{lane + 1} {ingredient === null ? 'empty' : <><ItemIcon item={ingredient} size={20} alt="" titled /><Box component="span" sx={VISUALLY_HIDDEN}><GameName id={ingredient} /></Box></>}
         </Box>)}
     </RegisterRow>;
 }
@@ -84,17 +84,28 @@ function RegisterSection({ title, children }: { title: string; children: ReactNo
     </Box>;
 }
 
+interface GroupOf { entity: EditorEntity; inserters: readonly EntityOf<'inserter'>[] }
+
+const isOpen = ({ entity, inserters }: GroupOf, selected: EditorEntity | null) => selected !== null && (selected.key === entity.key || inserters.some(({ key }) => key === selected.key));
+
 /** An entity with the inserters at it, which unfold while one of them or the entity itself is selected */
-function Group({ entity, inserters }: { entity: EditorEntity; inserters: readonly EntityOf<'inserter'>[] }) {
+function Group({ entity, inserters }: GroupOf) {
     const { selected } = useBuildEditor();
-    const is_open = selected !== null && (selected.key === entity.key || inserters.some(({ key }) => key === selected.key));
+    const is_open = isOpen({ entity, inserters }, selected);
     return <><EntityRow entity={entity} />{is_open && inserters.map(inserter => <InserterRow key={inserter.key} entity={inserter} under={entity} />)}</>;
+}
+
+/** The machines as their numbers, with the open one and its inserters under them */
+function MachineNumbers({ grid, groups }: { grid: MachineGrid; groups: readonly GroupOf[] }) {
+    const { selected } = useBuildEditor();
+    const open = groups.find(group => isOpen(group, selected));
+    return <NumberRows grid={grid} open={open?.entity.key ?? null}>{open && <Group {...open} />}</NumberRows>;
 }
 
 /** Everything: each machine with the inserters at it, each belt with those that no machine has, then the rest */
 export function AllRows() {
     const { entities } = useBuildEditor();
-    const { sections, rest } = useMemo(() => {
+    const { grid, sections, rest } = useMemo(() => {
         const inserters = listedOf(entities, ['inserter']).filter(isInserter);
         const taken = new Set<string>();
         const groupsOf = (kinds: readonly SettingsKind[]) => {
@@ -107,10 +118,10 @@ export function AllRows() {
         };
         const sections = ([['Machines and their inserters', ['machine']], ['Mining drills', ['drill']], ['Belts and what fills them', ['belt']], ['Chests', ['chest']]] as const)
             .map(([title, kinds]) => ({ title, groups: groupsOf(kinds) })).filter(({ groups }) => groups.length > 0);
-        return { sections, rest: [...inserters.filter(({ key }) => !taken.has(key)), ...listedOf(entities, ['beacon', 'other'])] };
+        return { grid: machineGridOf(entities), sections, rest: [...inserters.filter(({ key }) => !taken.has(key)), ...listedOf(entities, ['beacon', 'other'])] };
     }, [entities]);
     return <>
-        {sections.map(({ title, groups }) => <RegisterSection key={title} title={title}>{groups.map(group => <Group key={group.entity.key} {...group} />)}</RegisterSection>)}
+        {sections.map(({ title, groups }) => grid !== null && groups[0].entity.kind === 'machine' ? <MachineNumbers key={title} grid={grid} groups={groups} /> : <RegisterSection key={title} title={title}>{groups.map(group => <Group key={group.entity.key} {...group} />)}</RegisterSection>)}
         {rest.length > 0 && <RegisterSection title="Not connected">{rest.map(entity => <EntityRow key={entity.key} entity={entity} />)}</RegisterSection>}
     </>;
 }

@@ -107,6 +107,10 @@ it('keeps the row of the inserter under the pointer lit, also while the tick cha
 it('pins what a combinator of the legend switches on, one entity at a time', async () => {
     showTiming();
     const picture_frame = document.querySelector('[data-build-dock] [data-route-diagram]')!;
+    // and it tells of no key that would add another
+    const guide = document.querySelector('[data-build-dock] [data-route-guide]')!.textContent;
+    expect(guide).toContain('Enter or Space selects the one in focus');
+    expect(guide).not.toMatch(/Shift|Ctrl/);
     expect(screen.queryByText(/^Selected: /)).toBeNull();
     await act(async () => { fireEvent.click(document.querySelector('[data-layout-legend] button')!); });
     expect(screen.getByText(/^Selected: /).textContent).toContain(`Inserter ${first}`);

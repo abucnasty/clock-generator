@@ -210,13 +210,13 @@ describe('the picture of a build on its layout', () => {
 
     it('goes before an older clock where all results together are over their cap', async () => {
         const store = createMemoryResultsStore();
-        const large = (id: string) => [clock(id, Math.floor(RECORD_BYTES_CAP / 100) - 100)];
-        for (const key of ['1', '2', '3']) await store.put(results(key, { clocks: large(key) }), null, Number(key));
-        // what the third leaves is room for the clock but not for its picture too
-        await store.put(pictured('4', 0, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 4);
-        expect(store.has('1')).toBe(true);
-        await store.put(pictured('4', 200, [clock('4', Math.floor((TOTAL_BYTES_CAP - 3 * RECORD_BYTES_CAP) / 100) - 200)]), null, 5);
-        expect(store.entries().map(({ key }) => key).sort()).toEqual(['1', '2', '3', '4']);
+        // five that each fit their own cap, and together fit only without the picture of the last
+        const clocks = (id: string) => [clock(id, Math.floor(TOTAL_BYTES_CAP / 5 / 100) - 200)];
+        const older = ['1', '2', '3', '4'];
+        for (const key of older) await store.put(results(key, { clocks: clocks(key) }), null, Number(key));
+        await store.put(pictured('5', 400, clocks('5')), null, 5);
+        expect(store.entries().map(({ key }) => key).sort()).toEqual([...older, '5']);
+        expect(await store.get('5')).toEqual(results('5', { clocks: clocks('5') }));
     });
 
     it('goes before any clock where the storage is full', async () => {

@@ -105,6 +105,8 @@ export interface PictureTool {
      * its pointer, with Enter and Space as the button: so every tool works by keyboard
      */
     walks?: boolean;
+    /** It selects one entity at a time, so the picture tells of no key that adds another */
+    selects_one?: boolean;
     /** Starts it. Another object is another use of a tool: keep the object while the tool stays in use */
     start(picture: PictureHandle): ToolSession;
 }

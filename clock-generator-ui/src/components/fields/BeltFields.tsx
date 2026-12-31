@@ -18,7 +18,7 @@ import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import { entityLabel } from 'clock-generator/light';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { useGameNames } from '@/hooks/useGameNames';
-import { LANE_FACT_COPY, isTakenLane, type FormLaneFacts } from '@/utils/laneFacts';
+import { LANE_FACT_COPY, isSharingShown, isTakenLane, type FormLaneFacts } from '@/utils/laneFacts';
 
 export function BeltStrategyField({ belt, onChange, dialog = false }: {
     belt: BeltFormData; onChange: (update: Partial<BeltFormData>) => void; dialog?: boolean;
@@ -63,10 +63,7 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
             // an inserter takes from it, or it states an end; never beside a consumption rate, which makes the end infinite
             const end_shown = lane.consumption_per_second === undefined && (isTakenLane(fact) || lane.lane_end !== undefined);
             const supply_shown = isTakenLane(fact) || lane.supply_rate !== undefined;
-            // an empty lane is nobody's, except where the build drops onto its belt or the drop spacing reads the sharing of both lanes
-            const sharing_asked = lane.ingredient !== null || engine?.role === 'output' || engine?.role === 'buffer' || engine?.drop_spacing === true;
-            // never an empty field: where the engine cannot give the lane's facts, only a stated sharing shows
-            const sharing_shown = (copies > 1 && engine !== undefined && sharing_asked) || lane.sharing !== undefined;
+            const sharing_shown = isSharingShown(lane, fact, copies);
             const by_product = belt.strategy === 'export' && fact?.by_product ? lane.ingredient : null;
             const rate = belt.strategy === 'export' && <Box sx={{ flexShrink: 0 }}>
                 <LaneRateField label="Consumed /s" value={lane.consumption_per_second} described_by={by_product === null ? undefined : `${note_id}-${index}`}

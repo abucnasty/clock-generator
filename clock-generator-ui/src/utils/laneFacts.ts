@@ -91,6 +91,15 @@ export function draftLaneFactsOf(draft: { id: number; type: Config['belts'][numb
 /** Whether an inserter takes from the lane: an input or a buffer lane */
 export const isTakenLane = (fact: Pick<FormLaneFact, 'role'> | undefined) => fact?.role === 'input' || fact?.role === 'buffer';
 
+/** Whether the sharing of a lane matters to the build, or is stated all the same */
+export function isSharingShown(lane: { ingredient: ItemRef | null; sharing?: LaneSharing }, fact: Pick<FormLaneFact, 'role' | 'drop_spacing'> | undefined, copies: number): boolean {
+    if (lane.sharing !== undefined) return true;
+    // where the engine cannot give the lane's facts there is no default to show
+    if (copies <= 1 || fact?.role === undefined) return false;
+    // an empty lane is nobody's, except where the build drops onto its belt or the drop spacing reads the sharing of both lanes
+    return lane.ingredient !== null || fact.role === 'output' || fact.role === 'buffer' || fact.drop_spacing === true;
+}
+
 /** The input and buffer lanes of a build by the end the engine reads; null while the engine cannot tell */
 export function inputLaneEnds(facts: FormLaneFacts | null): { dead_end: number; infinite: number; unknown: number } | null {
     if (facts === null || facts.lanes.some(lane => lane.role === undefined)) return null;

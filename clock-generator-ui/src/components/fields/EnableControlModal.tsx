@@ -49,7 +49,7 @@ import {
     ruleProblemsOf,
     type RuleProblem,
 } from '@/utils/ruleProblems';
-import { blueprintNoteOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '@/utils/ruleSentence';
+import { blueprintNoteOf, plannedLineOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '@/utils/ruleSentence';
 import { entityKey, plannedWindowsOf } from '@/utils/ruleTiming';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { RuleSetEditor } from '@/components/RuleSetEditor';
@@ -109,19 +109,10 @@ const offeredModes = (entity_type: 'inserter' | 'drill', sink_type: SourceSinkTy
         : [EnableControlMode.AUTO, EnableControlMode.ALWAYS, EnableControlMode.CLOCKED];
 
 const REPEAT_HELPER = 'Leave empty to use the period of the clock.';
-/** `every`: the repeat of an entity on a counter of its own; none where it is the window cycle of the clock */
-const plannedCaption = (label: string, ranges: { start: number; end: number }[], every: number | null) =>
-    `In the clock on Results, ${label} is on at ${ranges.length === 1 && ranges[0].start === ranges[0].end ? 'tick' : 'ticks'} ${joinRanges(ranges)}${every === null ? '' : ` of every ${every} ticks`}.`;
-const noPlannedCaption = (label: string) => `The clock on Results has no enable windows for ${label}.`;
 const copyFromQuestion = (label: string, summary: string) => `Replace this rule with ${label}'s (${summary})?`;
 const COPIED = (label: string) => `Rule copied from ${label}.`;
 const templateReplaced = (name: string) => `Conditions replaced with the template ${name}.`;
 const templateApplied = (name: string) => `Template ${name} applied.`;
-
-function joinRanges(ranges: { start: number; end: number }[]): string {
-    const parts = ranges.map((r) => (r.start === r.end ? `${r.start}` : `${r.start}–${r.end}`));
-    return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
 
 // ---- Exported standalone form (no Dialog wrapper) ----
 
@@ -183,6 +174,7 @@ export function EnableControlFormContent({
     const announce = useAnnounce();
     const entity_name = labelOf(entity_type, entity_id);
     const planned = plannedWindowsOf(timing, entityKey(entity_type, entity_id));
+    const planned_line = plannedLineOf(entity_name, timing, entityKey(entity_type, entity_id));
 
     // Initialize state from currentOverride, once: what the form was opened with. A rule that is not Clocked starts its
     // Clocked fields from the clock's wake windows for this entity, when Results are for this build
@@ -529,12 +521,12 @@ export function EnableControlFormContent({
                                     {BUTTON_NAMES.useClockWindows}
                                 </Button>
                                 <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }} data-rule-planned="">
-                                    {plannedCaption(entity_name, planned.ranges, planned.window_cycle_ticks === timing.window_cycle_ticks ? null : planned.window_cycle_ticks)}
+                                    {planned_line}
                                 </Typography>
                             </Box>
-                        ) : timing.from === 'results' && timing.window_cycle_ticks !== null && Number.isInteger(timing.window_cycle_ticks) ? (
+                        ) : planned_line !== null ? (
                             <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }} data-rule-planned="">
-                                {noPlannedCaption(entity_name)}
+                                {planned_line}
                             </Typography>
                         ) : null}
 

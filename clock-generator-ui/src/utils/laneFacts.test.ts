@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { configSampleFiles } from 'clock-generator/test-data';
 import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
 import { laneRolesAnswer } from '../worker/laneRoles';
-import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isTakenLane, laneRolesKeyOf, outputBeltSummary } from './laneFacts';
+import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isSharingShown, isTakenLane, laneRolesKeyOf, outputBeltSummary } from './laneFacts';
 import { rowConfig } from '../test/oneCopyBuild';
 import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { laneTakersOf, takersAlongOf } from './laneTakers';
@@ -36,6 +36,16 @@ const noEnds = (config: Config): Config => ({ ...config, belts: config.belts.map
     lanes: (belt.lanes as Config['belts'][number]['lanes'][number][]).map(({ lane_end: _end, ...lane }) => { void _end; return lane; }) })) as Config['belts'] });
 /** The form's facts, with the roles the worker answers */
 const formFactsOf = (config: Config) => formLaneFactsOf(config, laneRolesAnswer(config, laneFactsOfConfig(config)))!;
+
+it('shows the sharing of an empty lane only where the build drops on its belt, the drop spacing reads it, or it is stated', () => {
+    const empty = { ingredient: null };
+    expect(isSharingShown(empty, { role: null }, 2)).toBe(false);
+    expect(isSharingShown(empty, { role: null, drop_spacing: true }, 2)).toBe(true);
+    expect(isSharingShown(empty, { role: 'output' }, 2)).toBe(true);
+    expect(isSharingShown(empty, { role: 'output' }, 1)).toBe(false);
+    expect(isSharingShown({ ...empty, sharing: 'shared' }, undefined, 1)).toBe(true);
+    expect(isSharingShown({ ingredient: fixtureItem('iron-plate') }, undefined, 2)).toBe(false);
+});
 
 describe('the lanes of the examples, as the form reads them', () => {
     it('matches the engine lane role and end with explicit and default facts', () => {
