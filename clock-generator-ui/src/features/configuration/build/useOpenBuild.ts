@@ -1,10 +1,11 @@
-import { sameItem, type ConfigFormatProblem } from 'clock-generator/light';
+import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
 import { classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
+import type { FormatProblem } from '@/utils/formatProblem';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import type { BuildLibrary, RefusedBuild } from '../library/libraryTypes';
@@ -21,7 +22,7 @@ interface OpenBuild {
 
 type CheckedSavedText =
     | { kind: 'ok'; form: ConfigFormData }
-    | { kind: 'refused'; refused: ConfigFormatProblem; problem: string }
+    | { kind: 'refused'; refused: FormatProblem; problem: string }
     | { kind: 'invalid'; problem: string };
 
 /** The form the engine's 'saved-config' check gives back; null when it cannot be loaded */
@@ -339,7 +340,7 @@ export function useOpenBuild(storage: BuildStorage) {
         if (saved === null) return null;
         if (saved !== text) return loadBuild(id, current);
         if (checked.kind === 'refused') {
-            setLoadNotice(refusedOpenNotice(checked.refused));
+            setLoadNotice(refusedOpenNotice(checked.refused, text));
             return null;
         }
         if (checked.kind === 'invalid') {

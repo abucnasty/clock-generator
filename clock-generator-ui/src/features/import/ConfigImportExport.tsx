@@ -1,7 +1,7 @@
 import ContentPaste from '@mui/icons-material/ContentPaste';
 import MoreVert from '@mui/icons-material/MoreVert';
 import { Box, Button, Tooltip, IconButton, useMediaQuery, useTheme } from '@mui/material';
-import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
+import { isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
@@ -16,9 +16,10 @@ import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildFileName, cleanName } from '@/utils/buildLibrary';
+import { formatProblemOf, formatSentence } from '@/utils/formatProblem';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
-import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
+import { RefusedConfigDialog, type RefusedConfig } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 import { useImportPreviewState } from './preview/useImportPreviewState';
@@ -148,7 +149,7 @@ export function ConfigImportExport({
     }, []);
 
     // a file, paste or example whose configuration the site does not read: the message, with Paste a blueprint
-    const [refused, setRefused] = useState<RefusedKind | null>(null);
+    const [refused, setRefused] = useState<RefusedConfig | null>(null);
     const closeRefused = useCallback(() => setRefused(null), []);
 
     /** Check both success and refusal against the opening that asked for the file. */
@@ -172,7 +173,7 @@ export function ConfigImportExport({
             if (request !== entry_request_ref.current) return;
             const refusal = refusedConfigOf(error);
             if (refusal === null) throw error;
-            setRefused(refusal);
+            setRefused({ kind: refusal, sentence: formatSentence(value) });
             return;
         }
         if (request !== entry_request_ref.current) return;
@@ -406,9 +407,9 @@ export function ConfigImportExport({
         } catch {
             value = undefined;
         }
-        const format = isBuildFile(value) && !isLayoutBuild(value) ? configFormatProblem(value) : null;
+        const format = isBuildFile(value) && !isLayoutBuild(value) ? formatProblemOf(value) : null;
         if (format !== null) {
-            setRefused(format);
+            setRefused({ kind: format, sentence: formatSentence(value) });
             return null;
         }
         // a build file of this format is opened with Open, unless it states a retired setting, which Open refuses too: its
@@ -418,7 +419,7 @@ export function ConfigImportExport({
             const retired = retiredPeriodSettingsProblem(value);
             return retired === null ? PASTE_PROMPTS['build-file'] : { severity: 'warning', text: retired };
         }
-        setRefused('sidecar');
+        setRefused({ kind: 'sidecar' });
         return null;
     }, [startBlueprintPaste]);
 
@@ -441,7 +442,7 @@ export function ConfigImportExport({
                 const prompt = await startPaste(content, request);
                 if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
             } else if (isSidecarExportText(content)) {
-                setRefused('sidecar');
+                setRefused({ kind: 'sidecar' });
             } else {
                 await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
             }
@@ -731,7 +732,7 @@ export function ConfigImportExport({
                 />
             )}
             {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} />}
-            <RefusedConfigDialog kind={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
+            <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );
 }

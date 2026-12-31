@@ -29,7 +29,8 @@ describe("buildFormatOf", () => {
     });
 
     it("tells a draft by the number 3", () => {
-        expect(buildFormatOf({ format: 3, blueprint: {} })).toMatchObject({ problem: "draft", reason: expect.stringContaining("is a draft from a preview of the Layout view") });
+        expect(buildFormatOf({ format: 3, blueprint: {} })).toEqual({ kind: "refused", problem: "draft",
+            reason: "This build is a draft from a preview of the Layout view, and this version does not open drafts. Paste its blueprint again, or place its entities again." });
     });
 
     it("refuses each number above 3 as newer, and leaves the number 2 to the configuration", () => {
