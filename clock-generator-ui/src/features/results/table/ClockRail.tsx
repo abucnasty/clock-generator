@@ -26,7 +26,7 @@ import { ClockStatusMark } from './ClockStatusMark';
 import type { ClockTable, ClockTableRow } from './clockTable';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { tiledRows } from '../timing/chartLogic';
-import { marksOf } from '../timing/timingMarks';
+import { projectSpan } from '../timing/timingMarks';
 import { moverRowCount, rowsOf } from '../timing/timingRows';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -61,20 +61,6 @@ function useDevicePixelRatio(): number {
         };
     }, []);
     return dpr;
-}
-
-function rowBandOf(row_index: number, row_count: number, height: number, scale: number): { y: number; height: number } {
-    const count = Math.max(1, row_count);
-    const height_px = Math.max(1, Math.round(height * scale));
-    const slot_top = Math.round(row_index * height_px / count);
-    const slot_end = Math.round((row_index + 1) * height_px / count);
-    const top_px = Math.min(height_px - 1, slot_top);
-    const slot_px = Math.max(1, Math.min(height_px, slot_end) - top_px);
-    const gap_css = row_count > 12 ? 0.35 : 0.9;
-    // Only leave a vertical gap when it is close to a whole device pixel so dense bands stay opaque.
-    const gap_px = Math.min(slot_px - 1, Math.floor(gap_css * scale + 0.25));
-    const band_px = Math.max(1, slot_px - gap_px);
-    return { y: top_px / scale, height: band_px / scale };
 }
 
 function makeHatchPattern(ctx: CanvasRenderingContext2D, track: string, scale: number): CanvasPattern | null {
@@ -143,21 +129,26 @@ const Preview = memo(function Preview({
 
         const period = windowCycleTicksOf(alternative);
         const left = labels ? LABEL_MARGIN : 0;
-        const total_width = fixed_width ?? (measured_width > 0 ? measured_width : FALLBACK_WIDTH);
-        const plot_width = Math.max(0, total_width - left);
+        const plot_width = fixed_width ? fixed_width - left : FALLBACK_WIDTH;
+        const logical_width = plot_width + left;
+        const css_width = fixed_width ?? (measured_width > 0 ? measured_width : FALLBACK_WIDTH);
         const scale = dpr > 0 ? dpr : 1;
 
-        canvas.width = Math.max(1, Math.round(total_width * scale));
+        canvas.width = Math.max(1, Math.round(css_width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
-        ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
         const track = resolveTimingColor('var(--studio-track)', canvas, tokens);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.fillStyle = track;
-        ctx.fillRect(0, 0, total_width, height);
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Use the unmerged SVG coordinate space scaled to device pixels so partial cover accumulates identically.
+        ctx.setTransform(canvas.width / logical_width, 0, 0, canvas.height / height, 0, 0);
 
         const domain = { start: 0, end: Math.ceil(period) };
         const rows = tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), period, domain);
         const pitch = height / Math.max(1, rows.length);
+        const band = Math.max(0.7, pitch - (rows.length > 12 ? 0.35 : 0.9));
         const muted = labels ? resolveTimingColor('var(--studio-muted)', canvas, tokens) : '';
         const resolved = new Map<string, string>();
         let hatch: CanvasPattern | null = null;
@@ -170,33 +161,28 @@ const Preview = memo(function Preview({
 
         for (let r = 0; r < rows.length; r++) {
             const row = rows[r];
-            const band = rowBandOf(r, rows.length, height, scale);
+            const y = r * pitch;
             if (labels) {
                 ctx.fillStyle = muted;
-                ctx.fillText(String(row.number), 3, r * pitch + pitch * 0.78);
+                ctx.fillText(String(row.number), 3, y + pitch * 0.78);
             }
-            const marks = marksOf({
-                bars: row.bars,
-                domain,
-                span: period,
-                width: plot_width,
-                device_pixel_ratio: scale,
-                min_width: fixed_width !== undefined ? MIN_MARK_WIDTH : MIN_MARK_WIDTH * (total_width / FALLBACK_WIDTH),
-                paintOf: bar => timingColor(bar.styles[0].color),
-            });
-            for (const mark of marks) {
-                let fill = resolved.get(mark.paint);
+            for (let b = 0; b < row.bars.length; b++) {
+                const bar = row.bars[b];
+                const rect = projectSpan(bar, domain, period, plot_width, MIN_MARK_WIDTH);
+                if (!rect) continue;
+                const paint = timingColor(bar.styles[0].color);
+                let fill = resolved.get(paint);
                 if (fill === undefined) {
-                    fill = resolveTimingColor(mark.paint, canvas, tokens);
-                    resolved.set(mark.paint, fill);
+                    fill = resolveTimingColor(paint, canvas, tokens);
+                    resolved.set(paint, fill);
                 }
                 ctx.fillStyle = fill;
-                ctx.fillRect(left + mark.x, band.y, mark.width, band.height);
+                ctx.fillRect(left + rect.x, y, rect.width, band);
                 if (row.note === 'Always on') {
                     hatch ??= makeHatchPattern(ctx, track, scale);
                     if (hatch) {
                         ctx.fillStyle = hatch;
-                        ctx.fillRect(left + mark.x, band.y, mark.width, band.height);
+                        ctx.fillRect(left + rect.x, y, rect.width, band);
                     }
                 }
             }

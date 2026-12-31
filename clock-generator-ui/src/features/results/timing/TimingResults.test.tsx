@@ -63,7 +63,7 @@ const canvasOps = (canvas: HTMLCanvasElement): RecordedCanvas =>
     recorded_canvases.get(canvas) ?? { rects: [], texts: [], transforms: [], width: canvas.width, height: canvas.height };
 
 const barRects = (canvas: HTMLCanvasElement) =>
-    canvasOps(canvas).rects.filter((rect, index) => index > 0 && !rect.hatch);
+    canvasOps(canvas).rects.filter(rect => !rect.hatch);
 
 const ore = { name: 'iron-ore', quality: 'normal' } as const;
 const position = (x: number) => ({ position: { x, y: 2.5 } });
@@ -426,28 +426,72 @@ it('keeps the same number of page elements on a clock card and its larger previe
     expect(elementCount(2000)).toEqual(elementCount(2));
 });
 
-it('draws dense card rows on whole device pixels at full height and 1x resolution', () => {
-    const original_dpr = window.devicePixelRatio;
-    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
-    try {
-        const dense_windows = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`inserter:${i + 1}`, [{ start: 0, end: 119 }]]));
-        const clock = clockOf({ clockWindows: dense_windows });
-        show(page([clock]));
+it('draws unmerged fractional geometry matching the previous SVG across 11px, 16px, and preview surfaces', () => {
+    const period = 12000;
+    const dense_windows = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [
+        `inserter:${i + 1}`,
+        i === 0 ? [{ start: 0, end: 1 }, { start: 10, end: 11 }] : [{ start: 0, end: period - 1 }],
+    ]));
+    const wiring = [Array.from({ length: 14 }, (_, i) => i + 1)];
+    const clock = clockOf({ simulationDurationTicks: period, cycleTicks: period, clockWindows: dense_windows, install: { book: false, wiring, drills: [], lines: {} } });
+
+    const checkSurface = (selector: string, height: number, left: number, plot_width: number, compact: boolean) => {
+        pageWidth(1024, compact ? 700 : 900);
+        const { unmount } = show(page([clock]));
         const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
-        const card_canvas = card.querySelector('canvas')!;
-        const rects = barRects(card_canvas);
-        expect(rects).toHaveLength(14);
-        for (const rect of rects) {
-            expect(Number.isInteger(rect.y)).toBe(true);
-            expect(Number.isInteger(rect.h)).toBe(true);
-            expect(rect.h).toBeGreaterThanOrEqual(1);
+        if (selector === '[data-rail-preview]') fireEvent.pointerMove(card, { pointerType: 'mouse' });
+        const canvas = document.querySelector<HTMLCanvasElement>(`${selector} canvas`)!;
+        const rects = barRects(canvas);
+        const pitch = height / 14;
+        const band = Math.max(0.7, pitch - 0.35);
+        // 2 bars on row 1 that overlap after min_width=1.5 (drawn separately, unmerged) + 1 bar on each of rows 2..14
+        expect(rects).toHaveLength(15);
+        expect(rects[0].x).toBeCloseTo(left, 5);
+        expect(rects[0].w).toBeCloseTo(1.5, 5);
+        expect(rects[0].y).toBeCloseTo(0, 5);
+        expect(rects[0].h).toBeCloseTo(band, 5);
+        expect(rects[1].x).toBeCloseTo(left + 10 / period * plot_width, 5);
+        expect(rects[1].w).toBeCloseTo(1.5, 5);
+        expect(rects[1].y).toBeCloseTo(0, 5);
+        expect(rects[1].h).toBeCloseTo(band, 5);
+        for (let r = 1; r < 14; r++) {
+            expect(rects[r + 1].y).toBeCloseTo(r * pitch, 5);
+            expect(rects[r + 1].h).toBeCloseTo(band, 5);
+            expect(rects[r + 1].x).toBeCloseTo(left, 5);
+            expect(rects[r + 1].w).toBeCloseTo(plot_width, 5);
         }
-    } finally {
-        Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
-    }
+        unmount();
+    };
+
+    checkSurface(`[data-rail-clock="${clock.id}"]`, 11, 0, 300, true);
+    checkSurface(`[data-rail-clock="${clock.id}"]`, 16, 0, 300, false);
+    checkSurface('[data-rail-preview]', 133, 26, 344, false);
 });
 
-it('scales the minimum visible width with a responsive card width and keeps the fixed preview at 1.5', () => {
+it('changes drawn output on a compact 14-row card when row 3 toggles under solid row 4', () => {
+    pageWidth(1024, 700);
+    const wiring = [Array.from({ length: 14 }, (_, i) => i + 1)];
+    const renderWith = (row3_windows: { start: number; end: number }[]) => {
+        const windows = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [
+            `inserter:${i + 1}`,
+            i === 2 ? row3_windows : i === 3 ? [{ start: 0, end: 119 }] : [],
+        ]));
+        const clock = clockOf({ clockWindows: windows, install: { book: false, wiring, drills: [], lines: {} } });
+        const { unmount } = show(page([clock]));
+        const canvas = document.querySelector<HTMLCanvasElement>(`[data-rail-clock="${clock.id}"] canvas`)!;
+        const rects = barRects(canvas);
+        unmount();
+        return rects;
+    };
+    const without_row3 = renderWith([]);
+    const with_row3 = renderWith([{ start: 10, end: 50 }]);
+    expect(with_row3).toHaveLength(without_row3.length + 1);
+    const pitch = 11 / 14;
+    expect(with_row3[0].y).toBeCloseTo(2 * pitch, 5);
+    expect(with_row3[1].y).toBeCloseTo(3 * pitch, 5);
+});
+
+it('scales the responsive card from 300-unit coordinates and keeps the fixed preview at 370 units', () => {
     const original_dpr = window.devicePixelRatio;
     const resize_callbacks = new Map<Element, ResizeObserverCallback>();
     vi.stubGlobal('ResizeObserver', class {
@@ -469,18 +513,23 @@ it('scales the minimum visible width with a responsive card width and keeps the 
         act(() => {
             resize_callbacks.get(card_canvas)?.([{ contentRect: { width: 600 } } as ResizeObserverEntry], {} as ResizeObserver);
         });
-        const card_bars = barRects(card_canvas);
         expect(card_canvas.width).toBe(1200);
-        expect(card_bars).toHaveLength(1);
-        expect(card_bars[0].x).toBeCloseTo(0, 5);
-        expect(card_bars[0].w).toBeCloseTo(5.5, 5);
+        expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([4, 0, 0, 2, 0, 0]);
+        const card_bars = barRects(card_canvas);
+        expect(card_bars).toHaveLength(2);
+        expect(card_bars[0].w).toBeCloseTo(1.5, 5);
+        expect(card_bars[1].x).toBeCloseTo(50 / 12000 * 300, 5);
+        expect(card_bars[1].w).toBeCloseTo(1.5, 5);
 
         fireEvent.pointerMove(card, { pointerType: 'mouse' });
         const preview_canvas = document.querySelector<HTMLCanvasElement>('[data-rail-preview] canvas')!;
+        expect(canvasOps(preview_canvas).transforms.at(-1)).toEqual([2, 0, 0, 2, 0, 0]);
         const preview_bars = barRects(preview_canvas);
-        expect(preview_bars).toHaveLength(1);
+        expect(preview_bars).toHaveLength(2);
         expect(preview_bars[0].x).toBeCloseTo(26, 5);
-        expect(preview_bars[0].w).toBeCloseTo(50 / 12000 * 344 + 1.5, 5);
+        expect(preview_bars[0].w).toBeCloseTo(1.5, 5);
+        expect(preview_bars[1].x).toBeCloseTo(26 + 50 / 12000 * 344, 5);
+        expect(preview_bars[1].w).toBeCloseTo(1.5, 5);
     } finally {
         Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
     }
@@ -525,13 +574,14 @@ it('draws always-on hatch, inserter numbers, theme colors, width, and device res
             resize_callbacks.get(card_canvas)?.([{ contentRect: { width: 220 } } as ResizeObserverEntry], {} as ResizeObserver);
         });
         expect(card_canvas.width).toBe(220);
+        expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([220 / 300, 0, 0, 1, 0, 0]);
 
         act(() => {
             Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
             [...listeners].forEach(listener => listener());
         });
         expect(card_canvas.width).toBe(440);
-        expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([2, 0, 0, 2, 0, 0]);
+        expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([440 / 300, 0, 0, 2, 0, 0]);
     } finally {
         Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
     }
