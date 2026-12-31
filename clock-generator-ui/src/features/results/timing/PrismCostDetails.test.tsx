@@ -675,10 +675,102 @@ describe('Prism cost details and uncertainty explanation', () => {
             expect(scroller.getAttribute('tabindex')).toBe('0');
             scroller.focus();
             await user.keyboard('{ArrowRight}');
+            expect(tickInput()).toBe(0);
             await user.keyboard('{ArrowLeft}');
+            expect(tickInput()).toBe(0);
             await user.keyboard(' ');
             expect(tickInput()).toBe(0);
             expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
         }
+    });
+
+    it('does not mislabel a qualifying Axiom winner as Prism #2 when plain table rank #1 fails the output wait', async () => {
+        // Same eligible group:
+        // - Ineligible I has plain published ordinary.rank 1, fails output wait, costlier under Prism.
+        // - Qualifiers X, Y, Z pass output wait, increasing Axiom wakeups (X < Y < Z),
+        //   but decreasing Prism cost (Z < Y < X), so Prism ranks: #1 Z, #2 Y, #3 X, #4 I.
+        // Engine sets unpriced_comparison_index to X (qualifying Axiom winner), NOT Y (Prism #2).
+        const base_strategy = viewOf(AUTOMATION_240, 'time_study_windows').strategy!;
+        const strategyOf = (id: string) => ({ ...base_strategy, id, settings: { ...base_strategy.settings } }) as ClockAlternativeView['strategy'];
+        const clock_i = {
+            ...makeClock({
+                id: 'ineligible-i',
+                wake_ups: 100,
+                counts: countsOf({ input_wake_ups: 0, deciders: 12, counters: 1 }), // 111.6 ns/tick
+                strategy: strategyOf('takt_batches'),
+                occurrence: 'occ-i',
+            }),
+            outputSwingQualified: false,
+            ordinary: { occurrence: 'occ-i', rank: 1, recommended: false, recommendation: false },
+        };
+        const clock_x = {
+            ...makeClock({
+                id: 'qual-x',
+                wake_ups: 200,
+                counts: countsOf({ input_wake_ups: 0, deciders: 10, counters: 1 }), // 94.8 ns/tick
+                strategy: strategyOf('time_study_windows'),
+                occurrence: 'occ-x',
+            }),
+            outputSwingQualified: true,
+            ordinary: { occurrence: 'occ-x', rank: 2, recommended: false, recommendation: false },
+        };
+        const clock_y = {
+            ...makeClock({
+                id: 'qual-y',
+                wake_ups: 300,
+                counts: countsOf({ input_wake_ups: 0, deciders: 8, counters: 1 }), // 78.0 ns/tick
+                strategy: strategyOf('euclidean_swings'),
+                occurrence: 'occ-y',
+            }),
+            outputSwingQualified: true,
+            ordinary: { occurrence: 'occ-y', rank: 3, recommended: false, recommendation: false },
+        };
+        const clock_z = {
+            ...makeClock({
+                id: 'qual-z',
+                wake_ups: 400,
+                counts: countsOf({ input_wake_ups: 0, deciders: 6, counters: 1 }, { belt_wait_ticks: 60 }), // 61.2 ns/tick
+                strategy: strategyOf('pitch_pickups'),
+                occurrence: 'occ-z',
+            }),
+            outputSwingQualified: true,
+            ordinary: { occurrence: 'occ-z', rank: 4, recommended: false, recommendation: false },
+        };
+        const alternatives = [clock_i, clock_x, clock_y, clock_z];
+
+        const { user } = show(
+            <TimingResults
+                active
+                alternatives={alternatives}
+                selected_index={3}
+                onSelect={() => {}}
+                recommended_index={null}
+                ranking_model={PRISM_RANKING_MODEL.short_name}
+                config={build}
+                running={false}
+                details={null}
+                search={null}
+                pending={[]}
+            />,
+            { names: game_names },
+        );
+
+        await user.click(screen.getByText('Estimated cost'));
+        const cost_details = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        // Must keep comparing Z (61.2) with engine reference #3 X (94.8), diff -33.6,
+        // and label #3 X neutrally as (unpriced comparison), never (Prism #2) or (Axiom #1).
+        expect(cost_details.textContent).toContain('#3 · Time-Study Windows (unpriced comparison)');
+        expect(cost_details.textContent).not.toContain('(Prism #2)');
+        expect(cost_details.textContent).not.toContain('(Axiom #1)');
+        expect(cost_details.textContent).toContain('61.2');
+        expect(cost_details.textContent).toContain('94.8');
+        expect(cost_details.textContent).toContain('−33.6');
+
+        // Explicit comparison with #2 Y (78.0) still overrides and keeps the "compared clock" label.
+        await user.click(screen.getByRole('button', { name: 'Compare…' }));
+        await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /#2/ }));
+        expect(cost_details.textContent).toContain('#2 · Euclidean Swings (compared clock)');
+        expect(cost_details.textContent).toContain('78');
+        expect(cost_details.textContent).toContain('−16.8');
     });
 });

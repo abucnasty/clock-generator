@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import {
     PRISM_1_0_PRICES,
     RANKING_MODEL,
+    rankFinishedList,
     type PrismClockEstimate,
     type PrismCountUnit,
     type PrismDisputedPartId,
@@ -185,13 +186,23 @@ function resolveComparison(
     compared: ClockAlternativeView | undefined,
     compared_index: number | null | undefined,
     alternatives: readonly ClockAlternativeView[],
+    table_rows: readonly ClockTableRow[],
     uncertainty: PrismPickUncertainty | null,
 ): ComparisonTarget | null {
     if (compared !== undefined && compared_index != null && compared_index !== selected_index) {
         return { clock: compared, index: compared_index, role: 'compared clock' };
     }
-    const axiom_order = alternatives.length > 0 ? rankOrderOf([...alternatives], RANKING_MODEL.short_name) : [];
-    const axiom_first = axiom_order[0] ?? null;
+    const displayed_axiom_first = alternatives.length > 0
+        ? rankOrderOf([...alternatives], RANKING_MODEL.short_name)[0] ?? null
+        : null;
+    const prism_first = table_rows.find(row => row.rank === 1)?.index ?? null;
+    const prism_second = table_rows.find(row => row.rank === 2)?.index ?? null;
+    const preferred = alternatives.some(row => row.outputSwingQualified !== undefined)
+        ? (row: ClockAlternativeView) => row.outputSwingQualified === true
+        : undefined;
+    const engine_axiom_first = alternatives.length > 0
+        ? rankFinishedList(alternatives, RANKING_MODEL.short_name, preferred).first_index
+        : null;
     if (
         uncertainty?.pick_index === selected_index
         && uncertainty.unpriced_comparison_index !== null
@@ -199,17 +210,27 @@ function resolveComparison(
         && alternatives[uncertainty.unpriced_comparison_index]
     ) {
         const idx = uncertainty.unpriced_comparison_index;
+        // Only label Axiom #1 or Prism #2 when the engine reference genuinely matches that displayed rank.
+        const role = idx === displayed_axiom_first && idx === engine_axiom_first
+            ? 'Axiom #1'
+            : idx === prism_second
+                ? 'Prism #2'
+                : 'unpriced comparison';
         return {
             clock: alternatives[idx],
             index: idx,
-            role: idx === axiom_first ? 'Axiom #1' : 'Prism #2',
+            role,
         };
     }
     if (uncertainty && uncertainty.pick_index !== selected_index && alternatives[uncertainty.pick_index]) {
-        return { clock: alternatives[uncertainty.pick_index], index: uncertainty.pick_index, role: 'Prism #1' };
+        return {
+            clock: alternatives[uncertainty.pick_index],
+            index: uncertainty.pick_index,
+            role: uncertainty.pick_index === prism_first ? 'Prism #1' : 'unpriced comparison',
+        };
     }
-    if (axiom_first !== null && axiom_first !== selected_index && alternatives[axiom_first]) {
-        return { clock: alternatives[axiom_first], index: axiom_first, role: 'Axiom #1' };
+    if (displayed_axiom_first !== null && displayed_axiom_first !== selected_index && alternatives[displayed_axiom_first]) {
+        return { clock: alternatives[displayed_axiom_first], index: displayed_axiom_first, role: 'Axiom #1' };
     }
     return null;
 }
@@ -252,7 +273,7 @@ export function PrismCostDetails({
     const [limits_open, setLimitsOpen] = useState(false);
     const a_estimate = selected.prism_estimate ?? null;
     const a_label = clockLabelOf(selected_index, table_rows);
-    const ref = resolveComparison(selected_index, compared, compared_index, alternatives, uncertainty);
+    const ref = resolveComparison(selected_index, compared, compared_index, alternatives, table_rows, uncertainty);
     const ref_label = ref ? clockLabelOf(ref.index, table_rows) : null;
     const ref_estimate = ref?.clock.prism_estimate ?? null;
     const show_doubt = uncertainty !== null && uncertainty.uncertain && uncertainty.pick_index === selected_index;
