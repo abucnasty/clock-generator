@@ -34,7 +34,7 @@ function Grid({ domain, step }: { domain: TickDomain; step: number }) {
     const marks: number[] = [];
     for (let t = Math.ceil(domain.start / step) * step; t <= domain.end; t += step) marks.push(t);
     const span = domain.end - domain.start;
-    return <>{marks.map(mark => <Box key={mark} aria-hidden data-grid-line="" sx={{ position: 'absolute', top: 0, bottom: 0, left: `${((mark - domain.start) / span) * 100}%`, borderLeft: '1px solid var(--studio-grid)', pointerEvents: 'none' }} />)}</>;
+    return <>{marks.map(mark => <Box key={mark} aria-hidden data-grid-line="" style={{ left: `${((mark - domain.start) / span) * 100}%` }} sx={{ position: 'absolute', top: 0, bottom: 0, borderLeft: '1px solid var(--studio-grid)', pointerEvents: 'none' }} />)}</>;
 }
 
 /** Why a lane is empty, written on it; the paint of an unrecorded lane says that itself, and "Always on" has a mark of its own */
@@ -311,11 +311,10 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     const bleed_scale = dpr > 0 ? dpr : 1;
     const bleed_css = Math.ceil(LANE_BLEED_CSS * bleed_scale) / bleed_scale;
     const lane = <Box ref={bindLane} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
-        style={right_hit_css > 0 ? ({ '--lane-right-hit': `${right_hit_css}px` } as CSSProperties) : undefined}
+        style={{ height, ...(right_hit_css > 0 ? { '--lane-right-hit': `${right_hit_css}px` } : {}) } as CSSProperties}
         {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setPointerX(null)}
         sx={{
             position: 'relative',
-            height,
             bgcolor: mode === 'fill' ? 'var(--studio-track)' : 'transparent',
             border: mode === 'fill' ? '1px solid var(--studio-track-edge)' : undefined,
             borderRadius: mode === 'fill' ? '3px' : undefined,
@@ -326,18 +325,11 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             outline: hovered ? `1.5px solid ${HOVER}` : undefined,
             outlineOffset: -1,
             '&:focus-visible': { outline: `2px solid ${HOVER}`, outlineOffset: 1 },
-            '&::after': {
-                content: '""',
-                position: 'absolute',
-                top: 0,
-                bottom: 0,
-                left: '100%',
-                width: 'var(--lane-right-hit, 0px)',
-            },
         }}>
         {mode === 'fill' && <Grid domain={domain} step={step} />}
         {unrecorded_from !== null && <Box data-unrecorded="" title={`Not recorded: the recording of this clock ends at tick ${row.recorded_end}`}
-            sx={{ position: 'absolute', top: 0, bottom: 0, left: x(unrecorded_from), right: 0, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)', display: 'flex', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none' }}>
+            style={{ left: x(unrecorded_from) }}
+            sx={{ position: 'absolute', top: 0, bottom: 0, right: 0, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)', display: 'flex', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none' }}>
             {height >= 14 && <Typography variant="caption" sx={{ px: 0.75, bgcolor: 'var(--studio-ruler)', color: 'var(--studio-quiet)', fontSize: 11, fontFamily: MONO, whiteSpace: 'nowrap', lineHeight: 1 }}>not recorded</Typography>}
         </Box>}
         <canvas ref={bindCanvas} aria-hidden="true" data-lane-canvas=""
@@ -502,10 +494,11 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                 const group_pointed = Boolean(hover && group.rows.every(row => hover.rows.includes(row.id)) && hover.ends.length);
                 const span_label = spansText(movers.flatMap(row => row.note ? [] : row.bars)) || (movers.length && movers.every(row => row.note === 'Always on') ? 'always on' : movers[0]?.note?.toLowerCase() ?? 'no bars');
 
-                return <Box key={group.key} component="section" aria-label={group.title || 'Inserters'} data-group={group.key} sx={{ mt: group.title ? `${group_gap}px` : 0.65 }}>
+                return <Box key={group.key} component="section" aria-label={group.title || 'Inserters'} data-group={group.key}
+                    style={group.title ? { marginTop: group_gap } : undefined} sx={{ mt: group.title ? 0 : 0.65 }}>
                     {group.title && <Box onMouseEnter={groupHover} onMouseLeave={() => onHover(null)} onFocus={groupHover} onBlur={() => onHover(null)} tabIndex={0}
-                        data-group-head="" sx={{
-                            display: 'flex', alignItems: 'center', gap: 0.7, minHeight: 24 + extra, px: 0.75, py: 0.25, mb: 0.35,
+                        data-group-head="" style={{ minHeight: 24 + extra }} sx={{
+                            display: 'flex', alignItems: 'center', gap: 0.7, px: 0.75, py: 0.25, mb: 0.35,
                             bgcolor: group_pointed ? 'color-mix(in srgb, var(--studio-accent) 10%, transparent)' : 'var(--studio-group)',
                             border: '1px solid',
                             borderColor: group_pointed ? 'color-mix(in srgb, var(--studio-accent) 45%, transparent)' : 'var(--studio-rule)',
@@ -565,8 +558,9 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                 const detail = transfers && other_row && tags ? compareNote(props.view, row, other_row, tags, true) : note;
                                 return <Box key={item.key} data-row={ids.join(' ')}>
                                     <Box onMouseEnter={enter} onMouseLeave={() => onHover(null)}
+                                        style={{ gridTemplateColumns: columns, paddingTop: 2 + padding, paddingBottom: 2 + padding }}
                                         sx={{
-                                            display: 'grid', gridTemplateColumns: columns, columnGap: 1, alignItems: 'center', py: `${2 + padding}px`, borderRadius: '3px',
+                                            display: 'grid', columnGap: 1, alignItems: 'center', borderRadius: '3px',
                                             bgcolor: is_hovered ? 'color-mix(in srgb, var(--studio-accent) 9%, transparent)' : undefined,
                                         }}>
                                         {item.rows.length > 1
@@ -607,7 +601,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
 
 /** Why the clock leaves the inserter on, one quiet line below its lane; `tag` names the clocks it is true for where two are compared */
 function AlwaysOnReason({ text, tag, columns, stacked }: { text: string; tag?: string; columns: string; stacked?: boolean }) {
-    return <Box sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 1 }}>
+    return <Box style={{ gridTemplateColumns: columns }} sx={{ display: 'grid', columnGap: 1 }}>
         <span />
         <Typography variant="body2" data-always-on-reason="" sx={{ gridColumn: stacked ? '1 / -1' : '2 / 4', color: 'var(--studio-quiet)', fontSize: 12.5, lineHeight: 1.4 }}>
             {tag && `${tag}: `}{text}
@@ -617,7 +611,7 @@ function AlwaysOnReason({ text, tag, columns, stacked }: { text: string; tag?: s
 
 function Reason({ text, color, tag, columns, stacked }: { text: string; color: string; tag?: string; columns: string; stacked?: boolean }) {
     const is_miss = color === MISS;
-    return <Box sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 1 }}>
+    return <Box style={{ gridTemplateColumns: columns }} sx={{ display: 'grid', columnGap: 1 }}>
         <span />
         <Typography variant="body2" sx={{
             gridColumn: stacked ? '1 / -1' : '2 / 4', color: 'var(--studio-title)', fontSize: 12.5, lineHeight: 1.4,
@@ -659,7 +653,7 @@ function FoldButton({ rows, open, onToggle }: { rows: TimingRow[]; open: boolean
 }
 
 function FoldHead({ unit, open, onToggle, columns }: { unit: Unit; open: boolean; onToggle(): void; columns: string }) {
-    return <Box sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 1, py: '2px' }}>
+    return <Box style={{ gridTemplateColumns: columns }} sx={{ display: 'grid', columnGap: 1, py: '2px' }}>
         <FoldButton rows={unit.rows} open={open} onToggle={onToggle} />
         <Typography variant="caption" sx={{ alignSelf: 'center', color: 'var(--studio-muted)', fontSize: 11.5 }}>Opened: one row each, same timing</Typography>
         <span />

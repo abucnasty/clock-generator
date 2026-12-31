@@ -113,20 +113,22 @@ it('does not grow CSS style rules when bar count grows or the clock changes', ()
     expect(after_changed).toBe(after_small);
 });
 
-it('adds no style rule when a measured lane switches between no overhang, right overhang, and another clock', () => {
-    const renderEdge = (start: number, end: number, domain_end: number) => {
+it('adds no style rule across clocks of varying periods, grid steps, recorded ends, and right-edge overhangs', () => {
+    const renderEdge = (start: number, end: number, domain_end: number, recorded_end?: number, tick = 0) => {
         const row: TimingRow = {
             id: 'inserter:1', kind: 'inserter', number: 1, label: 'Inserter 1',
             items: [], repeats: false, windows_key: '[]', window_count: 1, swing_count: 0,
+            recorded_end,
             bars: [{ start, end, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'On' }],
         };
         return <TimingChart view="windows" groups={groupRows([row], 'none', item => item.name)}
             other={null} other_mode="outline" tags={null}
-            domain={{ start: 0, end: domain_end }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
+            domain={{ start: 0, end: domain_end }} tick={tick} overview={{ changes: [], current: undefined }} legend={null}
             missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
             onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />;
     };
-    const { rerender, unmount } = show(renderEdge(990, 991, 1000));
+    // First render establishes all static rules including the unrecorded overlay.
+    const { rerender, unmount } = show(renderEdge(990, 991, 1000, 500, 123));
     const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
     Object.defineProperty(lane, 'clientWidth', { value: 600, configurable: true });
     Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
@@ -137,19 +139,28 @@ it('adds no style rule when a measured lane switches between no overhang, right 
     expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('');
 
     // Switching to [999, 1000) introduces a 2px overhang via inline CSS variable, with zero new style rules.
-    rerender(renderEdge(999, 1000, 1000));
+    rerender(renderEdge(999, 1000, 1000, 500, 123));
     expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('2px');
     expect(countStyleRules()).toBe(baseline_rules);
 
     // Switching back to [990, 991) clears the overhang without adding style rules.
-    rerender(renderEdge(990, 991, 1000));
+    rerender(renderEdge(990, 991, 1000, 500, 123));
     expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('');
     expect(countStyleRules()).toBe(baseline_rules);
 
-    // Switching to another clock with a different domain and overhang adds zero new style rules.
-    rerender(renderEdge(1999, 2000, 2000));
+    // Distinct periods (1,001, 1,337, 26,136), changed grid step, recorded end, and playhead ticks add zero rules.
+    rerender(renderEdge(1000, 1001, 1001, 777, 456));
     expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('2px');
     expect(countStyleRules()).toBe(baseline_rules);
+
+    rerender(renderEdge(100, 200, 1337, 999, 789));
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('');
+    expect(countStyleRules()).toBe(baseline_rules);
+
+    rerender(renderEdge(26135, 26136, 26136, 12345, 26000));
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('2px');
+    expect(countStyleRules()).toBe(baseline_rules);
+
     unmount();
 });
 
@@ -268,7 +279,7 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     rerender(renderAt(0, row, [{ tick: 0, on: [], changed: true }, { tick: 29, on: [], changed: true }]));
     expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · None enabled');
 
-    // Every tick 0..100 at 600px on the real EnableProfile strip (independent BigInt oracle).
+    // Every tick 0..100 at 600px on the real EnableProfile strip (independent exact Number integer check).
     const all_100 = Array.from({ length: 100 }, (_, t) => ({ tick: t, on: [`inserter:${t + 1}`], changed: true }));
     rerender(renderAt(0, row, all_100));
     for (let t = 0; t < 100; t++) {
