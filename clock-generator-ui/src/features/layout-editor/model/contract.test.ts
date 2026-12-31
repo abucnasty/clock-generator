@@ -260,6 +260,14 @@ it('has the sections and the products of a build, and uses one section until the
     expect(machinesWithRow(used)).toEqual(own.filter(number => machinesWithRow(whole.entities).includes(number)));
     // the parts are those of its own row, by the number that it has in the whole build
     for (const number of machinesWithRow(used)) expect(facts.speedPartsOf(used.find(({ entity_number }) => entity_number === number)!)).not.toBeNull();
+    // an excluded wired inserter stays in circuit_filters (unanswered as false, answered as true) and keeps its whole-build row in whole_rows
+    const excluded_ins = whole.entities.find(entity => entity.kind === 'inserter' && entity.row !== null && !own.includes(entity.entity_number))!;
+    const wired_excluded = withCircuits(build, excluded_ins.entity_number, ['filters']);
+    const seen_unanswered = seen(wired_excluded);
+    expect(seen_unanswered.facts.circuit_filters.get(excluded_ins.entity_number)).toBe(false);
+    expect(seen_unanswered.facts.whole_rows?.inserters.some(row => row.id === excluded_ins.id)).toBe(true);
+    const seen_answered = seen(made(wired_excluded, stateEdit([excluded_ins.entity_number], { filters: [itemRef('copper-cable')] })));
+    expect(seen_answered.facts.circuit_filters.get(excluded_ins.entity_number)).toBe(true);
     expect(seen(made(build, chooseSectionEdit(null))).facts.chosen).toBeNull();
 });
 

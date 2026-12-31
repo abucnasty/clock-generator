@@ -42,6 +42,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         circuit_recipes: new Map(),
         circuit_filters: new Map(),
         ground_inserters: new Map(),
+        whole_rows: null,
         unused: [],
         groups: [],
         sections: [],

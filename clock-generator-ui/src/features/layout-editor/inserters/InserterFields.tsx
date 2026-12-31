@@ -36,6 +36,7 @@ import {
     frontPickupEntitiesOf,
     hasHandOverride,
     hasRuleOverride,
+    inserterRowOf,
     isStatedNoFilters,
     MAX_INSERTER_FILTERS,
     parseHandSizeText,
@@ -109,17 +110,21 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             ? undefined
             : [...shared_filters.value];
 
-    // Infer source items and automatic filters only for a single active inserter so large selections stay fast.
-    const read_rows = useMemo(() => is_single && single.row !== null ? rowsOf(all_entities) : null, [is_single, single.row, all_entities]);
+    // Infer source items and automatic filters only for a single inserter with a read row so large selections stay fast.
+    const single_row = is_single ? inserterRowOf(single, facts) : null;
+    const read_rows = useMemo(
+        () => !is_single || single_row === null ? null : (single.row !== null ? rowsOf(all_entities) : facts.whole_rows),
+        [is_single, single_row, single.row, all_entities, facts.whole_rows],
+    );
     const inferred = useMemo(() => {
-        if (!is_single || single.row === null || read_rows === null) return [];
-        return inferInserterItems(single.row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
-    }, [is_single, single.row, read_rows, getRecipeInfo, crafting_machines]);
+        if (!is_single || single_row === null || read_rows === null) return [];
+        return inferInserterItems(single_row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
+    }, [is_single, single_row, read_rows, getRecipeInfo, crafting_machines]);
     const priority = useMemo(() => {
-        if (!is_single || single.row === null || read_rows === null) return undefined;
-        const ids = sourceItemsOf(single.row.source, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, read_rows.drills);
+        if (!is_single || single_row === null || read_rows === null) return undefined;
+        const ids = sourceItemsOf(single_row.source, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, read_rows.drills);
         return ids.length > 0 ? { label: 'From source', ids } : undefined;
-    }, [is_single, single.row, read_rows, getRecipeInfo]);
+    }, [is_single, single_row, read_rows, getRecipeInfo]);
 
     const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).filter_mode);
 
@@ -256,7 +261,7 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
 
     const capped = entities.flatMap(entity => {
         const stated = entity.stated.override_stack_size;
-        const actual = entity.row?.stack_size;
+        const actual = inserterRowOf(entity, facts)?.stack_size;
         return stated !== undefined && actual !== undefined && actual < stated ? [actual] : [];
     });
     const capped_values = [...new Set(capped)].sort((a, b) => a - b);
@@ -473,14 +478,17 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
 export function InserterFrontEndSupplyField({ entities }: { entities: readonly InserterEntity[] }) {
     const { edit, facts } = useBuildEditor();
     const is_single = entities.length === 1;
-    const front_entities = frontPickupEntitiesOf(entities);
+    const front_entities = frontPickupEntitiesOf(entities, facts);
     const unused_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).front_end_supply);
 
     if (front_entities.length === 0 && unused_entities.length === 0) return null;
 
     const front_numbers = front_entities.map(entity => entity.entity_number);
     const shared_supply = front_entities.length > 0
-        ? sharedValue(front_entities, entity => entity.stated.front_end_supply ?? (entity.row?.source.type === 'belt' ? entity.row.source.front_end_supply : undefined))
+        ? sharedValue(front_entities, entity => {
+            const row = inserterRowOf(entity, facts);
+            return entity.stated.front_end_supply ?? (row?.source.type === 'belt' ? row.source.front_end_supply : undefined);
+        })
         : null;
     const any_stated_front = front_entities.some(entity => entity.stated.front_end_supply !== undefined);
     const partial_count = !is_single && front_entities.length > 0 && front_entities.length < entities.length;

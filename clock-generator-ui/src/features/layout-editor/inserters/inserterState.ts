@@ -74,15 +74,26 @@ export function parseHandSizeText(text: string): { kind: 'empty' } | { kind: 'va
     return { kind: 'invalid', message: 'Enter a whole number of 1 or more.' };
 }
 
-/** Inserters in `entities` whose current read has a front-straight-end belt pickup. */
-export const frontPickupEntitiesOf = (entities: readonly InserterEntity[]): InserterEntity[] =>
-    entities.filter(entity => entity.row !== null && isFrontPickup(entity.row.source));
+/** The inserter's read row in the active section, falling back to the whole-build read when excluded by a chosen section. */
+export function inserterRowOf(entity: InserterEntity, facts: Pick<BuildFacts, 'whole_rows'>): InserterFormData | null {
+    if (entity.row !== null) return entity.row;
+    if (entity.id === null || facts.whole_rows === null) return null;
+    return facts.whole_rows.inserters.find(row => row.id === entity.id) ?? null;
+}
+
+/** Inserters in `entities` whose current or whole-build read has a front-straight-end belt pickup. */
+export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts: Pick<BuildFacts, 'whole_rows'>): InserterEntity[] =>
+    entities.filter(entity => {
+        const row = inserterRowOf(entity, facts);
+        return row !== null && isFrontPickup(row.source);
+    });
 
 /** Whether a stated field on an inserter currently has no effect and should be shown as unused with Remove. */
 export function unusedInserterFieldsOf(entity: InserterEntity, facts: BuildFacts): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
     const flagged = new Set(facts.unused.filter(entry => entry.entity_number === entity.entity_number).map(entry => entry.field));
     const current = facts.read_state === 'current';
-    const front_active = entity.row !== null && isFrontPickup(entity.row.source);
+    const row = inserterRowOf(entity, facts);
+    const front_active = row !== null && isFrontPickup(row.source);
     const has_filters = (entity.stated.filters?.length ?? 0) > 0;
     return {
         front_end_supply: entity.stated.front_end_supply !== undefined && (flagged.has('front_end_supply') || (current && !front_active)),

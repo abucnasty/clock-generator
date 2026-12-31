@@ -11,9 +11,9 @@ import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
 import { rowsOf, type EditorEntity } from '../model/entities';
 import { Facts, Items, ItemWith } from '../tables/cells';
-import { RowEntityLink } from './InserterEntityLink';
+import { RowEntityLink } from '../machines/MachineEntityLink';
 import { InserterFrontEndSupplyField } from './InserterFields';
-import { effectiveMovedItemsOf, type InserterEntity } from './inserterState';
+import { effectiveMovedItemsOf, inserterRowOf, type InserterEntity } from './inserterState';
 
 const isInserter = (entity: EditorEntity): entity is InserterEntity => entity.kind === 'inserter';
 
@@ -22,8 +22,11 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     const single = useMemo(() => [entity], [entity]);
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
-    const { row } = entity;
-    const read_rows = useMemo(() => row === null ? null : rowsOf(entities), [row, entities]);
+    const row = inserterRowOf(entity, facts);
+    const read_rows = useMemo(
+        () => row === null ? null : (entity.row !== null ? rowsOf(entities) : facts.whole_rows),
+        [row, entity.row, entities, facts.whole_rows],
+    );
     const inferred = useMemo(() => {
         if (row === null || read_rows === null) return [];
         return inferInserterItems(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);

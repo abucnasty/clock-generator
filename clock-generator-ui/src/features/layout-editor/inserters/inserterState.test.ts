@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EnableControlMode, itemRef } from 'clock-generator/light';
-import type { EditorEntity } from '../model/entities';
+import * as engine from 'clock-generator/browser';
+import { EnableControlMode, itemRef, placeEntities } from 'clock-generator/light';
+import { cableLayout, withCircuits } from '@/test/layoutBuild';
+import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { editorEntitiesOf, type EditorEntity } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { stateEdit } from '../model/statements';
 import {
     activeFilterModeOf,
     calculatedHandSizeOf,
@@ -9,6 +13,7 @@ import {
     effectiveMovedItemsOf,
     effectiveRuleOf,
     frontPickupEntitiesOf,
+    inserterRowOf,
     isStatedNoFilters,
     parseHandSizeText,
     ruleCopySourcesOf,
@@ -48,6 +53,7 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     circuit_recipes: new Map(),
     circuit_filters: new Map(),
     ground_inserters: new Map(),
+    whole_rows: null,
     unused: [],
     groups: [],
     sections: [],
@@ -133,8 +139,23 @@ describe('inserterState', () => {
             stated: { front_end_supply: 'kept_fed' },
             row: { id: 2, _uuid: 'i-2', source: { type: 'belt', id: 1, pickup_layout: 'front-straight-end' }, sink: { type: 'machine', id: 1 } },
         });
-        expect(frontPickupEntitiesOf([side, front]).map(e => e.entity_number)).toEqual([2]);
+        expect(frontPickupEntitiesOf([side, front], emptyFacts()).map(e => e.entity_number)).toEqual([2]);
         expect(unusedInserterFieldsOf(front, emptyFacts({ read_state: 'current' })).front_end_supply).toBe(false);
+
+        const excluded_front = inserter(3, { stated: { front_end_supply: 'moving' }, row: null });
+        const with_whole = emptyFacts({
+            read_state: 'current',
+            whole_rows: {
+                machines: [],
+                drills: [],
+                belts: [],
+                chests: [],
+                inserters: [{ id: 3, _uuid: 'i-3', source: { type: 'belt', id: 1, pickup_layout: 'front-straight-end' }, sink: { type: 'machine', id: 1 } }],
+            },
+        });
+        expect(inserterRowOf(excluded_front, with_whole)?.id).toBe(3);
+        expect(frontPickupEntitiesOf([side, excluded_front], with_whole).map(e => e.entity_number)).toEqual([3]);
+        expect(unusedInserterFieldsOf(excluded_front, with_whole).front_end_supply).toBe(false);
     });
 
     it('summarizes mixed selections collapsing multi-tile belts to one entity', () => {
@@ -170,12 +191,40 @@ describe('inserterState', () => {
         expect(effectiveMovedItemsOf([iron], 'blacklist', [iron, copper])).toEqual([copper]);
     });
 
-    it('builds a single-step filter edit via editInserterFilters', () => {
-        const ord = inserter(1, { stated: { filters: [itemRef('iron-plate')], filter_mode: 'blacklist' } });
+    it('applies editInserterFilters preserving filter_mode on item edits and wired clears while clearing ordinary inserters to automatic', () => {
+        const { edit_data, inputs } = cableLayout(engine);
+        let build = emptyLayoutForm(inputs.research)._layout!.build;
+        const apply = (edit: ReturnType<typeof editInserterFilters> | ReturnType<typeof placeEntities> | ReturnType<typeof stateEdit>) => {
+            const outcome = edit(build, edit_data);
+            if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+            build = outcome.build;
+        };
+        apply(placeEntities([
+            { name: 'stack-inserter', position: { x: 0.5, y: 0.5 }, direction: 0 },
+            { name: 'stack-inserter', position: { x: 2.5, y: 0.5 }, direction: 0 },
+        ]));
+        apply(stateEdit([1, 2], { filters: [itemRef('stone')], filter_mode: 'blacklist' }));
+        build = withCircuits(build, 2, ['filters']);
+        const ord = inserter(1, { stated: { filters: [itemRef('stone')], filter_mode: 'blacklist' } });
         const wired = inserter(2, { stated: { filters: [itemRef('stone')], filter_mode: 'blacklist' } });
-        const facts = emptyFacts({ circuit_filters: new Map([[2, true]]) });
-        expect(typeof editInserterFilters([ord, wired], facts, [itemRef('copper-plate')])).toBe('function');
-        expect(typeof editInserterFilters([ord, wired], facts, undefined)).toBe('function');
-        expect(typeof editInserterFilters([wired], facts, [])).toBe('function');
+        const facts = emptyFacts({ circuit_filters: new Map([[2, false]]) });
+
+        const empty_rows = { machines: [], inserters: [], belts: [], chests: [] };
+        const statedOf = (num: number) => {
+            const entity = editorEntitiesOf(build, empty_rows).find(e => e.entity_number === num);
+            if (entity?.kind !== 'inserter') throw new Error(`expected inserter ${num}`);
+            return entity.stated;
+        };
+
+        // Non-empty item edit writes only filters, keeping blacklist on both ordinary and wired inserters
+        apply(editInserterFilters([ord, wired], facts, [itemRef('copper-plate')]));
+        expect(statedOf(1)).toMatchObject({ filter_mode: 'blacklist', filters: [itemRef('copper-plate')] });
+        expect(statedOf(2)).toMatchObject({ filter_mode: 'blacklist', filters: [itemRef('copper-plate')] });
+
+        // Clearing both in one step clears ordinary to automatic (no filter_mode) while wired states [] and keeps blacklist
+        apply(editInserterFilters([ord, wired], facts, undefined));
+        expect(statedOf(1)).not.toHaveProperty('filters');
+        expect(statedOf(1)).not.toHaveProperty('filter_mode');
+        expect(statedOf(2)).toMatchObject({ filter_mode: 'blacklist', filters: [] });
     });
 });

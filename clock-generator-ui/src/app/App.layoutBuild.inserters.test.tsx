@@ -15,7 +15,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { editedTo, emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -956,4 +956,126 @@ it('deletes stale hand-size drafts on base change, entity removal, and opening a
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     await act(async () => { now().select([a.entity_number]); });
     expect(hand().value).toBe(expected_hand);
+});
+
+it('keeps circuit-filter mode, unanswered circuit detection, Connections links, and front-end supply working for inserters outside the chosen section', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Section 1 (gears) at y=1.5: infinity chest (1) -> inserter (2) -> gears machine (3) -> inserter (4) -> steel chest (5)
+    // Section 2 (iron-stick) at y=20.5: infinity chest (6) -> inserter (7) -> belt (8,9,10) -> front-pickup inserter (11) -> stick machine (12) -> wired unanswered inserter (13) -> steel chest (14)
+    apply(placeEntities([
+        at('infinity-chest', -1.5, 1.5), // 1
+        at('stack-inserter', -0.5, 1.5, { direction: 12 }), // 2: picks west from chest 1, drops east into machine 3
+        at('assembling-machine-3', 1.5, 1.5), // 3: gears
+        at('stack-inserter', 3.5, 1.5, { direction: 12 }), // 4: picks west from machine 3, drops east into chest 5
+        at('steel-chest', 4.5, 1.5), // 5
+
+        at('infinity-chest', -1.5, 20.5), // 6
+        at('stack-inserter', -0.5, 20.5, { direction: 12 }), // 7: feeds belt 8
+        at('turbo-transport-belt', 0.5, 20.5, { direction: 4 }), // 8
+        at('turbo-transport-belt', 1.5, 20.5, { direction: 4 }), // 9
+        at('turbo-transport-belt', 2.5, 20.5, { direction: 4 }), // 10
+        at('stack-inserter', 3.5, 20.5, { direction: 12 }), // 11: front-straight-end pickup from belt 10, drops east into machine 12
+        at('assembling-machine-3', 5.5, 20.5), // 12: iron-stick
+        at('stack-inserter', 7.5, 20.5, { direction: 12 }), // 13: wired unanswered output inserter
+        at('steel-chest', 8.5, 20.5), // 14
+    ]));
+    apply(setValues([1, 6], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    apply(setValues([3], { recipe: 'iron-gear-wheel' }));
+    apply(setValues([12], { recipe: 'iron-stick' }));
+    apply(setValues([2], { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }] }));
+    apply(setValues([11], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    }));
+    apply(setValues([13], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    }));
+    build = withCircuits(build, 11, ['filters']);
+    build = withCircuits(build, 13, ['filters']);
+    apply(setEntityAdditions([11], { filters: [itemRef('copper-plate')], front_end_supply: 'moving' }));
+    // Choose only the gears section (entities 1..5) so the stick line (6..14) is excluded from the chosen section
+    build = { ...build, section: { entities: [1, 2, 3, 4, 5] } };
+
+    const now = await openBuild(build);
+    expect(now().facts.chosen).not.toBeNull();
+    // Both excluded wired inserters stay in circuit_filters: 11 answered (true), 13 unanswered (false)
+    expect(now().facts.circuit_filters.get(11)).toBe(true);
+    expect(now().facts.circuit_filters.get(13)).toBe(false);
+    expect(inserterOf(now(), 11).row).toBeNull();
+
+    // 1. Excluded unanswered wired inserter (13): shows circuit notice, does NOT offer restore, clearing keeps blacklist
+    await act(async () => { now().select([13]); });
+    expect(inSettings().getByText("A circuit sets this inserter's filters.")).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(inserterOf(now(), 13).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 13).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    // 2. Excluded answered wired inserter (11): single clear preserves blacklist & 1 Undo restores copper-plate + blacklist
+    await act(async () => { now().select([11]); });
+    expect(inSettings().getByRole('button', { name: 'Use blueprint filters' })).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [itemRef('copper-plate')], filter_mode: 'blacklist' });
+
+    // 3. Connections on excluded inserter (11): shows Takes from (Belt link), Drops into (Machine link), and editable Front-end supply (NOT unused)
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(document.getElementById('layout-settings')?.querySelector('[data-unused-field="front_end_supply"]')).toBeNull();
+    const takes_row = inSettings().getByText('Takes from').nextElementSibling as HTMLElement;
+    const drops_row = inSettings().getByText('Drops into').nextElementSibling as HTMLElement;
+    expect(within(takes_row).getByRole('button', { name: /Belt/ })).toBeTruthy();
+    expect(within(drops_row).getByRole('button', { name: /Machine/ })).toBeTruthy();
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Under-fed and moving');
+
+    // Bulk Connections selection [gears inserter 2, excluded stick front-pickup 11]: includes 11 in Front-end supply edit
+    await act(async () => { now().select([2, 11]); });
+    expect(inSettings().getByText('Applies to 1 of 2 selected inserters (front pickups only).')).toBeTruthy();
+    await chooseSelect(inSettings(), 'Front-end supply for 1 of 2 inserters', 'Draining');
+    expect(inserterOf(now(), 11).stated).toMatchObject({ front_end_supply: 'drained' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ front_end_supply: 'moving' });
+
+    // Clicking Drops into link on excluded inserter selects the stick machine and focuses #layout-settings
+    await act(async () => { now().select([11]); });
+    await click(within(inSettings().getByText('Drops into').nextElementSibling as HTMLElement).getByRole('button', { name: /Machine/ }));
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(now().selected?.entity_number).toBe(12);
+
+    // 4. Mixed clear [gears inserter 2, excluded stick inserter 11] + Undo + reload + include whole build + restore blueprint filters -> stone stays blacklist
+    await act(async () => { now().select([2, 11]); });
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
+    expect(inserterOf(now(), 2).stated).not.toHaveProperty('filters');
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 2).stated).toMatchObject({ filters: [itemRef('iron-plate')] });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [itemRef('copper-plate')], filter_mode: 'blacklist' });
+
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
+    const afterReload = await reloadPage();
+    // Include whole build (clear section choice), select 11, click Use blueprint filters -> stone + blacklist intact
+    await act(async () => {
+        afterReload().edit(open => {
+            const { section: _old, ...rest } = open;
+            void _old;
+            return editedTo(rest);
+        });
+    });
+    await waitFor(() => expect(afterReload().facts.chosen).toBeNull(), SLOW);
+    await act(async () => { afterReload().select([11]); });
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
+    expect(inserterOf(afterReload(), 11).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
 });
