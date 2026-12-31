@@ -380,7 +380,6 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         ...(best !== undefined && {
             best_windows: cheapest,
             best_wake_ups: best.run.check.wake_ups?.wake_ups_per_minute ?? 0,
-            best_uses_slice_three: usesSliceThree(cheapest),
         }),
     });
     return { fewest_wake_ups, fewestFor, prescreenedData, counted_before: capture.check.counters, needs_proven_long_run, confirm,
@@ -575,7 +574,7 @@ function confirmPrescreened<T>(input: Omit<TightenVerifiedClockInput, "recorded"
         };
         if (first.best_windows !== undefined && (first.best_wake_ups ?? 0) > 0) {
             if (!canWin(first) && (second === undefined || !canWin(second))) return null;
-            const last = second && orNoRoute(() => takeData(second, { ...selected, clock_windows: first.best_windows!, wake_ups: first.best_wake_ups! }, first.counted_before));
+            const last = second && orNoRoute(() => takeData(second, { ...selected, wake_ups: first.best_wake_ups! }, first.counted_before));
             if (last !== null && last !== undefined) return { value: last.value, wake_ups: last.wake_ups };
         } else if (!canWin(first)) return null;
         const taken = takeData(first, selected);

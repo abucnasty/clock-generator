@@ -65,7 +65,8 @@ export function tryPreTighten(s: State, h: PreDisplacedHost): boolean {
         const state = h.checkClock(s, result, result.display);
         if (state === "waits") return false;
         if (state === "listed-anew") return tryPreTighten(s, h);
-        s.skip_composition = true;
+        const checked = result.display === null ? undefined : result.alternatives[result.display];
+        if (checked && selectableAsStable(checked.ranking) && costKey(checked.ranking) <= 0) s.skip_composition = true;
         return true;
     }
     if (s.pre_tightened === undefined) {
@@ -77,7 +78,8 @@ export function tryPreTighten(s: State, h: PreDisplacedHost): boolean {
     if (s.pre_tightened === null || s.pre_tightened.run === null) return true;
     const { place, run } = s.pre_tightened;
     const shortened = shippedOf(run);
-    if (costKey(shortened.ranking) <= 0 && shortened.verdict === "stable" && shortened.finished !== undefined) {
+    if (costKey(shortened.ranking) <= 0 && selectableAsStable(shortened.ranking)
+        && (q.output === undefined || qualifiesAtOutputWait(shortened, q.output.wait)) && shortened.finished !== undefined) {
         const known = h.checkOf(s, shortened.finished);
         if (known === undefined) return false;
         if (known.answer === "holds") {

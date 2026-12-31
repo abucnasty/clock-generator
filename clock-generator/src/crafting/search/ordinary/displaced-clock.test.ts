@@ -264,6 +264,16 @@ describe("pre-composition shortening and zero-wakeup composition skip", () => {
         expect(selected(s)).toEqual(["sources", 5]);
     });
 
+    it.each<[string, Partial<Row["ranking"]>]>([
+        ["rounded (tier 1)", { runs_fast: 0.0005 }],
+        ["recovery untried (tier 2)", { recovery_untried: true }],
+    ])("does not defer Coordinated Sources for a 0-wakeup clock outside tier 0 (%s)", (_label, patch) => {
+        const s = open(request);
+        reply(s, "primary", run("p", row("non_tier0", 0, { ranking: { ...row("non_tier0", 0).ranking, ...patch } })));
+        expect(pending(s)).toEqual([COMPOSITION]);
+        expect(s.omissions.map(it => it.id)).not.toContain(COMPOSITION);
+    });
+
     it("skips displaced without re-screening when prescreened bound cannot beat the post-neighbours winner", () => {
         const s = open(request);
         reply(s, "primary", run("p", tightenable("other", 30)));

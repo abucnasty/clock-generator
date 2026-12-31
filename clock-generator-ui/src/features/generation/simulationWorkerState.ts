@@ -512,6 +512,7 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.untightened = undefined;
     generation.neighbours = undefined;
     generation.displaced = undefined;
+    generation.pre_tightened = undefined;
     generation.followed_changes = 0;
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];

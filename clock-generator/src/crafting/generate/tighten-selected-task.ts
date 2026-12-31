@@ -31,7 +31,6 @@ export interface PrescreenedPassData {
     needs_proven_long_run: boolean;
     best_windows?: SerializableClockWindows;
     best_wake_ups?: number;
-    best_uses_slice_three?: boolean;
 }
 
 export interface PrescreenedBranchData {
