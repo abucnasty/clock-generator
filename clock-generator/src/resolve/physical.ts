@@ -29,7 +29,13 @@ const itemNameOf = (data: FactorioData) => (id: string): string => {
  */
 export function statedContradictionsOf(
     build: Pick<ImportBuild, "layout" | "machines" | "entities" | "questions" | "whole">,
-    whole: { world: BuildWorld; geometry: BuildGeometry; singleItemFeeders: SingleItemFeeders; proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]> },
+    whole: {
+        world: BuildWorld;
+        geometry: BuildGeometry;
+        singleItemFeeders: SingleItemFeeders;
+        proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+        offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+    },
     inputs: Pick<ImportInputs, "lane_values" | "machine_fuels">,
     data: FactorioData,
 ): StatedContradiction[] {
@@ -100,6 +106,8 @@ export function statedContradictionsOf(
                 if (!in_section || rejected_lanes.has(`lane-item:${key}`)) continue;
                 const stated_item = lane_values[key]?.item;
                 if (stated_item === undefined) continue;
+                const offered = whole.offered_lane_answers.get(key);
+                if (stated_item !== null && offered?.some(item => sameItem(item, stated_item))) continue;
                 const proven = whole.proven_lane_feeds.get(key);
                 if (proven === undefined || proven.length === 0) continue;
                 const differing = stated_item === null ? proven : proven.filter(item => !sameItem(item, stated_item));

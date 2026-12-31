@@ -127,7 +127,7 @@ describe("stated lane items count in the flows", () => {
         const stated_upstream = edit(base, setBeltAdditions(31, { lane_1: { item: null }, lane_2: { item: ORE } }));
         const emptied_downstream = readOf(edit(stated_upstream, setBeltAdditions(61, { lane_2: { item: null } })));
         expect(emptied_downstream.build.machines.find(m => m.prototype === "electric-furnace")).toBeUndefined();
-        expect(emptied_downstream.questions.map(q => q.key)).toEqual(["lane-item:61:1", "lane-item:80:1", "lane-item:80:2"]);
+        expect(emptied_downstream.questions.map(q => q.key)).toEqual(["lane-item:80:1", "lane-item:80:2"]);
         const copper_downstream = readOf(edit(stated_upstream, setBeltAdditions(61, { lane_1: { item: null }, lane_2: { item: COPPER_ORE } })));
         expect(copper_downstream.build.machines.find(m => m.prototype === "electric-furnace")?.recipe).toEqual(recipeRef("copper-plate"));
         expect(copper_downstream.questions).toEqual([]);
@@ -527,13 +527,13 @@ describe("contradictions proven by the flows stop the clock while keeping the st
 
 describe("loops, rejection, order independence and cuts", () => {
     it("terminates on a self-contradicting furnace loop and reports the contradiction", () => {
-        // Belt 2-5 -> inserter 10 -> electric-furnace 11 -> inserter 12 -> back onto belt 2-5 lane 1.
+        // Belt 2-5 -> inserter 10 -> electric-furnace 11 -> inserter 12 drops upstream of inserter 10 on belt 2-5 lane 1.
         const loop_entities: RawEntity[] = [
             at(1, "steel-chest", -0.5, 0.5),
             ...belts(2, 4, 0.5, 0.5),
-            arm(10, 1.5, 1.5, { direction: 0 }),
+            arm(12, 1.5, 1.5, { direction: 8 }),
             at(11, "electric-furnace", 2.5, 3.5),
-            arm(12, 3.5, 1.5, { direction: 8 }),
+            arm(10, 3.5, 1.5, { direction: 0 }),
         ];
         const base = storedOf(loop_entities);
         const stated = edit(base, setBeltAdditions(2, { lane_1: { item: ORE }, lane_2: { item: null } }));

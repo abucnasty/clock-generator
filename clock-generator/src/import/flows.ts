@@ -41,6 +41,7 @@ export function flowsOf(
     lane_drops: LaneDrops;
     lane_feeds: LaneFeed[];
     proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     used_stated_lanes: ReadonlySet<string>;
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
@@ -460,6 +461,7 @@ export function flowsOf(
                 lane_drops: solved.laneDrops(),
                 lane_feeds: [...solved.lane_feeds, ...unread_feeds],
                 proven_lane_feeds: solved.proven_lane_feeds,
+                offered_lane_answers: solved.offered_lane_answers,
                 used_stated_lanes: solved.used_stated_lanes,
                 settled_lanes: solved.settled_lanes,
                 settled_outlets: solved.settled_outlets,

@@ -320,6 +320,8 @@ export type Solved = {
     proven_feeds: ReadonlyMap<string, ItemSet>;
     /** By `<line>:<lane>`, the items proven to drop onto each read lane */
     proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    /** By `<line>:<lane>`, the candidates the unstated drop read offers when several drops land on the lane */
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     /** Stated `<line>:<lane>` keys whose item propagated downstream onto a read line */
     used_stated_lanes: ReadonlySet<string>;
     internalItems: () => ItemSet;
