@@ -1,4 +1,4 @@
-import { isItemRef, sameItem, setBeltAdditions, type BeltAdditionPatch, type ItemRef, type LayoutEdit, type StatedOfLane } from 'clock-generator/light';
+import { editInOneStep, isItemRef, sameItem, setBeltAdditions, setValues, turnEntities, type BeltAdditionPatch, type ItemRef, type LayoutEdit, type StatedOfLane } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 
 // What is stated of a belt, on which of its tiles, and the one edit that states it. Where a build keeps it is known here alone.
@@ -137,5 +137,35 @@ function laneChange(patch: LanePatch) {
 }
 
 /** States values of a whole belt on one of its tiles, in place of what its other tiles state for them, or takes them back */
-export const stateBeltEdit = (tile: number, { lanes = {}, ...of_belt }: BeltPatch): LayoutEdit =>
-    setBeltAdditions(tile, { ...of_belt, ...(lanes[1] && { lane_1: laneChange(lanes[1]) }), ...(lanes[2] && { lane_2: laneChange(lanes[2]) }) });
+export const stateBeltEdit = (tile: number, { lanes = {}, ...of_belt }: BeltPatch, options?: { keep_holder?: boolean }): LayoutEdit =>
+    setBeltAdditions(tile, { ...of_belt, ...(lanes[1] && { lane_1: laneChange(lanes[1]) }), ...(lanes[2] && { lane_2: laneChange(lanes[2]) }) }, options);
+
+/**
+ * States one belt or lane field from the open build (not a stale read):
+ * updates keep an agreed single holder on the live line in `build`; new values and conflict settlements go to `selected_tile`;
+ * `undefined` clears the field across the whole line.
+ */
+export function stateBeltFieldEdit(selected_tile: number, field: 'flow_direction' | LaneField, lane: LaneNumber | null, value: unknown): LayoutEdit {
+    const patch: BeltPatch = field === 'flow_direction' || lane === null
+        ? { flow_direction: value as BeltPatch['flow_direction'] }
+        : { lanes: { [lane]: { [field]: value } } };
+    return stateBeltEdit(selected_tile, patch, { keep_holder: value !== undefined });
+}
+
+/**
+ * Flips a loader between input and output by changing `type` and turning it 180 degrees in one Undo step,
+ * so its belt end stays on the belt and its machine end stays on the machine.
+ */
+export function flipLoaderTypeEdit(entity_number: number, next_type: 'input' | 'output'): LayoutEdit {
+    return (build, data, placed) => {
+        const record = build.entities.find(entity => entity.entity_number === entity_number);
+        const old_type = record && 'type' in record && record.type === 'output' ? 'output' : 'input';
+        if (next_type === old_type) {
+            return setValues([entity_number], { type: next_type })(build, data, placed);
+        }
+        return editInOneStep([
+            turnEntities([entity_number], 2),
+            setValues([entity_number], { type: next_type }),
+        ])(build, data, placed);
+    };
+}

@@ -277,30 +277,48 @@ it('edits a belt and its lanes through General, Lanes, and Connections, preserve
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(2).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(1.05);
 
-    // Secondary setpoint beats stated lane end WITHOUT clearing lane_end
+    // Secondary setpoint beats stated lane end WITHOUT clearing lane_end; unused lane_end stands once on its card
     const lane1_sec = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
     await chooseSelectOption(lane1_sec, 'Lane end, Belt 1, lane 1', /^Dead end$/);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(2).lanes as Record<string, { lane_end?: string }>)['1']?.lane_end).toBe('dead_end');
+    // Tile #2 itself holds lane_end, so "Held by tile #2" is NOT shown
+    expect(lane1_sec.queryByRole('button', { name: 'tile #2' })).toBeNull();
     const sec_input = lane1_sec.getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 1' });
     await act(async () => { fireEvent.change(sec_input, { target: { value: '16/7' } }); fireEvent.blur(sec_input); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(2).lanes as Record<string, { lane_end?: string; secondary_setpoint?: number }>)['1']?.lane_end).toBe('dead_end');
     expect((savedEntity(2).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBeCloseTo(16 / 7, 10);
     expect(lane1_sec.getByText(/secondary setpoint overrides the lane end/i)).toBeTruthy();
+    expect(lane1_sec.queryByRole('combobox', { name: 'Lane end, Belt 1, lane 1' })).toBeNull();
 
-    // Clearing secondary setpoint lets lane_end count again
+    // Header override count counts only active, non-unused overrides (stack_size, supply_rate — NOT beaten lane_end, NOT item, NOT secondary_setpoint)
+    await click(inSettings().getByRole('button', { name: '2 overrides' }));
+    const popover = await screen.findByRole('dialog', { name: 'Overrides' });
+    expect(within(popover).getByRole('button', { name: 'Lane 1: Stack size' })).toBeTruthy();
+    expect(within(popover).getByRole('button', { name: 'Lane 1: Supply rate' })).toBeTruthy();
+    expect(within(popover).queryByRole('button', { name: /Lane end/i })).toBeNull();
+    await click(within(popover).getByRole('button', { name: 'Lane 1: Supply rate' }));
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Supply rate /s, Belt 1, lane 1'), SLOW);
+
+    // Clearing secondary setpoint lets lane_end count again (combobox returns)
     await click(lane1_sec.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(lane1_sec.queryByText(/secondary setpoint overrides the lane end/i)).toBeNull();
+    expect(lane1_sec.getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' })).toBeTruthy();
     expect((savedEntity(2).lanes as Record<string, { lane_end?: string }>)['1']?.lane_end).toBe('dead_end');
 
-    // Mark as empty preserves supply_rate and marks it unused
+    // Empty lane 2 hides Supply rate /s when unstated
+    const lane2_empty = within(document.querySelector('[data-belt-lane="2"]') as HTMLElement);
+    expect(lane2_empty.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 2' })).toBeNull();
+
+    // Mark as empty preserves supply_rate and shows it once on the unused card (no duplicate input)
     await click(lane1_sec.getByRole('button', { name: 'Mark as empty, Belt 1, lane 1' }));
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { item?: null }>)['1']?.item).toBeNull();
     expect((savedEntity(2).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(1.05);
     expect(lane1_sec.getByText(/this lane is stated as empty/i)).toBeTruthy();
+    expect(lane1_sec.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' })).toBeNull();
 
     // Reload preserves ALL stated fields (empty item, stack_size, supply_rate, lane_end)
     const reloaded = await reloadPage();
@@ -464,7 +482,7 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
             },
             general: async check => {
                 await chooseSelectOption(inSettings(), 'Direction', /Output/);
-                await check('loader type -> output', entities => withEntity(entities, 1, ent => ({ ...ent, type: 'output' })));
+                await check('loader type -> output + turn 180', entities => withEntity(entities, 1, ent => ({ ...ent, type: 'output', direction: 12 })));
                 await chooseSelectOption(inSettings(), 'Line tier', /Red/);
                 await check('tier -> fast', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'fast-loader' })));
             },
@@ -717,4 +735,75 @@ it('edits output_end override and Reset on an unpaired underground entrance', as
     await click(inSettings().getByRole('button', { name: /Reset to Drain/i }));
     await waitFor(() => expect(reloaded().facts.read_state).toBe('current'), SLOW);
     expect('output_end' in savedEntity(4)).toBe(false);
+});
+
+it('flips loader type and direction together while keeping belt and machine joined', async () => {
+    // Belt at (0.5,0.5), 2x1 loader at (2.0,0.5) facing east (belt end left, machine end right), machine at (4.5,0.5)
+    const build = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+        at('turbo-loader', 2.0, 0.5, { direction: 4, type: 'input' }),
+        at('assembling-machine-3', 4.5, 0.5),
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const now = await openBuild(build);
+    await selectEntity(now, 2);
+    await chooseSelectOption(inSettings(), 'Direction', /Output/);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(savedEntity(2)).toMatchObject({ type: 'output', direction: 12, position: { x: 2, y: 0.5 } });
+    // One Undo returns both type and direction together
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(savedEntity(2)).toMatchObject({ type: 'input', direction: 4, position: { x: 2, y: 0.5 } });
+});
+
+it('disables a tier that breaks another line underground pair and refreshes immediately from open build', async () => {
+    const build = makeBuild([
+        at('fast-underground-belt', 0.5, 0.5, { direction: 4, type: 'input' }), // 1: red entrance
+        at('underground-belt', 1.5, 0.5, { direction: 4, type: 'input' }), // 2: yellow entrance
+        at('underground-belt', 3.5, 0.5, { direction: 4, type: 'output' }), // 3: yellow exit
+        at('fast-underground-belt', 5.5, 0.5, { direction: 4, type: 'output' }), // 4: red exit
+    ]);
+    const now = await openBuild(build);
+    await selectEntity(now, 2);
+    const reasons_before = document.querySelector('[data-disabled-tier-reasons]')?.textContent ?? '';
+    expect(reasons_before).toMatch(/Would break underground belt pair/i);
+    expect(reasons_before).toMatch(/#1/);
+    expect(reasons_before).toMatch(/#4/);
+    // Removing the red pair immediately clears the disabled reason from the open build (without waiting for a read)
+    await act(async () => { now().edit(removeEntities([1, 4])); });
+    expect(document.querySelector('[data-disabled-tier-reasons]')?.textContent ?? '').not.toMatch(/#1/);
+});
+
+it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo step back to 12', async () => {
+    const build = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 0.5, 3.5),
+    ], setValues([3], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate'), supply_rate: 12, export_rate: 12, stack_size: 2 }, lane_2: { item: null } }));
+    const now = await openBuild({ ...build, setpoint: { ...build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } });
+    await selectEntity(now, 1);
+    await openTab('Lanes');
+    const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+
+    // Supply rate: type 15 over 12, click Reset (mousedown prevents blur commit) -> 1 Undo returns straight to 12
+    const supply = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
+    await act(async () => { fireEvent.change(supply, { target: { value: '15' } }); });
+    const reset_supply = lane1().getAllByRole('button', { name: /Reset to/i })[1];
+    await act(async () => { fireEvent.mouseDown(reset_supply); fireEvent.click(reset_supply); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBeUndefined();
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(12);
+
+    // Secondary setpoint: type 15 over 12, click Clear -> 1 Undo returns straight to 12
+    const sec = lane1().getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 1' });
+    await act(async () => { fireEvent.change(sec, { target: { value: '15' } }); });
+    const clear_sec = lane1().getByRole('button', { name: 'Clear' });
+    await act(async () => { fireEvent.mouseDown(clear_sec); fireEvent.click(clear_sec); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBeUndefined();
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBe(12);
 });

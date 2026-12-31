@@ -8,6 +8,7 @@ import type { BeltConflict } from '../model/facts';
 import { conflictValueText } from '../questions/formatConflict';
 import { revealQuestion } from '../questions/revealBus';
 import { selectShowAndFocusSettings } from '../questions/selectAndShow';
+import { preventBlur } from './beltState';
 
 /** Button that selects and focuses a specific belt tile holding a statement. */
 function TileLink({ tile }: { tile: number }) {
@@ -23,9 +24,10 @@ function TileLink({ tile }: { tile: number }) {
     </Link>;
 }
 
-/** Shows which tile(s) hold a single agreed belt/lane statement. */
-export function HeldByTiles({ tiles }: { tiles: readonly number[] }) {
+/** Shows which tile(s) hold a single agreed belt/lane statement, hidden when only the selected tile holds it. */
+export function HeldByTiles({ tiles, selected_tile }: { tiles: readonly number[]; selected_tile?: number }) {
     if (tiles.length === 0) return null;
+    if (selected_tile !== undefined && tiles.length === 1 && tiles[0] === selected_tile) return null;
     return <Typography variant="caption" color="textSecondary" sx={{ display: 'inline' }}>
         Held by {tiles.map((tile, index) => (
             <Fragment key={tile}>{index > 0 ? ', ' : ''}<TileLink tile={tile} /></Fragment>
@@ -84,18 +86,29 @@ export function BeltOverrideFooter({ status_id, calc_text, onReset }: {
         <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
             Override{calc_text !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calc_text}</Box>}
         </Typography>
-        <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={onReset}>
+        <Link component="button" type="button" variant="caption"
+            sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
+            onMouseDown={preventBlur} onClick={onReset}>
             {calc_text === null ? 'Reset' : `Reset to ${calc_text}`}
         </Link>
     </Box>;
 }
 
+/** Shared Clear link for plain belt settings (keeps clicking from blurring an active input first). */
+export function BeltClearLink({ disabled, onClear }: { disabled: boolean; onClear: () => void }) {
+    return <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
+        onMouseDown={preventBlur} onClick={onClear}>
+        Clear
+    </Link>;
+}
+
 /** Card for a belt or lane statement flagged as unused by `facts.unused`. */
-export function UnusedBeltCard({ field, label, reason, tiles, disabled, onRemove }: {
+export function UnusedBeltCard({ field, label, reason, tiles, selected_tile, disabled, onRemove }: {
     field: string;
     label: string;
     reason: string;
     tiles?: readonly number[];
+    selected_tile?: number;
     disabled: boolean;
     onRemove: () => void;
 }) {
@@ -106,9 +119,10 @@ export function UnusedBeltCard({ field, label, reason, tiles, disabled, onRemove
         <Box sx={{ minWidth: 0, display: 'grid', gap: 0.25 }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>{label}</Typography>
             <Typography variant="caption" color="textSecondary">{reason}</Typography>
-            {tiles !== undefined && tiles.length > 0 && <HeldByTiles tiles={tiles} />}
+            {tiles !== undefined && tiles.length > 0 && <HeldByTiles tiles={tiles} selected_tile={selected_tile} />}
         </Box>
-        <Button size="small" color="inherit" variant="outlined" disabled={disabled} onClick={onRemove}
+        <Button size="small" color="inherit" variant="outlined" disabled={disabled}
+            onMouseDown={preventBlur} onClick={onRemove}
             sx={{ textTransform: 'none', flexShrink: 0 }}>
             Remove
         </Button>

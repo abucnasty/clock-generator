@@ -69,12 +69,11 @@ export function planBeltLine(
     return { world, line, names, ways };
 }
 
-/** The underground pieces of a line whose partner changed */
-export function apartUndergrounds(line: readonly number[], before: BuildWorld, after: BuildWorld): number[] {
-    return line.filter(number => {
-        const { partner } = before.piece(number)!;
-        return partner !== null && after.piece(number)?.partner !== partner;
-    });
+/** All underground pieces in the build whose partner changed (including pairs on other lines) */
+export function apartUndergrounds(_line: readonly number[], before: BuildWorld, after: BuildWorld): number[] {
+    return before.pieces
+        .filter(({ entity_number, partner }) => partner !== null && after.piece(entity_number)?.partner !== partner)
+        .map(({ entity_number }) => entity_number);
 }
 
 const WAYS: Readonly<Record<string, number>> = { "0,-1": 0, "1,0": 4, "0,1": 8, "-1,0": 12 };

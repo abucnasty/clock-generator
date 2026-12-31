@@ -12,7 +12,7 @@ import { BELT_STRATEGIES, type BeltFormData } from '@/utils/configForm/formData'
 import { beltRoleLine, type FormLaneFacts } from '@/utils/laneFacts';
 import { entityKindOf } from '@/utils/layoutSizes';
 import { decimalInputToken, formatNumberText } from '@/utils/numberText';
-import { stateBeltEdit, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from '../model/belts';
+import { stateBeltFieldEdit, type LaneField, type LaneNumber, type Stated, type StatedBelt } from '../model/belts';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
 
@@ -33,35 +33,82 @@ export function beltRowOf(entity: BeltEntity, facts: Pick<BuildFacts, 'whole_row
     return facts.whole_rows.belts.find(row => row.id === entity.id) ?? null;
 }
 
-/**
- * Tile to write a belt or lane statement onto:
- * - Clearing (`undefined`): always uses `selected_tile` (engine removes it from the whole line).
- * - Changing an existing agreed statement: keeps it on the tile that already holds it.
- * - New statement or settling a conflict: writes onto `selected_tile`.
- */
-export function targetTileOf(values: readonly Stated<unknown>[] | undefined, selected_tile: number): number {
-    if (values !== undefined && values.length === 1) {
-        if (values[0].tiles.includes(selected_tile)) return selected_tile;
-        return values[0].tiles[0];
-    }
-    return selected_tile;
-}
-
-/** Builds a single-field belt or lane edit, preserving tile ownership on updates and clearing the whole line on `undefined`. */
+/** Builds a single-field belt or lane edit that resolves the live holder inside the edit from the open build. */
 export function beltFieldEdit(
-    belt: StatedBelt | null,
     selected_tile: number,
     field: 'flow_direction' | LaneField,
     lane: LaneNumber | null,
     value: unknown,
 ): LayoutEdit {
-    if (field === 'flow_direction' || lane === null) {
-        const tile = value === undefined ? selected_tile : targetTileOf(belt?.flow_direction, selected_tile);
-        return stateBeltEdit(tile, { flow_direction: value as BeltPatch['flow_direction'] });
+    return stateBeltFieldEdit(selected_tile, field, lane, value);
+}
+
+/** Honest reason why a belt line currently has no active row (outside section, waiting on a question, or not in the clock yet). */
+export function beltNoRowReason(
+    entity: BeltEntity,
+    belt: StatedBelt | null,
+    row: BeltFormData | null,
+    facts: Pick<BuildFacts, 'questions' | 'read_state'>,
+): string | null {
+    if (entity.row !== null) return null;
+    if (row !== null) return 'Outside the chosen section. Values shown here are from the whole build.';
+    if (belt !== null) {
+        const line_tiles = new Set(belt.tiles);
+        const waits = facts.questions.some(question =>
+            (question.kind === 'output-end' && line_tiles.has(question.subject.entity_number))
+            || ((question.kind === 'lane-item' || question.kind === 'lane-sharing' || question.kind === 'lane-export' || question.kind === 'belt-conflict')
+                && question.subject.entity_number === belt.line));
+        if (waits) return 'Waits for an answer before this belt is read.';
     }
-    const stated_values = belt?.lanes[lane - 1].stated[field];
-    const tile = value === undefined ? selected_tile : targetTileOf(stated_values, selected_tile);
-    return stateBeltEdit(tile, { lanes: { [lane]: { [field]: value } } });
+    if (facts.read_state === 'reading') return 'Updating…';
+    return 'No item or connection is read on this belt yet.';
+}
+
+/** Stable DOM id for a belt override field so the header's override list focuses it directly. */
+export const beltOverrideFieldId = (field: 'flow_direction' | 'output_end' | LaneField, lane?: LaneNumber): string =>
+    lane === undefined ? `layout-override-belt-${field}` : `layout-override-belt-lane-${lane}-${field}`;
+
+export interface BeltOverrideEntry {
+    key: string;
+    label: string;
+    tab: 'general' | 'lanes';
+    field_id: string;
+}
+
+/** Active, agreed, non-unused overrides on a single belt (excluding `item` and plain `secondary_setpoint`). */
+export function beltOverridesOf(entity: BeltEntity, facts: Pick<BuildFacts, 'beltOf' | 'unused'>): BeltOverrideEntry[] {
+    const belt = facts.beltOf(entity);
+    const unused = unusedBeltFlagsOf(entity, belt, facts);
+    const entries: BeltOverrideEntry[] = [];
+    if (belt !== null && belt.flow_direction.length === 1 && !unused.flow_direction) {
+        entries.push({ key: 'flow_direction', label: 'Flow direction', tab: 'general', field_id: beltOverrideFieldId('flow_direction') });
+    }
+    if (entity.stated.output_end !== undefined && !unused.output_end) {
+        entries.push({ key: 'output_end', label: 'Output end', tab: 'general', field_id: beltOverrideFieldId('output_end') });
+    }
+    if (belt !== null) {
+        const lane_overrides: { field: LaneField; label: string }[] = [
+            { field: 'stack_size', label: 'Stack size' },
+            { field: 'supply_rate', label: 'Supply rate' },
+            { field: 'lane_end', label: 'Lane end' },
+            { field: 'sharing', label: 'Sharing' },
+        ];
+        for (const stated_lane of belt.lanes) {
+            const lane_unused = unused.lanes[stated_lane.lane];
+            for (const { field, label } of lane_overrides) {
+                const values = stated_lane.stated[field] ?? [];
+                if (values.length === 1 && !lane_unused[field]) {
+                    entries.push({
+                        key: `lane-${stated_lane.lane}-${field}`,
+                        label: `Lane ${stated_lane.lane}: ${label}`,
+                        tab: 'lanes',
+                        field_id: beltOverrideFieldId(field, stated_lane.lane),
+                    });
+                }
+            }
+        }
+    }
+    return entries;
 }
 
 /** Belt tier prototype name matching `prototype`'s speed in `edit_data`, or `null` when unknown. */
@@ -104,12 +151,14 @@ export function beltTierOptionsOf(
     edit_data: EditData | null,
     tryEdit: (edit: LayoutEdit) => EditOutcome | null,
     itemLabel: (id: string) => string,
+    line_tiles: readonly number[] = [entity.entity_number],
 ): BeltTierOption[] {
     const labelOf = (prototype: string) => entityTypeLabel(prototype, itemLabel);
     const pieceName = (entity_number: number) => {
         const piece = entities.find(item => item.entity_number === entity_number);
         return piece === undefined ? `tile #${entity_number}` : `${labelOf(piece.prototype)} (#${entity_number})`;
     };
+    const own_tiles = new Set(line_tiles);
     return BELT_TYPES.map(option => {
         if (edit_data === null) return { value: option.value, label: option.label, disabled_reason: null };
         if (option.value === current_tier) return { value: option.value, label: option.label, disabled_reason: null };
@@ -126,10 +175,13 @@ export function beltTierOptionsOf(
             };
         }
         if (outcome.code === 'underground-too-far') {
+            const others = outcome.entities.filter(number => !own_tiles.has(number)).map(pieceName).join(', ');
             return {
                 value: option.value,
                 label: option.label,
-                disabled_reason: `Underground belt pair would not connect at ${option.label.toLowerCase()} tier.`,
+                disabled_reason: others
+                    ? `Would break underground belt pair ${others}.`
+                    : `Underground belt pair would not connect at ${option.label.toLowerCase()} tier.`,
             };
         }
         return { value: option.value, label: option.label, disabled_reason: outcome.reason };
@@ -177,9 +229,21 @@ export function unusedBeltFlagsOf(entity: BeltEntity, belt: StatedBelt | null, f
     return flags;
 }
 
-/** Calculated belt stack size for one physical lane from `single_item_lanes` and `research_bonuses`. */
-export function calculatedStackSizeOf(belt: StatedBelt | null, lane: LaneNumber, facts: Pick<BuildFacts, 'single_item_lanes' | 'research_bonuses'>): number | null {
-    if (belt === null || facts.research_bonuses === null) return null;
+/**
+ * Calculated belt stack size for one physical lane from what the read gave (row when known, never guessing from research on a rowless belt).
+ * When `is_overridden` is true, derives the calculated baseline from `single_item_lanes` and `research_bonuses` because `row.lanes[at].stack_size` holds the override.
+ */
+export function calculatedStackSizeOf(
+    belt: StatedBelt | null,
+    lane: LaneNumber,
+    row: BeltFormData | null,
+    at: number | null,
+    is_overridden: boolean,
+    facts: Pick<BuildFacts, 'single_item_lanes' | 'research_bonuses'>,
+): number | null {
+    if (belt === null || row === null || at === null) return null;
+    if (!is_overridden) return row.lanes[at].stack_size;
+    if (facts.research_bonuses === null) return null;
     if (facts.single_item_lanes.some(entry => entry.line === belt.line && entry.lane === lane)) return 1;
     return laneStack(facts.research_bonuses);
 }
@@ -307,6 +371,9 @@ export function beltConnectionsOf(
 }
 
 export const formatBeltRate = (rate: number): string => `${formatNumberText(rate, { max_decimals: 2 })}/s`;
+
+/** Keeps a click on Reset/Clear/Remove from blurring an active field input into a separate Undo step. */
+export const preventBlur = (event: { preventDefault: () => void }) => { event.preventDefault(); };
 
 /** Plain-English reason why a belt's stated field is unused, using engine context where available. */
 export function unusedLaneReason(field: LaneField, stated_item: readonly Stated<ItemRef | null>[] | undefined, has_secondary: boolean): string {

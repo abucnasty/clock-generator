@@ -11,6 +11,7 @@ import { stateEdit } from '../model/statements';
 import {
     beltConnectionsOf,
     beltFieldEdit,
+    beltOverridesOf,
     beltPieceKindOf,
     beltStrategyLabelOf,
     beltTierOf,
@@ -19,7 +20,6 @@ import {
     lineTierOf,
     parseBeltStackSize,
     rawItemDisplay,
-    targetTileOf,
     unusedBeltFlagsOf,
     unusedLaneReason,
 } from './beltState';
@@ -56,22 +56,16 @@ describe('beltState', () => {
             stateBeltEdit(1, { lanes: { 1: { supply_rate: 10 } } }),
         );
         const s1 = seen(base);
-        const belt1 = s1.facts.beltOf(s1.beltOf(2))!;
 
-        // targetTileOf keeps existing single holding tile
-        expect(targetTileOf(belt1.lanes[0].stated.supply_rate, 2)).toBe(1);
-        expect(targetTileOf(belt1.lanes[0].stated.supply_rate, 1)).toBe(1);
-        expect(targetTileOf(undefined, 2)).toBe(2);
-
-        // Changing supply_rate while tile 2 is selected keeps the statement on tile 1
-        const updated = apply(s1.build, beltFieldEdit(belt1, 2, 'supply_rate', 1, 15));
+        // Changing supply_rate while tile 2 is selected keeps the statement on tile 1 (resolved inside the edit from build)
+        const updated = apply(s1.build, beltFieldEdit(2, 'supply_rate', 1, 15));
         const s2 = seen(updated);
         expect(s2.facts.beltOf(s2.beltOf(2))!.lanes[0].stated.supply_rate).toEqual([{ value: 15, tiles: [1] }]);
         // Untouched fields stay untouched
         expect(s2.facts.beltOf(s2.beltOf(2))!.lanes[0].stated.stack_size).toBeUndefined();
 
         // New statement (stack_size) goes to selected tile (tile 2)
-        const with_stack = apply(s2.build, beltFieldEdit(s2.facts.beltOf(s2.beltOf(2))!, 2, 'stack_size', 1, 2));
+        const with_stack = apply(s2.build, beltFieldEdit(2, 'stack_size', 1, 2));
         const s3 = seen(with_stack);
         expect(s3.facts.beltOf(s3.beltOf(2))!.lanes[0].stated.stack_size).toEqual([{ value: 2, tiles: [2] }]);
 
@@ -89,17 +83,20 @@ describe('beltState', () => {
         const s4 = seen(conflicted);
         const c_belt = s4.facts.beltOf(s4.beltOf(3))!;
         expect(c_belt.lanes[0].stated.supply_rate).toEqual([{ value: 15, tiles: [1] }, { value: 20, tiles: [2] }]);
-        expect(targetTileOf(c_belt.lanes[0].stated.supply_rate, 3)).toBe(3);
 
-        const settled = apply(s4.build, beltFieldEdit(c_belt, 3, 'supply_rate', 1, 25));
+        const settled = apply(s4.build, beltFieldEdit(3, 'supply_rate', 1, 25));
         const s5 = seen(settled);
         expect(s5.facts.beltOf(s5.beltOf(3))!.lanes[0].stated.supply_rate).toEqual([{ value: 25, tiles: [3] }]);
 
         // Clearing removes from the whole line regardless of selected tile
-        const cleared = apply(s5.build, beltFieldEdit(s5.facts.beltOf(s5.beltOf(1))!, 1, 'supply_rate', 1, undefined));
+        const cleared = apply(s5.build, beltFieldEdit(1, 'supply_rate', 1, undefined));
         const s6 = seen(cleared);
         expect(s6.facts.beltOf(s6.beltOf(1))!.lanes[0].stated.supply_rate).toBeUndefined();
         expect(s6.facts.beltOf(s6.beltOf(1))!.lanes[0].stated.stack_size).toEqual([{ value: 2, tiles: [1] }]);
+
+        // Header override count excludes unused fields and secondary_setpoint
+        expect(beltOverridesOf(s6.beltOf(1), { beltOf: s6.facts.beltOf, unused: [] }).map(o => o.label)).toEqual(['Lane 1: Stack size']);
+        expect(beltOverridesOf(s6.beltOf(1), { beltOf: s6.facts.beltOf, unused: [{ entity_number: 1, field: 'stack_size', lane: 1 }] })).toEqual([]);
     });
 
     it('detects belt tiers and disables tiers missing a counterpart or breaking underground reach', () => {
@@ -195,12 +192,15 @@ describe('beltState', () => {
         expect(unusedLaneReason('stack_size', undefined, false)).toMatch(/not used/i);
     });
 
-    it('computes calculated stack size from single_item_lanes and research_bonuses', () => {
+    it('computes calculated stack size from the read row and never guesses on a rowless belt', () => {
         const belt = { line: 10, tiles: [10], flow_direction: [], lanes: [{ lane: 1 as const, at: 0, stated: {} }, { lane: 2 as const, at: 1, stated: {} }] as const };
         const bonuses = { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 3, recipes: {} };
-        expect(calculatedStackSizeOf(belt, 1, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(1);
-        expect(calculatedStackSizeOf(belt, 2, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(4);
-        expect(calculatedStackSizeOf(belt, 2, { single_item_lanes: [], research_bonuses: null })).toBeNull();
+        const row = { id: 1, type: 'transport-belt', lanes: [{ ingredient: null, stack_size: 2 }, { ingredient: null, stack_size: 3 }] } as unknown as Parameters<typeof calculatedStackSizeOf>[2];
+        expect(calculatedStackSizeOf(belt, 1, row, 0, false, { single_item_lanes: [], research_bonuses: bonuses })).toBe(2);
+        expect(calculatedStackSizeOf(belt, 2, row, 1, false, { single_item_lanes: [], research_bonuses: bonuses })).toBe(3);
+        expect(calculatedStackSizeOf(belt, 1, row, 0, true, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(1);
+        expect(calculatedStackSizeOf(belt, 2, row, 1, true, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(4);
+        expect(calculatedStackSizeOf(belt, 2, null, null, false, { single_item_lanes: [], research_bonuses: bonuses })).toBeNull();
     });
 
     it('collects belt connections including whole_rows fallback outside a section', () => {

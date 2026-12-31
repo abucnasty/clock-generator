@@ -274,6 +274,33 @@ describe("a whole belt", () => {
         const { build } = edit(withBelts([...LINE, ...belts(11, 2, 0.5, 4.5)], LANES), removeBeltLine(2));
         expect(build).toEqual(buildOf(belts(11, 2, 0.5, 4.5)));
     });
+
+    it("refuses a tier change that breaks another line's underground belt pair", () => {
+        // Red pair: entrance x=0 (#1), exit x=5 (#4). Yellow pair inside it: entrance x=1 (#2), exit x=3 (#3).
+        const build = buildOf([
+            at(1, "fast-underground-belt", 0.5, 0.5, { direction: 4, type: "input" }),
+            at(2, "underground-belt", 1.5, 0.5, { direction: 4, type: "input" }),
+            at(3, "underground-belt", 3.5, 0.5, { direction: 4, type: "output" }),
+            at(4, "fast-underground-belt", 5.5, 0.5, { direction: 4, type: "output" }),
+        ]);
+        const outcome = setBeltLine(2, { name: "fast-transport-belt" })(build, EDIT_DATA);
+        expect(outcome.kind).toBe("refused");
+        if (outcome.kind === "refused") {
+            expect(outcome.code).toBe("underground-too-far");
+            expect(outcome.entities).toEqual(expect.arrayContaining([1, 4]));
+        }
+    });
+
+    it("keeps an agreed holder when keep_holder is set and finds the line from the open build", () => {
+        const start = withBelts(belts(1, 5, 0.5, 0.5), { 1: { lane_1: { supply_rate: 12 } } });
+        // Same line: editing from tile 2 keeps the statement on tile 1
+        const updated = edit(start, setBeltAdditions(2, { lane_1: { supply_rate: 24 } }, { keep_holder: true }));
+        expect(beltsOf(updated)).toEqual({ 1: { lane_1: { supply_rate: 24 } } });
+        // After cutting tile 3, editing from tile 5 finds only [4, 5] and leaves tile 1 untouched
+        const cut = edit(updated.build, removeEntities([3]));
+        const after_cut_edit = edit(cut.build, setBeltAdditions(5, { lane_1: { supply_rate: 99 } }, { keep_holder: true }));
+        expect(beltsOf(after_cut_edit)).toEqual({ 1: { lane_1: { supply_rate: 24 } }, 4: { lane_1: { supply_rate: 99 } } });
+    });
 });
 
 it("a drag turns the belts on its way, which keep their numbers and additions, and goes around a corner", () => {

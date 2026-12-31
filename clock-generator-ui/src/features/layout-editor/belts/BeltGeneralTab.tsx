@@ -10,12 +10,15 @@ import { useConfigurationState } from '@/features/configuration';
 import { FLOW_DIRECTIONS, type FlowDirectionValue } from '@/utils/laneFacts';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
+import { flipLoaderTypeEdit } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
 import { stateEdit } from '../model/statements';
 import { Facts } from '../tables/cells';
 import {
     beltConflictFor,
     beltFieldEdit,
+    beltNoRowReason,
+    beltOverrideFieldId,
     beltPieceKindOf,
     beltRoleOf,
     beltRowOf,
@@ -54,7 +57,7 @@ export function BeltGeneralTab({ entity }: { entity: EditorEntity }) {
 }
 
 function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
-    const { build, edit, edit_data, entities, facts, tryEdit, view } = useBuildEditor();
+    const { build, edit, edit_data, entities, facts, view } = useBuildEditor();
     const { config } = useConfigurationState();
     const { iconLabel, itemLabel } = useGameNames();
     const flow_status_id = useId();
@@ -66,6 +69,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const calculated = facts.calculatedBeltOf(entity);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const piece_kind = beltPieceKindOf(entity.prototype);
+    const row_status = beltNoRowReason(entity, belt, row, facts);
 
     const active_lane_facts = useBeltLaneFacts(entity, row);
     const role_label = beltRoleOf(row, active_lane_facts, config.setpoint.copies);
@@ -75,11 +79,21 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
         () => lineTierOf(entity, facts.beltOf(entity), entities, edit_data),
         [entity, facts, entities, edit_data],
     );
+    const line_tiles = useMemo(
+        () => belt?.tiles ?? [entity.entity_number],
+        [belt?.tiles, entity.entity_number],
+    );
     const tier_options = useMemo(
-        () => beltTierOptionsOf(entity, current_tier, entities, edit_data, tryEdit, itemLabel),
-        // `build` changes when any piece or underground partner changes, invalidating cached `tryEdit` checks.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [entity, current_tier, entities, edit_data, tryEdit, itemLabel, build],
+        () => beltTierOptionsOf(
+            entity,
+            current_tier,
+            entities,
+            edit_data,
+            wanted => edit_data === null ? null : wanted(build, edit_data),
+            itemLabel,
+            line_tiles,
+        ),
+        [entity, current_tier, entities, edit_data, build, itemLabel, line_tiles],
     );
     const disabled_tiers = tier_options.filter(option => option.disabled_reason !== null);
     const tier_values = useMemo(() => tier_options.map(option => option.value), [tier_options]);
@@ -190,71 +204,58 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
                 field_disabled={disabled}
                 render={value => LOADER_TYPE_LABELS[value]}
                 onChange={next => {
-                    if (next !== loader_type) edit(stateEdit([entity.entity_number], { belt_type: next }));
+                    if (next !== loader_type) edit(flipLoaderTypeEdit(entity.entity_number, next));
                 }}
             />
         )}
 
-        <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(flow_is_set && !unused.flow_direction && {
+        <Box id={beltOverrideFieldId('flow_direction')} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(flow_is_set && !unused.flow_direction && {
             '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
             '& .MuiInputLabel-root': { color: 'info.main' },
         }) }} data-override={flow_is_set && !unused.flow_direction ? '' : undefined}>
-            <FlowDirectionField
-                value={flow_value}
-                default_text={flow_calc_label}
-                owner_name={entity.id === null ? `tile #${entity.entity_number}` : `Belt ${entity.id}`}
-                described_by={flow_is_set && !unused.flow_direction ? flow_status_id : undefined}
-                field_disabled={disabled}
-                onChange={next => edit(beltFieldEdit(belt, entity.entity_number, 'flow_direction', null, next))}
-            />
-            {flow_values.length > 1 && (
-                <BeltConflictBanner field="flow_direction" values={flow_values} question={flow_conflict} />
-            )}
-            {flow_is_set && !unused.flow_direction && (
-                <>
-                    <BeltOverrideFooter
-                        status_id={flow_status_id}
-                        calc_text={flow_calc_label ?? null}
-                        onReset={() => edit(beltFieldEdit(belt, entity.entity_number, 'flow_direction', null, undefined))}
-                    />
-                    <HeldByTiles tiles={flow_values[0].tiles} />
-                </>
-            )}
-            {unused.flow_direction && (
+            {unused.flow_direction ? (
                 <UnusedBeltCard
                     field="flow_direction"
                     label={`Flow direction: ${flowLabelOf(flow_value) ?? 'stated'}`}
                     reason="Not used by this build."
                     tiles={flow_values[0]?.tiles}
+                    selected_tile={entity.entity_number}
                     disabled={disabled}
-                    onRemove={() => edit(beltFieldEdit(belt, entity.entity_number, 'flow_direction', null, undefined))}
+                    onRemove={() => edit(beltFieldEdit(entity.entity_number, 'flow_direction', null, undefined))}
                 />
+            ) : (
+                <>
+                    <FlowDirectionField
+                        value={flow_value}
+                        default_text={flow_calc_label}
+                        owner_name={entity.id === null ? `tile #${entity.entity_number}` : `Belt ${entity.id}`}
+                        described_by={flow_is_set ? flow_status_id : undefined}
+                        field_disabled={disabled}
+                        onChange={next => edit(beltFieldEdit(entity.entity_number, 'flow_direction', null, next))}
+                    />
+                    {flow_values.length > 1 && (
+                        <BeltConflictBanner field="flow_direction" values={flow_values} question={flow_conflict} />
+                    )}
+                    {flow_is_set && (
+                        <>
+                            <BeltOverrideFooter
+                                status_id={flow_status_id}
+                                calc_text={flow_calc_label ?? null}
+                                onReset={() => edit(beltFieldEdit(entity.entity_number, 'flow_direction', null, undefined))}
+                            />
+                            <HeldByTiles tiles={flow_values[0].tiles} selected_tile={entity.entity_number} />
+                        </>
+                    )}
+                </>
             )}
         </Box>
 
         {show_output_end && (
-            <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(output_end_stated !== undefined && !unused.output_end && {
+            <Box id={beltOverrideFieldId('output_end')} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(output_end_stated !== undefined && !unused.output_end && {
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
                 '& .MuiInputLabel-root': { color: 'info.main' },
             }) }} data-override={output_end_stated !== undefined && !unused.output_end ? '' : undefined}>
-                <SelectField<OutputEndChoice>
-                    label="Output end"
-                    input_aria_label="Output end"
-                    value={output_end_stated ?? 'not-stated'}
-                    options={OUTPUT_END_OPTIONS}
-                    described_by={output_end_stated !== undefined && !unused.output_end ? output_status_id : undefined}
-                    field_disabled={disabled}
-                    render={value => OUTPUT_END_LABELS[value]}
-                    onChange={next => edit(stateEdit([entity.entity_number], { output_end: next === 'not-stated' ? undefined : next }))}
-                />
-                {output_end_stated !== undefined && !unused.output_end && (
-                    <BeltOverrideFooter
-                        status_id={output_status_id}
-                        calc_text={is_unpaired_entrance ? 'Drain' : null}
-                        onReset={() => edit(stateEdit([entity.entity_number], { output_end: undefined }))}
-                    />
-                )}
-                {unused.output_end && (
+                {unused.output_end ? (
                     <UnusedBeltCard
                         field="output_end"
                         label={`Output end: ${OUTPUT_END_LABELS[output_end_stated ?? 'not-stated']}`}
@@ -262,18 +263,33 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
                         disabled={disabled}
                         onRemove={() => edit(stateEdit([entity.entity_number], { output_end: undefined }))}
                     />
+                ) : (
+                    <>
+                        <SelectField<OutputEndChoice>
+                            label="Output end"
+                            input_aria_label="Output end"
+                            value={output_end_stated ?? 'not-stated'}
+                            options={OUTPUT_END_OPTIONS}
+                            described_by={output_end_stated !== undefined ? output_status_id : undefined}
+                            field_disabled={disabled}
+                            render={value => OUTPUT_END_LABELS[value]}
+                            onChange={next => edit(stateEdit([entity.entity_number], { output_end: next === 'not-stated' ? undefined : next }))}
+                        />
+                        {output_end_stated !== undefined && (
+                            <BeltOverrideFooter
+                                status_id={output_status_id}
+                                calc_text={is_unpaired_entrance ? 'Drain' : null}
+                                onReset={() => edit(stateEdit([entity.entity_number], { output_end: undefined }))}
+                            />
+                        )}
+                    </>
                 )}
             </Box>
         )}
 
-        {entity.row === null && row !== null && (
-            <Typography variant="caption" color="textSecondary">
-                Outside the chosen section. Values shown here are from the whole build.
-            </Typography>
-        )}
-        {row === null && (
-            <Typography variant="body2" color="textSecondary">
-                No inserter or drill uses this belt in the clock.
+        {row_status !== null && (
+            <Typography variant={row === null ? 'body2' : 'caption'} color="textSecondary">
+                {row_status}
             </Typography>
         )}
     </Box>;

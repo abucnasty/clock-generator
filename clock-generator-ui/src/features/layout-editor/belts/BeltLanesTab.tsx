@@ -18,17 +18,20 @@ import { useTypedStep } from '../useTypedStep';
 import {
     beltConflictFor,
     beltFieldEdit,
+    beltNoRowReason,
+    beltOverrideFieldId,
     beltRowOf,
     calculatedStackSizeOf,
     formatBeltRate,
     parseBeltStackSize,
+    preventBlur,
     rawItemDisplay,
     unusedBeltFlagsOf,
     unusedLaneReason,
     type BeltEntity,
     type LaneUnusedFlags,
 } from './beltState';
-import { BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
+import { BeltClearLink, BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
 import { useBeltLaneFacts } from './useBeltLaneFacts';
 
 /** Stack size override field with draft text and validation error kept across tab switches. */
@@ -78,7 +81,7 @@ function LaneStackSizeField({
         const parsed = parseBeltStackSize(draft.text);
         if (parsed.kind === 'empty') {
             setDraft(null);
-            if (is_set) edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined), joins);
+            if (is_set) edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, undefined), joins);
             endStep();
             return;
         }
@@ -88,7 +91,7 @@ function LaneStackSizeField({
         }
         setDraft(null);
         if (parsed.value !== stated) {
-            edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, parsed.value), joins);
+            edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, parsed.value), joins);
         }
         endStep();
     };
@@ -101,10 +104,28 @@ function LaneStackSizeField({
     const calc_text = calculated === null ? null : String(calculated);
     const conflict = beltConflictFor(facts, belt, 'stack_size', lane);
 
-    return <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(is_set && !unused && {
+    if (unused) {
+        return <Box id={beltOverrideFieldId('stack_size', lane)} sx={{ minWidth: 0 }}>
+            <UnusedBeltCard
+                field={`lane-${lane}-stack_size`}
+                label={`Stack size: ${stated ?? 'stated'}`}
+                reason="Not used by this build."
+                tiles={values[0]?.tiles}
+                selected_tile={entity.entity_number}
+                disabled={disabled}
+                onRemove={() => {
+                    setDraft(null);
+                    edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, undefined), joins);
+                    endStep();
+                }}
+            />
+        </Box>;
+    }
+
+    return <Box id={beltOverrideFieldId('stack_size', lane)} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(is_set && {
         '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'info.main' },
-    }) }} data-override={is_set && !unused ? '' : undefined} onBlur={handleBlur}>
+    }) }} data-override={is_set ? '' : undefined} onBlur={handleBlur}>
         <StackSizeField
             input_aria_label={`Stack size, ${owner_name}`}
             value={numeric_value}
@@ -112,7 +133,7 @@ function LaneStackSizeField({
             max={4}
             shrink_label
             disabled={disabled}
-            described_by={is_set && !unused ? status_id : undefined}
+            described_by={is_set ? status_id : undefined}
             problem={draft?.error ?? null}
             onEnter={commit}
             draft={{
@@ -122,29 +143,18 @@ function LaneStackSizeField({
             }}
         />
         {values.length > 1 && <BeltConflictBanner field="stack_size" values={values} question={conflict} />}
-        {is_set && !unused && <>
+        {is_set && <>
             <BeltOverrideFooter
                 status_id={status_id}
                 calc_text={calc_text}
                 onReset={() => {
                     setDraft(null);
-                    edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined));
+                    edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, undefined), joins);
                     endStep();
                 }}
             />
-            <HeldByTiles tiles={values[0].tiles} />
+            <HeldByTiles tiles={values[0].tiles} selected_tile={entity.entity_number} />
         </>}
-        {unused && <UnusedBeltCard
-            field={`lane-${lane}-stack_size`}
-            label={`Stack size: ${stated ?? 'stated'}`}
-            reason="Not used by this build."
-            tiles={values[0]?.tiles}
-            disabled={disabled}
-            onRemove={() => {
-                setDraft(null);
-                edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined));
-            }}
-        />}
     </Box>;
 }
 
@@ -193,12 +203,30 @@ function LaneRateSettingField({
 
     const calc_text = calculated === null ? null : formatBeltRate(calculated);
     const conflict = beltConflictFor(facts, belt, field, lane);
-    const described_by = [is_override && is_set && !unused ? status_id : null, described_note_id ?? null].filter(Boolean).join(' ') || undefined;
+    const described_by = [is_override && is_set ? status_id : null, described_note_id ?? null].filter(Boolean).join(' ') || undefined;
 
-    return <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(is_override && is_set && !unused && {
+    if (unused) {
+        return <Box id={beltOverrideFieldId(field, lane)} sx={{ minWidth: 0 }}>
+            <UnusedBeltCard
+                field={`lane-${lane}-${field}`}
+                label={`${label}: ${stated !== undefined ? formatBeltRate(stated) : 'stated'}`}
+                reason={unused_reason}
+                tiles={values[0]?.tiles}
+                selected_tile={entity.entity_number}
+                disabled={disabled}
+                onRemove={() => {
+                    setDraft(null);
+                    edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
+                    endStep();
+                }}
+            />
+        </Box>;
+    }
+
+    return <Box id={beltOverrideFieldId(field, lane)} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(is_override && is_set && {
         '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'info.main' },
-    }) }} data-override={is_override && is_set && !unused ? '' : undefined}>
+    }) }} data-override={is_override && is_set ? '' : undefined}>
         <LaneRateField
             label={label}
             input_aria_label={`${label}, ${owner_name}`}
@@ -212,15 +240,15 @@ function LaneRateSettingField({
             onDraftChange={setDraft}
             onChange={next => {
                 if (next === undefined) {
-                    if (is_set) edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined), joins);
+                    if (is_set) edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
                 } else if (next !== stated) {
-                    edit(beltFieldEdit(belt, entity.entity_number, field, lane, next), joins);
+                    edit(beltFieldEdit(entity.entity_number, field, lane, next), joins);
                 }
                 endStep();
             }}
         />
         {values.length > 1 && <BeltConflictBanner field={field} values={values} question={conflict} />}
-        {is_set && !unused && (
+        {is_set && (
             is_override ? (
                 <>
                     <BeltOverrideFooter
@@ -228,37 +256,23 @@ function LaneRateSettingField({
                         calc_text={calc_text}
                         onReset={() => {
                             setDraft(null);
-                            edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
+                            edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
                             endStep();
                         }}
                     />
-                    <HeldByTiles tiles={values[0].tiles} />
+                    <HeldByTiles tiles={values[0].tiles} selected_tile={entity.entity_number} />
                 </>
             ) : (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1 }}>
-                    <HeldByTiles tiles={values[0].tiles} />
-                    <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
-                        onClick={() => {
-                            setDraft(null);
-                            edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
-                            endStep();
-                        }}>
-                        Clear
-                    </Link>
+                    <HeldByTiles tiles={values[0].tiles} selected_tile={entity.entity_number} />
+                    <BeltClearLink disabled={disabled} onClear={() => {
+                        setDraft(null);
+                        edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
+                        endStep();
+                    }} />
                 </Box>
             )
         )}
-        {unused && <UnusedBeltCard
-            field={`lane-${lane}-${field}`}
-            label={`${label}: ${stated !== undefined ? formatBeltRate(stated) : 'stated'}`}
-            reason={unused_reason}
-            tiles={values[0]?.tiles}
-            disabled={disabled}
-            onRemove={() => {
-                setDraft(null);
-                edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
-            }}
-        />}
     </Box>;
 }
 
@@ -303,15 +317,19 @@ function BeltLaneSection({
     const is_known_stated_item = item_is_set && item_stated !== null && isItemRef(item_stated);
     const is_unknown_stated_item = item_is_set && item_stated !== null && !isItemRef(item_stated);
     const read_item = row_lane?.ingredient ?? null;
+    const is_empty_lane = is_stated_empty || (!item_is_set && row_lane !== null && read_item === null);
     const item_question = facts.questions.find(question =>
         question.kind === 'lane-item' && question.subject.entity_number === belt.line && question.subject.lane === lane);
     const item_conflict = beltConflictFor(facts, belt, 'item', lane);
 
-    // 2. Stack size
-    const calc_stack = calculatedStackSizeOf(belt, lane, facts);
+    // 2. Stack size (from read; null when no row or lane mapping)
+    const stack_values = stated.stack_size ?? [];
+    const calc_stack = calculatedStackSizeOf(belt, lane, row, at, stack_values.length === 1, facts);
 
-    // 3. Supply rate
-    const calc_supply = lane_fact?.capacity ?? null;
+    // 3. Supply rate (hidden when lane is empty and no supply rate is stated)
+    const supply_values = stated.supply_rate ?? [];
+    const show_supply_rate = !is_empty_lane || supply_values.length > 0 || unused.supply_rate;
+    const calc_supply = is_empty_lane ? null : lane_fact?.capacity ?? null;
 
     // 4. Secondary setpoint
     const secondary_values = stated.secondary_setpoint ?? [];
@@ -358,7 +376,7 @@ function BeltLaneSection({
             )}
         </Box>
 
-        {at === null && (
+        {row !== null && at === null && (
             <Typography variant="caption" color="textSecondary">
                 The lanes of this line are not read separately.
             </Typography>
@@ -366,66 +384,74 @@ function BeltLaneSection({
 
         {/* Item */}
         <Box sx={{ display: 'grid', gap: 0.5 }}>
-            {item_question !== undefined && (
-                <Box data-lane-waits-answer={lane} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
-                        Waits for an answer.
-                    </Typography>
-                    <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
-                        onClick={() => revealQuestion(item_question.key)}>
-                        Open question
-                    </Link>
-                </Box>
+            {unused.item ? (
+                <UnusedBeltCard
+                    field={`lane-${lane}-item`}
+                    label={`Item: ${rawItemDisplay(item_stated, itemLabel)}`}
+                    reason="Not used by this build."
+                    tiles={item_values[0]?.tiles}
+                    selected_tile={entity.entity_number}
+                    disabled={disabled}
+                    onRemove={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, undefined))}
+                />
+            ) : (
+                <>
+                    {item_question !== undefined && (
+                        <Box data-lane-waits-answer={lane} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
+                                Waits for an answer.
+                            </Typography>
+                            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                                onClick={() => revealQuestion(item_question.key)}>
+                                Open question
+                            </Link>
+                        </Box>
+                    )}
+                    <ItemPickerField
+                        label="Item"
+                        input_aria_label={`Item, ${owner_name}`}
+                        value={is_known_stated_item ? item_stated : is_stated_empty ? null : read_item}
+                        placeholder={is_stated_empty
+                            ? 'Stated as empty'
+                            : is_unknown_stated_item
+                                ? rawItemDisplay(item_stated, itemLabel)
+                                : 'Not known yet'}
+                        options={item_names}
+                        read_only={disabled}
+                        clearable={item_is_set}
+                        onChange={next => edit(beltFieldEdit(entity.entity_number, 'item', lane, next ?? undefined))}
+                    />
+                    {is_unknown_stated_item && (
+                        <Typography data-unknown-lane-item="" variant="caption" color="textSecondary">
+                            Stored item ({rawItemDisplay(item_stated, itemLabel)}) is not recognized.
+                        </Typography>
+                    )}
+                    {item_values.length > 1 && <BeltConflictBanner field="item" values={item_values} question={item_conflict} />}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        {!is_stated_empty && (
+                            <Button size="small" color="inherit" variant="outlined" disabled={disabled}
+                                aria-label={`Mark as empty, ${owner_name}`}
+                                sx={{ textTransform: 'none' }}
+                                onMouseDown={preventBlur}
+                                onClick={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, null))}>
+                                Mark as empty
+                            </Button>
+                        )}
+                        {item_is_set && (
+                            <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
+                                onMouseDown={preventBlur}
+                                onClick={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, undefined))}>
+                                Use automatic item
+                            </Link>
+                        )}
+                        {item_is_set && <HeldByTiles tiles={item_values[0].tiles} selected_tile={entity.entity_number} />}
+                    </Box>
+                </>
             )}
-            <ItemPickerField
-                label="Item"
-                input_aria_label={`Item, ${owner_name}`}
-                value={is_known_stated_item ? item_stated : is_stated_empty ? null : read_item}
-                placeholder={is_stated_empty
-                    ? 'Stated as empty'
-                    : is_unknown_stated_item
-                        ? rawItemDisplay(item_stated, itemLabel)
-                        : 'Not known yet'}
-                options={item_names}
-                read_only={disabled}
-                clearable={item_is_set}
-                onChange={next => edit(beltFieldEdit(belt, entity.entity_number, 'item', lane, next ?? undefined))}
-            />
-            {is_unknown_stated_item && (
-                <Typography data-unknown-lane-item="" variant="caption" color="textSecondary">
-                    Stored item ({rawItemDisplay(item_stated, itemLabel)}) is not recognized.
-                </Typography>
-            )}
-            {item_values.length > 1 && <BeltConflictBanner field="item" values={item_values} question={item_conflict} />}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                {!is_stated_empty && (
-                    <Button size="small" color="inherit" variant="outlined" disabled={disabled}
-                        aria-label={`Mark as empty, ${owner_name}`}
-                        sx={{ textTransform: 'none' }}
-                        onClick={() => edit(beltFieldEdit(belt, entity.entity_number, 'item', lane, null))}>
-                        Mark as empty
-                    </Button>
-                )}
-                {item_is_set && (
-                    <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
-                        onClick={() => edit(beltFieldEdit(belt, entity.entity_number, 'item', lane, undefined))}>
-                        Use automatic item
-                    </Link>
-                )}
-                {item_is_set && !unused.item && <HeldByTiles tiles={item_values[0].tiles} />}
-            </Box>
-            {unused.item && <UnusedBeltCard
-                field={`lane-${lane}-item`}
-                label={`Item: ${rawItemDisplay(item_stated, itemLabel)}`}
-                reason="Not used by this build."
-                tiles={item_values[0]?.tiles}
-                disabled={disabled}
-                onRemove={() => edit(beltFieldEdit(belt, entity.entity_number, 'item', lane, undefined))}
-            />}
         </Box>
 
         {/* Stack size & Supply rate */}
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.25, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: show_supply_rate ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 1.25, alignItems: 'start' }}>
             <LaneStackSizeField
                 entity={entity}
                 belt={belt}
@@ -434,94 +460,108 @@ function BeltLaneSection({
                 calculated={calc_stack}
                 unused={unused.stack_size}
             />
-            <LaneRateSettingField
-                entity={entity}
-                belt={belt}
-                lane={lane}
-                field="supply_rate"
-                label={LANE_FACT_COPY.supplyRate}
-                owner_name={owner_name}
-                calculated={calc_supply}
-                is_override
-                unused={unused.supply_rate}
-                unused_reason={unusedLaneReason('supply_rate', stated.item, has_secondary)}
-            />
+            {show_supply_rate && (
+                <LaneRateSettingField
+                    entity={entity}
+                    belt={belt}
+                    lane={lane}
+                    field="supply_rate"
+                    label={LANE_FACT_COPY.supplyRate}
+                    owner_name={owner_name}
+                    calculated={calc_supply}
+                    is_override
+                    unused={unused.supply_rate}
+                    unused_reason={unusedLaneReason('supply_rate', stated.item, has_secondary)}
+                />
+            )}
         </Box>
 
         {/* Lane end */}
-        <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(end_is_set && !unused.lane_end && {
+        <Box id={beltOverrideFieldId('lane_end', lane)} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(end_is_set && !unused.lane_end && {
             '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
             '& .MuiInputLabel-root': { color: 'info.main' },
         }) }} data-override={end_is_set && !unused.lane_end ? '' : undefined}>
-            <LaneEndField
-                value={end_stated}
-                engine_end={calc_end}
-                owner_name={owner_name}
-                described_by={end_is_set && !unused.lane_end ? end_status_id : undefined}
-                field_disabled={disabled}
-                onChange={next => edit(beltFieldEdit(belt, entity.entity_number, 'lane_end', lane, next))}
-            />
-            {end_values.length > 1 && <BeltConflictBanner field="lane_end" values={end_values} question={end_conflict} />}
-            {end_is_set && !unused.lane_end && <>
-                <BeltOverrideFooter
-                    status_id={end_status_id}
-                    calc_text={calc_end === undefined ? null : LANE_FACT_COPY.ends[calc_end]}
-                    onReset={() => edit(beltFieldEdit(belt, entity.entity_number, 'lane_end', lane, undefined))}
+            {unused.lane_end ? (
+                <UnusedBeltCard
+                    field={`lane-${lane}-lane_end`}
+                    label={`Lane end: ${end_stated === undefined ? 'stated' : LANE_FACT_COPY.ends[end_stated]}`}
+                    reason={unusedLaneReason('lane_end', stated.item, has_secondary)}
+                    tiles={end_values[0]?.tiles}
+                    selected_tile={entity.entity_number}
+                    disabled={disabled}
+                    onRemove={() => edit(beltFieldEdit(entity.entity_number, 'lane_end', lane, undefined))}
                 />
-                <HeldByTiles tiles={end_values[0].tiles} />
-            </>}
-            {unused.lane_end && <UnusedBeltCard
-                field={`lane-${lane}-lane_end`}
-                label={`Lane end: ${end_stated === undefined ? 'stated' : LANE_FACT_COPY.ends[end_stated]}`}
-                reason={unusedLaneReason('lane_end', stated.item, has_secondary)}
-                tiles={end_values[0]?.tiles}
-                disabled={disabled}
-                onRemove={() => edit(beltFieldEdit(belt, entity.entity_number, 'lane_end', lane, undefined))}
-            />}
+            ) : (
+                <>
+                    <LaneEndField
+                        value={end_stated}
+                        engine_end={calc_end}
+                        owner_name={owner_name}
+                        described_by={end_is_set ? end_status_id : undefined}
+                        field_disabled={disabled}
+                        onChange={next => edit(beltFieldEdit(entity.entity_number, 'lane_end', lane, next))}
+                    />
+                    {end_values.length > 1 && <BeltConflictBanner field="lane_end" values={end_values} question={end_conflict} />}
+                    {end_is_set && <>
+                        <BeltOverrideFooter
+                            status_id={end_status_id}
+                            calc_text={calc_end === undefined ? null : LANE_FACT_COPY.ends[calc_end]}
+                            onReset={() => edit(beltFieldEdit(entity.entity_number, 'lane_end', lane, undefined))}
+                        />
+                        <HeldByTiles tiles={end_values[0].tiles} selected_tile={entity.entity_number} />
+                    </>}
+                </>
+            )}
         </Box>
 
         {/* Sharing */}
         {show_sharing && (
-            <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(sharing_is_set && !unused.sharing && {
+            <Box id={beltOverrideFieldId('sharing', lane)} sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(sharing_is_set && !unused.sharing && {
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
                 '& .MuiInputLabel-root': { color: 'info.main' },
             }) }} data-override={sharing_is_set && !unused.sharing ? '' : undefined}>
-                {sharing_question !== undefined && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
-                            Waits for an answer.
-                        </Typography>
-                        <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
-                            onClick={() => revealQuestion(sharing_question.key)}>
-                            Open question
-                        </Link>
-                    </Box>
-                )}
-                <LaneSharingField
-                    value={sharing_stated}
-                    engine_sharing={calc_sharing}
-                    owner_name={owner_name}
-                    described_by={sharing_is_set && !unused.sharing ? sharing_status_id : undefined}
-                    field_disabled={disabled}
-                    onChange={next => edit(beltFieldEdit(belt, entity.entity_number, 'sharing', lane, next))}
-                />
-                {sharing_values.length > 1 && <BeltConflictBanner field="sharing" values={sharing_values} question={sharing_conflict} />}
-                {sharing_is_set && !unused.sharing && <>
-                    <BeltOverrideFooter
-                        status_id={sharing_status_id}
-                        calc_text={calc_sharing === undefined ? null : LANE_FACT_COPY.sharings[calc_sharing]}
-                        onReset={() => edit(beltFieldEdit(belt, entity.entity_number, 'sharing', lane, undefined))}
+                {unused.sharing ? (
+                    <UnusedBeltCard
+                        field={`lane-${lane}-sharing`}
+                        label={`Sharing: ${sharing_stated === undefined ? 'stated' : LANE_FACT_COPY.sharings[sharing_stated]}`}
+                        reason="Not used by this build."
+                        tiles={sharing_values[0]?.tiles}
+                        selected_tile={entity.entity_number}
+                        disabled={disabled}
+                        onRemove={() => edit(beltFieldEdit(entity.entity_number, 'sharing', lane, undefined))}
                     />
-                    <HeldByTiles tiles={sharing_values[0].tiles} />
-                </>}
-                {unused.sharing && <UnusedBeltCard
-                    field={`lane-${lane}-sharing`}
-                    label={`Sharing: ${sharing_stated === undefined ? 'stated' : LANE_FACT_COPY.sharings[sharing_stated]}`}
-                    reason="Not used by this build."
-                    tiles={sharing_values[0]?.tiles}
-                    disabled={disabled}
-                    onRemove={() => edit(beltFieldEdit(belt, entity.entity_number, 'sharing', lane, undefined))}
-                />}
+                ) : (
+                    <>
+                        {sharing_question !== undefined && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
+                                    Waits for an answer.
+                                </Typography>
+                                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                                    onClick={() => revealQuestion(sharing_question.key)}>
+                                    Open question
+                                </Link>
+                            </Box>
+                        )}
+                        <LaneSharingField
+                            value={sharing_stated}
+                            engine_sharing={calc_sharing}
+                            owner_name={owner_name}
+                            described_by={sharing_is_set ? sharing_status_id : undefined}
+                            field_disabled={disabled}
+                            onChange={next => edit(beltFieldEdit(entity.entity_number, 'sharing', lane, next))}
+                        />
+                        {sharing_values.length > 1 && <BeltConflictBanner field="sharing" values={sharing_values} question={sharing_conflict} />}
+                        {sharing_is_set && <>
+                            <BeltOverrideFooter
+                                status_id={sharing_status_id}
+                                calc_text={calc_sharing === undefined ? null : LANE_FACT_COPY.sharings[calc_sharing]}
+                                onReset={() => edit(beltFieldEdit(entity.entity_number, 'sharing', lane, undefined))}
+                            />
+                            <HeldByTiles tiles={sharing_values[0].tiles} selected_tile={entity.entity_number} />
+                        </>}
+                    </>
+                )}
             </Box>
         )}
 
@@ -551,7 +591,7 @@ function BeltLaneSection({
                 unused_reason={unusedLaneReason('secondary_setpoint', stated.item, has_secondary)}
                 described_note_id={by_product_item === null ? undefined : byproduct_note_id}
             />
-            {by_product_item !== null && (
+            {by_product_item !== null && !unused.secondary_setpoint && (
                 <Typography id={byproduct_note_id} variant="caption" color="textSecondary">
                     {`Secondary setpoint has no effect here: ${itemLabel(by_product_item)} is a by-product.`}
                 </Typography>
@@ -573,6 +613,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     const calculated_belt = facts.calculatedBeltOf(entity);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const active_lane_facts = useBeltLaneFacts(entity, row);
+    const row_status = beltNoRowReason(entity, belt, row, facts);
 
     if (belt === null) {
         return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
@@ -584,14 +625,9 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
 
     return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
-        {entity.row === null && row !== null && (
-            <Typography variant="caption" color="textSecondary">
-                Outside the chosen section. Values shown here are from the whole build.
-            </Typography>
-        )}
-        {row === null && (
-            <Typography variant="body2" color="textSecondary">
-                No inserter or drill uses this belt in the clock.
+        {row_status !== null && (
+            <Typography variant={row === null ? 'body2' : 'caption'} color="textSecondary">
+                {row_status}
             </Typography>
         )}
         {belt.lanes.map(stated_lane => {
