@@ -1,9 +1,20 @@
-import { itemRef, ORDINARY_MODEL_VERSION } from 'clock-generator/light';
+import type { ClockRanking } from 'clock-generator/browser';
+import {
+    estimatePrismClock,
+    itemRef,
+    ORDINARY_MODEL_VERSION,
+    PRISM_1_0_PRICES,
+    PRISM_1_0_UNPRICED_ITEMS,
+    rankFinishedList,
+    type PrismClockCounts,
+    type PrismPartId,
+    type PrismUnpricedItemId,
+} from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeView } from '../worker/resultTypes';
 import { MAX_KEPT, ORDINARY_FORMAT, RECORD_BYTES_CAP, RESULTS_SCHEMA_VERSION, TOTAL_BYTES_CAP, type KeptResults } from '@/features/results/storage/keptResults';
 import { generatedForOf } from './resultsStaleness';
-import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
+import { outputIdentity, pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
 import { createDefaultConfig } from './configForm/formData';
 import { formDataToConfig } from './configForm/configMapping';
 import { createMemoryResultsStore, openResultsStore } from './resultsStore';
@@ -392,4 +403,202 @@ describe('saved clock identity', () => {
         expect(store.entries()[0].ranking_model).toBe(ORDINARY_MODEL_VERSION);
         expect((await store.get('k'))?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
     });
+
+    function baseRanking(overrides: Partial<ClockRanking> = {}): ClockRanking {
+        return {
+            meets_target_rate: true,
+            recovery_untried: false,
+            holds_expected_output: true,
+            rate_off_target: 0,
+            wake_ups_per_minute: 0,
+            signals_per_minute: 0,
+            recovery_window_cycles: 0,
+            window_cycle_ticks: 60,
+            window_count: 1,
+            ...overrides,
+        };
+    }
+
+    function prismCountsOf(
+        priced_overrides: Partial<Record<PrismPartId, number>> = {},
+        unpriced_overrides: Partial<Record<PrismUnpricedItemId, number>> = {},
+        borrowed: PrismClockCounts['borrowed'] = [],
+        exact_priced?: PrismClockCounts['exact_priced'],
+    ): PrismClockCounts {
+        const priced = Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>;
+        const unpriced = Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, unpriced_overrides[rule.id] ?? 0])) as Record<PrismUnpricedItemId, number>;
+        return { priced, unpriced, borrowed, start_count: 2, ...(exact_priced !== undefined && { exact_priced }) };
+    }
+
+    it.each(['normal', 'lean'] as const)(
+        'reopens %s saves with matching Axiom/Prism orders, exact ties, both uncertainty reasons, build config, finished inputs and explicit longer_check',
+        async mode => {
+            const store = createMemoryResultsStore();
+            const config = formDataToConfig(createDefaultConfig());
+            const generated_for = generatedForOf(config, 123);
+            const entries = mode === 'lean' ? 90_000 : 0;
+            const finished = {
+                clock_windows: { 'inserter:1': [] },
+                window_cycle_ticks: 60,
+                counter: { ticks: 60, scale: 1 },
+                expected_output_items: 10,
+                swings: {},
+                wired_inserters: [1],
+                planned: {},
+            };
+            const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 0.9, rate_off_target: -0.1 };
+
+            // Exact 31 ns tie case (stays certain through copy/clone/save) + tiny sub-ULP difference case + both uncertainty reasons.
+            const tie_a_counts = prismCountsOf(
+                { switches: 240, switch_ons_at_rest: 120, wired_inserters: 2, deciders: 3, counters: 1 },
+                { belt_wake_ups: 13.64, belt_wait_ticks: 21, part_hand_wait_ticks: 5 },
+                [{ part: 'output_wake_ups_other_machine', prototype: 'chemical-plant', count_per_minute: 12 }],
+            );
+            const tie_b_counts = prismCountsOf(
+                { input_wake_ups: 244, output_wake_ups_assembling_machine: 295, switches: 240, switch_ons_at_rest: 120, wired_inserters: 2, deciders: 2, counters: 1 },
+            );
+            const tiny_a_counts = prismCountsOf(
+                { counters: 1, input_wake_ups: 1e-14 },
+                { belt_wake_ups: 4, belt_wait_ticks: 0, part_hand_wait_ticks: 9 },
+                [],
+                { input_wake_ups: ['1', '100000000000000'] },
+            );
+            const both_a_counts = prismCountsOf(
+                { switches: 360, switch_ons_at_rest: 180, wired_inserters: 2, deciders: 3, counters: 1 },
+                { belt_wake_ups: 13.64, belt_wait_ticks: 55, part_hand_wait_ticks: 7 },
+            );
+            const both_b_counts = prismCountsOf(
+                { input_wake_ups: 84, output_wake_ups_assembling_machine: 75, switches: 360, switch_ons_at_rest: 180, wired_inserters: 2, deciders: 2, counters: 1 },
+            );
+
+            const makeClock = (
+                id: string,
+                ranking: ClockRanking,
+                counts: PrismClockCounts | null,
+                longer_check: ClockAlternativeView['longer_check'],
+                longer_run?: ClockAlternativeView['assessment']['longer_run'],
+                with_finished = true,
+            ): ClockAlternativeView & { occurrence?: string } => ({
+                ...clock(id, entries),
+                occurrence: `run/${id}`,
+                output_binding: `binding/${id}`,
+                ranking,
+                ...(with_finished && { finished }),
+                prism_counts: counts,
+                prism_estimate: estimatePrismClock(counts),
+                longer_check,
+                assessment: {
+                    holds: longer_run?.answer !== 'falls_short',
+                    items_per_second: 1,
+                    wake_ups_per_minute: ranking.wake_ups_per_minute,
+                    disturbance_trial: null,
+                    start_dependence: null,
+                    ...(longer_run !== undefined && { longer_run }),
+                },
+            });
+
+            const passed = makeClock('passed', baseRanking({ wake_ups_per_minute: 0 }), tie_a_counts, { answer: 'holds' });
+            const unchecked = makeClock('unchecked', baseRanking({ wake_ups_per_minute: 539 }), tie_b_counts, { answer: 'unchecked' });
+            const tiny = makeClock('tiny', baseRanking({ wake_ups_per_minute: 1, signals_per_minute: 10 }), tiny_a_counts, { answer: 'none' }, { answer: 'none' });
+            const fell_short = makeClock('fell-short', baseRanking({ meets_target_rate: false, rate_off_target: -0.1, wake_ups_per_minute: 2 }), both_b_counts, { answer: 'falls_short', loss }, { answer: 'falls_short', loss }, false);
+            const both_a = makeClock('both-a', baseRanking({ wake_ups_per_minute: 0 }), both_a_counts, { answer: 'unchecked' });
+            const both_b = makeClock('both-b', baseRanking({ wake_ups_per_minute: 159 }), both_b_counts, { answer: 'unchecked' });
+
+            // Selection identity must be unaffected by prism data and longer_check.
+            const stripped: ClockAlternativeView = { ...passed };
+            delete stripped.prism_counts;
+            delete stripped.prism_estimate;
+            delete stripped.longer_check;
+            expect(outputIdentity(passed)).toBe(outputIdentity(stripped));
+
+            const tie_list = [passed, unchecked];
+            const both_list = [both_a, both_b];
+            const tiny_list = [tiny, makeClock('tiny-zero', baseRanking({ wake_ups_per_minute: 1, signals_per_minute: 20 }), prismCountsOf({ counters: 1 }), { answer: 'unchecked' })];
+            const full_list = [passed, unchecked, tiny, fell_short, both_a, both_b];
+
+            const saved: KeptResults = {
+                ...results(generated_for.key, { clocks: full_list }),
+                generatedFor: generated_for,
+            };
+            const pick = pickOf(passed, 'Passed');
+            await store.put(saved, pick, 42);
+
+            const reopened = (await store.get(generated_for.key))!;
+            expect(reopened.lean).toBe(mode === 'lean');
+            expect(reopened.ranking_model).toBe(ORDINARY_MODEL_VERSION);
+            expect(reopened.generatedFor.config).toEqual(config);
+            expect(store.entries()[0].pick).toEqual(pick);
+            expect(selectionAfterRun(reopened.alternatives, store.entries()[0].pick, null)).toEqual({ index: 0, pick_gone: false });
+
+            // Explicit longer_check outcomes survive and keep passed distinct from unchecked even though assessment.longer_run is undefined on both.
+            expect(reopened.alternatives.map(it => it.longer_check)).toEqual([
+                { answer: 'holds' },
+                { answer: 'unchecked' },
+                { answer: 'none' },
+                { answer: 'falls_short', loss },
+                { answer: 'unchecked' },
+                { answer: 'unchecked' },
+            ]);
+            expect(reopened.alternatives[0].assessment.longer_run).toBeUndefined();
+            expect(reopened.alternatives[1].assessment.longer_run).toBeUndefined();
+            expect(reopened.alternatives[0].finished).toEqual(finished);
+            expect(reopened.alternatives[3].finished).toBeUndefined();
+
+            // Exact unpriced counts remain separate.
+            expect(reopened.alternatives[0].prism_counts?.unpriced).toMatchObject({
+                belt_wake_ups: 13.64,
+                belt_wait_ticks: 21,
+                part_hand_wait_ticks: 5,
+            });
+            expect(reopened.alternatives[0].prism_counts?.borrowed).toEqual([
+                { part: 'output_wake_ups_other_machine', prototype: 'chemical-plant', count_per_minute: 12 },
+            ]);
+
+            // Both Axiom and Prism orders, estimates, reasons and uncertainty match before and after reopen.
+            for (const model of ['axiom-1-0', 'prism-1-0'] as const) {
+                expect(rankFinishedList(reopened.alternatives.slice(0, 2), model)).toEqual(rankFinishedList(tie_list, model));
+                expect(rankFinishedList(reopened.alternatives.slice(4, 6), model)).toEqual(rankFinishedList(both_list, model));
+                expect(rankFinishedList([reopened.alternatives[2], makeClock('tiny-zero', baseRanking({ wake_ups_per_minute: 1, signals_per_minute: 20 }), prismCountsOf({ counters: 1 }), { answer: 'unchecked' })], model))
+                    .toEqual(rankFinishedList(tiny_list, model));
+            }
+            const reopened_tie_prism = rankFinishedList(reopened.alternatives.slice(0, 2), 'prism-1-0');
+            expect(reopened_tie_prism.order).toEqual([0, 1]);
+            expect(reopened_tie_prism.reasons).toEqual(['estimate']);
+            expect(reopened_tie_prism.uncertainty?.price_uncertain).toBe(false);
+            expect(reopened_tie_prism.uncertainty?.disputed_prices).toEqual([]);
+            expect(reopened_tie_prism.uncertainty?.unpriced_differences.map(it => it.id)).toEqual(['belt_wake_ups', 'belt_wait_ticks', 'part_hand_wait_ticks']);
+            expect(reopened_tie_prism.uncertainty?.uncertain).toBe(true);
+
+            // Pure 31 ns tie with matching unpriced counts stays completely certain across save and reopen.
+            const pure_tie_pair = [
+                makeClock('pure-tie-a', baseRanking({ wake_ups_per_minute: 0 }), prismCountsOf({ switches: 240, switch_ons_at_rest: 120, wired_inserters: 2, deciders: 3, counters: 1 }), { answer: 'holds' }),
+                makeClock('pure-tie-b', baseRanking({ wake_ups_per_minute: 539 }), tie_b_counts, { answer: 'unchecked' }),
+            ];
+            const pure_key = generatedForOf({ ...config, setpoint: { ...config.setpoint, items_per_second: 77 } }, 125);
+            await store.put({ ...results(pure_key.key, { clocks: pure_tie_pair }), generatedFor: pure_key }, null, 45);
+            const reopened_pure = (await store.get(pure_key.key))!;
+            const reopened_pure_prism = rankFinishedList(reopened_pure.alternatives, 'prism-1-0');
+            expect(reopened_pure_prism).toEqual(rankFinishedList(pure_tie_pair, 'prism-1-0'));
+            expect(reopened_pure_prism.uncertainty?.price_uncertain).toBe(false);
+            expect(reopened_pure_prism.uncertainty?.uncertain).toBe(false);
+
+            const reopened_both_prism = rankFinishedList(reopened.alternatives.slice(4, 6), 'prism-1-0');
+            expect(reopened_both_prism.uncertainty?.price_uncertain).toBe(true);
+            expect(reopened_both_prism.uncertainty?.disputed_prices).toEqual(['deciders']);
+            expect(reopened_both_prism.uncertainty?.unpriced_differences.map(it => it.id)).toEqual(['belt_wake_ups', 'belt_wait_ticks', 'part_hand_wait_ticks']);
+
+            // Reject edited numeric count without updating exact fraction.
+            const tampered = {
+                ...passed,
+                prism_counts: {
+                    ...tiny_a_counts,
+                    priced: { ...tiny_a_counts.priced, input_wake_ups: 2e-14 },
+                },
+                prism_estimate: estimatePrismClock(tiny_a_counts)!,
+            };
+            const count_before = store.entries().length;
+            await store.put({ ...saved, generatedFor: generatedForOf({ ...config, setpoint: { ...config.setpoint, items_per_second: 99 } }, 124), alternatives: [tampered] }, null, 50);
+            expect(store.entries()).toHaveLength(count_before);
+        },
+    );
 });

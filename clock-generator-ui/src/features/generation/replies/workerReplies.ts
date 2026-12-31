@@ -8,6 +8,7 @@ import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { ShownResults } from '@/features/results/storage/keptResults';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
@@ -15,10 +16,51 @@ import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '
 import { reportProgress } from '../progress/generationProgress';
 import { sameProofIdentity } from '../workerReplay';
 
-/** A copy that no change of the listed clocks reaches. Nothing changes the evidence and the proof replays, which can be most of a response, so these stay shared. */
+/** Clone a run view while sharing immutable Prism count and estimate objects by reference. */
+function cloneRunSharingPrism(run: ClockAlternativeRunView | null): ClockAlternativeRunView | null {
+    if (run === null) return null;
+    const cloneClock = (clock: ClockAlternativeView): ClockAlternativeView => {
+        const { prism_counts, prism_estimate, ...rest } = clock;
+        return {
+            ...structuredClone(rest),
+            ...(prism_counts !== undefined && { prism_counts }),
+            ...(prism_estimate !== undefined && { prism_estimate }),
+        };
+    };
+    const { alternatives, merged_windows, also, ...run_rest } = run;
+    return {
+        ...structuredClone(run_rest),
+        alternatives: alternatives.map(cloneClock),
+        ...(merged_windows !== undefined && {
+            merged_windows: Object.fromEntries(Object.entries(merged_windows).map(([index, clock]) => [index, cloneClock(clock)])),
+        }),
+        ...(also !== undefined && { also: also.map(it => cloneRunSharingPrism(it)!) }),
+    };
+}
+
+/** A copy that no change of the listed clocks reaches. Evidence, proof replays and Prism data are never mutated, so these stay shared. */
 function keptResponse<Response extends SavedResponse>(response: Response): Response {
-    const { resumeEvidence, proofReplays, ...rest } = response;
-    return { ...structuredClone(rest), ...(resumeEvidence && { resumeEvidence }), ...(proofReplays && { proofReplays }) } as Response;
+    const { resumeEvidence, proofReplays, ...rest } = response as SavedResponse;
+    if (rest.type === 'primary-completed') {
+        const { primary, ...primary_rest } = rest;
+        return {
+            ...structuredClone(primary_rest),
+            primary: cloneRunSharingPrism(primary),
+            ...(resumeEvidence && { resumeEvidence }),
+            ...(proofReplays && { proofReplays }),
+        } as Response;
+    }
+    const { run, smallerTimeStudy, neighbours, ...task_rest } = rest;
+    return {
+        ...structuredClone(task_rest),
+        run: cloneRunSharingPrism(run),
+        ...(smallerTimeStudy !== undefined && {
+            smallerTimeStudy: { ...structuredClone({ ...smallerTimeStudy, run: null }), run: cloneRunSharingPrism(smallerTimeStudy.run) },
+        }),
+        ...(neighbours !== undefined && { neighbours: neighbours.map(it => cloneRunSharingPrism(it)!) }),
+        ...(resumeEvidence && { resumeEvidence }),
+        ...(proofReplays && { proofReplays }),
+    } as Response;
 }
 
 // Browser generation owns every pool reply: a check settles by worker and number, a proof by run and occurrence,

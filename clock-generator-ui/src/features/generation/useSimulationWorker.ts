@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
-import type { ClockAlternativeView } from '@/worker/resultTypes';
+import type { ClockAlternativeView, LongerCheckOutcome } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
 import { generationCore } from '@/worker/coreClient';
 import { newCoreTally } from '@/worker/coreTally';
@@ -23,6 +23,20 @@ import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, Simula
 import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
+
+/** Resolve the explicit automatic longer-check outcome without mutating assessment or ranking. */
+function longerCheckOf(
+    clock: ClockAlternativeView,
+    checks: readonly { clock: string; check: SelectedClockCheck<RatedClockLoss> }[] | undefined,
+): LongerCheckOutcome {
+    if (clock.assessment?.longer_run !== undefined) return clock.assessment.longer_run;
+    if (clock.finished !== undefined && checks !== undefined && checks.length > 0) {
+        const key = JSON.stringify(clock.finished);
+        const match = checks.find(entry => entry.clock === key);
+        if (match !== undefined) return match.check;
+    }
+    return { answer: 'unchecked' };
+}
 
 /** `without_last_step` leaves out the strategy that runs after all the others */
 export function useSimulationWorker(storage: ResultsStorage, find = false, without_last_step = false): UseSimulationWorkerResult {
@@ -167,7 +181,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
                 recommendation: index === combined.recommendation, ranking_model: combined.ranking_model,
             };
             // Preserve the worker's output_binding and never relabel a foreign row.
-            return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary };
+            return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary, longer_check: longerCheckOf(clock, generation.search?.checks) };
         });
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));

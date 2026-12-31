@@ -1,4 +1,13 @@
-import { itemRef, ORDINARY_MODEL_VERSION } from 'clock-generator/light';
+import {
+    estimatePrismClock,
+    itemRef,
+    ORDINARY_MODEL_VERSION,
+    PRISM_1_0_PRICES,
+    PRISM_1_0_UNPRICED_ITEMS,
+    type PrismClockCounts,
+    type PrismPartId,
+    type PrismUnpricedItemId,
+} from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { pickOf, selectionAfterRun } from '../selection';
@@ -13,6 +22,7 @@ import {
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
+    storableResults,
     usableEntry,
     type KeptResults,
     type ShownResults,
@@ -176,6 +186,98 @@ describe('keyToShow', () => {
         ];
         for (const [, args, shown] of cases) {
             expect(keyToShow({ current_key: 'c', mode: 'replace', entries, dropped: null, ...args })).toEqual(shown);
+        }
+    });
+});
+
+function prismCounts(
+    priced_overrides: Partial<Record<PrismPartId, number>> = {},
+    unpriced_overrides: Partial<Record<PrismUnpricedItemId, number>> = {},
+    borrowed: PrismClockCounts['borrowed'] = [],
+): PrismClockCounts {
+    const priced = Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>;
+    const unpriced = Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, unpriced_overrides[rule.id] ?? 0])) as Record<PrismUnpricedItemId, number>;
+    return { priced, unpriced, borrowed, start_count: 2 };
+}
+
+describe('ranking data and longer-check persistence rules', () => {
+    it('advances RESULTS_SCHEMA_VERSION to 10 so schema 9 saves are invalidated', () => {
+        expect(RESULTS_SCHEMA_VERSION).toBe(10);
+        const old = { format: ORDINARY_FORMAT, schema: 9, appVersion: '1.0.0', ranking_model: ORDINARY_MODEL_VERSION };
+        expect(usableEntry(old, '1.0.0')).toBe(false);
+    });
+
+    it('counts prism data and longer_check in estimateKeptBytes and keeps them in leanResults', () => {
+        const counts = prismCounts(
+            { counters: 1, input_wake_ups: 120, output_wake_ups_other_machine: 60 },
+            { belt_wake_ups: 13.64, belt_wait_ticks: 42, part_hand_wait_ticks: 7 },
+            [{ part: 'output_wake_ups_other_machine', prototype: 'chemical-plant', count_per_minute: 60 }],
+        );
+        const estimate = estimatePrismClock(counts)!;
+        const finished = {
+            clock_windows: { 'inserter:1': [] },
+            window_cycle_ticks: 60,
+            counter: { ticks: 60, scale: 1 },
+            expected_output_items: 10,
+            swings: {},
+            wired_inserters: [1],
+            planned: {},
+        };
+        const base = fakeClock('a', { entries: 45_000 });
+        const enriched: ClockAlternativeView = {
+            ...base,
+            finished,
+            prism_counts: counts,
+            prism_estimate: estimate,
+            longer_check: { answer: 'holds' },
+            assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: 1, disturbance_trial: null, start_dependence: null },
+        };
+        expect(estimateKeptBytes({ alternatives: [enriched] })).toBeGreaterThan(estimateKeptBytes({ alternatives: [base] }));
+
+        const lean = leanResults(fakeResults('k', { clocks: [enriched] }));
+        expect(lean.alternatives[0].prism_counts).toEqual(counts);
+        expect(lean.alternatives[0].prism_estimate).toEqual(estimate);
+        expect(lean.alternatives[0].longer_check).toEqual({ answer: 'holds' });
+        expect(lean.alternatives[0].finished).toEqual(finished);
+    });
+
+    it('rejects inconsistent longer_check, paired prism data, or edited numeric counts without matching exact fractions', () => {
+        const counts: PrismClockCounts = {
+            ...prismCounts({ counters: 1, input_wake_ups: 1e-14 }, { belt_wake_ups: 1, belt_wait_ticks: 2, part_hand_wait_ticks: 3 }),
+            exact_priced: { input_wake_ups: ['1', '100000000000000'], counters: ['1', '1'] },
+        };
+        const estimate = estimatePrismClock(counts)!;
+        const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 0.9, rate_off_target: -0.1 };
+        const valid_clock: ClockAlternativeView = {
+            ...fakeClock('a'),
+            prism_counts: counts,
+            prism_estimate: estimate,
+            longer_check: { answer: 'holds' },
+            assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: 1, disturbance_trial: null, start_dependence: null },
+        };
+        expect(storableResults(fakeResults('k', { clocks: [valid_clock] }))).toBe(true);
+
+        const edited_counts_numeric: PrismClockCounts = {
+            ...counts,
+            priced: { ...counts.priced, input_wake_ups: 2e-14 },
+        };
+        const edited_estimate_numeric = {
+            ...estimate,
+            parts: estimate.parts.map(part => part.id === 'input_wake_ups' ? { ...part, count: 2e-14 } : part),
+        };
+        const invalid_clocks: ClockAlternativeView[] = [
+            { ...valid_clock, longer_check: { answer: 'holds' }, assessment: { ...valid_clock.assessment, longer_run: { answer: 'none' } } },
+            { ...valid_clock, longer_check: { answer: 'unchecked' }, assessment: { ...valid_clock.assessment, longer_run: { answer: 'falls_short', loss } } },
+            { ...valid_clock, longer_check: { answer: 'falls_short', loss: { ...loss, rate_off_target: Number.NaN } } },
+            { ...valid_clock, prism_estimate: null },
+            { ...valid_clock, prism_counts: null },
+            { ...valid_clock, prism_counts: edited_counts_numeric },
+            { ...valid_clock, prism_estimate: edited_estimate_numeric },
+            { ...valid_clock, prism_counts: { ...counts, unpriced: { ...counts.unpriced, belt_wake_ups: 99 } } },
+            { ...valid_clock, prism_counts: { ...counts, exact_priced: { ...counts.exact_priced, input_wake_ups: ['1', '0'] } } },
+        ];
+        for (const bad of invalid_clocks) {
+            expect(storableResults(fakeResults('k', { clocks: [bad] }))).toBe(false);
         }
     });
 });
