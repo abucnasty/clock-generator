@@ -237,11 +237,15 @@ function App() {
     const { requestFocus } = configuration_focus;
     // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
     const layout_editor_ref = useRef<LayoutEditorHandle>(null);
+    const validation_issues_ref = useRef<readonly { id: string; field_target?: FocusTarget }[]>([]);
     const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
         if (is_layout_build) {
+            const dest = target.kind === 'validation-issue'
+                ? validation_issues_ref.current.find(({ id }) => id === target.id)?.field_target ?? target
+                : target;
             // the List has no field of the setpoint, the Diagram none of an entity
-            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && target.kind.startsWith('target-'))) && { configView: 'layout' }) }));
+            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && dest.kind.startsWith('target-'))) && { configView: 'layout' }) }));
             layout_editor_ref.current?.show(target);
             return;
         }
@@ -273,9 +277,14 @@ function App() {
             focusProblemTarget({ kind: 'validation-error' });
     }, [check_error_focus]);
     const goToCheckError = useCallback(() => {
+        if (is_layout_build) {
+            const first = validation_issues_ref.current.find(issue => issue.blocks_generation);
+            goToTarget(first?.target ?? { kind: 'layout-issues' });
+            return;
+        }
         setView('configure');
         setCheckErrorFocus(count => count + 1);
-    }, [setView]);
+    }, [is_layout_build, goToTarget, setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
         if (is_layout_build) return goToTarget({ kind: 'layout-row', type: 'inserter', id });
         closeDiagramFullscreen();
@@ -496,6 +505,7 @@ function App() {
         offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
     useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
+    useLayoutEffect(() => { validation_issues_ref.current = validation_issues; }, [validation_issues]);
     // a run beside the comparison would spoil its times
     const busy = page_is_busy || comparison.is_comparing;
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {

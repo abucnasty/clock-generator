@@ -5,17 +5,19 @@ import type { Viewport } from '@xyflow/react';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
-import { focusProblemTarget } from '@/utils/firstProblem';
+import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
 import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
 import { EntitySettings } from './EntitySettings';
+import { piecesOf } from './model/entities';
 import { entitiesOf, entityOfTarget } from './model/showTarget';
 import { ListTables } from './ListTables';
 import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
+import { selectAndShowEntities } from './questions/EntityLink';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -92,21 +94,36 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const { closeSettings } = state;
     useImperativeHandle(ref, () => ({
         show(target) {
-            if (target.kind === 'layout-issues') {
+            const entity = entityOfTarget(target, editor.entities, validation_issues);
+            const issue = target.kind === 'validation-issue' ? validation_issues.find(({ id }) => id === target.id) : undefined;
+            const dest: FocusTarget = target.kind === 'layout-issues'
+                ? target
+                : entity !== null
+                    ? target
+                    : target.kind === 'validation-issue'
+                        ? issue?.field_target ?? { kind: 'layout-issues' }
+                        : target;
+            if (dest.kind === 'layout-issues') {
                 flushSync(() => {
                     if (view === 'list') setTable('issues');
                     else closeSettings();
                 });
-                focusProblemTarget(target);
+                focusProblemTarget(dest);
                 return;
             }
-            const entity = entityOfTarget(target, editor.entities, validation_issues);
             // on the page before the focus moves: the setpoint stands where the settings were, or the settings of the entity
             flushSync(() => {
-                if (view === 'list' && entity === null && !target.kind.startsWith('target-')) setTable('issues');
-                editor.select(entity === null ? [] : [entity.entity_number]);
+                if (view === 'list' && entity === null && !dest.kind.startsWith('target-')) setTable('issues');
+                if (entity !== null) selectAndShowEntities(editor, piecesOf(editor.entities, entity));
+                else editor.select([]);
             });
-            focusProblemTarget(target);
+            if (!focusProblemTarget(dest)) {
+                flushSync(() => {
+                    if (view === 'list') setTable('issues');
+                    else closeSettings();
+                });
+                focusProblemTarget({ kind: 'layout-issues' });
+            }
         },
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues, view, closeSettings]);
