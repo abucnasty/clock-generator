@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { FactorioData, LayoutBuild } from 'clock-generator/browser';
-import { editInOneStep, itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, type NewEntity } from 'clock-generator/light';
+import { editInOneStep, EnableControlMode, itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, type NewEntity } from 'clock-generator/light';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -1079,4 +1079,105 @@ it('keeps circuit-filter mode, unanswered circuit detection, Connections links, 
     await act(async () => { afterReload().select([11]); });
     await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
     expect(inserterOf(afterReload(), 11).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+});
+
+it('keeps picture scene, List, settings, and Reset controls in agreement with overrides, deferred edits, and unused saved values', async () => {
+    const now = await openBuild(cableBuild());
+    const sceneItemOf = (entity_number: number) => {
+        const item = now().scene.items.find(it => it.key === `entity:${entity_number}`);
+        if (item === undefined) return undefined;
+        return {
+            speed: item.kind === 'box' ? item.box.speed : undefined,
+            hand: item.kind === 'inserter' ? item.inserter.hand : undefined,
+            overridden: item.overridden,
+        };
+    };
+    const machine = now().entities.find(e => e.kind === 'machine' && e.row !== null)!;
+    const inserter = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
+    const calc_hand = inserterOf(now(), inserter.entity_number).row!.stack_size!;
+    const calc_speed = machine.kind === 'machine' ? machine.row!.crafting_speed : 0;
+
+    // 1. Without overrides: picture, List, and settings agree
+    await act(async () => { now().select([machine.entity_number]); });
+    expect(sceneItemOf(machine.entity_number)?.speed).toBe(calc_speed);
+    expect((inSettings().getByLabelText(/^Crafting speed/) as HTMLInputElement).value).toBe(String(calc_speed));
+    await clickView('List');
+    const machineRowText = () => document.querySelector(`[data-register-row], table tbody tr`)?.textContent ?? '';
+    expect(machineRowText()).toContain(`${calc_speed}`);
+    await clickView('Layout');
+
+    // 2. With machine override: picture, List, settings agree
+    await act(async () => { now().select([machine.entity_number]); });
+    await act(async () => { now().edit(setEntityAdditions([machine.entity_number], { crafting_speed: 9.5 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(machine.entity_number)?.speed).toBe(9.5);
+    expect(sceneItemOf(machine.entity_number)?.overridden).toContain('speed');
+    expect((inSettings().getByLabelText(/^Crafting speed/) as HTMLInputElement).value).toBe('9.5');
+    await clickView('List');
+    expect(document.querySelector('[data-override-value]')?.getAttribute('aria-label')).toContain('Override 9.5×');
+    await clickView('Layout');
+
+    // 3. Hand size: capped override (20) shows effective cap on picture & List and "Counts as <cap>" in settings;
+    //    deferred edit from settled 2 to 8 (or calc_hand) shows new value across picture, List, and settings (never stale "Counts as 2")
+    await act(async () => { now().select([inserter.entity_number]); });
+    await act(async () => { now().edit(setValues([inserter.entity_number], { override_stack_size: 20 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(inserter.entity_number)?.hand).toBe(calc_hand);
+    expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('20');
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')?.textContent).toContain(`Counts as ${calc_hand}`);
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override ${calc_hand}$`))).toBeTruthy();
+    await clickView('Layout');
+
+    await act(async () => { now().select([inserter.entity_number]); });
+    await act(async () => { now().edit(setValues([inserter.entity_number], { override_stack_size: 2 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(inserter.entity_number)?.hand).toBe(2);
+
+    const prev = beforeRead;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    beforeRead = async () => { await gate; };
+    try {
+        const next_hand = Math.min(8, calc_hand);
+        await act(async () => {
+            fireEvent.change(inSettings().getByLabelText(/^Hand size/), { target: { value: String(next_hand) } });
+        });
+        expect(sceneItemOf(inserter.entity_number)?.hand).toBe(next_hand);
+        expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+        await clickView('List');
+        await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+        expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override ${next_hand}$`))).toBeTruthy();
+        await clickView('Layout');
+    } finally {
+        release();
+        beforeRead = prev;
+    }
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // 4. Clearing machine recipe leaves saved 9.5 unused: Reset stays visible (plain Reset) and picture still marks it overridden
+    await act(async () => { now().select([machine.entity_number]); });
+    await act(async () => { now().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(machine.entity_number)?.overridden).toContain('speed');
+    const speed_box = document.getElementById('layout-override-crafting_speed')!;
+    expect(speed_box.textContent).not.toContain('Reset to');
+    // Reset removes the unused override cleanly
+    await click(within(speed_box).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(machine.entity_number)?.overridden ?? []).not.toContain('speed');
+
+    // 5. Ground inserter with ALWAYS shows plain Reset (not "Reset to Auto")
+    await act(async () => {
+        now().edit(placeEntities([{ name: 'fast-inserter', position: { x: 40.5, y: 40.5 }, direction: 0 }]));
+    });
+    const ground_num = Math.max(...now().entities.map(e => e.entity_number));
+    await act(async () => { now().edit(setEntityAdditions([ground_num], { enable_control: { mode: EnableControlMode.ALWAYS } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([ground_num]); });
+    const ground_enable = document.getElementById('layout-override-enable_control')!;
+    expect(within(ground_enable).getByRole('button', { name: 'Reset' })).toBeTruthy();
+    expect(ground_enable.textContent).not.toContain('Reset to Auto');
+    expect(ground_enable.textContent).not.toContain('calculated Auto');
 });

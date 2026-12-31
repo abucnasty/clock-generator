@@ -101,7 +101,7 @@ export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: 
 }
 
 /** Stated-entry map key matching `buildStatedMap` in `model/facts.ts`. */
-export const entityStatedKey = (entity_number: number, field: string): string => `entity:${entity_number}:${field}`;
+const entityStatedKey = (entity_number: number, field: string): string => `entity:${entity_number}:${field}`;
 const beltStatedKey = (line: number | undefined, entity_number: number): string =>
     line !== undefined ? `belt:${line}:flow_direction` : `belt_tile:${entity_number}:flow_direction`;
 const laneStatedKey = (line: number | undefined, entity_number: number, lane: LaneNumber, field: string): string =>
@@ -193,12 +193,20 @@ function combine<Value>(
     stated_value: Value | undefined,
     entry: { state: 'used' | 'unused' | 'waiting'; calculated: ResolvedCalculated<unknown> } | undefined,
     row_result: RowLookupResult<unknown>,
+    cap_with_calculated = false,
 ): ResolvedFieldValue<Value> {
     const row_value = row_result.found ? row_result.value as Value | null : null;
+    const effectiveOf = (stated: Value | undefined, calculated: ResolvedCalculated<Value>): Value | null => {
+        if (stated === undefined) return null;
+        if (cap_with_calculated && typeof stated === 'number' && calculated.kind === 'calculated' && typeof calculated.value === 'number') {
+            return Math.min(stated, calculated.value) as Value;
+        }
+        return stated;
+    };
     if (entry !== undefined) {
         const calculated = entry.calculated as ResolvedCalculated<Value>;
         if (is_stated) {
-            return { value: stated_value ?? null, calculated, is_stated: true, state: entry.state };
+            return { value: effectiveOf(stated_value, calculated), calculated, is_stated: true, state: entry.state };
         }
         // Cleared just now while waiting for the next read: keep the last read's calculated value so it does not flash the old override.
         const value = calculated.kind === 'calculated' ? calculated.value : row_value;
@@ -207,7 +215,7 @@ function combine<Value>(
     const calculated: ResolvedCalculated<Value> = row_result.found ? { kind: 'calculated', value: row_value } : NONE_CALCULATED;
     if (is_stated) {
         // Stated just now while waiting for the next read: the last read's row is its calculated value.
-        return { value: stated_value ?? null, calculated, is_stated: true, state: null };
+        return { value: effectiveOf(stated_value, calculated), calculated, is_stated: true, state: null };
     }
     return { value: row_value, calculated, is_stated: false, state: null };
 }
@@ -270,7 +278,7 @@ export function resolvedFieldOf(
     const is_stated = stated_value !== undefined;
     const entry = facts.stated_map.get(entityStatedKey(entity.entity_number, entity_field));
     const row_result = entityRowValueOf(entity, facts, entity_field);
-    return combine(is_stated, stated_value, entry, row_result);
+    return combine(is_stated, stated_value, entry, row_result, entity_field === 'override_stack_size');
 }
 
 /** Convenience helper extracting a nullable calculated value (returning `null` for `kind: 'none'`). */

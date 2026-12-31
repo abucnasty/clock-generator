@@ -85,8 +85,7 @@ export function InsertersTable() {
             if (inserter.row === null) return '—';
             const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
             const calc = calculatedValueOf(resolved);
-            const eff = resolved.value !== null && calc !== null ? Math.min(resolved.value, calc) : resolved.value;
-            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={eff === null ? handText(inserter.row) : String(eff)} calculated={textOr(calc ?? undefined, String)} />;
+            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={resolved.value === null ? handText(inserter.row) : String(resolved.value)} calculated={textOr(calc ?? undefined, String)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: inserter => {
             if (inserter.row === null) return '—';

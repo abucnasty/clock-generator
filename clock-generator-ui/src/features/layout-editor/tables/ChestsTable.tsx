@@ -79,7 +79,7 @@ export function ChestsTable() {
             const resolved_prod = resolvedFieldOf(chest, facts, 'productivity');
             return <>
                 <ChestSettings row={row} />
-                {isRocketSilo(row) && overridesOf(chest, undefined, facts).map(({ name, label }) => <Box key={name} component="span" sx={{ display: 'block' }}>
+                {isRocketSilo(row) && overridesOf(chest).map(({ name, label }) => <Box key={name} component="span" sx={{ display: 'block' }}>
                     {name === 'crafting_speed' ? <OverrideValue entity={chest} name={name} label={label} value={timesText(resolved_speed.value ?? row.crafting_speed ?? 1)} calculated={textOr(calculatedValueOf(resolved_speed) ?? undefined, timesText)} />
                         : <OverrideValue entity={chest} name={name} label={label} value={percentText(resolved_prod.value ?? row.productivity ?? 0)} calculated={textOr(calculatedValueOf(resolved_prod) ?? undefined, percentText)} />}
                 </Box>)}

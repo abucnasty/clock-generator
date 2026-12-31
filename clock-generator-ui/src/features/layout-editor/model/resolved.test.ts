@@ -4,6 +4,7 @@ import type { FactorioData, LayoutBuild, LayoutBuildRead } from 'clock-generator
 import {
     EnableControlMode,
     itemRef,
+    moveEntities,
     placeEntities,
     setBeltAdditions,
     setEntityAdditions,
@@ -19,6 +20,7 @@ import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { editorEntitiesOf, type EditorEntity } from './entities';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
 import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
+import { overridesOf } from './overrides';
 
 const factorio_data = JSON.parse(dataJson) as FactorioData;
 const { edit_data, inputs } = cableLayout(engine);
@@ -377,7 +379,7 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         });
     });
 
-    it('reports exact calculated hand from read.stated for capped inserter override_stack_size', () => {
+    it('reports exact calculated hand from read.stated and caps effective value for inserter override_stack_size', () => {
         const ready_base = applyEdits(
             setup.base,
             setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
@@ -389,10 +391,59 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         const resolved = resolvedFieldOf(ins, state.facts, 'override_stack_size');
         expect(resolved).toEqual({
             is_stated: true,
-            value: 20,
+            value: 16,
             calculated: { kind: 'calculated', value: 16 },
             state: 'used',
         });
         expect(state.read.unused).not.toContainEqual(expect.objectContaining({ field: 'override_stack_size' }));
+    });
+
+    it('uses the new stated hand (capped by researched capacity) during a deferred edit instead of the old row value', () => {
+        const settled_2 = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+            setValues([setup.inserter_on_assembler], { override_stack_size: 2 }),
+        ));
+        const edited_8 = applyEdits(settled_2.build, setValues([setup.inserter_on_assembler], { override_stack_size: 8 }));
+        const stale_form = layoutForm(edited_8, settled_2.read);
+        const stale_entities = editorEntitiesOf(edited_8, stale_form);
+        const stale_facts = factsOf(edited_8, settled_2.read);
+        const ins = stale_entities.find(e => e.entity_number === setup.inserter_on_assembler)!;
+        expect(resolvedFieldOf(ins, stale_facts, 'override_stack_size')).toEqual({
+            is_stated: true,
+            value: 8,
+            calculated: { kind: 'calculated', value: 16 },
+            state: 'used',
+        });
+    });
+
+    it('keeps unused saved overrides in overridesOf so Reset stays reachable', () => {
+        // Assembling machine with crafting_speed: 9.5 and cleared recipe -> unused, no row, calculated none
+        const cleared_recipe = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.assembler], { crafting_speed: 9.5 }),
+            setValues([setup.assembler], { recipe: undefined }),
+        ));
+        const assembler = cleared_recipe.entities.find(e => e.entity_number === setup.assembler)!;
+        expect(assembler.row).toBeNull();
+        expect(resolvedFieldOf(assembler, cleared_recipe.facts, 'crafting_speed')).toEqual({
+            is_stated: true,
+            value: 9.5,
+            calculated: { kind: 'none' },
+            state: 'unused',
+        });
+        expect(overridesOf(assembler).map(o => o.name)).toContain('crafting_speed');
+
+        // Drill with ALWAYS moved off its target -> unused, no row, calculated none
+        const moved_drill = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore'), enable_control: { mode: EnableControlMode.ALWAYS } }),
+            moveEntities([setup.drill], { by: { x: 49, y: 79 } }),
+        ));
+        const drill = moved_drill.entities.find(e => e.entity_number === setup.drill)!;
+        expect(drill.row).toBeNull();
+        expect(resolvedFieldOf(drill, moved_drill.facts, 'enable_control').calculated).toEqual({ kind: 'none' });
+        expect(overridesOf(drill).map(o => o.name)).toContain('enable_control');
     });
 });

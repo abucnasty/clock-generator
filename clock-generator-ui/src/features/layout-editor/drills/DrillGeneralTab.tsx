@@ -245,11 +245,12 @@ function DrillRuleDialog({ entity, onClose }: { entity: DrillEntity; onClose: ()
 
 /** Enabled override field for a mining drill, reading "Auto" when unset and opening EnableControlModal. */
 function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; unused: boolean }) {
-    const { edit, view } = useBuildEditor();
+    const { edit, facts, view } = useBuildEditor();
     const [open, setOpen] = useState(false);
     const status_id = useId();
     const rule = effectiveDrillRuleOf(entity);
     const is_set = hasDrillRuleOverride(entity);
+    const has_calculated_auto = resolvedFieldOf(entity, facts, 'enable_control').calculated.kind === 'calculated';
     const display_text = describeEnableRule(rule).summary;
 
     return <Box id={overrideFieldId('enable_control')} data-override={is_set ? '' : undefined} sx={{ minWidth: 0 }}>
@@ -278,11 +279,11 @@ function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; un
         </ButtonBase>
         {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
-                Override<Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>
+                Override{has_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
             </Typography>
             <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
                 onClick={() => edit(stateEdit([entity.entity_number], { enable_control: undefined }))}>
-                Reset to Auto
+                {has_calculated_auto ? 'Reset to Auto' : 'Reset'}
             </Link>
         </Box>}
         {unused && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
@@ -320,7 +321,7 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
         ? entity.quality
         : raw_display.unknown_quality !== null ? undefined : 'normal';
-    const show_clock_values = row !== null || overridesOf(entity, undefined, facts).length > 0;
+    const show_clock_values = row !== null || overridesOf(entity).length > 0;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}

@@ -74,7 +74,7 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
         edit(stateEdit([entity.entity_number], { prototype: next, ...(clear_recipe && { recipe: undefined }) }));
     };
 
-    const show_clock_values = row !== null || overridesOf(entity, crafting_machines, facts).length > 0;
+    const show_clock_values = row !== null || overridesOf(entity, crafting_machines).length > 0;
     const calculated_energy = calculatedValueOr(energy_field, 0);
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>

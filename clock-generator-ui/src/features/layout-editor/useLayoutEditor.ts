@@ -79,7 +79,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         // Overlay register numbers, resolved values, and active override marks from the single model function (O(1) per entity).
         const details = new Map(entities.map(entity => {
             const base = input.details.get(entity.entity_number);
-            const active = overridesOf(entity, crafting_machines, facts);
+            const active = overridesOf(entity, crafting_machines);
             const overridden = active.map(({ name }) =>
                 name === 'crafting_speed' ? 'speed' as const
                     : name === 'productivity' ? 'productivity' as const
@@ -94,14 +94,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
                 ? resolvedFieldOf(entity, facts, 'productivity').value ?? undefined
                 : undefined;
             const hand_val = entity.kind === 'inserter'
-                ? (() => {
-                    const resolved_hand = resolvedFieldOf(entity, facts, 'override_stack_size');
-                    // Effective hand in the clock is capped by the researched capacity when known.
-                    if (resolved_hand.value !== null && resolved_hand.calculated.kind === 'calculated' && resolved_hand.calculated.value !== null) {
-                        return Math.min(resolved_hand.value, resolved_hand.calculated.value);
-                    }
-                    return resolved_hand.value ?? undefined;
-                })()
+                ? resolvedFieldOf(entity, facts, 'override_stack_size').value ?? undefined
                 : undefined;
             return [entity.entity_number, {
                 ...base,

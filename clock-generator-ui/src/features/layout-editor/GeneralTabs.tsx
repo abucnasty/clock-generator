@@ -50,7 +50,7 @@ function MachineGeneral({ entity }: { entity: EntityOf<'machine'> }) {
             : <MachineRecipeField machine={{ id: entity.id ?? 0, _uuid: entity.key, prototype, quality: quality as Quality, recipe, productivity: 0, crafting_speed: 1 }} recipe_names={recipe_names}
                 input_id={entity.id === null ? undefined : machineRecipeElementId(entity.id)} input_aria_label="Recipe" onPatch={patch => { if (patch.recipe !== undefined) chooseRecipe(patch.recipe); }} />}
         <KindAndQuality entity={entity} label="Machine quality" />
-        {(entity.row !== null || overridesOf(entity, crafting_machines, facts).length > 0) && <UsedForTheClock>
+        {(entity.row !== null || overridesOf(entity, crafting_machines).length > 0) && <UsedForTheClock>
             <OverrideField entity={entity} name="productivity" calculated={calc_productivity} textOf={value => `${formatNumberText(value)}%`} accepts={value => value >= 0}>
                 {input => <ProductivityField {...input} />}
             </OverrideField>

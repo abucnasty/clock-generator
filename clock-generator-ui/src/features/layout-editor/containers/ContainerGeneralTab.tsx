@@ -336,7 +336,7 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
         : unknown_recipe_quality !== null ? undefined : 'normal';
     const remove_cargo_mode = entity.stated.remove_cargo === undefined ? 'auto' : entity.stated.remove_cargo ? 'yes' : 'no';
     const effective_remove_cargo = silo_row?.remove_cargo === true;
-    const show_clock_values = row !== null || overridesOf(entity, undefined, facts).length > 0;
+    const show_clock_values = row !== null || overridesOf(entity).length > 0;
 
     return <>
         <QualityField
