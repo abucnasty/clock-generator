@@ -3,20 +3,20 @@ import * as engine from 'clock-generator/browser';
 import { itemRef, placeEntities, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import { cableLayout } from '@/test/layoutBuild';
-import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
+import { editLayout, editLayoutSetpoint, emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { stateBeltEdit } from '../model/belts';
 import { editorEntitiesOf, type EntityOf } from '../model/entities';
-import { factsOf } from '../model/facts';
+import { chooseSectionEdit, factsOf } from '../model/facts';
 import { stateEdit } from '../model/statements';
 import {
     beltConnectionsOf,
     beltFieldEdit,
     beltOverridesOf,
     beltPieceKindOf,
+    beltRowOf,
     beltStrategyLabelOf,
     beltTierOf,
     beltTierOptionsOf,
-    calculatedStackSizeOf,
     lineTierOf,
     parseBeltStackSize,
     rawItemDisplay,
@@ -192,15 +192,135 @@ describe('beltState', () => {
         expect(unusedLaneReason('stack_size', undefined, false)).toMatch(/not used/i);
     });
 
-    it('computes calculated stack size from the read row and never guesses on a rowless belt', () => {
-        const belt = { line: 10, tiles: [10], flow_direction: [], lanes: [{ lane: 1 as const, at: 0, stated: {} }, { lane: 2 as const, at: 1, stated: {} }] as const };
-        const bonuses = { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 3, recipes: {} };
-        const row = { id: 1, type: 'transport-belt', lanes: [{ ingredient: null, stack_size: 2 }, { ingredient: null, stack_size: 3 }] } as unknown as Parameters<typeof calculatedStackSizeOf>[2];
-        expect(calculatedStackSizeOf(belt, 1, row, 0, false, { single_item_lanes: [], research_bonuses: bonuses })).toBe(2);
-        expect(calculatedStackSizeOf(belt, 2, row, 1, false, { single_item_lanes: [], research_bonuses: bonuses })).toBe(3);
-        expect(calculatedStackSizeOf(belt, 1, row, 0, true, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(1);
-        expect(calculatedStackSizeOf(belt, 2, row, 1, true, { single_item_lanes: [{ line: 10, place: 1, lane: 1, feeders: ['inserter'] }], research_bonuses: bonuses })).toBe(4);
-        expect(calculatedStackSizeOf(belt, 2, null, null, false, { single_item_lanes: [], research_bonuses: bonuses })).toBeNull();
+    it('reads calculated override values strictly from read.stated and matches the row after Reset across in-section, outside-section, held-back, and splitter belts', () => {
+        const withSetpoint = (build: LayoutBuild, item: string, copies: number): LayoutBuild => editLayoutSetpoint(
+            layoutForm(build, null),
+            { item: itemRef(item), items_per_second: 1, copies },
+            (form, change) => {
+                const out = change(form._layout!.build);
+                return out.kind === 'edited' ? editLayout(form, out.build) : null;
+            },
+        )._layout!.build;
+        const unit = (dx: number) => [
+            at('turbo-transport-belt', dx + 0.5, 0.5, { direction: 4 }),
+            at('stack-inserter', dx + 0.5, 1.5, { direction: 0 }),
+            at('assembling-machine-3', dx + 0.5, 3.5),
+        ];
+        const gear_unit = [
+            at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1: iron-plate input belt
+            at('stack-inserter', 0.5, 1.5, { direction: 0 }), // 2
+            at('assembling-machine-3', 0.5, 3.5), // 3: gear assembler
+            at('fast-inserter', 0.5, 5.5, { direction: 0 }), // 4: regular inserter drops gears (stack size 1!)
+            at('turbo-transport-belt', 0.5, 6.5, { direction: 4 }), // 5: gear output belt
+        ];
+        const cable_unit = unit(10);
+        const mkBuild = (section?: { entities: number[] }) => {
+            const b = apply(
+                emptyBuild(),
+                placeEntities([...gear_unit, ...cable_unit]),
+                stateEdit([3], { recipe: { name: 'iron-gear-wheel', quality: 'normal' } }),
+                stateEdit([8], { recipe: { name: 'copper-cable', quality: 'normal' } }),
+                stateBeltEdit(1, { lanes: { 1: { item: itemRef('iron-plate') }, 2: { item: null } } }),
+                stateBeltEdit(6, { lanes: { 1: { item: itemRef('copper-plate') }, 2: { item: null } } }),
+                ...(section ? [chooseSectionEdit(section)] : []),
+            );
+            return withSetpoint(b, 'copper-cable', 2);
+        };
+
+        const cases: {
+            label: string;
+            base: LayoutBuild;
+            tile: number;
+            field: 'flow_direction' | 'stack_size' | 'supply_rate' | 'lane_end' | 'sharing';
+            lane: 1 | 2 | null;
+            override_value: unknown;
+        }[] = [
+            // In chosen section (belt 6)
+            { label: 'in-section flow_direction', base: mkBuild({ entities: [6, 7, 8] }), tile: 6, field: 'flow_direction', lane: null, override_value: 8 },
+            { label: 'in-section stack_size', base: mkBuild({ entities: [6, 7, 8] }), tile: 6, field: 'stack_size', lane: 1, override_value: 2 },
+            { label: 'in-section supply_rate', base: mkBuild({ entities: [6, 7, 8] }), tile: 6, field: 'supply_rate', lane: 1, override_value: 15 },
+            { label: 'in-section lane_end', base: mkBuild({ entities: [6, 7, 8] }), tile: 6, field: 'lane_end', lane: 1, override_value: 'infinite' },
+            { label: 'in-section sharing', base: mkBuild({ entities: [6, 7, 8] }), tile: 6, field: 'sharing', lane: 1, override_value: 'per_copy' },
+            // Outside chosen section: gear output belt (tile 5, fast inserter drops onto far lane 2 -> stack_size 1!)
+            { label: 'outside-section stack_size (gear output belt)', base: mkBuild({ entities: [6, 7, 8] }), tile: 5, field: 'stack_size', lane: 2, override_value: 2 },
+            { label: 'outside-section lane_end', base: mkBuild({ entities: [6, 7, 8] }), tile: 1, field: 'lane_end', lane: 1, override_value: 'infinite' },
+            { label: 'outside-section sharing', base: mkBuild({ entities: [6, 7, 8] }), tile: 1, field: 'sharing', lane: 1, override_value: 'per_copy' },
+            // Held back by an open lane-item question (electronic-circuit without lane items)
+            ...(() => {
+                const hb = withSetpoint(
+                    apply(
+                        emptyBuild(),
+                        placeEntities([
+                            at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+                            at('stack-inserter', 0.5, 1.5, { direction: 0 }), // 2
+                            at('assembling-machine-3', 0.5, 3.5), // 3
+                        ]),
+                        stateEdit([3], { recipe: { name: 'electronic-circuit', quality: 'normal' } }),
+                    ),
+                    'electronic-circuit',
+                    2,
+                );
+                return [
+                    { label: 'held-back stack_size', base: hb, tile: 1, field: 'stack_size' as const, lane: 1 as const, override_value: 2 },
+                    { label: 'held-back lane_end', base: hb, tile: 1, field: 'lane_end' as const, lane: 1 as const, override_value: 'infinite' },
+                    { label: 'held-back sharing', base: hb, tile: 1, field: 'sharing' as const, lane: 1 as const, override_value: 'per_copy' },
+                ];
+            })(),
+            // Splitter line (lane_lines === null)
+            ...(() => {
+                const sp = apply(emptyBuild(), placeEntities([at('turbo-splitter', 0.5, 1.0, { direction: 4 })]));
+                return [
+                    { label: 'splitter flow_direction', base: sp, tile: 1, field: 'flow_direction' as const, lane: null, override_value: 4 },
+                    { label: 'splitter stack_size', base: sp, tile: 1, field: 'stack_size' as const, lane: 1 as const, override_value: 2 },
+                ];
+            })(),
+        ];
+
+        for (const c of cases) {
+            const with_override = apply(c.base, beltFieldEdit(c.tile, c.field, c.lane, c.override_value));
+            const s_over = seen(with_override);
+            const ent_over = s_over.beltOf(c.tile);
+            const belt_over = s_over.facts.beltOf(ent_over)!;
+            const calc = s_over.facts.calculatedBeltOf(ent_over);
+            const reset_names = c.field === 'flow_direction'
+                ? calc?.flow_direction ?? null
+                : c.lane === null
+                    ? null
+                    : calc?.[c.field]?.[c.lane] ?? null;
+
+            const after_reset = apply(with_override, beltFieldEdit(c.tile, c.field, c.lane, undefined));
+            const s_reset = seen(after_reset);
+            const ent_reset = s_reset.beltOf(c.tile);
+            const row_reset = beltRowOf(ent_reset, s_reset.facts);
+            const at_reset = c.lane === null ? null : belt_over.lanes[c.lane - 1].at;
+            const lane_reset = row_reset !== null && at_reset !== null ? row_reset.lanes[at_reset] : null;
+            const value_after = c.field === 'flow_direction'
+                ? row_reset?.flow_direction ?? null
+                : c.field === 'stack_size'
+                    ? lane_reset?.stack_size ?? null
+                    : c.field === 'lane_end'
+                        ? lane_reset?.lane_end?.kind ?? null
+                        : c.field === 'sharing'
+                            ? lane_reset?.sharing ?? null
+                            : null;
+
+            if (c.label === 'outside-section stack_size (gear output belt)') {
+                expect(reset_names, c.label).toBe(1);
+                expect(value_after, c.label).toBe(1);
+            }
+            if (reset_names !== null) {
+                expect(reset_names, c.label).toBe(value_after);
+            }
+        }
+
+        // Secondary setpoint beside stated lane_end clears calculated lane_end (Reset names no value)
+        const with_both = apply(
+            mkBuild({ entities: [6, 7, 8] }),
+            beltFieldEdit(6, 'lane_end', 1, 'infinite'),
+            beltFieldEdit(6, 'secondary_setpoint', 1, 5),
+        );
+        const s_both = seen(with_both);
+        expect(s_both.facts.calculatedBeltOf(s_both.beltOf(6))?.lane_end?.[1]).toBeUndefined();
     });
 
     it('collects belt connections including whole_rows fallback outside a section', () => {

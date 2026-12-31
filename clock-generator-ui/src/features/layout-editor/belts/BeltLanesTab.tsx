@@ -21,7 +21,6 @@ import {
     beltNoRowReason,
     beltOverrideFieldId,
     beltRowOf,
-    calculatedStackSizeOf,
     formatBeltRate,
     parseBeltStackSize,
     rawItemDisplay,
@@ -321,14 +320,20 @@ function BeltLaneSection({
         question.kind === 'lane-item' && question.subject.entity_number === belt.line && question.subject.lane === lane);
     const item_conflict = beltConflictFor(facts, belt, 'item', lane);
 
-    // 2. Stack size (from read; null when no row or lane mapping)
+    // 2. Stack size (stated takes calculated from read.stated; unstated shows the row of the read)
     const stack_values = stated.stack_size ?? [];
-    const calc_stack = calculatedStackSizeOf(belt, lane, row, at, stack_values.length === 1, facts);
+    const stack_is_set = stack_values.length === 1;
+    const calc_stack = stack_is_set
+        ? calculated_belt?.stack_size?.[lane] ?? null
+        : row_lane?.stack_size ?? null;
 
-    // 3. Supply rate (hidden when lane is empty and no supply rate is stated)
+    // 3. Supply rate (stated takes calculated from read.stated; unstated shows capacity on non-empty lanes)
     const supply_values = stated.supply_rate ?? [];
+    const supply_is_set = supply_values.length === 1;
     const show_supply_rate = !is_empty_lane || supply_values.length > 0 || unused.supply_rate;
-    const calc_supply = is_empty_lane ? null : lane_fact?.capacity ?? null;
+    const calc_supply = supply_is_set
+        ? calculated_belt?.supply_rate?.[lane] ?? null
+        : is_empty_lane ? null : lane_fact?.capacity ?? null;
 
     // 4. Secondary setpoint
     const secondary_values = stated.secondary_setpoint ?? [];

@@ -31,8 +31,11 @@ export interface StatedLane {
 /** Calculated values behind stated belt and lane fields, keyed by belt line (`first` piece entity number). */
 export interface CalculatedBelt {
     flow_direction?: 0 | 4 | 8 | 12 | null;
+    stack_size?: Readonly<Partial<Record<LaneNumber, number | null>>>;
+    supply_rate?: Readonly<Partial<Record<LaneNumber, number | null>>>;
     lane_end?: Readonly<Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>>;
     sharing?: Readonly<Partial<Record<LaneNumber, 'shared' | 'per_copy' | null>>>;
+    secondary_setpoint?: Readonly<Partial<Record<LaneNumber, number | null>>>;
 }
 
 /** A whole belt, as the last read joins its tiles, with what the open build states on them */
@@ -84,18 +87,23 @@ export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead 
     }
     const layout_of = new Map(read?.build.layout.lines.map(line => [line.first, line]));
     const whole_layout_of = new Map(read?.build.whole?.layout.lines.map(line => [line.first, line]));
+    const chosen_held_places = new Set(read?.build.layout.held_back.belts.map(row => row.id) ?? []);
+    const whole_held_places = new Set(read?.build.whole?.layout.held_back.belts.map(row => row.id) ?? []);
     const belts = new Map<number, StatedBelt>();
     for (const [first, tiles] of lines) {
         const own = tiles.filter(tile => statements[tile] !== undefined);
         const chosen_layout = layout_of.get(first);
         const whole_layout = whole_layout_of.get(first);
-        const layout = chosen_layout !== undefined && chosen_layout.belt !== null
+        const chosen_has_row = chosen_layout !== undefined && (chosen_layout.belt !== null || chosen_held_places.has(chosen_layout.place));
+        const whole_has_row = whole_layout !== undefined && (whole_layout.belt !== null || whole_held_places.has(whole_layout.place));
+        const layout = chosen_has_row
             ? chosen_layout
-            : whole_layout !== undefined && whole_layout.belt !== null
+            : whole_has_row
                 ? whole_layout
                 : chosen_layout;
+        const has_row = chosen_has_row || whole_has_row;
         const [one, two] = LANES.map((lane): StatedLane => {
-            const at = layout === undefined || layout.belt === null ? -1 : layout.lane_lines?.indexOf(lane) ?? -1;
+            const at = !has_row || layout === undefined ? -1 : layout.lane_lines?.indexOf(lane) ?? -1;
             return { lane, at: at < 0 ? null : at, stated: Object.fromEntries(LANE_FIELDS.flatMap(name => {
                 const values = statedOn<unknown>(own, tile => statements[tile].lanes?.[lane]?.[name]);
                 return values.length === 0 ? [] : [[name, values]];
@@ -109,21 +117,47 @@ export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead 
 
 /**
  * Single reader for calculated belt and lane values beside stated ones.
- * Reads `calculated_belts` from the chosen view and `whole` fallback (chosen wins when present in both).
+ * Reads strictly from `read.stated` (`calculated.kind === 'calculated'`), keyed by belt line.
  */
 export function calculatedBeltsOf(read: LayoutBuildRead | null): ReadonlyMap<number, CalculatedBelt> {
-    const result = new Map<number, CalculatedBelt>();
+    const result = new Map<number, {
+        flow_direction?: 0 | 4 | 8 | 12 | null;
+        stack_size?: Partial<Record<LaneNumber, number | null>>;
+        supply_rate?: Partial<Record<LaneNumber, number | null>>;
+        lane_end?: Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>;
+        sharing?: Partial<Record<LaneNumber, 'shared' | 'per_copy' | null>>;
+        secondary_setpoint?: Partial<Record<LaneNumber, number | null>>;
+    }>();
     if (read === null) return result;
-    const put = (entry: NonNullable<LayoutBuildRead['build']['layout']['calculated_belts']>[number]) => {
-        const { line, flow_direction, lane_end, sharing } = entry;
-        result.set(line, {
-            ...(flow_direction !== undefined && { flow_direction }),
-            ...(lane_end !== undefined && { lane_end }),
-            ...(sharing !== undefined && { sharing }),
-        });
+    const ensure = (line: number) => {
+        let entry = result.get(line);
+        if (entry === undefined) {
+            entry = {};
+            result.set(line, entry);
+        }
+        return entry;
     };
-    for (const entry of read.build.whole?.layout.calculated_belts ?? []) put(entry);
-    for (const entry of read.build.layout.calculated_belts ?? []) put(entry);
+    const line_of_tile = new Map(read.belt_tiles.map(({ entity_number, line }) => [entity_number, line]));
+    for (const item of read.stated) {
+        if (item.calculated.kind !== 'calculated') continue;
+        if (item.field === 'flow_direction') {
+            const line = item.line ?? line_of_tile.get(item.entity_number);
+            if (line === undefined) continue;
+            ensure(line).flow_direction = item.calculated.value ?? null;
+            continue;
+        }
+        if (item.field === 'stack_size' || item.field === 'supply_rate' || item.field === 'lane_end' || item.field === 'sharing' || item.field === 'export_rate') {
+            const line = item.line ?? line_of_tile.get(item.entity_number);
+            if (line === undefined) continue;
+            const entry = ensure(line);
+            const lane = item.lane;
+            if (item.field === 'stack_size') entry.stack_size = { ...entry.stack_size, [lane]: item.calculated.value ?? null };
+            else if (item.field === 'supply_rate') entry.supply_rate = { ...entry.supply_rate, [lane]: item.calculated.value ?? null };
+            else if (item.field === 'lane_end') entry.lane_end = { ...entry.lane_end, [lane]: item.calculated.value ?? null };
+            else if (item.field === 'sharing') entry.sharing = { ...entry.sharing, [lane]: item.calculated.value ?? null };
+            else entry.secondary_setpoint = { ...entry.secondary_setpoint, [lane]: item.calculated.value ?? null };
+        }
+    }
     return result;
 }
 

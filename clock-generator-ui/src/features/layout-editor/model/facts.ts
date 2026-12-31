@@ -102,6 +102,8 @@ export interface BuildFacts {
         belts: BeltFormData[];
         chests: ChestFormData[];
     } | null;
+    /** Belt rows held back by an open question, keyed by belt id (chosen view wins over whole). */
+    held_back_belts: ReadonlyMap<number, BeltFormData>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -198,6 +200,28 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
                 chests: whole.chests,
             } as Config, 'blueprint'),
         );
+    const held_back_belts = new Map<number, BeltFormData>();
+    const addHeldBack = (
+        belts: readonly ImportBuild['belts'][number][] | undefined,
+        lines: readonly ImportBuild['layout']['lines'][number][] | undefined,
+    ) => {
+        if (!belts || belts.length === 0 || !lines || lines.length === 0) return;
+        const first_of_place = new Map(lines.map(line => [line.place, line.first]));
+        const converted = configToFormData({
+            setpoint: { item: { name: '', quality: 'normal' }, items_per_second: 1, copies: 1 },
+            machines: [],
+            drills: { configs: [] },
+            inserters: [],
+            belts: [...belts],
+            chests: [],
+        } as Config, 'blueprint').belts;
+        for (const belt of converted) {
+            const first = first_of_place.get(belt.id);
+            if (first !== undefined) held_back_belts.set(first, belt);
+        }
+    };
+    addHeldBack(whole?.layout.held_back.belts, whole?.layout.lines);
+    addHeldBack(read?.build.layout.held_back.belts, read?.build.layout.lines);
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
         belts: read.build.belts,
@@ -241,6 +265,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         unsupplied_chests: unsuppliedChestsOf(read),
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
+        held_back_belts,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({

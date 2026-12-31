@@ -1,6 +1,5 @@
 import {
     isItemRef,
-    laneStack,
     setBeltLine,
     type EditData,
     type EditOutcome,
@@ -26,11 +25,15 @@ export function beltPieceKindOf(prototype: string): BeltPieceKind {
     return 'belt';
 }
 
-/** Belt row from the chosen section, falling back to `whole_rows` when excluded by a chosen section. */
-export function beltRowOf(entity: BeltEntity, facts: Pick<BuildFacts, 'whole_rows'>): BeltFormData | null {
+/** Belt row from the chosen section, falling back to `whole_rows` (outside section) and then `held_back_belts` (waiting on a question, keyed by belt line). */
+export function beltRowOf(entity: BeltEntity, facts: Pick<BuildFacts, 'whole_rows' | 'held_back_belts' | 'beltOf'>): BeltFormData | null {
     if (entity.row !== null) return entity.row;
-    if (entity.id === null || facts.whole_rows === null) return null;
-    return facts.whole_rows.belts.find(row => row.id === entity.id) ?? null;
+    if (entity.id !== null && facts.whole_rows !== null) {
+        const whole = facts.whole_rows.belts.find(row => row.id === entity.id);
+        if (whole !== undefined) return whole;
+    }
+    const line = facts.beltOf(entity)?.line;
+    return line === undefined ? null : facts.held_back_belts.get(line) ?? null;
 }
 
 /** Builds a single-field belt or lane edit that resolves the live holder inside the edit from the open build. */
@@ -48,18 +51,20 @@ export function beltNoRowReason(
     entity: BeltEntity,
     belt: StatedBelt | null,
     row: BeltFormData | null,
-    facts: Pick<BuildFacts, 'questions' | 'read_state'>,
+    facts: Pick<BuildFacts, 'questions' | 'read_state' | 'held_back_belts'>,
 ): string | null {
     if (entity.row !== null) return null;
-    if (row !== null) return 'Outside the chosen section. Values shown here are from the whole build.';
     if (belt !== null) {
         const line_tiles = new Set(belt.tiles);
         const waits = facts.questions.some(question =>
             (question.kind === 'output-end' && line_tiles.has(question.subject.entity_number))
             || ((question.kind === 'lane-item' || question.kind === 'lane-sharing' || question.kind === 'lane-export' || question.kind === 'belt-conflict')
                 && question.subject.entity_number === belt.line));
-        if (waits) return 'Waits for an answer before this belt is read.';
+        if (waits || facts.held_back_belts.has(belt.line)) {
+            return 'Waits for an answer before this belt is read.';
+        }
     }
+    if (row !== null) return 'Outside the chosen section. Values shown here are from the whole build.';
     if (facts.read_state === 'reading') return 'Updating…';
     return 'No item or connection is read on this belt yet.';
 }
@@ -227,25 +232,6 @@ export function unusedBeltFlagsOf(entity: BeltEntity, belt: StatedBelt | null, f
         }
     }
     return flags;
-}
-
-/**
- * Calculated belt stack size for one physical lane from what the read gave (row when known, never guessing from research on a rowless belt).
- * When `is_overridden` is true, derives the calculated baseline from `single_item_lanes` and `research_bonuses` because `row.lanes[at].stack_size` holds the override.
- */
-export function calculatedStackSizeOf(
-    belt: StatedBelt | null,
-    lane: LaneNumber,
-    row: BeltFormData | null,
-    at: number | null,
-    is_overridden: boolean,
-    facts: Pick<BuildFacts, 'single_item_lanes' | 'research_bonuses'>,
-): number | null {
-    if (belt === null || row === null || at === null) return null;
-    if (!is_overridden) return row.lanes[at].stack_size;
-    if (facts.research_bonuses === null) return null;
-    if (facts.single_item_lanes.some(entry => entry.line === belt.line && entry.lane === lane)) return 1;
-    return laneStack(facts.research_bonuses);
 }
 
 /** Formats a stored item value (including unrecognized names/qualities) as text without throwing. */
