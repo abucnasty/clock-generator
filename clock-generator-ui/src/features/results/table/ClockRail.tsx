@@ -134,11 +134,13 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             ? prismEstimateAriaText(alternative)
             : `${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute`;
         const rows = previews.get(key) ?? [];
+        const is_recommended = index === recommended_index;
         const tab_stop = selected || (selected_index < 0 && all[0]?.key === key);
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
         return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={tab_stop ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={[
                 `Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}`,
+                is_recommended ? 'Recommended' : null,
                 status.text,
                 `${rateVerbs(alternative.counts).third} ${rate}`,
                 metric_aria,
@@ -189,7 +191,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 <Typography component="span" sx={{ fontWeight: selected ? 700 : 600, fontSize: compact ? 13 : 15, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: selected ? 'var(--studio-overlay)' : 'var(--studio-text)' }} data-rail-name="">
                     {strategyNameOf(alternative)}
                 </Typography>
-                {index === recommended_index && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
+                {is_recommended && <Typography component="span" aria-hidden="true" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
                 {swings ? <Tooltip title={swing_detail} describeChild open={swing_tooltip === key}
                     onOpen={() => setSwingTooltip(key)} onClose={closeSwingTooltip}>
                     <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">

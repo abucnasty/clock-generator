@@ -1,6 +1,7 @@
 import {
     combineClockAlternativeRuns,
     PRISM_RANKING_MODEL,
+    qualifiesAtOutputWait,
     RANKING_MODEL,
     rankFinishedList,
     type PrismPickUncertainty,
@@ -42,7 +43,7 @@ export type Published<T> = T & { ordinary?: OrdinaryRow; occurrence?: string };
 /** The fields of a clock its rank and the recommendation are read or adapted from, so the tests need not build a whole view */
 type PickInput = Published<
     Pick<ClockAlternativeView, 'ranking'>
-    & Partial<Pick<ClockAlternativeView, 'outputSwingQualified' | 'prism_estimate' | 'longer_check'>>
+    & Partial<Pick<ClockAlternativeView, 'verdict' | 'judged_output_wait' | 'outputSwingQualified' | 'prism_estimate' | 'longer_check'>>
     & { id?: string }
 >;
 
@@ -65,11 +66,26 @@ function adapt(rows: PickInput[]) {
 
 // Cache engine finished-list sorts per immutable listing and model so table, header and selection agree without re-sorting.
 const ranked_cache = new WeakMap<PickInput[], Partial<Record<RankingModelId, RankedFinishedList>>>();
+// In-progress output-swing pass wait associated with an immutable listing before the pass report sets outputSwingQualified.
+const active_wait_by_listing = new WeakMap<PickInput[], number>();
 
-function preferredPredicate(rows: readonly PickInput[]): ((row: PickInput) => boolean) | undefined {
-    return rows.some(row => row.outputSwingQualified !== undefined)
-        ? (row => row.outputSwingQualified === true)
-        : undefined;
+/** Attach an active output-swing pass wait to a live listing so Prism prefers qualifying clocks without mutating stored rows. */
+export function setListingOutputWait(rows: PickInput[], wait: number | null | undefined): void {
+    if (typeof wait === 'number') {
+        active_wait_by_listing.set(rows, wait);
+        ranked_cache.delete(rows);
+    }
+}
+
+function preferredPredicate(rows: PickInput[]): ((row: PickInput) => boolean) | undefined {
+    if (rows.some(row => row.outputSwingQualified !== undefined)) {
+        return row => row.outputSwingQualified === true;
+    }
+    const active_wait = active_wait_by_listing.get(rows);
+    if (typeof active_wait === 'number') {
+        return row => qualifiesAtOutputWait(row, active_wait);
+    }
+    return undefined;
 }
 
 /** Rank a listing through the engine for the given model without mutating rows or starting worker work. */

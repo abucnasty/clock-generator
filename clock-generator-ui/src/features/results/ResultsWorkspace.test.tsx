@@ -1071,6 +1071,8 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
             { names: game_names },
         );
         const option = rowOf('axiom-first');
+        expect(option.getAttribute('aria-label')).toContain('Recommended');
+        expect(rowOf('prism-first').getAttribute('aria-label')).not.toContain('Recommended');
         option.focus();
         expect(document.activeElement).toBe(option);
         await user.keyboard(key);

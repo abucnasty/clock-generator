@@ -28,6 +28,7 @@ import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
 import { newCoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import { statusOf } from '@/utils/clockSummary';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
+import { rankOrderOf } from '@/features/results';
 import { RESULTS_SCHEMA_VERSION } from '@/features/results/storage/keptResults';
 
 type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
@@ -2220,7 +2221,7 @@ describe('the check of the selected clock', () => {
         expect(prism_proofs).toEqual(axiom_proofs);
     });
 
-    it('restores the engine-published Axiom display clock and Copy after Axiom -> Prism -> Axiom during a live output-swing pass without flipping on the next publication', async () => {
+    it('ranks, displays and copies qualifying clocks under Prism and restores Axiom display default during a live output-swing pass before the wait report', async () => {
         const countsFor = (priced_overrides: Partial<Record<PrismPartId, number>> = {}): PrismClockCounts => ({
             priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
             unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, 0])) as Record<PrismUnpricedItemId, number>,
@@ -2244,39 +2245,44 @@ describe('the check of the selected clock', () => {
         expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
 
         // Start a live output-swing pass (wait = 300) before any wait report arrives.
-        // fast-fail ranks first in the plain Axiom table (and under Prism), but fails wait 300; qualifying passes wait 300.
+        // fast-fail ranks first in plain Axiom table and has lowest Prism cost, but fails wait 300.
+        // qualifying-axiom wins Axiom among wait-300 qualifiers; qualifying-prism is cheaper under Prism among wait-300 qualifiers.
         generate();
         const fast_fail = withPrism('fast-fail', 10, 600, countsFor({ deciders: 1, counters: 1 }));
-        const qualifying = withPrism('qualifying', 20, 200, countsFor({ deciders: 6, counters: 1 }));
+        const qualifying_axiom = withPrism('qualifying-axiom', 20, 200, countsFor({ deciders: 6, counters: 1 }));
+        const qualifying_prism = withPrism('qualifying-prism', 40, 250, countsFor({ deciders: 2, counters: 1 }));
         const run_id = answerPlan([task('one', 'One'), remaining],
-            { signature: 'primary', alternatives: [fast_fail, qualifying] },
+            { signature: 'primary', alternatives: [fast_fail, qualifying_axiom, qualifying_prism] },
             { context: regionsAtWait(300) });
 
         expect(latest().is_running).toBe(true);
         expect(latest().output_wait).toBeUndefined();
-        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
-        expect(latest().blueprint_string).toBe('bp-qualifying');
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying-axiom');
+        expect(latest().blueprint_string).toBe('bp-qualifying-axiom');
 
-        // Without any new publication, Axiom -> Prism -> Axiom must restore qualifying and its Copy with zero worker messages.
+        // Without any new publication, Axiom -> Prism must rank qualifying clocks ahead of cheaper fast-fail and select qualifying-prism.
         const messageCount = () => workers.reduce((sum, worker) => sum + worker.messages.length, 0);
         const before_switch = messageCount();
         call(hook => hook.selectDisplayRankingModel('prism-1-0'));
         expect(messageCount()).toBe(before_switch);
-        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('fast-fail');
-        expect(latest().blueprint_string).toBe('bp-fast-fail');
+        expect(rankOrderOf(latest().alternatives, 'prism-1-0').map(i => latest().alternatives[i].id))
+            .toEqual(['qualifying-prism', 'qualifying-axiom', 'fast-fail']);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying-prism');
+        expect(latest().blueprint_string).toBe('bp-qualifying-prism');
 
+        // Prism -> Axiom must restore qualifying-axiom and its Copy with zero worker messages.
         call(hook => hook.selectDisplayRankingModel('axiom-1-0'));
         expect(messageCount()).toBe(before_switch);
-        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
-        expect(latest().blueprint_string).toBe('bp-qualifying');
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying-axiom');
+        expect(latest().blueprint_string).toBe('bp-qualifying-axiom');
 
         // A subsequent identical publication (task finishes with null) must not flip the displayed clock or Copy.
         finishTask(run_id, 'one', null);
         expect(latest().is_running).toBe(true);
-        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
-        expect(latest().blueprint_string).toBe('bp-qualifying');
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying-axiom');
+        expect(latest().blueprint_string).toBe('bp-qualifying-axiom');
 
-        // Cancelling back to the previous 1-clock result must clear the live output-swing default index (no stale index 1).
+        // Cancelling back to the previous 1-clock result must clear the live output-swing default index (no stale index).
         call(hook => hook.cancel());
         expect(latest().last_stop?.kept).toBe('previous');
         expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
@@ -2285,6 +2291,52 @@ describe('the check of the selected clock', () => {
         expect(latest().selected_alternative_index).toBe(0);
         expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
         expect(latest().blueprint_string).toBe('bp-previous-only');
+    });
+
+    it('preserves a visible explicit choice across ranking model switches during an in-flight output-swing pass transition', async () => {
+        const countsFor = (priced_overrides: Partial<Record<PrismPartId, number>> = {}): PrismClockCounts => ({
+            priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
+            unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, 0])) as Record<PrismUnpricedItemId, number>,
+            borrowed: [],
+            start_count: 1,
+        });
+        const withPrism = (id: string, wake_ups: number, counts: PrismClockCounts): ClockAlternativeView => ({
+            ...selectionClock(id, wake_ups),
+            insights: [],
+            judged_output_wait: 300,
+            blueprintString: `bp-${id}`,
+            prism_counts: counts,
+            prism_estimate: estimatePrismClock(counts),
+        });
+
+        await startGeneration();
+        // primary is cheapest under Prism too, so losing the explicit pick of other would jump back to primary.
+        const primary_clock = withPrism('primary', 10, countsFor({ deciders: 1, counters: 1 }));
+        const other_clock = withPrism('other', 20, countsFor({ deciders: 6, counters: 1 }));
+        const run_id = answerPlan([repeated_groups], { signature: 'primary', alternatives: [primary_clock, other_clock] }, { context: regionsAtWait(0) });
+        call(hook => hook.selectAlternative(1));
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('other');
+
+        // Trigger the wait-300 next pass while pass 0 rows remain visible on screen.
+        finishTask(run_id, repeated_groups.id, null);
+        expect(allRequests('plan').at(-1)?.outputSwingWait).toBe(300);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('other');
+
+        // Switching models before the wait-300 plan replies must keep the visible explicit choice and Copy.
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('other');
+        expect(latest().blueprint_string).toBe('bp-other');
+        call(hook => hook.selectDisplayRankingModel('axiom-1-0'));
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('other');
+        expect(latest().blueprint_string).toBe('bp-other');
+
+        // Once the second pass actually publishes its own listing, selection resets cleanly without pick_gone.
+        const planner = workers.find(worker => worker.requests('plan').some(request => request.outputSwingWait === 300))!;
+        answerPlan([], { signature: 'second', alternatives: [withPrism('second', 5, countsFor({ deciders: 2, counters: 1 }))] },
+            { planner, context: regionsAtWait(300) });
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('second');
+        expect(latest().pick_gone).toBeNull();
     });
 });
 

@@ -83,7 +83,7 @@ let queryWorker: (query: EngineQuery) => Promise<unknown>;
 let active_store = createMemoryResultsStore();
 let shown_marker: string | null = null;
 const posted_requests: WorkerRequest[] = [];
-const pending_replies: { send: (response: WorkerResponse) => void; request: WorkerRequest }[] = [];
+const pending_replies: { send: (override?: WorkerResponse) => void; request: WorkerRequest }[] = [];
 let primary_clocks: ClockAlternativeView[] = [];
 let secondary_clocks: ClockAlternativeView[] = [];
 let extra_tasks: { id: string; label: string; signature: string; clocks: ClockAlternativeView[]; hold?: boolean }[] = [];
@@ -153,7 +153,7 @@ vi.mock('@/worker/engineClient', () => ({
                             type: 'task-completed', runId: message.runId, taskId: 'secondary',
                             run: { signature: 'secondary', alternatives: secondary_clocks },
                         });
-                        if (hold_secondary) pending_replies.push({ send: () => deliver(), request: message });
+                        if (hold_secondary) pending_replies.push({ send: (override?: WorkerResponse) => override ? send(override) : deliver(), request: message });
                         else deliver();
                     }
                 }
@@ -279,7 +279,7 @@ describe('ranking model selector on the results page', () => {
 
         // Deliver secondary task with prism_best: without an explicit choice, live view follows Prism's new first clock.
         const finish_secondary = pending_replies.shift()!;
-        await act(async () => { finish_secondary.send({} as WorkerResponse); });
+        await act(async () => { finish_secondary.send(); });
         await waitFor(() => expect(screen.getByRole('button', { name: 'Copy blueprint' })).toBeTruthy());
 
         // Finished on Prism: prism_best is rank 1 and selected, unchecked -> NOT Recommended.
@@ -499,5 +499,49 @@ describe('ranking model selector on the results page', () => {
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Takt Batches');
         await user.click(screen.getByRole('button', { name: 'Copy blueprint' }));
         expect(writeText).toHaveBeenLastCalledWith('bp-axiom-best');
+    });
+
+    it('keeps a visible explicit choice and Copy across model switches after a worker error leaves partial rows on screen', async () => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 100,
+            blueprint: 'bp-axiom-best',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, switch_ons_at_rest: 1800, wired_inserters: 6, deciders: 5, counters: 1 }),
+        });
+        const windows = makeClock(base, {
+            id: 'time_study_windows',
+            label: 'Time-Study Windows',
+            wake_ups: 150,
+            blueprint: 'bp-windows',
+            counts: null,
+        });
+        primary_clocks = [axiom_best, windows];
+        secondary_clocks = [axiom_best];
+        hold_secondary = true;
+
+        const user = await openApp();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        await user.click(document.querySelector('[data-rail-clock="time_study_windows"]')!);
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+
+        // Fail the held secondary task: error alert appears while partial rows stay visible.
+        const finish_secondary = pending_replies.shift()!;
+        const run_id = 'runId' in finish_secondary.request ? finish_secondary.request.runId : 1;
+        await act(async () => {
+            finish_secondary.send({ type: 'error', runId: run_id, message: 'Secondary worker failed' });
+        });
+        await screen.findAllByText('Secondary worker failed');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+
+        // Switching to Axiom must keep Time-Study Windows displayed and copied.
+        await chooseModel(user, 'Axiom 1.0');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+        await user.click(screen.getByRole('button', { name: 'Copy blueprint' }));
+        expect(writeText).toHaveBeenLastCalledWith('bp-windows');
     });
 });

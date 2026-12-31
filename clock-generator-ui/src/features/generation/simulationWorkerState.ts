@@ -351,6 +351,8 @@ export type ResultsView = Pick<UseSimulationWorkerResult,
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'> & {
     /** Engine-published Axiom default index for the current `alternatives` listing (e.g. live output-swing `display`). */
     axiom_default_index: number | null;
+    /** Whether the currently visible selection was explicitly chosen; preserved across pass transitions and errors until the listing changes. */
+    has_explicit_selection: boolean;
 };
 
 
@@ -371,7 +373,7 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 export const emptyResults = (): ResultsView => ({
     ranking_model: null, recommendation: undefined, find_note: undefined, deferred_find: undefined,
-    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, axiom_default_index: null, pending_alternatives: [], output_wait: undefined,
+    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, axiom_default_index: null, has_explicit_selection: false, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
 
