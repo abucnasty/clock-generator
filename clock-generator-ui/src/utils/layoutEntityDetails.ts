@@ -50,7 +50,7 @@ export function modulesOf({ prototype, modules = [] }: Pick<PicturedRecord, 'pro
 }
 
 /** What a record says of its entity, before anything is read of the build. The filters that are chosen for a circuit stand in place of its own items: whether they are let through or kept out stays the blueprint's */
-function ownDetailsOf(entity: PicturedRecord): EntityDetails {
+export function ownDetailsOf(entity: PicturedRecord): EntityDetails {
     const { prototype, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
     const kind = entityKindOf(prototype);
     if (kind === 'inserter') {

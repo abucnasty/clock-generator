@@ -52,21 +52,15 @@ function InserterDetails({ entity }: { entity: Inserter }) {
     const labels = inserterTimingLabels(row, itemLabel);
     const lanes = nearLaneItems(source, belts);
     const near = lanes?.[(source.near_lane ?? 1) - 1];
-    const resolved_hand = resolvedFieldOf(entity, facts, 'override_stack_size');
-    const hand_shown = resolved_hand.value === null ? handText(row) : String(resolved_hand.value);
-    const resolved_front = resolvedFieldOf(entity, facts, 'front_end_supply');
-    const front_shown = resolved_front.is_stated ? (resolved_front.value ?? undefined) : (source.type === 'belt' ? source.front_end_supply : undefined);
-    const resolved_enable = resolvedFieldOf(entity, facts, 'enable_control');
-    const rule_row = resolved_enable.value ? { ...row, overrides: { ...row.overrides, enable_control: resolved_enable.value } } : { ...row, overrides: undefined };
     return <Facts facts={[
         ['Type', `${labels.type}, ${row.prototype === undefined ? 'automatic' : 'explicit'}`],
         ['Quality', `${labels.quality}, ${row.quality === undefined ? 'automatic' : 'explicit'}`],
         source.type === 'belt' && ['Picks up from', pickupTypeLabel(pickupTypeOf(source), unsupportedPickupOf(source))],
-        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', front_shown ? FRONT_END_SUPPLY_LABELS[front_shown] : 'Not set'],
+        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', source.front_end_supply ? FRONT_END_SUPPLY_LABELS[source.front_end_supply] : 'Not set'],
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${hand_shown}, ${resolved_hand.is_stated ? 'explicit' : 'automatic'}`],
-        ...ruleFacts(rule_row),
+        ['Hand size', `${handText(row)}, ${resolvedFieldOf(entity, facts, 'override_stack_size').is_stated ? 'explicit' : 'automatic'}`],
+        ...ruleFacts(row),
     ]} />;
 }
 
@@ -92,8 +86,8 @@ export function InsertersTable() {
         { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
             const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
             const calc = calculatedValueOf(resolved);
-            if (inserter.row === null && resolved.value === null) return '—';
-            const shown = resolved.value === null ? (inserter.row ? handText(inserter.row) : '—') : String(resolved.value);
+            const shown = inserter.row !== null ? handText(inserter.row) : (resolved.value === null ? null : String(resolved.value));
+            if (shown === null) return '—';
             return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={shown} calculated={textOr(calc ?? undefined, String)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: inserter => {
@@ -102,7 +96,7 @@ export function InsertersTable() {
             const calc_enable = resolved_enable.calculated.kind === 'calculated'
                 ? enabledText({ overrides: resolved_enable.calculated.value ? { enable_control: resolved_enable.calculated.value } : undefined })
                 : null;
-            return <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={enabledText({ overrides: resolved_enable.value ? { enable_control: resolved_enable.value } : undefined })} calculated={calc_enable} />;
+            return <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={enabledText(inserter.row)} calculated={calc_enable} />;
         } },
     ], [facts]);
     return <EntityTable label="Inserters" entities={inserters} lead={lead} columns={columns} details={InserterDetails} min_width={680} />;

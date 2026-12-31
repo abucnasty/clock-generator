@@ -15,9 +15,9 @@ import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
-import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
+import { ownDetailsByNumber, readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
-import { entityRowOf, hasStaleReadType, resolvedFieldOf } from './model/resolved';
+import { hasStaleReadType, resolvedFieldOf, withOpenEdits } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -68,8 +68,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const read = useLastRead(layout.read);
     const { machines, inserters, belts, chests, drills } = rows;
     const read_entity_type_of = useMemo(() => readEntityTypeMapOf(read), [read]);
-    const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
+    const raw_entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
     const facts = useBuildFacts(build, read, layout.read);
+    const entities = useMemo(() => withOpenEdits(raw_entities, facts), [raw_entities, facts]);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
@@ -77,48 +78,74 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const rates = useMachineRates(entities, config, rate_view);
     const scene = useMemo(() => {
         const input = entitySceneInputOf({ build, read, rates, crafting_machines });
-        // Overlay register numbers, resolved values, and active override marks from the single model function (O(1) per entity).
+        const own_details = ownDetailsByNumber(build);
+        // Picture reads values directly from each entity's resolved `row` (and live `ownDetailsOf` when its type changed since the last read).
         const details = new Map(entities.map(entity => {
             const stale_type = hasStaleReadType(entity, facts);
-            const raw_base = stale_type ? {} : (input.details.get(entity.entity_number) ?? {});
-            const { speed: _base_speed, productivity: _base_prod, hand: _base_hand, ...base } = raw_base;
-            void _base_speed;
-            void _base_prod;
-            void _base_hand;
+            const base = stale_type
+                ? (own_details.get(entity.entity_number) ?? {})
+                : (input.details.get(entity.entity_number) ?? {});
             const active = overridesOf(entity, crafting_machines);
             const overridden = active.map(({ name }) =>
                 name === 'crafting_speed' ? 'speed' as const
                     : name === 'productivity' ? 'productivity' as const
                         : 'other' as const);
             const unique_overridden = overridden.length > 0 ? [...new Set(overridden)] : undefined;
-            const chest_row = entity.kind === 'chest' ? entityRowOf(entity, facts) : null;
-            const has_machine_values = entity.kind === 'machine' || (chest_row !== null && chest_row.type === 'rocket-silo');
-            const has_prod_values = has_machine_values || entity.kind === 'drill';
-            const speed_val = has_machine_values
-                ? resolvedFieldOf(entity, facts, 'crafting_speed').value ?? undefined
-                : undefined;
-            const prod_val = has_prod_values
-                ? resolvedFieldOf(entity, facts, 'productivity').value ?? undefined
-                : undefined;
+            const speed_val = entity.kind === 'machine'
+                ? entity.row?.crafting_speed
+                : entity.kind === 'chest' && entity.row?.type === 'rocket-silo'
+                    ? entity.row.crafting_speed
+                    : undefined;
+            const prod_val = entity.kind === 'machine'
+                ? entity.row?.productivity
+                : entity.kind === 'drill'
+                    ? entity.row?.productivity
+                    : entity.kind === 'chest' && entity.row?.type === 'rocket-silo'
+                        ? entity.row.productivity
+                        : undefined;
             const hand_val = entity.kind === 'inserter'
-                ? resolvedFieldOf(entity, facts, 'override_stack_size').value ?? undefined
+                ? (entity.row !== null ? entity.row.stack_size : resolvedFieldOf(entity, facts, 'override_stack_size').value ?? undefined)
                 : undefined;
+            const belt_lanes = entity.kind === 'belt' && entity.row !== null && !stale_type
+                ? (() => {
+                    const belt_row = entity.row;
+                    const stated_belt = facts.beltOf(entity);
+                    const laneItemOf = (physical: 1 | 2) => {
+                        const at = stated_belt?.lanes[physical - 1].at;
+                        const lane_row = at != null ? belt_row.lanes[at] : undefined;
+                        if (lane_row === undefined) return base.lanes?.[physical - 1] ?? { items: [] };
+                        return lane_row.ingredient === null ? { items: [] } : { items: [lane_row.ingredient] };
+                    };
+                    return [laneItemOf(1), laneItemOf(2)] as [typeof laneItemOf extends (p: 1 | 2) => infer T ? T : never, typeof laneItemOf extends (p: 1 | 2) => infer T ? T : never];
+                })()
+                : base.lanes;
+            const { speed: _bs, productivity: _bp, hand: _bh, lanes: _bl, ...rest } = base;
+            void _bs;
+            void _bp;
+            void _bh;
+            void _bl;
             return [entity.entity_number, {
-                ...base,
+                ...rest,
                 ...(entity.id !== null && { number: entity.id }),
                 ...(speed_val !== undefined && { speed: speed_val }),
                 ...(prod_val !== undefined && { productivity: prod_val }),
                 ...(hand_val !== undefined && { hand: hand_val }),
+                ...(belt_lanes !== undefined && { lanes: belt_lanes }),
                 ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base.overridden !== undefined ? { overridden: undefined } : {}),
             }];
         }));
         const lines = input.lines.map(line => {
             const first_entity = by_number.get(line.first);
             if (first_entity === undefined || first_entity.kind !== 'belt') return line;
-            const s1 = resolvedFieldOf(first_entity, facts, 'stack_size', 1).value;
-            const s2 = resolvedFieldOf(first_entity, facts, 'stack_size', 2).value;
-            if (line.stacks === undefined && s1 === null && s2 === null) return line;
-            return { ...line, stacks: [s1, s2] as const };
+            if (hasStaleReadType(first_entity, facts)) return { ...line, stacks: [null, null] as const };
+            const row = first_entity.row;
+            if (row === null) return line;
+            const stated_belt = facts.beltOf(first_entity);
+            const stackOf = (physical: 1 | 2) => {
+                const at = stated_belt?.lanes[physical - 1].at;
+                return at != null ? (row.lanes[at]?.stack_size ?? null) : null;
+            };
+            return { ...line, stacks: [stackOf(1), stackOf(2)] as const };
         });
         return entitySceneOf({ ...input, details, lines });
     }, [build, read, entities, by_number, facts, rates, crafting_machines]);

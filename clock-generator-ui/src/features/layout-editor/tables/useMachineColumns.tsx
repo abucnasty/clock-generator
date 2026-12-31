@@ -20,12 +20,12 @@ export function useMachineColumns(machines: readonly Machine[], narrow = false) 
         const speed: EntityColumn<Machine> = { key: 'speed', header: 'Speed', title: 'Crafting speed', align: 'right', cell: machine => {
             if (machine.row === null) return '—';
             const resolved = resolvedFieldOf(machine, facts, 'crafting_speed');
-            return <OverrideValue entity={machine} name="crafting_speed" label="Crafting speed" value={timesText(resolved.value ?? machine.row.crafting_speed)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, timesText)} />;
+            return <OverrideValue entity={machine} name="crafting_speed" label="Crafting speed" value={timesText(machine.row.crafting_speed)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, timesText)} />;
         } };
         const productivity: EntityColumn<Machine> = { key: 'productivity', header: 'Productivity', align: 'right', cell: machine => {
             if (machine.row === null) return '—';
             const resolved = resolvedFieldOf(machine, facts, 'productivity');
-            return <OverrideValue entity={machine} name="productivity" label="Productivity" value={percentText(resolved.value ?? machine.row.productivity)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, percentText)} />;
+            return <OverrideValue entity={machine} name="productivity" label="Productivity" value={percentText(machine.row.productivity)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, percentText)} />;
         } };
         return { lead, figuresOf, columns: narrow ? [speed, productivity] : [flow, speed, productivity] };
     }, [facts, figuresOf, narrow]);

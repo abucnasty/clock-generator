@@ -5,6 +5,8 @@ import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPa
 import { configToFormData } from '@/utils/configForm/configMapping';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editedTo } from '@/utils/configForm/layoutForm';
+import { ownDetailsOf } from '@/utils/layoutEntityDetails';
+import type { EntityDetails } from '@/utils/layoutEntityScene';
 import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
@@ -249,6 +251,10 @@ function formRowsOf(part: {
         drills: mapped.drills?.configs ?? [],
     };
 }
+
+/** Map from entity number to live `ownDetailsOf(record)` details (used when a type changed since the last read). */
+export const ownDetailsByNumber = (build: LayoutBuild): ReadonlyMap<number, EntityDetails> =>
+    new Map(recordsIn(build).map(record => [record.entity_number, ownDetailsOf(record)]));
 
 /** Map from entity number to prototype name in the last read (whole build when a section is chosen). */
 export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<number, string> {

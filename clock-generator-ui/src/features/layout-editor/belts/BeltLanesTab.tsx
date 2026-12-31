@@ -315,12 +315,10 @@ function BeltLaneSection({
         question.kind === 'lane-item' && question.subject.entity_number === belt.line && question.subject.lane === lane);
     const item_conflict = beltConflictFor(facts, belt, 'item', lane);
 
-    // 2. Stack size (stated takes calculated from read.stated via resolvedFieldOf; unstated shows the row of the read)
+    // 2. Stack size (stated and just-cleared take calculated from read.stated via resolvedFieldOf; row already carries open edits)
     const stack_values = stated.stack_size ?? [];
     const stack_is_set = stack_values.length === 1;
-    const calc_stack = stack_is_set
-        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'stack_size', lane))
-        : row_lane?.stack_size ?? null;
+    const calc_stack = calculatedValueOf(resolvedFieldOf(entity, facts, 'stack_size', lane)) ?? (stack_is_set ? null : row_lane?.stack_size ?? null);
 
     // 3. Supply rate (stated takes calculated from read.stated via resolvedFieldOf; unstated shows capacity on non-empty lanes)
     const supply_values = stated.supply_rate ?? [];

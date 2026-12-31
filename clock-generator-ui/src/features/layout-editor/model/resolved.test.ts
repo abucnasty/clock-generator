@@ -19,7 +19,7 @@ import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { editorEntitiesOf, type EditorEntity } from './entities';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
-import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
+import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, withOpenEdits, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
 import { overridesOf } from './overrides';
 import { stateEdit } from './statements';
 
@@ -346,6 +346,7 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             setup.base,
             setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
             setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+            setBeltAdditions(setup.front_belt, { lane_1: { sharing: 'shared' }, lane_2: { sharing: 'shared' } }),
         );
         const before = readOf(ready_base);
         const assembler = before.entities.find(e => e.entity_number === setup.assembler)!;
@@ -525,5 +526,139 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             calculated: { kind: 'none' },
             state: null,
         });
+    });
+
+    it('withOpenEdits keeps exact same row objects with no open edits and after Undo back to the read build, and applies state/change/clear table rules', () => {
+        const ready_base = applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate'), sharing: 'shared' }, lane_2: { item: null, sharing: 'shared' } }),
+            setBeltAdditions(setup.front_belt, { lane_1: { item: itemRef('iron-plate'), sharing: 'shared' }, lane_2: { item: null, sharing: 'shared' } }),
+        );
+        const ready_2c: LayoutBuild = { ...ready_base, setpoint: { ...ready_base.setpoint, copies: 2, copy_offset: { x: 0, y: 12 } } };
+        const base = readOf(ready_2c);
+
+        // No open edits -> exact same array and row object references
+        const same = withOpenEdits(base.entities, base.facts);
+        expect(same).toBe(base.entities);
+        for (let i = 0; i < base.entities.length; i++) {
+            expect(same[i]).toBe(base.entities[i]);
+            expect(same[i].row).toBe(base.entities[i].row);
+        }
+
+        const base_form = layoutForm(base.build, base.read);
+        const buildWith = (open: LayoutBuild, read: LayoutBuildRead, form = read === base.read ? base_form : layoutForm(open, read)) => {
+            const facts = factsOf(open, read);
+            const raw = editorEntitiesOf(open, form, facts.read_entity_type_of);
+            return withOpenEdits(raw, facts);
+        };
+        const find = (entities: readonly EditorEntity[], num: number) => entities.find(e => e.entity_number === num)!;
+
+        // State -> Change -> Undo back to read build for every entity kind and belt lane field
+        type RowCase = {
+            label: string;
+            entity: number;
+            state: LayoutBuild;
+            change: LayoutBuild;
+            get: (row: NonNullable<EditorEntity['row']>) => unknown;
+            stated_val: unknown;
+            changed_val: unknown;
+        };
+        const beltLaneAt = (num: number, physical: 1 | 2) => {
+            const b = find(base.entities, num);
+            return base.facts.beltOf(b)?.lanes[physical - 1].at ?? physical - 1;
+        };
+        const lane1_at = beltLaneAt(setup.belt, 1);
+
+        const row_cases: RowCase[] = [
+            { label: 'machine crafting_speed', entity: setup.assembler,
+                state: applyEdits(base.build, setEntityAdditions([setup.assembler], { crafting_speed: 9.5 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.assembler], { crafting_speed: 12 })),
+                get: r => (r as { crafting_speed: number }).crafting_speed, stated_val: 9.5, changed_val: 12 },
+            { label: 'machine productivity', entity: setup.assembler,
+                state: applyEdits(base.build, setEntityAdditions([setup.assembler], { productivity: 40 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.assembler], { productivity: 60 })),
+                get: r => (r as { productivity: number }).productivity, stated_val: 40, changed_val: 60 },
+            { label: 'burner energy_consumption_bonus', entity: setup.burner,
+                state: applyEdits(base.build, setEntityAdditions([setup.burner], { energy_consumption_bonus: 50 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.burner], { energy_consumption_bonus: 25 })),
+                get: r => (r as { energy_consumption_bonus?: number }).energy_consumption_bonus, stated_val: 50, changed_val: 25 },
+            { label: 'drill speed_bonus', entity: setup.drill,
+                state: applyEdits(base.build, setEntityAdditions([setup.drill], { speed_bonus: 0.5 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.drill], { speed_bonus: 1 })),
+                get: r => (r as { speed_bonus: number }).speed_bonus, stated_val: 0.5, changed_val: 1 },
+            { label: 'drill productivity', entity: setup.drill,
+                state: applyEdits(base.build, setEntityAdditions([setup.drill], { productivity: 30 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.drill], { productivity: 55 })),
+                get: r => (r as { productivity: number }).productivity, stated_val: 30, changed_val: 55 },
+            { label: 'inserter override_stack_size', entity: setup.inserter_on_assembler,
+                state: applyEdits(base.build, setValues([setup.inserter_on_assembler], { override_stack_size: 2 })),
+                change: applyEdits(base.build, setValues([setup.inserter_on_assembler], { override_stack_size: 8 })),
+                get: r => (r as { stack_size?: number }).stack_size, stated_val: 2, changed_val: 8 },
+            { label: 'inserter front_end_supply', entity: setup.front_inserter,
+                state: applyEdits(base.build, setEntityAdditions([setup.front_inserter], { front_end_supply: 'moving' })),
+                change: applyEdits(base.build, setEntityAdditions([setup.front_inserter], { front_end_supply: 'drained' })),
+                get: r => (r as { source: { front_end_supply?: string } }).source.front_end_supply, stated_val: 'moving', changed_val: 'drained' },
+            { label: 'silo crafting_speed', entity: setup.silo,
+                state: applyEdits(base.build, setEntityAdditions([setup.silo], { crafting_speed: 3 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.silo], { crafting_speed: 5 })),
+                get: r => (r as { crafting_speed?: number }).crafting_speed, stated_val: 3, changed_val: 5 },
+            { label: 'silo productivity', entity: setup.silo,
+                state: applyEdits(base.build, setEntityAdditions([setup.silo], { productivity: 20 })),
+                change: applyEdits(base.build, setEntityAdditions([setup.silo], { productivity: 40 })),
+                get: r => (r as { productivity?: number }).productivity, stated_val: 20, changed_val: 40 },
+            { label: 'silo remove_cargo', entity: setup.silo,
+                state: applyEdits(base.build, setEntityAdditions([setup.silo], { remove_cargo: true })),
+                change: applyEdits(base.build, setEntityAdditions([setup.silo], { remove_cargo: false })),
+                get: r => (r as { remove_cargo?: boolean }).remove_cargo, stated_val: true, changed_val: false },
+            { label: 'belt flow_direction', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { flow_direction: 12 })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { flow_direction: 8 })),
+                get: r => (r as { flow_direction?: number }).flow_direction, stated_val: 12, changed_val: 8 },
+            { label: 'belt lane 1 item', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { item: itemRef('copper-plate') } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { item: itemRef('steel-plate') } })),
+                get: r => (r as { lanes: { ingredient: unknown }[] }).lanes[lane1_at].ingredient, stated_val: itemRef('copper-plate'), changed_val: itemRef('steel-plate') },
+            { label: 'belt lane 1 stack_size', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { stack_size: 2 } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { stack_size: 3 } })),
+                get: r => (r as { lanes: { stack_size: number }[] }).lanes[lane1_at].stack_size, stated_val: 2, changed_val: 3 },
+            { label: 'belt lane 1 supply_rate', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { supply_rate: 12 } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { supply_rate: 6 } })),
+                get: r => (r as { lanes: { supply_rate?: number }[] }).lanes[lane1_at].supply_rate, stated_val: 12, changed_val: 6 },
+            { label: 'belt lane 1 lane_end', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { lane_end: 'infinite' } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { lane_end: 'unknown' } })),
+                get: r => (r as { lanes: { lane_end?: { kind: string } }[] }).lanes[lane1_at].lane_end?.kind, stated_val: 'infinite', changed_val: 'unknown' },
+            { label: 'belt lane 1 sharing', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { sharing: 'per_copy' } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { sharing: 'shared' } })),
+                get: r => (r as { lanes: { sharing?: string }[] }).lanes[lane1_at].sharing, stated_val: 'per_copy', changed_val: 'shared' },
+            { label: 'belt lane 1 secondary_setpoint', entity: setup.belt,
+                state: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { export_rate: 5 } })),
+                change: applyEdits(base.build, setBeltAdditions(setup.belt, { lane_1: { export_rate: 9 } })),
+                get: r => (r as { lanes: { consumption_per_second?: number }[] }).lanes[lane1_at].consumption_per_second, stated_val: 5, changed_val: 9 },
+        ];
+
+        const base_entities = buildWith(base.build, base.read);
+        for (const c of row_cases) {
+            const orig_row = find(base_entities, c.entity).row;
+            expect(orig_row, `${c.label} orig_row`).not.toBeNull();
+            // State (read held back)
+            const s1 = find(buildWith(c.state, base.read), c.entity).row!;
+            expect(c.get(s1), `${c.label} stated`).toEqual(c.stated_val);
+            // Change (read still held back on base.read, AND also when read answered the first edit)
+            const s2 = find(buildWith(c.change, base.read), c.entity).row!;
+            expect(c.get(s2), `${c.label} changed (vs base read)`).toEqual(c.changed_val);
+            const first_read = engine.readLayoutBuild(c.state, factorio_data);
+            if (first_read.kind === 'read') {
+                const s2_older = find(buildWith(c.change, first_read), c.entity).row!;
+                expect(c.get(s2_older), `${c.label} changed (vs older edit read)`).toEqual(c.changed_val);
+            }
+            // Undo back to read build -> exact same raw row object
+            const undone = find(buildWith(base.build, base.read), c.entity).row!;
+            expect(undone, `${c.label} undone`).toBe(orig_row);
+        }
     });
 });

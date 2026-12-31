@@ -104,7 +104,7 @@ export function MachinesTable() {
             ...(burners ? [{ key: 'energy', header: 'Energy', title: 'Energy consumption', align: 'right', cell: machine => {
                 if (machine.row === null || !burnsFuel(machine.row, crafting_machines)) return '—';
                 const resolved = resolvedFieldOf(machine, facts, 'energy_consumption_bonus');
-                return <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(resolved.value ?? machine.row.energy_consumption_bonus ?? 0)}
+                return <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(machine.row.energy_consumption_bonus ?? 0)}
                     calculated={textOr(calculatedValueOr(resolved, 0) ?? undefined, percentText)} />;
             } } satisfies EntityColumn<Machine>] : []),
             { key: 'load', header: 'Load', title: 'Share of the most it can make that the setpoint needs. Shown for the rates at target.', align: 'right', cell: machine => {

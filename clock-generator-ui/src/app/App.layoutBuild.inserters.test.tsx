@@ -1347,35 +1347,48 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(boxItemOf(drill_num)?.productivity).toBe(20);
 
-    // 2. Deferred edit on inserter hand (2 -> 4) keeps List column and expanded Hand size detail aligned;
-    //    deferred edit on inserter Enabled keeps expanded rule aligned;
-    //    deferred edit on belt lane 1 stack (2 -> 3) keeps Picture line stacks, List cell, and expanded BeltDetails aligned.
+    // 2. Deferred edits on belt lane stack (2 -> 3 -> Reset to 4), supply rate (12/s -> cleared), item (iron -> copper),
+    //    inserter hand (2 -> 4), and inserter Enabled all agree across Picture, List cell, BeltLanePreview name, expanded row, and Settings.
     const live_ins = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
-    const live_belt = now().entities.find(e => e.kind === 'belt' && e.row !== null && e.row.lanes.some(l => l.ingredient !== null))!;
+    const live_belt = now().entities.find((e): e is Extract<typeof e, { kind: 'belt' }> => e.kind === 'belt' && e.row !== null && e.row.lanes.some(l => l.ingredient !== null))!;
     const belt_line = now().scene.lines.get(now().facts.beltOf(live_belt)!.line)!;
+    const setBeltLane = (entity_number: number, lane: 1 | 2, patch: Record<string, unknown>) =>
+        now().edit(open => {
+            const updated = open.entities.map(e => {
+                if (e.entity_number !== entity_number) return e;
+                const prev_lanes = (e as { lanes?: Record<number, Record<string, unknown>> }).lanes ?? {};
+                const next_lane = { ...(prev_lanes[lane] ?? {}), ...patch };
+                for (const key of Object.keys(next_lane)) {
+                    if (next_lane[key] === undefined) delete next_lane[key];
+                }
+                return { ...e, lanes: { ...prev_lanes, [lane]: next_lane } };
+            });
+            return editedTo({ ...open, entities: updated });
+        });
+    const settled_belt_row = live_belt.row!;
+    const orig_phys = now().facts.beltOf(live_belt)!.lanes.find(l => l.at !== null && settled_belt_row.lanes[l.at]?.ingredient !== null)!.lane;
+    const orig_at = now().facts.beltOf(live_belt)!.lanes[orig_phys - 1].at!;
+    const calc_stack = settled_belt_row.lanes[orig_at].stack_size;
     await act(async () => {
-        now().edit(editInOneStep([
-            setValues([live_ins.entity_number], { override_stack_size: 2 }),
-            setEntityAdditions([live_belt.entity_number], {}),
-        ]));
+        now().edit(setValues([live_ins.entity_number], { override_stack_size: 2 }));
+        setBeltLane(belt_line.first, orig_phys, { stack_size: 2, supply_rate: 12 });
     });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
     const prevBefore = beforeRead;
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     beforeRead = async () => { await gate; };
     try {
+        // 2a. Change stack 2 -> 3, item -> copper-plate, clear supply_rate 12/s, hand 2 -> 4, enable ALWAYS
         await act(async () => {
             now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
             now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
-            now().edit(open => {
-                const updated = open.entities.map(e => e.entity_number === belt_line.first
-                    ? { ...e, lanes: { ...(e as { lanes?: Record<number, Record<string, unknown>> }).lanes, 1: { ...((e as { lanes?: Record<number, Record<string, unknown>> }).lanes?.[1] ?? {}), stack_size: 3 } } }
-                    : e);
-                return editedTo({ ...open, entities: updated });
-            });
+            setBeltLane(belt_line.first, orig_phys, { stack_size: 3, supply_rate: undefined, item: itemRef('copper-plate') });
         });
-        expect(now().scene.lines.get(belt_line.first)?.stacks?.[0]).toBe(3);
+        expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(3);
+        const belt_scene_item = now().scene.items.find(it => it.key === `entity:${belt_line.first}`);
+        expect(belt_scene_item?.kind === 'piece' ? belt_scene_item.piece.lanes?.[orig_phys - 1].items : []).toEqual([itemRef('copper-plate')]);
 
         await clickView('List');
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
@@ -1386,29 +1399,47 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });
+        expect(belt_table.textContent).toContain('Copper plate');
         expect(belt_table.textContent).toContain('×3');
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack 3`) })).toBeTruthy();
         await click(within(belt_table).getAllByRole('button', { name: /^Details of Belt/ })[0]);
-        expect(belt_table.textContent).toContain('Stack size');
+        const expanded_lane = within(belt_table).getByRole('region', { name: `Lane ${orig_at + 1}` });
+        expect(expanded_lane.textContent).toContain('Copper plate');
+        expect(expanded_lane.textContent).toContain('3');
+        expect(expanded_lane.textContent).not.toContain('12/s');
+
+        // 2b. Reset stack_size (3 -> undefined, calculated calc_stack) while read is still held back
+        await act(async () => {
+            setBeltLane(belt_line.first, orig_phys, { stack_size: undefined });
+        });
+        expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(calc_stack);
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack ${calc_stack}`) })).toBeTruthy();
         await clickView('Layout');
+        await act(async () => { now().select([belt_line.first]); });
+        await click(inSettings().getByRole('tab', { name: 'Lanes' }));
+        expect((within(inSettings().getByRole('region', { name: `Lane ${orig_phys}` })).getByLabelText(/Stack size/i) as HTMLInputElement).value).toBe(String(calc_stack));
     } finally {
         release();
         beforeRead = prevBefore;
     }
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
 
-    // 3. Replacing highest-numbered assembler with electric furnace while read is held back drops stale corner icon
+    // 3. Changing tier-3 gear assembler to tier-2 keeps live recipe icon on Picture;
+    //    replacing highest-numbered assembler with electric furnace (no recipe) drops stale corner icon.
     await act(async () => {
         now().edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 65.5, y: 1.5 }, recipe: 'iron-gear-wheel' }]));
     });
     const high_asm = Math.max(...now().entities.map(e => e.entity_number));
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    expect(boxItemOf(high_asm)?.corner).toBeDefined();
+    expect(boxItemOf(high_asm)?.corner).toMatchObject({ name: 'iron-gear-wheel', recipe: true });
 
     const prevBefore2 = beforeRead;
     let release2!: () => void;
     const gate2 = new Promise<void>(resolve => { release2 = resolve; });
     beforeRead = async () => { await gate2; };
     try {
+        await act(async () => { now().edit(setValues([high_asm], { name: 'assembling-machine-2' })); });
+        expect(boxItemOf(high_asm)?.corner).toMatchObject({ name: 'iron-gear-wheel', recipe: true });
         await act(async () => {
             now().edit(editInOneStep([
                 removeEntities([high_asm]),
