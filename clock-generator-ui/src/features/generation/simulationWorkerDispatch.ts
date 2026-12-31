@@ -228,7 +228,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
     deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 || generation.composition_deferred ? generation.capture : undefined;
-    if (!generation.searched_deeper && !generation.finding) held_clock_ref.current = captureHeldClock(generation);
+    const captured_held = !generation.searched_deeper && !generation.finding ? captureHeldClock(generation) : undefined;
+    if (!generation.searched_deeper && !generation.finding) held_clock_ref.current = captured_held;
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {
@@ -254,9 +255,17 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const ledger = selected?.assessment.proof_ledger;
     const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
     const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);
+    const held_for_proof = captured_held !== undefined && picked === search.result.display
+        ? captured_held
+        : generation.held !== undefined && search.held_slot !== undefined
+            && search.result.occurrences[picked]?.slot === search.held_slot
+            ? generation.held : undefined;
     endCore(generation, workers_ref.current, 'done', owner);
     if (identity !== undefined && proof_worker !== undefined) {
-        finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!, output: outputIdentity(selected) };
+        finished_proof_ref.current = {
+            worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!,
+            output: outputIdentity(selected), ...(held_for_proof !== undefined && { held: held_for_proof }),
+        };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
     }
 }

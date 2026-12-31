@@ -2107,6 +2107,44 @@ describe('the check of the selected clock', () => {
             expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
         });
 
+        it('does not attach another build’s priced proof to a held clock that shares its strategy id', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            const sampled_a = [
+                { part: 'long_run' as const, status: 'sampled' as const, window_cycles: 4 },
+                { part: 'recovery' as const, loss: 'none', plan_index: 0, status: 'sampled' as const, window_cycles: 40 },
+            ];
+            const first_a = { ...checked('first', 0), blueprintString: 'bp-a',
+                assessment: { ...checked('first', 0).assessment, proof_ledger: sampled_a } };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten',
+                run: { signature: 'pt-a', alternatives: [first_a] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a' });
+
+            // Edit the rate and generate deeper: another clock B with the same strategy id wins and gets a priced proof.
+            const edited = { ...config, setpoint: { ...config.setpoint, items_per_second: 120 } };
+            generate(edited, true);
+            const identity_b = { id: 'first', clock_sha256: 'other-build-hash' };
+            const first_b = { ...checked('first', 0), blueprintString: 'bp-b', proofIdentity: identity_b };
+            const run_b = answerPlan([per_branch], { signature: 'primary-b', alternatives: [first_b] });
+            finishTask(run_b, per_branch.id, { signature: 'sources-b', alternatives: [checked('sources', 20)] });
+            expect(finishCheck(run_b, { answer: 'holds' }, new Map())).toBe(0);
+            const owner_b = workers.find(w => w.requests('priced-proof').some(r => r.runId === run_b))!;
+            owner_b.send({ type: 'priced-proof-completed', runId: run_b, identity: identity_b, proof });
+            expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
+
+            // Restore the original rate and generate deeper again: held clock A wins and keeps its own ledger, not B's proof.
+            generate(config, true);
+            const run_a2 = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            finishTask(run_a2, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(run_a2, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+            expect(selected().assessment.proof_ledger).toEqual(sampled_a);
+        });
+
         it('runs Coordinated Sources on the page if the pre-tightened 0-wakeup clock fails its longer check', async () => {
             await startGeneration();
             const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });

@@ -708,6 +708,42 @@ if (part === 'tighten') it.each([
     }
 }, 15_000);
 
+if (part === 'tighten') it.each([false, true])('emits proofReplays for neighbour-clocks only when keepProofReplay is %s', async (keep_proof_replay) => {
+    const { proof } = engineSeams();
+    const worker_engine = await import('clock-generator/worker-engine');
+    const config = sampleConfig(steelChestSample);
+    const quiet = { log() {}, warn() {}, error() {}, debug() {} };
+    const { primary } = await withCoreBackend(() => import('clock-generator/browser'), () =>
+        worker_engine.planClockAlternatives(config, { logger: quiet }));
+    const neighbour_run = { ...primary!, signature: 'neighbour-0' };
+    const runSpy = vi.spyOn(worker_engine, 'runNeighbourClocksTask').mockReturnValue([neighbour_run]);
+    const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
+    try {
+        const response = await send({
+            type: 'neighbour-clocks', runId: 91, config, streamLogs: false,
+            input: { end: {} as never, selected_wake_ups: 10_000, beside: {} },
+            ...(keep_proof_replay && { keepProofReplay: true }),
+        });
+        expect(response.type).toBe('task-completed');
+        const completed = response as TaskCompletedResponse;
+        expect(completed.neighbours).toHaveLength(1);
+        const clock = completed.neighbours![0].alternatives[0];
+        if (keep_proof_replay) {
+            expect(clock.proofIdentity).toBeUndefined();
+            expect(completed.proofReplays?.[0]).toEqual({
+                identity: { id: clock.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+                recipes: expect.any(Array),
+            });
+        } else {
+            expect(completed.proofReplays).toBeUndefined();
+        }
+    } finally {
+        canPrice.mockRestore();
+        runSpy.mockRestore();
+        await send({ type: 'core-end' });
+    }
+}, 15_000);
+
 if (part === 'tighten') it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
     // The full deeper sample verifies the request before tightening. This fixture pins the verified result after tightening.
     const config = withDeeperSearch(sampleConfig(utilityMeteredSample));

@@ -22,8 +22,7 @@ export function ticketOf({ ticket }: Pick<TaskRequest, 'ticket'>) {
 
 function runsOf(response: Completed) {
     if (response.type === 'primary-completed') return [response.primary];
-    return response.type === 'task-completed' && response.smallerTimeStudy
-        ? [response.run, response.smallerTimeStudy.run] : [response.run];
+    return [response.run, ...(response.smallerTimeStudy ? [response.smallerTimeStudy.run] : []), ...(response.neighbours ?? [])];
 }
 
 // The position of a merge is its original key, even if earlier merges were discarded.

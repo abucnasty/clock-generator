@@ -111,9 +111,11 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const alternatives = [...view.alternatives];
         alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
         updateResults({ alternatives });
-        const held = held_clock_ref.current;
-        if (held?.view.alternatives[0]?.id === clock.id) {
-            held.view = { ...held.view, alternatives: [{ ...held.view.alternatives[0], assessment: { ...held.view.alternatives[0].assessment, ...response.proof } }] };
+        const held = finished.held;
+        const held_clock = held !== undefined && held === held_clock_ref.current ? held.view.alternatives[0] : undefined;
+        if (held !== undefined && held_clock !== undefined && held_clock.blueprintString === clock.blueprintString
+            && (held_clock.proofIdentity === undefined || sameProofIdentity(held_clock.proofIdentity, finished.identity))) {
+            held.view = { ...held.view, alternatives: [{ ...held_clock, assessment: { ...held_clock.assessment, ...response.proof } }] };
         }
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {

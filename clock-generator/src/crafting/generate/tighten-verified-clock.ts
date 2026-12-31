@@ -474,6 +474,20 @@ interface ScreenedBranch {
     prescreenedData: (target: number | undefined) => PrescreenedBranchData;
 }
 
+/**
+ * Screens the two passes of `tightenInPasses` with these late-opening settings and returns a confirmer and cacheable checkpoint data.
+ *
+ * The second pass starts from the cheapest clock the first one screened, so that only the last clock is confirmed and tried. That
+ * clock is held to the selected clock on every count, since nothing else compared the first pass's clock with it, and it needs fewer
+ * wake-ups than the first pass's clock. Where the second pass gives none, the clocks of the first are confirmed. If another of them
+ * than the cheapest is taken, the second pass starts again from that one.
+ *
+ * With `fewer_wake_ups_than`, the whole branch is skipped when no checkpoint of either pass (or its single close-window merge via
+ * `closeWindowMerges`) can have fewer wake-ups than the limit. With limit 95, if the first pass screens 100 (failing confirmation
+ * with no second-pass proposal) and 110 (whose single close-window merge costs 120) and 110 would reach 90 in a later pass, that 90
+ * is given up. Keeping this whole-branch cut avoids confirming and re-screening branches whose screened checkpoints and single merges
+ * all sit at or above the limit. A clock whose wake-ups are the mean of several starts is not judged so.
+ */
 function screenBranch(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
     late: Pick<TightenVerifiedClockInput, "late_openings" | "onLateOpenings" | "onCapture">,
     recorded?: RecordedCapture): ScreenedBranch | null {
@@ -581,6 +595,7 @@ function confirmPrescreened<T>(input: Omit<TightenVerifiedClockInput, "recorded"
             return null;
         };
         const best_json = first.best_windows === undefined ? undefined : JSON.stringify(first.best_windows);
+        // Same whole-branch cut as screenBranch; see its comment for the accepted loss.
         if (first.best_windows !== undefined && (first.best_wake_ups ?? 0) > 0) {
             if (!canWin(first) && (second === undefined || !canWin(second))) return null;
             const last = second && orNoRoute(() => takeData(second, { ...selected, wake_ups: first.best_wake_ups! }, first.counted_before));

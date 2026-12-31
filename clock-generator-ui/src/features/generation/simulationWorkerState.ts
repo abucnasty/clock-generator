@@ -322,6 +322,7 @@ export interface FinishedProof {
     identity: ProofIdentity;
     occurrence: string;
     output: string;
+    held?: HeldClock;
 }
 
 
