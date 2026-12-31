@@ -33,7 +33,7 @@ function expectSameInEveryOrder(machines: readonly PlacedMachine[], seed: number
     return orders.map(({ found }) => found);
 }
 
-describe('the equal copies of a build in any order of its rows and numbers', () => {
+describe('the equal copies of a build in several orders of its rows and numbers', () => {
     const row = (y: number, belt: number, speeds: number[]) => speeds.map((speed, at): PlacedMachine => ({ x: 4 * at, y, belt, speed, hands: at % 2 === 0 ? [1, 2] : [2, 1] }));
     const by_row = [0, 10].flatMap(y => [0, 4, 8].map((x): PlacedMachine => ({ x, y, hands: [x === 8 ? 2 : 1] })));
     const hands_by_row = [0, 4].flatMap((x): PlacedMachine[] => [{ x: 2 * x, y: 0, speed: 3, hands: [2, 1] }, { x: 2 * x + 4, y: 10, belt: 2 + x / 4, hands: [1, 2] }]);

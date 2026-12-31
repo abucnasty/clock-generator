@@ -1,6 +1,6 @@
 /**
  * Small builds of gear machines that are copies of one group moved by a constant step, listed in several orders: for the checks that
- * the copies are found whatever order the entities were placed in.
+ * the copies are also found when the entities were placed in different orders.
  */
 import type { Config } from "../../src/config/schema";
 

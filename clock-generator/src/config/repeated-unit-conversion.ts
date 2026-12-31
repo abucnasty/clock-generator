@@ -635,8 +635,8 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
 type PartneredResult = (RepeatedUnitConversionPlan & { partners: Record<string, string[]> }) | Extract<RepeatedUnitConversionResult, { kind: 'unavailable' }>;
 
 /**
- * The copies whatever order the rows are in: those an even step apart, by where everything stands, else all of the equal units by how
- * they are joined. The first that the check of the candidate accepts. Only for `equalCopiesOf` (equal-copies.ts)
+ * The copies by more than the order of the rows: those an even step apart, by where everything stands, else all of the equal units by how
+ * they are joined. The first that the check of the candidate accepts, which can still go by the ids where two parts are alike. Only for `equalCopiesOf` (equal-copies.ts)
  */
 export function convertPlacedUnits(given: Config): Extract<PartneredResult, { kind: 'available' }> | null {
     const config = withByProductLanes(withoutPastedBuild(canonicalRate(given)));
