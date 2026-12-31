@@ -128,8 +128,9 @@ export function whySlowerThanPeers(
     if (entity.prototype !== peer.prototype) {
         reasons.push(`uses ${names.iconLabel(entity.prototype)} instead of ${names.iconLabel(peer.prototype)}`);
     }
-    const own_quality = entity.quality ?? 'normal';
-    const peer_quality = peer.quality ?? 'normal';
+    const qualityOf = (e: Producer): string => (e.kind === 'machine' ? e.row?.quality : e.quality) ?? 'normal';
+    const own_quality = qualityOf(entity);
+    const peer_quality = qualityOf(peer);
     if (own_quality !== peer_quality) {
         reasons.push(`${qualityLabel(own_quality)} quality instead of ${qualityLabel(peer_quality)}`);
     }

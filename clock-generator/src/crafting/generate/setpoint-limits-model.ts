@@ -226,18 +226,18 @@ export function buildItemTransport(
         if (!sameItem(edge.item, item) || edge.terminal === "storage") continue;
         const v = transportVertexOf(view, edge.to);
         if (!producer_keys.has(v)) transport_vertices.add(v);
+        const feeders = splitter_feeders.get(`${edge.entity}\0${itemKey(item)}`);
         for (const from_port of edge.from_ports) {
             const u = transportVertexOf(view, from_port);
             if (!producer_keys.has(u)) transport_vertices.add(u);
             addLink(u, v);
-        }
-        const feeders = splitter_feeders.get(`${edge.entity}\0${itemKey(item)}`);
-        if (feeders) {
-            for (const feeder of feeders) {
-                for (const fe of edge_by_entity_item.get(`${feeder}\0${itemKey(item)}`) ?? []) {
-                    const u_f = transportVertexOf(view, fe.from);
-                    if (!producer_keys.has(u_f)) transport_vertices.add(u_f);
-                    addLink(u_f, v);
+            if (feeders) {
+                for (const feeder of feeders) {
+                    for (const fe of edge_by_entity_item.get(`${feeder}\0${itemKey(item)}`) ?? []) {
+                        const u_f = transportVertexOf(view, fe.to);
+                        if (!producer_keys.has(u_f)) transport_vertices.add(u_f);
+                        addLink(u_f, u);
+                    }
                 }
             }
         }

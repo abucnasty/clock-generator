@@ -339,7 +339,87 @@ describe("setpointLimitsOf", () => {
         expect(setpointLimitsOf(byproduct(expected_max)).limited).toEqual([]);
         const over = setpointLimitsOf(byproduct(0.8));
         expect(over.highest_setpoint).toBeCloseTo(expected_max, 9);
-        expect(over.limited.map(m => m.id)).toEqual([1]);
+        expect(over.limited).toHaveLength(1);
+        expect(over.limited[0].id).toBe(1);
+        expect(over.limited[0].item).toEqual(item("uranium-235"));
+        expect(over.limited[0].capacity_per_second).toBeCloseTo(0.07, 9);
+        expect(over.limited[0].planned_per_second).toBeCloseTo(0.08, 9);
+        expect(over.limited[0].planned_share).toBeCloseTo(0.08 / 0.07, 9);
+    });
+
+    it("marks splitter-fed furnaces when their combined output limits downstream takers", () => {
+        // Two electric furnaces (speed 2 => 2 / 3.2 = 0.625 plates/s each, 1.25 plates/s combined) feed belts 1 and 2.
+        // Splitters route both belts onto belts 3 and 4, which feed two equal gear assemblers (2 plates/gear).
+        // Combined limit is 1.25 / 2 = 0.625 gears/s. At 1 gear/s, each furnace is asked for 1 plate/s (160%).
+        const splitterFed = (setpoint: number) => parseConfigFromObject({
+            format: 2,
+            setpoint: { item: item("iron-gear-wheel"), items_per_second: setpoint, copies: 1 },
+            machines: [
+                { id: 1, recipe: item("iron-plate"), productivity: 0, crafting_speed: 2, prototype: "electric-furnace", quality: "normal" },
+                { id: 2, recipe: item("iron-plate"), productivity: 0, crafting_speed: 2, prototype: "electric-furnace", quality: "normal" },
+                { id: 3, recipe: item("iron-gear-wheel"), productivity: 0, crafting_speed: 1.25, prototype: "assembling-machine-3", quality: "normal" },
+                { id: 4, recipe: item("iron-gear-wheel"), productivity: 0, crafting_speed: 1.25, prototype: "assembling-machine-3", quality: "normal" },
+            ],
+            inserters: [
+                stackArm(1, { type: "belt", id: 5 }, { type: "machine", id: 1 }),
+                stackArm(2, { type: "machine", id: 1 }, { type: "belt", id: 1 }),
+                stackArm(3, { type: "belt", id: 5 }, { type: "machine", id: 2 }),
+                stackArm(4, { type: "machine", id: 2 }, { type: "belt", id: 2 }),
+                {
+                    id: 5,
+                    source: {
+                        type: "belt" as const,
+                        id: 3,
+                        splitter_feeds: [
+                            { inserter: 2, belt: 1, lane: 1, item: item("iron-plate") },
+                            { inserter: 4, belt: 2, lane: 2, item: item("iron-plate") },
+                        ],
+                    },
+                    sink: { type: "machine" as const, id: 3 },
+                    prototype: "stack-inserter" as const,
+                    quality: "legendary" as const,
+                    stack_size: 16,
+                },
+                stackArm(6, { type: "machine", id: 3 }, { type: "belt", id: 6 }),
+                {
+                    id: 7,
+                    source: {
+                        type: "belt" as const,
+                        id: 4,
+                        splitter_feeds: [
+                            { inserter: 2, belt: 1, lane: 2, item: item("iron-plate") },
+                            { inserter: 4, belt: 2, lane: 1, item: item("iron-plate") },
+                        ],
+                    },
+                    sink: { type: "machine" as const, id: 4 },
+                    prototype: "stack-inserter" as const,
+                    quality: "legendary" as const,
+                    stack_size: 16,
+                },
+                stackArm(8, { type: "machine", id: 4 }, { type: "belt", id: 6 }),
+            ],
+            belts: [
+                { id: 1, type: "turbo-transport-belt", lanes: [outLane(null), outLane("iron-plate")] },
+                { id: 2, type: "turbo-transport-belt", lanes: [outLane(null), outLane("iron-plate")] },
+                { id: 3, type: "turbo-transport-belt", lanes: [deadEndLane("iron-plate"), deadEndLane("iron-plate")] },
+                { id: 4, type: "turbo-transport-belt", lanes: [deadEndLane("iron-plate"), deadEndLane("iron-plate")] },
+                { id: 5, type: "turbo-transport-belt", lanes: [deadEndLane("iron-ore"), outLane(null)] },
+                { id: 6, type: "turbo-transport-belt", lanes: [outLane("iron-gear-wheel"), outLane(null)] },
+            ],
+            chests: [],
+        });
+
+        const expected_max = (2 * (2 / 3.2)) / 2; // 0.625 gears/s
+        expect(setpointLimitsOf(splitterFed(0.62)).limited).toEqual([]);
+        expect(setpointLimitsOf(splitterFed(expected_max)).limited).toEqual([]);
+        const over = setpointLimitsOf(splitterFed(1));
+        expect(over.highest_setpoint).toBeCloseTo(expected_max, 9);
+        expect(over.limited.map(m => m.id)).toEqual([1, 2]);
+        for (const m of over.limited) {
+            expect(m.capacity_per_second).toBeCloseTo(0.625, 9);
+            expect(m.planned_per_second).toBeCloseTo(1, 9);
+            expect(m.planned_share).toBeCloseTo(1.6, 9);
+        }
     });
 
     it("scales the highest setpoint across all copies together", () => {

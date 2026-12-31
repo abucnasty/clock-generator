@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../../common/connected-components";
 import { pushTo } from "../../common/group-by";
 import { sameItem, type ItemRef } from "../../data/item-ref";
 import { isPositiveRate } from "../../config/setpoint-rate";
@@ -64,6 +65,8 @@ export interface SetpointLimits {
 const EMPTY_LIMITS: SetpointLimits = { limited: [], pools: [], highest_setpoint: null };
 
 interface PlannedRate {
+    readonly item: ItemRef;
+    readonly capacity: number;
     readonly rate: number;
     readonly share: number;
 }
@@ -71,6 +74,7 @@ interface PlannedRate {
 /**
  * Planned rates and capacity shares for machines and drills from `OutputCyclePlan.forRates` (same accounting as
  * `computeMachineTargetRates`, without the feasibility guard so setpoints above capacity still yield exact shares).
+ * Counts every recipe result so by-product-driven machines report their limiting result's rate and share.
  */
 function plannedRatesOf(config: Config): Map<string, PlannedRate> | null {
     try {
@@ -90,11 +94,21 @@ function plannedRatesOf(config: Config): Map<string, PlannedRate> | null {
         }));
         type PlannedMachine = typeof machines[number];
         const machine_by_id = new Map(machines.map(machine => [machine.id.id, machine]));
-        const taken = new Map<string, number>();
+        const taken_by_item = new Map<string, Map<string, number>>();
+        const addTaken = (machine_id: string, item: ItemRef, rate: number) => {
+            let map = taken_by_item.get(machine_id);
+            if (!map) { map = new Map(); taken_by_item.set(machine_id, map); }
+            const k = itemKey(item);
+            map.set(k, (map.get(k) ?? 0) + rate);
+        };
+        const getTaken = (machine_id: string, item: ItemRef): number =>
+            taken_by_item.get(machine_id)?.get(itemKey(item)) ?? 0;
+
         for (const machine of machines) {
-            const product = machine.traits.yield.results[0];
-            if (product.product_kind === "fluid" && sameItem(product.item, target.machine_production_rate.item)) {
-                taken.set(machine.id.id, product.expected_per_craft / seconds_num);
+            for (const product of machine.traits.yield.results) {
+                if (product.product_kind === "fluid" && sameItem(product.item, target.machine_production_rate.item)) {
+                    addTaken(machine.id.id, product.item, product.expected_per_craft / seconds_num);
+                }
             }
         }
         const placing = new Map<string, PlannedMachine[]>();
@@ -107,7 +121,10 @@ function plannedRatesOf(config: Config): Map<string, PlannedRate> | null {
         for (const [container, placers] of placing) {
             if (planned_made === undefined || placers.length < 2 || machine_by_id.has(container)) continue;
             shared.add(container);
-            for (const { id } of placers) taken.set(id.id, planned_made.get(id.id)?.divide(seconds).toDecimal() ?? 0);
+            for (const placer of placers) {
+                const main = placer.traits.yield.results[0];
+                addTaken(placer.id.id, main.item, planned_made.get(placer.id.id)?.divide(seconds).toDecimal() ?? 0);
+            }
         }
         const result = new Map<string, PlannedRate>();
         for (const transfer of cycle.entity_transfer_map.values()) {
@@ -115,23 +132,36 @@ function plannedRatesOf(config: Config): Map<string, PlannedRate> | null {
                 const id = transfer.entity.entity_id.id;
                 const drill_traits = traits[id];
                 if (drill_traits?.kind !== "drill") continue;
-                const capacity = decimalOf(drill_traits.yield.results[0].per_second);
+                const main = drill_traits.yield.results[0];
+                const capacity = decimalOf(main.per_second);
                 if (!(capacity > 0)) continue;
                 const rate = transfer.total_transfer_count.toDecimal() * transfer.items_per_count / seconds_num;
-                if (Number.isFinite(rate) && rate >= 0) result.set(id, { rate, share: rate / capacity });
+                if (Number.isFinite(rate) && rate >= 0) {
+                    result.set(id, { item: main.item, capacity, rate, share: rate / capacity });
+                }
                 continue;
             }
             if (!Entity.isInserter(transfer.entity)) continue;
             const from = registry.getEntityByIdOrThrow(transfer.entity.source.entity_id);
             const source = Entity.isMachine(from) ? machine_by_id.get(from.entity_id.id) : placing.get(from.entity_id.id)?.at(-1);
             if (source === undefined || shared.has(from.entity_id.id)) continue;
-            const main = source.traits.yield.results[0];
-            const product = transfer.item_transfers.find(item => sameItem(item.item_name, main.item));
-            if (!product) continue;
-            const rate = product.transfer_count.multiply(handOfItem(traits, transfer.entity.entity_id.id, main.item))
-                .divide(seconds).toDecimal();
-            taken.set(source.id.id, (taken.get(source.id.id) ?? 0) + rate);
+            for (const product of transfer.item_transfers) {
+                const matched = source.traits.yield.results.find(r => sameItem(r.item, product.item_name));
+                if (!matched) continue;
+                const rate = product.transfer_count.multiply(handOfItem(traits, transfer.entity.entity_id.id, matched.item))
+                    .divide(seconds).toDecimal();
+                addTaken(source.id.id, matched.item, rate);
+            }
         }
+        const craftsRequiredOf = (machine: PlannedMachine): number => {
+            let max_crafts = 0;
+            for (const r of machine.traits.yield.results) {
+                if (!(r.expected_per_craft > 0)) continue;
+                const crafts = getTaken(machine.id.id, r.item) / r.expected_per_craft;
+                if (crafts > max_crafts) max_crafts = crafts;
+            }
+            return max_crafts;
+        };
         const counted = new Set<string>();
         const countPlaced = (machine: PlannedMachine): void => {
             if (counted.has(machine.id.id)) return;
@@ -140,21 +170,28 @@ function plannedRatesOf(config: Config): Map<string, PlannedRate> | null {
             const sink = placement?.target == null ? undefined : machine_by_id.get(placement.target);
             if (!sink) return;
             countPlaced(sink);
-            const placed = placement!.per_result.findIndex(entry => entry.lands_in === "ingredients");
-            if (placed < 0) return;
-            const output = machine.traits.yield.results[placed];
-            const needed = sink.traits.production.inputs.find(input => sameItem(input.item, output.item))?.per_craft;
-            if (needed === undefined) return;
-            const crafts = (taken.get(sink.id.id) ?? 0) / sink.traits.yield.results[0].expected_per_craft;
-            taken.set(machine.id.id, crafts * needed / output.expected_per_craft * machine.traits.yield.results[0].expected_per_craft);
+            const sink_crafts = craftsRequiredOf(sink);
+            for (let i = 0; i < placement!.per_result.length; i++) {
+                if (placement!.per_result[i].lands_in !== "ingredients") continue;
+                const output = machine.traits.yield.results[i];
+                const needed = sink.traits.production.inputs.find(input => sameItem(input.item, output.item))?.per_craft;
+                if (needed === undefined) continue;
+                addTaken(machine.id.id, output.item, sink_crafts * needed);
+            }
         };
         machines.forEach(countPlaced);
         for (const machine of machines) {
-            const rate = taken.get(machine.id.id) ?? 0;
-            const capacity = decimalOf(machine.traits.yield.results[0].per_second);
-            if (Number.isFinite(rate) && rate >= 0 && capacity > 0) {
-                result.set(machine.id.id, { rate, share: rate / capacity });
+            let best: PlannedRate | null = null;
+            for (const r of machine.traits.yield.results) {
+                const capacity = decimalOf(r.per_second);
+                const rate = getTaken(machine.id.id, r.item);
+                if (!Number.isFinite(rate) || rate < 0 || !(capacity > 0)) continue;
+                const share = rate / capacity;
+                if (best === null || share > best.share + 1e-12) {
+                    best = { item: r.item, capacity, rate, share };
+                }
             }
+            if (best !== null) result.set(machine.id.id, best);
         }
         return result;
     } catch {
@@ -203,6 +240,7 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
     }
     const edge_by_entity_item = new Map<string, { from: string; to: string }[]>();
     for (const edge of view.carrying) {
+        if (edge.terminal === "storage") continue;
         const k = `${edge.entity}\0${itemKey(edge.item)}`;
         for (const from_port of edge.from_ports) pushTo(edge_by_entity_item, k, { from: from_port, to: edge.to });
     }
@@ -320,72 +358,39 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
     });
 
     // Decompose into connected components of (groups U active hubs): components share only T
-    const parent = Int32Array.from({ length: groups.length }, (_, i) => i);
-    const find = (x: number): number => {
-        while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-        return x;
-    };
-    const unite = (a: number, b: number): void => {
-        const ra = find(a);
-        const rb = find(b);
-        if (ra !== rb) parent[rb] = ra;
-    };
-
-    const hub_owner = new Map<string, number>();
-    const touchHub = (hub_tag: string, g: number): void => {
-        const prev = hub_owner.get(hub_tag);
-        if (prev === undefined) hub_owner.set(hub_tag, g);
-        else unite(prev, g);
-    };
+    const groupNode = (g: number) => `g:${g}`;
+    const hubNode = (k: string, hub: string) => `h:${k}\0${hub}`;
+    const connected = new ConnectedComponents<string>(groups.map((_, g) => groupNode(g)));
 
     for (let g = 0; g < groups.length; g++) {
         for (const [k, { sources }] of constrained_takes.get(groups[g].rep.key)!) {
             for (const src of sources) {
                 const src_g = group_of_producer.get(src);
-                if (src_g !== undefined) unite(g, src_g);
-                else touchHub(`${k}\0${src}`, g);
+                connected.join(groupNode(g), src_g !== undefined ? groupNode(src_g) : hubNode(k, src));
             }
         }
     }
     for (const [k, hubs] of active_hubs) {
         const transport = transport_by_item.get(k)!;
         for (const hub of hubs) {
+            const h_node = hubNode(k, hub);
             for (const src of transport.in_links.get(hub) ?? []) {
                 const src_g = group_of_producer.get(src);
-                if (src_g !== undefined) touchHub(`${k}\0${hub}`, src_g);
-            }
-        }
-        let merged = true;
-        while (merged) {
-            merged = false;
-            for (const hub of hubs) {
-                const hub_tag = `${k}\0${hub}`;
-                const h_g = hub_owner.get(hub_tag);
-                for (const src of transport.in_links.get(hub) ?? []) {
-                    if (!hubs.has(src)) continue;
-                    const src_tag = `${k}\0${src}`;
-                    const s_g = hub_owner.get(src_tag);
-                    if (h_g !== undefined && s_g !== undefined) {
-                        if (find(h_g) !== find(s_g)) { unite(h_g, s_g); merged = true; }
-                    } else if (h_g !== undefined) {
-                        hub_owner.set(src_tag, h_g); merged = true;
-                    } else if (s_g !== undefined) {
-                        hub_owner.set(hub_tag, s_g); merged = true;
-                    }
-                }
+                if (src_g !== undefined) connected.join(h_node, groupNode(src_g));
+                else if (hubs.has(src)) connected.join(h_node, hubNode(k, src));
             }
         }
     }
 
-    const comp_groups = new Map<number, number[]>();
-    for (let g = 0; g < groups.length; g++) pushTo(comp_groups, find(g), g);
+    const comp_groups = new Map<string, number[]>();
+    for (let g = 0; g < groups.length; g++) pushTo(comp_groups, connected.find(groupNode(g)), g);
 
-    const comp_hubs = new Map<number, Map<string, Set<string>>>();
+    const comp_hubs = new Map<string, Map<string, Set<string>>>();
     for (const [k, hubs] of active_hubs) {
         for (const hub of hubs) {
-            const owner = hub_owner.get(`${k}\0${hub}`);
-            if (owner === undefined) continue;
-            const root = find(owner);
+            const h_node = hubNode(k, hub);
+            if (!connected.has(h_node)) continue;
+            const root = connected.find(h_node);
             let by_item = comp_hubs.get(root);
             if (!by_item) { by_item = new Map(); comp_hubs.set(root, by_item); }
             let set = by_item.get(k);
@@ -548,13 +553,24 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
             });
             const chosen = over_one.length > 0 ? over_one : pool_members;
 
+            const fallbackResultOf = (m: ProducerInfo): { item: ItemRef; capacity: number } => {
+                const outs = producer_out_targets.get(m.key);
+                if (outs !== undefined && outs.size === 1) {
+                    const [only_key] = outs.keys();
+                    const y = m.yields.get(only_key);
+                    if (y !== undefined) return { item: y.item, capacity: y.per_craft * m.cap_crafts };
+                }
+                return { item: m.main_item, capacity: m.capacity_per_second };
+            };
+
             const marked: SetpointLimitProducer[] = chosen.map(m => {
                 const rate = planned?.get(m.key);
+                const fallback = rate === undefined ? fallbackResultOf(m) : null;
                 return {
                     kind: m.kind,
                     id: m.id,
-                    item: m.main_item,
-                    capacity_per_second: m.capacity_per_second,
+                    item: rate?.item ?? fallback!.item,
+                    capacity_per_second: rate?.capacity ?? fallback!.capacity,
                     planned_per_second: rate?.rate ?? null,
                     planned_share: rate?.share ?? null,
                     highest_setpoint,

@@ -11,13 +11,15 @@ import { highestSetpointText, whySlowerThanPeers } from './whySlower';
 /** Warning panel shown inside a machine's or drill's General settings when it limits the setpoint. */
 export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 'drill'> }) {
     const { entities, facts, setpoint_limits } = useBuildEditor();
-    const { config } = useConfigurationState();
+    const { config, getRecipeInfo } = useConfigurationState();
     const { iconLabel, itemLabel, recipeLabel } = useGameNames();
     const limit = setpoint_limits.get(entity.entity_number);
     if (limit === undefined) return null;
 
     const item_kind = productKindOf(limit.item);
     const cap_text = formatRateText(limit.capacity_per_second, { product_kind: item_kind });
+    const recipe = entity.kind === 'machine' && entity.row?.recipe ? getRecipeInfo(entity.row.recipe) : undefined;
+    const product_suffix = (recipe?.results.length ?? 0) > 1 ? ` ${itemLabel(limit.item)}` : '';
     const is_fluid_setpoint = config.setpoint.item !== null && productKindOf(config.setpoint.item) === 'fluid';
     const highest_text = highestSetpointText(limit.highest_setpoint, is_fluid_setpoint);
     const verb = entity.kind === 'drill' ? 'Mines' : 'Makes';
@@ -30,12 +32,12 @@ export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 
     return <Alert severity="warning" data-setpoint-limit-warning="" sx={{ py: 0.75, '& .MuiAlert-message': { display: 'grid', gap: 0.5 } }}>
         {limit.planned_per_second !== null && limit.planned_share !== null ? (
             <Typography variant="body2">
-                Cannot meet its share of the setpoint. {verb} {cap_text}; the setpoint asks for{' '}
+                Cannot meet its share of the setpoint. {verb} {cap_text}{product_suffix}; the setpoint asks for{' '}
                 {formatRateText(limit.planned_per_second, { product_kind: item_kind })} ({formatNumberText(limit.planned_share * 100, { max_decimals: 1 })}%).
             </Typography>
         ) : (
             <Typography variant="body2">
-                Limits the setpoint. {verb} at most {cap_text}.
+                Limits the setpoint. {verb} at most {cap_text}{product_suffix}.
             </Typography>
         )}
         {reason !== null && (
