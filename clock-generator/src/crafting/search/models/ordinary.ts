@@ -22,13 +22,10 @@ export type SemanticVersion =
     | `${number}.${number}.${number}`
     | `${number}.${number}.${number}-${string}`;
 
-export type RankingModelId<ShortName extends string = string> = `${ShortName}@${SemanticVersion}`;
-
 export interface RankingModelIdentity<ShortName extends string = string> {
     readonly name: string;
     readonly short_name: ShortName;
     readonly version: SemanticVersion;
-    readonly id: RankingModelId<ShortName>;
 }
 
 const RANKING_MODEL_NAME = "Axiom 1.0";
@@ -40,13 +37,12 @@ export const RANKING_MODEL: RankingModelIdentity<typeof RANKING_MODEL_SHORT_NAME
     name: RANKING_MODEL_NAME,
     short_name: RANKING_MODEL_SHORT_NAME,
     version: RANKING_MODEL_VERSION,
-    id: `${RANKING_MODEL_SHORT_NAME}@${RANKING_MODEL_VERSION}` as const,
 });
 
-export type OrdinaryRankingModelId = typeof RANKING_MODEL.id;
+export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
 
 export function isKnownRankingModel(value: unknown): value is OrdinaryRankingModelId {
-    return value === RANKING_MODEL.id;
+    return value === RANKING_MODEL.short_name;
 }
 
 export type Preference = "wakes" | "signals" | "recovery" | "legacyRecovery" | "period" | "windows";
@@ -79,7 +75,7 @@ export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference, O
         }
         return { order: 0, reason: "tie" };
     };
-    return Object.freeze({ version: RANKING_MODEL.id, compare });
+    return Object.freeze({ version: RANKING_MODEL.short_name, compare });
 }
 
 /** Only the nearer-without-windows diagnostic omits the windows-first rule. */

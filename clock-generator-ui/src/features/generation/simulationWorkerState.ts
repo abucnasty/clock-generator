@@ -67,7 +67,7 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
-    /** Ranking model name and semantic version that ordered the clocks and chose the recommendation; null before any result */
+    /** Ranking model identifier that ordered the clocks and chose the recommendation; null before any result */
     ranking_model: string | null;
     recommendation?: number | null;
     deferred_find?: string[];

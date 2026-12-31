@@ -100,7 +100,7 @@ describe('the switch of the maker log', () => {
         const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: ItemRef; copies: number[]; swings_lost: number }[]);
         expect(lost).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate'), copies: [2, 3], takers_losing: 2, swings_lost: 968 });
         expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate') });
-        expect(events.find(it => it.event === 'job')!.ranking_model).toBe(RANKING_MODEL.id);
+        expect(events.find(it => it.event === 'job')!.ranking_model).toBe(RANKING_MODEL.short_name);
         // the events of the first format keep their fields
         for (const [kind, fields] of Object.entries(FIRST_FORMAT_FIELDS)) {
             for (const event of events.filter(it => it.event === kind)) expect(Object.keys(event).sort()).toEqual(fields);

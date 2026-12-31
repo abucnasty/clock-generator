@@ -31,7 +31,7 @@ export const TOTAL_BYTES_CAP = 64 * 1024 * 1024;
 /** One generation as it was shown: everything a run sets on the page except the log and the check */
 export interface KeptResults {
     planner?: 'ordinary' | 'experimental';
-    /** Ranking model short name and semantic version that ordered the clocks and chose the recommendation. */
+    /** Ranking model identifier that ordered the clocks and chose the recommendation. */
     ranking_model: string;
     generatedFor: GeneratedFor;
     generationAssumptions: GenerationAssumptions | null;

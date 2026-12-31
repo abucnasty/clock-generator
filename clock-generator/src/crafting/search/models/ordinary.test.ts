@@ -142,11 +142,10 @@ describe("ordinary preference on fixed evidence", () => {
             name: "Axiom 1.0",
             short_name: "axiom-1-0",
             version: "1.0.0",
-            id: "axiom-1-0@1.0.0",
         });
-        expect(ordinaryModel(rank).version).toBe(RANKING_MODEL.id);
-        expect(isKnownRankingModel(RANKING_MODEL.id)).toBe(true);
-        for (const unknown of ["ordinary-v1", RANKING_MODEL.short_name, "", undefined, null, "other@1.0.0", `${RANKING_MODEL.short_name}@2.0.0`]) {
+        expect(ordinaryModel(rank).version).toBe(RANKING_MODEL.short_name);
+        expect(isKnownRankingModel(RANKING_MODEL.short_name)).toBe(true);
+        for (const unknown of ["ordinary-v1", "axiom-1-0@1.0.0", "", undefined, null, "other-2-0", "axiom-2-0"]) {
             expect(isKnownRankingModel(unknown)).toBe(false);
         }
     });
@@ -191,7 +190,7 @@ describe("ordinary preference on fixed evidence", () => {
         const ordinary = ordinaryModel(rank);
         const independent = ordinaryModel(rank);
         expect(Object.isFrozen(ordinary)).toBe(true);
-        expect(ordinary.version).toBe(RANKING_MODEL.id);
+        expect(ordinary.version).toBe(RANKING_MODEL.short_name);
         expect(independent).not.toBe(ordinary);
         const compare = vi.fn<PreferenceModel["compare"]>((a, b) => {
             const decision = ordinary.compare(a, b);

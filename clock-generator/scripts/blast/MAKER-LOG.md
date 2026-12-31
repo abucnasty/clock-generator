@@ -24,7 +24,7 @@ Coordinated Sources makes by taking each source's windows from one part. A **rea
 
 ## Format `maker-log-23`
 
-`maker-log-23` adds `ranking_model` to the `job` event: the short name and semantic version of the ranking model that ordered the clocks and chose the recommendation. The other events of `maker-log-22` stay as they were.
+`maker-log-23` adds `ranking_model` to the `job` event: the ranking model that ordered the clocks and chose the recommendation. The other events of `maker-log-22` stay as they were.
 
 `maker-log-22` adds the reason code `forced_swing_count` of Backward Scheduling. The other events of `maker-log-21` are as they were.
 
@@ -75,7 +75,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-23","ranking_model":"axiom-1-0@1.0.0","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-23","ranking_model":"axiom-1-0","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane

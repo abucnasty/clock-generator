@@ -31,9 +31,9 @@ describe("generateStaged, deeper-as-today", () => {
         expect(staged.selection).toEqual({
             selected_index: today.result.selected_index,
             order: today.result.order,
-            ranking_model: RANKING_MODEL.id,
+            ranking_model: RANKING_MODEL.short_name,
         });
-        expect(today.result.ranking_model).toBe(RANKING_MODEL.id);
+        expect(today.result.ranking_model).toBe(RANKING_MODEL.short_name);
         expectStagedParts(staged);
         expect(events.at(-1)?.event).toBe("seconds");
         expect(events.filter(event => event.event === "staged_pool")).toHaveLength(1);

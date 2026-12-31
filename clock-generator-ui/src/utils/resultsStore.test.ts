@@ -162,13 +162,13 @@ describe('openResultsStore', () => {
         const entries = new Map<string, unknown>([
             ['legacy', { key: 'legacy', schema: RESULTS_SCHEMA_VERSION - 1, ...entry_base }],
             ['old-model', { key: 'old-model', schema: RESULTS_SCHEMA_VERSION, ranking_model: 'ordinary-v1', ...entry_base }],
-            ['short-only', { key: 'short-only', schema: RESULTS_SCHEMA_VERSION, ranking_model: 'axiom-1-0', ...entry_base }],
+            ['double-version', { key: 'double-version', schema: RESULTS_SCHEMA_VERSION, ranking_model: 'axiom-1-0@1.0.0', ...entry_base }],
             ['current', { key: 'current', schema: RESULTS_SCHEMA_VERSION, ranking_model: ORDINARY_MODEL_VERSION, ...entry_base }],
         ]);
         const records = new Map<string, unknown>([
             ['legacy', { key: 'legacy', schema: RESULTS_SCHEMA_VERSION - 1, format: ORDINARY_FORMAT, results: master_results }],
             ['old-model', { key: 'old-model', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: { ...results('old-model'), ranking_model: 'ordinary-v1' } }],
-            ['short-only', { key: 'short-only', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: { ...results('short-only'), ranking_model: 'axiom-1-0' } }],
+            ['double-version', { key: 'double-version', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: { ...results('double-version'), ranking_model: 'axiom-1-0@1.0.0' } }],
             ['current', { key: 'current', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: results('current') }],
         ]);
         const stores: Record<string, Map<string, unknown>> = { entries, records };
@@ -225,7 +225,7 @@ describe('openResultsStore', () => {
         const store = await openResultsStore({ indexedDB: indexed_db }, app_version);
         expect(store.persistent).toBe(true);
         expect(store.entries().map(entry => entry.key)).toEqual(['current']);
-        for (const dropped of ['legacy', 'old-model', 'short-only']) {
+        for (const dropped of ['legacy', 'old-model', 'double-version']) {
             expect(store.has(dropped)).toBe(false);
             expect(await store.get(dropped)).toBeNull();
             expect(entries.has(dropped)).toBe(false);
@@ -383,7 +383,7 @@ describe('saved clock identity', () => {
 
     it('drops kept results without a known ranking model version', async () => {
         const store = createMemoryResultsStore();
-        for (const bad of [undefined, '', 'ordinary-v1', 'other@2.0.0']) {
+        for (const bad of [undefined, '', 'ordinary-v1', 'axiom-1-0@1.0.0', 'other-2-0']) {
             await store.put({ ...results('k'), ranking_model: bad as string }, null, 1);
             expect(store.has('k')).toBe(false);
             expect(await store.get('k')).toBeNull();

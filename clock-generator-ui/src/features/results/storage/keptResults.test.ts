@@ -147,12 +147,13 @@ describe('usableEntry', () => {
             { ...valid, planner: 'synthetic' },
             { ...valid, ranking_model: undefined },
             { ...valid, ranking_model: 'ordinary-v1' },
-            { ...valid, ranking_model: 'other@2.0.0' },
+            { ...valid, ranking_model: 'axiom-1-0@1.0.0' },
+            { ...valid, ranking_model: 'other-2-0' },
         ]) {
             expect(usableEntry(unusable, '1.0.0')).toBe(false);
         }
         expect(ordinaryResults(fakeResults('k'))).toBe(true);
-        for (const unknown of [undefined, '', 'ordinary-v1', 'other@2.0.0']) {
+        for (const unknown of [undefined, '', 'ordinary-v1', 'axiom-1-0@1.0.0', 'other-2-0']) {
             expect(ordinaryResults({ ...fakeResults('k'), ranking_model: unknown as string })).toBe(false);
         }
     });

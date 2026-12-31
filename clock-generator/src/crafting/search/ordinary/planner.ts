@@ -124,7 +124,7 @@ const phases = ["initial", "lower", "search", "fallback", "uncounted", "composit
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 /** The tickets after the whole-build steps: the two tightenings have -2 and -1, the checks of the selected clock those below this one */
 const NEIGHBOURS_SLOT = -3;
-export const ORDINARY_MODEL_VERSION: OrdinaryRankingModelId = RANKING_MODEL.id;
+export const ORDINARY_MODEL_VERSION: OrdinaryRankingModelId = RANKING_MODEL.short_name;
 
 // Object spread retains this local binding during speculative browser replay.
 // Structured clone and JSON omit symbol keys. Only ordinary can be restored

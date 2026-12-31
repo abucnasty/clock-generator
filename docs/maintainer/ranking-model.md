@@ -6,15 +6,15 @@ id: ranking-model
 # Clock ranking model
 
 The clock generator uses a versioned optimization model to order clocks and choose the recommended clock for a build.
-The model identity carries the full semantic version beside the short name (`<short_name>@<version>`) and is independent of the Clock Generator application version.
+The short name holds the version (`axiom-1-0` is Axiom 1.0) and is independent of the Clock Generator application version.
 The single typed source for the current identity is `RANKING_MODEL` in
 [`clock-generator/src/crafting/search/models/ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts)
-(`name`: `"Axiom 1.0"`, `short_name`: `"axiom-1-0"`, `version`: `"1.0.0"`, `id`: `"axiom-1-0@1.0.0"`).
-Callers read the semantic version directly rather than parsing it from the short name.
+(`name`: `"Axiom 1.0"`, `short_name`: `"axiom-1-0"`, `version`: `"1.0.0"`).
+Every recommendation, saved result, and log carries `axiom-1-0`.
 
-## Published model: Axiom 1.0 (`axiom-1-0@1.0.0`)
+## Published model: Axiom 1.0 (`axiom-1-0`)
 
-`axiom-1-0@1.0.0` compares two clocks strictly one key at a time, in the exact order of
+`axiom-1-0` compares two clocks strictly one key at a time, in the exact order of
 `compareListed`, `compareRank`, and `ordinaryModel`
 ([`ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts),
 [`rank.ts`](../../clock-generator/src/crafting/search/rank.ts),
@@ -103,7 +103,7 @@ Every numeric key is compared with `<` and `>`, never subtracted, so two `Infini
     When all keys above tie, the clock with the smaller zero-based listing index comes first.
     After the first sort in `sortedListing`, verified window-merge replacements are kept only when they do not displace the tightened winner, and the list is then sorted again with `compareListed`.
 
-### Assumptions of Axiom 1.0 (`axiom-1-0@1.0.0`)
+### Assumptions of Axiom 1.0 (`axiom-1-0`)
 
 - **No weights:** keys are strictly lexicographic and are never weighted or summed.
 - **Inserter wakeups only:** wakeups count inserter alarms for one copy of the build, not mining drills, recyclers, or other entities.
@@ -119,7 +119,7 @@ Every ranking model uses a semantic version (`<major>.<minor>.<patch>`, with an 
 - **Minor (`x.Y.0`):** adjusted values inside the same criteria (a price, a weight, a threshold, or rounding), even when clocks change places, or a compatible addition such as a new explanation or output metadata. Two `1.x` versions may order clocks differently.
 - **Patch (`x.y.Z`):** a bug fix that makes the code match what the published description of that version already states.
 - **Prerelease (`x.y.z-<tag>`, for example `1.0.0-beta.1`):** an unfinished trial that is not yet finalized.
-- **Published versions are immutable:** a published version is never edited in place. Any change receives a new version. Every recommendation keeps the exact short name and semantic version that chose it.
+- **Published versions are immutable:** a published version is never edited in place. Any change receives a new version. Every recommendation keeps the exact model identifier that chose it.
 
 A version states that the model's rules are fixed and published, not that a benchmark has proven them; what is measured and what is not is stated beside the model.
 A newer version is not recommended because its number is higher: which version is recommended is a decision of its own.
