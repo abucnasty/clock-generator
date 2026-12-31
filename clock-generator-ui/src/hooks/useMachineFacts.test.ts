@@ -152,4 +152,55 @@ describe('shared machine facts cache', () => {
         expect(renderFacts().result.current).toEqual({ facts, error: null, updating: false });
         expect(askEngine).toHaveBeenCalledOnce();
     });
+
+    it('returns null for made and destroyed targets while a machine has no recipe, without asking for its facts, and updates cleanly when chosen', async () => {
+        const other = { ...params, recipe: { name: 'copper-cable', quality: 'normal' as const } };
+        const other_facts: SerializableMachineFacts = { ...facts, recipe: 'copper-cable', output_item: fixtureItem('copper-cable'), inputs: [] };
+        const recycler_params = { ...params, recipe: { name: 'iron-ore-recycling', quality: 'normal' as const } };
+        const recycler_facts: SerializableMachineFacts = {
+            ...facts, recipe: 'iron-ore-recycling', output_item: fixtureItem('iron-ore'), output_per_craft: 0.25, output_rate_per_second: 1,
+            inputs: [{ item_name: fixtureItem('iron-ore'), consumption_rate_per_second: 4, automated_insertion_limit: 4, amount_per_craft: 1 }],
+        };
+        const no_recipe = { ...params, recipe: null };
+        const pending_other = deferred();
+        const pending_same = deferred();
+
+        askEngine.mockImplementation(({ params: asked }) => {
+            if (asked.recipe.name === 'iron-plate' && asked.crafting_speed === 1) return Promise.resolve(facts);
+            if (asked.recipe.name === 'iron-ore-recycling') return Promise.resolve(recycler_facts);
+            if (asked.recipe.name === 'copper-cable') return pending_other.promise;
+            return pending_same.promise;
+        });
+
+        // Made target: machine 2 has no recipe
+        const made = renderHook(
+            ({ machines }) => hooks.useMachinesMax(fixtureItem('iron-plate'), machines, 'made'),
+            { initialProps: { machines: [{ ...params, id: 1 }, { ...no_recipe, id: 2 }] } },
+        );
+        await settle();
+        expect(made.result.current).toBeNull();
+        expect(askEngine).toHaveBeenCalledExactlyOnceWith({ kind: 'machine-facts', params: { ...params, id: 1 } });
+
+        // Destroyed target: machine 2 has no recipe
+        const destroyed = renderHook(
+            () => hooks.useMachinesMax(fixtureItem('iron-ore'), [{ ...recycler_params, id: 1 }, { ...no_recipe, id: 2 }], 'destroyed'),
+        );
+        await settle();
+        expect(destroyed.result.current).toBeNull();
+
+        // Choose a recipe that does not make the item: stays null while loading, then returns machine 1's limit
+        made.rerender({ machines: [{ ...params, id: 1 }, { ...other, id: 2 }] });
+        expect(made.result.current).toBeNull();
+        pending_other.resolve(other_facts);
+        await settle();
+        expect(made.result.current).toEqual({ machine_ids: [1], per_copy: 2 });
+
+        // Choose a recipe that makes the item (distinct speed so it loads uncached): stays null while loading, then sums both machines
+        const second_maker = { ...params, crafting_speed: 2 };
+        made.rerender({ machines: [{ ...params, id: 1 }, { ...second_maker, id: 2 }] });
+        expect(made.result.current).toBeNull();
+        pending_same.resolve({ ...facts, crafting_speed: 2, output_rate_per_second: 4 });
+        await settle();
+        expect(made.result.current).toEqual({ machine_ids: [1, 2], per_copy: 6 });
+    });
 });

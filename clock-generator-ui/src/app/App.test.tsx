@@ -1201,6 +1201,117 @@ if (part === 'edits') describe('when a machine\'s facts could not be worked out'
     });
 });
 
+if (part === 'edits') describe('when a machine has no recipe', () => {
+    it('shows no maximum line, leads Generate and Check only to the empty recipe, and restores the right limit once a recipe is chosen', async () => {
+        let releaseOther: (() => void) | undefined;
+        let other_requested = false;
+        let null_rate_max_answered = false;
+        let machine2_rate_max_answered = false;
+        validate = validateBuild;
+        answerQuery = async query => {
+            if (!['lookups', 'config-file', 'machine-facts', 'target-rate-max'].includes(query.kind)) {
+                return new Promise(() => {});
+            }
+            const result = await queryWorker(query);
+            if (query.kind === 'target-rate-max' && query.config.machines.some(m => m.id === 2 && m.recipe === null)) {
+                null_rate_max_answered = true;
+            }
+            if (query.kind === 'target-rate-max' && query.config.machines.some(m => m.id === 2 && m.recipe?.name === 'pipe')) {
+                machine2_rate_max_answered = true;
+            }
+            if (query.kind === 'machine-facts' && query.params.recipe.name === 'wooden-chest') {
+                other_requested = true;
+                await new Promise<void>(resolve => { releaseOther = resolve; });
+            }
+            return result;
+        };
+        await mountApp();
+        await importFile({
+            format: 2, setpoint: { item: fixtureItem('pipe'), items_per_second: 3, copies: 1 },
+            machines: [{ id: 1, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 }],
+            belts: [], inserters: [], chests: [],
+        }, 'single-pipe.json');
+
+        // One machine makes 2/s, so 3/s is blocked until a second machine is added.
+        await waitFor(() => {
+            expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 2/s: Machine 1 makes 2/s.');
+        }, { timeout: 5000 });
+        expect(screen.getByRole('button', { name: 'Use 2/s' })).toBeDefined();
+        const check_only = header().getByText<HTMLButtonElement>('Check only', { selector: 'button' });
+        const generate_button = header().getByText<HTMLButtonElement>('Generate', { selector: 'button' });
+        expect(check_only.disabled).toBe(true);
+        expect(generate_button.disabled).toBe(true);
+
+        // Add Machine 2 with no recipe and wait for the debounced target-rate-max query to settle too.
+        await click(screen.getByRole('button', { name: 'Add Machine' }));
+        await waitFor(() => expect(null_rate_max_answered).toBe(true), { timeout: 5000 });
+        await act(async () => {});
+
+        expect(document.getElementById('target-items-per-second-problem')).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+        expect(check_only.disabled).toBe(false);
+        expect(generate_button.disabled).toBe(false);
+        const panel_text = document.getElementById('build-validation')?.textContent ?? '';
+        expect(panel_text).toContain('Set the recipe of Machine 2');
+        expect(panel_text).not.toContain('Items per Second is more than the machines can make');
+
+        const recipe2 = screen.getByRole('button', { name: 'Recipe, Machine 2' });
+        const issue2 = () => document.getElementById('validation-issue-machine-recipe-2');
+        await click(generate_button);
+        await waitFor(() => expect(document.activeElement).toBe(issue2()), { timeout: 5000 });
+        expect(validateBuild).not.toHaveBeenCalled();
+        expect(planBuild).not.toHaveBeenCalled();
+
+        const rate_field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+        rate_field.focus();
+        await click(check_only);
+        await waitFor(() => expect(document.activeElement).toBe(issue2()), { timeout: 5000 });
+        expect(validateBuild).not.toHaveBeenCalled();
+
+        // Following "Review setting" inside the issue focuses the empty recipe field itself.
+        await click(within(issue2()!).getByRole('button', { name: 'Review setting' }));
+        await waitFor(() => expect(document.activeElement).toBe(recipe2), { timeout: 5000 });
+
+        async function pickRecipe2(search: string, label: string) {
+            await click(recipe2);
+            const dialog = await screen.findByRole('dialog');
+            const picker = within(dialog);
+            await act(async () => { fireEvent.change(picker.getByRole('textbox', { name: 'Search recipes' }), { target: { value: search } }); });
+            await click(picker.getByRole('button', { name: label }));
+            await click(picker.getByRole('button', { name: 'Apply' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5000 });
+        }
+
+        // Choose a recipe that does not make the item: no old limit flashes while facts load, then 2/s returns.
+        await pickRecipe2('wooden chest', 'Wooden chest');
+        await waitFor(() => expect(other_requested).toBe(true), { timeout: 5000 });
+        expect(document.getElementById('target-items-per-second-problem')).toBeNull();
+        await act(async () => { releaseOther?.(); });
+        await waitFor(() => {
+            expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 2/s: Machine 1 makes 2/s.');
+        }, { timeout: 5000 });
+        expect(check_only.disabled).toBe(true);
+        expect(generate_button.disabled).toBe(true);
+
+        // Choose a recipe that makes the item: 3/s becomes reachable, and 5/s shows both machines in the sum.
+        await pickRecipe2('pipe', 'Pipe');
+        await waitFor(() => {
+            expect(machine2_rate_max_answered).toBe(true);
+            expect(document.getElementById('target-items-per-second-problem')).toBeNull();
+        }, { timeout: 5000 });
+        expect(check_only.disabled).toBe(false);
+        expect(generate_button.disabled).toBe(false);
+
+        await act(async () => {
+            fireEvent.change(rate_field, { target: { value: '5' } });
+            fireEvent.blur(rate_field);
+        });
+        await waitFor(() => {
+            expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 4/s: Machines 1 and 2 make 4/s together.');
+        }, { timeout: 5000 });
+    });
+});
+
 if (part === 'comparison') describe('the comparison with Backward Scheduling', () => {
     const NAME = 'Compare with Backward Scheduling';
     const card = () => screen.queryByRole('region', { name: 'Comparison with Backward Scheduling' });

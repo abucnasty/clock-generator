@@ -67,7 +67,7 @@ function exactSum(parts: Ratio[]) {
     return compareRateToCapacity(ratio, parts, 1).equal ? { per_copy_ratio: ratio } : { per_copy_ratio: ratio, per_copy_parts: parts };
 }
 
-/** What a machine's facts say of its output; null when they could not be worked out, undefined until they are */
+/** What a machine's facts say of its output; null when it has no recipe or they could not be worked out, undefined until they are */
 type OutputFacts = (Pick<SerializableMachineFacts, 'output_item' | 'output_rate_per_second' | 'output_rate_ratio'>
     & Partial<Pick<SerializableMachineFacts, 'output_per_craft' | 'inputs'>>) | null | undefined;
 
@@ -113,7 +113,7 @@ export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_ta
 /**
  * The most the machines making the target can make together, from each one's max rate. They are picked as the engine's
  * check picks them (`planOutputCycle`): the machines whose output item is named as the target recipe. Null when none
- * makes it, or when any machine has no facts (not yet worked out or could not be worked out): it might make or destroy
+ * makes it, or when any machine has no facts (no recipe, not yet worked out, or could not be worked out): it might make or destroy
  * the target, and a sum without it would be too low, and find a problem where there is none.
  *
  * For a target that counts the item destroyed, the machines that count are those that take the item as an ingredient,

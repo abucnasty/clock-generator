@@ -92,14 +92,16 @@ interface MachineSettings extends DraftMachineFactsParams {
 }
 
 /**
- * The most the machines making the target `recipe` can make together in one copy of the build (or, for a target that
+ * The most the machines making the target `item` can make together in one copy of the build (or, for a target that
  * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
- * makes it, or when a machine has no facts (still being worked out or could not be worked out).
+ * makes it, or when a machine has no facts (no recipe, still being worked out, or could not be worked out).
  */
 export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const with_recipe = item !== null ? machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]) : [];
-    const keys = with_recipe.map(keyOf);
-    const wanted = with_recipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
+    const keys = item === null ? [] : machines.map(machine => machine.recipe === null ? null : keyOf(machine));
+    const wanted = item === null ? [] : machines.flatMap((machine, index) => {
+        const key = keys[index];
+        return machine.recipe === null || key === null || known.has(key) ? [] : [{ key, machine: { ...machine, recipe: machine.recipe } }];
+    });
     const pending = useKeyedSnapshot(JSON.stringify(wanted.map(request => request.key)), wanted);
     // counts the facts that have come in, so that the page is drawn again with them
     const [, setArrived] = useState(0);
@@ -120,7 +122,10 @@ export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[]
         };
     }, [pending]);
 
-    const max = item === null ? null : machinesMaxOf(item, with_recipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comes_back: machine.comes_back })), counts);
+    const max = item === null ? null : machinesMaxOf(item, machines.map((machine, index) => {
+        const key = keys[index];
+        return { id: machine.id, facts: key === null ? null : known.get(key), comes_back: machine.comes_back };
+    }), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
     const ids = max?.machine_ids.join(',') ?? null;
     const per_copy = max?.per_copy ?? null;
