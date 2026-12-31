@@ -198,8 +198,30 @@ describe('manual longer stability check in useSimulationWorker', () => {
         const saved = await store.get(configKeyOf(config));
         expect(saved!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
 
-        // 4. Reopen and start check, then Generate again -> stops check and ignores late reply.
+        // 4. Reopen and start check, then validate (preflight of Generate after reload) -> retires check immediately, ignores late reply, and Cancel does not leave Checking stuck.
         await act(() => latest().restoreResultsFor(configKeyOf(config), 'replace'));
+        act(() => latest().runLongerCheck(1));
+        const preflight_sent = longerCheckRequests().at(-1)!;
+        let validation_promise!: Promise<unknown>;
+        act(() => { validation_promise = latest().validate(config); });
+        expect(preflight_sent.worker.terminate).toHaveBeenCalledTimes(1);
+        expect(latest().longer_check_run).toBeNull();
+        // A late reply from the retired check worker is ignored while validation is still held.
+        act(() => {
+            preflight_sent.worker.send({ type: 'longer-check-completed', requestId: preflight_sent.request.requestId, check: { answer: 'holds' } });
+        });
+        expect(latest().alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
+        // Starting another manual check while validation is running is refused.
+        act(() => latest().runLongerCheck(1));
+        expect(latest().longer_check_run).toBeNull();
+        // Cancelling validation leaves the clock unchecked and Checking not stuck.
+        act(() => latest().cancel());
+        await validation_promise;
+        expect(latest().longer_check_run).toBeNull();
+        expect(latest().alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
+        expect((await store.get(configKeyOf(config)))!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
+
+        // 5. Start check, then Generate directly -> stops check and ignores late reply.
         act(() => latest().runLongerCheck(1));
         const third_sent = longerCheckRequests().at(-1)!;
         finishGeneration(clocks);
@@ -211,13 +233,16 @@ describe('manual longer stability check in useSimulationWorker', () => {
         expect(latest().alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
     });
 
-    it('keeps no-answer distinct from passed and moves a fallen-short clock down under both models without losing the chosen clock', async () => {
+    it('keeps no-answer distinct from passed, preserves Axiom table order on none/falls_short, and moves a fallen-short clock down under both models without losing the chosen clock', async () => {
         await initialize();
+        // late-stable has fewer wake-ups (100) than prism-best (120) and prism-second (140),
+        // but exceeds the output-wait limit (400 > 300). Axiom table_order places late-stable ahead
+        // of prism-best and prism-second while preferring output-wait-qualified clocks for recommendation.
         const clocks = [
             pricedClock('axiom-best', 50, axiom_counts, { judged_output_wait: 100 }),
             pricedClock('prism-best', 120, prism_counts, { judged_output_wait: 200 }),
             pricedClock('prism-second', 140, third_counts, { judged_output_wait: 250 }),
-            pricedClock('late-stable', 160, third_counts, { judged_output_wait: 400 }),
+            pricedClock('late-stable', 100, third_counts, { judged_output_wait: 400 }),
         ];
         finishGeneration(clocks, config, { answer: 'holds' }, {
             swings: 1,
@@ -228,24 +253,33 @@ describe('manual longer stability check in useSimulationWorker', () => {
             },
         } as unknown as ClockAlternativeContext);
         await flush();
-        expect(latest().alternatives[1].outputSwingQualified).toBe(true);
-        expect(latest().alternatives[2].outputSwingQualified).toBe(true);
-        expect(latest().alternatives[3].outputSwingQualified).toBe(false);
+        const byId = (id: string) => latest().alternatives.findIndex(clock => clock.id === id);
+        const axiomOrderIds = () => rankOrderOf(latest().alternatives, RANKING_MODEL.short_name).map(i => latest().alternatives[i].id);
+        const prismOrderIds = () => rankOrderOf(latest().alternatives, PRISM_RANKING_MODEL.short_name).map(i => latest().alternatives[i].id);
 
-        // Check prism-second -> no answer: kept distinct and never passed.
-        act(() => latest().runLongerCheck(2));
+        expect(latest().alternatives[byId('prism-best')].outputSwingQualified).toBe(true);
+        expect(latest().alternatives[byId('prism-second')].outputSwingQualified).toBe(true);
+        expect(latest().alternatives[byId('late-stable')].outputSwingQualified).toBe(false);
+        const initial_axiom_order = axiomOrderIds();
+        expect(initial_axiom_order.indexOf('late-stable')).toBeLessThan(initial_axiom_order.indexOf('prism-best'));
+        expect(initial_axiom_order.indexOf('prism-best')).toBeLessThan(initial_axiom_order.indexOf('prism-second'));
+
+        // Check prism-second -> no answer: kept distinct, never passed, and does NOT reorder stable Axiom rows!
+        act(() => latest().runLongerCheck(byId('prism-second')));
         const no_answer_req = longerCheckRequests().at(-1)!;
         act(() => {
             no_answer_req.worker.send({ type: 'longer-check-completed', requestId: no_answer_req.request.requestId, check: { answer: 'none' } });
         });
-        expect(latest().alternatives[2].longer_check).toEqual({ answer: 'none' });
-        expect(latest().alternatives[2].assessment.longer_run).toEqual({ answer: 'none' });
-        expect(latest().alternatives[2].verdict).toBe('stable');
+        expect(latest().alternatives[byId('prism-second')].longer_check).toEqual({ answer: 'none' });
+        expect(latest().alternatives[byId('prism-second')].assessment.longer_run).toEqual({ answer: 'none' });
+        expect(latest().alternatives[byId('prism-second')].verdict).toBe('stable');
+        expect(axiomOrderIds()).toEqual(initial_axiom_order);
 
         // Explicitly select prism-best under Prism, run longer check -> falls_short.
+        const prism_best_idx = byId('prism-best');
         act(() => latest().selectDisplayRankingModel(PRISM_RANKING_MODEL.short_name));
-        act(() => latest().selectAlternative(1));
-        expect(latest().selected_alternative_index).toBe(1);
+        act(() => latest().selectAlternative(prism_best_idx));
+        expect(latest().selected_alternative_index).toBe(prism_best_idx);
 
         const loss: RatedClockLoss = {
             start: 'full',
@@ -255,33 +289,35 @@ describe('manual longer stability check in useSimulationWorker', () => {
             items_per_second: 8,
             rate_off_target: -2,
         };
-        act(() => latest().runLongerCheck(1));
+        act(() => latest().runLongerCheck(prism_best_idx));
         const fail_req = longerCheckRequests().at(-1)!;
         act(() => {
             fail_req.worker.send({ type: 'longer-check-completed', requestId: fail_req.request.requestId, check: { answer: 'falls_short', loss } });
         });
 
-        // Remains listed as unstable, moves down under both models, chosen clock stays selected!
-        expect(latest().alternatives[1].verdict).toBe('unstable');
-        expect(latest().alternatives[1].longer_check).toEqual({ answer: 'falls_short', loss });
-        expect(latest().alternatives[1].outputSwingQualified).toBe(false);
-        expect(latest().selected_alternative_index).toBe(1);
-        expect(rankOrderOf(latest().alternatives, RANKING_MODEL.short_name).at(-1)).toBe(1);
-        expect(rankOrderOf(latest().alternatives, PRISM_RANKING_MODEL.short_name).at(-1)).toBe(1);
-        // Under Prism, the new first clock is prism-second which has 'none' (not passed), so no Prism recommendation.
-        expect(rankOrderOf(latest().alternatives, PRISM_RANKING_MODEL.short_name)[0]).toBe(2);
+        // Remains listed as unstable, moves down under both models, chosen clock stays selected,
+        // and late-stable stays ahead of prism-second in Axiom table order!
+        expect(latest().alternatives[prism_best_idx].verdict).toBe('unstable');
+        expect(latest().alternatives[prism_best_idx].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(latest().alternatives[prism_best_idx].outputSwingQualified).toBe(false);
+        expect(latest().selected_alternative_index).toBe(prism_best_idx);
+        expect(axiomOrderIds().at(-1)).toBe('prism-best');
+        expect(axiomOrderIds().indexOf('late-stable')).toBeLessThan(axiomOrderIds().indexOf('prism-second'));
+        expect(prismOrderIds().at(-1)).toBe('prism-best');
+        // Under Prism, the new first clock has 'none' (not passed), so no Prism recommendation.
         expect(latest().recommended_index).toBeNull();
 
         // Reload from store: both orders, unstable status, no-answer status, and chosen clock survive!
         rendered.unmount();
         await initialize();
         expect(await act(() => latest().restoreResultsFor(configKeyOf(config), 'load'))).toBe(true);
-        expect(latest().selected_alternative_index).toBe(1);
-        expect(latest().alternatives[1].verdict).toBe('unstable');
-        expect(latest().alternatives[1].longer_check).toEqual({ answer: 'falls_short', loss });
-        expect(latest().alternatives[2].longer_check).toEqual({ answer: 'none' });
-        expect(rankOrderOf(latest().alternatives, RANKING_MODEL.short_name).at(-1)).toBe(1);
-        expect(rankOrderOf(latest().alternatives, PRISM_RANKING_MODEL.short_name).at(-1)).toBe(1);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('prism-best');
+        expect(latest().alternatives[byId('prism-best')].verdict).toBe('unstable');
+        expect(latest().alternatives[byId('prism-best')].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(latest().alternatives[byId('prism-second')].longer_check).toEqual({ answer: 'none' });
+        expect(axiomOrderIds().at(-1)).toBe('prism-best');
+        expect(axiomOrderIds().indexOf('late-stable')).toBeLessThan(axiomOrderIds().indexOf('prism-second'));
+        expect(prismOrderIds().at(-1)).toBe('prism-best');
     });
 
     it('runs the longer check independently after reload with no active generation state and allows retry after worker failure', async () => {

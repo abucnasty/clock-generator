@@ -71,13 +71,17 @@ export interface KeptEntry {
     pick: KeptPick;
 }
 
-/** Update payload for persisting a manual longer check only to the matching saved generation. */
+/** Atomic single-clock update payload for persisting a manual longer check onto the matching saved generation. */
 export interface MatchingResultUpdate {
     key: string;
     generatedAt: number;
+    stopped: boolean;
     target: { id: string; occurrence?: string; output: string };
-    results: KeptResults;
-    pick: KeptPick;
+    /**
+     * Applies the outcome to the latest stored generation and pick.
+     * Pure and synchronous so an IndexedDB readwrite transaction can run it atomically.
+     */
+    apply: (existing: KeptResults, currentPick: KeptPick) => { results: KeptResults; pick: KeptPick } | null;
     shownAt: number;
 }
 

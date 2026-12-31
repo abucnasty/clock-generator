@@ -91,10 +91,11 @@ export function beginManualLongerCheck(args: {
     nextRequestId: () => number;
     replaceWorker: (worker: Worker) => Worker | undefined;
 }): { pending: PendingLongerCheck; run: LongerCheckRun; request: Extract<WorkerRequest, { type: 'longer-check' }> } | null {
+    if (args.pending_checks.current !== null) return null;
     const clock = args.view.alternatives[args.index];
     const generated_for = args.view.generated_for;
     if (!clock?.finished || !generated_for?.config || !isUncheckedClock(clock)) return null;
-    const picked = pickLongerCheckWorker(args.workers, args.unusable, [...args.busy, args.pending_checks.current?.worker]);
+    const picked = pickLongerCheckWorker(args.workers, args.unusable, args.busy);
     if (!picked) return null;
     const worker = picked.needs_replace ? args.replaceWorker(picked.worker) : picked.worker;
     if (!worker) return null;
@@ -131,14 +132,16 @@ export function beginManualLongerCheck(args: {
 export interface AppliedLongerCheck {
     alternatives: ClockAlternativeView[];
     recommendation: number | null | undefined;
-    axiom_default_index: number | null;
+    axiom_default_index: number | null | undefined;
     pick: KeptPick;
 }
 
 /**
- * Apply one manual longer-check answer to its uniquely matched unchecked clock, recompute Axiom
- * ranks and recommendation for the updated list, and keep any explicit user pick pointing to the
- * same clock. Returns null if the clock no longer matches uniquely or already has an outcome.
+ * Apply one manual longer-check answer to its uniquely matched unchecked clock, preserving
+ * published Axiom ranks for `holds`/`none` and recomputing Axiom table order and preferred
+ * recommendation for `falls_short` using the ordinary planner's rules. Keeps any explicit user
+ * pick pointing to the same clock. Returns null if the clock no longer matches uniquely or already
+ * has an outcome.
  */
 export function applyManualLongerCheck(
     alternatives: readonly ClockAlternativeView[],
@@ -172,29 +175,42 @@ export function applyManualLongerCheck(
     }
 
     const raw = alternatives.map((clock, index) => (index === target_index ? updated : clock));
-    const preferred = raw.some(row => row.outputSwingQualified !== undefined)
-        ? (row: ClockAlternativeView) => row.outputSwingQualified === true
-        : undefined;
-    const axiom_ranked = rankFinishedList(raw, RANKING_MODEL.short_name, preferred);
-    const axiom_ranks: number[] = [];
-    axiom_ranked.order.forEach((index, place) => { axiom_ranks[index] = place + 1; });
-    const axiom_recommended = axiom_ranked.first_index;
-    const axiom_recommendation = axiom_ranked.order.find(index => raw[index].qualification?.qualifies) ?? null;
-
     const has_ordinary = raw.some(row => (row as PublishedClock).ordinary !== undefined);
-    const next_alternatives: ClockAlternativeView[] = has_ordinary
-        ? raw.map((clock, index) => {
-            const published = clock as PublishedClock;
-            if (!published.ordinary) return clock;
-            const ordinary: OrdinaryRow = {
-                ...published.ordinary,
-                rank: axiom_ranks[index],
-                recommended: index === axiom_recommended,
-                recommendation: index === axiom_recommendation,
-            };
-            return { ...clock, ordinary } as ClockAlternativeView;
-        })
-        : raw;
+
+    let next_alternatives: ClockAlternativeView[] = raw;
+    let recommendation: number | null | undefined;
+    let axiom_default_index: number | null | undefined;
+
+    if (check.answer === 'falls_short') {
+        // Compute table order without output-wait preference, then choose preferred separately (matching ordinary planner).
+        const table_order = rankFinishedList(raw, RANKING_MODEL.short_name).order;
+        const axiom_ranks: number[] = [];
+        table_order.forEach((index, place) => { axiom_ranks[index] = place + 1; });
+        const has_output_swing = raw.some(row => row.outputSwingQualified !== undefined);
+        const axiom_recommended = (has_output_swing
+            ? table_order.find(index => raw[index].outputSwingQualified === true)
+            : undefined) ?? table_order[0] ?? null;
+        const axiom_recommendation = (has_output_swing
+            ? table_order.find(index => raw[index].outputSwingQualified === true && raw[index].qualification?.qualifies)
+            : undefined)
+            ?? table_order.find(index => raw[index].qualification?.qualifies)
+            ?? null;
+        next_alternatives = has_ordinary
+            ? raw.map((clock, index) => {
+                const published = clock as PublishedClock;
+                if (!published.ordinary) return clock;
+                const ordinary: OrdinaryRow = {
+                    ...published.ordinary,
+                    rank: axiom_ranks[index],
+                    recommended: index === axiom_recommended,
+                    recommendation: index === axiom_recommendation,
+                };
+                return { ...clock, ordinary } as ClockAlternativeView;
+            })
+            : raw;
+        recommendation = has_ordinary ? axiom_recommendation : undefined;
+        axiom_default_index = axiom_recommended;
+    }
 
     const pick_matches_target = pick !== null
         && pick.id === target.clock_id
@@ -206,8 +222,8 @@ export function applyManualLongerCheck(
 
     return {
         alternatives: next_alternatives,
-        recommendation: has_ordinary ? axiom_recommendation : undefined,
-        axiom_default_index: axiom_recommended,
+        recommendation,
+        axiom_default_index,
         pick: next_pick,
     };
 }

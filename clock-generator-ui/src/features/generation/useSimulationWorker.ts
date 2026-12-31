@@ -134,6 +134,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
      * worker is sent again to the one that takes its place (which holds it until it has loaded the data)
      */
     const replace = useCallback((busy: Worker[]) => {
+        const active_check = longer_check_ref.current;
+        if (active_check && busy.includes(active_check.worker)) { longer_check_ref.current = null; setLongerCheckRun(null); }
         const before = workers_ref.current;
         workers_ref.current = replaceWorkers(before, busy, () => start_worker_ref.current());
         busy.forEach(worker => unusable_workers_ref.current.delete(worker));
@@ -151,7 +153,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             || (needed.includes(worker) && unusable_workers_ref.current.has(worker))));
     }, [replace]);
 
-    /** Cancels any running manual longer check and clears any failure state; the clock stays unchecked. */
     const cancelLongerCheck = useCallback(() => {
         const active = longer_check_ref.current;
         longer_check_ref.current = null;
@@ -159,9 +160,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         if (active) replace([active.worker]);
     }, [replace]);
 
-    const persistLongerCheck = useCallback((update: MatchingResultUpdate) => {
-        void store_ref.current?.updateMatching?.(update);
-    }, []);
+    const persistLongerCheck = useCallback((update: MatchingResultUpdate) => { void store_ref.current?.updateMatching?.(update); }, []);
 
     /** What is on screen, kept for a Cancel and, by its key, for a reload of this tab */
     const setShown = useCallback((shown: ShownResults | null) => {
@@ -550,6 +549,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
+        cancelLongerCheck();
         prepareWorkers(workers_ref.current.slice(0, 1));
         const worker = workers_ref.current[0];
         if (!worker) {
@@ -563,7 +563,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setValidation({ status: 'running', config });
         worker.postMessage({ type: 'validate', requestId: request_id, config } satisfies WorkerRequest);
         return outcome;
-    }, [pending_checks, prepareWorkers]);
+    }, [cancelLongerCheck, pending_checks, prepareWorkers]);
 
     const cancel = useCallback(() => {
         setErrorRecovery(null);

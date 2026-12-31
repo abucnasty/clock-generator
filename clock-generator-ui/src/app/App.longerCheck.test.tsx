@@ -95,27 +95,49 @@ function createCloningIndexedDb() {
             const db = {
                 objectStoreNames: { contains: () => true },
                 close: vi.fn(),
-                transaction(_names: string | string[], mode?: string) {
+                transaction() {
+                    let pending = 0;
+                    let completed = false;
+                    let aborted = false;
+                    const scheduleComplete = () => {
+                        queueMicrotask(() => {
+                            if (pending === 0 && !completed && !aborted) {
+                                completed = true;
+                                tx.oncomplete?.();
+                            }
+                        });
+                    };
                     const tx = {
                         oncomplete: null as (() => void) | null,
                         onabort: null as (() => void) | null,
-                        abort() { queueMicrotask(() => tx.onabort?.()); },
+                        abort() {
+                            if (aborted || completed) return;
+                            aborted = true;
+                            queueMicrotask(() => tx.onabort?.());
+                        },
                         objectStore(name: string) {
                             const map = stores[name];
                             return {
                                 get(key: string) {
+                                    pending++;
                                     const value = map.has(key) ? structuredClone(map.get(key)) : undefined;
                                     const r = { result: value, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
-                                    queueMicrotask(() => r.onsuccess?.());
+                                    queueMicrotask(() => {
+                                        if (!aborted) r.onsuccess?.();
+                                        pending--;
+                                        if (pending === 0) scheduleComplete();
+                                    });
                                     return r;
                                 },
                                 delete(key: string) { map.delete(key); },
                                 put(value: { key: string }) { map.set(value.key, structuredClone(value)); },
                                 openCursor() {
+                                    pending++;
                                     const items = [...map.values()].map(item => structuredClone(item));
                                     let idx = 0;
                                     const r = { result: null as unknown, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
                                     const step = () => {
+                                        if (aborted) return;
                                         if (idx < items.length) {
                                             const value = items[idx++];
                                             r.result = { value, continue: () => queueMicrotask(step) };
@@ -123,7 +145,8 @@ function createCloningIndexedDb() {
                                         } else {
                                             r.result = null;
                                             r.onsuccess?.();
-                                            queueMicrotask(() => tx.oncomplete?.());
+                                            pending--;
+                                            if (pending === 0) scheduleComplete();
                                         }
                                     };
                                     queueMicrotask(step);
@@ -132,7 +155,7 @@ function createCloningIndexedDb() {
                             };
                         },
                     };
-                    if (mode === 'readwrite') queueMicrotask(() => tx.oncomplete?.());
+                    scheduleComplete();
                     return tx;
                 },
             };
@@ -146,6 +169,8 @@ function createCloningIndexedDb() {
 let queryWorker: (query: EngineQuery) => Promise<unknown>;
 let idb_factory = createCloningIndexedDb();
 let shown_marker: string | null = null;
+let hold_validation = false;
+const pending_validations: { reply: () => void }[] = [];
 let coverageDone = () => {};
 let coverage_settled = new Promise<void>(resolve => { coverageDone = resolve; });
 const posted_requests: WorkerRequest[] = [];
@@ -197,7 +222,13 @@ vi.mock('@/worker/engineClient', () => ({
                     queueMicrotask(() => { if (!terminated) port.onmessage?.({ data }); });
                 };
                 if (message.type === 'initialize') send({ type: 'initialized' });
-                if (message.type === 'validate') send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                if (message.type === 'validate') {
+                    if (hold_validation) {
+                        pending_validations.push({ reply: () => send({ type: 'validated', requestId: message.requestId, validation: VALIDATION }) });
+                    } else {
+                        send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                    }
+                }
                 if (message.type === 'plan') {
                     send({
                         type: 'planned', runId: message.runId, primarySignature: 'primary',
@@ -267,6 +298,8 @@ beforeEach(() => {
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(sample_build));
     idb_factory = createCloningIndexedDb();
     shown_marker = null;
+    hold_validation = false;
+    pending_validations.length = 0;
     posted_requests.length = 0;
     pending_manual_checks.length = 0;
     primary_clocks = [];
@@ -451,5 +484,59 @@ describe('manual longer stability check on the results page', () => {
         await user.click(within(header()).getByRole('button', { name: 'Diagnostics' }));
         const dialog = await screen.findByRole('dialog');
         expect(dialog.textContent).toContain('The longer run gave no answer, so this check says nothing about this clock.');
+    });
+
+    it('retires a running manual check immediately when Generate is pressed after reload while validation is held, ignores late replies, and leaves the clock unchecked after Cancel', async () => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 80,
+            blueprint: 'bp-takt',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, deciders: 6, counters: 1 }),
+        });
+        const prism_best = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 140,
+            blueprint: 'bp-euclidean',
+            counts: countsFor({ input_wake_ups: 360, switches: 600, deciders: 1, counters: 1 }),
+        });
+        primary_clocks = [axiom_best, prism_best];
+
+        const user = await openApp();
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+
+        // Reopen after reload (validation starts at 'none'), hold validation, start manual check, then press Generate.
+        cleanup();
+        hold_validation = true;
+        const user2 = await openApp();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
+        await user2.click(screen.getByRole('button', { name: /^Results$/ }));
+        await chooseModel(user2, 'Prism 1.0 (experimental)');
+        const header = () => document.querySelector<HTMLElement>('[data-clock-header]')!;
+
+        await user2.click(within(header()).getByRole('button', { name: 'Run longer check' }));
+        const active_check = pending_manual_checks.at(-1)!;
+        expect(within(header()).getByRole('status').textContent).toContain('Checking');
+
+        // Press Generate while validation is held: manual check retires at once, before runSimulation starts.
+        await user2.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await waitFor(() => expect(active_check.terminated()).toBe(true));
+        expect(pending_validations).toHaveLength(1);
+        expect(within(header()).queryByRole('status')).toBeNull();
+
+        // Late reply from the cancelled manual check is ignored while validation is held.
+        await act(async () => {
+            active_check.sendRaw({ type: 'longer-check-completed', requestId: active_check.request.requestId, check: { answer: 'holds' } });
+        });
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+
+        // Cancel validation: Checking is not stuck and the clock remains unchecked (even after another reload).
+        await user2.click(screen.getByRole('button', { name: /^Cancel$/ }));
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Generate$/ })).toBeTruthy());
+        expect(within(header()).queryByRole('status')).toBeNull();
+        expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
     });
 });

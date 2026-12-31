@@ -171,7 +171,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         updateResults({
             alternatives: applied.alternatives,
             ...(applied.recommendation !== undefined && { recommendation: applied.recommendation }),
-            axiom_default_index: applied.axiom_default_index,
+            ...(applied.axiom_default_index !== undefined && { axiom_default_index: applied.axiom_default_index }),
         });
         const shown = shown_ref.current;
         if (shown && shown.results.generatedFor.key === active.build_key
@@ -179,12 +179,17 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             && shown.results.alternatives === view.alternatives) {
             const next_results = { ...shown.results, alternatives: applied.alternatives };
             setShown({ results: next_results, pick: applied.pick });
+            const target = { id: active.clock_id, occurrence: active.occurrence, output: active.output };
+            const check = response.check;
             persistLongerCheck({
                 key: active.build_key,
                 generatedAt: active.generated_at,
-                target: { id: active.clock_id, occurrence: active.occurrence, output: active.output },
-                results: next_results,
-                pick: applied.pick,
+                stopped: shown.results.stopped,
+                target,
+                apply: (existing, current_pick) => {
+                    const merged = applyManualLongerCheck(existing.alternatives, active, check, current_pick);
+                    return merged ? { results: { ...existing, alternatives: merged.alternatives }, pick: merged.pick } : null;
+                },
                 shownAt: Date.now(),
             });
         }

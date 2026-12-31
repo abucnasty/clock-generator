@@ -121,27 +121,49 @@ function createCloningIndexedDb() {
             const db = {
                 objectStoreNames: { contains: () => true },
                 close: vi.fn(),
-                transaction(_names: string | string[], mode?: string) {
+                transaction() {
+                    let pending = 0;
+                    let completed = false;
+                    let aborted = false;
+                    const scheduleComplete = () => {
+                        queueMicrotask(() => {
+                            if (pending === 0 && !completed && !aborted) {
+                                completed = true;
+                                tx.oncomplete?.();
+                            }
+                        });
+                    };
                     const tx = {
                         oncomplete: null as (() => void) | null,
                         onabort: null as (() => void) | null,
-                        abort() { queueMicrotask(() => tx.onabort?.()); },
+                        abort() {
+                            if (aborted || completed) return;
+                            aborted = true;
+                            queueMicrotask(() => tx.onabort?.());
+                        },
                         objectStore(name: string) {
                             const map = stores[name];
                             return {
                                 get(key: string) {
+                                    pending++;
                                     const value = map.has(key) ? structuredClone(map.get(key)) : undefined;
                                     const r = { result: value, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
-                                    queueMicrotask(() => r.onsuccess?.());
+                                    queueMicrotask(() => {
+                                        if (!aborted) r.onsuccess?.();
+                                        pending--;
+                                        if (pending === 0) scheduleComplete();
+                                    });
                                     return r;
                                 },
                                 delete(key: string) { map.delete(key); },
                                 put(value: { key: string }) { map.set(value.key, structuredClone(value)); },
                                 openCursor() {
+                                    pending++;
                                     const items = [...map.values()].map(item => structuredClone(item));
                                     let idx = 0;
                                     const r = { result: null as unknown, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
                                     const step = () => {
+                                        if (aborted) return;
                                         if (idx < items.length) {
                                             const value = items[idx++];
                                             r.result = { value, continue: () => queueMicrotask(step) };
@@ -149,7 +171,8 @@ function createCloningIndexedDb() {
                                         } else {
                                             r.result = null;
                                             r.onsuccess?.();
-                                            queueMicrotask(() => tx.oncomplete?.());
+                                            pending--;
+                                            if (pending === 0) scheduleComplete();
                                         }
                                     };
                                     queueMicrotask(step);
@@ -158,7 +181,7 @@ function createCloningIndexedDb() {
                             };
                         },
                     };
-                    if (mode === 'readwrite') queueMicrotask(() => tx.oncomplete?.());
+                    scheduleComplete();
                     return tx;
                 },
             };
@@ -213,24 +236,35 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         };
     }
 
-    function withFailedPrismClock(saved: KeptResults): KeptResults {
-        const [axiom_first, prism_first] = saved.alternatives;
-        const failed: ClockAlternativeView = {
-            ...withLongerRun(prism_first, { answer: 'falls_short', loss }),
-            longer_check: { answer: 'falls_short', loss },
-        };
-        const updated = [axiom_first, failed];
-        const axiom_order = rankFinishedList(updated, RANKING_MODEL.short_name).order;
-        const reordered = updated.map((clock, idx) => ({
-            ...clock,
-            ordinary: {
-                ...(clock as ClockAlternativeView & { ordinary: OrdinaryRow }).ordinary,
-                rank: axiom_order.indexOf(idx) + 1,
-                recommended: idx === axiom_order[0],
-                recommendation: idx === axiom_order[0],
-            },
-        }));
-        return { ...saved, alternatives: reordered };
+    function applyCheckToSaved(
+        saved: KeptResults,
+        index: number,
+        outcome: { answer: 'holds' } | { answer: 'falls_short'; loss: RatedClockLoss },
+        current_pick: ReturnType<typeof pickOf>,
+    ) {
+        const before = saved.alternatives[index];
+        const updated_clock: ClockAlternativeView = outcome.answer === 'holds'
+            ? { ...before, longer_check: { answer: 'holds' } }
+            : { ...withLongerRun(before, outcome), longer_check: outcome };
+        const raw = saved.alternatives.map((clock, idx) => (idx === index ? updated_clock : clock));
+        const alternatives = outcome.answer === 'falls_short'
+            ? (() => {
+                const axiom_order = rankFinishedList(raw, RANKING_MODEL.short_name).order;
+                return raw.map((clock, idx) => ({
+                    ...clock,
+                    ordinary: {
+                        ...(clock as ClockAlternativeView & { ordinary: OrdinaryRow }).ordinary,
+                        rank: axiom_order.indexOf(idx) + 1,
+                        recommended: idx === axiom_order[0],
+                        recommendation: idx === axiom_order[0],
+                    },
+                }));
+            })()
+            : raw;
+        const pick = current_pick && current_pick.id === before.id && current_pick.occurrence === occurrenceOf(before) && current_pick.output === outputIdentity(before)
+            ? pickOf(alternatives[index], current_pick.label)
+            : current_pick;
+        return { results: { ...saved, alternatives }, pick };
     }
 
     it('persists passed and unstable manual outcomes through a fresh IndexedDB reload and preserves both orders', async () => {
@@ -243,14 +277,12 @@ describe('persisting manual longer-check outcomes to the matching saved result',
 
         await store.put(initial, initial_pick, 10);
 
-        const failed_results = withFailedPrismClock(initial);
-        const refreshed_pick = pickOf(failed_results.alternatives[1], 'Prism First');
         const update: MatchingResultUpdate = {
             key,
             generatedAt: initial.generatedFor.generatedAt,
+            stopped: initial.stopped,
             target: { id: target_before.id, occurrence: occurrenceOf(target_before), output: outputIdentity(target_before) },
-            results: failed_results,
-            pick: refreshed_pick,
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'falls_short', loss }, current_pick),
             shownAt: 20,
         };
         expect(await store.updateMatching!(update)).toBe(true);
@@ -271,7 +303,79 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect(selectionAfterRun(reopened!.alternatives, entry.pick, 0)).toEqual({ index: 1, pick_gone: false });
     });
 
-    it('persists manual check outcome on a reduced (lean) saved result without losing ranking data', async () => {
+    it('merges separate clock checks from two open tabs on the same saved generation without losing either outcome or order', async () => {
+        const { factory } = createCloningIndexedDb();
+        const seed_store = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const config = makeBuildConfig(1);
+        const generated_for = generatedForOf(config, 3000);
+        const clock_a = makeClock('clock-a', {
+            wake_ups: 60,
+            counts: countsFor({ input_wake_ups: 360, switches: 600, deciders: 1, counters: 1 }),
+            rank: 1,
+            recommended: true,
+            longer_check: { answer: 'unchecked' },
+        });
+        const clock_b = makeClock('clock-b', {
+            wake_ups: 120,
+            counts: countsFor({ input_wake_ups: 360, switches: 1200, deciders: 2, counters: 1 }),
+            rank: 2,
+            recommended: false,
+            longer_check: { answer: 'unchecked' },
+        });
+        const initial: KeptResults = {
+            planner: 'ordinary',
+            ranking_model: ORDINARY_MODEL_VERSION,
+            generatedFor: generated_for,
+            generationAssumptions: { startDependenceRequested: false, complete: true },
+            alternatives: [clock_a, clock_b],
+            pickRule: null,
+            skippedSearches: [],
+            searchedDeeper: false,
+            stopped: false,
+            lean: false,
+        };
+        await seed_store.put(initial, null, 10);
+
+        // Two tabs open the same saved generation concurrently.
+        const tab1 = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const tab2 = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const snap1 = (await tab1.get(generated_for.key))!;
+        const snap2 = (await tab2.get(generated_for.key))!;
+
+        // Tab 1 marks clock A unstable.
+        expect(await tab1.updateMatching!({
+            key: generated_for.key,
+            generatedAt: generated_for.generatedAt,
+            stopped: false,
+            target: { id: snap1.alternatives[0].id, occurrence: occurrenceOf(snap1.alternatives[0]), output: outputIdentity(snap1.alternatives[0]) },
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 0, { answer: 'falls_short', loss }, current_pick),
+            shownAt: 20,
+        })).toBe(true);
+
+        // Tab 2 (still holding its stale pre-update snapshot) passes clock B.
+        expect(await tab2.updateMatching!({
+            key: generated_for.key,
+            generatedAt: generated_for.generatedAt,
+            stopped: false,
+            target: { id: snap2.alternatives[1].id, occurrence: occurrenceOf(snap2.alternatives[1]), output: outputIdentity(snap2.alternatives[1]) },
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'holds' }, current_pick),
+            shownAt: 30,
+        })).toBe(true);
+
+        // Reopen in a fresh store: both outcomes and both Axiom/Prism orders are preserved!
+        const reopened_store = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const reopened = (await reopened_store.get(generated_for.key))!;
+        expect(reopened.alternatives[0].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(reopened.alternatives[0].verdict).toBe('unstable');
+        expect(reopened.alternatives[1].longer_check).toEqual({ answer: 'holds' });
+        expect(reopened.alternatives[1].verdict).toBe('stable');
+        expect(rankOrderOf(reopened.alternatives, RANKING_MODEL.short_name)).toEqual([1, 0]);
+        expect(rankOrderOf(reopened.alternatives, PRISM_RANKING_MODEL.short_name)).toEqual([1, 0]);
+        expect(recommendedIndexOf(reopened.alternatives)).toBe(1);
+        expect(displayedRecommendedIndexOf(reopened.alternatives, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBe(1);
+    });
+
+    it('persists manual check outcome on a reduced (lean) saved result without losing ranking data, and returns false when over cap', async () => {
         const { factory } = createCloningIndexedDb();
         const store = await openResultsStore({ indexedDB: factory }, '1.0.0');
         // Exceed RECORD_BYTES_CAP so initial put saves lean results.
@@ -282,19 +386,12 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect(before_reload?.lean).toBe(true);
 
         const target = huge.alternatives[1];
-        const passed: KeptResults = {
-            ...leanResults(huge),
-            alternatives: [
-                leanResults(huge).alternatives[0],
-                { ...leanResults(huge).alternatives[1], longer_check: { answer: 'holds' } },
-            ],
-        };
         expect(await store.updateMatching!({
             key,
             generatedAt: huge.generatedFor.generatedAt,
+            stopped: huge.stopped,
             target: { id: target.id, occurrence: occurrenceOf(target), output: outputIdentity(target) },
-            results: passed,
-            pick: null,
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'holds' }, current_pick),
             shownAt: 30,
         })).toBe(true);
 
@@ -303,6 +400,31 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect(reloaded?.alternatives[1].longer_check).toEqual({ answer: 'holds' });
         expect(rankOrderOf(reloaded!.alternatives, PRISM_RANKING_MODEL.short_name)).toEqual([1, 0]);
         expect(displayedRecommendedIndexOf(reloaded!.alternatives, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBe(1);
+
+        // If even the lean updated record exceeds RECORD_BYTES_CAP, updateMatching skips writing and returns false.
+        const mem_store = createMemoryResultsStore('1.0.0');
+        const small = twoClockResults(4000, 1);
+        await mem_store.put(small, null, 10);
+        const t = small.alternatives[1];
+        const over_cap_bp = 'x'.repeat(Math.ceil(RECORD_BYTES_CAP / 2) + 1024);
+        expect(await mem_store.updateMatching!({
+            key: small.generatedFor.key,
+            generatedAt: small.generatedFor.generatedAt,
+            stopped: small.stopped,
+            target: { id: t.id, occurrence: occurrenceOf(t), output: outputIdentity(t) },
+            apply: (existing, current_pick) => ({
+                results: {
+                    ...leanResults(existing),
+                    alternatives: [
+                        existing.alternatives[0],
+                        { ...existing.alternatives[1], blueprintString: over_cap_bp, longer_check: { answer: 'holds' } },
+                    ],
+                },
+                pick: current_pick,
+            }),
+            shownAt: 40,
+        })).toBe(false);
+        expect((await mem_store.get(small.generatedFor.key))!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
     });
 
     it('refuses to persist when the saved result is missing, for another build, from a newer generation, or has a different clock identity', async () => {
@@ -311,15 +433,14 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         const newer_run = twoClockResults(2000, 1);
         const other_build = twoClockResults(1000, 2);
         const target = old_run.alternatives[1];
-        const updated_old = withFailedPrismClock(old_run);
 
         // Missing key: never creates an orphan save.
         expect(await store.updateMatching!({
             key: old_run.generatedFor.key,
             generatedAt: old_run.generatedFor.generatedAt,
+            stopped: old_run.stopped,
             target: { id: target.id, occurrence: occurrenceOf(target), output: outputIdentity(target) },
-            results: updated_old,
-            pick: null,
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'falls_short', loss }, current_pick),
             shownAt: 10,
         })).toBe(false);
         expect(store.has(old_run.generatedFor.key)).toBe(false);
@@ -332,9 +453,9 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect(await store.updateMatching!({
             key: old_run.generatedFor.key,
             generatedAt: old_run.generatedFor.generatedAt,
+            stopped: old_run.stopped,
             target: { id: target.id, occurrence: occurrenceOf(target), output: outputIdentity(target) },
-            results: updated_old,
-            pick: null,
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'falls_short', loss }, current_pick),
             shownAt: 30,
         })).toBe(false);
         expect((await store.get(newer_run.generatedFor.key))!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
@@ -343,9 +464,9 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect(await store.updateMatching!({
             key: newer_run.generatedFor.key,
             generatedAt: newer_run.generatedFor.generatedAt,
+            stopped: newer_run.stopped,
             target: { id: target.id, occurrence: occurrenceOf(target), output: 'wrong-output-identity' },
-            results: withFailedPrismClock(newer_run),
-            pick: null,
+            apply: (existing, current_pick) => applyCheckToSaved(existing, 1, { answer: 'falls_short', loss }, current_pick),
             shownAt: 40,
         })).toBe(false);
         expect((await store.get(newer_run.generatedFor.key))!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
