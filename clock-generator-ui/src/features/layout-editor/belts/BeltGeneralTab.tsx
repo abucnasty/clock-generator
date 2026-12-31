@@ -278,7 +278,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
                         {output_end_stated !== undefined && (
                             <BeltOverrideFooter
                                 status_id={output_status_id}
-                                calc_text={is_unpaired_entrance ? 'Drain' : null}
+                                calc_text={calculated?.output_end == null ? null : OUTPUT_END_LABELS[calculated.output_end]}
                                 onReset={() => edit(stateEdit([entity.entity_number], { output_end: undefined }))}
                             />
                         )}

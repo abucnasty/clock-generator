@@ -31,6 +31,7 @@ export interface StatedLane {
 /** Calculated values behind stated belt and lane fields, keyed by belt line (`first` piece entity number). */
 export interface CalculatedBelt {
     flow_direction?: 0 | 4 | 8 | 12 | null;
+    output_end?: 'drain' | 'shut' | null;
     stack_size?: Readonly<Partial<Record<LaneNumber, number | null>>>;
     supply_rate?: Readonly<Partial<Record<LaneNumber, number | null>>>;
     lane_end?: Readonly<Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>>;
@@ -156,6 +157,18 @@ export function calculatedBeltsOf(read: LayoutBuildRead | null): ReadonlyMap<num
             else if (item.field === 'lane_end') entry.lane_end = { ...entry.lane_end, [lane]: item.calculated.value ?? null };
             else if (item.field === 'sharing') entry.sharing = { ...entry.sharing, [lane]: item.calculated.value ?? null };
             else entry.secondary_setpoint = { ...entry.secondary_setpoint, [lane]: item.calculated.value ?? null };
+        }
+    }
+    return result;
+}
+
+/** Calculated `output_end` values behind stated underground entrances, read strictly from `read.stated` and keyed by entity number. */
+export function calculatedOutputEndsOf(read: LayoutBuildRead | null): ReadonlyMap<number, 'drain' | 'shut' | null> {
+    const result = new Map<number, 'drain' | 'shut' | null>();
+    if (read === null) return result;
+    for (const item of read.stated) {
+        if (item.field === 'output_end' && item.calculated.kind === 'calculated') {
+            result.set(item.entity_number, item.calculated.value ?? null);
         }
     }
     return result;

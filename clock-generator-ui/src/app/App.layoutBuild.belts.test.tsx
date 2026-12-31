@@ -785,11 +785,16 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
     await openTab('Lanes');
     const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
 
-    // Supply rate: type 15 over 12, click Reset (mousedown prevents blur commit) -> 1 Undo returns straight to 12
+    // Supply rate: type 15 over 12, click Reset (real uncancelled mousedown -> focus -> mouseup -> click) -> 1 Undo returns straight to 12
     const supply = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
-    await act(async () => { fireEvent.change(supply, { target: { value: '15' } }); });
     const reset_supply = within(document.getElementById('layout-override-belt-lane-1-supply_rate') as HTMLElement).getByRole('button', { name: 'Reset' });
-    await act(async () => { fireEvent.mouseDown(reset_supply); fireEvent.click(reset_supply); });
+    await act(async () => { (supply as HTMLElement).focus(); fireEvent.change(supply, { target: { value: '15' } }); });
+    await act(async () => {
+        expect(fireEvent.mouseDown(reset_supply)).toBe(true);
+        reset_supply.focus();
+        fireEvent.mouseUp(reset_supply);
+        fireEvent.click(reset_supply);
+    });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBeUndefined();
     await act(async () => { now().undo(); });
@@ -798,9 +803,14 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
 
     // Secondary setpoint: type 15 over 12, click Clear -> 1 Undo returns straight to 12
     const sec = lane1().getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 1' });
-    await act(async () => { fireEvent.change(sec, { target: { value: '15' } }); });
     const clear_sec = lane1().getByRole('button', { name: 'Clear' });
-    await act(async () => { fireEvent.mouseDown(clear_sec); fireEvent.click(clear_sec); });
+    await act(async () => { (sec as HTMLElement).focus(); fireEvent.change(sec, { target: { value: '15' } }); });
+    await act(async () => {
+        expect(fireEvent.mouseDown(clear_sec)).toBe(true);
+        clear_sec.focus();
+        fireEvent.mouseUp(clear_sec);
+        fireEvent.click(clear_sec);
+    });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBeUndefined();
     await act(async () => { now().undo(); });
@@ -808,7 +818,69 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
     expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBe(12);
 });
 
-it('commits each typed field draft on Mark as empty through the page and reloads (full 3x8 matrix runs in BeltDraftBlur.test.tsx)', async () => {
+it('saves a valid typed draft before another field Reset/Clear/Remove and before its own holder link, and reloads', async () => {
+    const pressReal = (target: HTMLElement) => {
+        expect(fireEvent.mouseDown(target)).toBe(true);
+        target.focus();
+        fireEvent.mouseUp(target);
+        fireEvent.click(target);
+    };
+    const base = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1 holds statements
+        at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }), // 2 selected
+        at('stack-inserter', 1.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 3.5),
+    ], setValues([4], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, {
+        lane_1: { item: itemRef('iron-plate'), stack_size: 2, supply_rate: 12, export_rate: 12, lane_end: 'infinite' },
+        lane_2: { item: null },
+    }));
+    const now = await openBuild({ ...base, setpoint: { ...base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } });
+    await selectEntity(now, 2);
+    await openTab('Lanes');
+    const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+
+    // Case 1: supply 12 -> 15, then click another field's Reset (stack), Clear (secondary setpoint), and Remove (unused lane end)
+    const supply = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
+    const stack_reset = within(document.getElementById('layout-override-belt-lane-1-stack_size') as HTMLElement).getByRole('button', { name: /Reset/ });
+    await act(async () => { (supply as HTMLElement).focus(); fireEvent.change(supply, { target: { value: '15' } }); });
+    await act(async () => { pressReal(stack_reset); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number; stack_size?: number }>)['1']?.supply_rate).toBe(15);
+    expect((savedEntity(1).lanes as Record<string, { stack_size?: number }>)['1']?.stack_size).toBeUndefined();
+
+    // Also Remove on unused lane_end and Clear on secondary setpoint
+    const supply2 = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
+    const end_remove = within(document.getElementById('layout-override-belt-lane-1-lane_end') as HTMLElement).getByRole('button', { name: 'Remove' });
+    await act(async () => { (supply2 as HTMLElement).focus(); fireEvent.change(supply2, { target: { value: '16' } }); });
+    await act(async () => { pressReal(end_remove); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(16);
+    expect((savedEntity(1).lanes as Record<string, { lane_end?: string }>)['1']?.lane_end).toBeUndefined();
+
+    const supply3 = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
+    const sec_clear = within(document.getElementById('layout-override-belt-lane-1-secondary_setpoint') as HTMLElement).getByRole('button', { name: 'Clear' });
+    await act(async () => { (supply3 as HTMLElement).focus(); fireEvent.change(supply3, { target: { value: '17' } }); });
+    await act(async () => { pressReal(sec_clear); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(17);
+    expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBeUndefined();
+
+    // Case 2: stack 2 on tile #1, select #2, type 3, click stack's own "Held by tile #1" link -> selection moves to #1, reload gives 3 and supply 17
+    await act(async () => { now().undo(); now().undo(); now().undo(); now().undo(); now().undo(); now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const stack_box = within(document.getElementById('layout-override-belt-lane-1-stack_size') as HTMLElement);
+    const stack_input = stack_box.getByRole('spinbutton', { name: 'Stack size, Belt 1, lane 1' });
+    const stack_holder = stack_box.getByRole('button', { name: 'tile #1' });
+    await act(async () => { (stack_input as HTMLElement).focus(); fireEvent.change(stack_input, { target: { value: '3' } }); });
+    await act(async () => { pressReal(stack_holder); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(now().selected?.entity_number).toBe(1);
+    await reloadPage();
+    expect((savedEntity(1).lanes as Record<string, { stack_size?: number }>)['1']?.stack_size).toBe(3);
+});
+
+it('commits each typed field draft on Mark as empty through the page and reloads (exhaustive control matrix runs in BeltDraftBlur.test.tsx)', async () => {
     const pressLikeBrowser = (input: Element, target: Element) => {
         const down_not_cancelled = fireEvent.mouseDown(target);
         if (down_not_cancelled || document.activeElement !== input) fireEvent.blur(input);

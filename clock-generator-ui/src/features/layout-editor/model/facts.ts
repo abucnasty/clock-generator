@@ -7,7 +7,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { editedTo } from '@/utils/configForm/layoutForm';
 import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
-import { beltStatementsIn, calculatedBeltsOf, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type CalculatedBelt, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
+import { beltStatementsIn, calculatedBeltsOf, calculatedOutputEndsOf, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type CalculatedBelt, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { recordsIn, stateEdit } from './statements';
 
@@ -240,6 +240,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => groups_by_key.get(key)?.entities ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
     const calculated_belts = calculatedBeltsOf(read);
+    const calculated_output_ends = calculatedOutputEndsOf(read);
     const line_of_tile = new Map((read?.belt_tiles ?? []).map(({ entity_number, line }) => [entity_number, line]));
     const unpaired_output_entrances = new Set(read?.build.layout.unpaired_output_entrances ?? []);
     const beacons = read?.beacons ?? [];
@@ -282,7 +283,10 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         speedPartsOf: ({ kind, id }) => speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null,
         calculatedBeltOf: ({ entity_number }) => {
             const line = line_of_tile.get(entity_number);
-            return line === undefined ? null : calculated_belts.get(line) ?? null;
+            const by_line = line === undefined ? undefined : calculated_belts.get(line);
+            const output_end = calculated_output_ends.get(entity_number);
+            if (by_line === undefined && output_end === undefined) return null;
+            return { ...by_line, ...(output_end !== undefined && { output_end }) };
         },
         unpaired_output_entrances,
     };

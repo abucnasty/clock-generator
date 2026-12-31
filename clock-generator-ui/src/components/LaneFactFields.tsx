@@ -1,5 +1,5 @@
 import { Box, Button, Chip, FormControlLabel, Radio, RadioGroup, Typography, type SxProps, type Theme } from '@mui/material';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type FocusEvent, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { rateDecimal, type LaneEnd, type LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
@@ -130,7 +130,7 @@ export function LaneSharingField({ value, engine_sharing, owner_name, onChange, 
  * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
  * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
  */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', field_disabled, placeholder, shrink_label, sx, draft: kept, onDraftChange }: {
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', field_disabled, placeholder, shrink_label, sx, draft: kept, onDraftChange, shouldDropDraftOnBlur }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
@@ -148,6 +148,8 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
     draft?: { text: string; error: string | null } | null;
     /** Each change of the kept entry; null once it is saved or taken back */
     onDraftChange?: (draft: { text: string; error: string | null } | null) => void;
+    /** When leaving the field for this control (e.g. its own Reset or Clear), discard the draft instead of committing it */
+    shouldDropDraftOnBlur?: (event: FocusEvent<HTMLInputElement>) => boolean;
 }) {
     const [local, setLocal] = useState<{ text: string; previous: number | undefined; committed: boolean } | null>(null);
     const controlled = onDraftChange !== undefined;
@@ -179,8 +181,12 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
             text: current?.text,
             value: current ? rate : undefined,
             onChange: text => setDraft({ text, previous: value, committed: false }),
-            onBlur: () => {
+            onBlur: event => {
                 if (!current) return;
+                if (shouldDropDraftOnBlur?.(event)) {
+                    setDraft(null);
+                    return;
+                }
                 if (problem) setDraft({ ...current, committed: true });
                 else save(rate);
             },
