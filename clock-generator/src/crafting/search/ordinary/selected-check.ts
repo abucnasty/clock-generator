@@ -2,6 +2,7 @@
 // with the clocks it holds, so that both always list the same clocks.
 import type { ClockAlternativeRun } from "../../alternatives/alternatives-types";
 import type { LongerRunResult } from "../../trial/selected-clock-check";
+import { replaceClockInRuns } from "../../generate/tighten-selected-task";
 import { eachRun } from "../rank";
 
 export const CHECK_SELECTED_MAKER = "check-selected";
@@ -10,9 +11,10 @@ export const CHECK_SELECTED_LABEL = "Check the selected clock over a longer run"
 /**
  * `marked`: the clock at `offset` of a slot's run (`rowsOf`) did not pass. `untightened`: the runs go back to what they were before the
  * tightening. `neighbour`: the clock at `index` of the step of neighbour-clocks.ts takes the slot of Coordinated Sources.
+ * `displaced`: the shortened clock of displaced-clock.ts takes the place of the clock it was made from.
  */
 export type CheckChange = { kind: "marked"; slot: number; offset: number; longer_run: LongerRunResult } | { kind: "untightened" }
-    | { kind: "neighbour"; slot: number; index: number };
+    | { kind: "neighbour"; slot: number; index: number } | { kind: "displaced"; slot: number; offset: number };
 
 /** Every clock of a run, in the order the planner's listing counts their offsets */
 export function rowsOf<T>(run: ClockAlternativeRun<T> | null): T[] {
@@ -38,9 +40,11 @@ export interface CheckedRuns<T> {
     untightened?: (ClockAlternativeRun<T> | null)[];
     /** The clocks of the step of neighbour-clocks.ts, in the order its answer has them */
     neighbours?: readonly ClockAlternativeRun<T>[];
+    /** The clock of the step of displaced-clock.ts */
+    displaced?: ClockAlternativeRun<T> | null;
 }
 
-export function followChange<T>({ runs, untightened, neighbours }: CheckedRuns<T>, change: CheckChange, mark: (clock: T, longer_run: LongerRunResult) => T,
+export function followChange<T>({ runs, untightened, neighbours, displaced }: CheckedRuns<T>, change: CheckChange, mark: (clock: T, longer_run: LongerRunResult) => T,
     position: (slot: number) => number = slot => slot): CheckedRuns<T> {
     if (change.kind === "untightened") {
         if (untightened === undefined) throw Error("No clock was tightened");
@@ -54,5 +58,10 @@ export function followChange<T>({ runs, untightened, neighbours }: CheckedRuns<T
     }
     const run = runs[index];
     if (!run) throw Error("Missing source run for a checked clock");
+    if (change.kind === "displaced") {
+        if (!displaced) throw Error("The displaced clock was not made");
+        const replaced = rowsOf(run)[change.offset];
+        return { runs: replaceClockInRuns(runs, displaced, clock => clock === replaced) };
+    }
     return { runs: runs.map((it, i) => i === index ? markIn(run, change.offset, change.longer_run.answer === "falls_short", clock => mark(clock, change.longer_run)) : it), untightened, neighbours };
 }

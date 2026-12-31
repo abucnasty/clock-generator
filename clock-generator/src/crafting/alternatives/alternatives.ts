@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, rowsOf, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -17,7 +17,7 @@ import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclock
 import { freshRunBackend, currentRunMemo, SimulatorExecutionError } from '../plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from '../plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from '../run-log/maker-log';
-import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from '../generate/tighten-selected-task';
+import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from '../run-log/maker-log-events';
 import { withStartPhaseProof } from '../trial/trial-core';
@@ -521,8 +521,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     };
     let untightened: typeof runs | undefined;
     let neighbours: ClockAlternativeRun[] | undefined;
+    let displaced: ClockAlternativeRun | null | undefined;
     const settle = () => {
-        ({ runs, untightened } = settleChecks({ runs, untightened, neighbours }, position, clock => {
+        ({ runs, untightened } = settleChecks({ runs, untightened, neighbours, displaced }, position, clock => {
             current_step = CHECK_SELECTED_LABEL;
             report();
             return checkSelectedOnBuild(config, clock, options);
@@ -651,6 +652,15 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (finding || options.search_stage === "improve") noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "this stage leaves clocks untightened");
     else if (currentRegionScope() === undefined && open) noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "layer 2 does no tightening: tightening belongs to Optimize");
     else if (currentRegionScope() === undefined) {
+        const shorten = (input: TightenSelectedInput, original: ClockAlternative) => {
+            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined },
+                primaryExportBlueprint(original.result).entities.length, model));
+            // the clock tightening puts in place of the original: the original stays in the staged pool
+            if (tightened !== null && stagedCaptureOn()) for (const clock of tightened.alternatives) {
+                captureForStaged({ kind: "tightened", maker: TIGHTEN_SELECTED_MAKER, signature: tightened.signature, clock, replaces: original });
+            }
+            return tightened;
+        };
         const tighten = (again: boolean): void => {
             const combined = listedForFind(runs, pass, model, false);
             const selected = combined.alternatives[combined.selected_index];
@@ -659,23 +669,12 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
                 return;
             }
-            const input = task.input;
-            const original = selected.result;
-            const count = primaryExportBlueprint(original).entities.length;
-            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model));
+            const tightened = shorten(task.input, selected);
             if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
-            if (tightened !== null && stagedCaptureOn()) {
-                // the clock tightening puts in place of the selected one: the selected clock stays in the staged pool
-                for (const clock of tightened.alternatives) {
-                    captureForStaged({ kind: "tightened", maker: TIGHTEN_SELECTED_MAKER, signature: tightened.signature, clock, replaces: selected });
-                }
-            }
-            if (tightened !== null) {
-                const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) {
-                    withoutFindPreview(() => reportClockArrival(tightened, onArrival));
-                    untightened = runs;
-                }
+            const replaced = tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, selected);
+            if (replaced !== runs) {
+                withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                untightened = runs;
                 runs = replaced;
             }
             reply(task, tightened);
@@ -685,13 +684,21 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         // the check refused the tightened clock, and the planner asks for a second tightening with each step checked
         tighten(true);
         settle();
+        const other = pending(DISPLACED_CLOCK_MAKER);
+        if (other?.displaced !== undefined && other.input !== undefined) {
+            current_step = DISPLACED_CLOCK_LABEL;
+            report();
+            displaced = shorten(other.input, rowsOf(runs[position(other.displaced.slot)])[other.displaced.offset]);
+            reply(other, displaced);
+            settle();
+            if (state.displaced?.clocks.outcomes[0]?.outcome === "taken") withoutFindPreview(() => reportClockArrival(displaced!, onArrival));
+        }
         const task = pending(NEIGHBOUR_CLOCKS_MAKER);
         if (task?.neighbours === undefined) noteSlot(NEIGHBOUR_CLOCKS_MAKER, "inapplicable", "no other setting of Coordinated Sources can save wakeups of the selected clock");
         else {
-            const input = task.neighbours;
             current_step = NEIGHBOUR_CLOCKS_LABEL;
             report();
-            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, input, options));
+            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, task.neighbours!, options));
             noteSlot(NEIGHBOUR_CLOCKS_MAKER, "attempted", null, neighbours.length > 0);
             reply(task, null, undefined, { neighbours });
         }
