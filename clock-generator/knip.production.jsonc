@@ -112,6 +112,8 @@
     // pathSharingOf: only tests read it
     "src/import/geometry.ts": ["exports"],
     // simulatedWakeUpsByStart: only tests read it
-    "src/verification/simulated-recording.ts": ["exports"]
+    "src/verification/simulated-recording.ts": ["exports"],
+    // clockProofReplayOf and restoreClockProofReplay: only tests read them
+    "src/crafting/assessment/proof-ledger.ts": ["exports"]
   }
 }

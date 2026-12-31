@@ -185,7 +185,6 @@
  "src/crafting/search/verification/ordinary-plan.test.ts",
  "src/crafting/search/verification/recovery-rules-agree.test.ts",
  "src/crafting/search/verification/worker-controls.test.ts",
- "src/crafting/search/verification/worker-rounded.test.ts",
  "src/crafting/sequence/compact-history.test.ts",
  "src/crafting/sequence/container-output.test.ts",
  "src/crafting/sequence/cycle/destroyed-target.test.ts",

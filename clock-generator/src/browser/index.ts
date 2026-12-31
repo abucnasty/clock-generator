@@ -411,7 +411,7 @@ export type { TickLedgerRow, TickStage } from "../crafting/run-log/tick-ledger";
 export { outputSwingLimitOf } from "../crafting/plan/output-swing-limit";
 export { evenOutputSwings, outputArmsOf } from "../crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/generate/output-swing-pass";
-export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay, ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
+export { ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
 export type {
     RecoveryFailure,
     ReturnWitness,

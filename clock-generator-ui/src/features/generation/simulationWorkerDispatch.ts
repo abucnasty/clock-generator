@@ -1,13 +1,13 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, coordinatedSourcesInputOf, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
+import { endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import type { FinishedProof, Generation, ResultsView } from './simulationWorkerState';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export interface DispatchDeps {
@@ -15,7 +15,6 @@ export interface DispatchDeps {
     results_view_ref: MutableRefObject<ResultsView>;
     display_model_ref: MutableRefObject<RankingModelId>;
     generation_ref: MutableRefObject<Generation | null>;
-    deeper_source_ref: MutableRefObject<DeeperSearchSource | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
     workers_ref: MutableRefObject<Worker[]>;
@@ -30,10 +29,10 @@ export interface DispatchDeps {
 }
 
 function dispatchTask(generation: Generation, task: ClockAlternativeTask,
-    build: (base: ReturnType<typeof generationRequest>) => WorkerRequest, can_reuse = false): void {
+    build: (base: ReturnType<typeof generationRequest>) => WorkerRequest): void {
     const worker = generation.idle.pop()!;
     generation.running.set(worker, task);
-    worker.postMessage(build(generationRequest(generation, worker, can_reuse)));
+    worker.postMessage(build(generationRequest(generation, worker)));
 }
 
 /** Publishes the updated listing and continues dispatching; releases `worker` back to the idle pool when given. */
@@ -50,7 +49,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
-        results_view_ref, display_model_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, display_model_ref, generation_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
@@ -115,19 +114,13 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.find_pass++;
             generation.find_note = undefined;
             user_selection_ref.current = null;
-            generation.task_assessments.clear();
-            generation.reused_pass = undefined;
             generation.plan_wait = next;
             generation.plan_listing = listing;
-            if (reusePlan(generation, progress_store)) {
-                continueGeneration(deps, generation, worker);
-                return;
-            }
             generation.planner = worker;
             reportProgress(progress_store, generation);
             // A synchronous progress listener may have cancelled or replaced this run.
             if (!stillCurrent()) return;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true),
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker),
                 outputSwingWait: next, outputSwingListing: listing,
                 findPreviewPass: generation.find_pass } satisfies WorkerRequest);
             return;
@@ -171,17 +164,6 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             continue;
         }
         const assessment = taskAssessmentOf(input);
-        const kept = generation.reused_pass?.tasks.get(task.id);
-        const can_reuse = canCaptureReplay(task);
-        if (!fillsAreObserved() && can_reuse && kept
-            && reuseTask(generation, task, kept.response, assessment, kept.assessment, kept.find_confirmation)) {
-            reportProgress(progress_store, generation, task);
-            generation.done.add(task.id);
-            generation.completed++;
-            continueGeneration(deps, generation);
-            return;
-        }
-        if (generation.capture !== undefined) generation.task_assessments.set(task.id, assessment);
         dispatchTask(generation, task, base => ({
             type: 'task', ...base,
             context: generation.context!,
@@ -194,7 +176,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
-        }), can_reuse);
+        }));
     }
     if (search.status !== 'complete' || generation.tickets.size > 0 || generation.running.size > 0 || generation.primary_pending) {
         reportProgress(progress_store, generation);
@@ -208,7 +190,6 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const deferred = generation.finding ? search.omissions
         .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
-    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {
@@ -233,13 +214,9 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const proof_clock = made[axiom_picked];
     const identity = proofRequested(generation.config, {}) ? proof_clock?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
-    const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
-    const ledger = proof_clock?.assessment.proof_ledger;
-    const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
-    const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);
     endCore(generation, workers_ref.current, 'done', owner);
-    if (identity !== undefined && proof_worker !== undefined && proof_clock !== undefined) {
-        finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!, output: outputIdentity(proof_clock) };
-        proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
+    if (identity !== undefined && owner !== undefined && proof_clock !== undefined) {
+        finished_proof_ref.current = { worker: owner, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!, output: outputIdentity(proof_clock) };
+        owner.postMessage({ type: 'priced-proof', runId: generation.run_id, identity } satisfies WorkerRequest);
     }
 }

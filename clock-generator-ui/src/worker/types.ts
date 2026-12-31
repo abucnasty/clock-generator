@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -66,45 +66,21 @@ export interface ProofIdentity {
 export const proofIdentityKey = (identity: ProofIdentity): string => JSON.stringify(identity);
 
 
+export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity): boolean {
+    return a?.id === b.id && a.clock_sha256 === b.clock_sha256;
+}
+
+
 export function proofClocksOf(run: ClockAlternativeRunView | null): ClockAlternativeView[] {
     if (run === null) return [];
     return [...run.alternatives, ...Object.values(run.merged_windows ?? {}), ...(run.also ?? []).flatMap(proofClocksOf)];
 }
 
 
-/** Check that a saved proof replay carries a valid identity, full recipe array and one-copy pilot recovery row. */
-export function validProofReplay(
-    clock_id: string,
-    ledger: ClockAlternativeView['assessment']['proof_ledger'],
-    identity: ProofIdentity | undefined,
-    recipes: import('clock-generator/browser').ClockProofReplay | undefined,
-): boolean {
-    if (!ledger || !identity || identity.id !== clock_id || typeof identity.clock_sha256 !== 'string'
-        || !identity.clock_sha256.trim() || !Array.isArray(recipes) || recipes.length !== ledger.length) return false;
-    return ledger.some((part, i) => {
-        const recipe = recipes[i];
-        return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
-            && part.copies_run === undefined && !!recipe && 'witness' in recipe && typeof recipe.witness === 'boolean'
-            && typeof recipe.request === 'string' && recipe.request.length > 0;
-    });
-}
-
-
-/** Unpriced inputs indexed in the same order as proofClocksOf, for a later Search deeper. */
-export type ProofReplays = Record<number, {
-    identity: ProofIdentity;
-    recipes: import('clock-generator/browser').ClockProofReplay;
-}>;
-
-
 export interface PricedProofRequest {
     type: 'priced-proof';
     runId: number;
     identity: ProofIdentity;
-    replay?: {
-        ledger: NonNullable<ClockAlternativeView['assessment']['proof_ledger']>;
-        recipes: import('clock-generator/browser').ClockProofReplay;
-    };
 }
 
 
@@ -114,11 +90,11 @@ interface FindObservationRequest {
 }
 
 
-type Protocol = Pick<OrdinaryBinding, 'engine' | 'model' | 'rows' | 'plan' | 'wait'>;
 export type DispatchTicket = OrdinaryTicket & { dispatch?: number };
 interface GenerationTicket { ticket?: DispatchTicket }
-interface Completion extends GenerationTicket {
-    resumeEvidence?: { saved: Protocol; deeper?: Protocol };
+
+export function ticketOf({ ticket }: GenerationTicket): GenerationTicket {
+    return ticket === undefined ? {} : { ticket };
 }
 
 interface GenerationRequest extends GenerationTicket {
@@ -128,7 +104,6 @@ interface GenerationRequest extends GenerationTicket {
     streamLogs: boolean;
     /** Forward fill observations only while the page has a subscriber. */
     streamFills?: true;
-    keepProofReplay?: true;
 }
 
 
@@ -353,8 +328,7 @@ export interface PlannedResponse extends GenerationTicket {
 }
 
 
-export interface PrimaryCompletedResponse extends Completion {
-    proofReplays?: ProofReplays;
+export interface PrimaryCompletedResponse extends GenerationTicket {
     type: 'primary-completed';
     runId: number;
     primary: ClockAlternativeRunView | null;
@@ -365,8 +339,7 @@ export interface PrimaryCompletedResponse extends Completion {
 }
 
 
-export interface TaskCompletedResponse extends Completion {
-    proofReplays?: ProofReplays;
+export interface TaskCompletedResponse extends GenerationTicket {
     type: 'task-completed';
     runId: number;
     taskId: string;

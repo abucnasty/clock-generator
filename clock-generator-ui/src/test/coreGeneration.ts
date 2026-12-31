@@ -57,7 +57,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         const reply = answer.find(it => it.type === 'task-completed');
         const counts = answer.find(it => it.type === 'core-counts')?.counts;
         if (!reply || reply.runId !== plan.runId || reply.taskId !== task.id ||
-            !settleSlot(search, task.id, reply.run, counts, reply.smallerTimeStudy, false, reply.smallerTimeStudyAllowance, undefined, reply))
+            !settleSlot(search, task.id, reply.run, counts, reply.smallerTimeStudy, reply.smallerTimeStudyAllowance, undefined, reply))
             throw new Error(`Unexpected response for ${task.id}`);
         runs[next.slot] = reply.run;
         parts[next.slot] = reply.compositionParts;
@@ -198,7 +198,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
-                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, false, undefined, reply.check, reply))
+                !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, undefined, reply.check, reply))
                 throw new Error(`Unexpected response for ${ticket.id}`);
         }
         if (search.status !== 'complete' || !search.result)

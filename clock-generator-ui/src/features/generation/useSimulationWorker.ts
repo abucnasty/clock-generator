@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, RANKING_MODEL, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, type RankingModelId } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, RANKING_MODEL, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, type RankingModelId } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -17,10 +17,9 @@ import { fullClockName, pendingClockName } from '@/utils/strategyNames';
 import { afterCancel, keyToShow, ordinaryResults, type MatchingResultUpdate, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/features/results/storage/keptResults';
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
-import { buildKeptResults, axiomDefaultOf, buildPublishedListing, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
+import { buildKeptResults, axiomDefaultOf, buildPublishedListing, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import type { FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { beginManualLongerCheck, failedLongerCheckRun, type LongerCheckRun, type PendingLongerCheck } from './manualLongerCheck';
-import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
 
@@ -73,7 +72,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const unusable_workers_ref = useRef(new Set<Worker>());
     const generation_ref = useRef<Generation | null>(null);
     const data_ref = useRef<string>('');
-    const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
     const finished_proof_ref = useRef<FinishedProof | null>(null);
@@ -314,7 +312,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
         user_selection_ref.current = null;
-        deeper_source_ref.current = undefined;
         setError(message);
         setErrorRecovery(recovery ?? null);
         progress_store.set(null);
@@ -325,7 +322,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     // Dispatch and replies share one set of run refs and publishers; replies also read the check and log setters.
     const generation_deps = useMemo<ResponseDeps>(() => ({
         endRunWithError,
-        results_view_ref, display_model_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, display_model_ref, generation_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
         run_id_ref, shown_ref, pending_checks, longer_check_ref, setLongerCheckRun, setShown, persistLongerCheck, setValidation, setError, setErrorRecovery, setLogs,
@@ -447,7 +444,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             // Generation runs in a pool of workers; the names and recipes for the forms come from the query worker
             terminateWorkers();
             data_ref.current = '';
-            deeper_source_ref.current = undefined;
             setStartup(NOT_STARTED);
             loadFactorioData().then(() => done('data_loaded'), () => {});
             const pool = Array.from({ length: workerPoolSize() }, () => startWorker(false));
@@ -483,7 +479,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const retiring = generation_ref.current;
         if (retiring) {
             generation_ref.current = null;
-            deeper_source_ref.current = undefined;
             withdrawFindPreviews(retiring, 'replaced');
             retiring.attempt?.stop('edit');
             replace(busyWorkersOf(workers_ref.current, retiring));
@@ -506,12 +501,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const run = planGenerationRun(original, search_deeper);
         const engine_config = run.engine_config;
         const rule = pickRuleOf(engine_config);
-        const source = deeper_source_ref.current;
-        // Saved slots have no fill rows. An observer needs each slot's worker to run again.
-        const resume = !retiring && search_deeper && !fillsAreObserved() && !generation_ref.current && source !== undefined && source.generated_for.key === run.generated_for.key
-            && source.data_revision === data_ref.current && JSON.stringify(source.original) === JSON.stringify(original)
-            && source.generated_for === results_view_ref.current.generated_for ? source : undefined;
-        if (resume === undefined) deeper_source_ref.current = undefined;
         restore_token_ref.current = null;
         // the build is accepted: an Undo of a replace is not offered any more, so what it set aside goes
         dropped_ref.current = null;
@@ -528,25 +517,19 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setFindPreviews([]);
         const generation: Generation = {
             original, data_revision: data_ref.current, tickets: new Map(),
-            finding: find && !run.searched_deeper, run_id, find_pass: 0, followed_changes: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
+            finding: find && !run.searched_deeper, run_id, find_pass: 0, followed_changes: 0, find_confirmed: new Set(), find_confirmed_listed: false,
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, tasks: [], waiting: [], skipped: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
-            capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
-            resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
+            plan_wait: undefined, plan_listing: undefined,
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
         generation_ref.current = generation;
-        if (reusePlan(generation, progress_store)) {
-            generation.idle = [...workers_ref.current];
-            continueGeneration(generation_deps, generation);
-        } else {
-            generation.planner = worker;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
-        }
-    }, [cancelLongerCheck, find, without_last_step, replace, generation_deps, prepareWorkers, progress_store, resetDisplayModel, updateResults]);
+        generation.planner = worker;
+        worker.postMessage({ type: 'plan', ...generationRequest(generation, worker), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
+    }, [cancelLongerCheck, find, without_last_step, replace, prepareWorkers, progress_store, resetDisplayModel, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -587,7 +570,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const discardDroppedResults = useCallback(() => { dropped_ref.current = null; }, []);
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
         setErrorRecovery(null);
-        deeper_source_ref.current = undefined;
         restore_token_ref.current = null;
         cancelLongerCheck();
         // Revoke before replacing any worker. A restored clock may have exactly the old output.

@@ -7,17 +7,15 @@ import type { GameNames } from '../utils/gameNames';
 import { withBurnerFuels } from './burnerFuels';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
-import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
+import type { FactorioLookups, RecipeInfo } from './types';
 import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, OutputDrops, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
 export type WorkerClockGenerator = typeof import('clock-generator/worker-engine');
 
 interface RunViewDeps {
-    sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>;
     clock_generator: WorkerClockGenerator;
     screenText: (text: string) => string;
     insightView: (insight: ClockInsight) => ClockInsight;
-    proof_identities: WeakMap<ClockAlternativeView, ProofIdentity>;
     proof_ledgers: Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>;
 }
 
@@ -132,11 +130,11 @@ function outputDropsRun(checked: CheckedLanes | null | undefined, config: Config
     return alone.length === inserter_ids.length && alone.every(it => it.copies === undefined) ? { mode: 'alone-belt' } : { mode: 'partly-checked-belt', alone };
 }
 
-export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
+export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
-    const { clock_generator, screenText, insightView, proof_identities, proof_ledgers } = deps;
+    const { clock_generator, screenText, insightView, proof_ledgers } = deps;
     // the belts, inserters, chests and drills as the texts name them, by their items (the engine's entity-name.ts)
     const names = clock_generator.buildToNameOf(config);
     const entity_names = clock_generator.entityNamesInSentence(config);
@@ -233,21 +231,17 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             replayReadsConfig: true,
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
-        deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
-        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger)) {
+        if (price_selected && ledger !== undefined && clock_generator.hasPricedProof(ledger)) {
             const proof_identity = { id: alternative.id, clock_sha256: clock_generator.clockHash(result.subtick ?? result) };
-            proof_identities.set(view, proof_identity);
-            if (price_selected) {
-                view.proofIdentity = proof_identity;
-                proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
-            }
+            view.proofIdentity = proof_identity;
+            proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
         }
         return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => buildRunView(deps, it, config, keep_proof_replay) ?? []);
+    const also = run.also?.flatMap(it => buildRunView(deps, it, config) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
         : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {

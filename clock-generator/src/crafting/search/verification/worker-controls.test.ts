@@ -33,4 +33,6 @@ test("a fractional output keeps the exact pair", () => {
         simulation_duration: { ticks: 7.5, exact_ticks: { numerator: 15, denominator: 2 } } } } as unknown as ClockAlternative;
     bindOutputControls(clock, config, new Map(), new Set());
     expect(ordinaryOutputControls(clock, config).period).toEqual({ numerator: 15, denominator: 2 });
+    expect(() => ordinaryOutputControls({ ...clock, result: { ...clock.result } }, config)).toThrow();
+    expect(() => ordinaryOutputControls(structuredClone(clock), config)).toThrow();
 });

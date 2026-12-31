@@ -153,8 +153,7 @@ the selected clock. It is the last step of the generation: `runs_last` in its de
 
 On the site, the other clocks are complete while this step runs, with their merged windows. **Cancel** keeps them, but if the results of a
 complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
-that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again until the page is reloaded. It calculates them again only if another strategy now has
-one of them, or no longer has one that was left out, or if there was no stable clock before and there is one now (or the opposite).
+that clock stays open after the step and only the recommendation changes. **Search deeper** starts over and calculates every step again, including this one.
 
 A preview of the site can compare the strategy with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs
 the generator without this step first, and then this strategy alone. The site of the users does not have this item.

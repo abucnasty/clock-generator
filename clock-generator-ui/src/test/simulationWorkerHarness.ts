@@ -1,7 +1,5 @@
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { planAdmission } from './planAdmission';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, verificationDigest } from 'clock-generator/light';
-import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask } from 'clock-generator/browser';
@@ -23,7 +21,6 @@ export const storage: ResultsStorage = {
     readShownMarker: () => null, writeShownMarker: () => {},
 };
 
-let prepared_wait: number | null = null;
 class WorkerTransport {
     messages: WorkerRequest[] = [];
     onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
@@ -35,7 +32,6 @@ class WorkerTransport {
     }
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
-        if (data.type === 'planned') prepared_wait = data.context.output_swing_pass?.wait ?? null;
         if (data.type === 'planned' && !('admission' in data)) {
             const plan = this.requests('plan').at(-1);
             if (plan?.binding && plan.ticket) data = { ...data, admission: planAdmission(plan) };
@@ -45,20 +41,6 @@ class WorkerTransport {
             const run_id = data.runId;
             const sent = [...this.messages].reverse().find(m => 'runId' in m && m.runId === run_id && 'ticket' in m);
             if (sent && 'ticket' in sent) data = Object.assign({}, data, { ticket: sent.ticket });
-        }
-        if ((data.type === 'primary-completed' || data.type === 'task-completed')
-            && !('resumeEvidence' in data)) {
-            const runs = data.type === 'primary-completed' ? [data.primary] :
-                [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
-            const rows = runs.flatMap(proofClocksOf);
-            const replays = data.proofReplays;
-            const saved = { wait: prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: ORDINARY_MODEL_VERSION, plan: 'full',
-                rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
-                    plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
-                    proof: clock.assessment.proof_ledger === undefined ? null : replays?.[ordinal]
-                        ? verificationDigest({ ...replays[ordinal], ledger: clock.assessment.proof_ledger }) : canonicalVerificationJson(clock.assessment.proof_ledger),
-                    origin: clock.id, lineage: [clock.id], ordinal })) };
-            data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
         }
         act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); });
     }
@@ -74,7 +56,6 @@ export function taskRequests(run_id: number) {
 }
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
-    prepared_wait = null;
     workers.length = 0;
     dispatched.length = 0;
     createWorker.mockImplementation(() => {
