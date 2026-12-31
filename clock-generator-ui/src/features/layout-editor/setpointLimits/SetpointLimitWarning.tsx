@@ -47,7 +47,7 @@ export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 
             Highest setpoint with equal shares: {highest_text}.
         </Typography>
         <Typography variant="caption" color="textSecondary">
-            This is a warning and does not stop Start: uneven shares can still hold the setpoint.
+            This is a warning and does not stop Generate: uneven shares can still hold the setpoint.
         </Typography>
     </Alert>;
 }

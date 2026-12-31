@@ -163,7 +163,7 @@ it('marks the slow furnace in the picture, register, List and panel, keeps Start
     expect(warning.textContent).toContain('106.7%');
     expect(warning.textContent).toContain('crafting speed is 48× instead of 64×');
     expect(warning.textContent).toContain('Highest setpoint with equal shares: 15/s.');
-    expect(warning.textContent).toContain('does not stop Start');
+    expect(warning.textContent).toContain('does not stop Generate');
 
     // Switch to List: mark is visible in Machines table too
     await show('List');
