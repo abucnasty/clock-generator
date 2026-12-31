@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
 import { closedWindowsRefusal, ItemMap } from 'clock-generator/light';
 import { JudgedStartContext } from '@/hooks/useJudgedStart';
@@ -15,6 +15,7 @@ import { AdvisoryLine } from '@/components/AdvisoryLine';
 import { InserterAssumptions } from '@/components/InserterAssumptions';
 import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
+import { LongerCheckControl } from './LongerCheckControl';
 import { backwardSchedulingRefusal } from './backwardSchedulingRefusal';
 import { ClockRail } from './table/ClockRail';
 import { clockTableOf } from './table/clockTable';
@@ -24,7 +25,7 @@ import { generationStatsLine } from '@/utils/nerdStats';
 import { useResultsActions, useResultsState } from './useResults';
 
 /** The generated clocks, their timing views and diagnostics, and the install guide. */
-export const ResultsWorkspace = memo(function ResultsWorkspace() {
+export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_action }: { longer_check_action?: ReactNode } = {}) {
     const props = { ...useResultsState(), ...useResultsActions() };
     const { itemLabel } = useGameNames();
     const saved = props.generated_for?.config ?? null;
@@ -32,7 +33,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
     const selected = props.alternatives[props.selected_alternative_index];
     const selectClock = (index: number) => {
         const next = props.alternatives[index];
-        if (!next || next === selected) return;
+        if (!next) return;
         props.selectAlternative(index);
     };
     const notice_kind = deeperSearchNoticeOf({
@@ -51,6 +52,20 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
     const no_clock_reason = backwardSchedulingRefusal(props.not_made, props.alternatives);
     const has_previews = (props.find_previews?.length ?? 0) > 0;
     const list_shown = has_results || generation_stats !== null || has_previews || notice_kind === 'searching';
+    const default_longer_check_action = selected && props.runLongerCheck && props.stopLongerCheck ? (
+        <LongerCheckControl
+            selected={selected}
+            selected_index={props.selected_alternative_index}
+            alternatives={props.alternatives}
+            generated_for={props.generated_for}
+            is_generating={props.is_running}
+            is_validating={props.is_validating}
+            is_stale={props.stale_for !== null}
+            longer_check_run={props.longer_check_run}
+            onRun={props.runLongerCheck}
+            onStop={props.stopLongerCheck}
+        />
+    ) : undefined;
     // below md (phones and tablets in portrait) Results is one column that scrolls with the page
     const narrow = useTheme().breakpoints.down('md');
     return (
@@ -69,7 +84,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                 <AdvisoryLine advisory={advisory} severity="warning" inserters={[]} machines={[]} />
             </Paper>)}
 
-            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} />}
+            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} selected_recommended={selected !== undefined && props.selected_alternative_index === props.recommended_index} />}
             {!has_results && props.generation_assumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generation_assumptions)}</Typography>}
 
             {!has_results && !has_previews && !props.is_running && !props.error && (
@@ -82,6 +97,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
 
             {has_results && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults active={props.active} alternatives={props.alternatives} selected_index={props.selected_alternative_index} onSelect={selectClock} recommended_index={props.recommended_index}
+                    ranking_model={props.display_ranking_model} onRankingModelChange={props.selectDisplayRankingModel} longer_check_action={longer_check_action ?? default_longer_check_action}
                     search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews} diagnostics_attention={diagnostics_attention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}
@@ -95,7 +111,8 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
             </Box>}
             {list_shown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
                 <ClockRail search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews}
-                    table={clockTableOf(props.alternatives)}
+                    table={clockTableOf(props.alternatives, undefined, props.display_ranking_model)}
+                    ranking_model={props.display_ranking_model} onRankingModelChange={props.selectDisplayRankingModel}
                     selected_index={-1} compare_index={null} recommended_index={null} onSelect={selectClock}
                     config={saved} styles={new ItemMap()} itemLabel={itemLabel} />
             </Box>}

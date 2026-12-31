@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { featureContext } from '@/hooks/featureContext';
 import type { FoundOrbit } from 'clock-generator/browser';
+import type { RankingModelId } from 'clock-generator/light';
 import type { useSimulationWorker } from '@/features/generation';
 import { buildPictureOf, keptPictureOf, type PicturedLayout } from '@/utils/layoutBuildPicture';
 import type { LayoutLists } from '@/utils/layoutOf';
@@ -10,9 +11,10 @@ import type { Advisory } from '@/utils/advisory';
 
 /** What Results reads of the worker, by the worker's own names */
 type ResultsSimulation = Pick<ReturnType<typeof useSimulationWorker>, 'run_stats' | 'generation_assumptions' | 'generated_for' | 'is_running' | 'error'
-    | 'alternatives' | 'selected_alternative_index' | 'selectAlternative' | 'recommended_index' | 'pending_alternatives' | 'find_previews'
+    | 'alternatives' | 'display_ranking_model' | 'selectDisplayRankingModel' | 'selected_alternative_index' | 'selectAlternative' | 'recommended_index' | 'pending_alternatives' | 'find_previews'
     | 'skipped_searches' | 'not_made' | 'searched_deeper' | 'blueprint_string' | 'fuel_view' | 'shift_options' | 'swing_backoff_report'
-    | 'logs' | 'clearLogs' | 'stopped_early' | 'pick_gone'>;
+    | 'logs' | 'clearLogs' | 'stopped_early' | 'pick_gone'>
+    & Partial<Pick<ReturnType<typeof useSimulationWorker>, 'longer_check_run' | 'runLongerCheck' | 'stopLongerCheck' | 'validation'>>;
 
 export interface ResultsProviderProps {
     active: boolean;
@@ -49,17 +51,17 @@ function useBuildPicture({ layout, generated_for, stale }: { layout: PicturedLay
 export function useWorkspaceState({ active, simulation: s, install, layout = null, copy, search, stale, developer, error_advisories }: ResultsProviderProps) {
     const build_picture = useBuildPicture({ layout, generated_for: s.generated_for, stale: stale.stale_for !== null });
     return useMemo(() => ({ active, run_stats: s.run_stats, generation_assumptions: s.generation_assumptions, generated_for: s.generated_for, is_running: s.is_running,
-        error: s.error, alternatives: s.alternatives, selected_alternative_index: s.selected_alternative_index, recommended_index: s.recommended_index,
+        error: s.error, alternatives: s.alternatives, display_ranking_model: s.display_ranking_model, selected_alternative_index: s.selected_alternative_index, recommended_index: s.recommended_index,
         pending_alternatives: s.pending_alternatives, find_previews: s.find_previews, skipped_searches: s.skipped_searches, not_made: s.not_made, searched_deeper: s.searched_deeper,
         blueprint_string: s.blueprint_string, fuel_view: s.fuel_view, shift_options: s.shift_options, swing_backoff_report: s.swing_backoff_report,
-        stopped_early: s.stopped_early, pick_gone: s.pick_gone,
+        stopped_early: s.stopped_early, pick_gone: s.pick_gone, longer_check_run: s.longer_check_run ?? null, is_validating: s.validation?.status === 'running',
         install_open: install.open, install_build: install.build, install_orbits: install.orbits, build_picture, copy_label: copy.label, copied: copy.copied,
         kept_on: search.kept_on, can_search_deeper: search.can_search_deeper, search_deeper_blocked_by: search.blocked_by,
         stale_for: stale.stale_for, changes: stale.changes, can_generate: stale.can_generate,
         developer_tools: developer.tools, error_advisories }), [
-        active, s.run_stats, s.generation_assumptions, s.generated_for, s.is_running, s.error, s.alternatives, s.selected_alternative_index,
+        active, s.run_stats, s.generation_assumptions, s.generated_for, s.is_running, s.error, s.alternatives, s.display_ranking_model, s.selected_alternative_index,
         s.recommended_index, s.pending_alternatives, s.find_previews, s.skipped_searches, s.not_made, s.searched_deeper, s.blueprint_string, s.fuel_view,
-        s.shift_options, s.swing_backoff_report, s.stopped_early, s.pick_gone, install.open, install.build, install.orbits, build_picture, copy.label, copy.copied,
+        s.shift_options, s.swing_backoff_report, s.stopped_early, s.pick_gone, s.longer_check_run, s.validation?.status, install.open, install.build, install.orbits, build_picture, copy.label, copy.copied,
         search.kept_on, search.can_search_deeper, search.blocked_by, stale.stale_for, stale.changes, stale.can_generate, developer.tools,
         error_advisories,
     ]);
@@ -69,6 +71,9 @@ type ResultsState = ReturnType<typeof useWorkspaceState>;
 
 export interface ResultsActions {
     selectAlternative: (index: number) => void;
+    selectDisplayRankingModel: (model: RankingModelId) => void;
+    runLongerCheck?: (index: number) => void;
+    stopLongerCheck?: () => void;
     clearLogs: () => void;
     onInstall: () => void;
     onInstallClose: () => void;

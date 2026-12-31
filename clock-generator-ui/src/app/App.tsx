@@ -661,6 +661,7 @@ function App() {
                                         chip: checkChipOf({ check_status, clocks_are_for_this_build }),
                                         blueprint_string: workflow_blueprint, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
+                                        selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
                                         stale_for, copied: workflow_copied, problems, refused, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,

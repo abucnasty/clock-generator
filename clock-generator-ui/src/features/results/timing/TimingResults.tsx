@@ -16,7 +16,7 @@ import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
-import { isItemRef, type ItemRef } from 'clock-generator/light';
+import { isItemRef, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -43,6 +43,8 @@ import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from '../table/ClockRail';
+import { PrismCostDetails } from './PrismCostDetails';
+import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
 import { SelectField } from '@/controls/SelectField';
@@ -90,7 +92,7 @@ const PANEL = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-
 const LABEL = { color: 'var(--studio-secondary)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
 const VALUE = { fontFamily: MONO, fontWeight: 700, fontSize: 'clamp(14px, 0.9vw, 19px)', lineHeight: 1.3, color: 'var(--studio-overlay)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
 
-interface Side { clock: ClockAlternativeView; tag?: string; color?: string; recommended: boolean }
+interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string; recommended: boolean }
 
 function recoveryDetail(clock: ClockAlternativeView) {
     const detail = recoversOf(clock).detail;
@@ -98,7 +100,7 @@ function recoveryDetail(clock: ClockAlternativeView) {
         ? UNCLOCKED_RECOVERY_UNAVAILABLE : detail;
 }
 
-function factValues(clock: ClockAlternativeView) {
+function factValues(clock: ClockAlternativeView, show_estimate: boolean) {
     const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = windowCycleTicksOf(clock);
@@ -110,6 +112,7 @@ function factValues(clock: ClockAlternativeView) {
         </>,
         rate: makesText(clock, clock.copies).value,
         period: <>{n(W)} ticks <Box component="span" sx={{ fontFamily: 'inherit', fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{secondsText(W)}</Box></>,
+        estimate: show_estimate ? prismEstimateText(clock) : null,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
         signals: signalsText(clock).value.replace(' a minute', '/min'),
         recovery: <>{RECOVERS_ICON[recovers.kind]}<span>{recovers.value}</span></>,
@@ -117,7 +120,7 @@ function factValues(clock: ClockAlternativeView) {
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
-    ['rate', 'all copies'], ['period', 'Period'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
+    ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
 const STATUS_PILL = {
@@ -129,14 +132,18 @@ const STATUS_PILL = {
 } as const;
 
 /** The selected clock’s status and facts, with a second value when comparing. */
-function ClockHeader({ a, b, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention, running }: {
-    a: Side; b?: Side; show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
+function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention, running }: {
+    a: Side; b?: Side; ranking_model: RankingModelId; uncertainty: PrismPickUncertainty | null; longer_check_action?: ReactNode;
+    show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
     diagnostics_attention?: boolean; running: boolean;
 }) {
-    const va = factValues(a.clock), vb = b ? factValues(b.clock) : null;
+    const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
+    const va = factValues(a.clock, is_prism), vb = b ? factValues(b.clock, is_prism) : null;
     const facts = FACTS.filter(([key]) => va[key] !== null || (vb && vb[key] !== null));
     const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
         const status = statusOf(side.clock);
+        const longer = longerCheckDisplayOf(side.clock);
+        const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, side.index) : null;
         const pill = STATUS_PILL[status.kind as keyof typeof STATUS_PILL] ?? { bg: 'color-mix(in srgb, var(--studio-miss) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' };
         return <Box sx={{ minWidth: 0 }}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }} data-clock-heading={slot}>
@@ -147,21 +154,32 @@ function ClockHeader({ a, b, show_text, onShowText, onInstall, onDiagnostics, di
                     {values.verdict}
                 </Box>
                 {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
+                {longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail} sx={{
+                    display: 'inline-flex', alignItems: 'center', px: 0.65, py: 0.1, borderRadius: '4px',
+                    fontSize: 11.5, fontWeight: 600, lineHeight: 1.3,
+                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
+                }}>
+                    {longer.header_label}
+                </Box>}
             </Box>
             {status.proof && <Typography sx={{ fontSize: 12, color: status.proof.status === 'sampled' ? 'var(--studio-warning)' : 'var(--studio-label)' }}>
                 {status.proof.text}
+            </Typography>}
+            {uncertain && <Typography data-header-uncertainty={uncertain.cause} sx={{ fontSize: 12, fontWeight: 600, color: 'var(--studio-warning)' }}>
+                {uncertain.header_text}
             </Typography>}
         </Box>;
     };
     const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
-    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65 }}>
+    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                 {name(a, 'A', va)}
                 {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B', vb)}</>}
             </Box>
-            <Box sx={{ display: 'flex', gap: 0.65, flexShrink: 0, [down]: { flexWrap: 'wrap' } }}>
+            <Box data-clock-controls="" sx={{ display: 'flex', gap: 0.65, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
+                {longer_check_action != null && <Box data-longer-check-slot="" sx={{ display: 'contents' }}>{longer_check_action}</Box>}
                 <Button size="small" variant="outlined" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
                     aria-description={diagnostics_attention ? 'Additional findings' : undefined}
                     title={diagnostics_attention ? 'Diagnostics — includes fuel or swing-backoff findings' : undefined}
@@ -220,6 +238,10 @@ interface TimingResultsProps {
     selected_index: number;
     onSelect(index: number): void;
     recommended_index: number | null;
+    ranking_model?: RankingModelId;
+    onRankingModelChange?(model: RankingModelId): void;
+    /** Optional action rendered inside the selected clock's header controls (supplied by the workspace). */
+    longer_check_action?: ReactNode;
     config: Config | null;
     /** The picture of a build that is edited on its layout, as the clocks were made for it; none: the build is drawn from `config` */
     build_picture?: BuildPicture | null;
@@ -256,8 +278,9 @@ export function TimingResults(props: TimingResultsProps) {
     const narrow = useMediaQuery(down, { noSsr: true });
     const short = useMediaQuery('(max-height: 820px)', { noSsr: true });
     const tall = useMediaQuery('(min-height: 1300px)', { noSsr: true });
+    const ranking_model = props.ranking_model ?? RANKING_MODEL.short_name;
     const A = alternatives[selected_index];
-    const table = useClockTable(alternatives, props.running);
+    const table = useClockTable(alternatives, props.running, ranking_model);
     const [compare_id, setCompareId] = useState<string | null>(null);
     const compare_index = compare_id === null ? null : table.rows.find(row => row.key === compare_id)?.index ?? null;
     const B = compare_index !== null && compare_index !== selected_index ? alternatives[compare_index] : undefined;
@@ -355,8 +378,8 @@ export function TimingResults(props: TimingResultsProps) {
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
-            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"]')) {
+            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller],[data-prism-scroll-region]')) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
@@ -394,12 +417,13 @@ export function TimingResults(props: TimingResultsProps) {
     // the pinned entity keeps its rows marked; one object per pin, so the chart rows stay memoized during playback
     const pinned_hover = useMemo<Hover | null>(() => pinned
         ? { rows: inserterRowsOf(config?.inserters, pinned), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null, [pinned, config]);
-    const header = useMemo(() => A && <ClockHeader a={{ clock: A, tag: tags?.a, color: HOVER, recommended: selected_index === props.recommended_index }}
-                b={B ? { clock: B, tag: tags?.b, color: OTHER, recommended: compare_index === props.recommended_index } : undefined}
+    const header = useMemo(() => A && <ClockHeader a={{ clock: A, index: selected_index, tag: tags?.a, color: HOVER, recommended: selected_index === props.recommended_index }}
+                b={B && compare_index !== null ? { clock: B, index: compare_index, tag: tags?.b, color: OTHER, recommended: compare_index === props.recommended_index } : undefined}
+                ranking_model={ranking_model} uncertainty={table.uncertainty} longer_check_action={props.longer_check_action}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
                 diagnostics_attention={props.diagnostics_attention} running={props.running}
                 show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
-        [A, B, compare_index, selected_index, props.recommended_index, props.onInstall, props.diagnostics_attention, props.running, tags, show_text, setPlaying, setDiagnostics, setShowText]);
+        [A, B, compare_index, selected_index, props.recommended_index, ranking_model, table.uncertainty, props.longer_check_action, props.onInstall, props.diagnostics_attention, props.running, tags, show_text, setPlaying, setDiagnostics, setShowText]);
     if (!A) return null;
     const current = currentAt(changes, tick);
     const drills = rows_a.some(row => row.kind === 'drill');
@@ -543,7 +567,7 @@ export function TimingResults(props: TimingResultsProps) {
     </Box>;
 
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
-        ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65,
+        ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view"
             sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
@@ -614,12 +638,23 @@ export function TimingResults(props: TimingResultsProps) {
         // a finger needs 24 px: every control of Results on a phone
         [down]: { '& :is(button, [role=button], [role=combobox], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))': { minHeight: 24, minWidth: 24 } },
     }}>
-        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} no_clock_reason={props.no_clock_reason} find_previews={props.find_previews} compact={short} table={table} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
+        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} no_clock_reason={props.no_clock_reason} find_previews={props.find_previews} compact={short} table={table} ranking_model={ranking_model} onRankingModelChange={props.onRankingModelChange} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
             onSelect={selectClock}
             onCompare={compareClock} config={config} styles={styles} itemLabel={itemLabel} known={known} />
 
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
+            {ranking_model === PRISM_RANKING_MODEL.short_name && (
+                <PrismCostDetails
+                    selected={A}
+                    selected_index={selected_index}
+                    compared={B}
+                    compared_index={compare_index}
+                    alternatives={alternatives}
+                    table_rows={table.rows}
+                    uncertainty={table.uncertainty}
+                />
+            )}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
                 <ClockDiagnostics clock={A} onSelectClock={id => {
                     const index = alternatives.findIndex(clock => clock.id === id);

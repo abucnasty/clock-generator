@@ -1,7 +1,8 @@
+import { RANKING_MODEL, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { statusOf, type ClockStatus } from '@/utils/clockSummary';
 import { CHIP_SEPARATOR, distinctionsOf, strategyNameOf } from '@/utils/strategyNames';
-import { publishedOccurrence, rankOrderOf, type Published } from '../recommendedClock';
+import { prismUncertaintyOf, publishedOccurrence, rankOrderOf, type Published } from '../recommendedClock';
 
 /*
  * The displayed clock table: its row keys, the rows it holds while a run adds clocks, and its displayed groups.
@@ -34,6 +35,8 @@ interface ClockTableGroup {
 export interface ClockTable {
     groups: ClockTableGroup[];
     rows: ClockTableRow[];
+    /** Prism uncertainty analysis for the active model's first clock; null under Axiom or on an empty list */
+    uncertainty: PrismPickUncertainty | null;
 }
 
 // A standalone row without an occurrence is held by its id only while that id is unique in the listing.
@@ -55,9 +58,13 @@ function heldKeyOf(rows: readonly { id: string }[]) {
  * still there, then the clocks that arrived since, by their ranks. A table that holds nothing yet holds the clocks there by
  * their ranks. The worker lists the clocks by their task, so a clock that arrives can move the index of every other one.
  */
-export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlternativeView, 'id' | 'ranking'>[]): string[] {
+export function heldOrderOf(
+    held: readonly string[],
+    alternatives: (Pick<ClockAlternativeView, 'id' | 'ranking'> & Partial<Pick<ClockAlternativeView, 'prism_estimate' | 'outputSwingQualified'>>)[],
+    ranking_model: RankingModelId = RANKING_MODEL.short_name,
+): string[] {
     const keyOf = heldKeyOf(alternatives);
-    const ranked = rankOrderOf(alternatives).flatMap(index => keyOf(alternatives[index]) ?? []);
+    const ranked = rankOrderOf(alternatives, ranking_model).flatMap(index => keyOf(alternatives[index]) ?? []);
     if (!held.length) return ranked;
     const there = new Set(ranked);
     const kept = held.filter(id => there.has(id));
@@ -65,8 +72,12 @@ export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlt
     return [...kept, ...ranked.filter(id => !kept_ids.has(id))];
 }
 
-function orderedRowsOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockRow[] {
-    const rows = rankOrderOf(alternatives).map((index, at) => ({ alternative: alternatives[index], index, rank: at + 1 }));
+function orderedRowsOf(
+    alternatives: ClockAlternativeView[],
+    held?: readonly string[],
+    ranking_model: RankingModelId = RANKING_MODEL.short_name,
+): ClockRow[] {
+    const rows = rankOrderOf(alternatives, ranking_model).map((index, at) => ({ alternative: alternatives[index], index, rank: at + 1 }));
     if (!held?.length) return rows;
     const keyOf = heldKeyOf(alternatives);
     const place = new Map<string | undefined, number>();
@@ -82,14 +93,18 @@ function orderedRowsOf(alternatives: ClockAlternativeView[], held?: readonly str
  * run adds clocks, each group is in the `held` order instead (heldOrderOf, by occurrence), a clock it does not name comes
  * after, by rank, and each row shows its rank so far.
  */
-export function clockTableOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockTable {
+export function clockTableOf(
+    alternatives: ClockAlternativeView[],
+    held?: readonly string[],
+    ranking_model: RankingModelId = RANKING_MODEL.short_name,
+): ClockTable {
     const stable: ClockTableRow[] = [];
     const unstable: ClockTableRow[] = [];
     const holds: ClockTableRow[] = [];
     const off: ClockTableRow[] = [];
     let recovery_only = true;
-    const distinctions = distinctionsOf(rankOrderOf(alternatives).map(index => alternatives[index]));
-    for (const row of orderedRowsOf(alternatives, held)) {
+    const distinctions = distinctionsOf(rankOrderOf(alternatives, ranking_model).map(index => alternatives[index]));
+    for (const row of orderedRowsOf(alternatives, held, ranking_model)) {
         const status = statusOf(row.alternative);
         // Standalone rows without an occurrence use indices local to the listing.
         const key = publishedOccurrence(row.alternative) ?? JSON.stringify(['legacy', row.alternative.id, row.index]);
@@ -113,5 +128,5 @@ export function clockTableOf(alternatives: ClockAlternativeView[], held?: readon
         { label: recovery_only ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
         { label: 'Does not hold rate', clocks: off },
     ].filter(group => group.clocks.length > 0);
-    return { groups, rows: [...stable, ...unstable] };
+    return { groups, rows: [...stable, ...unstable], uncertainty: prismUncertaintyOf(alternatives, ranking_model) };
 }

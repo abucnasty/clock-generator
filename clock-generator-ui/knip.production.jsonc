@@ -16,6 +16,8 @@
     "src/components/colors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
+    // rankOrderOf: only tests outside the feature take it from here, as lint forbids them the file inside it
+    "src/features/results/index.ts": ["exports"],
     // useEditor, EDITOR_PARTS and their types: only App.layoutBuild.test.tsx, which fills each slot, takes them from here
     "src/features/layout-editor/index.ts": ["exports", "types"],
     // factsOf: only the tests of the contract read a build without a page. answerEdit and chooseSectionEdit: no tab for questions or sections yet

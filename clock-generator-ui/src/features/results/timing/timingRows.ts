@@ -101,15 +101,24 @@ const drillEnd = (id: number): End => ({ type: 'drill', id, key: 'drill' });
 
 type RouteRow = Pick<TimingRow, 'id' | 'kind' | 'number' | 'label' | 'items' | 'source' | 'sink'>;
 
-/** Inserters and drills of the build in number order (inserters first), with their items and ends */
-function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null, known?: Map<string, ItemRef[]>): RouteRow[] {
-    const entities = new Map(clock.stateTransitionHistory.entities.map(entity => [entity.entity_id, entity]));
-    const ids = new Set<string>([
+function moverRowIds(config: Config | null | undefined, clock: ClockAlternativeView): Set<string> {
+    return new Set<string>([
         ...clock.stateTransitionHistory.entities.filter(entity => entity.entity_type === 'inserter' || entity.entity_type === 'drill').map(entity => entity.entity_id),
         ...Object.keys(clock.clockWindows).filter(id => id.startsWith('inserter:') || id.startsWith('drill:')),
         ...(config?.inserters ?? []).map((inserter, index) => `inserter:${inserter.id ?? index + 1}`),
         ...(config?.drills?.configs ?? []).map(drill => `drill:${drill.id}`),
     ]);
+}
+
+/** Number of inserter and drill rows a clock preview draws. */
+export function moverRowCount(config: Config | null | undefined, clock: ClockAlternativeView): number {
+    return moverRowIds(config, clock).size;
+}
+
+/** Inserters and drills of the build in number order (inserters first), with their items and ends */
+function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null, known?: Map<string, ItemRef[]>): RouteRow[] {
+    const entities = new Map(clock.stateTransitionHistory.entities.map(entity => [entity.entity_id, entity]));
+    const ids = moverRowIds(config, clock);
     const transferred = new Map(clock.transferHistory?.entities.map(entity => [
         entity.entity_id, [...new ItemSet(entity.transfers.map(transfer => transfer.item_name))],
     ]));

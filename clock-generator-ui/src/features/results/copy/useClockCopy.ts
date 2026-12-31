@@ -49,8 +49,9 @@ export function useClockCopy({
     const rate_warning = rateWarningOf(selected_clock);
     const best_index = recommended_index ?? -1;
     const best_clock = alternatives[best_index];
-    const copy_best_separately = is_running && best_index !== selected_alternative_index;
-    const copy_selected_while_running = is_running && !copy_best_separately;
+    const has_best = is_running && best_clock !== undefined;
+    const copy_best_separately = has_best && selected_clock === undefined;
+    const copy_selected_while_running = has_best && best_index === selected_alternative_index;
     const copy_label = copyBlueprintLabelOf(selected_clock, results_are_stale, copy_selected_while_running);
     const best_blueprint = copyBytes(best_clock, best_clock?.blueprintString ?? null, best_variant);
     const best_output = useMemo(() => best_clock && outputIdentity(best_clock), [best_clock]);
@@ -111,8 +112,8 @@ export function useClockCopy({
     const copy = useCopyBlueprint({ blueprint_string, rate_warning, stale_for, running: copy_selected_while_running, copy_identity,
         onCopied: (warning, running) => handleCopied(warning, running, selected_name),
         onPinned: pinSelected, onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
-    const best_copy = useCopyBlueprint({ blueprint_string: is_running ? best_blueprint : null, rate_warning: best_rate_warning,
-        stale_for, running: is_running, copy_identity: is_running ? best_copy_identity : null,
+    const best_copy = useCopyBlueprint({ blueprint_string: copy_best_separately ? best_blueprint : null, rate_warning: best_rate_warning,
+        stale_for, running: copy_best_separately, copy_identity: copy_best_separately ? best_copy_identity : null,
         onCopied: (warning, running) => handleCopied(warning, running, best_clock ? fullClockName(best_clock) : null),
         onPinned: () => selectAlternative(best_index), onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
     const workflow_copy = copy_best_separately ? best_copy : copy;

@@ -2,24 +2,27 @@ import { settleSlot, type TaskAssessment } from '@/worker/ordinaryTasks';
 import { reusable, stageOf, pendingTicket } from './workerReplay';
 import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'clock-generator/search-route';
 import { BrowserAttempt } from './browserAttempt';
+import { heldMatchesWait, type HeldClock } from './heldClock';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, outputSwingLimitInsights, qualifiesAtOutputWait, type OrdinaryState, type OrdinaryTicket, type RankingModelId, type RatedClockLoss, type SelectedClockCheck, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
-import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
+import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions, LongerCheckOutcome } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
 import type { KeptBuildPicture } from '@/utils/layoutBuildPicture';
-import { generatedForOf, type GeneratedFor } from '@/utils/resultsStaleness';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
-import { recommendedIndexOf, type PickRule } from '@/features/results';
+import { recommendedIndexOf, type OrdinaryRow, type PickRule } from '@/features/results';
+import { withOtherClocksOf } from '@/utils/checkedLanes';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
-import { occurrenceOf, type KeptPick } from '@/features/results/selection';
-import type { RunStop, ShownResults } from '@/features/results/storage/keptResults';
+import { ordinaryListing as isOrdinaryListing, type KeptPick } from '@/features/results/selection';
+import type { LongerCheckRun } from './manualLongerCheck';
+import type { KeptResults, RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
@@ -70,8 +73,11 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
-    /** Ranking model identifier that ordered the clocks and chose the recommendation; null before any result */
+    /** Ranking model identifier that led the generation and search; null before any result */
     ranking_model: string | null;
+    /** Ranking model currently ordering the displayed list; always opens on Axiom and is never persisted */
+    display_ranking_model: RankingModelId;
+    selectDisplayRankingModel: (model: RankingModelId) => void;
     recommendation?: number | null;
     deferred_find?: string[];
     find_note?: { slot: { id: string; index: number }; clock: string; pass: number | null; labels: string[] } | null;
@@ -143,6 +149,12 @@ export interface UseSimulationWorkerResult {
     restoreResultsFor: (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }) => Promise<boolean | 'superseded'>;
     /** The kept results can be looked up (IndexedDB is open, or memory is used instead) */
     results_store_ready: boolean;
+    /** Active or recently failed manual longer stability check; null when idle. */
+    longer_check_run: LongerCheckRun | null;
+    /** Runs the independent longer stability check on one unchecked clock after generation or reload. */
+    runLongerCheck: (index: number) => void;
+    /** Stops the running manual longer stability check, leaving the clock unchecked. */
+    stopLongerCheck: () => void;
     clearLogs: () => void;
     getRecipeInfo: RecipeLookup;
 }
@@ -161,7 +173,7 @@ export function workerPoolSize(): number {
 
 type PlanRequest = Extract<WorkerRequest, { type: 'plan' }>;
 
-type PlanWait = PlanRequest['outputSwingWait'];
+export type PlanWait = PlanRequest['outputSwingWait'];
 
 export type PlanListing = PlanRequest['outputSwingListing'];
 
@@ -211,107 +223,12 @@ export interface DeeperSearchSource {
     passes: Map<PlanWait, KeptPass>;
 }
 
-/** Checked recommendation kept from a completed default run so a deeper search never ends worse. */
-export interface HeldClock {
-    config_key: string;
-    data_revision: string;
-    wait: PlanWait | 'any';
-    planner: NonNullable<OrdinaryState['request']['held']>;
-    view: ClockAlternativeRunView;
-    proof_replay?: NonNullable<ProofReplays[number]>;
-}
-
-function heldMatchesWait(held: HeldClock | undefined, wait: PlanWait): boolean {
-    return held !== undefined && (held.wait === 'any' || held.wait === wait);
-}
-
-export function heldConfigKey(config: Config): string {
-    if (!config.overrides || !('search_for_fewer_wake_ups' in config.overrides)) return canonicalVerificationJson(config);
-    const rest = { ...config.overrides };
-    delete rest.search_for_fewer_wake_ups;
-    return canonicalVerificationJson({ ...config, ...(Object.keys(rest).length > 0 ? { overrides: rest } : { overrides: undefined }) });
-}
-
-function parseHeldOccurrence(raw: string | undefined): { task?: string; origin?: string; lineage?: string[] } | undefined {
-    if (raw === undefined) return undefined;
-    try {
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return undefined;
-        return {
-            ...(typeof parsed[5] === 'string' && { task: parsed[5] }),
-            ...(typeof parsed[6] === 'string' && { origin: parsed[6] }),
-            ...(Array.isArray(parsed[7]) && parsed[7].every(item => typeof item === 'string') && { lineage: parsed[7] }),
-        };
-    } catch {
-        return undefined;
-    }
-}
-
-export function heldClockFromShown(shown: ShownResults | null, original: Config, data_revision: string): HeldClock | undefined {
-    if (shown === null || shown.results.stopped || shown.results.alternatives.length === 0) return undefined;
-    const shown_config = shown.results.generatedFor.config;
-    const matches = shown_config !== undefined
-        ? heldConfigKey(shown_config) === heldConfigKey(original)
-        : shown.results.generatedFor.key === generatedForOf(original).key;
-    if (!matches) return undefined;
-    const rec_index = recommendedIndexOf(shown.results.alternatives);
-    const view_clock = rec_index === null ? undefined : shown.results.alternatives[rec_index];
-    if (!view_clock) return undefined;
-    const parsed = parseHeldOccurrence(occurrenceOf(view_clock));
-    const signature = `held:shown:${view_clock.id}`;
-    const planner_row: NonNullable<OrdinaryState['request']['held']>['run']['alternatives'][number] = {
-        id: view_clock.id,
-        label: view_clock.label,
-        ranking: view_clock.ranking,
-        qualification: view_clock.qualification,
-        verdict: view_clock.verdict,
-        judged_output_wait: view_clock.judged_output_wait,
-        assessment: { holds: view_clock.assessment.holds },
-        origin: parsed?.origin ?? view_clock.id,
-        lineage: parsed?.lineage ?? [],
-    };
-    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: undefined };
-    return {
-        config_key: heldConfigKey(original),
-        data_revision,
-        wait: 'any',
-        planner: { run: { signature, alternatives: [planner_row] }, source_task: parsed?.task, modified: false },
-        view: { signature, alternatives: [clean_view] },
-    };
-}
-
 export function rememberProofReplays(generation: Generation, runs: readonly (ClockAlternativeRunView | null)[], replays: ProofReplays | undefined): void {
     if (!replays) return;
     for (const [index, clock] of runs.flatMap(proofClocksOf).entries()) {
         const replay = replays[index];
         if (replay) generation.proof_replays.set(clock, replay);
     }
-}
-
-export function captureHeldClock(generation: Generation): HeldClock | undefined {
-    const result = generation.search?.result;
-    if (generation.searched_deeper || generation.finding || !result || result.display === null) return undefined;
-    const occ = result.occurrences[result.display];
-    const source_run = generation.runs[occ.slot];
-    const view_clock = proofClocksOf(source_run)[occ.offset];
-    if (!source_run || !view_clock) return undefined;
-    const signature = `held:${deeperVerificationSignature(source_run.signature)}`;
-    const planner_row = { ...result.alternatives[result.display] };
-    delete planner_row.finished;
-    delete planner_row.confirmation_cut;
-    const replay = generation.proof_replays.get(view_clock);
-    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: replay?.identity };
-    const modified = (generation.untightened !== undefined && generation.runs[occ.slot] !== generation.untightened[occ.slot])
-        || (generation.search?.changes ?? []).some(change =>
-            (change.kind === 'pre_tighten' || change.kind === 'neighbour' || change.kind === 'displaced') && change.slot === occ.slot);
-    return {
-        config_key: heldConfigKey(generation.original),
-        data_revision: generation.data_revision,
-        wait: generation.plan_wait,
-        planner: { run: { signature, alternatives: [planner_row] }, source_task: occ.task, modified },
-        view: { signature, alternatives: [clean_view] },
-        ...(replay && { proof_replay: replay }),
-    };
 }
 
 export function taskRunsViewOf(generation: Generation): (ClockAlternativeRunView | null)[] {
@@ -468,7 +385,12 @@ export function recordCrash(generation: Generation, worker: Worker, reason: stri
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
     'ranking_model' | 'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
-    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
+    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'> & {
+    /** Engine-published Axiom default index for the current `alternatives` listing (e.g. live output-swing `display`). */
+    axiom_default_index: number | null;
+    /** Whether the currently visible selection was explicitly chosen; preserved across pass transitions and errors until the listing changes. */
+    has_explicit_selection: boolean;
+};
 
 
 /** The counts a worker posted for the request whose result it posts now, taken so that no later result reads them */
@@ -488,9 +410,80 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 export const emptyResults = (): ResultsView => ({
     ranking_model: null, recommendation: undefined, find_note: undefined, deferred_find: undefined,
-    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [], output_wait: undefined,
+    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, axiom_default_index: null, has_explicit_selection: false, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
+
+/** Resolve the explicit automatic longer-check outcome without mutating assessment or ranking. */
+function longerCheckOf(
+    clock: ClockAlternativeView,
+    checks: readonly { clock: string; check: SelectedClockCheck<RatedClockLoss> }[] | undefined,
+): LongerCheckOutcome {
+    if (clock.assessment?.longer_run !== undefined) return clock.assessment.longer_run;
+    if (clock.finished !== undefined && checks !== undefined && checks.length > 0) {
+        const key = JSON.stringify(clock.finished);
+        const match = checks.find(entry => entry.clock === key);
+        if (match !== undefined) return match.check;
+    }
+    return { answer: 'unchecked' };
+}
+
+/** Reuse the engine-published Axiom default for the current listing, falling back safely if unset or out of range. */
+export function axiomDefaultOf(view: ResultsView): number | null {
+    const index = view.axiom_default_index;
+    if (index !== null && index >= 0 && index < view.alternatives.length) return index;
+    return recommendedIndexOf(view.alternatives);
+}
+
+/** Build the annotated display rows for a live or finished generation listing. */
+export function buildPublishedListing(
+    generation: Generation,
+    combined: ReturnType<typeof rankedGeneration>,
+): { listed: ClockAlternativeView[]; wait: number | null | undefined; axiom_default: number | null } {
+    const insight = generation.output_swing_report === undefined ? [] : outputSwingLimitInsights(generation.output_swing_report);
+    const wait = generation.output_swing_report?.wait;
+    // Apply effective output wait directly to display rows so it travels through cloned and reduced saves.
+    const effective_wait = generation.output_swing_report === undefined ? generation.context?.output_swing_pass?.wait : wait;
+    const alternatives = combined.alternatives.map((clock, index) => {
+        const { outputSwingQualified: _stale_qualified, ...base_clock } = clock;
+        void _stale_qualified;
+        return {
+            ...base_clock,
+            ...(typeof effective_wait === 'number' && { outputSwingQualified: qualifiesAtOutputWait(clock, effective_wait) }),
+            ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
+        };
+    });
+    const raw = withOtherClocksOf(alternatives, combined.selected_index);
+    const preferred = combined.preferred;
+    const listed = raw.map((clock, index) => {
+        const occurrence = combined.occurrences[index];
+        const ordinary: OrdinaryRow = {
+            occurrence, rank: combined.ranks[index], recommended: index === preferred,
+            recommendation: index === combined.recommendation, ranking_model: combined.ranking_model,
+        };
+        // Preserve the worker's output_binding and never relabel a foreign row.
+        return { ...(isOrdinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary, longer_check: longerCheckOf(clock, generation.search?.checks) };
+    });
+    return { listed, wait, axiom_default: combined.display ?? preferred };
+}
+
+/** Snapshot the generation's clocks so far into the persisted `KeptResults` shape. */
+export function buildKeptResults(generation: Generation, view: ResultsView, stopped: boolean): KeptResults {
+    return {
+        planner: 'ordinary',
+        ranking_model: view.ranking_model ?? generation.search?.request.model ?? ORDINARY_MODEL_VERSION,
+        generatedFor: generation.generated_for,
+        generationAssumptions: generation.assumptions === null ? null : { ...generation.assumptions, complete: !stopped },
+        alternatives: view.alternatives,
+        runStats: view.run_stats,
+        pickRule: generation.pick_rule,
+        skippedSearches: skippedSearchesOf(generation),
+        notMade: generation.not_made.flat(),
+        searchedDeeper: generation.searched_deeper,
+        stopped,
+        lean: false,
+    };
+}
 
 
 export function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): void {
