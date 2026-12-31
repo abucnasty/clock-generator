@@ -36,8 +36,10 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     const is_furnace = craftingMachineOf(crafting_machines, prototype)?.type === 'furnace';
     const circuit_options = facts.circuit_recipes.get(entity.entity_number);
     const is_circuit_recipe = circuit_options !== undefined || facts.blockers.missing_circuit_recipes.includes(entity.entity_number);
-    // Non-furnace recipes come straight from the open build so edits show immediately without stale reads.
-    const recipe = is_furnace ? (row?.recipe ?? null) : (stated.recipe ?? null);
+    // Non-furnace recipes come from the open build so edits show immediately; fixed-recipe machines
+    // (such as captive-biter-spawner) fall back to the current read's row without reviving stale edits.
+    const recipe = is_furnace ? (row?.recipe ?? null)
+        : (stated.recipe ?? (facts.read_state === 'current' && row?.prototype === prototype ? row.recipe : null));
     const is_burner = burnsFuel({ prototype }, crafting_machines);
     const stated_fuel = stated.fuel;
     const needs_auto_fuel = is_burner && stated_fuel === undefined && row !== null && hasAutomaticFuel(row, crafting_machines);
@@ -65,7 +67,8 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     };
 
     const choosePrototype = (next: string) => {
-        edit(stateEdit([entity.entity_number], { prototype: next }));
+        const clear_recipe = craftingMachineOf(crafting_machines, next)?.type === 'furnace' && stated.recipe !== undefined;
+        edit(stateEdit([entity.entity_number], { prototype: next, ...(clear_recipe && { recipe: undefined }) }));
     };
 
     const show_clock_values = row !== null || overridesOf(entity, crafting_machines).length > 0;

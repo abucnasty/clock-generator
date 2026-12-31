@@ -6,6 +6,7 @@ import { itemRef, setBeltAdditions, setEntityAdditions } from 'clock-generator/l
 import accumulatorScaffold from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
+import captiveSpawnerFixture from 'clock-generator/test-data/import/captive-spawner.json';
 import moltenFixture from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -634,4 +635,76 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
     await click(within(energy_card).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(settingsEl().querySelector('[data-stated-electric-energy]')).toBeNull(), SLOW);
     expect(settingsEl().querySelector('[data-stated-electric-fuel]')).not.toBeNull();
+});
+
+it('clears the explicit recipe when switching an assembler to a furnace so furnace inference works, persists on reload, and restores in one Undo', async () => {
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel', recipe_quality: 'rare' },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+    ]);
+    await openBuild(build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const machine_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(machine_search, { target: { value: 'Electric furnace' } }); });
+    await act(async () => { fireEvent.keyDown(machine_search, { key: 'Enter' }); });
+
+    await waitFor(() => expect(settingsEl().textContent).toContain('Steel plate'), SLOW);
+    expect(settingsEl().textContent).not.toContain('Iron gear wheel');
+    const saved_record = recordIn(saved(), 3) as { prototype: string; recipe?: string; recipe_quality?: string };
+    expect(saved_record.prototype).toBe('electric-furnace');
+    expect(saved_record.recipe).toBeUndefined();
+    expect(saved_record.recipe_quality).toBeUndefined();
+
+    // Reload preserves the furnace and its inferred Steel plate recipe
+    const persisted = saved();
+    cleanup();
+    await openBuild(persisted);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await waitFor(() => expect(settingsEl().textContent).toContain('Steel plate'), SLOW);
+
+    // One Undo step from the live edit restores both assembling-machine-3 and its rare iron-gear-wheel recipe
+    cleanup();
+    await openBuild(build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const machine_search2 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(machine_search2, { target: { value: 'Electric furnace' } }); });
+    await act(async () => { fireEvent.keyDown(machine_search2, { key: 'Enter' }); });
+    await waitFor(() => expect(settingsEl().textContent).toContain('Steel plate'), SLOW);
+    await click(inEditor().getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+        const restored = recordIn(saved(), 3) as { prototype: string; recipe?: string; recipe_quality?: string };
+        expect(restored.prototype).toBe('assembling-machine-3');
+        expect(restored.recipe).toBe('iron-gear-wheel');
+        expect(restored.recipe_quality).toBe('rare');
+    }, SLOW);
+});
+
+it('shows the effective fixed recipe in General for a captive biter spawner without reviving cleared assembler recipes', async () => {
+    const spawner_build = buildFromEntities([captiveSpawnerFixture.spawner, ...captiveSpawnerFixture.around]);
+    const now = await openBuild(spawner_build);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await waitFor(() => expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).toContain('Biter egg'), SLOW);
+
+    // Clearing a recipe on an ordinary assembler must not revive the stale row recipe while reading or after settling
+    cleanup();
+    const nowCable = await openBuild(cableBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).toContain('Copper cable');
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    await click(inSettings().getByRole('button', { name: 'Recipe' }));
+    const clear_btn = await waitFor(() => screen.getByRole('button', { name: /Clear/i }), SLOW);
+    await click(clear_btn);
+    expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).not.toContain('Copper cable');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(nowCable().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).not.toContain('Copper cable');
 });
