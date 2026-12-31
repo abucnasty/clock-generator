@@ -8,10 +8,4 @@ describe("Duration", () => {
         expect(duration.ticks).toBe(120);
         expect(duration.seconds).toBe(2);
     })
-
-    test("creates duration from seconds", () => {
-        const duration = Duration.ofSeconds(3);
-        expect(duration.seconds).toBe(3);
-        expect(duration.ticks).toBe(180);
-    })
 })

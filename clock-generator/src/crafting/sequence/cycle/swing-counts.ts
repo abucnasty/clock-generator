@@ -192,8 +192,8 @@ function divideTransfers(
 ): EntityTransferCountMap {
     assert(output_cycles.get_denominator === 1, "Output cycles must be an integer");
     return EntityTransferCountMap.fromEntries(
-        original.map((value) => {
-            return {
+        [...original].map(([id, value]) => {
+            return [id, {
                 entity: value.entity,
                 item_transfers: value.item_transfers.map(it => ({
                     item_name: it.item_name,
@@ -202,13 +202,13 @@ function divideTransfers(
                 total_transfer_count: value.total_transfer_count.divide(output_cycles),
                 needed_transfer_count: value.needed_transfer_count?.divide(output_cycles),
                 items_per_count: value.items_per_count
-            }
+            }]
         })
     );
 }
 
 function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: ItemRef[], exact?: Ratio): number {
-    const all_transfers = swing_counts.mapValues(it => it.item_transfers).flat();
+    const all_transfers = [...swing_counts.values()].flatMap(it => it.item_transfers);
     const filtered = ignored_items && ignored_items.length > 0
         ? all_transfers.filter(it => !ignored_items.some(item => sameItem(item, it.item_name)))
         : all_transfers;

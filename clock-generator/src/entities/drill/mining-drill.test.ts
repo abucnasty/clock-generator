@@ -20,8 +20,8 @@ describe("MiningDrill", () => {
         const drill = MiningDrill.fromConfig(withProductivity(79990));
 
         expect(drill.entity_id.id).toBe("drill:1");
-        expect(drill.productivity.value).toBe(79990);
-        expect(drill.productivity.normalized).toBe(799.9);
+        expect(drill.productivity).toBe(79990);
+        expect(drill.bonus_step).toBe(drill.mining_step * 799.9);
     });
 
     test("sets crafting rate based on speed bonus", () => {

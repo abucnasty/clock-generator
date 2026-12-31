@@ -7,7 +7,6 @@ import { EntityId } from "../entity-id";
 import { CraftingRate } from "../machine/traits";
 import { MiningProductivity } from "./mining-productivity";
 import { fraction } from "../../data-types/fraction";
-import { Percentage } from "../../data-types";
 import { ProductionRate } from "../machine";
 
 export interface MiningDrillMetadata {
@@ -32,7 +31,7 @@ export interface MiningDrill extends Entity, MiningProductivity, MiningDrillOutp
 }
 
 function create(args: {
-    productivity: Percentage,
+    productivity: number,
     id: number,
     type: MiningDrillType,
     resource: Resource,
@@ -54,7 +53,7 @@ function create(args: {
         crafting_rate: args.crafting_rate,
         production_rate: args.production_rate,
         mining_step: args.mining_step,
-        bonus_step: args.mining_step * args.productivity.normalized,
+        bonus_step: args.mining_step * (args.productivity / 100.0),
         sink_id: args.sink_id,
         ...(args.stop_margin !== undefined && { stop_margin: args.stop_margin })
     }
@@ -106,12 +105,11 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
         config.speed_bonus,
     )
 
-    const productivity = new Percentage(config.productivity)
     const item = itemRef(resource.minable.result, config.mined_item_name.quality);
     const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, fraction(1).add(fraction(config.productivity).divide(100)))
 
     return create({
-        productivity,
+        productivity: config.productivity,
         id: config.id,
         type: config.type,
         resource,
