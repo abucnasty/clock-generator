@@ -1,16 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { productivityFactorOf, productivityRatioOf } from "./productivity-percent";
+import { amountPerCraftOf } from "../entities/machine/machine";
+import { ProductivityPercent } from "./productivity-percent";
 
-describe("a productivity in percent", () => {
+describe("ProductivityPercent", () => {
     it.each([
         { percent: 0, ratio: 0, factor: "1" },
         { percent: 50, ratio: 0.5, factor: "3/2" },
+        { percent: 82.7, ratio: 0.8270000000000001, factor: "1827/1000" },
         { percent: 300, ratio: 3, factor: "4" },
         { percent: 79990, ratio: 799.9, factor: "8009/10" },
-        // The record holds this one. The ratio is the double nearest to the percent (itself a double) over 100
-        { percent: 80010.00000001132, ratio: 800.1000000001133, factor: "2002750000000283/2500000000000" },
-    ])("$percent gives the ratio $ratio and the exact factor $factor", ({ percent, ratio, factor }) => {
-        expect(productivityRatioOf(percent)).toBe(ratio);
-        expect(productivityFactorOf(percent).toString()).toBe(factor);
+    ])("$percent has the ratio $ratio and the factor $factor", ({ percent, ratio, factor }) => {
+        expect(ProductivityPercent.of(percent).ratio).toBe(ratio);
+        expect(ProductivityPercent.of(percent).factor.toString()).toBe(factor);
+    });
+
+    it("takes the sum of a drill's modules and research, which is not a round number", () => {
+        const productivity = ProductivityPercent.of(80010.00000001132);
+
+        expect(productivity.ratio).toBeCloseTo(800.10000000011, 11);
+        expect(productivity.factor.toDecimal()).toBeCloseTo(801.10000000011, 11);
+    });
+
+    it.each([-1, -5e-7, NaN, Infinity, -Infinity])("refuses %s", percent => {
+        expect(() => ProductivityPercent.of(percent)).toThrow(`Invalid productivity percent: ${percent}`);
+    });
+
+    it("cannot be taken for a ratio, nor a ratio for it", () => {
+        // held by the type check, which fails on a directive that no longer hides an error; nothing here is called
+        const productivity = ProductivityPercent.of(50);
+        const barAfter = (ratio: number) => ratio;
+        const refused = [
+            // @ts-expect-error a ratio is no percent
+            () => amountPerCraftOf({ type: "item", name: "iron-plate", amount: 1 }, productivity.ratio),
+            // @ts-expect-error a percent is no ratio
+            () => barAfter(productivity),
+            // @ts-expect-error a percent is not calculated with
+            () => 2 * productivity,
+        ];
+
+        expect(refused).toHaveLength(3);
     });
 });
