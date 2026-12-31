@@ -12,25 +12,52 @@ import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { TimingResults } from './TimingResults';
 
+interface RecordedPattern {
+    tile_width: number;
+    tile_height: number;
+    transforms: DOMMatrix[];
+}
 interface RecordedRect { x: number; y: number; w: number; h: number; fill: string; hatch: boolean }
 interface RecordedText { text: string; x: number; y: number; fill: string; font: string }
 interface RecordedCanvas {
     rects: RecordedRect[];
     texts: RecordedText[];
     transforms: number[][];
+    patterns: RecordedPattern[];
     width: number;
     height: number;
 }
 
-const HATCH_PATTERN = { __hatch: true };
+const recorded_patterns = new WeakMap<object, RecordedPattern>();
 const recorded_canvases = new WeakMap<HTMLCanvasElement, RecordedCanvas>();
 
 function installCanvasStub() {
+    const original_width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+    const resetState = (canvas: HTMLCanvasElement) => {
+        const state = recorded_canvases.get(canvas);
+        if (state) {
+            state.rects = [];
+            state.texts = [];
+            state.patterns = [];
+            state.width = canvas.width;
+            state.height = canvas.height;
+        }
+    };
+    if (original_width?.set && original_width?.get) {
+        Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
+            configurable: true,
+            get() { return original_width.get!.call(this); },
+            set(value: number) {
+                original_width.set!.call(this, value);
+                resetState(this as HTMLCanvasElement);
+            },
+        });
+    }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
         if (kind !== '2d') return null;
         let state = recorded_canvases.get(this);
         if (!state) {
-            state = { rects: [], texts: [], transforms: [], width: this.width, height: this.height };
+            state = { rects: [], texts: [], transforms: [], patterns: [], width: this.width, height: this.height };
             recorded_canvases.set(this, state);
         }
         const ctx = {
@@ -39,31 +66,42 @@ function installCanvasStub() {
             textBaseline: 'alphabetic',
             textAlign: 'left',
             setTransform: (...args: number[]) => {
-                // Canvas reset sets a new transform after assigning width/height.
-                state!.rects = [];
-                state!.texts = [];
                 state!.width = this.width;
                 state!.height = this.height;
                 state!.transforms.push(args);
             },
             fillRect: (x: number, y: number, w: number, h: number) => {
-                const hatch = ctx.fillStyle === HATCH_PATTERN;
+                const hatch = typeof ctx.fillStyle === 'object' && ctx.fillStyle !== null && recorded_patterns.has(ctx.fillStyle);
                 state!.rects.push({ x, y, w, h, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern', hatch });
             },
             fillText: (text: string, x: number, y: number) => {
                 state!.texts.push({ text, x, y, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern', font: ctx.font });
             },
-            createPattern: () => HATCH_PATTERN,
+            createPattern: (source: HTMLCanvasElement) => {
+                const meta: RecordedPattern = { tile_width: source.width, tile_height: source.height, transforms: [] };
+                const pattern = {
+                    __hatch: true,
+                    setTransform: (matrix: DOMMatrix) => { meta.transforms.push(matrix); },
+                };
+                recorded_patterns.set(pattern, meta);
+                state!.patterns.push(meta);
+                return pattern;
+            },
         };
         return ctx as unknown as CanvasRenderingContext2D;
     });
+    return () => {
+        if (original_width) Object.defineProperty(HTMLCanvasElement.prototype, 'width', original_width);
+    };
 }
 
+let restoreCanvasWidth: (() => void) | null = null;
+
 const canvasOps = (canvas: HTMLCanvasElement): RecordedCanvas =>
-    recorded_canvases.get(canvas) ?? { rects: [], texts: [], transforms: [], width: canvas.width, height: canvas.height };
+    recorded_canvases.get(canvas) ?? { rects: [], texts: [], transforms: [], patterns: [], width: canvas.width, height: canvas.height };
 
 const barRects = (canvas: HTMLCanvasElement) =>
-    canvasOps(canvas).rects.filter(rect => !rect.hatch);
+    canvasOps(canvas).rects.filter(rect => !rect.hatch && !(rect.x === 0 && rect.y === 0 && rect.w === canvas.width && rect.h === canvas.height));
 
 const ore = { name: 'iron-ore', quality: 'normal' } as const;
 const position = (x: number) => ({ position: { x, y: 2.5 } });
@@ -85,7 +123,26 @@ const page = (clocks: ClockAlternativeView[], props: Partial<Parameters<typeof T
     <TimingResults active alternatives={clocks} selected_index={0} onSelect={() => {}} recommended_index={0} config={build} running={false}
         details={null} search={null} pending={[]} {...props} />;
 const text = (selector: string) => document.querySelector(selector)?.textContent;
-const bars = () => [...document.querySelectorAll('[data-timing-rows] [data-bar]')].map(bar => bar.getAttribute('title')!);
+const bars = () => {
+    const lane = document.querySelector('[data-timing-rows] [role="img"]');
+    const label = lane?.getAttribute('aria-label') ?? '';
+    const idx = label.indexOf(': ');
+    if (idx < 0) return [];
+    const detail = label.slice(idx + 2);
+    return detail ? detail.split('; ') : [];
+};
+const laneMarks = (period: number, width = 300) => {
+    const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]');
+    const canvas = lane?.querySelector('canvas');
+    if (!lane || !canvas) return [];
+    Object.defineProperty(lane, 'clientWidth', { value: width, configurable: true });
+    Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
+    Object.defineProperty(lane, 'clientLeft', { value: 0, configurable: true });
+    Object.defineProperty(lane, 'clientTop', { value: 0, configurable: true });
+    vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, 22));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    return barRects(canvas).map(r => [r.x - 5, r.x - 5 + r.w, period]);
+};
 /** The windows a preview draws, [first tick, first tick after], from the canvas marks of its strips */
 const drawn = (selector: string, period: number, left = 0, width = 300) => {
     const canvas = document.querySelector<HTMLCanvasElement>(`${selector} canvas`);
@@ -99,8 +156,8 @@ const previews = (clock: ClockAlternativeView, period: number) => {
     return [drawn(row, period), drawn('[data-rail-preview]', period, 26, 344)];
 };
 
-beforeEach(() => { installCanvasStub(); });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); pageWidth(1024); });
+beforeEach(() => { restoreCanvasWidth = installCanvasStub(); });
+afterEach(() => { restoreCanvasWidth?.(); restoreCanvasWidth = null; vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); pageWidth(1024); });
 
 describe('the window cycle the timing view draws', () => {
     const windows = { 'inserter:1': [{ start: 350, end: 360 }] };
@@ -108,11 +165,27 @@ describe('the window cycle the timing view draws', () => {
         { rounded: 356, last: 355, period: 356, until: 356 },
         { rounded: undefined, last: 356, period: 356.524, until: 357 },
     ])('takes $rounded as the rounded ticks of 356.524: the playhead ends at tick $last', ({ rounded, last, period, until }) => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         const clock = clockOf({ simulationDurationTicks: 356.524, cycleTicks: 356.524, roundedWindowCycleTicks: rounded, clockWindows: windows });
         show(page([clock]));
+        const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]')!;
+        const lane_canvas = lane.querySelector('canvas')!;
+        Object.defineProperty(lane, 'clientWidth', { value: 300, configurable: true });
+        Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
+        Object.defineProperty(lane, 'clientLeft', { value: 0, configurable: true });
+        Object.defineProperty(lane, 'clientTop', { value: 0, configurable: true });
+        vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 22));
+        act(() => { window.dispatchEvent(new Event('resize')); });
+
         expect(text('[data-fact="period"] dd')).toContain(rounded ? '356 ticks' : '356.52 ticks');
         expect(screen.getByRole('slider').getAttribute('aria-valuemax')).toBe(String(last));
         expect(bars()).toEqual([`On (window 350–${last}), ticks 350–${last}`]);
+        // Assert drawn lane canvas marks directly (5px bleed on each side; chart domain uses ceil(period) = until).
+        const lane_marks = barRects(lane_canvas).map(r => [r.x - 5, r.x - 5 + r.w]);
+        expect(lane_marks).toEqual([[
+            Math.round(350 / until * 300),
+            Math.round(until / until * 300),
+        ]]);
         for (const preview of previews(clock, period)) expect(preview).toEqual([[350, until]]);
     });
 });
@@ -155,9 +228,11 @@ describe('the previews of an inserter on a clock of its own', () => {
         { modulus: 200, windows: [{ start: 0, end: 9 }, { start: 150, end: 159 }], spans: [[0, 10]] },
         { modulus: 120, windows: [{ start: 30, end: 39 }], spans: [[30, 40]] },
     ])('repeat its $modulus ticks over a window cycle of 120 as the timing view does', ({ modulus, windows, spans }) => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         const clock = clockOf({ inserterClocks: { 'inserter:1': { kind: 'own-windows', modulus, own_clock: true, window: windows[0], windows } } });
         show(page([clock]));
         expect(bars()).toHaveLength(spans.length);
+        expect(laneMarks(120)).toHaveLength(spans.length);
         for (const preview of previews(clock, 120)) expect(preview).toEqual(spans);
     });
 });
@@ -170,7 +245,12 @@ describe('an inserter that the blueprint gives no combinator', () => {
     it('is on at every tick, in the chart, the line and the previews, and the chart says why', () => {
         const clock = clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } });
         show(page([clock]));
-        expect(bars()).toEqual(['Always on, ticks 0–119']);
+        const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]')!;
+        Object.defineProperty(lane, 'clientWidth', { value: 120, configurable: true });
+        Object.defineProperty(lane, 'clientLeft', { value: 1, configurable: true });
+        vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 122, 24));
+        fireEvent.pointerMove(lane, { clientX: 6 });
+        expect(lane.querySelector('[data-bar-title]')?.getAttribute('title')).toBe('Always on, ticks 0–119');
         expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
         for (const tick of [5, 30]) expect(lineAt(tick)).toContain('Inserters 1');
     });
@@ -207,8 +287,10 @@ describe('an inserter that the blueprint gives no combinator', () => {
         expect(text('[data-row="inserter:2"]')).not.toContain('Not on the clock');
     });
     it('keeps its windows in a saved clock without a wiring list', () => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         show(page([clockOf({ install: undefined })]));
         expect(bars()).toEqual(['On (window 0–9), ticks 0–9']);
+        expect(laneMarks(120)).toEqual([[0, 25, 120]]);
         expect(lineAt(30)).toBe('On at tick 30: none');
         expect(document.body.textContent).not.toContain('Not on the clock');
     });
@@ -230,7 +312,12 @@ describe('mining drills in the enabled entities', () => {
         });
         show(page([clock], { config: with_drill }));
         const profile = screen.getByRole('img', { name: 'Number of enabled inserters and drills over time' });
-        expect([...profile.querySelectorAll('title')].map(title => title.textContent)).toEqual([
+        vi.spyOn(profile, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 14));
+        const titles = [0, 5, 10, 20].map(tick => {
+            fireEvent.pointerMove(profile, { clientX: tick + 0.5 });
+            return profile.querySelector('title')?.textContent;
+        });
+        expect(titles).toEqual([
             'Tick 0 · Inserters 1', 'Tick 5 · Inserters 1, drill 1', 'Tick 10 · Drill 1', 'Tick 20 · None enabled']);
         for (const change of [/5t.*On · Drill 1$/, /10t.*Off · Inserters 1$/, /20t.*Off · Drill 1$/]) expect(screen.getByRole('button', { name: change })).toBeTruthy();
         expect(at(7)).toEqual(['On at tick 7: Inserters 1, drill 1', '2 on', 2]);
@@ -241,7 +328,12 @@ describe('mining drills in the enabled entities', () => {
     it('keeps the texts of a clock with no drill', () => {
         pageWidth(1920);
         show(page([clockOf()]));
-        expect(screen.getByRole('img', { name: 'Number of enabled inserters over time' }).textContent).toBe('Tick 0 · Inserters 1Tick 10 · None enabled');
+        const profile = screen.getByRole('img', { name: 'Number of enabled inserters over time' });
+        vi.spyOn(profile, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 14));
+        fireEvent.pointerMove(profile, { clientX: 0.5 });
+        expect(profile.querySelector('title')?.textContent).toBe('Tick 0 · Inserters 1');
+        fireEvent.pointerMove(profile, { clientX: 10.5 });
+        expect(profile.querySelector('title')?.textContent).toBe('Tick 10 · None enabled');
         expect(screen.getByRole('button', { name: /10t.*Off · 1$/ })).toBeTruthy();
     });
 });
@@ -557,6 +649,10 @@ it('draws always-on hatch, inserter numbers, theme colors, width, and device res
         const { rerender } = show(<ThemeProvider theme={createAppTheme('dark')}>{page([clock])}</ThemeProvider>);
         const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
         const card_canvas = card.querySelector('canvas')!;
+        expect(canvasOps(card_canvas).rects[0]).toEqual({
+            x: 0, y: 0, w: card_canvas.width, h: card_canvas.height,
+            fill: tokensFor('dark').studio['--studio-track'], hatch: false,
+        });
         expect(canvasOps(card_canvas).rects.some(rect => rect.hatch)).toBe(true);
         const dark_fill = barRects(card_canvas)[0].fill;
         expect(dark_fill).toBe(tokensFor('dark').studio['--studio-neutral']);
@@ -582,7 +678,42 @@ it('draws always-on hatch, inserter numbers, theme colors, width, and device res
         });
         expect(card_canvas.width).toBe(440);
         expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([440 / 300, 0, 0, 2, 0, 0]);
+        const pattern = canvasOps(card_canvas).patterns.at(-1);
+        expect(pattern).toBeDefined();
+        expect(pattern!.tile_width).toBe(12);
+        expect(pattern!.tile_height).toBe(12);
+        const matrix = pattern!.transforms.at(-1);
+        expect(matrix).toBeDefined();
+        const rad = 35 * Math.PI / 180;
+        expect(matrix!.a).toBeCloseTo(Math.cos(rad) / 2, 5);
+        expect(matrix!.b).toBeCloseTo(Math.sin(rad) / 2, 5);
+        expect(matrix!.c).toBeCloseTo(-Math.sin(rad) / 2, 5);
+        expect(matrix!.d).toBeCloseTo(Math.cos(rad) / 2, 5);
     } finally {
         Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
+    }
+});
+
+it('redraws a card image and its larger preview after contextlost and contextrestored', () => {
+    const clock = clockOf();
+    show(page([clock]));
+    const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
+    const card_canvas = card.querySelector('canvas')!;
+    fireEvent.pointerMove(card, { pointerType: 'mouse' });
+    const preview_canvas = document.querySelector<HTMLCanvasElement>('[data-rail-preview] canvas')!;
+
+    for (const canvas of [card_canvas, preview_canvas]) {
+        const before_bars = barRects(canvas).length;
+        expect(before_bars).toBeGreaterThan(0);
+        const before_count = canvasOps(canvas).transforms.length;
+        const lost = new Event('contextlost', { cancelable: true });
+        act(() => { canvas.dispatchEvent(lost); });
+        // In 2D canvas, canceling contextlost suppresses restoration attempts.
+        expect(lost.defaultPrevented).toBe(false);
+        if (!lost.defaultPrevented) {
+            act(() => { canvas.dispatchEvent(new Event('contextrestored')); });
+        }
+        expect(canvasOps(canvas).transforms.length).toBeGreaterThan(before_count);
+        expect(barRects(canvas)).toHaveLength(before_bars);
     }
 });
