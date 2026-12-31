@@ -66,6 +66,13 @@ const own_parts = EDITOR_PARTS.length;
 const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
 const editor = () => document.querySelector('[data-layout-editor]') as HTMLElement | null;
 const inEditor = () => within(editor()!);
+const registerRows = (name: RegExp) =>
+    [...editor()!.querySelectorAll<HTMLElement>('[data-register-row]')].filter(el => name.test(el.getAttribute('aria-label') ?? ''));
+const registerRow = (name: RegExp) => {
+    const matches = registerRows(name);
+    if (matches.length !== 1) throw new Error(`Expected 1 register row matching ${name}, found ${matches.length}`);
+    return matches[0];
+};
 const settingsEl = () => document.getElementById('layout-settings')!;
 const inSettings = () => within(settingsEl());
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
@@ -177,7 +184,7 @@ async function openBuild(build: LayoutBuild) {
 
 it('edits machine prototype, quality, overrides with screen-reader description, Reset, Undo and reload persistence', async () => {
     const now = await openBuild(cableBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await waitFor(() => expect(inSettings().getByLabelText('Crafting speed')).toBeTruthy(), SLOW);
 
     // Override both crafting speed and productivity in two quick edits while read is pending
@@ -205,7 +212,7 @@ it('edits machine prototype, quality, overrides with screen-reader description, 
     // Head chip counts both overrides; register row shows override mark & accessible label
     expect(inSettings().getByText('2 overrides')).toBeTruthy();
     await click(inSettings().getByRole('button', { name: 'Back' }));
-    const machine_rows = inEditor().getAllByRole('button', { name: /Machine 1.*2 overrides/ });
+    const machine_rows = registerRows(/Machine 1.*2 overrides/);
     expect(machine_rows.some(row => row.querySelector('[data-override-mark="1"]') !== null)).toBe(true);
 
     // List table also marks overrides
@@ -214,7 +221,7 @@ it('edits machine prototype, quality, overrides with screen-reader description, 
     await clickView('Layout');
 
     // Re-open settings and verify Reset to calculated value is its own Undo step
-    await click(inEditor().getAllByRole('button', { name: /Machine 1, Copper cable, 2 overrides/ })[0]);
+    await click(registerRows(/Machine 1, Copper cable, 2 overrides/)[0]);
     const reset_speed = await waitFor(() => within(document.getElementById('layout-override-crafting_speed')!).getByRole('button', { name: /^Reset to/ }), SLOW);
     expect(reset_speed.textContent).toContain(calc_speed);
     await click(reset_speed);
@@ -239,7 +246,7 @@ it('edits machine prototype, quality, overrides with screen-reader description, 
     cleanup();
     render(<MessageProvider><App /></MessageProvider>);
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    await click(await waitFor(() => inEditor().getByRole('button', { name: /Machine 1, Copper cable, 2 overrides/ }), SLOW));
+    await click(await waitFor(() => registerRow(/Machine 1, Copper cable, 2 overrides/), SLOW));
     await waitFor(() => {
         expect((inSettings().getByLabelText('Crafting speed') as HTMLInputElement).value).toBe('12.5');
         expect((inSettings().getByLabelText('Productivity (%)') as HTMLInputElement).value).toBe('45');
@@ -251,7 +258,7 @@ it('edits machine prototype, quality, overrides with screen-reader description, 
     // Undo after prototype change restores previous prototype (and a 4-module machine refuses a 2-slot prototype)
     cleanup();
     await openBuild(mixedEffectsBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1, Iron gear wheel$/ }));
+    await click(registerRow(/^Machine 1, Iron gear wheel$/));
     await click(inSettings().getByRole('button', { name: 'Machine' }));
     const search2 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
     await act(async () => { fireEvent.change(search2, { target: { value: 'Assembling machine 2' } }); });
@@ -263,7 +270,7 @@ it('edits machine prototype, quality, overrides with screen-reader description, 
 it('offers fuel and energy consumption on burners, and keeps a stated fuel readable and removable on an electric machine', async () => {
     // 1. Burner machine (biochamber): fuel picker + energy consumption override + Effects -80% floor
     await openBuild(biochamberBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await waitFor(() => expect(inSettings().getByLabelText('Fuel')).toBeTruthy(), SLOW);
     const energy_input = inSettings().getByLabelText('Energy consumption (%)') as HTMLInputElement;
     expect(energy_input.value).toBe('-80');
@@ -284,7 +291,7 @@ it('offers fuel and energy consumption on burners, and keeps a stated fuel reada
     const with_fuel = setEntityAdditions([1], { fuel: itemRef('coal') })(cableBuild(), edit_data);
     if (with_fuel.kind !== 'edited') throw new Error('expected edited');
     await openBuild(with_fuel.build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1, Copper cable$/ }));
+    await click(registerRow(/^Machine 1, Copper cable$/));
     const stated_fuel_box = await waitFor(() => settingsEl().querySelector('[data-stated-electric-fuel]') as HTMLElement, SLOW);
     expect(stated_fuel_box.textContent).toContain('Coal');
     expect(inSettings().queryByLabelText('Fuel')).toBeNull();
@@ -295,7 +302,7 @@ it('offers fuel and energy consumption on burners, and keeps a stated fuel reada
 
 it('shows Inputs and Outputs with clickable links to every feeding and taking entity, and timing facts', async () => {
     const now = await openBuild(mixedEffectsBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
 
     // Inputs tab: iron plate + clickable Chest 1 and Inserter 1 links
     await click(inSettings().getByRole('tab', { name: 'Inputs' }));
@@ -306,7 +313,7 @@ it('shows Inputs and Outputs with clickable links to every feeding and taking en
 
     // Go back to Machine 1 -> Outputs tab: Iron gear wheel, timing facts, clickable Inserter 2 and Chest 2
     await click(inSettings().getByRole('button', { name: 'Back' }));
-    await click(inEditor().getAllByRole('button', { name: /^Machine 1, Iron gear wheel$/ })[0]);
+    await click(registerRows(/^Machine 1, Iron gear wheel$/)[0]);
     await click(inSettings().getByRole('tab', { name: 'Outputs' }));
     await waitFor(() => expect(inSettings().getByText('Timing')).toBeTruthy(), SLOW);
     expect(inSettings().getByText('Craft')).toBeTruthy();
@@ -318,7 +325,7 @@ it('shows Inputs and Outputs with clickable links to every feeding and taking en
 
     // Diagram view shows machine settings read-only (inert)
     await click(inSettings().getByRole('button', { name: 'Back' }));
-    await click(inEditor().getAllByRole('button', { name: /^Machine 1, Iron gear wheel$/ })[0]);
+    await click(registerRows(/^Machine 1, Iron gear wheel$/)[0]);
     await clickView('Diagram');
     expect(settingsEl().querySelector('[data-look-only]')?.hasAttribute('inert')).toBe(true);
 });
@@ -345,7 +352,7 @@ it('shows mixed-quality modules and beacons apart in Effects and names where a p
     ], { research: capped_research });
 
     await openBuild(build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('tab', { name: 'Effects' }));
 
     const own_section = inSettings().getByRole('region', { name: 'In this machine' });
@@ -457,7 +464,7 @@ it('keeps fluid outputs after route summaries arrive and shows both ingredient a
     if ('kind' in foundry_build) throw new Error(`foundry layout failed: ${foundry_build.problem}`);
 
     await openBuild(foundry_build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('tab', { name: 'Outputs' }));
     await waitFor(() => expect(inSettings().queryByText('Checking output routes…')).toBeNull(), SLOW);
     await waitFor(() => expect(settingsEl().textContent).toContain('93.75 fluid/s'), SLOW);
@@ -481,7 +488,7 @@ it('keeps fluid outputs after route summaries arrive and shows both ingredient a
     const egg_build: LayoutBuild = { ...egg_build_raw, setpoint: { ...egg_build_raw.setpoint, item: itemRef('pentapod-egg') } };
 
     await openBuild(egg_build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('tab', { name: 'Inputs' }));
     const nutrients_section = await waitFor(() => inSettings().getByRole('region', { name: 'Nutrients' }), SLOW);
     await waitFor(() => expect(nutrients_section.textContent).toContain('4.25/s'), SLOW);
@@ -501,7 +508,7 @@ it('keeps fluid outputs after route summaries arrive and shows both ingredient a
 it('moves focus to #layout-settings when following entity links from machine routes and from questions', async () => {
     // 1. Machine Inputs link -> selecting Belt 1 must move focus to #layout-settings
     await openBuild(cableBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('tab', { name: 'Inputs' }));
     const belt_route_link = await waitFor(() => inSettings().getAllByRole('button', { name: /^Belt 1$/ })[0], SLOW);
     await click(belt_route_link);
@@ -530,7 +537,7 @@ it('shows dashes instead of maximum rates under At target when no target rate is
     const raw = cableBuild();
     const no_target: LayoutBuild = { ...raw, setpoint: { ...raw.setpoint, item: null } };
     await openBuild(no_target);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inEditor().getByRole('button', { name: 'At target' }));
 
     await click(inSettings().getByRole('tab', { name: 'Inputs' }));
@@ -598,7 +605,7 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
     if (with_fuel.kind !== 'edited') throw new Error(with_fuel.reason);
     await openBuild(with_fuel.build);
 
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await waitFor(() => expect(inSettings().getByRole('button', { name: '1 override' })).toBeTruthy(), SLOW);
     expect(document.getElementById('layout-override-energy_consumption_bonus')?.hasAttribute('data-override')).toBe(true);
 
@@ -615,7 +622,7 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
 
     // Register rows (number tile and expanded row) must not carry an active override mark while electric
     await click(inSettings().getByRole('button', { name: 'Back' }));
-    const register_rows = [...document.querySelectorAll<HTMLElement>('[data-register-row]')].filter(el => el.getAttribute('aria-label')?.startsWith('Machine 1'));
+    const register_rows = registerRows(/^Machine 1/);
     expect(register_rows.length).toBeGreaterThanOrEqual(1);
     for (const row of register_rows) {
         expect(row.querySelector('[data-override-mark]')).toBeNull();
@@ -624,7 +631,7 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
 
     // One Undo step returns to biochamber with both fuel and active energy override intact
     await click(inEditor().getByRole('button', { name: 'Undo' }));
-    await click(document.querySelector<HTMLElement>('[data-register-row]')!);
+    await click(registerRows(/^Machine 1/)[0]);
     await waitFor(() => expect(document.getElementById('layout-override-energy_consumption_bonus')?.hasAttribute('data-override')).toBe(true), SLOW);
     expect(inSettings().getByRole('button', { name: '1 override' })).toBeTruthy();
     expect(inSettings().getByRole('button', { name: 'Fuel' }).textContent).toContain('Nutrients');
@@ -646,7 +653,7 @@ it('clears the explicit recipe when switching an assembler to a furnace so furna
         { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
     ]);
     await openBuild(build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
 
     await click(inSettings().getByRole('button', { name: 'Machine' }));
     const machine_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
@@ -664,13 +671,13 @@ it('clears the explicit recipe when switching an assembler to a furnace so furna
     const persisted = saved();
     cleanup();
     await openBuild(persisted);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await waitFor(() => expect(settingsEl().textContent).toContain('Steel plate'), SLOW);
 
     // One Undo step from the live edit restores both assembling-machine-3 and its rare iron-gear-wheel recipe
     cleanup();
     await openBuild(build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('button', { name: 'Machine' }));
     const machine_search2 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
     await act(async () => { fireEvent.change(machine_search2, { target: { value: 'Electric furnace' } }); });
@@ -694,7 +701,7 @@ it('clears the explicit recipe when switching an assembler to a furnace so furna
         { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 3.5 } },
     ]);
     await openBuild(stone_furnace);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await click(inSettings().getByRole('button', { name: 'Machine' }));
     const steel_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
     await act(async () => { fireEvent.change(steel_search, { target: { value: 'Steel furnace' } }); });
@@ -708,13 +715,13 @@ it('shows the effective fixed recipe in General for a captive biter spawner with
     const spawner_build = buildFromEntities([captiveSpawnerFixture.spawner, ...captiveSpawnerFixture.around]);
     const now = await openBuild(spawner_build);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     await waitFor(() => expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).toContain('Biter egg'), SLOW);
 
     // Clearing a recipe on an ordinary assembler must not revive the stale row recipe while reading or after settling
     cleanup();
     const nowCable = await openBuild(cableBuild());
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(registerRow(/^Machine 1/));
     expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).toContain('Copper cable');
     let release!: () => void;
     beforeRead = () => new Promise<void>(resolve => { release = resolve; });
