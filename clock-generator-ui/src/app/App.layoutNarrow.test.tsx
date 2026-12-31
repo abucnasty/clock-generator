@@ -189,8 +189,8 @@ it('refits to the live scene after Remove and Undo below 900 px and keeps the ce
             observers.push(this.entry);
         }
         observe(target: Element) { this.entry.targets.push(target); }
-        unobserve() {}
-        disconnect() {}
+        unobserve(target: Element) { this.entry.targets = this.entry.targets.filter(item => item !== target); }
+        disconnect() { this.entry.targets = []; }
     });
     const resizePicture = (width: number, height: number) => {
         for (const observer of observers) {
@@ -209,10 +209,25 @@ it('refits to the live scene after Remove and Undo below 900 px and keeps the ce
         expect(shown.y, `${label} y`).toBeCloseTo(expected.y, 5);
     };
 
-    const narrow_size = { width: 390, height: 338 };
-    pageWidth(narrow_size.width);
+    // A fixed camera keeps the same world point at the centre when turning 844 -> 390 (before any keyboard focus ring)
+    const start_camera = { x: 200, y: 120, zoom: 1.5 };
+    pageWidth(844);
     const editor = await openBuild(cableBuild());
-    await act(async () => { resizePicture(narrow_size.width, narrow_size.height); });
+    await act(async () => { resizePicture(844, 338); });
+    await act(async () => { editor.now().setCamera(start_camera); });
+    const old_centre_world_x = (844 / 2 - start_camera.x) / start_camera.zoom;
+    const old_centre_world_y = (338 / 2 - start_camera.y) / start_camera.zoom;
+    await act(async () => {
+        pageWidth(390);
+        resizePicture(390, 338);
+    });
+    const next_camera = editor.now().camera!;
+    expect(next_camera).not.toBeNull();
+    expect(next_camera.zoom).toBe(start_camera.zoom);
+    expect((390 / 2 - next_camera.x) / next_camera.zoom).toBeCloseTo(old_centre_world_x, 5);
+    expect((338 / 2 - next_camera.y) / next_camera.zoom).toBeCloseTo(old_centre_world_y, 5);
+
+    const narrow_size = { width: 390, height: 338 };
     const full_bounds = editor.now().scene.bounds;
 
     // Select an outermost entity so removing it changes scene bounds
@@ -253,25 +268,6 @@ it('refits to the live scene after Remove and Undo below 900 px and keeps the ce
     expect(editor.now().narrow).toBe(false);
     expect(editor.now().camera).toBeNull();
     expectFitMatches(editor.now(), { width: 872, height: 600 }, 'after narrow -> wide');
-
-    // A fixed camera keeps the same world point at the centre when turning 844 -> 390
-    const start_camera = { x: 200, y: 120, zoom: 1.5 };
-    await act(async () => {
-        pageWidth(844);
-        resizePicture(844, 338);
-        editor.now().setCamera(start_camera);
-    });
-    const old_centre_world_x = (844 / 2 - start_camera.x) / start_camera.zoom;
-    const old_centre_world_y = (338 / 2 - start_camera.y) / start_camera.zoom;
-    await act(async () => {
-        pageWidth(390);
-        resizePicture(390, 338);
-    });
-    const next_camera = editor.now().camera!;
-    expect(next_camera).not.toBeNull();
-    expect(next_camera.zoom).toBe(start_camera.zoom);
-    expect((390 / 2 - next_camera.x) / next_camera.zoom).toBeCloseTo(old_centre_world_x, 5);
-    expect((338 / 2 - next_camera.y) / next_camera.zoom).toBeCloseTo(old_centre_world_y, 5);
 });
 
 it('scrolls the settings heading to the start when opening settings from a register row below 900 px', async () => {
