@@ -49,6 +49,18 @@ export interface ImportInputs {
     machine_overrides?: Readonly<Record<number, { crafting_speed?: number; productivity?: number; energy_consumption_bonus?: number }>>;
     /** What a saved build states as the fuel of a machine, by blueprint entity number. */
     machine_fuels?: Readonly<Record<number, ItemRef>>;
+    /** What a saved build states for an inserter, by blueprint entity number. */
+    inserter_overrides?: Readonly<Record<number, {
+        enable_control?: NonNullable<InserterConfig["overrides"]>["enable_control"];
+        front_end_supply?: Extract<InserterConfig["source"], { type: "belt" }>["front_end_supply"];
+    }>>;
+    /** What a saved build states for a vehicle or rocket silo, by blueprint entity number. `productivity` is the total, including research. */
+    chest_overrides?: Readonly<Record<number, {
+        contents?: NonNullable<Extract<ChestConfig, { type: "car" }>["contents"]> | NonNullable<Extract<ChestConfig, { type: "rocket-silo" }>["contents"]>;
+        crafting_speed?: number;
+        productivity?: number;
+        remove_cargo?: boolean;
+    }>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
@@ -600,6 +612,8 @@ export interface ImportBuild {
     circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
+    /** Stated-contents chests whose starting contents are unused because an unknown incoming feed remains. */
+    unknown_feed_chests?: number[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */

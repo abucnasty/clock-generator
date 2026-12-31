@@ -9,6 +9,84 @@ import type { CircuitSet, DrillRule, DropHand, FlowQuestion, FlowsData, FlowsEnt
 
 export type FlowInserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
 
+/**
+ * Static reachability from each stated-contents chest (geometry only, ignoring items: too wide is safe, too narrow is a bug).
+ * Follows inserters, output/input loaders, recycler targets, and downstream belt lanes (splitters and side loads via `walkLane`).
+ */
+export function statedChestReaches(
+    stated_chests: ReadonlySet<number>,
+    world: BuildWorld,
+    inserters: readonly FlowInserter[],
+    recyclers: readonly RecyclerFlow[],
+    walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void,
+): ReadonlyMap<number, ReadonlySet<number>> {
+    const reaches = new Map<number, Set<number>>();
+    if (stated_chests.size === 0) return reaches;
+    const ins_by_source = new Map<number, FlowInserter[]>();
+    for (const ins of inserters) {
+        if (ins.source === null) continue;
+        const list = ins_by_source.get(ins.source.entity_number) ?? [];
+        list.push(ins);
+        ins_by_source.set(ins.source.entity_number, list);
+    }
+    const loaders_by_chest = new Map<number, BeltPiece[]>();
+    for (const piece of world.pieces) {
+        if (piece.kind === "loader" && piece.end === "output" && piece.loader?.chest != null) {
+            const list = loaders_by_chest.get(piece.loader.chest) ?? [];
+            list.push(piece);
+            loaders_by_chest.set(piece.loader.chest, list);
+        }
+    }
+    const recycler_target = new Map(recyclers.flatMap(r => r.target === null ? [] : [[r.entity_number, r.target.entity_number] as const]));
+    for (const start of stated_chests) {
+        const seen_entities = new Set<number>([start]);
+        const seen_lanes = new Set<string>();
+        const reached = new Set<number>();
+        const pending: number[] = [start];
+        const enqueue = (n: number) => {
+            if (seen_entities.has(n)) return;
+            seen_entities.add(n);
+            reached.add(n);
+            pending.push(n);
+        };
+        while (pending.length > 0) {
+            const n = pending.pop()!;
+            for (const ins of ins_by_source.get(n) ?? []) {
+                if (ins.sink !== null) enqueue(ins.sink.entity_number);
+            }
+            for (const loader of loaders_by_chest.get(n) ?? []) {
+                for (const next of world.lineAfter(loader)) enqueue(next.entity_number);
+            }
+            const target = recycler_target.get(n);
+            if (target !== undefined) enqueue(target);
+            const piece = world.piece(n);
+            if (piece !== undefined) {
+                for (const l of PHYSICAL_LANES) {
+                    walkLane(piece, l, seen_lanes, (_, down) => {
+                        if (down.entity_number !== n) enqueue(down.entity_number);
+                        if (down.kind === "loader" && down.end === "input" && down.loader?.chest != null) enqueue(down.loader.chest);
+                    });
+                }
+            }
+        }
+        reaches.set(start, reached);
+    }
+    return reaches;
+}
+
+/**
+ * Source strongly connected components of unsettled stated chests: loops with no unsettled stated chest upstream.
+ * In a loop the contents at the start decide: settle its members with what has reached them so far; a recipe taken
+ * after that stays, and what comes in later still goes on to the takers.
+ */
+export const sourceLoopStated = (
+    stated_chests: ReadonlySet<number>,
+    settled_stated: ReadonlySet<number>,
+    stated_reaches: ReadonlyMap<number, ReadonlySet<number>>,
+): number[] => [...stated_chests].filter(n => !settled_stated.has(n)
+    && [...stated_chests].every(u => u === n || settled_stated.has(u)
+        || !stated_reaches.get(u)?.has(n) || stated_reaches.get(n)?.has(u)));
+
 export interface FlowsSolveContext {
     editor_loader_items: ReadonlyMap<number, string>;
     world: BuildWorld;
@@ -25,6 +103,8 @@ export interface FlowsSolveContext {
     lets: (ins: { n: number }, item: ItemRef) => boolean;
     infinityFilters: (n: number) => ItemSet;
     slotFilters: (n: number) => ItemSet;
+    hasStatedContents: (n: number) => boolean;
+    statedContents: (n: number) => ItemSet;
     blueprint_recipes: ReadonlyMap<number, Found>;
     categoriesOf: (machine: string) => Set<string>;
     furnaceRecipes: (machine: string, item: ItemRef) => string[];
