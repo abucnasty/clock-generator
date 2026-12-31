@@ -19,6 +19,7 @@ import { clockHash } from "../../../src/crafting/clock/clock-identity";
 import { readControls } from "./clock-controls";
 import { matchRecordingToConfig } from "../../../src/verification/entity-matching";
 import { wakeUpsOfRecording } from "../../../src/verification/recording-wake-ups";
+import { printWholeBuildWakeUps } from "./whole-build-wake-ups";
 import { compareRecordings } from "../../../src/verification/compare-recordings";
 import { matchOfSimulatedRecording, simulatedWakeUpsByStart, simulateRecording } from "../../../src/verification/simulated-recording";
 
@@ -826,6 +827,7 @@ describe("the selected clock holds the target rate in Factorio", { concurrent: f
                 { expected_output_per_window_cycle: expected },
             );
             const window_cycles = outputPerWindowCycle(result.recording, recipesMaking(config, config.setpoint.item));
+            const whole_build_wake_ups = build.copies !== 5.5 ? undefined : printWholeBuildWakeUps(result.recording, window_cycles[1]?.start ?? 0);
             // a build of copies: what each row of copies (the output inserters at one height) moved in each window cycle, as the game recorded it
             const row_of = new Map(inserter_positions.map(it => [it.unit_number, it.y]));
             const output_unit_numbers = outputInserters(result.recording, recipesMaking(config, config.setpoint.item)).map(it => it.unit_number!);
@@ -861,7 +863,7 @@ describe("the selected clock holds the target rate in Factorio", { concurrent: f
             });
             if (KEEP) {
                 if (simulated_run) fs.writeFileSync(`${base}.simulated.json`, JSON.stringify(simulated_run));
-                fs.writeFileSync(`${base}.meta.json`, JSON.stringify({
+                fs.writeFileSync(`${base}.meta.json`, JSON.stringify({ whole_build_wake_ups,
                     name, label: selected?.label ?? "the build's own clock", verdict: selected?.verdict ?? null, period: window_cycle_ticks, expected,
                     clock_windows: selected?.result.clock_windows ?? null, simulation_ticks: selected?.result.simulation_duration.ticks ?? null, backed_up: !!build.backed_up,
                     staged_start: !!build.staged_start, issues: compared?.issues ?? [], config, harness_build: result.build,

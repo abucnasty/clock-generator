@@ -18,6 +18,6 @@ export default defineConfig({
     fileParallelism: false,
     // no transformed files kept on disk: each run reads the tests and the simulator as they are
     fsModuleCache: false,
-    silent: true,
+    silent: false,
   },
 });
