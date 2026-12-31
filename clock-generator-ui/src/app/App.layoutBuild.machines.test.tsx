@@ -765,3 +765,50 @@ it('shows the effective fixed recipe in General for a captive biter spawner with
     await waitFor(() => expect(nowCable().facts.read_state).toBe('current'), SLOW);
     expect(inSettings().getByRole('button', { name: 'Recipe' }).textContent).not.toContain('Copper cable');
 });
+
+it('switches a stone furnace to an electric furnace and back across grid parity, with Undo, reload and collision refusal', async () => {
+    const furnace_build = buildFromEntities([
+        { entity_number: 1, name: 'stone-furnace', position: { x: 10, y: 10 } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 11.5, y: 9.5 }, direction: 12 },
+    ]);
+    const now = await openBuild(furnace_build);
+    await act(async () => { now().select([1]); });
+    await waitFor(() => expect(inSettings().getByRole('button', { name: 'Machine' })).toBeTruthy(), SLOW);
+
+    // Switch stone-furnace (2x2) -> electric-furnace (3x3): shifts onto the tile grid away from inserter 2
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const search1 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(search1, { target: { value: 'Electric furnace' } }); });
+    await act(async () => { fireEvent.keyDown(search1, { key: 'Enter' }); });
+    await waitFor(() => expect(recordIn(saved(), 1)).toMatchObject({ prototype: 'electric-furnace', position: { x: 9.5, y: 9.5 } }), SLOW);
+
+    // Undo restores both prototype and position in one step
+    await click(inEditor().getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(recordIn(saved(), 1)).toMatchObject({ prototype: 'stone-furnace', position: { x: 10, y: 10 } }), SLOW);
+
+    // Redo back to electric-furnace and reload from localStorage
+    await click(inEditor().getByRole('button', { name: 'Redo' }));
+    await waitFor(() => expect(recordIn(saved(), 1)).toMatchObject({ prototype: 'electric-furnace', position: { x: 9.5, y: 9.5 } }), SLOW);
+    cleanup();
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(recordIn(saved(), 1)).toMatchObject({ prototype: 'electric-furnace', position: { x: 9.5, y: 9.5 } });
+
+    // Refused when boxed in on all four sides: keeps stone-furnace and shows the present refusal text
+    cleanup();
+    const boxed = buildFromEntities([
+        { entity_number: 1, name: 'stone-furnace', position: { x: 10, y: 10 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 8.5, y: 8.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 11.5, y: 8.5 } },
+        { entity_number: 4, name: 'steel-chest', position: { x: 8.5, y: 11.5 } },
+        { entity_number: 5, name: 'steel-chest', position: { x: 11.5, y: 11.5 } },
+    ]);
+    const nowBoxed = await openBuild(boxed);
+    await act(async () => { nowBoxed().select([1]); });
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const search2 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(search2, { target: { value: 'Electric furnace' } }); });
+    await act(async () => { fireEvent.keyDown(search2, { key: 'Enter' }); });
+    expect(recordIn(saved(), 1)).toMatchObject({ prototype: 'stone-furnace', position: { x: 10, y: 10 } });
+    await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toContain('Something else stands there.'), SLOW);
+});
