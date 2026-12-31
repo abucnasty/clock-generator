@@ -11,14 +11,14 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef, sameItem } from "../data/item-ref";
 import { drillBeltStatementFailures, type DrillStatedCause } from "./belt-overrides";
 import { endTypeOf, type BuildEntity } from "./build-entity";
-import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
+import { loaderFeed, nearUnknownFeeder, own, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs } from "./outcome";
 import { laneStackAt, statedStackAt, type SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedResult } from "./speeds";
 import { isCombinator } from "./stored-blueprint";
-import { tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./world";
+import { resultDropOf, tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./world";
 
 /** Where a drill with the shape drops: the belt piece and its lane, the line of the piece, and the one inserter that takes from it */
 export type DrillBeltTarget = { piece: number; lane: 1 | 2; line: number; inserter: number };

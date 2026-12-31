@@ -1,8 +1,11 @@
 // Settings, modules and refusals: what an edit takes, and the reason that a user gets for one that it does not.
 import { describe, expect, it } from "vitest";
 import { EDITS, type LayoutEdit } from "../../../tests/import/edited-builds";
-import { arm, at, belts, buildOf, DATA, type RawEntity, readStored, type CaseBuild } from "../../../tests/import/layout-builds";
+import { arm, at, belts, buildOf, DATA, recordsOf, type RawEntity, readStored, type CaseBuild } from "../../../tests/import/layout-builds";
+import { worldOf } from "../../import/world";
+import { standingOf } from "./records";
 import type { EditRefusal } from "./types";
+import { setValues as setRecordValues } from "./values";
 import { editDataOf } from "../../stored-build/edit-data";
 
 const EDIT_DATA = editDataOf(DATA);
@@ -165,5 +168,201 @@ describe("a chain", () => {
 
     it("names the edit that refuses, and changes nothing", () => {
         expect(editInOneStep([machine, removeEntities([3]), machine])(BUILD, EDIT_DATA)).toMatchObject({ kind: "refused", code: "occupied", edit: 2 });
+    });
+});
+
+describe("changing an entity to a type of another size", () => {
+    const drill_types = Object.keys(DATA["mining-drill"]);
+    const machine_types = Object.keys(DATA.crafting_machine);
+    const onGridAt = (name: string, direction = 0) => {
+        const row = EDIT_DATA[name];
+        const turned = direction === 4 || direction === 12;
+        const width = turned ? row.tile_height! : row.tile_width!;
+        const height = turned ? row.tile_width! : row.tile_height!;
+        return { x: 10 + (width % 2) * 0.5, y: 10 + (height % 2) * 0.5, width, height };
+    };
+    const isOnGrid = (record: { entity_number: number; prototype: string; position: { x: number; y: number }; direction?: number }) => {
+        const world = worldOf([standingOf(record as never)], EDIT_DATA);
+        return world.entity(record.entity_number)?.placed === true && !world.problems.some(problem => problem.code === "off-grid");
+    };
+    const pair_groups: [string, readonly string[]][] = [
+        ["drill", drill_types],
+        ["machine and furnace", machine_types],
+    ];
+
+    it.each(pair_groups)("allows every pair of %s types in both directions in clear space, on the grid, preserving every other field", (_label, types) => {
+        for (const from of types) {
+            for (const to of types) {
+                if (from === to) continue;
+                const start = onGridAt(from);
+                const to_row = EDIT_DATA[to];
+                const same_x = start.width % 2 === to_row.tile_width! % 2;
+                const same_y = start.height % 2 === to_row.tile_height! % 2;
+                const base = recordsOf(buildOf([at(1, from, start.x, start.y, { quality: "rare", direction: 8, tags: { kept: true } })]));
+                const before = base.entities[0];
+
+                const forward = setRecordValues([1], { name: to })(base, EDIT_DATA);
+                expect(forward.kind, `${from} -> ${to}`).toBe("edited");
+                if (forward.kind !== "edited") continue;
+                const after = forward.build.entities[0];
+                expect(isOnGrid(after), `${from} -> ${to} on grid`).toBe(true);
+                expect(Math.abs(after.position.x - before.position.x), `${from} -> ${to} dx`).toBe(same_x ? 0 : 0.5);
+                expect(Math.abs(after.position.y - before.position.y), `${from} -> ${to} dy`).toBe(same_y ? 0 : 0.5);
+                // Whole record comparison: only prototype and position may differ
+                expect(after, `${from} -> ${to} record`).toStrictEqual({ ...before, prototype: to, position: after.position });
+
+                // And back to the original prototype
+                const back = setRecordValues([1], { name: from })(forward.build, EDIT_DATA);
+                expect(back.kind, `${to} -> ${from}`).toBe("edited");
+                if (back.kind !== "edited") continue;
+                const returned = back.build.entities[0];
+                expect(isOnGrid(returned), `${to} -> ${from} on grid`).toBe(true);
+                expect(returned, `${to} -> ${from} record`).toStrictEqual({ ...before, position: returned.position });
+            }
+        }
+    });
+
+    it("uses the rotated width and height parity for asymmetric machines facing east", () => {
+        // crusher facing east (direction 4) is 3x2 (odd width, even height); assembling-machine-3 is 3x3 (odd x odd)
+        const start = onGridAt("crusher", 4);
+        const build = buildOf([at(1, "crusher", start.x, start.y, { direction: 4 })]);
+        const grown = edited(build, setValues([1], { name: "assembling-machine-3" }));
+        expect(entityOf(grown, 1).position).toEqual({ x: start.x, y: start.y - 0.5 });
+        const shrunk = edited(grown, setValues([1], { name: "crusher" }));
+        expect(entityOf(shrunk, 1).position).toEqual({ x: start.x, y: start.y - 1 });
+    });
+
+    it.each<[string, RawEntity[], { x: number; y: number }]>([
+        ["up-left", [at(2, "steel-chest", 11.5, 9.5), at(3, "steel-chest", 9.5, 11.5)], { x: 9.5, y: 9.5 }],
+        ["up-right", [at(2, "steel-chest", 8.5, 9.5), at(3, "steel-chest", 10.5, 11.5)], { x: 10.5, y: 9.5 }],
+        ["down-left", [at(2, "steel-chest", 11.5, 10.5), at(3, "steel-chest", 9.5, 8.5)], { x: 9.5, y: 10.5 }],
+        ["down-right", [at(2, "steel-chest", 8.5, 10.5), at(3, "steel-chest", 10.5, 8.5)], { x: 10.5, y: 10.5 }],
+    ])("picks %s when only that side has room", (_side, blockers, expected) => {
+        const build = buildOf([at(1, "stone-furnace", 10, 10), ...blockers]);
+        const outcome = edited(build, setValues([1], { name: "electric-furnace" }));
+        expect(entityOf(outcome, 1).position).toEqual(expected);
+    });
+
+    it("refuses as occupied and names the blocker at up-left when none of the four places has room", () => {
+        const build = buildOf([
+            at(1, "stone-furnace", 10, 10),
+            at(2, "steel-chest", 8.5, 8.5),
+            at(3, "steel-chest", 11.5, 8.5),
+            at(4, "steel-chest", 8.5, 11.5),
+            at(5, "steel-chest", 11.5, 11.5),
+        ]);
+        expect(setValues([1], { name: "electric-furnace" })(build, EDIT_DATA)).toMatchObject({
+            kind: "refused", code: "occupied", entities: [1, 2], tile: { x: 8, y: 8 },
+        });
+    });
+
+    it.each<[string, RawEntity, { x: number; y: number }]>([
+        // Shrinking 3x3 (tiles 9..11, 9..11) to 2x2: inserter end on each side pulls the 2x2 to keep it
+        ["top", arm(2, 10.5, 8.5, { direction: 8 }), { x: 10, y: 10 }],
+        ["right", arm(2, 12.5, 10.5, { direction: 12 }), { x: 11, y: 10 }],
+        ["bottom", arm(2, 10.5, 12.5, { direction: 0 }), { x: 10, y: 11 }],
+        ["left", arm(2, 8.5, 10.5, { direction: 4 }), { x: 10, y: 10 }],
+        ["bottom-right corner", arm(2, 12.5, 11.5, { direction: 12 }), { x: 11, y: 11 }],
+    ])("keeps an inserter on the %s side when shrinking 3x3 to 2x2", (_side, inserter, expected) => {
+        const build = buildOf([at(1, "electric-furnace", 10.5, 10.5), inserter]);
+        expect(entityOf(edited(build, setValues([1], { name: "stone-furnace" })), 1).position).toEqual(expected);
+    });
+
+    it.each<[string, RawEntity, { x: number; y: number }]>([
+        // Growing 2x2 (tiles 9..10, 9..10) to 3x3: inserter beside each side stays clear and connected
+        ["north", arm(2, 9.5, 8.5, { direction: 8 }), { x: 9.5, y: 10.5 }],
+        ["east", arm(2, 11.5, 9.5, { direction: 12 }), { x: 9.5, y: 9.5 }],
+        ["south", arm(2, 9.5, 11.5, { direction: 0 }), { x: 9.5, y: 9.5 }],
+        ["west", arm(2, 8.5, 9.5, { direction: 4 }), { x: 10.5, y: 9.5 }],
+    ])("keeps an inserter on the %s side when growing 2x2 to 3x3", (_side, inserter, expected) => {
+        const build = buildOf([at(1, "stone-furnace", 10, 10), inserter]);
+        expect(entityOf(edited(build, setValues([1], { name: "electric-furnace" })), 1).position).toEqual(expected);
+    });
+
+    it("counts only inserter ends that were on the entity before, not an unrelated inserter touched afterwards", () => {
+        // Inserter 2 at (12.5, 10.5) dir 4 picks up from (13, 10) and drops onto (11, 10) — NOT on the 2x2 furnace (tiles 9..10, 9..10) before!
+        // Growing to 3x3 must NOT prefer up-right (10.5, 9.5) just because it would touch (11, 10); tie breaks to up-left (9.5, 9.5).
+        const build = buildOf([at(1, "stone-furnace", 10, 10), arm(2, 12.5, 10.5, { direction: 4 })]);
+        expect(entityOf(edited(build, setValues([1], { name: "electric-furnace" })), 1).position).toEqual({ x: 9.5, y: 9.5 });
+    });
+
+    it("keeps a fuel inserter on a drill when shrinking electric-mining-drill to burner-mining-drill", () => {
+        const build = buildOf([at(1, "electric-mining-drill", 10.5, 10.5, { direction: 0 }), arm(2, 12.5, 11.5, { direction: 12 })]);
+        expect(entityOf(edited(build, setValues([1], { name: "burner-mining-drill" })), 1).position).toEqual({ x: 11, y: 11 });
+    });
+
+    it.each<[string, number, RawEntity[], { x: number; y: number }, { x: number; y: number }]>([
+        // burner at (10, 10) drops onto: N (9,8), E (11,9), S (10,11), W (8,10).
+        // Each belt stands on that drop tile; growing to electric keeps dropping onto that belt line, and shrinking back keeps it too.
+        ["north", 0, [at(2, "transport-belt", 9.5, 8.5, { direction: 0 })], { x: 9.5, y: 10.5 }, { x: 10, y: 10 }],
+        ["east", 4, [at(2, "transport-belt", 11.5, 9.5, { direction: 4 })], { x: 9.5, y: 9.5 }, { x: 10, y: 10 }],
+        ["south", 8, [at(2, "transport-belt", 10.5, 11.5, { direction: 8 })], { x: 10.5, y: 9.5 }, { x: 10, y: 10 }],
+        ["west", 12, [at(2, "transport-belt", 8.5, 10.5, { direction: 12 })], { x: 10.5, y: 10.5 }, { x: 10, y: 10 }],
+    ])("keeps a drill dropping onto its belt on the %s side when switching burner -> electric and back", (_side, direction, belt, grown_pos, back_pos) => {
+        const build = buildOf([at(1, "burner-mining-drill", 10, 10, { direction }), ...belt]);
+        const grown = edited(build, setValues([1], { name: "electric-mining-drill" }));
+        expect(entityOf(grown, 1).position).toEqual(grown_pos);
+        const back = edited(grown, setValues([1], { name: "burner-mining-drill" }));
+        expect(entityOf(back, 1).position).toEqual(back_pos);
+    });
+
+    it("counts a kept own drop onto a multi-piece belt line or a chest, and handles mixed-parity chests", () => {
+        // Burner at (10, 10) facing south drops onto tile (10, 11), which is part of an east-west belt line running across (9, 11) and (10, 11)
+        // Up-left (9.5, 9.5) drops onto (9, 11) (same belt line!), up-right (10.5, 9.5) drops onto (10, 11) (same belt line!) -> tie breaks to up-left (9.5, 9.5)
+        const line_build = buildOf([
+            at(1, "burner-mining-drill", 10, 10, { direction: 8 }),
+            at(2, "transport-belt", 9.5, 11.5, { direction: 4 }),
+            at(3, "transport-belt", 10.5, 11.5, { direction: 4 }),
+        ]);
+        expect(entityOf(edited(line_build, setValues([1], { name: "electric-mining-drill" })), 1).position).toEqual({ x: 9.5, y: 9.5 });
+
+        // Burner at (10, 10) facing south drops onto a chest at (10, 11): only up-right (10.5, 9.5) keeps dropping onto that chest
+        const chest_build = buildOf([
+            at(1, "burner-mining-drill", 10, 10, { direction: 8 }),
+            at(2, "steel-chest", 10.5, 11.5),
+        ]);
+        const grown_chest = edited(chest_build, setValues([1], { name: "electric-mining-drill" }));
+        expect(entityOf(grown_chest, 1).position).toEqual({ x: 10.5, y: 9.5 });
+        const shrunk_chest = edited(grown_chest, setValues([1], { name: "burner-mining-drill" }));
+        expect(entityOf(shrunk_chest, 1).position).toEqual({ x: 10, y: 10 });
+
+        // Mixed-parity container (3x2 wreck -> 1x1 steel-chest): only height parity changes (x stays, y shifts -0.5)
+        const wreck = buildOf([at(1, "crash-site-spaceship-wreck-big-1", 10.5, 10)]);
+        expect(entityOf(edited(wreck, setValues([1], { name: "steel-chest" })), 1).position).toEqual({ x: 10.5, y: 9.5 });
+    });
+
+    it("processes two entities in one edit by entity number, each seeing the earlier one, and refuses all when one has no room", () => {
+        // Two adjacent 2x2 drills passed in reverse order [2, 1]: entity 1 moves up-left to (9.5, 9.5), so entity 2 sees it and takes up-right (12.5, 9.5)
+        const pair = buildOf([at(1, "burner-mining-drill", 10, 10), at(2, "burner-mining-drill", 12, 10)]);
+        const both = edited(pair, setValues([2, 1], { name: "electric-mining-drill" }));
+        expect(entityOf(both, 1).position).toEqual({ x: 9.5, y: 9.5 });
+        expect(entityOf(both, 2).position).toEqual({ x: 12.5, y: 9.5 });
+
+        // If entity 2 is boxed in on all four sides, the whole edit is refused and entity 1 is untouched
+        const blocked = buildOf([
+            at(1, "burner-mining-drill", 10, 10),
+            at(2, "burner-mining-drill", 20, 10),
+            at(3, "steel-chest", 18.5, 8.5),
+            at(4, "steel-chest", 21.5, 8.5),
+            at(5, "steel-chest", 18.5, 11.5),
+            at(6, "steel-chest", 21.5, 11.5),
+        ]);
+        expect(setValues([2, 1], { name: "electric-mining-drill" })(blocked, EDIT_DATA)).toMatchObject({
+            kind: "refused", code: "occupied", entities: [2, 3], tile: { x: 18, y: 8 },
+        });
+    });
+
+    it("keeps the centre unchanged for same-parity changes and off-grid vehicles, without shifting around a blocker", () => {
+        // Same parity 3x3 -> 5x5 with chest at (12, 10) must be refused rather than shifted away
+        const blocked_same = buildOf([at(1, "electric-mining-drill", 10.5, 10.5), at(2, "steel-chest", 12.5, 10.5)]);
+        expect(setValues([1], { name: "big-mining-drill" })(blocked_same, EDIT_DATA)).toMatchObject({
+            kind: "refused", code: "occupied", entities: [1, 2],
+        });
+        // Same parity 2x2 -> 4x4 keeps exact centre
+        const even_same = buildOf([at(1, "stone-furnace", 10, 10)]);
+        expect(entityOf(edited(even_same, setValues([1], { name: "electromagnetic-plant" })), 1).position).toEqual({ x: 10, y: 10 });
+        // Off-grid vehicle car (2x2) -> tank (2x3) keeps exact centre
+        const vehicle = buildOf([at(1, "car", 10.25, 10.75, { orientation: 0 })]);
+        expect(entityOf(edited(vehicle, setValues([1], { name: "tank" })), 1).position).toEqual({ x: 10.25, y: 10.75 });
     });
 });

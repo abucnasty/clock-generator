@@ -1446,8 +1446,8 @@ it.each([
         },
         steps: async (_now: () => Editor, check: CheckEdit) => {
             const ovOf = (r: Record<string, unknown>) => r.overrides as { speed_bonus?: number; productivity?: number; enable_control?: { mode?: string } } | undefined;
-            // Only odd×odd drills (electric and big) are offered; burner (2×2) is excluded
-            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Big mining drill']);
+            // All three drill types are offered
+            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Burner mining drill', 'Big mining drill']);
             // With the chest directly in front of the 3×3 drill, switching to 5×5 big-mining-drill is refused as occupied
             await chooseSelectOption(inSettings(), 'Drill type', /Big mining drill/);
             await check('type -> big-mining-drill refused when chest blocks 5x5 footprint', r => expect(r.prototype).toBe('electric-mining-drill'), /Something else stands there\./, 'document');
@@ -1492,7 +1492,7 @@ it.each([
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-plate'), items_per_second: 1, copies: 1 } }, target: 1 };
         },
         steps: async (now: () => Editor, check: CheckEdit) => {
-            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Big mining drill']);
+            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Burner mining drill', 'Big mining drill']);
             await chooseSelectOption(inSettings(), 'Drill type', /Electric mining drill/);
             await check('type -> electric-mining-drill in clear space', r => {
                 expect(r.prototype).toBe('electric-mining-drill');
@@ -1529,14 +1529,34 @@ it.each([
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-plate'), items_per_second: 1, copies: 1 } }, target: 1 };
         },
         steps: async (_now: () => Editor, check: CheckEdit) => {
-            // Burner mining drill (2x2) has no other same-parity drill type: shown as text with size guidance
-            expect(inSettings().queryByRole('combobox', { name: 'Drill type' })).toBeNull();
-            expect(inSettings().getAllByText('Burner mining drill').length).toBeGreaterThanOrEqual(2);
-            expect(inSettings().getByText(/To use a drill of another size, delete this one and place a new one/i)).toBeTruthy();
+            // Burner mining drill (2x2) offers all three drill types and shifts cleanly onto the grid
+            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Burner mining drill', 'Big mining drill']);
+            expect(inSettings().queryByText(/To use a drill of another size/i)).toBeNull();
+            await chooseSelectOption(inSettings(), 'Drill type', /Electric mining drill/);
+            await check('type -> electric-mining-drill shifts onto grid', r => {
+                expect(r.prototype).toBe('electric-mining-drill');
+                expect(r.position).toEqual({ x: 1.5, y: 1.5 });
+            });
+            // Reload persists both the new type and its shifted position
+            const afterGrow = await reloadPage();
+            await selectEntity(afterGrow, 1);
+            expect(savedEntity(1)).toMatchObject({ prototype: 'electric-mining-drill', position: { x: 1.5, y: 1.5 } });
+            // Switch back to burner-mining-drill (keeps dropping onto the chest at (1.5, 3.5) -> centre (1, 2)), then Undo restores electric-mining-drill in one step
+            await chooseSelectOption(inSettings(), 'Drill type', /Burner mining drill/);
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1)).toMatchObject({ prototype: 'burner-mining-drill', position: { x: 1, y: 2 } });
+            await act(async () => { afterGrow().undo(); });
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1)).toMatchObject({ prototype: 'electric-mining-drill', position: { x: 1.5, y: 1.5 } });
+            // Switch back to burner-mining-drill for the remaining edits
+            await chooseSelectOption(inSettings(), 'Drill type', /Burner mining drill/);
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1).quality).toBe('rare');
             await pickItemField(inSettings(), 'Mined resource', 'copper ore', /^Copper ore$/i);
-            await check('ore -> copper-ore', r => expect(r.ore).toEqual(itemRef('copper-ore')));
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1).ore).toEqual(itemRef('copper-ore'));
         },
     },
 ])('whole-panel edit check ($kind): every permitted edit updates the saved record with no unannounced blocker or config refusal', async ({ make, steps }) => {

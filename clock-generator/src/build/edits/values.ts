@@ -1,11 +1,15 @@
 /** The settings that a blueprint holds, by the game's own keys */
 import type { EntityRecord } from "../../entities/record/all";
 import { kindOf } from "../../entities/record/kinds";
+import { beltLinesOf } from "../../import/belt-lines";
+import { collisionBox, overlapsTile, reachedFrom, VEHICLE_TYPES } from "../../import/inserter-ends";
+import { OFF_GRID_TYPES, prototypeVectorOf, resultDropOf, tileOf, worldOf, type Point, type Tile } from "../../import/world";
 import { editedBuild } from "./edited-build";
 import { heldModulesProblem, moduleSlotsOfPrototype } from "./modules";
-import { fieldOf, recordsByNumber, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
+import { fieldOf, recordsByNumber, standingOf, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
-import { prototypeOf } from "./standing";
+import { roomProblem, type Standing } from "./room";
+import { CARDINAL, directionOf, prototypeOf } from "./standing";
 import { gameObject, listOf, anyNumber, oneOf, anyText, wholeFrom, yesOrNo, type Taker } from "./takers";
 import type { EditData, EditRefusal } from "./types";
 
@@ -126,6 +130,83 @@ function qualityShrinksModuleRoom(record: EntityRecord, data: EditData, next_qua
     return moduleSlotsOfPrototype(row, next_quality) < moduleSlotsOfPrototype(row, record.quality);
 }
 
+function standingOfRecords(entities: readonly EntityRecord[], data: EditData): Standing {
+    const on_grid = entities.map(standingOf);
+    return { entities: new Map(on_grid.map(entity => [entity.entity_number, entity])), world: worldOf(on_grid, data) };
+}
+
+/** Candidate centre shifts when the new prototype changes tile width or height parity: up-left, up-right, down-left, down-right */
+function parityOffsets(record: EntityRecord, next_prototype: string, data: EditData): readonly Point[] {
+    const from = prototypeOf(data, record.prototype);
+    const to = prototypeOf(data, next_prototype);
+    if (
+        from === undefined || to === undefined
+        || OFF_GRID_TYPES.includes(from.type) || OFF_GRID_TYPES.includes(to.type)
+        || !Number.isInteger(from.tile_width) || !Number.isInteger(from.tile_height)
+        || !Number.isInteger(to.tile_width) || !Number.isInteger(to.tile_height)
+    ) return [{ x: 0, y: 0 }];
+    const direction = directionOf(standingOf(record));
+    const turned = direction === 4 || direction === 12;
+    const [from_w, from_h] = turned ? [from.tile_height!, from.tile_width!] : [from.tile_width!, from.tile_height!];
+    const [to_w, to_h] = turned ? [to.tile_height!, to.tile_width!] : [to.tile_width!, to.tile_height!];
+    const dxs = from_w % 2 === to_w % 2 ? [0] : [-0.5, 0.5];
+    const dys = from_h % 2 === to_h % 2 ? [0] : [-0.5, 0.5];
+    const offsets: Point[] = [];
+    for (const y of dys) for (const x of dxs) offsets.push({ x, y });
+    return offsets;
+}
+
+/** Tiles of all inserter pickup and drop ends currently on `entity_number` (each end counted separately) */
+function inserterEndsOn(standing: Standing, entity_number: number, data: EditData): Tile[] {
+    const tiles: Tile[] = [];
+    for (const entity of standing.entities.values()) {
+        if (entity.entity_number === entity_number) continue;
+        const row = prototypeOf(data, entity.name);
+        if (row?.type !== "inserter") continue;
+        const direction = directionOf(entity);
+        if (!CARDINAL.includes(direction)) continue;
+        const pickup = prototypeVectorOf(row.pickup_position);
+        const drop = prototypeVectorOf(row.insert_position);
+        if (pickup === null || drop === null) continue;
+        for (const vector of [pickup, drop]) {
+            const tile = tileOf(reachedFrom({ position: entity.position, direction }, vector));
+            if (standing.world.entityAt(tile)?.entity_number === entity_number) tiles.push(tile);
+        }
+    }
+    return tiles;
+}
+
+/** Entity or belt-line keys that an entity's own result drop (`vector_to_place_result`) lands on */
+function ownDropTargets(standing: Standing, entity_number: number, data: EditData): Set<string> {
+    const placed = standing.world.entity(entity_number);
+    if (placed === undefined) return new Set();
+    const drop = resultDropOf(placed, prototypeOf(data, placed.name)?.vector_to_place_result);
+    if (drop === null) return new Set();
+    const tile = tileOf(drop);
+    const targets = new Set<string>();
+    const holder = standing.world.entityAt(tile);
+    if (holder !== undefined && holder.entity_number !== entity_number) {
+        if (standing.world.piece(holder.entity_number) !== undefined) {
+            for (const [line, members] of beltLinesOf(standing.world)) {
+                if (members.includes(holder.entity_number)) {
+                    targets.add(`line:${line}`);
+                    break;
+                }
+            }
+        } else {
+            targets.add(`entity:${holder.entity_number}`);
+        }
+    }
+    for (const entity of standing.entities.values()) {
+        if (entity.entity_number === entity_number) continue;
+        const row = prototypeOf(data, entity.name);
+        if (row === undefined || !VEHICLE_TYPES.includes(row.type)) continue;
+        const box = collisionBox(entity.position, row.collision_box, typeof entity.orientation === "number" ? entity.orientation : 0);
+        if (box !== null && overlapsTile(box, tile)) targets.add(`entity:${entity.entity_number}`);
+    }
+    return targets;
+}
+
 /** Changes settings of entities that the blueprint holds */
 export function setValues(numbers: readonly number[], values: EntityValues): LayoutEdit {
     return (build, data) => {
@@ -148,6 +229,52 @@ export function setValues(numbers: readonly number[], values: EntityValues): Lay
             return problem ?? withValues(isRenamed(record) ? { ...record, prototype: name! } : record, { ...settings }, data);
         });
         if ("kind" in changed) return changed;
-        return editedBuild(build, data, { entities: changed.entities, checked: numbers.filter(number => isRenamed(present.get(number)!)) });
+        const renamed = [...new Set(numbers)].filter(number => isRenamed(present.get(number)!)).sort((a, b) => a - b);
+        if (renamed.length === 0) return editedBuild(build, data, { entities: changed.entities, checked: [] });
+
+        const changed_by_number = new Map(changed.entities.map(record => [record.entity_number, record]));
+        const renamed_set = new Set(renamed);
+        const before = standingOfRecords(build.entities, data);
+        let current_entities = build.entities.map(record => renamed_set.has(record.entity_number) ? record : changed_by_number.get(record.entity_number)!);
+        let current_standing = standingOfRecords(current_entities, data);
+        const no_originals = new Map<number, number>();
+
+        for (const number of renamed) {
+            const original = present.get(number)!;
+            const target = changed_by_number.get(number)!;
+            const offsets = parityOffsets(original, target.prototype, data);
+            const needs_choice = offsets.length > 1;
+            const kept_inserter_tiles = needs_choice ? inserterEndsOn(current_standing, number, data) : [];
+            const before_drop = needs_choice ? ownDropTargets(current_standing, number, data) : new Set<string>();
+
+            let first_problem: EditRefusal | undefined;
+            let best: { entities: EntityRecord[]; standing: Standing; score: number } | undefined;
+            for (const offset of offsets) {
+                const placed_record = offset.x === 0 && offset.y === 0
+                    ? target
+                    : { ...target, position: { x: target.position.x + offset.x + 0, y: target.position.y + offset.y + 0 } };
+                const candidate_entities = current_entities.map(record => record.entity_number === number ? placed_record : record);
+                const candidate_standing = standingOfRecords(candidate_entities, data);
+                const problem = roomProblem(before, candidate_standing, [number], no_originals, data);
+                if (problem !== undefined) {
+                    first_problem ??= problem;
+                    continue;
+                }
+                if (!needs_choice) {
+                    best = { entities: candidate_entities, standing: candidate_standing, score: 0 };
+                    break;
+                }
+                const kept_drop = before_drop.size > 0
+                    && [...ownDropTargets(candidate_standing, number, data)].some(entry => before_drop.has(entry)) ? 1 : 0;
+                const score = kept_inserter_tiles.filter(tile => candidate_standing.world.entityAt(tile)?.entity_number === number).length + kept_drop;
+                if (best === undefined || score > best.score) {
+                    best = { entities: candidate_entities, standing: candidate_standing, score };
+                }
+            }
+            if (best === undefined) return first_problem!;
+            current_entities = best.entities;
+            current_standing = best.standing;
+        }
+        return editedBuild(build, data, { entities: current_entities, checked: renamed });
     };
 }

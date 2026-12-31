@@ -30,6 +30,8 @@ export type EditPrototype = PrototypeRow & {
     /** Where an inserter takes from and drops, facing north */
     pickup_position?: PrototypeVector;
     insert_position?: PrototypeVector;
+    /** Where a drill or a recycler places its result, facing north */
+    vector_to_place_result?: PrototypeVector;
     /** With `module_inventory` and `modules`, only where the entity has a slot */
     module_slots?: number;
     /** The number of the inventory that its modules are in */

@@ -64,9 +64,9 @@ export function editDataOf(data: FactorioData): EditData {
         };
     };
     return Object.fromEntries(Object.entries(worldDataOf(data)).map(([name, row]) => {
-        const { speed: belt_speed, pickup_position, insert_position } = belts[name];
+        const { speed: belt_speed, pickup_position, insert_position, vector_to_place_result } = belts[name];
         // only a vehicle is compared by its box, with every other entity
         const { collision_box } = data.entity_footprint![name];
-        return [name, { ...row, ...(collision_box && { collision_box }), ...(belt_speed !== undefined && { belt_speed }), ...(pickup_position && { pickup_position }), ...(insert_position && { insert_position }), ...modulesOf(name), ...beaconOf(name), ...slotsOf(name) }];
+        return [name, { ...row, ...(collision_box && { collision_box }), ...(belt_speed !== undefined && { belt_speed }), ...(pickup_position && { pickup_position }), ...(insert_position && { insert_position }), ...(vector_to_place_result && { vector_to_place_result }), ...modulesOf(name), ...beaconOf(name), ...slotsOf(name) }];
     }));
 }

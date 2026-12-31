@@ -228,6 +228,14 @@ export function turnedVector(v: Point, direction: number): Point {
     return { x: x + 0, y: y + 0 };
 }
 
+/** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
+export function resultDropOf(entity: Pick<PlacedEntity, "position" | "direction" | "mirror">, vector: PrototypeVector | undefined): Point | null {
+    const v = prototypeVectorOf(vector);
+    if (!v || !CARDINAL.includes(entity.direction)) return null;
+    const turned = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
+    return { x: entity.position.x + turned.x, y: entity.position.y + turned.y };
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /** The lane of a belt piece that a drop lands on (see `BuildWorld.laneOfDrop`) */
