@@ -146,6 +146,7 @@ export function chestsForSuggestion(
 /**
  * Applies stated rocket-silo total productivity, decides automatic `remove_cargo` for end silos, and then lets stated
  * `remove_cargo` win over the automatic decision. Runs before `withSharedLaneTiles`, `suggestedTargetOf` and `siloBlockersOf`.
+ * Also returns each rocket silo's automatic `remove_cargo` decision by blueprint entity number for calculated values.
  */
 export function withSiloOverrides(
     listed: { inserters: InserterConfig[]; belts: ListedRows["belts"]; machines: ListedRows["machines"]; drills?: { configs: ListedRows["drills"] }; chests?: ChestConfig[] },
@@ -153,7 +154,7 @@ export function withSiloOverrides(
     chest_overrides: ImportInputs["chest_overrides"],
     data: FactorioData,
     flows_data: FlowsData,
-): ChestConfig[] {
+): { chests: ChestConfig[]; auto_remove_cargo: ReadonlyMap<number, boolean> } {
     const base_chests = withStatedSiloProductivity(listed.chests ?? [], kept_chests, chest_overrides);
     const rows: ListedRows = {
         machines: listed.machines,
@@ -162,5 +163,13 @@ export function withSiloOverrides(
         belts: listed.belts,
         chests: base_chests,
     };
-    return withStatedRemoveCargo(withEndSiloCargoRemoved(rows, kept_chests, data, flows_data), kept_chests, chest_overrides);
+    const auto_chests = withEndSiloCargoRemoved(rows, kept_chests, data, flows_data);
+    const auto_remove_cargo = new Map<number, boolean>();
+    const entity_of = new Map(kept_chests.map(entry => [entry.id, entry.entity_number]));
+    for (const chest of auto_chests) {
+        if (chest.type !== "rocket-silo") continue;
+        const entity_number = entity_of.get(chest.id);
+        if (entity_number !== undefined) auto_remove_cargo.set(entity_number, chest.remove_cargo === true);
+    }
+    return { chests: withStatedRemoveCargo(auto_chests, kept_chests, chest_overrides), auto_remove_cargo };
 }

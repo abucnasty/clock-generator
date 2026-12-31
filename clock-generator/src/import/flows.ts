@@ -45,6 +45,9 @@ export function flowsOf(
     proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
     offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     used_stated_lanes: ReadonlySet<string>;
+    used_drill_ores: ReadonlySet<number>;
+    applied_lanes: ReadonlyMap<string, ItemRef | null>;
+    rejected_lanes: ReadonlySet<string>;
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
@@ -273,7 +276,10 @@ export function flowsOf(
                 const { piece, lane, line } = at_belt.target;
                 drill_lines.add(line);
                 drill_rules.push({ ...base, candidates, ...settleAtBelt(e.name, at_belt.target), target: { kind: "belt", entity_number: piece, lane }, left_out: null });
-            } else drill_rules.push({ ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target" });
+            } else drill_rules.push({
+                ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target",
+                ...(belt && at_belt?.note_reason !== undefined && { note_reason: at_belt.note_reason }),
+            });
             continue;
         }
         const settled = settle(e.name, sinks[0]);
@@ -487,6 +493,9 @@ export function flowsOf(
                 proven_lane_feeds: solved.proven_lane_feeds,
                 offered_lane_answers: solved.offered_lane_answers,
                 used_stated_lanes: solved.used_stated_lanes,
+                used_drill_ores: solved.used_drill_ores,
+                applied_lanes: new Map([...applied].filter(([key]) => key.startsWith("lane-item:")).map(([key, value]) => [key.slice("lane-item:".length), value])),
+                rejected_lanes: new Set([...rejected.keys()].filter(key => key.startsWith("lane-item:")).map(key => key.slice("lane-item:".length))),
                 settled_lanes: solved.settled_lanes,
                 settled_outlets: solved.settled_outlets,
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),

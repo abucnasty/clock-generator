@@ -19,8 +19,8 @@ import { TimingResults } from './TimingResults';
 const { build: cableBuild, factorio_data } = cableLayout(engine);
 const build = cableBuild();
 const read = engine.readLayoutBuild(build, factorio_data);
-if (read.kind !== 'read') throw new Error(read.kind);
-const config = read.config!;
+if (read.kind !== 'read' || read.status !== 'ready') throw new Error(read.kind);
+const config = read.config;
 const picture = buildPictureOf(keptPictureOf({ build, read }))!;
 const [first, second] = config.inserters.map(({ id }) => id!);
 

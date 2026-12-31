@@ -282,15 +282,27 @@ export function notClockedOf(world: BuildWorld, entities: readonly BuildEntity[]
  * The mining drills that are left out, by entity number, each with its reason: the flows name what is wrong with its place or
  * its data, the ids that its ore or its target has no row. A drill that waits for an answer (`waiting`) is not left out.
  */
-export function leftOutDrillsOf(world: BuildWorld, flows: BuildFlows, ids: BuildIds, waiting: ReadonlySet<number>): LayoutLeftOutDrill[] {
-    const reasons: { entity_number: number; code: LeftOutDrillCode }[] = [
-        ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason] })),
-        ...ids.left_out_drills.filter((d) => !waiting.has(d.entity_number))
-            .map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason] })),
+export function leftOutDrillsOf(
+    world: BuildWorld,
+    flows: BuildFlows,
+    ids: BuildIds,
+    waiting: ReadonlySet<number>,
+    stated_empty_lines?: ReadonlySet<number>,
+    drill_belts?: ReadonlyMap<number, { target?: { line: number } }>,
+): LayoutLeftOutDrill[] {
+    const reasons: { entity_number: number; code: LeftOutDrillCode; reason?: string }[] = [
+        ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason], ...(d.note_reason && { reason: d.note_reason }) })),
+        ...ids.left_out_drills.filter((d) => !waiting.has(d.entity_number)).map((d) => {
+            const line = d.reason === "target-has-no-id" ? drill_belts?.get(d.entity_number)?.target?.line : undefined;
+            const reason = line !== undefined && stated_empty_lines?.has(line)
+                ? "left out: the belt it drops onto has its lanes stated as empty."
+                : undefined;
+            return { entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason], ...(reason && { reason }) };
+        }),
     ];
-    return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code }) => {
+    return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code, reason }) => {
         const { name, position: { x, y }, direction } = world.entity(entity_number)!;
-        return { entity_number, name, position: { x, y }, direction, code };
+        return { entity_number, name, position: { x, y }, direction, code, ...(reason !== undefined && { reason }) };
     });
 }
 

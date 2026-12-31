@@ -65,7 +65,7 @@ it.each([
 
     const build = madeByHand(edits);
     const read = readStored(build);
-    expect([read.questions, read.unused, read.config === null]).toEqual([[], [], false]);
+    expect([read.questions, read.unused, read.status]).toEqual([[], [], "ready"]);
     // each entity under the number that the paste gives the one at its place
     const pasted_number = new Map(entitiesOf(build).map(({ entity_number, position }) => [entity_number, numberAt(pasted, position as { x: number; y: number })]));
     const { taken } = inPasteNumbers({ ...read.build, entities: read.build.entities.map(entity => ({ ...entity, entity_number: pasted_number.get(entity.entity_number)! })) }, paste.build);

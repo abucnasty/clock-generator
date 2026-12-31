@@ -2,14 +2,15 @@
 import type { BuildHead } from "../build/head";
 import type { ConfigOverrides } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
+import type { BuildContext } from "../import/assemble";
 import type { DecodedBlueprint } from "../import/decode";
 import type { ImportBuild, ImportInputs, ImportNumbers } from "../import/outcome";
 import { isCombinator } from "../import/stored-blueprint";
-import { contextOf } from "../resolve/resolve";
+import { contextOf, resolve } from "../resolve/resolve";
+import { isPasteAnswerUsed, type StatedInput } from "../resolve/result";
 import { sourceOfPaste } from "../resolve/source";
 import { additionsOf, type Addition } from "./answers";
 import { rowNumbersOf } from "./numbers";
-import { isHeldBack, isImportAdditionUsed, isLaneAnswerStated } from "./rows";
 
 /** What the user chose for a paste that its import does not know */
 export interface PasteChoices {
@@ -24,18 +25,23 @@ export interface PasteChoices {
     machines?: Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
 }
 
-/** A supply, a rate or a sharing that is on no row was not used, and the reader would put it on the row */
-const isUsed = (build: ImportBuild, addition: Addition): boolean => addition.on === "lane" && addition.field !== "item"
-    ? isLaneAnswerStated(build, addition) : isImportAdditionUsed(build, addition) || (addition.on === "lane" && isHeldBack(build, addition));
-
-function chosenAdditions({ answers, circuit_recipes, inserterFilters }: ImportInputs, build: ImportBuild, machines: PasteChoices["machines"]): Addition[] {
+function chosenAdditions(context: BuildContext, inputs: ImportInputs, build: ImportBuild, data: FactorioData, machines: PasteChoices["machines"]): Addition[] {
+    const { answers, circuit_recipes, inserterFilters } = inputs;
     const entities = Object.entries({ recipe: circuit_recipes, filters: inserterFilters }).flatMap(([field, table]) =>
         Object.entries(table ?? {}).filter(([, value]) => value !== null).map(([at, value]) => ({ on: "entity", at: Number(at), field, value }) as Addition));
+    const candidates = [...additionsOf(answers), ...entities];
+    const kept = (() => {
+        if (candidates.length === 0) return [];
+        const resolved = resolve(context, inputs, data);
+        if ("kind" in resolved) return [];
+        const ctx = { build: resolved.chosen, chosen_marks: resolved.chosen_marks, whole_marks: resolved.whole.marks, used_circuit_recipes: context.used_circuit_recipes };
+        return candidates.filter(addition => isPasteAnswerUsed(ctx, addition as StatedInput));
+    })();
     const machine_numbers = new Set((build.whole ?? build).entities.flatMap(({ entity_number, row }) => row?.list === "machines" ? [entity_number] : []));
     const typed = Object.entries(machines ?? {}).filter(([at]) => machine_numbers.has(Number(at)))
         .flatMap(([at, values]) => (["crafting_speed", "productivity"] as const).flatMap((field): Addition[] =>
             values[field] === undefined ? [] : [{ on: "entity", at: Number(at), field, value: values[field] }]));
-    return [...[...additionsOf(answers), ...entities].filter(addition => isUsed(build, addition)), ...typed];
+    return [...kept, ...typed];
 }
 
 function sectionOf({ selection, product, sectionProduct }: ImportInputs, kept: ReadonlySet<number>): Pick<BuildHead, "section"> {
@@ -63,7 +69,8 @@ export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInput
         ...(search_for_fewer_wake_ups !== undefined && { search_for_fewer_wake_ups }),
         ...(judged_start !== undefined && { judged_start }),
     };
-    const { world, geometry } = contextOf(sourceOfPaste(decoded, data), inputs.circuit_recipes, data);
+    const context = contextOf(sourceOfPaste(decoded, data), inputs.circuit_recipes, data);
+    const { world, geometry } = context;
     return {
         head: {
             ...(name !== undefined && { name }),
@@ -73,7 +80,7 @@ export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInput
             ...(Object.keys(kept_advanced).length > 0 && { advanced: kept_advanced }),
             ...sectionOf(inputs, new Set(decoded.entities.filter(entity => !isCombinator(entity)).map(entity => entity.entity_number))),
         },
-        additions: chosenAdditions(inputs, build, machines),
+        additions: chosenAdditions(context, inputs, build, data, machines),
         numbers: rowNumbersOf(world, geometry, data),
     };
 }
