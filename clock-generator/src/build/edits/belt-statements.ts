@@ -1,9 +1,35 @@
 /** What is stated for the belts, one field at a time: each on one piece, for a lane or for the belt */
 import { isItemRef, sameItem } from "../../data/item-ref";
+import { isRecord } from "../../entities/record/refusal";
 import type { BeltNotice, EndField } from "./types";
 
 /** `lane` is 0 for a field of the whole belt */
 export interface Statement { at: number; lane: 0 | 1 | 2; field: string; value: unknown }
+
+export const LANE_KEYS = { 1: "lane_1", 2: "lane_2" } as const;
+const laneOf = (key: string): 0 | 1 | 2 => key === LANE_KEYS[1] ? 1 : key === LANE_KEYS[2] ? 2 : 0;
+
+/** Each field of an addition or of a change of one. A lane that is `undefined` gives none. */
+export function fieldsOf(addition: object): Omit<Statement, "at">[] {
+    return Object.entries(addition).flatMap(([key, value]): Omit<Statement, "at">[] => {
+        const lane = laneOf(key);
+        if (lane === 0) return [{ lane, field: key, value }];
+        return isRecord(value) ? Object.entries(value).map(([field, one]) => ({ lane, field, value: one })) : [];
+    });
+}
+
+/** The lanes that a change removes as a whole */
+export const removedLanes = (patch: object): (0 | 1 | 2)[] => Object.entries(patch).filter(([key, value]) => laneOf(key) !== 0 && value === undefined).map(([key]) => laneOf(key));
+
+/** The statements of the belts with this change stated on `piece` and nowhere else on its line, or removed from the whole line */
+export function appliedBeltStatements(statements: readonly Statement[], line: ReadonlySet<number>, piece: number, patch: object): Statement[] {
+    const fields = fieldsOf(patch);
+    const lanes = removedLanes(patch);
+    const others = statements.filter(({ at, lane, field }) =>
+        !line.has(at) || !(lanes.includes(lane) || fields.some(one => one.lane === lane && one.field === field)));
+    const stated = fields.filter(({ value }) => value !== undefined).map(field => ({ at: piece, ...field }));
+    return [...others, ...stated];
+}
 
 export function sameValue(a: unknown, b: unknown): boolean {
     if (isItemRef(a) || isItemRef(b)) return isItemRef(a) && isItemRef(b) && sameItem(a, b);

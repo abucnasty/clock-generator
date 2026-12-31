@@ -89,6 +89,7 @@ describe("the light entry", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
+            "build/edits/belt-changes.ts",
             "build/edits/belt-statements.ts",
             "build/edits/carried-belts.ts",
             "build/edits/refusals.ts",
@@ -163,6 +164,7 @@ describe("the light entry", () => {
             "entities/entity-type.ts",
             "entities/machine/machine-rule.ts",
             "entities/machine/machine-type.ts",
+            "entities/record/refusal.ts",
             "entities/traits/lane-ends.ts",
             "entities/traits/lane-facts.ts",
             "entities/traits/lane-role.ts",

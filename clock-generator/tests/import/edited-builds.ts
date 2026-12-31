@@ -7,7 +7,9 @@ import { expect } from "vitest";
 import { readBlueprint, writtenBlueprint } from "../../src/blueprint-io/blueprint";
 import { entityOfRecord, recordOfEntity } from "../../src/blueprint-io/entity";
 import { readBuild, writtenBuild, type StoredBuild } from "../../src/build/build";
-import { setEntityAdditions } from "../../src/build/edits/additions";
+import { setBeltAdditions, setEntityAdditions } from "../../src/build/edits/additions";
+import { removeBeltLine, setBeltLine } from "../../src/build/edits/belt-line";
+import { drawBelt as record_draw_belt } from "../../src/build/edits/draw-belt";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "../../src/build/edits/entities";
 import { withWholeSection } from "../../src/build/edits/head";
 import { inserterEndsIn } from "../../src/build/edits/inserter-ends";
@@ -125,16 +127,15 @@ const onRecords = (edit: LayoutEdit): RecordEdit => RECORD_EDITS.get(edit) ?? ((
 
 const DRAFT_EDITS = {
     setValues: draft_values.setValues, setModules: draft_modules.setModules, setEntityAdditions: draft_additions.setEntityAdditions,
+    setBeltAdditions: draft_additions.setBeltAdditions, setBeltLine: draft_lines.setBeltLine, removeBeltLine: draft_lines.removeBeltLine, drawBelt,
     placeEntities: draft_entities.placeEntities, removeEntities: draft_entities.removeEntities, moveEntities: draft_entities.moveEntities,
     turnEntities: draft_entities.turnEntities, copyEntities: draft_entities.copyEntities,
     editInOneStep: draft_step.editInOneStep, withWholeSection: draft_section.withWholeSection, inserterEndsIn: draft_ends.inserterEndsIn,
 };
-/** The edits of belts have no counterpart on records yet, so both formats use these */
-const BELT_EDITS = { drawBelt, setBeltAdditions: draft_additions.setBeltAdditions, setBeltLine: draft_lines.setBeltLine, removeBeltLine: draft_lines.removeBeltLine };
 
 export interface EditedFormat {
     format: string;
-    edits: typeof DRAFT_EDITS & typeof BELT_EDITS;
+    edits: typeof DRAFT_EDITS;
     /** The build read from the text that it is stored as */
     read: (build: LayoutBuild) => LayoutBuildRead;
 }
@@ -142,10 +143,13 @@ export interface EditedFormat {
 const RECORDS: EditedFormat = {
     format: "records",
     edits: {
-        ...BELT_EDITS,
         setValues: (...given) => inTerms(setValues(...given)),
         setModules: (...given) => inTerms(setModules(...given)),
         setEntityAdditions: (...given) => inTerms(setEntityAdditions(...given)),
+        setBeltAdditions: (...given) => inTerms(setBeltAdditions(...given)),
+        setBeltLine: (...given) => inTerms(setBeltLine(...given)),
+        removeBeltLine: piece => inTerms(removeBeltLine(piece)),
+        drawBelt: (...given) => inTerms(record_draw_belt(...given)),
         placeEntities: entities => inTerms(placeEntities(entities)),
         removeEntities: numbers => inTerms(removeEntities(numbers)),
         moveEntities: (...given) => inTerms(moveEntities(...given)),
@@ -158,4 +162,4 @@ const RECORDS: EditedFormat = {
     read: build => readJson(JSON.parse(JSON.stringify(writtenBuild(recordsOf(build))))),
 };
 
-export const FORMATS: readonly EditedFormat[] = [{ format: "a blueprint with additions", edits: { ...DRAFT_EDITS, ...BELT_EDITS }, read: readStored }, RECORDS];
+export const FORMATS: readonly EditedFormat[] = [{ format: "a blueprint with additions", edits: DRAFT_EDITS, read: readStored }, RECORDS];

@@ -22,7 +22,7 @@
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
 import { MiningDrillType } from "../common/entity-types";
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
 import type { BuildWorld, PlacedEntity, Tile } from "./world";
 
 // ---------------------------------------------------------------- the game data this step reads
@@ -85,9 +85,6 @@ export type SpeedData = {
     rocket_silo: Readonly<Record<string, ReceiverRow>>;
     "mining-drill": Readonly<Record<string, ReceiverRow>>;
 };
-
-/** The keys of a blueprint entity that this step reads */
-type SpeedEntity = Pick<BlueprintEntityRead, "entity_number" | "name" | "quality" | "requests">;
 
 // ---------------------------------------------------------------- what comes out
 
@@ -293,12 +290,11 @@ function benefit(effect: SpeedEffect, value: number): boolean {
     return effect === "consumption" || effect === "pollution" ? value < 0 : value > 0;
 }
 
-export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, data: SpeedData): SpeedResult {
+export function speedsOf(entities: readonly EntityInput[], world: BuildWorld, data: SpeedData): SpeedResult {
     const problems = new Map<string, SpeedProblem>();
     const problem = (entity_number: number, code: SpeedProblemCode) => problems.set(`${entity_number}/${code}`, { entity_number, problem: code });
 
-    const reads = new Map<number, SpeedEntity>();
-    for (const entity of entities) if (!reads.has(entity.entity_number)) reads.set(entity.entity_number, entity);
+    const reads = buildEntitiesOf(world, entities);
 
     const qualityOf = (owner: number, name: string): QualityInfo => {
         const row = rowOf(data.quality, name);
@@ -325,9 +321,9 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
      * The modules a request puts in the module inventory (the whole entity for a silo, which keeps no number), and whether the request is one the game
      * cannot fill as written. An item that is no module in another inventory (fuel) is left out.
      */
-    const modulesOf = (read: SpeedEntity | undefined, slots: number, inventory: number | null): Modules => {
+    const modulesOf = (read: BuildEntity | undefined, slots: number, inventory: number | null): Modules => {
         const found: Modules = { items: [], bad: false };
-        for (const request of read ? read.requests : []) {
+        for (const request of ofKind(read, "beacon", "machine", "drill", "rocket-silo")?.requests ?? []) {
             const is_module = has(data.module, request.item);
             if (inventory !== null && request.inventory !== inventory) {
                 if (is_module) found.bad = true;

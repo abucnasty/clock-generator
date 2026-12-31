@@ -10,7 +10,7 @@ import { editDataOf } from "../../stored-build/edit-data";
 import { typesIn } from "../../stored-build/read";
 import { withStatements } from "../../stored-build/statements";
 import { readBuild, writtenBuild, type StoredBuild } from "../build";
-import { setEntityAdditions } from "./additions";
+import { setBeltAdditions, setEntityAdditions } from "./additions";
 import { setAdvanced } from "./head";
 import type { StatedOfEntity } from "./places";
 import type { LayoutEdit } from "./records";
@@ -134,6 +134,41 @@ describe("what only the user states", () => {
         expect(opens(outcome.build)).toBe(true);
         const IRON_ORE = { name: "iron-ore", quality: "normal" };
         expect(outcome.build.entities[0]).toMatchObject({ ore: IRON_ORE, overrides: { enable_control: { rule_set: { rules: [{ left: { item_name: IRON_ORE } }] } } } });
+    });
+});
+
+const BELT_STATED: readonly [string, Record<string, unknown>, (value: unknown) => object][] = [
+    ["flow_direction", { flow_direction: 4 }, value => ({ flow_direction: value })],
+    ["item", { lane_1: { item: IRON } }, value => ({ lane_1: { item: value } })],
+    ["supply_rate", { lane_1: { supply_rate: 12.5 } }, value => ({ lane_1: { supply_rate: value } })],
+    ["lane_end", { lane_1: { lane_end: "infinite" } }, value => ({ lane_1: { lane_end: value } })],
+    ["sharing", { lane_1: { sharing: "per_copy" } }, value => ({ lane_1: { sharing: value } })],
+    ["stack_size", { lane_1: { stack_size: 4 } }, value => ({ lane_1: { stack_size: value } })],
+    ["export_rate", { lane_2: { export_rate: 6 } }, value => ({ lane_2: { export_rate: value } })],
+];
+
+describe("what is stated for a belt", () => {
+    it.each(BELT_STATED)("takes for %s what the reader takes", (field, valid_patch, patchOf) => {
+        const given = recordsOf(buildOf([at(1, "transport-belt", 0.5, 0.5)]));
+        const raw = field === "flow_direction" ? valid_patch.flow_direction : (valid_patch[field === "export_rate" ? "lane_2" : "lane_1"] as Record<string, unknown>)[field];
+        const values = field === "item" ? [null, ...variantsOf(raw).filter(value => !hasNoQuality(value))] : variantsOf(raw);
+        const lane_key = field === "export_rate" ? "2" : "1";
+        const record_field = field === "export_rate" ? "secondary_setpoint" : field;
+        expectOneDecision(given, values, value => setBeltAdditions(1, patchOf(value)), value => {
+            const record = field === "flow_direction"
+                ? { ...given.entities[0], flow_direction: value }
+                : { ...given.entities[0], lanes: { [lane_key]: { [record_field]: value } } };
+            const build = buildWith(record as EntityRecord);
+            return opens(build) ? build : undefined;
+        });
+    });
+
+    it("has the normal quality for a lane item that comes without one", () => {
+        const given = recordsOf(buildOf([at(1, "transport-belt", 0.5, 0.5)]));
+        const outcome = setBeltAdditions(1, { lane_1: { item: { name: "iron-plate" } as never } })(given, EDIT_DATA);
+        if (outcome.kind === "refused") throw new Error(outcome.reason);
+        expect(opens(outcome.build)).toBe(true);
+        expect(outcome.build.entities[0]).toMatchObject({ lanes: { 1: { item: IRON } } });
     });
 });
 

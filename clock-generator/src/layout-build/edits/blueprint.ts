@@ -6,8 +6,6 @@ import type { Edited } from "./types";
 /** An entity as the blueprint holds it, with all that the game or a mod wrote */
 export type RawEntity = WorldEntity & Record<string, unknown>;
 
-export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
 export function entitiesOf({ blueprint }: LayoutBuild): readonly RawEntity[] {
     return Array.isArray(blueprint.entities) ? blueprint.entities as RawEntity[] : [];
 }

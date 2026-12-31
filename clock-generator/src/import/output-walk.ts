@@ -31,8 +31,7 @@ import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, LOADER_LINE_LENGTH, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH,
     STRAIGHT_LINE_LENGTH, TILE_MIDDLE, TUNNEL_LINE_LENGTH_A_TILE, UNDERGROUND_END_LINE_LENGTH, dropSpotOn,
 } from "../entities/belt/join/join-rules";
-import type { BlueprintEntityRead } from "./blueprint-entities";
-import { buildEntitiesOf } from "./build-entity";
+import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
 import type { BuildFlows } from "./flows-helpers";
 import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry-paths";
 import type { OutputLineSource, OutputLinesWalk } from "./assemble-output-lines";
@@ -58,7 +57,7 @@ export interface OutputWalkInputs {
     geometry: BuildGeometry;
     flows: BuildFlows;
     /** The blueprint's entities, by entity number: loader and chest settings, a splitter's filter */
-    read: ReadonlyMap<number, BlueprintEntityRead>;
+    read: ReadonlyMap<number, EntityInput>;
     geometry_data: GeometryData;
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
     target: ItemRef | null;
@@ -124,9 +123,8 @@ interface Line {
 }
 
 /** The lines of each piece and where each goes on */
-function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
+function linesOf(inputs: OutputWalkInputs, read: ReadonlyMap<number, BuildEntity>): Map<string, Line> {
     const { world, geometry_data } = inputs;
-    const read = buildEntitiesOf(world, inputs.read.values());
     const lines = new Map<string, Line>();
     const add = (piece: number, line: number, length: number, next: Next) => lines.set(lineId(piece, line), { id: lineId(piece, line), piece, line, length, next });
     const tileOf = (p: BeltPiece) => world.entity(p.entity_number)!.tiles[0];
@@ -415,7 +413,8 @@ interface Component {
 /** The output lines of the build, its fallbacks and the words of each fallback's note */
 export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const { world, geometry, flows, target } = inputs;
-    const lines = linesOf(inputs);
+    const read = buildEntitiesOf(world, inputs.read.values());
+    const lines = linesOf(inputs, read);
     const feeders = feedersOf(lines);
     const hands = new Map(flows.drop_hands.map((h) => [h.inserter, h.items]));
     const kept = new Map(inputs.inserters.map((i) => [i.entity_number, i]));
@@ -542,7 +541,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             if (!component.drops.some((d) => side_loaded.has(d))) return;
             for (const d of component.drops) { held.add(d.entity); fallback(d, rule, reason, cause); }
         };
-        const refusal = componentRefusal(inputs, lines, component, drops);
+        const refusal = componentRefusal(inputs, read, lines, component, drops);
         if (refusal !== null) {
             refuse(refusal.rule, refusal.reason, refusal.cause);
             continue;
@@ -599,8 +598,8 @@ function withArticle(name: string): string {
 }
 
 /** The first fallback rule a component meets, in the order of the rules, or null */
-function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, Line>, component: Component, drops: readonly Drop[]): { rule: FallbackRule; reason: string; cause?: OutputLineFallbackCause } | null {
-    const { world, geometry, read, target } = inputs;
+function componentRefusal(inputs: OutputWalkInputs, read: ReadonlyMap<number, BuildEntity>, lines: ReadonlyMap<string, Line>, component: Component, drops: readonly Drop[]): { rule: FallbackRule; reason: string; cause?: OutputLineFallbackCause } | null {
+    const { world, geometry, target } = inputs;
     const ids = [...component.lines];
     const pieces = [...new Set(ids.map((id) => lines.get(id)!.piece))].sort((a, b) => a - b);
     const piece_set = new Set(pieces);
@@ -630,7 +629,7 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     }
     if (splitters.length > 1) return refuse("splitter-several", `Only one splitter on a line is modelled there; this line has ${splitters.length} splitters.`);
     for (const n of splitters) {
-        if (read.get(n)?.filter !== undefined) return refuse("splitter-filtered", "Only splitters with no filter are modelled there; this line's splitter has a filter.");
+        if (ofKind(read.get(n), "splitter")?.filter !== undefined) return refuse("splitter-filtered", "Only splitters with no filter are modelled there; this line's splitter has a filter.");
     }
     const not_turbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
     if (not_turbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(not_turbo)!.name)}s.`);
