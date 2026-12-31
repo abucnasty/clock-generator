@@ -94,8 +94,10 @@ function isAskedAsAddition({ kind, subject }: ImportQuestion, conflicts: readonl
 }
 
 /** `asks_sharing`: the lines whose sharing the import asks, by first piece, also those with no row */
-function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, used: ReadonlySet<string>, asks_sharing: ReadonlySet<number>): UnusedAddition[] {
-    const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at)) || used.has(additionKey(addition.at, addition.field, addition.on === "lane" ? addition.lane : undefined))
+function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, used: ReadonlySet<string>, asks_sharing: ReadonlySet<number>, used_stated_lanes: ReadonlySet<string>): UnusedAddition[] {
+    const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at))
+        || (addition.on === "lane" && addition.field === "item" && used_stated_lanes.has(`${addition.at}:${addition.lane}`))
+        || used.has(additionKey(addition.at, addition.field, addition.on === "lane" ? addition.lane : undefined))
         || isImportAdditionUsed(build, addition) || isHeldBack(build, addition);
     const named = (addition: Addition, entity_number: number): UnusedAddition =>
         ({ entity_number, field: addition.field, ...(addition.on === "lane" && { lane: addition.lane }) });
@@ -160,7 +162,7 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
         unused: [
-            ...unusedOf(build, on_entities, belts, used, asks_sharing),
+            ...unusedOf(build, on_entities, belts, used, asks_sharing, whole.flows.used_stated_lanes),
             ...records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const })),
         ].sort((a, b) => byNumber(a.entity_number, b.entity_number)),
     };

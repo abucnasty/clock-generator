@@ -122,8 +122,34 @@ describe("stated lane items count in the flows", () => {
         expect(stated.build.belts.find(b => b.id === stated.numbers.belts[61])?.lanes.map(l => l.ingredient)).toEqual([null, ORE]);
         expect(stated.build.belts.find(b => b.id === stated.numbers.belts[80])?.lanes[1].ingredient).toEqual(IRON);
 
-        // Filtered priority splitter + underground belt: iron-ore goes left through underground to furnace 20, copper-ore goes right to furnace 30.
+        // Local statements on downstream belt 61 override upstream stated items rather than leaking ore through.
         const COPPER_ORE = itemRef("copper-ore");
+        const stated_upstream = edit(base, setBeltAdditions(31, { lane_1: { item: null }, lane_2: { item: ORE } }));
+        const emptied_downstream = readOf(edit(stated_upstream, setBeltAdditions(61, { lane_2: { item: null } })));
+        expect(emptied_downstream.build.machines.find(m => m.prototype === "electric-furnace")).toBeUndefined();
+        expect(emptied_downstream.questions.map(q => q.key)).toEqual(["lane-item:61:1", "lane-item:80:1", "lane-item:80:2"]);
+        const copper_downstream = readOf(edit(stated_upstream, setBeltAdditions(61, { lane_1: { item: null }, lane_2: { item: COPPER_ORE } })));
+        expect(copper_downstream.build.machines.find(m => m.prototype === "electric-furnace")?.recipe).toEqual(recipeRef("copper-plate"));
+        expect(copper_downstream.questions).toEqual([]);
+
+        // Stating an active rowless input splitter (60) empty against a proven chest drop stops the clock with no unused entry.
+        const chest_control_build = storedOf([
+            ...priority_split_layout,
+            at(90, "infinity-chest", -0.5, -3.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(91, -0.5, -2.5),
+        ], { setpoint: { item: GEAR, copies: 1 } });
+        const splitter_empty = readOf(edit(chest_control_build, setBeltAdditions(60, { lane_2: { item: null } })));
+        expect(splitter_empty.config).toBeNull();
+        expect(splitter_empty.unused).toEqual([]);
+        expect(splitter_empty.build.stated_contradictions).toEqual([{
+            entity_number: 60,
+            lane: 2,
+            field: "item",
+            value: null,
+            reason: `Belt ${splitter_empty.numbers.belts[60]}, lane 2 is stated as empty, but the build puts iron ore onto it.`,
+        }]);
+
+        // Filtered priority splitter + underground belt: iron-ore goes left through underground to furnace 20, copper-ore goes right to furnace 30.
         const filtered_and_under: RawEntity[] = [
             ...belts(10, 2, 0.5, 0.5),
             at(15, "turbo-splitter", 2.5, 1, { direction: 4, output_priority: "left", filter: { name: "iron-ore", quality: "normal", comparator: "=" } }),
@@ -143,6 +169,7 @@ describe("stated lane items count in the flows", () => {
         const split_base = storedOf(filtered_and_under, { setpoint: { item: IRON, copies: 1 } });
         const split_stated = readOf(edit(split_base, setBeltAdditions(10, { lane_1: { item: ORE }, lane_2: { item: COPPER_ORE } })));
         expect(split_stated.questions).toEqual([]);
+        expect(split_stated.unused).toEqual([]);
         const recipes = Object.fromEntries(split_stated.build.machines.map(m => [
             split_stated.build.entities.find(e => e.row?.list === "machines" && e.row.id === m.id)!.entity_number,
             m.recipe.name,
@@ -358,7 +385,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(burner_coal.build.machines[0].fuel).toEqual(COAL);
         expect(burner_coal.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
 
-        const electric_nutrients = edit(electric_coal, setEntityAdditions([1], { fuel: NUTRIENTS }));
+        const electric_nutrients = edit(edit(furnace_base, setBeltAdditions(10, { lane_1: { item: null }, lane_2: { item: ORE } })), setEntityAdditions([1], { fuel: NUTRIENTS }));
         expect(readOf(electric_nutrients).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
         const burner_nutrients = readOf(asBurner(electric_nutrients));
         expect(burner_nutrients.config).toBeNull();
@@ -397,6 +424,29 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(with_coal_lane1.build.machines[0].fuel).toEqual(COAL);
         expect(with_coal_lane1.build.belts.find(b => b.id === with_coal_lane1.numbers.belts[30])?.lanes[1].ingredient).toEqual(IRON);
         expect(validateInserterCoverage(with_coal_lane1.config!).filter(issue => issue.is_fuel)).toEqual([]);
+
+        // Without any fuel statement, a furnace fed both iron-ore and coal by chests stays unresolved (unchanged unstated behavior),
+        // resolves when fuel: coal is stated, and returns to unresolved when fuel is cleared.
+        const unstated_chests = storedOf([
+            at(1, "stone-furnace", 5, 3),
+            at(2, "infinity-chest", 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(3, 1.5, -0.5, { direction: 0 }),
+            at(4, "infinity-chest", 2.5, 2.5, { infinity_settings: { filters: [{ index: 1, name: "coal", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(5, 2.5, 1.5, { direction: 8 }),
+            ...belts(10, 5, 1.5, 0.5),
+            arm(22, 4.5, 1.5, { direction: 0 }),
+            arm(23, 4.5, 4.5, { direction: 0 }),
+            ...belts(30, 3, 4.5, 5.5),
+        ], { setpoint: { item: IRON, copies: 1 } });
+        const unstated_read = readOf(unstated_chests);
+        expect(unstated_read.build.machines).toEqual([]);
+        expect(unstated_read.questions.map(q => q.key)).toEqual(["lane-item:30:1", "lane-item:30:2"]);
+        const stated_chests = edit(unstated_chests, setEntityAdditions([1], { fuel: COAL }));
+        const stated_chests_read = readOf(stated_chests);
+        expect(stated_chests_read.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+        expect(stated_chests_read.questions).toEqual([]);
+        expect(stated_chests_read.config).not.toBeNull();
+        expect(readOf(edit(stated_chests, setEntityAdditions([1], { fuel: undefined }))).build.machines).toEqual([]);
     });
 });
 

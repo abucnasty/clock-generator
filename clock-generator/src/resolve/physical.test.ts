@@ -373,6 +373,7 @@ describe("stated stack sizes on splitters agree across walk, row and unused", ()
         const contradicted_build = edit(stored, setBeltAdditions(20, { lane_1: { item: null }, lane_2: { item: itemRef("iron-ore") } }));
         const contradicted = readOf(contradicted_build);
         expect(contradicted.config).toBeNull();
+        expect(contradicted.unused).toEqual([]);
         expect(contradicted.build.stated_contradictions).toEqual([
             {
                 entity_number: 20,

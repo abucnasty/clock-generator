@@ -161,6 +161,8 @@ function machineAt(view: View, entity_number: number): MachineConfiguration | un
 export function isImportAdditionUsed(build: ImportBuild, addition: Addition): boolean {
     const views = [build, ...(build.whole ? [build.whole] : [])];
     const { at } = addition;
+    if (build.stated_contradictions?.some(c => c.entity_number === at && c.field === addition.field
+        && (addition.on !== "lane" || c.lane === addition.lane))) return true;
     switch (addition.field) {
         case "item": return views.some(view => statesItem(view, addition));
         case "fuel": return views.some(view => sameItem(machineAt(view, at)?.fuel, addition.value));

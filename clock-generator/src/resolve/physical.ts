@@ -7,8 +7,11 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 import { own } from "../import/assemble-data";
 import { burnerFuelsOf, canBurnFuel } from "../import/burner-fuels";
+import { PHYSICAL_LANES, walkBeltLane } from "../import/flows-helpers";
+import type { BuildGeometry } from "../import/geometry-paths";
 import type { ImportBuild, ImportInputs, StatedContradiction } from "../import/outcome";
 import { statedStackAt, type SingleItemFeeders } from "../import/single-item-lanes";
+import type { BuildWorld } from "../import/world";
 
 const listOf = (names: readonly string[]): string =>
     names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -25,8 +28,8 @@ const itemNameOf = (data: FactorioData) => (id: string): string => {
  * - a fuel on a burner machine that its burner cannot burn.
  */
 export function statedContradictionsOf(
-    build: Pick<ImportBuild, "layout" | "machines" | "entities" | "questions">,
-    whole: { singleItemFeeders: SingleItemFeeders; proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]> },
+    build: Pick<ImportBuild, "layout" | "machines" | "entities" | "questions" | "whole">,
+    whole: { world: BuildWorld; geometry: BuildGeometry; singleItemFeeders: SingleItemFeeders; proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]> },
     inputs: Pick<ImportInputs, "lane_values" | "machine_fuels">,
     data: FactorioData,
 ): StatedContradiction[] {
@@ -39,9 +42,33 @@ export function statedContradictionsOf(
         const walked_stacks = new Set((build.layout.walked_stack_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
         const walked_items = new Set((build.layout.walked_item_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
         const rejected_lanes = new Set(build.questions.filter(q => q.kind === "lane-item" && q.feed_conflict !== undefined).map(q => q.key));
+        const active_lines = new Set(build.layout.lines
+            .filter(line => line.belt !== null || held_ids.has(line.place) || line.pieces.length > 0
+                || walked_items.has(`${line.first}:1`) || walked_items.has(`${line.first}:2`))
+            .map(line => line.first));
+        const line_of_piece = new Map(whole.geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
+        const pieces_of_line = new Map(whole.geometry.lines.map(line => [line.first, line.pieces]));
+        const reachesCut = (first: number): boolean => {
+            const pieces = pieces_of_line.get(first) ?? [];
+            const seen = new Set<string>();
+            let reached = false;
+            for (const n of pieces) {
+                const piece = whole.world.piece(n);
+                if (piece === undefined) continue;
+                for (const l of PHYSICAL_LANES) walkBeltLane(whole.world, piece, l, seen, (_, next) => {
+                    const line = line_of_piece.get(next.entity_number);
+                    if (line !== undefined && active_lines.has(line)) {
+                        reached = true;
+                        return false;
+                    }
+                });
+                if (reached) return true;
+            }
+            return false;
+        };
         for (const line of build.layout.lines) {
             const has_stack_row = line.belt !== null || held_ids.has(line.place);
-            const in_section = has_stack_row || line.pieces.length > 0;
+            const in_section = build.whole === undefined || active_lines.has(line.first) || reachesCut(line.first);
             for (const lane of [1, 2] as const) {
                 const key = `${line.first}:${lane}`;
                 if (has_stack_row || walked_stacks.has(key)) {
@@ -70,7 +97,7 @@ export function statedContradictionsOf(
                         }
                     }
                 }
-                if ((!in_section && !walked_items.has(key)) || rejected_lanes.has(`lane-item:${key}`)) continue;
+                if (!in_section || rejected_lanes.has(`lane-item:${key}`)) continue;
                 const stated_item = lane_values[key]?.item;
                 if (stated_item === undefined) continue;
                 const proven = whole.proven_lane_feeds.get(key);
