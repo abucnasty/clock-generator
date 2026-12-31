@@ -6,6 +6,7 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { POPOVER_MS } from '@/theme/tokens';
 import type { PictureLook } from '@/utils/layoutLook';
 import { entriesOf, useEditor, useEditorParts } from '../editorPart';
+import { NARROW_BELOW, touchHeight } from '../narrow';
 import { RateSwitch } from './RateSwitch';
 
 type Choice<Value extends string> = readonly [value: Value, label: string, count?: number];
@@ -90,9 +91,9 @@ export function LayersMenu({ with_rates = false }: { with_rates?: boolean }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return <>
         <Button size="small" color="inherit" variant="outlined" startIcon={<Layers />} endIcon={<ArrowDropDown />} aria-haspopup="dialog" aria-expanded={anchor !== null}
-            onClick={event => setAnchor(event.currentTarget)} sx={{ py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, whiteSpace: 'nowrap', textTransform: 'none' }}>Layers</Button>
+            onClick={event => setAnchor(event.currentTarget)} sx={{ py: 0.5, px: 1.25, fontSize: 13.5, minHeight: touchHeight(32), whiteSpace: 'nowrap', textTransform: 'none' }}>Layers</Button>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            slotProps={{ paper: { role: 'dialog', 'aria-label': 'Layers', sx: { px: 2, pb: 1.25, width: 420, mt: 0.5 } } }}>
+            slotProps={{ paper: { role: 'dialog', 'aria-label': 'Layers', sx: { px: 2, pb: 1.25, width: { xs: 'calc(100vw - 16px)', [NARROW_BELOW]: 420 }, maxWidth: 'calc(100vw - 16px)', mt: 0.5 } } }}>
             <LayerChoices with_rates={with_rates} />
         </Popover>
     </>;

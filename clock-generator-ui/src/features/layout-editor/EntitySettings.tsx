@@ -12,6 +12,7 @@ import { beltOverridesOf } from './belts/beltState';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { LookOnly } from './LookOnly';
+import { NARROW_BELOW, touchHeight } from './narrow';
 import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
 import { EntityOpenQuestions } from './questions/QuestionMark';
@@ -35,7 +36,7 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
         }));
     if (items.length === 0) return null;
     return <>
-        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
+        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, minHeight: touchHeight(26), color: 'info.main' }}>
             {countOf(items.length, 'override', 'overrides')}
         </ButtonBase>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
@@ -61,9 +62,9 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
     const open = tabs.find(({ key }) => key === tabOf(entity.kind)) ?? tabs[0];
     // what is typed in a tab belongs to its entity
     const bodies = tabs.map(tab => <TabBody key={`${entity.key}:${tab.key}`} prefix={id} tab={tab.key} shown={tab.key === open.key}>{tab.key === open.key && <tab.content entity={entity} />}</TabBody>);
-    return <Box id={ELEMENT_IDS.layoutSettings} component="section" tabIndex={-1} aria-label={`Settings of ${nameOf(entity)}`} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
-            {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, flexShrink: 0 }}>Back</Button>}
+    return <Box id={ELEMENT_IDS.layoutSettings} component="section" tabIndex={-1} aria-label={`Settings of ${nameOf(entity)}`} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, scrollMarginTop: 'calc(var(--app-header-height, 54px) + 8px)', outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
+        <Box sx={{ display: 'flex', flexWrap: { xs: 'wrap', [NARROW_BELOW]: 'nowrap' }, alignItems: 'center', gap: 1, px: 1, py: { xs: 0.5, [NARROW_BELOW]: 0 }, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
+            {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, minHeight: touchHeight(), flexShrink: 0 }}>Back</Button>}
             <EntityIcon entity={entity} size={26} itself />
             <Typography component="h2" variant="subtitle1" noWrap sx={{ fontWeight: 700, flexShrink: 0 }}>{titleOf(entity)}</Typography>
             <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{detailOf(entity)}</Typography>
@@ -105,7 +106,7 @@ function MultiOverrideCount({ entities }: { entities: readonly EditorEntity[] })
     if (total === 0) return null;
     const entries = [...by_name.values()];
     return <>
-        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
+        <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, minHeight: touchHeight(26), color: 'info.main' }}>
             {countOf(total, 'override', 'overrides')}
         </ButtonBase>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
@@ -142,9 +143,9 @@ export function MultiEntitySettings({ entities, onBack }: { entities: readonly E
         {tab.key === open.key && <tab.content entities={entities} />}
     </TabBody>);
     return <Box id={ELEMENT_IDS.layoutSettings} component="section" tabIndex={-1} aria-label={`Settings of ${heading}`}
-        sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
-            {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, flexShrink: 0 }}>Back</Button>}
+        sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, scrollMarginTop: 'calc(var(--app-header-height, 54px) + 8px)', outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
+        <Box sx={{ display: 'flex', flexWrap: { xs: 'wrap', [NARROW_BELOW]: 'nowrap' }, alignItems: 'center', gap: 1, px: 1, py: { xs: 0.5, [NARROW_BELOW]: 0 }, minHeight: 46, bgcolor: 'var(--studio-head)', borderLeft: '4px solid var(--studio-pulse)', borderBottom: '1px solid var(--studio-frame)' }}>
+            {onBack && <Button size="small" color="inherit" variant="outlined" startIcon={<ChevronLeft sx={{ mr: -0.75 }} />} onClick={onBack} sx={{ textTransform: 'none', minWidth: 0, minHeight: touchHeight(), flexShrink: 0 }}>Back</Button>}
             <EntityIcon entity={first} size={26} itself />
             <Typography component="h2" variant="subtitle1" noWrap sx={{ fontWeight: 700, flexShrink: 0 }}>{heading}</Typography>
             <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{detail}</Typography>

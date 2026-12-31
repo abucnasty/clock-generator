@@ -656,7 +656,7 @@ export function ConfigImportExport({
             size="small"
             startIcon={narrow ? undefined : <ContentPaste />}
             aria-label={narrow ? INTRO_BUTTONS.paste : undefined}
-            sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+            sx={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: { xs: 40, md: 0 } }}
         >
             {narrow ? 'Paste' : INTRO_BUTTONS.paste}
         </Button>
@@ -671,6 +671,7 @@ export function ConfigImportExport({
                 color="inherit"
                 aria-haspopup="menu"
                 aria-expanded={menu_open}
+                sx={theme => ({ [theme.breakpoints.down('md')]: { minWidth: 40, minHeight: 40 } })}
             >
                 <MoreVert />
             </IconButton>

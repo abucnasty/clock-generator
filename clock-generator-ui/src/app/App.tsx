@@ -677,8 +677,8 @@ function App() {
                                         setpoint_summary={setpoint_summary}
                                         hide_start_note={intro_visible}
                                         identity={
-                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
-                                                <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
+                                            <Box sx={{ display: 'flex', flexWrap: { xs: 'nowrap', md: 'wrap' }, gap: 0.5, alignItems: 'center', minWidth: 0 }}>
+                                                <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
                                                 <BuildSwitcher {...builds.switcher} />

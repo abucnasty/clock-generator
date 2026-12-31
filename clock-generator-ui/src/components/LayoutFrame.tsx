@@ -66,7 +66,7 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
 
     const controls = (
         <Box ref={zoom_buttons} data-picture-cover="" sx={{ display: 'flex', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1,
-            ...(zoom_slot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: CORNER_INSET_PX, bottom: CORNER_INSET_PX, flexDirection: 'column' }) }}>
+            ...(zoom_slot ? { '& button': { p: 0.25 }, '& svg': { fontSize: 17 } } : { position: 'absolute', left: CORNER_INSET_PX, bottom: CORNER_INSET_PX, flexDirection: 'column', '& button': { minWidth: { xs: 40, md: 0 }, minHeight: { xs: 40, md: 0 } } }) }}>
             <IconButton size="small" aria-label="Zoom in" onClick={() => zoomStep(ZOOM_STEP)}><Add fontSize="small" /></IconButton>
             <IconButton size="small" aria-label="Zoom out" onClick={() => zoomStep(1 / ZOOM_STEP)}><Remove fontSize="small" /></IconButton>
             <IconButton size="small" aria-label="Fit View" title="Fit View" onClick={() => setView(null)}><CenterFocusStrong fontSize="small" /></IconButton>

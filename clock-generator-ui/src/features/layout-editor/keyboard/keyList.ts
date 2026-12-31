@@ -1,7 +1,11 @@
+import type { WideOnlyCommand } from '../narrow';
+
 export interface ShortcutEntry {
     keys: string;
     does: string;
     where?: string;
+    /** Present when this shortcut belongs to a command withheld on narrow screens. */
+    command?: WideOnlyCommand;
 }
 
 export interface ShortcutGroup {
@@ -26,11 +30,11 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     {
         title: 'Editing and tools',
         entries: [
-            { keys: 'Q', does: 'Copy what is under the pointer, else the selection; put away what is in hand', where: 'Layout and List' },
-            { keys: 'R', does: 'Turn what is in hand or the selection clockwise', where: 'Layout and List' },
-            { keys: 'Shift + R', does: 'Turn what is in hand or the selection counter-clockwise', where: 'Layout and List' },
-            { keys: 'M', does: 'Take or put away Move', where: 'Picture' },
-            { keys: 'C', does: 'Take or put away Copy', where: 'Picture' },
+            { keys: 'Q', does: 'Copy what is under the pointer, else the selection; put away what is in hand', where: 'Layout and List', command: 'pick' },
+            { keys: 'R', does: 'Turn what is in hand or the selection clockwise', where: 'Layout and List', command: 'turn' },
+            { keys: 'Shift + R', does: 'Turn what is in hand or the selection counter-clockwise', where: 'Layout and List', command: 'turn' },
+            { keys: 'M', does: 'Take or put away Move', where: 'Picture', command: 'move' },
+            { keys: 'C', does: 'Take or put away Copy', where: 'Picture', command: 'copy' },
             { keys: 'Delete / Backspace', does: 'Remove the selection', where: 'Picture' },
             { keys: 'Escape', does: 'Give up a belt drag or box, put away what is in hand, or clear the selection', where: 'Layout and List' },
             { keys: 'Ctrl+Z / Cmd+Z', does: 'Undo the last edit', where: 'Page' },

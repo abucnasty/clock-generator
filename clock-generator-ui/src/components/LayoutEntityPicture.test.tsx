@@ -382,4 +382,24 @@ describe('what is added from outside', () => {
             vi.useRealTimers();
         }
     });
+
+    it('zooms on a two-finger touch pinch without selecting, and pans on a single-finger touch drag', () => {
+        const page = open({ view: { x: 0, y: 0, zoom: 1 } });
+        const start = { pointerType: 'touch', button: 0 };
+        fireEvent.pointerDown(page.surface, { ...start, pointerId: 1, clientX: 200, clientY: 200 });
+        fireEvent.pointerDown(page.surface, { ...start, pointerId: 2, clientX: 300, clientY: 200 });
+        fireEvent.pointerMove(page.surface, { ...start, pointerId: 2, clientX: 400, clientY: 200 });
+        expect(page.now.view!.zoom).toBeCloseTo(2, 5);
+        fireEvent.pointerUp(page.surface, { ...start, pointerId: 2, clientX: 400, clientY: 200 });
+        fireEvent.pointerUp(page.surface, { ...start, pointerId: 1, clientX: 200, clientY: 200 });
+        expect(page.selected()).toEqual([]);
+
+        const zoomed = page.now.view!;
+        fireEvent.pointerDown(page.surface, { ...start, pointerId: 3, clientX: 100, clientY: 100 });
+        fireEvent.pointerMove(page.surface, { ...start, pointerId: 3, clientX: 140, clientY: 120 });
+        fireEvent.pointerUp(page.surface, { ...start, pointerId: 3, clientX: 140, clientY: 120 });
+        expect(page.now.view!.x).toBeCloseTo(zoomed.x + 40, 5);
+        expect(page.now.view!.y).toBeCloseTo(zoomed.y + 20, 5);
+        expect(page.selected()).toEqual([]);
+    });
 });

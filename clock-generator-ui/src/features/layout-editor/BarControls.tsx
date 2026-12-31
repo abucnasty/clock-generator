@@ -5,6 +5,7 @@ import { useConfigurationActions, useConfigurationState } from '@/features/confi
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS, focusIdOf } from '@/utils/firstProblem';
 import { buildStateOf, buildStateText } from './model/buildState';
+import { touchHeight } from './narrow';
 
 const VIEWS: readonly { value: BuildView; label: string }[] = [{ value: 'list', label: 'List' }, { value: 'diagram', label: 'Diagram' }, { value: 'layout', label: 'Layout' }];
 
@@ -13,7 +14,7 @@ export function LayoutViewSwitch() {
     const { config_view } = useConfigurationState();
     const { setConfigView } = useConfigurationActions();
     return <ToggleButtonGroup size="small" exclusive value={config_view} onChange={(_, value: BuildView | null) => { if (value) setConfigView(value); }} aria-label="How the build is shown"
-        sx={{ '& .MuiToggleButton-root': { py: 0.35, px: 1.25, fontSize: 12.5 } }}>
+        sx={{ '& .MuiToggleButton-root': { py: 0.35, px: { xs: 1, md: 1.25 }, fontSize: 12.5, minHeight: touchHeight() } }}>
         {VIEWS.map(({ value, label }) => <ToggleButton key={value} value={value}>{label}</ToggleButton>)}
     </ToggleButtonGroup>;
 }
@@ -33,7 +34,7 @@ export function BuildStateButton() {
     const colour = state.kind === 'ready' ? 'var(--studio-holds)' : 'var(--studio-warning)';
     return <>
         <Button id={focusIdOf({ kind: 'validation-panel' })} size="small" color="inherit" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => { setToTarget(false); setAnchor(event.currentTarget); }}
-            disabled={problems.length + notes.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
+            disabled={problems.length + notes.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, minHeight: touchHeight(), '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
             <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: colour, mr: 0.75 }} />
             <span id={ELEMENT_IDS.blockReason}>{text}</span>
         </Button>

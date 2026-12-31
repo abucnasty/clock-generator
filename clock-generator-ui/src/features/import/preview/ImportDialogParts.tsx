@@ -86,8 +86,8 @@ export function ImportActions({ state, handleConfirmImport, handleEditInLayout, 
     return <>
         {/* the first cause beside the button it keeps off: the one cause said twice */}
         {first !== undefined && (first.progress
-            ? <Typography id={IMPORT_LINE_ID} variant="body2" color="textSecondary" role="status" sx={{ mr: 1 }}>{first.text}</Typography>
-            : <Link id={IMPORT_LINE_ID} component="button" type="button" variant="body2" color="error" sx={{ mr: 1, textAlign: 'left' }} data-import-cause={first.code}
+            ? <Typography id={IMPORT_LINE_ID} variant="body2" color="textSecondary" role="status" sx={{ mr: 1, flexBasis: { xs: '100%', md: 'auto' } }}>{first.text}</Typography>
+            : <Link id={IMPORT_LINE_ID} component="button" type="button" variant="body2" color="error" sx={{ mr: 1, textAlign: 'left', flexBasis: { xs: '100%', md: 'auto' } }} data-import-cause={first.code}
                 onClick={() => showCause(first.code, first_blocker?.current ?? null)}>{first.text}</Link>)}
         {later_progress && <Typography id={IMPORT_PROGRESS_ID} variant="body2" color="textSecondary" role="status" sx={{ mr: 1 }}>
             {later_progress.text}

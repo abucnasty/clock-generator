@@ -88,7 +88,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom
     }, [frame, camera, min_zoom, setView]);
 
     return {
-        frame, setFrame, measured, size, camera, view, setView, zoomStep, uncovered, zoom_buttons, locator, viewport,
+        frame, setFrame, measured, size, camera, min_zoom, view, setView, zoomStep, uncovered, zoom_buttons, locator, viewport,
         /** The locator's box while it is shown */
         obstacles: viewport === null ? NO_BOXES : locator_box,
     };

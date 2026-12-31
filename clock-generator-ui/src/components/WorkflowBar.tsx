@@ -221,23 +221,25 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
 
     return (
         <Box>
-            <Toolbar variant="dense" sx={{
+            <Toolbar variant="dense" sx={theme => ({
                 display: 'grid', gap: 1, py: 0.65, px: 1.75, minHeight: 46,
-                gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1fr) auto auto', lg: 'auto auto auto minmax(0, 1fr) auto auto' },
+                gridTemplateColumns: { sm: 'minmax(0, 1fr) auto auto', lg: 'auto auto auto minmax(0, 1fr) auto auto' },
                 gridTemplateAreas: {
-                    xs: '"identity menu" "navigation entry" "actions actions"',
                     sm: '"identity entry menu" "navigation actions actions"',
                     lg: '"identity entry navigation spacer actions menu"',
                 },
-            }}>
-                <Box sx={{ gridArea: 'identity', minWidth: 0 }}>{identity}</Box>
-                <Box sx={{ gridArea: 'entry', justifySelf: 'end' }}>{entry_action}</Box>
+                [theme.breakpoints.down('sm')]: {
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, py: 0.5, px: 1,
+                },
+            })}>
+                <Box sx={{ gridArea: 'identity', minWidth: 0, flex: { xs: '1 1 0', sm: 'none' }, order: { xs: 1, sm: 0 } }}>{identity}</Box>
+                <Box sx={{ gridArea: 'entry', justifySelf: 'end', order: { xs: 2, sm: 0 } }}>{entry_action}</Box>
                 <ToggleButtonGroup
                     value={view}
                     exclusive
                     onChange={(_, value) => { if (value) onViewChange(value); }}
                     size="small"
-                    sx={{ gridArea: 'navigation', justifySelf: 'start', '& .MuiToggleButton-root': { py: 0.35, px: 1.25, fontSize: 12.5 } }}
+                    sx={{ gridArea: 'navigation', justifySelf: 'start', order: { xs: 6, sm: 0 }, '& .MuiToggleButton-root': { py: 0.35, px: { xs: 0.9, md: 1.25 }, fontSize: 12.5, minHeight: { xs: 40, md: 0 } } }}
                     aria-label="Configure the build or look at its results"
                     // always in the header: where focus goes back to when what it was on has gone
                     data-focus-fallback=""
@@ -262,12 +264,15 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
 
                 {note_in_bar && <Box sx={{ flex: '1 1 0', minWidth: 0 }}>{noteNode(true)}</Box>}
 
+                {/* On narrow screens, start Row 2 after identity, paste, generate and menu. */}
+                <Box aria-hidden sx={{ display: { xs: 'block', sm: 'none' }, flexBasis: '100%', height: 0, order: 5 }} />
+
                 {/* the actions wrap together and stay on the right, instead of one dropping to a row of its own */}
-                <Box sx={{ gridArea: 'actions', display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: 1,
-                    '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
-                    {view_switch}
-                    {build_state}
-                    {has_state && chip_node}
+                <Box sx={{ gridArea: 'actions', display: { xs: 'contents', sm: 'flex' }, flexWrap: { sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: { sm: 0.5, md: 1 },
+                    '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
+                    {view_switch && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 7, sm: 0 } }}>{view_switch}</Box>}
+                    {build_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>{build_state}</Box>}
+                    {has_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 } }}>{chip_node}</Box>}
                     {/* the note under the buttons says where they go instead of checking; it describes both, and is their
                         tooltip too. Above the buttons, so that the tooltip does not cover the note it repeats */}
                     <Tooltip title={note?.text ?? CHECK_TEXT.checkOnlyTooltip} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
@@ -291,7 +296,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                         </Box>
                     </Tooltip>
                     <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
-                        <span>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
                             <Button
@@ -307,10 +312,10 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             >
                                 {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}
                             </Button>
-                        </span>
+                        </Box>
                     </Tooltip>
                     {blueprint_string && (
-                        <>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 9, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
                             {selected_label && !identity && !note_in_bar && (
                                 <Typography
                                     variant="body2"
@@ -349,10 +354,10 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                     {copied ? 'Copied' : short_copy_label}
                                 </Button>
                             </Tooltip>
-                        </>
+                        </Box>
                     )}
                 </Box>
-                <Box sx={{ gridArea: 'menu', justifySelf: 'end' }}>{menu}</Box>
+                <Box sx={{ gridArea: 'menu', justifySelf: 'end', order: { xs: 4, sm: 0 } }}>{menu}</Box>
             </Toolbar>
             {(!has_state && (problems.length > 0 && !start_here || chip) || blueprint_string && (stale_for || rate_warning)) && (
                 <Box sx={{ px: 2, pb: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>

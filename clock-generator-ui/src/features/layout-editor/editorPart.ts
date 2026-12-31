@@ -132,6 +132,8 @@ export type RateView = 'max' | 'target';
 export interface Editor {
     /** Whether the picture is the page's own or stands beside the List */
     view: BuildView;
+    /** Whether the viewport is below the `md` breakpoint (single rule from `narrow.ts`). */
+    narrow: boolean;
     /**
      * The open build, only to hand to an edit or to tell it from another one. What is in it is read through `entities` and
      * `facts` and changed by the edits of `model/`: docs/maintainer/layout-view-model.md.

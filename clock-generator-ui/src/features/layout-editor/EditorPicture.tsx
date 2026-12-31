@@ -12,6 +12,7 @@ import { EntityIcon } from './EntityIcon';
 import { selectionInserterSummary } from './inserters/inserterState';
 import type { EditorEntity } from './model/entities';
 import { itemWayOf } from './model/itemWay';
+import { touchHeight } from './narrow';
 import { useEntityWords } from './useEntityWords';
 import type { LayoutEditorState } from './useLayoutEditor';
 
@@ -35,7 +36,7 @@ function ItemWay({ subject }: { subject: EditorEntity }) {
                 const is_subject = entity.entity_number === subject.entity_number || (entity.id !== null && entity.id === subject.id && entity.kind === subject.kind);
                 return <Button key={entity.key} size="small" color="inherit" variant="outlined" startIcon={<EntityIcon entity={entity} size={18} />} aria-current={is_subject || undefined}
                     onClick={() => select([entity.entity_number])} onPointerEnter={() => point([entity.entity_number])} onPointerLeave={() => point([])}
-                    sx={{ flexShrink: 0, textTransform: 'none', whiteSpace: 'nowrap', borderColor: 'var(--studio-control)', ...(is_subject && { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', borderWidth: 2 }) }}>
+                    sx={{ flexShrink: 0, textTransform: 'none', whiteSpace: 'nowrap', minHeight: touchHeight(), borderColor: 'var(--studio-control)', ...(is_subject && { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', borderWidth: 2 }) }}>
                     {titleOf(entity)}
                 </Button>;
             })}
@@ -62,11 +63,11 @@ export function PictureFoot() {
             {held.icon && <FactorioIcon name={held.icon} size={22} alt="" />}
             <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{held.label}</Typography>
             <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{held.hint}</Typography>
-            <Button size="small" color="inherit" variant="outlined" onClick={() => takeTool(null)}>Cancel</Button>
+            <Button size="small" color="inherit" variant="outlined" sx={{ minHeight: touchHeight() }} onClick={() => takeTool(null)}>Cancel</Button>
         </> : selected !== null ? <ItemWay subject={selected} />
             : <>
                 <Typography variant="body2" color="textSecondary">{count_text}</Typography>
-                {summary.is_mixed && <Button size="small" color="inherit" variant="outlined" data-keep-only-inserters="" onClick={keepOnlyInserters} sx={{ textTransform: 'none', flexShrink: 0 }}>
+                {summary.is_mixed && <Button size="small" color="inherit" variant="outlined" data-keep-only-inserters="" onClick={keepOnlyInserters} sx={{ textTransform: 'none', flexShrink: 0, minHeight: touchHeight() }}>
                     Keep only {summary.inserters.length === 1 ? 'the 1 inserter' : `the ${summary.inserters.length} inserters`}
                 </Button>}
             </>}
@@ -110,7 +111,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
         <Box ref={setFrame} data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
-            sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
+            sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>

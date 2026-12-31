@@ -4,6 +4,7 @@ import ArrowForward from '@mui/icons-material/ArrowForward';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { countOf } from '@/utils/undoSnapshot';
 import { useEditor } from '../editorPart';
+import { touchHeight } from '../narrow';
 import { useEntityWords } from '../useEntityWords';
 import { hullOf } from './focusCamera';
 
@@ -55,7 +56,7 @@ export function EdgeArrow() {
             button.current?.closest('[data-layout-picture]')?.querySelector<HTMLElement>('[data-route-diagram]')?.focus();
             focusSelection();
         }}
-        sx={{ position: 'absolute', pointerEvents: 'auto', '&, &:hover': { bgcolor: 'var(--studio-head)', border: '2px solid var(--studio-pulse)' }, fontWeight: 600, gap: 0.75, minWidth: 0, px: 1.25, textTransform: 'none', whiteSpace: 'nowrap', flexDirection: dx > 0 ? 'row-reverse' : 'row' }}>
+        sx={{ position: 'absolute', pointerEvents: 'auto', '&, &:hover': { bgcolor: 'var(--studio-head)', border: '2px solid var(--studio-pulse)' }, fontWeight: 600, gap: 0.75, minWidth: 0, minHeight: touchHeight(), px: 1.25, textTransform: 'none', whiteSpace: 'nowrap', flexDirection: dx > 0 ? 'row-reverse' : 'row' }}>
         <ArrowForward aria-hidden sx={{ fontSize: 18, transform: `rotate(${Math.atan2(dy, dx)}rad)` }} />{name}
     </Button>;
 }

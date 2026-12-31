@@ -164,7 +164,7 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                         size="small"
                         startIcon={<FolderOpen />}
                         endIcon={<ArrowDropDown />}
-                        sx={{ ml: 1, minWidth: 0, flexShrink: 1, textTransform: 'none', fontSize: '1rem', fontWeight: 400 }}
+                        sx={{ ml: 1, minWidth: 0, minHeight: { xs: 40, md: 0 }, flexShrink: 1, textTransform: 'none', fontSize: '1rem', fontWeight: 400 }}
                     >
                         <Box
                             component="span"
@@ -179,7 +179,7 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                         </Box>
                     </Button>
                 ) : (
-                    <IconButton {...button_props} size="small" sx={{ ml: 0.5 }}>
+                    <IconButton {...button_props} size="small" sx={{ ml: 0.5, minWidth: 40, minHeight: 40 }}>
                         <FolderOpen />
                     </IconButton>
                 )}

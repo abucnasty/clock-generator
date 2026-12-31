@@ -13,6 +13,7 @@ import {
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { useBuildEditor } from '../editorPart';
 import { LookOnly } from '../LookOnly';
+import { touchHeight } from '../narrow';
 import { answerEdit } from '../model/facts';
 import { stateEdit } from '../model/statements';
 import { ProblemLinkedText } from './EntityLink';
@@ -102,12 +103,12 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
         return <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
             {question.values.map((entry, index) => {
                 const label = conflictValueText(question.field, entry.value, itemLabel);
-                return <Button key={index} size="small" variant="outlined" color="inherit" sx={{ textTransform: 'none' }}
+                return <Button key={index} size="small" variant="outlined" color="inherit" sx={{ textTransform: 'none', minHeight: touchHeight() }}
                     onClick={() => onAnswer(answerEdit(question, entry.value))}>
                     {label}
                 </Button>;
             })}
-            <Button size="small" variant="text" color="inherit" sx={{ textTransform: 'none' }}
+            <Button size="small" variant="text" color="inherit" sx={{ textTransform: 'none', minHeight: touchHeight() }}
                 onClick={() => onAnswer(answerEdit(question, undefined))}>
                 Clear
             </Button>
@@ -126,7 +127,7 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
             <ConfirmationChoiceField value={fallback} options={OUTPUT_END_OPTIONS} owner_name={title}
                 default_state={fallback === undefined ? undefined : { value: fallback, active: true }}
                 onChange={answer => onAnswer(answerEdit(question, answer))} />
-            {fallback !== undefined && <Button size="small" variant="text" color="inherit" sx={{ textTransform: 'none', px: 0.75 }}
+            {fallback !== undefined && <Button size="small" variant="text" color="inherit" sx={{ textTransform: 'none', px: 0.75, minHeight: touchHeight() }}
                 onClick={() => onAnswer(answerEdit(question, fallback))}>
                 Keep default
             </Button>}
@@ -134,7 +135,7 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
     }
 
     if (question.kind === 'lane-export') {
-        return <LaneRateField label="Items a second" mode="positive" sx={{ width: 170 }} input_aria_label={title}
+        return <LaneRateField label="Items a second" mode="positive" sx={{ width: 170, maxWidth: '100%' }} input_aria_label={title}
             value={undefined} onChange={value => { if (value !== undefined) onAnswer(answerEdit(question, value)); }} />;
     }
 

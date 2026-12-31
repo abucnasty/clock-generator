@@ -1,4 +1,5 @@
 import type { Editor, EditorKey, EditorPart } from '../editorPart';
+import { canUseCommand } from '../narrow';
 import { GROUP_TOOLS } from '../placing/groupTool';
 import { takeLike } from '../placing/like';
 import { PALETTE } from '../placing/palette';
@@ -10,6 +11,7 @@ const onPicture = (key: string, run: (editor: Editor) => boolean | void): Editor
 
 /** Takes a copy of the entity under the pointer, else of the selection, in hand. With nothing under the pointer it puts away what is in hand. */
 const pick = (editor: Editor) => {
+    if (!canUseCommand('pick', editor.narrow)) return false;
     const picture = editor.picture()!;
     const at = pointerOn(picture);
     const key = at ? picture.itemAt(at)?.key : undefined;
@@ -28,7 +30,7 @@ export const place_and_move: EditorPart = {
     tools: [...PALETTE, ...GROUP_TOOLS],
     overlays: [{ key: 'pointer-watch', content: PointerWatch }],
     keys: [
-        onPicture('r', editor => editor.tool !== null || editor.selection.size > 0 ? editor.turn() : false),
+        onPicture('r', editor => canUseCommand('turn', editor.narrow) && (editor.tool !== null || editor.selection.size > 0) ? editor.turn() : false),
         onPicture('q', pick),
         // the picture takes it first where it has the focus
         onPicture('escape', editor => editor.tool !== null ? editor.takeTool(null) : false),
