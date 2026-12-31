@@ -40,6 +40,10 @@ toolchain_version() {
   node -e '
 const fs = require("node:fs");
 const file = process.argv[1];
+if (!fs.existsSync(file)) {
+  console.error("Missing Rust toolchain file: " + file);
+  process.exit(1);
+}
 const text = fs.readFileSync(file, "utf8");
 let section = "";
 const channels = [];
@@ -74,17 +78,25 @@ process.stdout.write(channels[0] + "\n");
 
 resolved_rust_version() {
   local version
-  version=$(toolchain_version)
+  version=$(toolchain_version) || return 1
+  if [ -z "$version" ]; then
+    echo "::error::Could not determine Rust version from clock-generator-core/rust-toolchain.toml." >&2
+    return 1
+  fi
   if [ -n "${RUST_VERSION:-}" ] && [ "$RUST_VERSION" != "$version" ]; then
     echo "::error::RUST_VERSION ($RUST_VERSION) does not match clock-generator-core/rust-toolchain.toml ($version)." >&2
-    exit 1
+    return 1
   fi
   echo "$version"
 }
 
 key() {
+  if [ ! -d "$ROOT/clock-generator-core" ]; then
+    echo "No clock-generator-core directory on this branch; skipping WASM cache key." >&2
+    return 0
+  fi
   local version wasm_key
-  version=$(resolved_rust_version)
+  version=$(resolved_rust_version) || exit 1
   wasm_key=$(RUST_VERSION="$version" "$SCRIPTS/core-cache-key.sh" key wasm shipping)
   case "$wasm_key" in
     rust-core-wasm-shipping-*) ;;
@@ -252,13 +264,18 @@ build() {
   # Legacy branch cut before the root workspace lockfile: build cleanly in clock-generator-ui without root cache reuse.
   if [ ! -f "$ROOT/package-lock.json" ]; then
     echo "No root package-lock.json; building cleanly in clock-generator-ui."
-    rm -rf "$ROOT/node_modules" "$ROOT/clock-generator/node_modules" "$ROOT/clock-generator-ui/node_modules" "$WASM_FILE"
-    version=$(resolved_rust_version)
-    rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown --no-self-update
-    rustup default "$version"
+    rm -rf "$ROOT/node_modules" "$ROOT/clock-generator/node_modules" "$ROOT/clock-generator-ui/node_modules"
+    if [ -d "$ROOT/clock-generator-core" ]; then
+      rm -rf "$WASM_FILE"
+      version=$(resolved_rust_version) || exit 1
+      rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown --no-self-update
+      rustup default "$version"
+      wasm_source=rebuilt
+    else
+      wasm_source=none
+    fi
     (cd "$ROOT/clock-generator-ui" && npm ci && npm run build)
     modules_source=rebuilt
-    wasm_source=rebuilt
   else
     if [ "${MODULES_CACHE_HIT:-}" = "true" ] && check_modules; then
       echo "Reusing cached node_modules."
@@ -283,7 +300,7 @@ build() {
         echo "Shipping WASM cache miss; rebuilding cleanly from source."
       fi
       rm -rf "$WASM_FILE"
-      version=$(resolved_rust_version)
+      version=$(resolved_rust_version) || exit 1
       rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown --no-self-update
       rustup default "$version"
       (cd "$ROOT/clock-generator-ui" && npm run build:core)
@@ -303,13 +320,21 @@ build() {
     fi
   fi
 
-  echo "Preview build complete: wasm=$wasm_source, node_modules=$modules_source"
+  if [ "$wasm_source" = "none" ]; then
+    echo "Preview build complete: node_modules=$modules_source (no Rust core)"
+  else
+    echo "Preview build complete: wasm=$wasm_source, node_modules=$modules_source"
+  fi
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "wasm-source=$wasm_source" >> "$GITHUB_OUTPUT"
     echo "modules-source=$modules_source" >> "$GITHUB_OUTPUT"
   fi
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    echo "Preview build inputs: shipping WASM from \`$wasm_source\`, node_modules from \`$modules_source\`." >> "$GITHUB_STEP_SUMMARY"
+    if [ "$wasm_source" = "none" ]; then
+      echo "Preview build inputs: node_modules from \`$modules_source\` (no Rust core)." >> "$GITHUB_STEP_SUMMARY"
+    else
+      echo "Preview build inputs: shipping WASM from \`$wasm_source\`, node_modules from \`$modules_source\`." >> "$GITHUB_STEP_SUMMARY"
+    fi
   fi
 }
 

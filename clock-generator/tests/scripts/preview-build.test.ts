@@ -167,7 +167,8 @@ describe('preview-build.sh', () => {
         writeRoot('bin/npm', `#!/bin/sh
 echo "npm $*" >> "$STUB/calls.log"
 if [ "$1" = "ci" ]; then
-  node -e '
+  if [ -f "package-lock.json" ] && [ -d "clock-generator" ] && [ -d "clock-generator-ui" ]; then
+    node -e '
 const fs = require("node:fs");
 const path = require("node:path");
 const root = process.cwd();
@@ -190,11 +191,17 @@ fs.writeFileSync(path.join(root, "node_modules/.package-lock.json"), JSON.string
   packages: Object.fromEntries(Object.entries(lock.packages).filter(([k]) => k !== "")),
 }));
 '
+  fi
   exit 0
 fi
 if [ "$1" = "run" ] && [ "$2" = "build:core" ]; then
   mkdir -p src/worker/core
   cp "$STUB/valid.wasm" src/worker/core/engine_wasm_session.wasm
+  exit 0
+fi
+if [ "$1" = "run" ] && [ "$2" = "build" ] && [ $# -eq 2 ]; then
+  mkdir -p dist
+  echo "$PREVIEW_COMMIT" > dist/index.html
   exit 0
 fi
 exit 0
@@ -408,6 +415,66 @@ exec "$(git rev-parse --show-toplevel)/node_modules/.bin/$cmd" "$@"
         expect(calls).not.toContain('npm ci');
         expect(calls).not.toContain('rustup');
         expect(calls).not.toContain('build:core');
+    });
+
+    it('skips Rust and WASM lookup cleanly on pre-Rust branches with two workspace lockfiles', () => {
+        const staged = path.join(dir, 'staged-scripts');
+        fs.mkdirSync(staged, { recursive: true });
+        fs.copyFileSync(path.join(scripts_dir, 'core-cache-key.sh'), path.join(staged, 'core-cache-key.sh'));
+        fs.copyFileSync(path.join(scripts_dir, 'preview-build.sh'), path.join(staged, 'preview-build.sh'));
+        fs.chmodSync(path.join(staged, 'core-cache-key.sh'), 0o755);
+        fs.chmodSync(path.join(staged, 'preview-build.sh'), 0o755);
+
+        // Pre-Rust branch layout: no root lockfile, no clock-generator-core, two workspace lockfiles.
+        fs.rmSync(path.join(repo, 'package.json'));
+        fs.rmSync(path.join(repo, 'package-lock.json'));
+        fs.rmSync(path.join(repo, 'clock-generator-core'), { recursive: true });
+        fs.rmSync(path.join(repo, '.github/scripts'), { recursive: true });
+        write('clock-generator/package-lock.json', '{"name":"clock-generator","lockfileVersion":3}\n');
+        write('clock-generator-ui/package-lock.json', '{"name":"clock-generator-ui","lockfileVersion":3}\n');
+        commit();
+
+        const runStaged = (args: string[], env: Record<string, string | undefined> = {}) =>
+            spawnSync('bash', [path.join(staged, 'preview-build.sh'), ...args], {
+                cwd: repo,
+                encoding: 'utf8',
+                env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, STUB: dir, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...runner, ...env },
+            });
+
+        const key_run = runStaged(['key']);
+        expect(key_run.status).toBe(0);
+        expect(key_run.stdout.trim()).toBe('');
+        expect(readRoot('output')).toBe('');
+
+        const build_run = runStaged(['build'], { PREVIEW_COMMIT: '706208f' });
+        expect(build_run.status).toBe(0);
+        expect(readRoot('output')).toContain('wasm-source=none\n');
+        expect(readRoot('output')).toContain('modules-source=rebuilt\n');
+        expect(build_run.stdout).not.toContain('wasm=rebuilt');
+        expect(readRoot('summary')).not.toContain('shipping WASM from `rebuilt`');
+        const calls = readRoot('calls.log');
+        expect(calls).not.toContain('rustup');
+        expect(calls).toContain('npm ci');
+        expect(calls).toContain('npm run build');
+        expect(fs.readFileSync(path.join(repo, 'clock-generator-ui/dist/index.html'), 'utf8').trim()).toBe('706208f');
+    });
+
+    it('preserves strict toolchain validation on legacy branches that include clock-generator-core', () => {
+        fs.rmSync(path.join(repo, 'package-lock.json'));
+        write('clock-generator-ui/package-lock.json', '{"name":"clock-generator-ui","lockfileVersion":3}\n');
+        fs.rmSync(path.join(repo, 'clock-generator-core/rust-toolchain.toml'));
+        commit();
+
+        const missing_toml = run(['build'], { PREVIEW_COMMIT: 'abc1234' });
+        expect(missing_toml.status).not.toBe(0);
+        expect(fs.existsSync(path.join(dir, 'calls.log')) ? readRoot('calls.log') : '').not.toContain('rustup');
+
+        write('clock-generator-core/rust-toolchain.toml', '[toolchain]\nchannel = "1.101.0"\ntargets = ["wasm32-unknown-unknown"]\n');
+        commit();
+        const with_toml = run(['build'], { PREVIEW_COMMIT: 'abc1234' });
+        expect(with_toml.status).toBe(0);
+        expect(readRoot('calls.log')).toContain('rustup toolchain install 1.101.0');
+        expect(readRoot('output')).toContain('wasm-source=rebuilt\n');
     });
 
     it('refuses quick mode or CLOCK_CORE_WASM override', () => {
