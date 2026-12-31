@@ -187,21 +187,27 @@ Any price change requires a new minor version.
 
 | Part | Units | Frozen price (ns) | Other reading (ns) | Status | What it covers and conditions |
 | --- | --- | ---: | ---: | --- | --- |
-| Input wakeup (inserter filling a machine) | per minute (/ 3,600) | 85 | — | Measured | Inserter plus machine entity time, not whole update. Reference from a 77 to 95 ns span (not a confidence interval). Confirmed near the original save size; rises with larger saves. |
-| Output wakeup, assembling machine 3 | per minute (/ 3,600) | 308 | — | Measured | Inserter plus machine entity time. 37,120 outputs on assembling machine 3. Counts waiting notifications that take items, not all crafts or grabs. |
-| Output wakeup, other assembling machine | per minute (/ 3,600) | 308 | — | Borrowed | Borrows the assembling machine 3 price. Marked as borrowed. |
-| Output wakeup, foundry | per minute (/ 3,600) | 296 | — | Measured | Inserter plus machine entity time. 38,400 outputs on foundry. |
-| Output wakeup, electromagnetic plant | per minute (/ 3,600) | 241 | — | Measured | Inserter plus machine entity time. 38,400 outputs on electromagnetic plant. |
-| Output wakeup, any other machine | per minute (/ 3,600) | 308 | 140 | Borrowed | Borrows 308 ns so unmeasured machines are not treated as free. Marked as borrowed. The 140 ns reading is derived (inferred from one cryogenic-plant battery group, about 139 ns). |
-| Extra pickup at a machine or chest | per minute (/ 3,600) | 68 | 155 | Derived | Residual: 376 ns whole-update wakeup with extra pickup minus 308 ns entity-time wakeup (mixes boundaries). The 155 ns reading comes from a two-term fit (335 + 155 ns; 394 + 117 ns also fits). Assumes the price holds away from assembling machine 3. |
+| Input wakeup (inserter filling a machine) | per minute (/ 3,600) | 85 | — | Reference | Inserter plus machine entity time, not whole update. Reference from a 77 to 95 ns measured span (not a confidence interval). Confirmed near the original save size; rises with larger saves. |
+| Output wakeup, assembling machine 3 | per minute (/ 3,600) | 308 | — | Measured | Inserter plus machine entity time. Measured on 37,120 outputs that took items on assembling machine 3. Prism applies this price to every counted wakeup at that machine end, including ghost wakeups. |
+| Output wakeup, other assembling machine | per minute (/ 3,600) | 308 | — | Borrowed | Borrows the assembling machine 3 price. Marked as borrowed. Applied to every counted wakeup at that machine end, including ghost wakeups. |
+| Output wakeup, foundry | per minute (/ 3,600) | 296 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on foundry. Applied to every counted wakeup at that machine end, including ghost wakeups. |
+| Output wakeup, electromagnetic plant | per minute (/ 3,600) | 241 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on electromagnetic plant. Applied to every counted wakeup at that machine end, including ghost wakeups. |
+| Output wakeup, any other machine | per minute (/ 3,600) | 308 | 140 | Borrowed | Borrows 308 ns so unmeasured machines are not treated as free. Marked as borrowed. Applied to every counted wakeup at that machine end, including ghost wakeups. The 140 ns reading is derived (inferred from one cryogenic-plant battery group, about 139 ns). |
+| Extra pickup at a machine or chest | per minute (/ 3,600) | 68 | 155 | Derived | Counts grabs beyond the first in a completed swing (not at a belt pickup). Residual: 376 ns whole-update wakeup with extra pickup minus 308 ns entity-time wakeup (mixes boundaries). The 155 ns reading comes from a two-term fit (335 + 155 ns; 394 + 117 ns also fits). Assumes the price holds away from assembling machine 3. |
 | Switch of an inserter (opening or closing) | per minute (/ 3,600) | 19.7 | — | Measured | Control behaviour time only (whole-update attribution roughly 15 to 25 ns). Counts real switches made by the inserter in the run, not changes of a shared signal. One wraparound enable window opens and closes once. |
 | Switch-on that finds the inserter at rest | per minute (/ 3,600) | 108.4 | — | Measured | Whole-update difference (two measured components: 73.0 ns inserter and 34.5 ns control) for openings at rest versus returning (boundary at third tick after drop). Added once on top of the switch price. |
 | Wired inserter | per tick | 3.2 | 5.9 | Measured | Control behaviour time (input 3.2 ns, output 3.3 ns; 21,888 inputs, 10,944 outputs). Whole-update reading 5.9 ns (input) includes drivers and an unexplained machine difference (output whole update was 4.5 ns). Measured for a shared clock; one clock per copy costs more. |
-| Decider of enable windows (and other arithmetic or decider combinators) | per tick | 8.4 | 31 | Measured (contested) | 8.4 ns from a combinator fan-out solve (36,000 fixed deciders, reader). The 31 ns reading is a historical reference, not one isolated measurement. Sources disagree by about 3x for an unexplained reason. Constant combinators cost 0 ns. |
-| Counter of the clock | per tick | 10.8 | 31 | Measured (contested) | 10.8 ns from a combinator fan-out solve (36,000 fixed deciders, counter). The 31 ns reading is a historical reference, not one isolated measurement. Sources disagree by about 3x for an unexplained reason. Constant combinators cost 0 ns. |
+| Decider of enable windows (and other arithmetic or decider combinators) | per tick | 8.4 | 31 | Solved jointly (contested) | 8.4 ns solved jointly from a combinator fan-out family (36,000 fixed deciders, reader). The 31 ns reading is a historical reference, not one isolated measurement. Sources disagree by about 3x for an unexplained reason. Constant combinators cost 0 ns. |
+| Counter of the clock | per tick | 10.8 | 31 | Solved jointly (contested) | 10.8 ns solved jointly from a combinator fan-out family (36,000 fixed deciders, counter). The 31 ns reading is a historical reference, not one isolated measurement. Sources disagree by about 3x for an unexplained reason. Constant combinators cost 0 ns. |
 
 #### Counting defaults
 
+- **Machine wakeups and ghost wakeups:** an alarm is the notification a machine sends.
+  A wakeup is one time an alarm reaches an inserter in sleep.
+  The `308 ns`, `296 ns`, and `241 ns` prices were measured on wakeups that took items.
+  Prism 1.0 applies them to every counted machine wakeup at that end without a pickup filter.
+  That includes ghost wakeups, where an alarm reaches a switched-off inserter that takes nothing.
+  For example, `720` ghost wakeups per minute at assembling machine 3 add `61.6 ns/tick` (`720 * 308 / 3600`).
 - **Real switches:** count each transition between disabled and enabled that the inserter actually made in the counted run.
   Do not count signal changes on a shared wire that did not switch the inserter.
 - **Primary blueprint choice:** for a subtick clock listing, `prismCountsOf` reads `result.blueprint`.
@@ -229,7 +235,10 @@ Any price change requires a new minor version.
 
 | Category | Meaning | Entries in Prism 1.0 |
 | --- | --- | --- |
-| **Measured** | Directly divided from a Factorio 2.1.21 game contrast by its event or entity count. | Input wakeup (85 ns). Output wakeups: assembling machine 3 (308 ns), foundry (296 ns), electromagnetic plant (241 ns). Inserter switch (19.7 ns). Switch-on at rest (108.4 ns). Wired inserter (3.2 and 5.9 ns). Decider (8.4 ns; 31 ns historical reference). Counter (10.8 ns; 31 ns historical reference). |
+| **Measured** | Directly divided from a Factorio 2.1.21 game contrast by its event or entity count. | Output wakeups: assembling machine 3 (308 ns), foundry (296 ns), electromagnetic plant (241 ns). Inserter switch (19.7 ns). Switch-on at rest (108.4 ns). Wired inserter (3.2 and 5.9 ns). |
+| **Reference** | Selected from a measured span of contrasts (not a confidence interval). | Input wakeup (85 ns, from a 77 to 95 ns span). |
+| **Solved jointly** | Coefficients solved together across one experiment family, not isolated contrasts. | Decider (8.4 ns) and counter (10.8 ns), from the 36,000-decider fan-out family. |
+| **Historical reference** | Kept from earlier combinator references; not one isolated measurement. | Decider and counter second reading (31 ns). |
 | **Derived** | Calculated by subtraction, regression fit, or inference rather than an isolated contrast. | Extra pickup residual (68 ns) and two-term fit (155 ns). Other-machine second reading (140 ns, inferred from one cryogenic-plant battery group). |
 | **Borrowed** | Reuses a price measured on a different machine type so the term is not treated as free. | Output wakeup for other assembling machines (308 ns) and for any other unmeasured machine (308 ns, compared with 140 ns). |
 | **Unknown (unpriced)** | Has no usable measured price for the comparison. Named separately and never treated as zero cost. | Unpriced costs and comparison list below. |
@@ -297,8 +306,10 @@ Rival `R` turns `W` when:
 - `total_shift === lead`, `total_shift > 0`, and `R` wins the Axiom 1.0 tie-break (or has an earlier listing index on a full tie).
 
 When `R` turns `W`, Prism 1.0 sets `price_uncertain: true`.
-It records the minimal turning parameter sets in `turning_rivals[].parts` and `disputed_prices`.
-It records any single parameter that turns `R` alone in `turning_rivals[].alone_enough`.
+For that rival, `turning_rivals[].parts` holds the flat union of all parameters in any minimal turning combination.
+Across all turning rivals, `disputed_prices` holds the union of those flat lists.
+A flat list cannot tell two sufficient single parameters from one required pair.
+Read `turning_rivals[].alone_enough` to see each parameter that turns the rival by itself.
 Testing each price alone is not enough, because two disputed prices can reverse the order only when both move together.
 
 #### Separate unpriced comparison rule
