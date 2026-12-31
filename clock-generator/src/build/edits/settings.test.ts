@@ -1,7 +1,8 @@
 // Settings, modules and refusals: what an edit takes, and the reason that a user gets for one that it does not.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EDITS, type LayoutEdit } from "../../../tests/import/edited-builds";
 import { arm, at, belts, buildOf, DATA, recordsOf, type RawEntity, readStored, type CaseBuild } from "../../../tests/import/layout-builds";
+import * as world_module from "../../import/world";
 import { worldOf } from "../../import/world";
 import { standingOf } from "./records";
 import type { EditRefusal } from "./types";
@@ -389,5 +390,45 @@ describe("changing an entity to a type of another size", () => {
         // Off-grid vehicle car (2x2) -> tank (2x3) keeps exact centre
         const vehicle = buildOf([at(1, "car", 10.25, 10.75, { orientation: 0 })]);
         expect(entityOf(edited(vehicle, setValues([1], { name: "tank" })), 1).position).toEqual({ x: 10.25, y: 10.75 });
+    });
+
+    it("builds the world a constant number of times when changing 50 entities at once (same parity, different parity, and mixed)", () => {
+        const makeBatch = (kinds: readonly string[]) => {
+            const raw: RawEntity[] = [];
+            for (let i = 0; i < kinds.length; i += 1) {
+                const name = kinds[i];
+                const odd = EDIT_DATA[name].tile_width! % 2;
+                const x = (i % 10) * 6 + odd * 0.5;
+                const y = Math.floor(i / 10) * 6 + odd * 0.5;
+                raw.push(at(i + 1, name, x, y));
+            }
+            const numbers = raw.map(entity => entity.entity_number);
+            raw.push(...belts(100, 20, 80.5, 0.5), arm(200, 2.5, 0.5, { direction: 12 }));
+            return { build: recordsOf(buildOf(raw)), numbers };
+        };
+
+        const same = makeBatch(Array.from({ length: 50 }, () => "assembling-machine-2"));
+        const shifted = makeBatch(Array.from({ length: 50 }, () => "stone-furnace"));
+        const mixed = makeBatch(Array.from({ length: 50 }, (_, index) => index % 2 === 0 ? "stone-furnace" : "assembling-machine-2"));
+
+        const spy = vi.spyOn(world_module, "worldOf");
+        try {
+            spy.mockClear();
+            const same_out = setRecordValues(same.numbers, { name: "assembling-machine-3" })(same.build, EDIT_DATA);
+            expect(same_out.kind).toBe("edited");
+            expect(spy.mock.calls.length).toBe(2);
+
+            spy.mockClear();
+            const shifted_out = setRecordValues(shifted.numbers, { name: "electric-furnace" })(shifted.build, EDIT_DATA);
+            expect(shifted_out.kind).toBe("edited");
+            expect(spy.mock.calls.length).toBe(3);
+
+            spy.mockClear();
+            const mixed_out = setRecordValues(mixed.numbers, { name: "electric-furnace" })(mixed.build, EDIT_DATA);
+            expect(mixed_out.kind).toBe("edited");
+            expect(spy.mock.calls.length).toBe(4);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });

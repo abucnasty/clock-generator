@@ -3,13 +3,13 @@ import type { EntityRecord } from "../../entities/record/all";
 import { kindOf } from "../../entities/record/kinds";
 import { beltLinesOf } from "../../import/belt-lines";
 import { collisionBox, DROP_TILE_REACH, endFinderOf, reachedFrom, reaches, SINK_TYPES, targetOf, VEHICLE_TYPES } from "../../import/inserter-ends";
-import { OFF_GRID_TYPES, prototypeVectorOf, resultDropOf, tileOf, worldOf, type Point } from "../../import/world";
+import { OFF_GRID_TYPES, placeWorldEntity, prototypeVectorOf, resultDropOf, tileOf, worldOf, type BuildWorld, type PlacedEntity, type Point, type Tile } from "../../import/world";
 import { editedBuild } from "./edited-build";
 import { heldModulesProblem, moduleSlotsOfPrototype } from "./modules";
 import { fieldOf, recordsByNumber, standingOf, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
-import { roomProblem, type Standing } from "./room";
-import { CARDINAL, directionOf, prototypeOf } from "./standing";
+import { roomCheckerOf, roomProblem, type Standing } from "./room";
+import { CARDINAL, directionOf, prototypeOf, type StandingEntity } from "./standing";
 import { gameObject, listOf, anyNumber, oneOf, anyText, wholeFrom, yesOrNo, type Taker } from "./takers";
 import type { EditData, EditRefusal } from "./types";
 
@@ -156,6 +156,8 @@ function parityOffsets(record: EntityRecord, next_prototype: string, data: EditD
     return offsets;
 }
 
+const tileKey = ({ x, y }: Tile): string => `${x},${y}`;
+
 type VehicleBoxes = Parameters<typeof endFinderOf>[1];
 
 function vehiclesOf(standing: Standing, data: EditData): VehicleBoxes {
@@ -172,30 +174,20 @@ function vehiclesOf(standing: Standing, data: EditData): VehicleBoxes {
     return vehicles;
 }
 
-interface InserterEndPoint { inserter: number; point: Point; side: "pickup" | "drop" }
-
-/** Whether one inserter end points at `entity_number`, matching `endFinderOf` for import targets and tiles for drills */
-function inserterEndIsOn(
-    standing: Standing,
-    vehicles: VehicleBoxes,
-    entity_number: number,
-    data: EditData,
-    { inserter, point, side }: InserterEndPoint,
-): boolean {
-    const entity = standing.world.entity(entity_number);
-    if (entity === undefined) return false;
-    if (targetOf(entity.prototype) !== null) {
-        const endAt = endFinderOf(standing.world, vehicles, name => prototypeOf(data, name));
-        return endAt(point, inserter, side).end?.entity_number === entity_number;
+function lineOfPieceMap(world: BuildWorld): ReadonlyMap<number, number> {
+    const by_piece = new Map<number, number>();
+    for (const [line, members] of beltLinesOf(world)) {
+        for (const piece of members) by_piece.set(piece, line);
     }
-    return standing.world.entityAt(tileOf(point))?.entity_number === entity_number;
+    return by_piece;
 }
 
-/** Inserter pickup and drop ends currently on `entity_number` (each end tracked separately) */
-function inserterEndsOn(standing: Standing, vehicles: VehicleBoxes, entity_number: number, data: EditData): InserterEndPoint[] {
-    const ends: InserterEndPoint[] = [];
+interface InserterEndPoint { inserter: number; point: Point; tile: Tile; side: "pickup" | "drop" }
+
+/** Indexes all cardinal inserter pickup and drop ends by tile once per edit */
+function indexInserterEndsByTile(standing: Standing, data: EditData): ReadonlyMap<string, InserterEndPoint[]> {
+    const by_tile = new Map<string, InserterEndPoint[]>();
     for (const entity of standing.entities.values()) {
-        if (entity.entity_number === entity_number) continue;
         const row = prototypeOf(data, entity.name);
         if (row?.type !== "inserter") continue;
         const direction = directionOf(entity);
@@ -204,40 +196,152 @@ function inserterEndsOn(standing: Standing, vehicles: VehicleBoxes, entity_numbe
         const drop = prototypeVectorOf(row.insert_position);
         if (pickup === null || drop === null) continue;
         for (const [vector, side] of [[pickup, "pickup"], [drop, "drop"]] as const) {
-            const candidate: InserterEndPoint = { inserter: entity.entity_number, point: reachedFrom({ position: entity.position, direction }, vector), side };
-            if (inserterEndIsOn(standing, vehicles, entity_number, data, candidate)) ends.push(candidate);
+            const point = reachedFrom({ position: entity.position, direction }, vector);
+            const tile = tileOf(point);
+            const key = tileKey(tile);
+            const list = by_tile.get(key);
+            const end: InserterEndPoint = { inserter: entity.entity_number, point, tile, side };
+            if (list) list.push(end);
+            else by_tile.set(key, [end]);
+        }
+    }
+    return by_tile;
+}
+
+/** Whether one inserter end points at `entity_number`, matching `endFinderOf` for import targets and tiles for drills */
+function inserterEndIsOn(
+    world: BuildWorld,
+    vehicles: VehicleBoxes,
+    entity_number: number,
+    data: EditData,
+    { inserter, point, tile, side }: InserterEndPoint,
+): boolean {
+    const entity = world.entity(entity_number);
+    if (entity === undefined) return false;
+    if (targetOf(entity.prototype) !== null) {
+        const endAt = endFinderOf(world, vehicles, name => prototypeOf(data, name));
+        return endAt(point, inserter, side).end?.entity_number === entity_number;
+    }
+    return world.entityAt(tile)?.entity_number === entity_number;
+}
+
+/** Inserter pickup and drop ends currently on `entity_number` (looked up by its placed tiles) */
+function inserterEndsOn(
+    world: BuildWorld,
+    ends_by_tile: ReadonlyMap<string, InserterEndPoint[]>,
+    vehicles: VehicleBoxes,
+    entity_number: number,
+    data: EditData,
+): InserterEndPoint[] {
+    const placed = world.entity(entity_number);
+    if (placed === undefined || placed.tiles.length === 0) return [];
+    const ends: InserterEndPoint[] = [];
+    for (const tile of placed.tiles) {
+        const candidates = ends_by_tile.get(tileKey(tile));
+        if (candidates === undefined) continue;
+        for (const candidate of candidates) {
+            if (candidate.inserter === entity_number) continue;
+            if (inserterEndIsOn(world, vehicles, entity_number, data, candidate)) ends.push(candidate);
         }
     }
     return ends;
 }
 
 /** The one entity or belt line that an entity's own result drop lands on, matching `flows.ts` eligibility, 12/256 reach and precedence */
-function ownDropTarget(standing: Standing, vehicles: VehicleBoxes, entity_number: number, data: EditData): string | null {
-    const placed = standing.world.entity(entity_number);
+function ownDropTarget(
+    world: BuildWorld,
+    vehicles: VehicleBoxes,
+    line_of_piece: ReadonlyMap<number, number>,
+    entity_number: number,
+    data: EditData,
+): string | null {
+    const placed = world.entity(entity_number);
     if (placed === undefined) return null;
     const drop = resultDropOf(placed, prototypeOf(data, placed.name)?.vector_to_place_result);
     if (drop === null) return null;
     const tile = tileOf(drop);
     const sinks = new Set<number>();
-    const holder = standing.world.entityAt(tile);
+    const holder = world.entityAt(tile);
     if (holder !== undefined && holder.entity_number !== entity_number && holder.placed && holder.prototype !== null && SINK_TYPES.includes(holder.prototype)) {
         sinks.add(holder.entity_number);
     }
     for (const vehicle of vehicles) {
         if (vehicle.entity_number === entity_number || vehicle.box === null) continue;
-        const type = standing.world.entity(vehicle.entity_number)?.prototype ?? null;
+        const type = world.entity(vehicle.entity_number)?.prototype ?? null;
         if (type !== null && SINK_TYPES.includes(type) && reaches(vehicle.box, tile, DROP_TILE_REACH)) {
             sinks.add(vehicle.entity_number);
         }
     }
     if (sinks.size === 1) return `entity:${[...sinks][0]}`;
     if (sinks.size > 1) return null;
-    if (holder !== undefined && holder.entity_number !== entity_number && holder.kind === "belt" && standing.world.piece(holder.entity_number) !== undefined) {
-        for (const [line, members] of beltLinesOf(standing.world)) {
-            if (members.includes(holder.entity_number)) return `line:${line}`;
-        }
+    if (holder !== undefined && holder.entity_number !== entity_number && holder.kind === "belt" && world.piece(holder.entity_number) !== undefined) {
+        const line = line_of_piece.get(holder.entity_number);
+        if (line !== undefined) return `line:${line}`;
     }
     return null;
+}
+
+/** Incremental placed-entity view for O(1) `world.entity` and `world.entityAt` queries without rebuilding `worldOf` */
+function placedTrackerOf(base_world: BuildWorld) {
+    const by_number = new Map(base_world.entities.map(entity => [entity.entity_number, entity]));
+    const on_tile = new Map<string, PlacedEntity[]>();
+    // `base_world.entities` is already sorted by ascending `entity_number`, matching `world.entityAt` precedence
+    for (const entity of base_world.entities) {
+        for (const tile of entity.tiles) {
+            const key = tileKey(tile);
+            const list = on_tile.get(key);
+            if (list) list.push(entity);
+            else on_tile.set(key, [entity]);
+        }
+    }
+    const viewWith = (override_number?: number, override_placed?: PlacedEntity): BuildWorld => {
+        const override_tiles = override_placed === undefined ? undefined : new Set(override_placed.tiles.map(tileKey));
+        return {
+            ...base_world,
+            entity: number => number === override_number ? override_placed : by_number.get(number),
+            entityAt(tile) {
+                const key = tileKey(tile);
+                const list = on_tile.get(key);
+                let lowest: PlacedEntity | undefined;
+                if (list !== undefined) {
+                    for (const entry of list) {
+                        if (entry.entity_number === override_number) continue;
+                        lowest = entry;
+                        break;
+                    }
+                }
+                if (override_placed !== undefined && override_tiles!.has(key)
+                    && (lowest === undefined || override_placed.entity_number < lowest.entity_number)) {
+                    return override_placed;
+                }
+                return lowest;
+            },
+        };
+    };
+    const commit = (placed: PlacedEntity) => {
+        const previous = by_number.get(placed.entity_number);
+        if (previous !== undefined) {
+            for (const tile of previous.tiles) {
+                const key = tileKey(tile);
+                const list = on_tile.get(key);
+                if (list === undefined) continue;
+                const index = list.findIndex(entry => entry.entity_number === placed.entity_number);
+                if (index >= 0) list.splice(index, 1);
+                if (list.length === 0) on_tile.delete(key);
+            }
+        }
+        by_number.set(placed.entity_number, placed);
+        for (const tile of placed.tiles) {
+            const key = tileKey(tile);
+            const list = on_tile.get(key);
+            if (list === undefined) on_tile.set(key, [placed]);
+            else {
+                list.push(placed);
+                if (list.length > 1) list.sort((a, b) => a.entity_number - b.entity_number);
+            }
+        }
+    };
+    return { viewWith, commit };
 }
 
 /** Changes settings of entities that the blueprint holds */
@@ -265,50 +369,74 @@ export function setValues(numbers: readonly number[], values: EntityValues): Lay
         const renamed = [...new Set(numbers)].filter(number => isRenamed(present.get(number)!)).sort((a, b) => a - b);
         if (renamed.length === 0) return editedBuild(build, data, { entities: changed.entities, checked: [] });
 
-        const changed_by_number = new Map(changed.entities.map(record => [record.entity_number, record]));
-        const renamed_set = new Set(renamed);
-        const before = standingOfRecords(build.entities, data);
-        let current_entities = build.entities.map(record => renamed_set.has(record.entity_number) ? record : changed_by_number.get(record.entity_number)!);
-        let current_standing = standingOfRecords(current_entities, data);
-        const no_originals = new Map<number, number>();
-
+        const offsets_by_number = new Map<number, readonly Point[]>();
+        const same_parity: number[] = [];
+        const shifted: number[] = [];
         for (const number of renamed) {
-            const original = present.get(number)!;
+            const offsets = parityOffsets(present.get(number)!, name!, data);
+            offsets_by_number.set(number, offsets);
+            if (offsets.length > 1) shifted.push(number);
+            else same_parity.push(number);
+        }
+        // Same-parity renames need no centre shift and are checked all at once in `editedBuild`, as before.
+        if (shifted.length === 0) return editedBuild(build, data, { entities: changed.entities, checked: renamed });
+
+        const changed_by_number = new Map(changed.entities.map(record => [record.entity_number, record]));
+        const shifted_set = new Set(shifted);
+        const before = standingOfRecords(build.entities, data);
+        const after_same_entities = build.entities.map(record => shifted_set.has(record.entity_number) ? record : changed_by_number.get(record.entity_number)!);
+        const no_originals = new Map<number, number>();
+        let current_standing = before;
+        if (same_parity.length > 0) {
+            current_standing = standingOfRecords(after_same_entities, data);
+            const same_problem = roomProblem(before, current_standing, same_parity, no_originals, data);
+            if (same_problem !== undefined) return same_problem;
+        }
+
+        const checker = roomCheckerOf(before, current_standing, no_originals, data);
+        const tracker = placedTrackerOf(current_standing.world);
+        const vehicles = vehiclesOf(current_standing, data);
+        const line_of_piece = lineOfPieceMap(current_standing.world);
+        const ends_by_tile = indexInserterEndsByTile(current_standing, data);
+        const placed_records = new Map<number, EntityRecord>();
+
+        for (const number of shifted) {
             const target = changed_by_number.get(number)!;
-            const offsets = parityOffsets(original, target.prototype, data);
-            const needs_choice = offsets.length > 1;
-            const current_vehicles = needs_choice ? vehiclesOf(current_standing, data) : [];
-            const kept_inserter_ends = needs_choice ? inserterEndsOn(current_standing, current_vehicles, number, data) : [];
-            const before_drop = needs_choice ? ownDropTarget(current_standing, current_vehicles, number, data) : null;
+            const offsets = offsets_by_number.get(number)!;
+            const current_view = tracker.viewWith();
+            const kept_inserter_ends = inserterEndsOn(current_view, ends_by_tile, vehicles, number, data);
+            const before_drop = ownDropTarget(current_view, vehicles, line_of_piece, number, data);
+            const max_score = kept_inserter_ends.length + (before_drop !== null ? 1 : 0);
 
             let first_problem: EditRefusal | undefined;
-            let best: { entities: EntityRecord[]; standing: Standing; score: number } | undefined;
+            let best: { record: EntityRecord; standing: StandingEntity; placed: PlacedEntity; off_grid: boolean; score: number } | undefined;
             for (const offset of offsets) {
-                const placed_record = offset.x === 0 && offset.y === 0
-                    ? target
-                    : { ...target, position: { x: target.position.x + offset.x + 0, y: target.position.y + offset.y + 0 } };
-                const candidate_entities = current_entities.map(record => record.entity_number === number ? placed_record : record);
-                const candidate_standing = standingOfRecords(candidate_entities, data);
-                const problem = roomProblem(before, candidate_standing, [number], no_originals, data);
+                const candidate_record = { ...target, position: { x: target.position.x + offset.x + 0, y: target.position.y + offset.y + 0 } };
+                const candidate_standing = standingOf(candidate_record);
+                const placed_one = placeWorldEntity(candidate_standing, data);
+                const candidate_off_grid = placed_one.problems.some(problem => problem.code === "off-grid");
+                const problem = checker.checkCandidate(candidate_standing, placed_one.entity, candidate_off_grid);
                 if (problem !== undefined) {
                     first_problem ??= problem;
                     continue;
                 }
-                if (!needs_choice) {
-                    best = { entities: candidate_entities, standing: candidate_standing, score: 0 };
-                    break;
+                let score = 0;
+                if (max_score > 0) {
+                    const candidate_view = tracker.viewWith(number, placed_one.entity);
+                    const kept_drop = before_drop !== null && ownDropTarget(candidate_view, vehicles, line_of_piece, number, data) === before_drop ? 1 : 0;
+                    score = kept_inserter_ends.filter(end => inserterEndIsOn(candidate_view, vehicles, number, data, end)).length + kept_drop;
                 }
-                const candidate_vehicles = vehiclesOf(candidate_standing, data);
-                const kept_drop = before_drop !== null && ownDropTarget(candidate_standing, candidate_vehicles, number, data) === before_drop ? 1 : 0;
-                const score = kept_inserter_ends.filter(end => inserterEndIsOn(candidate_standing, candidate_vehicles, number, data, end)).length + kept_drop;
                 if (best === undefined || score > best.score) {
-                    best = { entities: candidate_entities, standing: candidate_standing, score };
+                    best = { record: candidate_record, standing: candidate_standing, placed: placed_one.entity, off_grid: candidate_off_grid, score };
+                    if (score === max_score) break;
                 }
             }
             if (best === undefined) return first_problem!;
-            current_entities = best.entities;
-            current_standing = best.standing;
+            placed_records.set(number, best.record);
+            checker.commit(best.standing, best.placed, best.off_grid);
+            tracker.commit(best.placed);
         }
-        return editedBuild(build, data, { entities: current_entities, checked: renamed });
+        const final_entities = after_same_entities.map(record => placed_records.get(record.entity_number) ?? record);
+        return editedBuild(build, data, { entities: final_entities, checked: renamed });
     };
 }

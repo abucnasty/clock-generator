@@ -319,6 +319,49 @@ export function admitWorldEntities<T extends AnyWorldEntity>(entities: readonly 
     return { entities: [...kept.values()].map(({ entity }) => entity), duplicates, invalid };
 }
 
+/** Places one entity onto the grid with its tiles and per-entity problems (`bad-direction`, `unknown-name`, `no-size`, `off-grid`) */
+export function placeWorldEntity(entity: AnyWorldEntity, data: WorldData): { entity: PlacedEntity; problems: WorldProblem[] } {
+    const { entity_number: number, position } = entity;
+    const name = nameOf(entity);
+    const row: PrototypeRow | undefined = Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined;
+    const problems: WorldProblem[] = [];
+    let direction = isNumber(entity.direction) ? entity.direction : 0;
+    if (!Number.isInteger(direction) || direction < 0 || direction > 15) {
+        problems.push({ code: "bad-direction", entity_number: number, name });
+        direction = 0;
+    }
+    const made: PlacedEntity = {
+        entity_number: number,
+        name,
+        prototype: row ? row.type : null,
+        kind: row ? kindOfType(row.type) : "none",
+        position: { x: position.x, y: position.y },
+        direction,
+        mirror: entity.mirror === true,
+        placed: false,
+        tiles: [],
+    };
+    if (!row) {
+        problems.push({ code: "unknown-name", entity_number: number, name });
+    } else if (!OFF_GRID_TYPES.includes(row.type)) {
+        const { tile_width: width, tile_height: height } = row;
+        if (!isNumber(width) || !isNumber(height) || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+            problems.push({ code: "no-size", entity_number: number, name });
+        } else {
+            const turned = direction === 4 || direction === 12;
+            const [w, h] = turned ? [height, width] : [width, height];
+            const left = made.position.x - w / 2;
+            const top = made.position.y - h / 2;
+            if (!Number.isInteger(left) || !Number.isInteger(top)) problems.push({ code: "off-grid", entity_number: number, name });
+            for (let i = 0; i < w; i += 1) {
+                for (let j = 0; j < h; j += 1) made.tiles.push({ x: Math.floor(left) + i, y: Math.floor(top) + j });
+            }
+            made.placed = true;
+        }
+    }
+    return { entity: made, problems };
+}
+
 /** The world of these entities. `data` holds a row for each entity name the blueprint uses. */
 export function worldOf(entities: readonly AnyWorldEntity[], data: WorldData): BuildWorld {
     const admission = admitWorldEntities(entities);
@@ -332,45 +375,10 @@ export function worldOf(entities: readonly AnyWorldEntity[], data: WorldData): B
     // the entities, each with its kind and tiles
     const sources = new Map<PlacedEntity, AnyWorldEntity>();
     for (const entity of admission.entities) {
-        const { entity_number: number, position } = entity;
-        const name = nameOf(entity);
-        const row = rowOf(name);
-        let direction = isNumber(entity.direction) ? entity.direction : 0;
-        if (!Number.isInteger(direction) || direction < 0 || direction > 15) {
-            problems.push({ code: "bad-direction", entity_number: number, name });
-            direction = 0;
-        }
-        const made: PlacedEntity = {
-            entity_number: number,
-            name,
-            prototype: row ? row.type : null,
-            kind: row ? kindOfType(row.type) : "none",
-            position: { x: position.x, y: position.y },
-            direction,
-            mirror: entity.mirror === true,
-            placed: false,
-            tiles: [],
-        };
-        if (!row) {
-            problems.push({ code: "unknown-name", entity_number: number, name });
-        } else if (!OFF_GRID_TYPES.includes(row.type)) {
-            const { tile_width: width, tile_height: height } = row;
-            if (!isNumber(width) || !isNumber(height) || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-                problems.push({ code: "no-size", entity_number: number, name });
-            } else {
-                const turned = direction === 4 || direction === 12;
-                const [w, h] = turned ? [height, width] : [width, height];
-                const left = made.position.x - w / 2;
-                const top = made.position.y - h / 2;
-                if (!Number.isInteger(left) || !Number.isInteger(top)) problems.push({ code: "off-grid", entity_number: number, name });
-                for (let i = 0; i < w; i += 1) {
-                    for (let j = 0; j < h; j += 1) made.tiles.push({ x: Math.floor(left) + i, y: Math.floor(top) + j });
-                }
-                made.placed = true;
-            }
-        }
-        placed.push(made);
-        sources.set(made, entity);
+        const one = placeWorldEntity(entity, data);
+        problems.push(...one.problems);
+        placed.push(one.entity);
+        sources.set(one.entity, entity);
     }
     placed.sort(byNumber);
 
