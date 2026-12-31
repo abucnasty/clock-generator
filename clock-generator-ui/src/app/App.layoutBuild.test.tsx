@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { itemRef, placeEntities, removeEntities, setEntityAdditions, setValues } from 'clock-generator/light';
+import { itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -466,10 +466,9 @@ it('takes its keys only on the page itself, and leaves a field, a menu, a dialog
     const menu = elsewhere[2];
     for (const role of ['menu', 'dialog']) {
         menu.setAttribute('role', role);
-        for (const element of elsewhere) for (const key of ['r', 'm', 'c', 'Delete', 'Backspace']) await press(element, key);
+        for (const element of elsewhere) for (const key of ['r', 'm', 'c', 'q', 'Delete', 'Backspace']) await press(element, key);
     }
-    await press(document.body, 'c', { ctrlKey: true });
-    await press(document.body, 'c', { metaKey: true });
+    for (const key of ['c', 'q']) for (const more of [{ ctrlKey: true }, { metaKey: true }]) await press(document.body, key, more);
     for (const element of elsewhere) element.remove();
     expect(now().tool).toBeNull();
     expect(saved()).toEqual(before);
@@ -483,7 +482,9 @@ it('takes its keys only on the page itself, and leaves a field, a menu, a dialog
     // the Diagram only looks and selects
     await click(header().getByText('Diagram', { selector: 'button' }));
     await press(document.body, 'Delete');
+    await press(document.body, 'q');
     expect(saved()).toEqual(before);
+    expect(now().tool).toBeNull();
     await click(header().getByText('Layout', { selector: 'button' }));
     const count = now().entities.length;
     await press(document.body, 'Delete');
@@ -1061,4 +1062,89 @@ it('shows the route of the belt that is pointed at, and keeps that of the select
     expect(row.isConnected).toBe(false);
     await act(async () => { now().select([]); });
     expect(route()).toBeNull();
+});
+
+const pressKey = (key: string) => act(async () => { fireEvent.keyDown(document.body, { key }); });
+const pointAt = (at: object) => act(async () => { fireEvent.pointerMove(surface(), at); });
+const leavePicture = () => act(async () => { document.querySelector('[data-layout-picture]')!.dispatchEvent(new Event('pointerleave')); });
+/** A free place, far from the build, on the page */
+const freeAt = (now: Editor) => {
+    const { x, y, zoom } = now.picture()!.camera(), { max_x, max_y } = now.scene.bounds!, scale = zoom * LAYOUT_TILE_PX;
+    return { clientX: (max_x + 20.5) * scale + x, clientY: (max_y + 20.5) * scale + y, button: 0, pointerId: 1 };
+};
+/** An entity but for its number and its place */
+const kindred = ({ prototype, quality, stated, placed }: EditorEntity) => ({ prototype, quality, stated, placed: { ...placed, entity_number: 0, position: null } });
+
+it('takes a copy of what the pointer is on with Q, with its settings, quality and direction, and places it as one step of Undo', async () => {
+    const now = await openCable();
+    const machine = now().entities.find(({ kind }) => kind === 'machine')!.entity_number, inserter = now().entities.find(({ kind }) => kind === 'inserter')!.entity_number;
+    await act(async () => {
+        now().edit(setValues([machine], { quality: 'epic' }));
+        now().edit(setEntityAdditions([machine], { crafting_speed: 3 }));
+        now().edit(turnEntities([inserter], 1));
+        now().edit(setValues([inserter], { quality: 'rare', override_stack_size: 5 }));
+    });
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    const before = saved(), count = now().entities.length;
+    for (const number of [machine, inserter]) {
+        const taken = kindred(now().entityOf(number)!);
+        // nothing was clicked, and another entity is selected
+        await act(async () => { now().select([number === machine ? inserter : machine]); });
+        await pointAt(middleOf(now(), number));
+        await pressKey('q');
+        expect(now().tool).toBe('copy');
+        await pointAt(freeAt(now()));
+        await clickAt(freeAt(now()));
+        expect(now().entities).toHaveLength(count + 1);
+        expect(kindred(now().entities.at(-1)!)).toEqual(taken);
+        expect(now().tool).toBeNull();
+        await click(button('Undo'));
+        await waitFor(() => expect(saved()).toEqual(before), SLOW);
+    }
+    expect(kindred(now().entityOf(machine)!)).toMatchObject({ quality: 'epic' });
+    expect(kindred(now().entityOf(inserter)!)).toMatchObject({ quality: 'rare', placed: { override_stack_size: 5 } });
+});
+
+it('takes the selection with Q where the pointer is on nothing, swaps what is in hand over an entity, and else puts it away', async () => {
+    const now = await openCable();
+    const [first, second] = now().entities.map(({ entity_number }) => entity_number);
+    await pressKey('q');
+    await pointAt(freeAt(now()));
+    await pressKey('q');
+    expect(now().tool).toBeNull();
+    for (const away of [() => pointAt(freeAt(now())), leavePicture]) {
+        await act(async () => { now().select([first]); });
+        await pointAt(middleOf(now(), second));
+        await away();
+        await pressKey('q');
+        expect(now().tool).toBe('copy');
+        expect([...now().selection]).toEqual([first]);
+        await pressKey('q');
+        expect(now().tool).toBeNull();
+    }
+    await act(async () => { now().takeTool('place:steel-chest'); });
+    await pointAt(middleOf(now(), second));
+    await pressKey('q');
+    expect(now().tool).toBe('copy');
+    await clickAt(freeAt(now()));
+    expect(now().entities.at(-1)!.prototype).toBe(now().entityOf(second)!.prototype);
+});
+
+it.each(['move', 'copy'])('puts %s away once Undo takes all that it holds, and keeps what is left', async key => {
+    recordTexts();
+    const now = await openCable();
+    const { x, y } = now().scene.bounds === null ? { x: 0, y: 0 } : { x: Math.ceil(now().scene.bounds!.max_x) + 20.5, y: 0.5 };
+    const before = now().entities.length;
+    await act(async () => { now().edit(placeEntities([{ name: 'steel-chest', position: { x, y } }])); });
+    const placed = now().entities.at(-1)!.entity_number;
+    for (const kept of [[now().entities[0].entity_number], []]) {
+        await act(async () => { now().select([...kept, placed]); });
+        await act(async () => { now().takeTool(key); });
+        await click(button('Undo'));
+        await waitFor(() => expect(now().entities).toHaveLength(before), SLOW);
+        expect(now().tool).toBe(kept.length > 0 ? key : null);
+        await act(async () => { now().takeTool(null); });
+        await click(button('Redo'));
+        await waitFor(() => expect(now().entities).toHaveLength(before + 1), SLOW);
+    }
 });

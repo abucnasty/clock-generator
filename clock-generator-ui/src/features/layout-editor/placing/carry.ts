@@ -3,12 +3,16 @@ import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureSurface, ToolSession } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
+import { pointerOn } from './pointerPlace';
 import { prototypeLabel } from './prototypeLabel';
 
 /** The same in both themes, as the ground of the picture is */
 const CAN = '#37b26c', CANNOT = '#e5534b', NOT_KNOWN = '#b9b9c9', END = '#f6dbb0', INK = '#14181d', TEXT = '#f2f8fa';
 /** The distance between the words and what is in hand, and the edge of the view, in pixels */
 const GAP = 8;
+
+/** For the hint of each tool */
+export const PICK_HINT = 'Q copies what is under the pointer.';
 
 interface Point { x: number; y: number }
 
@@ -79,7 +83,8 @@ function paintWords({ ctx, width, height }: PictureSurface, words: string, box: 
  * why not, and a click makes the edit. The answer is that of the edit itself, tried without being made.
  */
 export function carry(editor: () => Editor, picture: PictureHandle, load: Load): ToolSession {
-    let point: Point | null = null;
+    // what is taken by a key is seen at once, before the pointer moves
+    let point = pointerOn(picture);
     let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null } | null = null;
     let ended = false;
     const see = () => {

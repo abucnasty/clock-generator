@@ -2,7 +2,7 @@ import { placeEntities } from 'clock-generator/light';
 import { sceneItemOf, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { entityKindOf, facesFreely, tileSizeOf, type EntityKind } from '@/utils/layoutSizes';
 import type { Editor, EditorTool } from '../editorPart';
-import { carry, type Carried } from './carry';
+import { carry, PICK_HINT, type Carried } from './carry';
 import { prototypeLabel } from './prototypeLabel';
 
 /** Which prototypes a new entity of the kind can face with; a vehicle turns by its orientation */
@@ -46,7 +46,7 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
     const kind = entityKindOf(name);
     const turns = TURNS.has(kind);
     const has_ends = kind === 'underground' || kind === 'loader';
-    const hint = ['Click to place it, with Shift to keep it in hand.', turns && 'R turns it.', has_ends && `A whole turn makes it ${kind === 'loader' ? 'work the other way' : 'the other end'}.`].filter(Boolean).join(' ');
+    const hint = ['Click to place it, with Shift to keep it in hand.', turns && 'R turns it.', has_ends && `A whole turn makes it ${kind === 'loader' ? 'work the other way' : 'the other end'}.`, PICK_HINT].filter(Boolean).join(' ');
     return {
         key, label, icon: name, adds: true, hint, ...(group && { group }),
         start(editor: () => Editor) {
