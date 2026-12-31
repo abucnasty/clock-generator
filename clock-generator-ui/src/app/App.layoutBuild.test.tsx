@@ -509,9 +509,16 @@ it('takes its keys only on the page itself, and leaves a field, a menu, a dialog
     expect(now().tool).toBeNull();
     expect(saved()).toEqual(before);
 
+    // m and c act only while focus is in the picture
     await press(document.body, 'm');
-    expect(now().tool).toBe('move');
+    expect(now().tool).toBeNull();
     await press(document.body, 'c');
+    expect(now().tool).toBeNull();
+    const picture = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    picture.focus();
+    await press(picture, 'm');
+    expect(now().tool).toBe('move');
+    await press(picture, 'c');
     expect(now().tool).toBe('copy');
     await press(document.body, 'Escape');
     expect(now().tool).toBeNull();
@@ -524,6 +531,10 @@ it('takes its keys only on the page itself, and leaves a field, a menu, a dialog
     await click(header().getByText('Layout', { selector: 'button' }));
     const count = now().entities.length;
     await press(document.body, 'Delete');
+    expect(now().entities).toHaveLength(count);
+    const layout_picture = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    layout_picture.focus();
+    await press(layout_picture, 'Delete');
     expect(now().entities).toHaveLength(count - 1);
 });
 

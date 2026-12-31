@@ -1,7 +1,7 @@
 import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import { chestLabel } from '@/utils/entityLabel';
-import type { Problem } from '@/utils/firstProblem';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
 import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS } from '@/utils/blueprintPaste';
 import { countOf } from '@/utils/undoSnapshot';
@@ -22,11 +22,13 @@ export const wholeCopiesHint = (copies: number): string | null => copies > 0 && 
 
 const labelOfItem = (item: ItemRef | string) => isItemRef(item) ? defaultItemLabel(item) : item;
 
+const destOf = (problem: Problem & { field_target?: FocusTarget }) => problem.field_target ?? problem.target;
+
 /**
  * What the app bar says of a build in the Layout view. `problems` are those that Check knows of its rows. While the build
  * has no configuration only those of the setpoint count, as the rest are of rows that are not complete.
  */
-export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>, setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown }, problems: readonly Problem[]): BuildState {
+export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>, setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown }, problems: readonly (Problem & { field_target?: FocusTarget })[]): BuildState {
     if (build.entities.length === 0) return { kind: 'empty' };
     if (read === null) return { kind: 'reading' };
     if (read.kind === 'failed') return { kind: 'problems', problems: [{ text: `The build could not be read: ${read.message}`, target: { kind: 'layout-issues' } }] };
@@ -59,10 +61,13 @@ export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>
     const questions = read.questions.filter(question => question.kind === 'belt-addition' || isBlockingQuestion(question));
     if (questions.length > 0) found.push({ text: `The build has ${countOf(questions.length, 'open question', 'open questions')}.`, target: { kind: 'layout-issues', entity_number: questions[0].subject.entity_number } });
     const hint = wholeCopiesHint(setpoint.copies);
-    const known = read.config === null || !layoutTakesSetpoint(setpoint) ? problems.filter(({ target }) => target?.kind.startsWith('target-')) : problems;
+    const known = read.config === null || !layoutTakesSetpoint(setpoint) ? problems.filter(problem => destOf(problem)?.kind.startsWith('target-')) : problems;
     // without a recipe there is no item to choose
     found.push(...(hint === null ? [] : [{ text: hint, target: { kind: 'target-copies' as const } }]),
-        ...known.filter(({ target }) => !(hint !== null && target?.kind === 'target-copies') && !(found.length > 0 && target?.kind === 'target-item' && read.build.machines.length === 0)));
+        ...known.filter(problem => {
+            const dest = destOf(problem);
+            return !(hint !== null && dest?.kind === 'target-copies') && !(found.length > 0 && dest?.kind === 'target-item' && read.build.machines.length === 0);
+        }));
     if (found.length > 0) return { kind: 'problems', problems: found };
     return read.config === null ? { kind: 'problems', problems: [{ text: 'The build is not complete: the clock generator cannot use it as it is.', target: { kind: 'layout-issues' } }] } : { kind: 'ready' };
 }

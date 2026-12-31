@@ -365,15 +365,21 @@ describe('what is added from outside', () => {
                 paint: surface => { if (held !== null) surface.drawItems([held]); },
             };
         } };
-        const page = open({ entities: [], tool: stamp, view: null });
-        page.press('ArrowRight');
-        page.press('Enter');
-        page.press('ArrowRight');
-        page.press('ArrowDown', { shiftKey: true });
-        page.press(' ');
-        expect(placed).toEqual([{ x: 0.5, y: 0.5 }, { x: 1.5, y: 5.5 }]);
-        expect(page.spoken()).toBe('1, 5');
-        // the beacon it holds is drawn around the cursor, though it stands nowhere yet; the origin is in the middle of 800 by 400
-        expect(page.calls('marks')).toContainEqual(['roundRect', [400 + inset, 200 + 4 * LAYOUT_TILE_PX + inset, 3 * LAYOUT_TILE_PX - 2 * inset, 3 * LAYOUT_TILE_PX - 2 * inset, 2 * inset]]);
+        vi.useFakeTimers();
+        try {
+            const page = open({ entities: [], tool: stamp, view: null });
+            page.press('ArrowRight');
+            page.press('Enter');
+            page.press('ArrowRight');
+            page.press('ArrowDown', { shiftKey: true });
+            act(() => { vi.advanceTimersByTime(250); });
+            expect(page.spoken()).toBe('1, 5');
+            page.press(' ');
+            expect(placed).toEqual([{ x: 0.5, y: 0.5 }, { x: 1.5, y: 5.5 }]);
+            // the beacon it holds is drawn around the cursor, though it stands nowhere yet; the origin is in the middle of 800 by 400
+            expect(page.calls('marks')).toContainEqual(['roundRect', [400 + inset, 200 + 4 * LAYOUT_TILE_PX + inset, 3 * LAYOUT_TILE_PX - 2 * inset, 3 * LAYOUT_TILE_PX - 2 * inset, 2 * inset]]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

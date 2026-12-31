@@ -15,6 +15,7 @@ const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, textTrans
 export const ListTables = memo(function ListTables({ chosen, onChoose, register }: { /** The key of the open table */ chosen: string | null; onChoose: (key: string) => void; register: ReactNode }) {
     const { entities, tool, undo, redo, can_undo, can_redo } = useBuildEditor();
     const parts = useEditorParts();
+    const top = entriesOf(parts, part => part.register_top);
     const tables = entriesOf(parts, part => part.tables).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const added = entriesOf(parts, part => part.tools).filter(({ adds }) => adds);
     const [adding, setAdding] = useState(false);
@@ -22,6 +23,7 @@ export const ListTables = memo(function ListTables({ chosen, onChoose, register 
     const open = entities.length === 0 ? undefined : tables.find(({ key }) => key === chosen) ?? tables[0];
     const Table = open?.content;
     return <>
+        {top.map(piece => <piece.content key={piece.key} />)}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, px: 1, py: 0.75, minHeight: 46, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
             {open && <ToggleButtonGroup size="small" exclusive value={open.key} onChange={(_, key: string | null) => { if (key !== null) onChoose(key); }} aria-label="What the list shows">
                 {tables.map(table => <ToggleButton key={table.key} value={table.key} sx={BAR_BUTTON}>

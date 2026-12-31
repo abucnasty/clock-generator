@@ -46,7 +46,7 @@ export function EditorToolbar() {
             <Box sx={{ flex: 1 }} />
             {plain('Undo', editor.undo, !editor.can_undo)}
             {plain('Redo', editor.redo, !editor.can_redo)}
-            {plain('Turn', editor.turn, in_hand === null && nothing)}
+            {plain('Turn', () => editor.turn(), in_hand === null && nothing)}
             {plain('Remove', editor.remove, nothing)}
         </Box>
         {adding && <AddEntityTray tools={added} />}

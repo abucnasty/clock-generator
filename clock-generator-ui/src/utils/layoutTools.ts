@@ -71,8 +71,8 @@ export interface PictureHandle {
     select(keys: Iterable<string>): void;
     /** Selects an entity, puts the keyboard's focus on it and brings it into view; false where the picture has none such */
     selectAndShow(key: string): boolean;
-    /** Has a screen reader read this out */
-    say(text: string): void;
+    /** Has a screen reader read this out; `onSaid` runs only when the words are actually spoken (not cancelled by a newer call) */
+    say(text: string, onSaid?: () => void): void;
     /** Draws the tool and the layers anew, within the event that is handled, so the next frame shows it */
     redraw(): void;
 }

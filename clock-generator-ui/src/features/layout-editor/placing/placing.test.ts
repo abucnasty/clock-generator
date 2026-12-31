@@ -74,7 +74,7 @@ function bench(build = emptyLayoutForm(inputs.research)._layout!.build) {
             const session = held.tool.start(picture);
             const pointer = (phase: ToolPointer['phase'], x: number, y: number, more: Partial<ToolPointer> = {}) => session.pointer!({ phase, x, y, px: { x: x * 32, y: y * 32 }, shift: false, ctrl: false, by: 'pointer', ...more });
             return {
-                turn: () => held.turn?.(), cancel: () => session.cancel?.(), turns: held.turn !== undefined, pointer,
+                turn: (by: 1 | -1 = 1) => held.turn?.(by), cancel: () => session.cancel?.(), turns: held.turn !== undefined, pointer,
                 click(x: number, y: number, more?: Partial<ToolPointer>) { pointer('down', x, y, more); pointer('up', x, y, more); },
                 /** What the picture wrote with it, when it was shown last */
                 words: () => written,
@@ -126,6 +126,43 @@ it('makes an underground belt the exit of an entrance in reach, and swaps its en
     for (let turn = 0; turn < 4; turn++) hand.turn();
     hand.click(5.5, 0.5, keep);
     expect(placed().map(({ type }) => type)).toEqual(['input', 'output', 'input', 'output']);
+});
+
+it('announces the same underground-belt end that placement computes when turning near an entrance or exit', () => {
+    const { take, placed, said } = bench();
+    const hand = take(tool('underground-belt'));
+    // Place entrance facing north at (0, 0), move two tiles north, turn CW then CCW -> must announce exit and place output
+    hand.click(0.5, 0.5, { shift: true });
+    hand.pointer('hover', 0.5, -1.5, { by: 'keys' });
+    hand.turn(1);
+    expect(said.at(-1)).toBe('Facing east, entrance');
+    hand.turn(-1);
+    expect(said.at(-1)).toBe('Facing north, exit');
+    hand.click(0.5, -1.5, { shift: true });
+    expect(placed().at(-1)).toMatchObject({ type: 'output' });
+    expect(placed().at(-1)?.direction ?? 0).toBe(0);
+
+    // Reverse case: swapped (would normally be exit), but behind an entrance -> flips back to input and announces entrance
+    hand.click(5.5, 0.5, { shift: true });
+    for (let turn = 0; turn < 4; turn++) hand.turn(1);
+    hand.pointer('hover', 5.5, -1.5, { by: 'keys' });
+    hand.turn(1);
+    hand.turn(-1);
+    expect(said.at(-1)).toBe('Facing north, entrance');
+    hand.click(5.5, -1.5, { shift: true });
+    expect(placed().at(-1)).toMatchObject({ type: 'input' });
+});
+
+it('announces loader direction changes matching the placed type', () => {
+    const { take, placed, said } = bench();
+    const hand = take(tool('loader'));
+    hand.pointer('hover', 0.5, 0.5, { by: 'keys' });
+    hand.turn(1);
+    expect(said.at(-1)).toBe('Facing east, from the belt to the chest');
+    for (let turn = 0; turn < 4; turn++) hand.turn(1);
+    expect(said.at(-1)).toBe('Facing east, from the chest to the belt');
+    hand.click(0.5, 0.5);
+    expect(placed().at(-1)).toMatchObject({ name: 'loader', type: 'output', direction: 4 });
 });
 
 it.each(['move', 'copy'])('shows a group in hand where %s puts it, for each turn', key => {
