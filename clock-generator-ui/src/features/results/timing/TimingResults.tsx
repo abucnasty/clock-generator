@@ -43,6 +43,7 @@ import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from '../table/ClockRail';
+import { PrismCostDetails } from './PrismCostDetails';
 import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
@@ -170,7 +171,7 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
     };
     const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
-    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65 }}>
+    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                 {name(a, 'A', va)}
@@ -374,8 +375,8 @@ export function TimingResults(props: TimingResultsProps) {
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
-            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"]')) {
+            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller],[data-prism-scroll-region]')) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
@@ -563,7 +564,7 @@ export function TimingResults(props: TimingResultsProps) {
     </Box>;
 
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
-        ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65,
+        ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view"
             sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
@@ -640,6 +641,17 @@ export function TimingResults(props: TimingResultsProps) {
 
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
+            {ranking_model === PRISM_RANKING_MODEL.short_name && (
+                <PrismCostDetails
+                    selected={A}
+                    selected_index={selected_index}
+                    compared={B}
+                    compared_index={compare_index}
+                    alternatives={alternatives}
+                    table_rows={table.rows}
+                    uncertainty={table.uncertainty}
+                />
+            )}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
                 <ClockDiagnostics clock={A} onSelectClock={id => {
                     const index = alternatives.findIndex(clock => clock.id === id);
