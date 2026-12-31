@@ -22,6 +22,7 @@ import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { stateEdit } from '../model/statements';
+import { SetpointWarningSlot } from '../machines/SetpointWarningSlot';
 import { UsedForTheClock } from '../OverrideField';
 import { useCalculatedRow } from '../useCalculatedRow';
 import { useEntityWords } from '../useEntityWords';
@@ -319,6 +320,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const show_clock_values = row !== null || overridesOf(entity).length > 0;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
+        <SetpointWarningSlot entity={entity} />
+
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>

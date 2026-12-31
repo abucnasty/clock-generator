@@ -1,4 +1,4 @@
-import type { ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices } from 'clock-generator/browser';
+import type { Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
 import type { EditData } from 'clock-generator/light';
 
 /**
@@ -11,13 +11,16 @@ export type LayoutQuery =
     /** The build of a pasted text, with the answers in `inputs` */
     | { kind: 'layout-of-paste'; text: string; inputs: ImportInputs; choices: PasteChoices }
     /** What the edits need of the game data: the same for every build */
-    | { kind: 'layout-edit-data' };
+    | { kind: 'layout-edit-data' }
+    /** Machines and drills that limit the build's setpoint under equal target shares */
+    | { kind: 'layout-setpoint-limits'; config: Config };
 
 
 export interface LayoutAnswers {
     'layout-read': LayoutBuildOutcome;
     'layout-of-paste': LayoutBuild | { kind: 'problem'; problem: ImportProblem };
     'layout-edit-data': EditData;
+    'layout-setpoint-limits': SetpointLimits;
 }
 
 

@@ -3,7 +3,7 @@ import { Box, ButtonBase, IconButton, Table, TableBody, TableCell, TableHead, Ta
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { useBuildEditor } from '../editorPart';
+import { entriesOf, useBuildEditor, useEditorParts, type EditorMark } from '../editorPart';
 import { piecesOf, type EditorEntity } from '../model/entities';
 import { useEntityWords } from '../useEntityWords';
 
@@ -34,13 +34,14 @@ interface RowProps<Entity extends EditorEntity> extends Pick<EntityTableProps<En
     name: string;
     pieces: readonly number[];
     selected: boolean;
+    marks: readonly EditorMark[];
     select: (entity_numbers: Iterable<number>) => void;
     point: (entity_numbers: Iterable<number>) => void;
 }
 
 const CELL = { px: 1, py: 0.75, borderColor: 'var(--studio-rule)', fontSize: 14, fontVariantNumeric: 'tabular-nums' } as const;
 
-function EntityTableRow<Entity extends EditorEntity>({ entity, name, pieces, selected, select, point, lead, columns, details }: RowProps<Entity>) {
+function EntityTableRow<Entity extends EditorEntity>({ entity, name, pieces, selected, marks, select, point, lead, columns, details }: RowProps<Entity>) {
     const Details = details;
     const [open, setOpen] = useState(false);
     const row = useRef<HTMLTableRowElement>(null);
@@ -54,6 +55,7 @@ function EntityTableRow<Entity extends EditorEntity>({ entity, name, pieces, sel
                 <ButtonBase aria-label={name} aria-pressed={selected}
                     sx={{ display: 'flex', justifyContent: 'flex-start', width: '100%', minHeight: 44, gap: 1, px: 1, py: 0.5, fontFamily: 'inherit', fontSize: 14, fontWeight: 600, textAlign: 'left', '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)', outlineOffset: -2 } }}>
                     {lead.cell(entity)}
+                    {marks.map(mark => <mark.content key={mark.key} entity={entity} />)}
                 </ButtonBase>
             </TableCell>
             {columns.map(({ key, align, cell }) => <TableCell key={key} align={align} {...on_row} sx={CELL}>{cell(entity)}</TableCell>)}
@@ -72,6 +74,8 @@ const Row = memo(EntityTableRow) as typeof EntityTableRow;
 /** The entities of a kind to compare: a click selects one, and pointing at it is told to the picture, as in the register */
 export function EntityTable<Entity extends EditorEntity>({ label, entities, lead, columns, details, min_width }: EntityTableProps<Entity>) {
     const { entities: all, selection, select, point } = useBuildEditor();
+    const parts = useEditorParts();
+    const marks = useMemo(() => entriesOf(parts, part => part.marks).filter(({ key }) => key === 'setpoint-limit'), [parts]);
     const { nameOf } = useEntityWords();
     const pieces = useMemo(() => new Map(entities.map(entity => [entity.key, piecesOf(all, entity)])), [all, entities]);
     const heading = { ...CELL, position: 'sticky', top: 0, zIndex: 1, bgcolor: 'var(--studio-panel)', color: 'text.secondary', fontSize: 13, whiteSpace: 'nowrap', borderColor: 'var(--studio-frame)' } as const;
@@ -86,7 +90,7 @@ export function EntityTable<Entity extends EditorEntity>({ label, entities, lead
         <TableBody>
             {entities.map(entity => {
                 const own = pieces.get(entity.key)!;
-                return <Row key={entity.key} entity={entity} name={nameOf(entity)} pieces={own} selected={own.some(entity_number => selection.has(entity_number))} select={select} point={point}
+                return <Row key={entity.key} entity={entity} name={nameOf(entity)} pieces={own} selected={own.some(entity_number => selection.has(entity_number))} marks={marks} select={select} point={point}
                     lead={lead} columns={columns} details={details} />;
             })}
         </TableBody>

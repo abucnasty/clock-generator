@@ -55,7 +55,7 @@ function NoRowMessage({ entity, direction }: { entity: Machine; direction: 'inpu
 
 /** Inputs tab: ingredients and fuel with per-machine rates, limits, and clickable links to every feeding entity. */
 export function MachineInputsTab({ entity }: { entity: Machine }) {
-    const { rate_view, facts: editor_facts } = useBuildEditor();
+    const { rate_view, rates_error, facts: editor_facts } = useBuildEditor();
     const crafting_machines = useCraftingMachines();
     const build = useReadBuild();
     const { output_transfers, output_transfers_loading, getRecipeInfo } = useConfigurationState();
@@ -97,7 +97,9 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
 
         {editor_facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {output_transfers_loading && <Typography variant="caption" color="textSecondary">Checking input routes…</Typography>}
-        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable.</Typography>}
+        {target_unavailable && <Typography variant="caption" color="textSecondary" sx={{ whiteSpace: 'pre-line' }}>
+            {rates_error === null ? 'Rates at the setpoint unavailable.' : `Rates at the setpoint unavailable. ${rates_error}`}
+        </Typography>}
 
         {input_items.length === 0 ? <Typography variant="body2" color="textSecondary">No known inputs.</Typography> : input_items.map(item => {
             const routes = rows.get(item) ?? [];
@@ -179,7 +181,7 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
 
 /** Outputs tab: products with per-machine rates, clickable destination/inserter/direct links, and machine timing facts. */
 export function MachineOutputsTab({ entity }: { entity: Machine }) {
-    const { rate_view, facts: editor_facts } = useBuildEditor();
+    const { rate_view, rates_error, facts: editor_facts } = useBuildEditor();
     const build = useReadBuild();
     const { output_transfers, output_generation_issues, output_transfers_loading, getRecipeInfo } = useConfigurationState();
     const { itemLabel } = useGameNames();
@@ -230,7 +232,9 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
 
         {editor_facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {output_transfers_loading && <Typography variant="caption" color="textSecondary">Checking output routes…</Typography>}
-        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable.</Typography>}
+        {target_unavailable && <Typography variant="caption" color="textSecondary" sx={{ whiteSpace: 'pre-line' }}>
+            {rates_error === null ? 'Rates at the setpoint unavailable.' : `Rates at the setpoint unavailable. ${rates_error}`}
+        </Typography>}
         {generation_issues.map(issue => <Alert key={`${issue.machine_id}:${issue.target_machine_id}:${issue.code}`} severity="warning">{issue.message}</Alert>)}
 
         {summary?.mechanism === 'result-placement' && summary.results.length > 0 && summary.results.every(result => result.direct === 'rejected') && direct_target !== null && (

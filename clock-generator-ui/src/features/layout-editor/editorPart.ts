@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
-import type { LayoutBuild } from 'clock-generator/browser';
+import type { LayoutBuild, SetpointLimitProducer } from 'clock-generator/browser';
 import type { BuildView } from '@/components/BuildPanel';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
@@ -174,6 +174,10 @@ export interface Editor {
     setRateView: (view: RateView) => void;
     /** Items per second of each machine as `rate_view` has them, by entity number; none for a machine whose rate is not known */
     rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
+    /** Engine reason when `rate_view` is `'target'` and rates at the setpoint cannot be calculated; null otherwise */
+    rates_error: string | null;
+    /** Machines and drills that limit the setpoint, by entity number */
+    setpoint_limits: ReadonlyMap<number, SetpointLimitProducer>;
     /** The keys of the layers that are on */
     layers_on: ReadonlySet<string>;
     toggleLayer: (key: string) => void;

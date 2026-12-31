@@ -16,6 +16,7 @@ import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
 import { EntityOpenQuestions } from './questions/QuestionMark';
 import { OutsideSectionNote } from './sections/SectionMark';
+import { MultiSetpointWarning } from './setpointLimits/SetpointLimitWarning';
 import { useEntityWords } from './useEntityWords';
 import { useWarnings } from './useWarnings';
 
@@ -160,6 +161,7 @@ export function MultiEntitySettings({ entities, onBack }: { entities: readonly E
         </Tabs>}
         <Box data-settings-scroll="" sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.75, pb: 2, '&:focus-visible': { outline: '2px solid var(--studio-pulse)', outlineOffset: -2 } }}
             {...(view === 'diagram' && { tabIndex: 0, role: 'region', 'aria-label': `Values of ${heading}` })}>
+            <MultiSetpointWarning entities={entities} />
             {view === 'diagram' ? <LookOnly hint="The Diagram only shows these. Change them in List or Layout.">{bodies}</LookOnly> : bodies}
         </Box>
     </Box>;
