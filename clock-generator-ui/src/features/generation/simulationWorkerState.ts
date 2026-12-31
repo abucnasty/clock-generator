@@ -68,6 +68,8 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
+    /** Ranking model identifier that ordered the clocks and chose the recommendation; null before any result */
+    ranking_model: string | null;
     recommendation?: number | null;
     deferred_find?: string[];
     find_note?: { slot: { id: string; index: number }; clock: string; pass: number | null; labels: string[] } | null;
@@ -430,7 +432,8 @@ export function endCore(generation: Generation, workers: Worker[],
     if (outcome === 'failed') generation.attempt?.stop('crash', detail);
     generation.tickets.clear();
     workers.forEach(worker => worker.postMessage({ type: 'core-end', ...(worker === proof_worker && { keepProof: true }) } satisfies WorkerRequest));
-    console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
+    const ranking_model = search?.request.model ?? ORDINARY_MODEL_VERSION;
+    console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome, ranking_model))}`);
 }
 
 
@@ -462,7 +465,7 @@ export function recordCrash(generation: Generation, worker: Worker, reason: stri
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
-    'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
+    'ranking_model' | 'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
 
 
@@ -482,7 +485,7 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 
 export const emptyResults = (): ResultsView => ({
-    recommendation: undefined, find_note: undefined, deferred_find: undefined,
+    ranking_model: null, recommendation: undefined, find_note: undefined, deferred_find: undefined,
     run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
@@ -554,7 +557,7 @@ export function rankedGeneration(generation: Generation, use_merged_windows = fa
     });
     const ranks: number[] = [];
     result.table_order.forEach((index, place) => { ranks[index] = place + 1; });
-    return { alternatives, order: result.order,
+    return { alternatives, order: result.order, ranking_model: result.ranking_model,
         selected_index: result.display ?? 0, recommendation: result.recommendation, ranks, occurrences,
         preferred: result.preferred, display: result.display };
 }

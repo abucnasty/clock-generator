@@ -95,13 +95,9 @@ export function withAdditions<Part extends View>(view: Part, records: ReadonlyMa
         const record = entity_number === undefined ? undefined : records.get(entity_number);
         return record === undefined ? row : put(row, entityAdditionOf(record), field => used.add(additionKey(entity_number!, field)));
     });
-    const machines = change("machines", view.machines, (row: MachineConfiguration, addition, put) =>
-        withValues(row, addition, ["crafting_speed", "productivity", "energy_consumption_bonus"], put));
-    const machine_of = new Map(machines.map(machine => [machine.id, machine]));
     const line_of = new Map(view.layout.lines.map(line => [line.belt, line]));
     return {
         ...view,
-        machines,
         inserters: change("inserters", view.inserters, withInserterAddition),
         chests: change("chests", view.chests, withChestAddition),
         belts: view.belts.map(row => {
@@ -109,11 +105,6 @@ export function withAdditions<Part extends View>(view: Part, records: ReadonlyMa
             const stated = lines.filter(addition => addition.at === line?.first);
             return line === undefined || stated.length === 0 ? row : withBeltAdditions(row, stated, line, (field, lane) => used.add(additionKey(line.first, field, lane)));
         }),
-        // the fluid connections have a speed and a productivity of their own for each machine
-        ...(view.fluid_topology && { fluid_topology: { ...view.fluid_topology, machines: view.fluid_topology.machines.map(profile => {
-            const row = machine_of.get(profile.machine_id);
-            return row === undefined ? profile : { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
-        }) } }),
     };
 }
 
@@ -174,8 +165,10 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
                 : found !== undefined && found.belt.lanes.length > 0 && found.belt.lanes.every(lane => lane.stack_size === addition.value);
             return matches || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true;
         });
+        case "crafting_speed": return views.some(view => machineAt(view, at)?.crafting_speed === addition.value);
+        case "energy_consumption_bonus": return views.some(view => machineAt(view, at)?.energy_consumption_bonus === addition.value);
         case "speed_bonus": return views.some(view => drillAt(view, at)?.speed_bonus === addition.value);
-        case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value);
+        case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value || machineAt(view, at)?.productivity === addition.value);
         case "enable_control": return views.some(view => {
             const actual = drillAt(view, at)?.overrides?.enable_control;
             return actual !== undefined && JSON.stringify(actual) === JSON.stringify(addition.value);

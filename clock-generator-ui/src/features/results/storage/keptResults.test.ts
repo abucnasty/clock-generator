@@ -1,4 +1,4 @@
-import { itemRef } from 'clock-generator/light';
+import { itemRef, ORDINARY_MODEL_VERSION } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { pickOf, selectionAfterRun } from '../selection';
@@ -9,6 +9,7 @@ import {
     evictionOrder,
     keyToShow,
     leanResults,
+    ordinaryResults,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
@@ -39,6 +40,7 @@ function fakeClock(id: string, { entries = 0, blueprint = 100 }: { entries?: num
 
 function fakeResults(key: string, { stopped = false, clocks = [fakeClock('a'), fakeClock('b')] }: { stopped?: boolean; clocks?: ClockAlternativeView[] } = {}): KeptResults {
     return {
+        ranking_model: ORDINARY_MODEL_VERSION,
         generatedFor: { key, item: itemRef('r'), itemsPerSecond: 1, generatedAt: 0 },
         generationAssumptions: { startDependenceRequested: false, complete: !stopped },
         alternatives: clocks,
@@ -133,17 +135,26 @@ describe('estimateKeptBytes and leanResults', () => {
 });
 
 describe('usableEntry', () => {
-    it('is usable for this schema, app version and ordinary format only', () => {
-        const valid = { format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: '1.0.0' };
+    it('is usable for this schema, app version, ordinary format and known ranking model only', () => {
+        const valid = { format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: '1.0.0', ranking_model: ORDINARY_MODEL_VERSION };
         expect(usableEntry(valid, '1.0.0')).toBe(true);
         for (const unusable of [
             { ...valid, schema: RESULTS_SCHEMA_VERSION + 1 },
+            { ...valid, schema: RESULTS_SCHEMA_VERSION - 1 },
             { ...valid, appVersion: '0.9.0' },
             { ...valid, format: undefined },
             { ...valid, format: 'other/1' },
             { ...valid, planner: 'synthetic' },
+            { ...valid, ranking_model: undefined },
+            { ...valid, ranking_model: 'ordinary-v1' },
+            { ...valid, ranking_model: 'axiom-1-0@1.0.0' },
+            { ...valid, ranking_model: 'other-2-0' },
         ]) {
             expect(usableEntry(unusable, '1.0.0')).toBe(false);
+        }
+        expect(ordinaryResults(fakeResults('k'))).toBe(true);
+        for (const unknown of [undefined, '', 'ordinary-v1', 'axiom-1-0@1.0.0', 'other-2-0']) {
+            expect(ordinaryResults({ ...fakeResults('k'), ranking_model: unknown as string })).toBe(false);
         }
     });
 });

@@ -30,7 +30,10 @@ export {
     type ListedClockRun,
 } from "./rank";
 export { TARGET_RATE_TOLERANCE, ROUNDED_CLOCK_MAX_FAST, roundedRateAllowed, rankingOf, selectableAsStable, findFailedClause, findQualification, type ClockRanking, type RoundedClock, type FindTopology, type FindFailedClause, type FindQualification } from "./verification/eligibility";
-export { type PreferenceModel } from "./models/ordinary";
+export {
+    RANKING_MODEL, isKnownRankingModel,
+    type OrdinaryRankingModelId, type PreferenceModel, type RankingModelIdentity,
+} from "./models/ordinary";
 export { wakeLessFallbacksToRun, smallerAfterParent } from "./ordinary/gates";
 export { stagesFor } from "./ordinary/stages";
 export {

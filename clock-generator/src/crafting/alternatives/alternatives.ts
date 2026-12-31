@@ -780,7 +780,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     } : null;
     const ranked = state.result ? richListing(state, runs, position) : listedForFind(runs, pass, model, !nested);
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
-    const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
+    const combined = { ...ranked, ranking_model: model.version, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     // a layer 2 pass lists nothing: the log's result events are those of the generation's own selection
     if (makerLogOn() && !open) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);
     const named_not_made = not_made.map(named);

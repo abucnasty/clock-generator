@@ -40,6 +40,7 @@ import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
 import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
+import { machineSpeedFields, withStatedMachineProductivity } from './machine-overrides';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -107,18 +108,13 @@ export function assemble(
         const e = entity_of.get(m.entity_number)!;
         const row = speed_of.get(m.entity_number);
         const recipe_quality = furnace_recipe.get(m.entity_number)?.quality ?? ofKind(e, "machine")?.recipe_quality ?? "normal";
-        const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.prototype)?.crafting_speed ?? 1;
+        const speed_fields = machineSpeedFields(data, e.prototype, row, inputs.machine_overrides?.[m.entity_number]);
         const stated_fuel = statedBurnerFuelOf(own(flows_data.crafting_machines, e.prototype)?.burner_fuels, inputs.machine_fuels?.[m.entity_number]);
         return {
-            id: m.id,
-            recipe: recipeRef(recipeOfMachine(m.entity_number), recipe_quality as ItemQuality),
-            productivity: percent(row?.productivity),
-            crafting_speed,
-            ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
+            id: m.id, recipe: recipeRef(recipeOfMachine(m.entity_number), recipe_quality as ItemQuality),
+            productivity: percent(row?.productivity), ...speed_fields,
             ...(stated_fuel?.valid && { fuel: stated_fuel.fuel }),
-            prototype: e.prototype,
-            quality: e.quality as MachineConfiguration["quality"],
-            position: position(e),
+            prototype: e.prototype, quality: e.quality as MachineConfiguration["quality"], position: position(e),
             ...(m.result_target !== null && { result_target: m.result_target }),
         } as MachineConfiguration;
     });
@@ -130,7 +126,7 @@ export function assemble(
         const researched = applyResearch({ machines, inserters: [], belts: [] }, {
             machines: machine_base, drills: [], silos: [], inserters: [], belts: [],
         }, inputs.research, data);
-        cut_target = O.toNullable(inferSuggestedTarget(researched.build.machines, flows.internal_items))?.item ?? null;
+        cut_target = O.toNullable(inferSuggestedTarget(withStatedMachineProductivity(researched.build.machines, ids.machines, inputs.machine_overrides), flows.internal_items))?.item ?? null;
     }
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
@@ -491,6 +487,7 @@ export function assemble(
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
     const listed = withStatedPhysical(researched.build, ids, inputs);
+    listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),

@@ -1,6 +1,6 @@
 // Source of truth for ordinary search order and outstanding tickets. Both hosts execute the work
 // issued here. Change admission in ./gates and pass progression in ./stages.
-import type { PreferenceModel } from "../models/ordinary";
+import { RANKING_MODEL, type OrdinaryRankingModelId, type PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
 import { combineWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
@@ -102,6 +102,7 @@ export interface Listing {
     display: number | null;
     recommendation: number | null;
     preferred: number | null;
+    ranking_model: string;
 }
 
 export type Reply = { kind: "reply"; ticket: Ticket; run: Run | null; work: number | null;
@@ -132,7 +133,7 @@ const phases = ["initial", "lower", "search", "fallback", "uncounted", "pre_tigh
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 /** The tickets after the whole-build steps: the two tightenings have -2 and -1, the displaced clock has this one too, the checks of the selected clock those below this one */
 const NEIGHBOURS_SLOT = -3;
-export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
+export const ORDINARY_MODEL_VERSION: OrdinaryRankingModelId = RANKING_MODEL.short_name;
 
 // Object spread retains this local binding during speculative browser replay.
 // Structured clone and JSON omit symbol keys. Only ordinary can be restored
@@ -295,7 +296,7 @@ export function listing(s: State, merged = true): Listing {
     const wait = s.output?.report?.wait;
     const preferred = preferredIndex(alternatives, table_order, wait);
     return { alternatives, order, table_order, reasons, table_reasons, recommendation, display, preferred,
-        occurrences: alternatives.map(row => rows.get(row)!) };
+        ranking_model: combined.ranking_model, occurrences: alternatives.map(row => rows.get(row)!) };
 }
 
 function omit(s: State, id: string, reason: string) {

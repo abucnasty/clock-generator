@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
-import { advance, continuePass, dispatchInput, inLastStep, open, type Request, type Row, type Run, type State } from "./planner";
+import { advance, continuePass, dispatchInput, inLastStep, open, ORDINARY_MODEL_VERSION, type Request, type Row, type Run, type State } from "./planner";
 import { CHECK_SELECTED_MAKER, followChange, type CheckedRuns } from "./selected-check";
 
 const task = (id: string, only_when_needed = false) => ({ id, label: id, only_when_needed });
-const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
+const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: ORDINARY_MODEL_VERSION, data: "d",
     original: {}, effective: {}, options: {}, tasks: [], cycle: 120, deeper: false, exhaustive: false };
 /** Only its count of a window cycle tells one clock here from another */
 const finished = (items: number, ticks = 120) => ({ expected_output_items: items, counter: { ticks, scale: 1 } }) as FinishedClock;

@@ -1,6 +1,6 @@
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { planAdmission } from './planAdmission';
-import { canonicalVerificationJson, verificationDigest } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, verificationDigest } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -52,7 +52,7 @@ class WorkerTransport {
                 [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
             const rows = runs.flatMap(proofClocksOf);
             const replays = data.proofReplays;
-            const saved = { wait: prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
+            const saved = { wait: prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: ORDINARY_MODEL_VERSION, plan: 'full',
                 rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
                     plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
                     proof: clock.assessment.proof_ledger === undefined ? null : replays?.[ordinal]
