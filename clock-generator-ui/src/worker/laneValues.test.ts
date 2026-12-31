@@ -61,16 +61,16 @@ type CopiesRequest = { rows: { belt_id: number; lane: number; feeders?: unknown[
 const runsWithCopies = () => core.requests.map(request => JSON.parse(request) as { copies?: string })
     .flatMap(({ copies }) => copies === undefined ? [] : [JSON.parse(copies) as CopiesRequest]);
 
-const TOO_SMALL = (field: string) => `Configuration check failed at 'belts[0].lanes[0].${field}': Too small: expected number to be >0 (expected value > 0)`;
+const tooSmall = (field: string) => `Configuration check failed at 'belts[0].lanes[0].${field}': Too small: expected number to be >0 (expected value > 0)`;
 const NOT_READ = "Configuration check failed at 'belts[0]': Invalid input";
 /** The lane, what Check and Generate say of it, and whether the page opens it as a draft */
 const REFUSED: [string, object, string, 'draft' | 'refused'][] = [
-    ['a rate of 0', { supply_rate: 0 }, TOO_SMALL('supply_rate'), 'draft'],
-    ['a rate below 0', { supply_rate: -1 }, TOO_SMALL('supply_rate'), 'draft'],
+    ['a rate of 0', { supply_rate: 0 }, tooSmall('supply_rate'), 'draft'],
+    ['a rate below 0', { supply_rate: -1 }, tooSmall('supply_rate'), 'draft'],
     ['a rate that is text', { supply_rate: '5' }, NOT_READ, 'refused'],
     ['a rate that is null', { supply_rate: null }, NOT_READ, 'refused'],
-    ['stacks of 0', { stack_size: 0 }, TOO_SMALL('stack_size'), 'draft'],
-    ['stacks below 0', { stack_size: -1 }, TOO_SMALL('stack_size'), 'draft'],
+    ['stacks of 0', { stack_size: 0 }, tooSmall('stack_size'), 'draft'],
+    ['stacks below 0', { stack_size: -1 }, tooSmall('stack_size'), 'draft'],
     ['stacks of 2.5', { stack_size: 2.5 }, NOT_READ, 'refused'],
     // the schema takes any whole number, the engine the stacks of the game
     ['stacks of 5', { stack_size: 5 }, 'Invalid stack size: 5', 'draft'],

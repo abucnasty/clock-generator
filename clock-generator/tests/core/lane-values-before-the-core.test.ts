@@ -26,15 +26,15 @@ const withOutputLines = () => {
     return { ...config, output_lines: read(OUTPUT_LINES) };
 };
 
-const TOO_SMALL = (field: string) => `Configuration check failed at 'belts[0].lanes[0].${field}': Too small: expected number to be >0 (expected value > 0)`;
+const tooSmall = (field: string) => `Configuration check failed at 'belts[0].lanes[0].${field}': Too small: expected number to be >0 (expected value > 0)`;
 const NOT_READ = "Configuration check failed at 'belts[0]': Invalid input";
 const REFUSED: [string, object, string][] = [
-    ['a rate of 0', { supply_rate: 0 }, TOO_SMALL('supply_rate')],
-    ['a rate below 0', { supply_rate: -1 }, TOO_SMALL('supply_rate')],
+    ['a rate of 0', { supply_rate: 0 }, tooSmall('supply_rate')],
+    ['a rate below 0', { supply_rate: -1 }, tooSmall('supply_rate')],
     ['a rate that is text', { supply_rate: '5' }, NOT_READ],
     ['a rate that is null', { supply_rate: null }, NOT_READ],
-    ['stacks of 0', { stack_size: 0 }, TOO_SMALL('stack_size')],
-    ['stacks below 0', { stack_size: -1 }, TOO_SMALL('stack_size')],
+    ['stacks of 0', { stack_size: 0 }, tooSmall('stack_size')],
+    ['stacks below 0', { stack_size: -1 }, tooSmall('stack_size')],
     ['stacks of 2.5', { stack_size: 2.5 }, NOT_READ],
     // the schema takes any whole number, the engine the stacks of the game
     ['stacks of 5', { stack_size: 5 }, 'Invalid stack size: 5'],
