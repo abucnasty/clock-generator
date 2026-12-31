@@ -136,6 +136,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const replace = useCallback((busy: Worker[]) => {
         const active_check = longer_check_ref.current;
         if (active_check && busy.includes(active_check.worker)) { longer_check_ref.current = null; setLongerCheckRun(null); }
+        if (finished_proof_ref.current && busy.includes(finished_proof_ref.current.worker)) finished_proof_ref.current = null;
         const before = workers_ref.current;
         workers_ref.current = replaceWorkers(before, busy, () => start_worker_ref.current());
         busy.forEach(worker => unusable_workers_ref.current.delete(worker));

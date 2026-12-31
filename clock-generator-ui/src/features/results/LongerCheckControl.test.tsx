@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
@@ -8,6 +8,7 @@ import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { names, show } from '@/test/fixtures';
 import { MessageHost, MessageProvider } from '@/components/Messages';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import type { ValidationState } from '@/features/generation';
 import type { LongerCheckRun } from '@/features/generation';
 import { occurrenceOf, outputIdentity } from './selection';
 import { ResultsProvider } from './ResultsProvider';
@@ -57,6 +58,9 @@ function Harness({
     initial_index = 0,
     is_running = false,
     initial_run = null,
+    forced_run,
+    validation = { status: 'none' },
+    start_on_run = true,
     onRun = vi.fn(),
     onStop = vi.fn(),
 }: {
@@ -64,12 +68,16 @@ function Harness({
     initial_index?: number;
     is_running?: boolean;
     initial_run?: LongerCheckRun | null;
+    forced_run?: LongerCheckRun | null;
+    validation?: ValidationState;
+    start_on_run?: boolean;
     onRun?: (index: number) => void;
     onStop?: () => void;
 }) {
     const [selected_index, setSelectedIndex] = useState(initial_index);
     const [model, setModel] = useState<RankingModelId>(PRISM_RANKING_MODEL.short_name);
     const [run, setRun] = useState<LongerCheckRun | null>(initial_run);
+    const effective_run = forced_run !== undefined ? forced_run : run;
     const simulation: ResultsProviderProps['simulation'] = {
         generated_for: { key: build_key, config: sample_config, item: sample_config.setpoint.item, itemsPerSecond: 4, generatedAt: 10 },
         run_stats: undefined,
@@ -95,9 +103,11 @@ function Harness({
         clearLogs: () => {},
         stopped_early: false,
         pick_gone: null,
-        longer_check_run: run,
+        validation,
+        longer_check_run: effective_run,
         runLongerCheck: (index: number) => {
             onRun(index);
+            if (!start_on_run) return;
             const clock = clocks[index];
             setRun({
                 status: 'running',
@@ -205,5 +215,162 @@ describe('workspace-supplied longer check control', () => {
             expect(screen.queryByRole('button', { name: 'Run longer check' })).toBeNull();
             cleanup();
         }
+    });
+
+    it('disables Run longer check during preflight validation, re-enables when validation ends, and clears stale focus intent', async () => {
+        const onRun = vi.fn();
+        const unchecked = makeClock(base, 'unchecked-a', { answer: 'unchecked' });
+        const { rerender, user } = show(
+            <Harness clocks={[unchecked]} validation={{ status: 'running', config: sample_config }} onRun={onRun} />,
+            { names: game_names },
+        );
+
+        const headerControls = () => document.querySelector<HTMLElement>('[data-clock-header] [data-clock-controls]')!;
+        const disabled_button = within(headerControls()).getByRole('button', { name: 'Run longer check' });
+        expect(disabled_button.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(disabled_button);
+        expect(onRun).not.toHaveBeenCalled();
+
+        // Validation finishes -> button becomes enabled and runnable again.
+        rerender(<Harness clocks={[unchecked]} validation={{ status: 'none' }} onRun={onRun} />);
+        const enabled_button = within(headerControls()).getByRole('button', { name: 'Run longer check' });
+        expect(enabled_button.hasAttribute('disabled')).toBe(false);
+        await user.click(enabled_button);
+        expect(onRun).toHaveBeenCalledWith(0);
+        cleanup();
+
+        // Stale focus intent guard: if clicking Run does not start a check, a later run must not steal focus from another control.
+        const declined = vi.fn();
+        const view = show(
+            <Harness clocks={[unchecked]} start_on_run={false} onRun={declined} />,
+            { names: game_names },
+        );
+        const run_btn = within(headerControls()).getByRole('button', { name: 'Run longer check' });
+        await view.user.click(run_btn);
+        expect(declined).toHaveBeenCalledTimes(1);
+
+        const diagnostics_btn = within(headerControls()).getByRole('button', { name: 'Diagnostics' });
+        diagnostics_btn.focus();
+        expect(document.activeElement).toBe(diagnostics_btn);
+
+        const later_run: LongerCheckRun = {
+            status: 'running',
+            build_key,
+            clock_id: unchecked.id,
+            occurrence: occurrenceOf(unchecked),
+            output: outputIdentity(unchecked),
+            clock_label: unchecked.label,
+        };
+        view.rerender(<Harness clocks={[unchecked]} forced_run={later_run} start_on_run={false} onRun={declined} />);
+        expect(document.activeElement).toBe(diagnostics_btn);
+    });
+
+    it('preserves meaningful keyboard focus when Stop unmounts on answer, failure, or Stop while viewing an already-checked clock, without stealing focus otherwise', async () => {
+        const unchecked_a = makeClock(base, 'unchecked-a', { answer: 'unchecked' });
+        const checked_b = makeClock(base, 'checked-b', { answer: 'holds' });
+        const unchecked_c = makeClock(base, 'unchecked-c', { answer: 'unchecked' });
+
+        function ControlledHarness({
+            clocks,
+            run,
+            selected = 0,
+            onStop = () => {},
+        }: {
+            clocks: ClockAlternativeView[];
+            run: LongerCheckRun | null;
+            selected?: number;
+            onStop?: () => void;
+        }) {
+            const [selected_index, setSelectedIndex] = useState(selected);
+            const [model, setModel] = useState<RankingModelId>(PRISM_RANKING_MODEL.short_name);
+            const simulation: ResultsProviderProps['simulation'] = {
+                generated_for: { key: build_key, config: sample_config, item: sample_config.setpoint.item, itemsPerSecond: 4, generatedAt: 10 },
+                run_stats: undefined,
+                generation_assumptions: { startDependenceRequested: false, complete: true },
+                is_running: false,
+                error: null,
+                alternatives: clocks,
+                display_ranking_model: model,
+                selectDisplayRankingModel: setModel,
+                selected_alternative_index: selected_index,
+                selectAlternative: setSelectedIndex,
+                recommended_index: null,
+                pending_alternatives: empty,
+                find_previews: empty,
+                skipped_searches: empty,
+                not_made: empty,
+                searched_deeper: false,
+                blueprint_string: clocks[selected_index]?.blueprintString ?? null,
+                fuel_view: null,
+                shift_options: null,
+                swing_backoff_report: null,
+                logs: empty,
+                clearLogs: () => {},
+                stopped_early: false,
+                pick_gone: null,
+                longer_check_run: run,
+                runLongerCheck: () => {},
+                stopLongerCheck: onStop,
+            };
+            return (
+                <MessageProvider>
+                    <MessageHost />
+                    <ResultsProvider
+                        active
+                        simulation={simulation}
+                        install={{ open: false, onOpen: () => {}, onClose: () => {} }}
+                        copy={{ label: 'Copy blueprint', copied: false, onCopy: () => {} }}
+                        search={{ kept_on: false, can_search_deeper: true, blocked_by: null, onSearchDeeper: () => {} }}
+                        stale={{ stale_for: null, changes: empty, can_generate: true, onGenerate: () => {} }}
+                        developer={{ tools: false, stream_logs: false, onStreamLogsChange: () => {} }}
+                    >
+                        <ResultsWorkspace />
+                    </ResultsProvider>
+                </MessageProvider>
+            );
+        }
+
+        const running_a: LongerCheckRun = {
+            status: 'running',
+            build_key,
+            clock_id: unchecked_a.id,
+            occurrence: occurrenceOf(unchecked_a),
+            output: outputIdentity(unchecked_a),
+            clock_label: unchecked_a.label,
+        };
+        const failed_a: LongerCheckRun = { ...running_a, status: 'failed', message: 'Worker stopped' };
+        const headerControls = () => document.querySelector<HTMLElement>('[data-clock-header] [data-clock-controls]')!;
+
+        // 1. Stop holds focus when check answers (holds) -> control unmounts, focus moves to Diagnostics (not body).
+        const view1 = show(<ControlledHarness clocks={[unchecked_a]} run={running_a} />, { names: game_names });
+        within(headerControls()).getByRole('button', { name: /Stop/i }).focus();
+        view1.rerender(<ControlledHarness clocks={[makeClock(base, 'unchecked-a', { answer: 'holds' })]} run={null} />);
+        expect(document.activeElement).toBe(within(headerControls()).getByRole('button', { name: 'Diagnostics' }));
+        cleanup();
+
+        // 2. Stop holds focus when check fails -> focus moves to Run longer check (not body).
+        const view2 = show(<ControlledHarness clocks={[unchecked_a]} run={running_a} />, { names: game_names });
+        within(headerControls()).getByRole('button', { name: /Stop/i }).focus();
+        view2.rerender(<ControlledHarness clocks={[unchecked_a]} run={failed_a} />);
+        expect(document.activeElement).toBe(within(headerControls()).getByRole('button', { name: 'Run longer check' }));
+        cleanup();
+
+        // 3. Another button holds focus when check answers -> focus stays on that button.
+        const view3 = show(<ControlledHarness clocks={[unchecked_a]} run={running_a} />, { names: game_names });
+        const text_btn = within(headerControls()).getByRole('button', { name: 'Read this as text' });
+        text_btn.focus();
+        view3.rerender(<ControlledHarness clocks={[makeClock(base, 'unchecked-a', { answer: 'holds' })]} run={null} />);
+        expect(document.activeElement).toBe(text_btn);
+        cleanup();
+
+        // 4. Stop while viewing already-checked B after checking A clears 'run' intent so selecting unchecked C does not steal focus.
+        const view4 = show(<Harness clocks={[unchecked_a, checked_b, unchecked_c]} initial_run={running_a} initial_index={1} />, { names: game_names });
+        const stop_on_b = within(headerControls()).getByRole('button', { name: /Stop/i });
+        stop_on_b.focus();
+        await view4.user.keyboard('{Enter}');
+        expect(document.activeElement).toBe(within(headerControls()).getByRole('button', { name: 'Diagnostics' }));
+        const rail_c = document.querySelector<HTMLElement>('[data-rail-clock="unchecked-c"]')!;
+        await view4.user.click(rail_c);
+        expect(document.activeElement).not.toBe(within(headerControls()).getByRole('button', { name: 'Run longer check' }));
     });
 });

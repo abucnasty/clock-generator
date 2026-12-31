@@ -520,11 +520,13 @@ describe('manual longer stability check on the results page', () => {
         const active_check = pending_manual_checks.at(-1)!;
         expect(within(header()).getByRole('status').textContent).toContain('Checking');
 
-        // Press Generate while validation is held: manual check retires at once, before runSimulation starts.
+        // Press Generate while validation is held: manual check retires at once, before runSimulation starts,
+        // and Run longer check is disabled while validation is pending.
         await user2.click(screen.getByRole('button', { name: /^Generate$/ }));
         await waitFor(() => expect(active_check.terminated()).toBe(true));
         expect(pending_validations).toHaveLength(1);
         expect(within(header()).queryByRole('status')).toBeNull();
+        expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(true);
 
         // Late reply from the cancelled manual check is ignored while validation is held.
         await act(async () => {
@@ -532,11 +534,139 @@ describe('manual longer stability check on the results page', () => {
         });
         expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
 
-        // Cancel validation: Checking is not stuck and the clock remains unchecked (even after another reload).
+        // Cancel validation: Checking is not stuck, Run longer check is enabled again, and the clock remains unchecked.
         await user2.click(screen.getByRole('button', { name: /^Cancel$/ }));
         await waitFor(() => expect(screen.getByRole('button', { name: /^Generate$/ })).toBeTruthy());
         expect(within(header()).queryByRole('status')).toBeNull();
-        expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
+        expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(false);
         expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+    });
+
+    it('keeps cost comparison, explicit selection, Copy bytes, and manual longer checks aligned across reranking and reload with zero worker work from opening costs', async () => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 80,
+            blueprint: 'bp-takt-combined',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, deciders: 6, counters: 1 }),
+        });
+        const prism_best = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 140,
+            blueprint: 'bp-euclidean-combined',
+            counts: countsFor({ input_wake_ups: 360, switches: 600, deciders: 1, counters: 1 }, { belt_wake_ups: 24 }),
+        });
+        const prism_second = makeClock(base, {
+            id: 'time_study_windows',
+            label: 'Time-Study Windows',
+            wake_ups: 160,
+            blueprint: 'bp-windows-combined',
+            counts: countsFor({ input_wake_ups: 360, switches: 1200, deciders: 2, counters: 1 }),
+        });
+        primary_clocks = [axiom_best, prism_best, prism_second];
+
+        const user = await openApp();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        const header = () => document.querySelector<HTMLElement>('[data-clock-header]')!;
+
+        // Wait for generation cleanup to finish before recording baseline worker request count.
+        await waitFor(() => expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy());
+        // Explicitly select Euclidean Swings (Prism #1, unchecked) and open Estimated cost + What Prism does not know.
+        await user.click(document.querySelector<HTMLElement>('[data-rail-clock="euclidean_swings"]')!);
+        const requests_before_costs = posted_requests.length;
+        await user.click(screen.getByText('Estimated cost'));
+        expect(screen.getByRole('region', { name: 'Estimated cost details' })).toBeTruthy();
+        expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
+        expect(screen.getByText('Unpriced work (not in total)')).toBeTruthy();
+        await user.click(screen.getByText('What Prism does not know'));
+        expect(screen.getByRole('region', { name: 'What Prism does not know' })).toBeTruthy();
+        // Opening cost disclosures must trigger zero worker work.
+        expect(posted_requests.slice(requests_before_costs)).toEqual([]);
+
+        // Shift-click Time-Study Windows to compare A (Euclidean Swings) vs B (Time-Study Windows).
+        await user.keyboard('{Shift>}');
+        await user.click(document.querySelector<HTMLElement>('[data-rail-clock="time_study_windows"]')!);
+        await user.keyboard('{/Shift}');
+        expect(screen.getByRole('region', { name: 'Estimated cost details' }).textContent).toMatch(/Comparing #1 · Euclidean Swings with #2 · Time-Study Windows \(compared clock\)/);
+        // Comparing clocks starts no generation or longer-check work, and toggling cost disclosures starts no worker work at all.
+        expect(posted_requests.slice(requests_before_costs).filter(req => req.type === 'longer-check' || req.type === 'plan' || req.type === 'validate')).toEqual([]);
+        const requests_before_reopen_costs = posted_requests.length;
+        await user.click(screen.getByText('Estimated cost'));
+        await user.click(screen.getByText('Estimated cost'));
+        expect(posted_requests.slice(requests_before_reopen_costs)).toEqual([]);
+
+        // Copy copies selected clock A (NOT compared clock B).
+        writeText.mockClear();
+        await user.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
+        expect(writeText).toHaveBeenCalledWith('bp-euclidean-combined');
+
+        // Run longer check while comparing: sends exactly one request for selected clock A (Euclidean Swings), not B.
+        await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
+        expect(pending_manual_checks).toHaveLength(1);
+        expect(pending_manual_checks[0].request.clock).toEqual(prism_best.finished);
+
+        // Fail selected clock A -> moves down under both Prism and Axiom, stays selected, Copy still copies A, cost comparison stays visible.
+        const loss: RatedClockLoss = {
+            start: 'full',
+            clock_tick: 12,
+            output_items_per_window_cycle: 1,
+            expected_output_items: 2,
+            items_per_second: 1,
+            rate_off_target: -1,
+        };
+        await act(async () => { pending_manual_checks[0].reply({ answer: 'falls_short', loss }); });
+        await waitFor(() => expect(header().querySelector('[data-clock-heading="A"] [data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unstable'));
+        expect(header().querySelector('[data-clock-heading="A"] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
+        expect(header().querySelector('[data-clock-heading="B"] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+        expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
+        expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
+        writeText.mockClear();
+        await user.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
+        expect(writeText).toHaveBeenCalledWith('bp-euclidean-combined');
+
+        // Switch explicit selection to Time-Study Windows (now Prism #1), compare against Takt Batches, pass its longer check.
+        await user.click(document.querySelector<HTMLElement>('[data-rail-clock="time_study_windows"]')!);
+        await user.keyboard('{Shift>}');
+        await user.click(document.querySelector<HTMLElement>('[data-rail-clock="takt_batches"]')!);
+        await user.keyboard('{/Shift}');
+        expect(screen.getByRole('region', { name: 'Estimated cost details' }).textContent).toMatch(/Comparing #1 · Time-Study Windows with #2 · Takt Batches \(compared clock\)/);
+        writeText.mockClear();
+        await user.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
+        expect(writeText).toHaveBeenCalledWith('bp-windows-combined');
+
+        await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
+        expect(pending_manual_checks).toHaveLength(2);
+        expect(pending_manual_checks[1].request.clock).toEqual(prism_second.finished);
+        await act(async () => { pending_manual_checks[1].reply({ answer: 'holds' }); });
+        await waitFor(() => expect(header().querySelector('[data-clock-heading="A"] [data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed'));
+        expect(within(header().querySelector<HTMLElement>('[data-clock-heading="A"]')!).getByText('★ Recommended')).toBeTruthy();
+
+        // Reload from IndexedDB: explicit selection, Copy bytes, both rankings, both longer-check outcomes, and cost breakdown survive with zero worker work.
+        cleanup();
+        posted_requests.length = 0;
+        const user2 = await openApp();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
+        await user2.click(screen.getByRole('button', { name: /^Results$/ }));
+        // Axiom view after reload: Time-Study Windows stays selected, Euclidean Swings is last (unstable), Copy copies Time-Study Windows.
+        expect(within(header()).getByText('Time-Study Windows')).toBeTruthy();
+        expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
+        writeText.mockClear();
+        await user2.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
+        expect(writeText).toHaveBeenCalledWith('bp-windows-combined');
+
+        // Switch to Prism after reload: Time-Study Windows stays selected and Recommended, open Estimated cost triggers zero worker work.
+        await chooseModel(user2, 'Prism 1.0 (experimental)');
+        expect(within(header()).getByText('Time-Study Windows')).toBeTruthy();
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed');
+        expect(within(header()).getByText('★ Recommended')).toBeTruthy();
+        expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
+        const reload_requests = posted_requests.length;
+        await user2.click(screen.getByText('Estimated cost'));
+        expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
+        expect(posted_requests.length).toBe(reload_requests);
     });
 });

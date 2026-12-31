@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Button, CircularProgress } from '@mui/material';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
@@ -13,6 +13,7 @@ interface LongerCheckControlProps {
     alternatives: readonly ClockAlternativeView[];
     generated_for: GeneratedFor | null;
     is_generating: boolean;
+    is_validating?: boolean;
     longer_check_run: LongerCheckRun | null;
     onRun: (index: number) => void;
     onStop: () => void;
@@ -56,6 +57,7 @@ export function LongerCheckControl({
     alternatives,
     generated_for,
     is_generating,
+    is_validating = false,
     longer_check_run,
     onRun,
     onStop,
@@ -63,7 +65,10 @@ export function LongerCheckControl({
     const announce = useAnnounce();
     const run_ref = useRef<HTMLButtonElement>(null);
     const stop_ref = useRef<HTMLButtonElement>(null);
-    const focus_intent_ref = useRef<'run' | 'stop' | null>(null);
+    const header_controls_ref = useRef<HTMLElement | null>(null);
+    const stop_focused_ref = useRef(false);
+    const focus_intent_ref = useRef<{ target: 'run' | 'stop'; clock_key: string } | null>(null);
+    const [focus_attempt, setFocusAttempt] = useState(0);
     const previous_run_ref = useRef<LongerCheckRun | null>(null);
 
     const active_run = longer_check_run !== null && generated_for !== null
@@ -71,10 +76,13 @@ export function LongerCheckControl({
         ? longer_check_run
         : null;
     const is_running_check = !is_generating && active_run?.status === 'running';
+    const selected_occurrence = occurrenceOf(selected);
+    const selected_output = outputIdentity(selected);
+    const clock_key = `${generated_for?.key ?? ''}\0${selected.id}\0${selected_occurrence ?? ''}\0${selected_output}`;
     const matches_selected = active_run !== null
         && active_run.clock_id === selected.id
-        && active_run.occurrence === occurrenceOf(selected)
-        && active_run.output === outputIdentity(selected);
+        && active_run.occurrence === selected_occurrence
+        && active_run.output === selected_output;
     const can_run_selected = !is_generating
         && outcomeOf(selected) === 'unchecked'
         && selected.finished !== undefined
@@ -90,15 +98,39 @@ export function LongerCheckControl({
         }
     }, [active_run, alternatives, announce, generated_for]);
 
-    useEffect(() => {
-        if (focus_intent_ref.current === 'stop' && is_running_check && stop_ref.current) {
-            focus_intent_ref.current = null;
-            stop_ref.current.focus();
-        } else if (focus_intent_ref.current === 'run' && !is_running_check && can_run_selected && run_ref.current) {
-            focus_intent_ref.current = null;
-            run_ref.current.focus();
+    useLayoutEffect(() => {
+        const intent = focus_intent_ref.current;
+        const lost_stop_focus = !is_running_check && stop_focused_ref.current;
+        if (intent === null && !lost_stop_focus) return;
+        focus_intent_ref.current = null;
+        if (!is_running_check) stop_focused_ref.current = false;
+        if (is_generating) return;
+
+        if (intent !== null && intent.clock_key === clock_key) {
+            if (intent.target === 'stop') {
+                if (is_running_check && matches_selected && stop_ref.current) {
+                    stop_ref.current.focus();
+                }
+                return;
+            }
+            if (!is_running_check && !is_validating && can_run_selected && run_ref.current) {
+                run_ref.current.focus();
+                return;
+            }
+            if (!is_running_check && lost_stop_focus && (!document.activeElement || document.activeElement === document.body)) {
+                header_controls_ref.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+            }
+            return;
         }
-    }, [is_running_check, can_run_selected]);
+
+        if (lost_stop_focus && (!document.activeElement || document.activeElement === document.body)) {
+            if (!is_validating && can_run_selected && run_ref.current) {
+                run_ref.current.focus();
+            } else {
+                header_controls_ref.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+            }
+        }
+    }, [is_running_check, is_validating, is_generating, can_run_selected, matches_selected, clock_key, active_run?.status, focus_attempt]);
 
     if (is_generating) return null;
 
@@ -165,8 +197,16 @@ export function LongerCheckControl({
                     color="inherit"
                     aria-label="Stop longer check"
                     data-longer-check-stop=""
+                    onFocus={() => {
+                        stop_focused_ref.current = true;
+                        header_controls_ref.current = stop_ref.current?.closest<HTMLElement>('[data-clock-controls]') ?? null;
+                    }}
+                    onBlur={() => {
+                        stop_focused_ref.current = false;
+                    }}
                     onClick={() => {
-                        focus_intent_ref.current = 'run';
+                        focus_intent_ref.current = { target: 'run', clock_key };
+                        setFocusAttempt(count => count + 1);
                         onStop();
                     }}
                     sx={{
@@ -224,16 +264,21 @@ export function LongerCheckControl({
                 size="small"
                 variant="outlined"
                 color="inherit"
+                disabled={is_validating}
                 data-longer-check-run=""
-                title="Run the longer stability check from the judged start and a full build"
+                title={is_validating
+                    ? 'Wait for the build check to finish before running a longer check'
+                    : 'Run the longer stability check from the judged start and a full build'}
                 onClick={() => {
-                    focus_intent_ref.current = 'stop';
+                    if (is_validating) return;
+                    focus_intent_ref.current = { target: 'stop', clock_key };
+                    setFocusAttempt(count => count + 1);
                     onRun(selected_index);
                 }}
                 sx={{
-                    borderColor: 'var(--studio-accent)',
+                    borderColor: is_validating ? 'var(--studio-control)' : 'var(--studio-accent)',
                     color: 'var(--studio-overlay)',
-                    bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)',
+                    bgcolor: is_validating ? 'transparent' : 'color-mix(in srgb, var(--studio-accent) 10%, transparent)',
                     py: 0.15,
                     px: 1,
                     fontSize: 12,

@@ -167,6 +167,12 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             || view.generated_for.generatedAt !== active.generated_at) return;
         const applied = applyManualLongerCheck(view.alternatives, active, response.check, user_selection_ref.current);
         if (!applied) return;
+        const finished = finished_proof_ref.current;
+        const before_clock = view.alternatives[applied.target_index];
+        if (finished && before_clock && sameProofIdentity(before_clock.proofIdentity, finished.identity)
+            && finished.occurrence === active.occurrence && finished.output === active.output) {
+            finished_proof_ref.current = { ...finished, output: outputIdentity(applied.alternatives[applied.target_index]) };
+        }
         user_selection_ref.current = applied.pick;
         updateResults({
             alternatives: applied.alternatives,
@@ -207,7 +213,26 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         if (response.proof === undefined || index === -1) return;
         const clock = view.alternatives[index];
         const alternatives = [...view.alternatives];
-        alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
+        const updated_clock = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
+        alternatives[index] = updated_clock;
+        const next_output = outputIdentity(updated_clock);
+        const active_check = longer_check_ref.current;
+        if (active_check && view.generated_for?.key === active_check.build_key
+            && view.generated_for.generatedAt === active_check.generated_at
+            && active_check.clock_id === clock.id
+            && active_check.occurrence === finished.occurrence
+            && active_check.output === finished.output) {
+            longer_check_ref.current = { ...active_check, output: next_output };
+            setLongerCheckRun(previous => (
+                previous && previous.status === 'running'
+                && previous.build_key === active_check.build_key
+                && previous.clock_id === active_check.clock_id
+                && previous.occurrence === active_check.occurrence
+                && previous.output === active_check.output
+                    ? { ...previous, output: next_output }
+                    : previous
+            ));
+        }
         updateResults({ alternatives });
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {

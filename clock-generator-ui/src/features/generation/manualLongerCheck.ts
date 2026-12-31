@@ -130,6 +130,7 @@ export function beginManualLongerCheck(args: {
 }
 
 export interface AppliedLongerCheck {
+    target_index: number;
     alternatives: ClockAlternativeView[];
     recommendation: number | null | undefined;
     axiom_default_index: number | null | undefined;
@@ -221,6 +222,7 @@ export function applyManualLongerCheck(
         : pick;
 
     return {
+        target_index,
         alternatives: next_alternatives,
         recommendation,
         axiom_default_index,

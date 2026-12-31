@@ -17,6 +17,7 @@ import {
 import {
     answerPlan,
     config,
+    finishTask,
     flush,
     generate,
     initialize,
@@ -367,5 +368,210 @@ describe('manual longer stability check in useSimulationWorker', () => {
         await initialize();
         expect(await act(() => latest().restoreResultsFor(configKeyOf(config), 'load'))).toBe(true);
         expect(latest().alternatives[1].longer_check).toEqual({ answer: 'holds' });
+    });
+
+    it('preserves concurrent priced-proof and manual longer-check updates in either order and handles single-worker Stop cleanly', async () => {
+        const proof_ledger = [
+            { part: 'long_run', status: 'sampled', window_cycles: 4 },
+            { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 },
+        ] as const;
+        const proved = {
+            proof_ledger: [] as const,
+            priced_proof: { pilot: 'proved' as const, rerun_ticks: 10, fork_ticks: 20 },
+        };
+        const loss: RatedClockLoss = {
+            start: 'full',
+            clock_tick: 12,
+            output_items_per_window_cycle: 8,
+            expected_output_items: 10,
+            items_per_second: 8,
+            rate_off_target: -2,
+        };
+        const makeProofClock = (id: string, wake_ups: number, counts: PrismClockCounts) => {
+            const base_clock = pricedClock(id, wake_ups, counts);
+            return {
+                ...base_clock,
+                proofIdentity: { id, clock_sha256: `${id}-sha` },
+                assessment: { ...base_clock.assessment, proof_ledger: [...proof_ledger] },
+            };
+        };
+
+        // Reachable path: Search deeper with a last-step task (`backward-scheduling`). `check-selected`
+        // checks Axiom #1 (`axiom-best`), the user selects the unchecked proof-eligible clock
+        // (`unchecked-proof`) during the last step so `pick_in_last_step` targets it, and when
+        // generation ends `finishRun` posts `priced-proof` for that unchecked clock.
+        const finishWithPendingProofOnUnchecked = (clocks: ClockAlternativeView[]) => {
+            const liveWorkers = () => workers.filter(worker => worker.terminate.mock.calls.length === 0);
+            const last_task = { id: 'backward-scheduling', label: 'Backward Scheduling', only_when_needed: false, runs_last: true as const };
+            generate(config, true);
+            const planner = liveWorkers().filter(worker => worker.requests('plan').length > 0).at(-1)!;
+            const run_id = answerPlan(
+                [last_task],
+                { signature: 'primary', alternatives: clocks },
+                { planner },
+            );
+            const check_worker = liveWorkers().find(worker => worker.requests('check-selected').some(request => request.runId === run_id));
+            if (check_worker) {
+                const req = check_worker.requests('check-selected').filter(request => request.runId === run_id).at(-1)!;
+                check_worker.send({ type: 'task-completed', runId: run_id, taskId: 'check-selected', run: null, check: { answer: 'holds' }, ticket: req.ticket });
+            }
+            const unchecked_idx = latest().alternatives.findIndex(c => c.id === 'unchecked-proof');
+            act(() => latest().selectAlternative(unchecked_idx));
+            finishTask(run_id, last_task.id, null);
+            const proof_worker = liveWorkers().find(w => w.requests('priced-proof').some(r => r.runId === run_id))!;
+            const proof_req = proof_worker.requests('priced-proof').find(r => r.runId === run_id)!;
+            return { run_id, proof_worker, proof_req, unchecked_idx: latest().alternatives.findIndex(c => c.id === 'unchecked-proof') };
+        };
+
+        // Case A: priced-proof-completed arrives FIRST while manual longer-check is running on the same unchecked clock.
+        await initialize();
+        const clocks_a = [
+            pricedClock('axiom-best', 50, axiom_counts),
+            makeProofClock('unchecked-proof', 80, prism_counts),
+        ];
+        const case_a = finishWithPendingProofOnUnchecked(clocks_a);
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives[case_a.unchecked_idx].longer_check).toEqual({ answer: 'unchecked' });
+
+        const nextManualRequest = (trigger: () => void) => {
+            const seen = new Set(longerCheckRequests().map(item => item.request));
+            trigger();
+            return longerCheckRequests().find(item => !seen.has(item.request))!;
+        };
+
+        // Start manual longer check on the unchecked proof clock (runs on a separate worker).
+        const manual_a = nextManualRequest(() => act(() => latest().runLongerCheck(case_a.unchecked_idx)));
+        expect(manual_a.worker).not.toBe(case_a.proof_worker);
+
+        // Priced proof completes first, updating assessment & outputIdentity & pick.
+        act(() => {
+            case_a.proof_worker.send({ type: 'priced-proof-completed', runId: case_a.run_id, identity: case_a.proof_req.identity, proof: proved });
+        });
+        expect(latest().alternatives[case_a.unchecked_idx].assessment.priced_proof).toEqual(proved.priced_proof);
+        expect(latest().longer_check_run?.status).toBe('running');
+
+        // Manual check completes next -> must NOT be discarded!
+        act(() => {
+            manual_a.worker.send({ type: 'longer-check-completed', requestId: manual_a.request.requestId, check: { answer: 'holds' } });
+        });
+        expect(latest().longer_check_run).toBeNull();
+        expect(latest().alternatives[case_a.unchecked_idx].longer_check).toEqual({ answer: 'holds' });
+        expect(latest().alternatives[case_a.unchecked_idx].assessment.priced_proof).toEqual(proved.priced_proof);
+
+        // Reload preserves both proof and manual check outcome.
+        await flush();
+        rendered.unmount();
+        await initialize();
+        expect(await act(() => latest().restoreResultsFor(configKeyOf(config), 'load'))).toBe(true);
+        const reloaded_a = latest().alternatives.find(c => c.id === 'unchecked-proof')!;
+        expect(reloaded_a.longer_check).toEqual({ answer: 'holds' });
+        expect(reloaded_a.assessment.priced_proof).toEqual(proved.priced_proof);
+
+        // Case B: opposite order — manual longer-check (falls_short, changing outputIdentity) arrives BEFORE priced-proof-completed.
+        const case_b = finishWithPendingProofOnUnchecked(clocks_a);
+        const manual_b = nextManualRequest(() => act(() => latest().runLongerCheck(case_b.unchecked_idx)));
+        act(() => {
+            manual_b.worker.send({ type: 'longer-check-completed', requestId: manual_b.request.requestId, check: { answer: 'falls_short', loss } });
+        });
+        expect(latest().alternatives[case_b.unchecked_idx].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(latest().alternatives[case_b.unchecked_idx].verdict).toBe('unstable');
+
+        act(() => {
+            case_b.proof_worker.send({ type: 'priced-proof-completed', runId: case_b.run_id, identity: case_b.proof_req.identity, proof: proved });
+        });
+        expect(latest().alternatives[case_b.unchecked_idx].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(latest().alternatives[case_b.unchecked_idx].verdict).toBe('unstable');
+        expect(latest().alternatives[case_b.unchecked_idx].assessment.priced_proof).toEqual(proved.priced_proof);
+
+        await flush();
+        rendered.unmount();
+        await initialize();
+        expect(await act(() => latest().restoreResultsFor(configKeyOf(config), 'load'))).toBe(true);
+        const reloaded_b = latest().alternatives.find(c => c.id === 'unchecked-proof')!;
+        expect(reloaded_b.longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(reloaded_b.assessment.priced_proof).toEqual(proved.priced_proof);
+
+        // Case C: single-worker pool — priced-proof and manual check share the one worker, and Stop clears both cleanly.
+        const saved_concurrency = navigator.hardwareConcurrency;
+        Object.defineProperty(navigator, 'hardwareConcurrency', { value: 1, configurable: true });
+        try {
+            rendered.unmount();
+            await initialize();
+            const live_workers = workers.filter(worker => worker.terminate.mock.calls.length === 0);
+            expect(live_workers).toHaveLength(1);
+            const case_c = finishWithPendingProofOnUnchecked(clocks_a);
+            const shared_worker = live_workers[0];
+            expect(case_c.proof_worker).toBe(shared_worker);
+
+            const manual_c = nextManualRequest(() => act(() => latest().runLongerCheck(case_c.unchecked_idx)));
+            expect(manual_c.worker).toBe(shared_worker);
+
+            act(() => latest().stopLongerCheck());
+            expect(shared_worker.terminate).toHaveBeenCalledTimes(1);
+            expect(latest().longer_check_run).toBeNull();
+            // Late replies from the stopped worker are ignored.
+            act(() => {
+                shared_worker.send({ type: 'priced-proof-completed', runId: case_c.run_id, identity: case_c.proof_req.identity, proof: proved });
+                shared_worker.send({ type: 'longer-check-completed', requestId: manual_c.request.requestId, check: { answer: 'holds' } });
+            });
+            expect(latest().alternatives[case_c.unchecked_idx].longer_check).toEqual({ answer: 'unchecked' });
+            expect(latest().alternatives[case_c.unchecked_idx].assessment.priced_proof).toBeUndefined();
+
+            // Retry on the fresh replacement worker succeeds.
+            const retry_c = nextManualRequest(() => act(() => latest().runLongerCheck(case_c.unchecked_idx)));
+            expect(retry_c.worker).not.toBe(shared_worker);
+            act(() => {
+                retry_c.worker.send({ type: 'longer-check-completed', requestId: retry_c.request.requestId, check: { answer: 'holds' } });
+            });
+            expect(latest().alternatives[case_c.unchecked_idx].longer_check).toEqual({ answer: 'holds' });
+        } finally {
+            Object.defineProperty(navigator, 'hardwareConcurrency', { value: saved_concurrency, configurable: true });
+        }
+    });
+
+    it('keeps an implicitly selected clock visible when it falls short while following the model default on later model switch or reload', async () => {
+        await initialize();
+        const clocks = [
+            pricedClock('axiom-best', 50, axiom_counts),
+            pricedClock('prism-best', 120, prism_counts),
+        ];
+        finishGeneration(clocks);
+        await flush();
+
+        // Switch to Prism without clicking a clock: prism-best is implicitly selected.
+        act(() => latest().selectDisplayRankingModel(PRISM_RANKING_MODEL.short_name));
+        expect(latest().selected_alternative_index).toBe(1);
+
+        const loss: RatedClockLoss = {
+            start: 'full',
+            clock_tick: 12,
+            output_items_per_window_cycle: 8,
+            expected_output_items: 10,
+            items_per_second: 8,
+            rate_off_target: -2,
+        };
+        act(() => latest().runLongerCheck(1));
+        const req = longerCheckRequests().at(-1)!;
+        act(() => {
+            req.worker.send({ type: 'longer-check-completed', requestId: req.request.requestId, check: { answer: 'falls_short', loss } });
+        });
+
+        // Stays on the checked clock right after the check so the user sees its unstable outcome.
+        expect(latest().selected_alternative_index).toBe(1);
+        expect(latest().alternatives[1].verdict).toBe('unstable');
+
+        // Because selection was implicit, switching back to Axiom follows Axiom's top stable clock (axiom-best).
+        act(() => latest().selectDisplayRankingModel(RANKING_MODEL.short_name));
+        expect(latest().selected_alternative_index).toBe(0);
+
+        // Reload also opens Axiom's top stable clock (axiom-best), with prism-best still unstable and ranked last under both models.
+        await flush();
+        rendered.unmount();
+        await initialize();
+        expect(await act(() => latest().restoreResultsFor(configKeyOf(config), 'load'))).toBe(true);
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().alternatives[1].verdict).toBe('unstable');
+        expect(rankOrderOf(latest().alternatives, RANKING_MODEL.short_name)).toEqual([0, 1]);
+        expect(rankOrderOf(latest().alternatives, PRISM_RANKING_MODEL.short_name)).toEqual([0, 1]);
     });
 });
