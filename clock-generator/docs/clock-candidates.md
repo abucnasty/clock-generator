@@ -141,7 +141,7 @@ keep the winner from before this step), and passes the same longer run. Running 
 is never worse than without this step on any ranking key, ties included. Then the list has it with its shorter windows, and the clock
 of Coordinated Sources stays in the list. Otherwise the list and the selected clock stay as they were.
 
-This step does not run when the selected clock has no wakeups, or when a step after Coordinated Sources made it.
+This step does not run when the selected clock has no wakeups and no neighbour clock took the lead, or when a step after Coordinated Sources made it.
 
 ## Shipped and explored strategies
 
