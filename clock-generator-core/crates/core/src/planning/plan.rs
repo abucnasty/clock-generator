@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub use crate::fraction::Fraction;
+use crate::fraction::{gcd, lcm};
 use crate::contracts::config::SetpointConfig;
 use crate::export::item_label_in_error;
 use crate::{ItemRef, RecipeRef};
@@ -347,11 +348,7 @@ pub(crate) fn rate_pair_of(v: &Value) -> Option<(f64, f64)> {
     if !(safe_positive(n) && safe_positive(d)) {
         return None;
     }
-    let (mut a, mut b) = (n as u64, d as u64);
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    (a == 1).then_some((n, d))
+    (gcd(n, d) == 1.0).then_some((n, d))
 }
 
 /// `exactRateUnits(rate, copies).copy_tick` (setpoint-rate.ts 51-64): the rate a copy, a tick, as a reduced Fraction;
@@ -1372,22 +1369,15 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
 /// computeLCM: the lcm of the hands' denominators, as doubles; under a rate pair by
 /// `exactCycleLcm` (setpoint-rate.ts 84-89: operands safe positive integers, the lcm refused past safe integers)
 fn lcm_of(transfers: &[Transfer], exact: Option<(f64, f64)>) -> Res<f64> {
-    fn gcd(a: f64, b: f64) -> f64 {
-        if b == 0.0 {
-            a
-        } else {
-            gcd(b, a % b)
-        }
-    }
-    let mut lcm = 1.0;
+    let mut cycles = 1.0;
     for (_, hands) in transfers.iter().flat_map(|t| &t.items) {
         let d = hands.denominator();
-        lcm = match exact {
-            Some(rate) => exact_cycle_lcm(lcm, d, rate)?,
-            None => lcm / gcd(lcm, d) * d,
+        cycles = match exact {
+            Some(rate) => exact_cycle_lcm(cycles, d, rate)?,
+            None => lcm(cycles, d),
         };
     }
-    Ok(lcm)
+    Ok(cycles)
 }
 
 /// `exactCycleLcm` (setpoint-rate.ts 84-89)
@@ -1396,12 +1386,7 @@ fn exact_cycle_lcm(a: f64, b: f64, (n, d): (f64, f64)) -> Res<f64> {
     if !(safe_positive(a) && safe_positive(b)) {
         return Err(message());
     }
-    let (x, y) = (a as u128, b as u128);
-    let (mut p, mut q) = (x, y);
-    while q != 0 {
-        (p, q) = (q, p % q);
-    }
-    let lcm = x / p * y;
+    let lcm = (a / gcd(a, b)) as u128 * b as u128;
     if lcm > 9007199254740991 {
         return Err(message());
     }
@@ -2001,8 +1986,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
         for t in &transfers {
             let from_target = b.inserters.iter().any(|a| a.key == t.entity && Some(&a.source) == m.target.as_ref());
             if from_target && t.items.iter().any(|(i, _)| results.contains(&i)) {
-                let d = t.total.denominator();
-                cycles = cycles / gcd(cycles, d) * d;
+                cycles = lcm(cycles, t.total.denominator());
             }
         }
         if !(cycles * whole_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS && results_fit_container(b, m, whole_ticks, crafts_of(m, whole_hands)?, cycles)?) {
@@ -2052,15 +2036,6 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
     };
     plan.inserter_clocks = plan.window_cycle_ticks().and_then(|w| unplanned_inserter_clocks(b, w, None, &[]));
     Ok(plan)
-}
-
-/// `gcd` of planner/exhaust.ts and balance.ts, on doubles
-fn gcd(a: f64, b: f64) -> f64 {
-    if b == 0.0 {
-        a
-    } else {
-        gcd(b, a % b)
-    }
 }
 
 /// assertMachineResultTargetsSupported: a placer whose target machine takes exactly one of its results
