@@ -27,3 +27,31 @@ export function soleFuelOf(fuels: readonly ItemRef[], ingredients: ItemSet): Ite
     const left = fuels.filter((item) => !ingredients.has(item));
     return left.length === 1 ? left[0] : null;
 }
+
+/** Whether a burner with these prototype fuels can burn the stated item (in any quality). */
+export const canBurnFuel = (allowed: readonly ItemRef[], fuel: ItemRef): boolean =>
+    allowed.some(item => item.name === fuel.name);
+
+/** The fuels a burner machine may take: only its valid stated fuel when one is stated, else all prototype fuels. */
+export const effectiveBurnerFuels = (allowed: readonly ItemRef[], stated: ItemRef | undefined): readonly ItemRef[] =>
+    allowed.length > 0 && stated !== undefined && canBurnFuel(allowed, stated) ? [stated] : allowed;
+
+/** The stated fuel of a burner machine, with whether its burner can burn it; undefined for non-burners or unstated. */
+export function statedBurnerFuelOf(allowed: readonly ItemRef[] | undefined, stated: ItemRef | undefined): { fuel: ItemRef; valid: boolean } | undefined {
+    if (stated === undefined || allowed === undefined || allowed.length === 0) return undefined;
+    return { fuel: stated, valid: canBurnFuel(allowed, stated) };
+}
+
+/** Unsupported burner fuels stated on machines, by machine row id, kept on final rows beside their contradiction. */
+export function unsupportedBurnerFuelsOf(
+    machines: readonly { id: number; entity_number: number }[],
+    prototypeOf: (entity_number: number) => string,
+    fuelsOf: (prototype: string) => readonly ItemRef[] | undefined,
+    machine_fuels: Readonly<Record<number, ItemRef>> | undefined,
+): Map<number, ItemRef> {
+    if (machine_fuels === undefined) return new Map();
+    return new Map(machines.flatMap(m => {
+        const stated = statedBurnerFuelOf(fuelsOf(prototypeOf(m.entity_number)), machine_fuels[m.entity_number]);
+        return stated && !stated.valid ? [[m.id, stated.fuel] as const] : [];
+    }));
+}

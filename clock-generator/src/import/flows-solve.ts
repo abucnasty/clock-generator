@@ -4,7 +4,7 @@ import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
-import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
+import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, sortedOf } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
@@ -25,7 +25,7 @@ export function solveFlows(
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, outlet_of,
-        drop_basis, fuel_takers, walkLane, silo_takers, wired_reach,
+        drop_basis, fuel_takers, machineFuels, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
     } = ctx;
     type Inserter = FlowInserter;
@@ -218,7 +218,7 @@ export function solveFlows(
         if (ins.sink?.target !== "machine") return null;
         const need = ingredients(ins.sink.entity_number);
         if (need === null || !requesterPickup(ins)) return need;
-        const fuels = listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels);
+        const fuels = machineFuels(ins.sink.entity_number, ins.sink.name);
         // a recipe that takes no item leaves the machine its fuel alone, where it burns one
         const fuel = need.size === 0 && fuels.length === 1 ? fuels[0] : soleFuelOf(fuels, need);
         if (fuel !== null) need.add(fuel);
@@ -248,7 +248,7 @@ export function solveFlows(
             if (ins?.sink?.target !== "machine") continue;
             const machine = ins.sink.entity_number;
             const need = ingredients(machine);
-            const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
+            const fuels = machineFuels(machine, ins.sink.name);
             const accepted = accepts_at.get(pickup.piece) ?? new ItemSet();
             for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
             if (accepted.size > 0) accepts_at.set(pickup.piece, accepted);
@@ -541,7 +541,7 @@ export function solveFlows(
         if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unread_fed, () => {});
     }
 
-    const { fills, conflicts, lanes, unread, questions, mixed_lanes, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
+    const { fills, conflicts, lanes, unread, questions, mixed_lanes, proven_lane_feeds, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
         applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
         unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     });
@@ -663,6 +663,6 @@ export function solveFlows(
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
     const laneDrops = () => laneDropsOf({ ...ctx, outlet_of: outlets }, handItems, products);
-    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
+    return { flows, fills, conflicts, proven_feeds, proven_lane_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
         settled_outlets: new Map([...settled_outlets].filter(([line]) => !open_lines.has(line) && !flows.lanes.some(row => row.line === line && (row.source === "answered" || row.unsettled)))) };
 }

@@ -1,5 +1,5 @@
 /** The additions that answer a question of the import: each question kind has one place among the additions, read in both directions */
-import { isItemRef } from "../data/item-ref";
+import { isItemRef, type ItemRef } from "../data/item-ref";
 import { OUTPUT_END_ANSWERS, SHARING_ANSWERS, type ImportInputs, type QuestionKind } from "../import/outcome";
 import type { EntityAddition, LaneAddition } from "./additions";
 
@@ -59,6 +59,13 @@ export function drillOverridesOf(additions: readonly Addition[]): NonNullable<Im
         if (addition.on !== "entity" || (addition.field !== "speed_bonus" && addition.field !== "productivity" && addition.field !== "enable_control")) continue;
         values[addition.at] = { ...values[addition.at], [addition.field]: addition.value };
     }
+    return values;
+}
+
+/** What the additions state as the fuel of each machine, by blueprint entity number. */
+export function machineFuelsOf(additions: readonly Addition[]): NonNullable<ImportInputs["machine_fuels"]> {
+    const values: Record<number, ItemRef> = {};
+    for (const addition of additions) if (addition.on === "entity" && addition.field === "fuel") values[addition.at] = addition.value;
     return values;
 }
 

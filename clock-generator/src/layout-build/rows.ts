@@ -56,10 +56,8 @@ function withChestAddition(row: ChestConfig, addition: EntityAddition, used: Use
 }
 
 function withLaneAddition(row: Lane, addition: LaneAddition, used: Used, number: 1 | 2): Lane {
-    const { item, supply_rate, sharing, export_rate, lane_end } = addition;
+    const { supply_rate, sharing, export_rate, lane_end } = addition;
     const lane = { ...row };
-    // the import had it before it calculated the lengths of the shared lanes
-    if (item !== undefined) { lane.ingredient = item; used("item", number); }
     // no item comes onto an empty lane or leaves it
     const carries = lane.ingredient !== null;
     if (sharing !== undefined) { lane.sharing = sharing; used("sharing", number); }
@@ -98,7 +96,7 @@ export function withAdditions<Part extends View>(view: Part, records: ReadonlyMa
         return record === undefined ? row : put(row, entityAdditionOf(record), field => used.add(additionKey(entity_number!, field)));
     });
     const machines = change("machines", view.machines, (row: MachineConfiguration, addition, put) =>
-        withValues(row, addition, ["crafting_speed", "productivity", "energy_consumption_bonus", "fuel"], put));
+        withValues(row, addition, ["crafting_speed", "productivity", "energy_consumption_bonus"], put));
     const machine_of = new Map(machines.map(machine => [machine.id, machine]));
     const line_of = new Map(view.layout.lines.map(line => [line.belt, line]));
     return {
@@ -154,12 +152,18 @@ function drillAt(view: View, entity_number: number): MiningDrillConfig | undefin
     return row?.list === "drills" ? view.drills.find(drill => drill.id === row.id) : undefined;
 }
 
+function machineAt(view: View, entity_number: number): MachineConfiguration | undefined {
+    const row = view.entities.find(entity => entity.entity_number === entity_number)?.row;
+    return row?.list === "machines" ? view.machines.find(machine => machine.id === row.id) : undefined;
+}
+
 /** Whether the import used an addition that it reads itself; false for one that only `withAdditions` puts on a row */
 export function isImportAdditionUsed(build: ImportBuild, addition: Addition): boolean {
     const views = [build, ...(build.whole ? [build.whole] : [])];
     const { at } = addition;
     switch (addition.field) {
         case "item": return views.some(view => statesItem(view, addition));
+        case "fuel": return views.some(view => sameItem(machineAt(view, at)?.fuel, addition.value));
         case "ore": return views.some(view => statesOre(view, addition));
         case "stack_size": return views.some(view => laneAt(view, at, addition.lane)?.lane?.stack_size === addition.value
             || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true);

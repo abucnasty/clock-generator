@@ -45,6 +45,8 @@ export interface ImportInputs {
     lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number]; stack_size?: number }>>;
     /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
     drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
+    /** What a saved build states as the fuel of a machine, by blueprint entity number. */
+    machine_fuels?: Readonly<Record<number, ItemRef>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
@@ -511,8 +513,8 @@ export interface SiloBlocker {
 export interface StatedContradiction {
     entity_number: number;
     lane?: 1 | 2;
-    field: "stack_size";
-    value: number;
+    field: "stack_size" | "item" | "fuel";
+    value: number | ItemRef | null;
     reason: string;
 }
 
