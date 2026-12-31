@@ -1,4 +1,5 @@
 import { CraftingRate } from "./crafting-rate";
+import { Percentage } from "../../../data-types";
 
 export interface BonusProductivityRate {
     readonly progress_per_second: number;
@@ -22,10 +23,10 @@ function createEmpty(): BonusProductivityRate {
 
 function fromCraftingRate(
     crafting_rate: CraftingRate,
-    productivity_percent: number
+    productivity_percent: Percentage
 ): BonusProductivityRate {
     // if the productivity percent is 0, there is no bonus productivity and thus no need to calculate further
-    if (productivity_percent === 0) {
+    if (productivity_percent.value === 0) {
         return createEmpty();
     }
 
@@ -35,7 +36,7 @@ function fromCraftingRate(
     // if the productivity is 100%, then the bonus productivity will occur every craft.
     // if the crafting rate is 120 ticks per craft, and the productivity is 50%, then
     // the bonus productivity will occur every 240 ticks.
-    const productivity = productivity_percent / 100.0;
+    const productivity = productivity_percent.normalized;
     const progress_per_tick = crafting_rate.crafts_per_tick * productivity;
     const progress_per_second = progress_per_tick * 60;
 
