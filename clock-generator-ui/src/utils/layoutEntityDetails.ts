@@ -25,7 +25,7 @@ const listOf = <T>(value: readonly T[] | undefined): readonly T[] => Array.isArr
 const MODULE_INVENTORY: Partial<Record<ReturnType<typeof entityKindOf>, number>> = { machine: 4, silo: 4, beacon: 1, drill: 2 };
 
 /** The module slots of an entity in their order; none where it has no slot */
-function modulesOf({ name, items }: BlueprintEntity): SceneBox['modules'] {
+export function modulesOf({ name, items }: BlueprintEntity): SceneBox['modules'] {
     const slots = moduleSlotsOf(name), inventory = MODULE_INVENTORY[entityKindOf(name)];
     if (slots === 0) return undefined;
     const modules = Array.from({ length: slots }, (): ItemRef | null => null);

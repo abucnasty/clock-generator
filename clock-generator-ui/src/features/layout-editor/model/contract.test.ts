@@ -1,0 +1,283 @@
+import { expect, it } from 'vitest';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { copyEntities, itemRef, placeEntities, recipeRef, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { cableLayout, withCircuits } from '@/test/layoutBuild';
+import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
+import { stateBeltEdit } from './belts';
+import { editorEntitiesOf, type EditorEntity, type EntityOf, type SettingsKind } from './entities';
+import { answerEdit, chooseSectionEdit, factsOf } from './facts';
+import { overridesOf } from './overrides';
+import { recipeEdit, stateEdit, type StatedPatch } from './statements';
+
+// What the Layout view may count on, whatever a build is saved as (docs/maintainer/layout-view-model.md). A new format or a
+// new reader is put behind the model with these tests as they are: they say what is stated and what comes of it, never where it is kept.
+
+const { build: cableBuild, edit_data, factorio_data, inputs } = cableLayout(engine);
+// the engine looks up here what a recipe gives, as it does on the page
+engine.FactorioDataService.initialize(factorio_data);
+
+const made = (build: LayoutBuild, ...edits: LayoutEdit[]) => edits.reduce((open, edit) => {
+    const outcome = edit(open, edit_data);
+    if (outcome.kind === 'refused') throw new Error(outcome.reason);
+    return outcome.build;
+}, build);
+/** The build as the page has it once it was read */
+function seen(build: LayoutBuild) {
+    const read = engine.readLayoutBuild(build, factorio_data);
+    if (read.kind !== 'read') throw new Error(JSON.stringify(read));
+    const form = layoutForm(build, read);
+    const entities = editorEntitiesOf(form._layout!.build, form);
+    return {
+        entities, facts: factsOf(form._layout!.build, read),
+        entityOf: <Kind extends SettingsKind>(number: number, kind: Kind) => entities.find(entity => entity.entity_number === number && entity.kind === kind) as EntityOf<Kind>,
+    };
+}
+const empty = () => emptyLayoutForm(inputs.research)._layout!.build;
+const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+const belt = (x: number) => at('turbo-transport-belt', x + 0.5, 4.5, { direction: 4 });
+
+const [MACHINE, INSERTER, BELT, DRILL, BEACON, WAGON, INFINITY, REQUESTER, SILO, ENTRANCE] = [1, 2, 3, 8, 10, 11, 12, 13, 14, 15];
+/** One of each kind. An inserter takes from the belt for the machine, and the drill mines into the chest. */
+const handMade = () => made(empty(), placeEntities([
+    at('assembling-machine-3', 1.5, 1.5), at('stack-inserter', 1.5, 3.5, { direction: 8 }), ...[0, 1, 2, 3, 4].map(belt),
+    at('electric-mining-drill', 11.5, 1.5, { direction: 8 }), at('steel-chest', 11.5, 3.5), at('beacon', 5.5, 1.5),
+    at('cargo-wagon', 20, 5), at('infinity-chest', 30.5, 3.5), at('requester-chest', 31.5, 3.5), at('rocket-silo', 40.5, 4.5),
+    at('turbo-underground-belt', 50.5, 4.5, { type: 'input', direction: 4 }),
+]));
+const module = itemRef('productivity-module-3', 'legendary');
+
+it('has an entity for each one of the build, with where it stands, what it is, and its row or none', () => {
+    const { entityOf, entities } = seen(handMade());
+    expect(entities.map(({ entity_number }) => entity_number)).toEqual(Array.from({ length: 15 }, (_, index) => index + 1));
+    expect(entityOf(MACHINE, 'machine')).toMatchObject({ prototype: 'assembling-machine-3', label: 'Machine 1', row: null, placed: { name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } } });
+    expect(entityOf(MACHINE, 'machine').quality).toBeUndefined();
+    expect(entityOf(BEACON, 'beacon')).toMatchObject({ label: null, id: null, row: null });
+    const better = seen(made(handMade(), stateEdit([MACHINE], { prototype: 'assembling-machine-2', quality: 'epic' })));
+    expect(better.entityOf(MACHINE, 'machine')).toMatchObject({ prototype: 'assembling-machine-2', quality: 'epic' });
+    expect(seen(made(handMade(), stateEdit([MACHINE], { quality: 'epic' }), stateEdit([MACHINE], { quality: 'normal' }))).entityOf(MACHINE, 'machine').quality).toBeUndefined();
+});
+
+/** Each statement that an entity of the hand-made build can have, with a value and, where there is one, the value that says "nothing" */
+const STATEMENTS: readonly [number: number, stated: StatedPatch, nothing?: StatedPatch][] = [
+    [MACHINE, { recipe: recipeRef('copper-cable', 'rare') }],
+    [MACHINE, { fuel: itemRef('coal') }],
+    [MACHINE, { crafting_speed: 12.5 }],
+    [MACHINE, { productivity: 40 }, { productivity: 0 }],
+    [MACHINE, { energy_consumption_bonus: 50 }, { energy_consumption_bonus: 0 }],
+    [INSERTER, { filters: [itemRef('iron-plate'), itemRef('copper-plate', 'epic')], filter_mode: 'blacklist' }],
+    [INSERTER, { override_stack_size: 3 }],
+    [DRILL, { ore: itemRef('iron-ore') }],
+    [DRILL, { speed_bonus: 2 }, { speed_bonus: 0 }],
+    [WAGON, { slot_limit: 10, slot_filters: [{ slot: 2, item: itemRef('iron-plate') }] }, { slot_limit: 0, slot_filters: [] }],
+    [WAGON, { contents: [{ slot: 1, item: itemRef('iron-plate'), count: 5 }] }, { contents: [] }],
+    [INFINITY, { slot_limit: 4 }, { slot_limit: 0 }],
+    [INFINITY, { infinity: { stock: [{ item: itemRef('iron-plate', 'rare'), count: 7 }], remove_unfiltered_items: true } }, { infinity: { stock: [], remove_unfiltered_items: false } }],
+    [REQUESTER, { requests: [itemRef('iron-plate'), itemRef('copper-plate', 'epic')] }, { requests: [] }],
+    [SILO, { remove_cargo: true }, { remove_cargo: false }],
+    [ENTRANCE, { output_end: 'shut' }],
+];
+
+it.each(STATEMENTS)('keeps apart what is not stated of entity %i, what is stated as %j, and what is stated as %j', (number, stated, nothing) => {
+    const statedIn = (build: LayoutBuild) => seen(build).entities[number - 1].stated as StatedPatch;
+    const before = handMade();
+    for (const patch of [stated, ...(nothing === undefined ? [] : [nothing])]) {
+        for (const name of Object.keys(patch)) expect(statedIn(before)).not.toHaveProperty(name);
+        const after = made(before, stateEdit([number], patch));
+        expect(statedIn(after)).toMatchObject(patch);
+        const back = Object.fromEntries(Object.keys(patch).map(name => [name, undefined])) as StatedPatch;
+        expect(statedIn(made(after, stateEdit([number], back)))).toEqual(statedIn(before));
+    }
+});
+
+it('has the modules by slot, an empty slot as null, and none where there is no slot', () => {
+    const build = handMade();
+    const modulesIn = (of: LayoutBuild) => seen(of).entities.map(({ stated }) => (stated as StatedPatch).modules);
+    expect([MACHINE, DRILL, BEACON, SILO, WAGON].map(number => modulesIn(build)[number - 1]?.length)).toEqual([4, 3, 2, 4, undefined]);
+    const filled = made(build, stateEdit([MACHINE, SILO], { modules: [null, module] }));
+    expect(modulesIn(filled)[MACHINE - 1]).toEqual([null, module, null, null]);
+    expect(modulesIn(filled)[SILO - 1]).toEqual([null, module, null, null]);
+    expect(modulesIn(made(filled, stateEdit([SILO], { modules: undefined })))[SILO - 1]).toEqual([null, null, null, null]);
+});
+
+it('counts a value that is stated in place of the calculated one, and has the calculated one again without it', () => {
+    const build = made(handMade(), recipeEdit(MACHINE, recipeRef('copper-cable'), itemRef('copper-cable')));
+    const speedIn = (of: LayoutBuild) => seen(of).entityOf(MACHINE, 'machine').row!.crafting_speed;
+    const calculated = speedIn(build);
+    const faster = made(build, stateEdit([MACHINE], { crafting_speed: calculated + 1 }));
+    expect(speedIn(faster)).toBe(calculated + 1);
+    expect(overridesOf(seen(faster).entityOf(MACHINE, 'machine')).map(({ name }) => name)).toEqual(['crafting_speed']);
+    expect(speedIn(made(faster, stateEdit([MACHINE], { crafting_speed: undefined })))).toBe(calculated);
+});
+
+it('takes the choice of what a circuit sets, also that it is nothing', () => {
+    const { entities } = seen(cableBuild());
+    const number = entities.find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!.entity_number;
+    const build = withCircuits(cableBuild(), number, ['filters']);
+    const filtersIn = (of: LayoutBuild) => { const { stated, row } = seen(of).entityOf(number, 'inserter'); return [stated.filters, row?.filters]; };
+    const before = filtersIn(build);
+    const chosen = made(build, stateEdit([number], { filters: [itemRef('copper-cable')] }));
+    expect(filtersIn(chosen)[0]).toEqual([itemRef('copper-cable')]);
+    const [stated, used] = filtersIn(made(chosen, stateEdit([number], { filters: [] })));
+    expect(stated).toEqual([]);
+    expect(used ?? []).toEqual([]);
+    expect(filtersIn(made(chosen, stateEdit([number], { filters: undefined })))).toEqual(before);
+
+    const wired = withCircuits(handMade(), MACHINE, ['recipe']);
+    expect(seen(wired).facts.blockers.missing_circuit_recipes).toEqual([MACHINE]);
+    expect(seen(wired).facts.circuit_recipes.get(MACHINE)).toContain('copper-cable');
+    const answered = seen(made(wired, stateEdit([MACHINE], { recipe: recipeRef('copper-cable') })));
+    expect(answered.entityOf(MACHINE, 'machine')).toMatchObject({ stated: { recipe: recipeRef('copper-cable') }, row: { recipe: recipeRef('copper-cable') } });
+    expect(answered.facts.blockers.missing_circuit_recipes).toEqual([]);
+    // the recipe of the blueprint is another statement, which that machine cannot have
+    expect(recipeEdit(MACHINE, recipeRef('copper-cable'), itemRef('copper-cable'))(wired, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/circuit/) });
+});
+
+it('refuses as a whole what one of the entities cannot have, with a reason', () => {
+    const build = handMade();
+    const refused = [
+        stateEdit([MACHINE, INSERTER], { recipe: recipeRef('copper-cable') }),
+        stateEdit([MACHINE], { modules: [module, module, module, module, module] }),
+        stateEdit([99], { crafting_speed: 2 }),
+    ];
+    for (const edit of refused) expect(edit(build, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/\.$/) });
+    // a circuit sets the recipe and the blueprint has one too: no clock takes a third
+    const wired = withCircuits(made(build, stateEdit([MACHINE], { recipe: recipeRef('copper-cable') })), MACHINE, ['recipe']);
+    expect(stateEdit([MACHINE], { recipe: recipeRef('iron-gear-wheel') })(wired, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/circuit/) });
+});
+
+it('has the whole belt of a tile, and on which tile each value of a lane is stated', () => {
+    const lanes = { 1: { item: null }, 2: { item: itemRef('iron-plate'), supply_rate: 8, stack_size: 4, sharing: 'per_copy', lane_end: 'dead_end' } } as const;
+    const build = made(handMade(), stateBeltEdit(BELT + 1, { lanes, flow_direction: 4 }));
+    const beltIn = (of: LayoutBuild) => { const { facts, entityOf } = seen(of); return facts.beltOf(entityOf(BELT, 'belt'))!; };
+    expect(beltIn(handMade())).toMatchObject({ tiles: [3, 4, 5, 6, 7], flow_direction: [], lanes: [{ lane: 1 }, { lane: 2 }] });
+    expect(beltIn(handMade()).lanes.map(({ stated }) => stated)).toEqual([{}, {}]);
+    const on = <Value,>(value: Value) => [{ value, tiles: [BELT + 1] }];
+    expect(beltIn(build).flow_direction).toEqual(on(4));
+    expect(beltIn(build).lanes.map(({ stated }) => stated)).toEqual([{ item: on(null) },
+        { item: on(lanes[2].item), supply_rate: on(8), stack_size: on(4), sharing: on('per_copy'), lane_end: on('dead_end') }]);
+    // a lane says which one of the row it is
+    const { facts, entityOf } = seen(build);
+    const { row } = entityOf(BELT, 'belt');
+    expect(facts.beltOf(entityOf(BELT, 'belt'))!.lanes.map(({ at: place }) => row!.lanes[place!].ingredient)).toEqual([null, lanes[2].item]);
+    // stated on another tile it is said there alone, and taken back it is said nowhere
+    expect(beltIn(made(build, stateBeltEdit(BELT, { lanes: { 2: { stack_size: 2 } } }))).lanes[1].stated.stack_size).toEqual([{ value: 2, tiles: [BELT] }]);
+    const without = beltIn(made(build, stateBeltEdit(BELT, { lanes: { 1: { item: undefined } } }))).lanes;
+    expect(without[0].stated).toEqual({});
+    expect(without[1].stated).toHaveProperty('stack_size');
+    expect(facts.beltOf(entityOf(MACHINE, 'machine'))).toBeNull();
+});
+
+it('asks which value holds where two belts with different ones were joined', () => {
+    const apart = made(empty(), placeEntities([belt(0), belt(2)]), stateBeltEdit(1, { lanes: { 1: { secondary_setpoint: 2 } } }), stateBeltEdit(2, { lanes: { 1: { secondary_setpoint: 3 } } }));
+    const joined = made(apart, placeEntities([belt(1)]));
+    const { facts, entities } = seen(joined);
+    const values = [{ value: 2, tiles: [1] }, { value: 3, tiles: [2] }];
+    expect(facts.beltOf(entities[2])!.lanes[0].stated.secondary_setpoint).toEqual(values);
+    const [question] = facts.questions.filter(({ kind }) => kind === 'belt-conflict');
+    expect(question).toMatchObject({ field: 'secondary_setpoint', values, blocks: true, subject: { lane: 1 } });
+    const settled = seen(made(joined, answerEdit(question, 3))).facts;
+    expect(settled.questions.filter(({ kind }) => kind === 'belt-conflict')).toEqual([]);
+    expect(settled.beltOf(entities[2])!.lanes[0].stated.secondary_setpoint?.map(({ value }) => value)).toEqual([3]);
+});
+
+it('takes an item with its quality as one value, however it is written', () => {
+    const plate = { name: 'iron-plate', quality: 'normal' } as const, turned = { quality: 'normal', name: 'iron-plate' } as const;
+    const apart = made(empty(), placeEntities([belt(0), belt(2)]), stateBeltEdit(1, { lanes: { 1: { item: plate } } }), stateBeltEdit(2, { lanes: { 1: { item: turned } } }));
+    const { facts, entities } = seen(made(apart, placeEntities([belt(1)])));
+    expect(facts.beltOf(entities[2])!.lanes[0].stated.item).toEqual([{ value: plate, tiles: [1, 2] }]);
+    expect(facts.questions.filter(({ kind }) => kind === 'belt-conflict')).toEqual([]);
+});
+
+it('gives a lane no place in the row where the row does not show which lane is which', () => {
+    // the items of this belt are seen at its loader only
+    const build = made(empty(), placeEntities([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 8 }), at('turbo-transport-belt', -0.5, 0.5, { direction: 4 }), at('turbo-transport-belt', -1.5, 0.5, { direction: 4 }),
+        at('turbo-loader', 0.5, 2, { direction: 8, type: 'input' }), at('infinity-chest', -1.5, 2.5), at('stack-inserter', -0.5, 2.5, { direction: 12 }),
+        at('stack-inserter', 0.5, -0.5, { direction: 8 }), at('steel-chest', 0.5, -1.5), at('steel-chest', -2.5, 0.5),
+    ]), stateEdit([5], { infinity: { stock: [{ item: itemRef('iron-plate'), count: 100 }], remove_unfiltered_items: false } }),
+    stateEdit([7], { filters: [itemRef('iron-plate')] }), stateBeltEdit(1, { lanes: { 1: { stack_size: 2 } } }));
+    const { facts, entityOf } = seen(build);
+    expect(facts.unused).toContainEqual({ entity_number: 1, field: 'stack_size', lane: 1 });
+    expect(entityOf(1, 'belt').row).not.toBeNull();
+    expect(facts.beltOf(entityOf(1, 'belt'))!.lanes).toEqual([{ lane: 1, at: null, stated: { stack_size: [{ value: 2, tiles: [1] }] } }, { lane: 2, at: null, stated: {} }]);
+});
+
+it('takes the answer to a question as a statement, and asks again once it is taken back', () => {
+    const build = handMade();
+    const open = seen(build).facts.questions;
+    const [ore] = open.filter(({ kind }) => kind === 'drill-ore'), [item] = open.filter(({ kind }) => kind === 'lane-item');
+    expect(ore).toMatchObject({ blocks: true, subject: { entity_number: DRILL }, candidates: expect.arrayContaining([itemRef('iron-ore')]) });
+    const answered = made(build, answerEdit(ore, itemRef('iron-ore')), answerEdit(item, null));
+    const { facts, entityOf } = seen(answered);
+    expect(entityOf(DRILL, 'drill')).toMatchObject({ stated: { ore: itemRef('iron-ore') }, row: { mined_item_name: itemRef('iron-ore') } });
+    const keys = facts.questions.map(({ key }) => key);
+    expect(keys).not.toContain(ore.key);
+    expect(keys).not.toContain(item.key);
+    expect(seen(made(answered, answerEdit(ore, undefined))).facts.questions.map(({ key }) => key)).toContain(ore.key);
+});
+
+it('names what is stated and changes nothing', () => {
+    const { facts } = seen(made(handMade(), stateEdit([MACHINE], { fuel: itemRef('coal') }), stateBeltEdit(BELT, { lanes: { 1: { item: null, secondary_setpoint: 2 }, 2: { item: itemRef('iron-plate') } } })));
+    expect(facts.unused).toEqual(expect.arrayContaining([{ entity_number: MACHINE, field: 'fuel' }, { entity_number: BELT, field: 'secondary_setpoint', lane: 1 }]));
+});
+
+it('has the beacons that reach an entity, and what its productivity is made of', () => {
+    const build = made(handMade(), stateEdit([MACHINE], { modules: [module] }), stateEdit([BEACON], { modules: [itemRef('speed-module-3')] }), recipeEdit(MACHINE, recipeRef('copper-cable'), itemRef('copper-cable')));
+    const { facts, entityOf } = seen(build);
+    const machine = entityOf(MACHINE, 'machine');
+    expect(facts.reaches.get(BEACON)).toContain(MACHINE);
+    expect(facts.reached_by.get(MACHINE)).toEqual([BEACON]);
+    const parts = facts.speedPartsOf(machine)!;
+    expect(parts).toMatchObject({ modules: 1, beacons: 1 });
+    const { base, modules, research } = parts.productivity;
+    expect(modules).toBeGreaterThan(0);
+    expect(base + modules + research).toBe(machine.row!.productivity);
+    // the parts are of the calculated value, whatever is stated in its place
+    const stated = seen(made(build, stateEdit([MACHINE], { productivity: 1 })));
+    expect(stated.facts.speedPartsOf(stated.entityOf(MACHINE, 'machine'))).toEqual(parts);
+    expect(facts.speedPartsOf(entityOf(INSERTER, 'inserter'))).toBeNull();
+});
+
+it('has the sections and the products of a build, and uses one section until the whole build is chosen again', () => {
+    const { entities } = seen(cableBuild());
+    const two = made(cableBuild(), copyEntities(entities.map(({ entity_number }) => entity_number), { by: { x: 60, y: 0 } }));
+    const whole = seen(two);
+    const machinesWithRow = (of: readonly EditorEntity[]) => of.filter(({ kind, row }) => kind === 'machine' && row !== null).map(({ entity_number }) => entity_number);
+    expect(whole.facts.chosen).toBeNull();
+    expect(machinesWithRow(whole.entities)).toHaveLength(2);
+    expect(whole.facts.sections.flatMap(({ entities: own }) => own)).toEqual(expect.arrayContaining(machinesWithRow(whole.entities)));
+    const { entities: own } = whole.facts.sections.at(-1)!;
+    const build = made(two, chooseSectionEdit({ entities: own }));
+    const { facts, entities: used } = seen(build);
+    expect(facts.chosen).toMatchObject({ entities: own });
+    expect(machinesWithRow(used)).toEqual(own.filter(number => machinesWithRow(whole.entities).includes(number)));
+    // the parts are those of its own row, by the number that it has in the whole build
+    for (const number of machinesWithRow(used)) expect(facts.speedPartsOf(used.find(({ entity_number }) => entity_number === number)!)).not.toBeNull();
+    expect(seen(made(build, chooseSectionEdit(null))).facts.chosen).toBeNull();
+});
+
+it('has the products of a build that makes two, each with the entities that it takes', () => {
+    const line = (x: number) => [at('infinity-chest', x + 1.5, -1.5), at('stack-inserter', x + 1.5, -0.5), at('assembling-machine-3', x + 1.5, 1.5), at('stack-inserter', x + 1.5, 3.5), at('steel-chest', x + 1.5, 4.5)];
+    const stock = (item: string) => ({ infinity: { stock: [{ item: itemRef(item), count: 100 }], remove_unfiltered_items: false } });
+    const { facts } = seen(made(empty(), placeEntities([...line(0), ...line(20)]),
+        stateEdit([1], stock('copper-plate')), stateEdit([3], { recipe: recipeRef('copper-cable') }),
+        stateEdit([6], stock('iron-plate')), stateEdit([8], { recipe: recipeRef('iron-gear-wheel') })));
+    expect(facts.products.map(({ item, entities }) => [item.name, [...entities].sort((a, b) => a - b)])).toEqual([['copper-cable', [2, 3, 4, 5]], ['iron-gear-wheel', [7, 8, 9, 10]]]);
+});
+
+it('says of an entity what the open build says, before a read of it is in', () => {
+    const build = made(handMade(), stateEdit([MACHINE], { crafting_speed: 3 }));
+    const entities = editorEntitiesOf(build, { machines: [], inserters: [], belts: [], chests: [] });
+    expect(entities[0]).toMatchObject({ stated: { crafting_speed: 3 }, row: null });
+    const { questions, notes, sections, chosen, beltOf } = factsOf(build, null);
+    expect([questions, notes, sections, chosen, beltOf(entities[2])]).toEqual([[], [], [], null, null]);
+});
+
+it('keeps the same object for an entity that an edit did not change', () => {
+    const build = cableBuild();
+    const form = layoutForm(build, engine.readLayoutBuild(build, factorio_data));
+    const before = editorEntitiesOf(form._layout!.build, form);
+    const after = editorEntitiesOf(made(form._layout!.build, stateEdit([before[0].entity_number], { productivity: 5 })), form);
+    expect(after.filter((entity, index) => entity !== before[index]).map(({ entity_number }) => entity_number)).toEqual([before[0].entity_number]);
+});

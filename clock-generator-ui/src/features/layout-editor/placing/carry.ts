@@ -53,7 +53,7 @@ function endsOf({ items, by }: Carried, { build, edit_data, entities }: Editor, 
 
 /** The entities at one end in words. The import cannot tell which it is where there are more. */
 const namesOf = (numbers: readonly number[], { entityOf }: Editor): string => numbers.length === 0 ? 'the ground'
-    : numbers.flatMap(number => entityOf(number) ?? []).map(({ label, entity }) => label ?? prototypeLabel(entity.name)).join(' or ');
+    : numbers.flatMap(number => entityOf(number) ?? []).map(({ label, prototype }) => label ?? prototypeLabel(prototype)).join(' or ');
 
 /** Words on a plate under a box, or over it where the view ends */
 function paintWords({ ctx, width, height }: PictureSurface, words: string, box: { x: number; y: number; width: number; height: number }) {

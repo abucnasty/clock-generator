@@ -377,7 +377,7 @@ it('goes from an empty grid to a clock: the machine and its chests by the pointe
     await place('Chests', 'Requester chest', 0.5, -2.5);
     await place('Inserters', 'Stack inserter', 0.5, 2.5);
     await place('Chests', 'Steel chest', 0.5, 3.5);
-    expect(now.entities.map(({ entity }) => [entity.name, entity.position.x, entity.position.y])).toEqual([
+    expect(now.entities.map(({ placed }) => [placed.name, placed.position.x, placed.position.y])).toEqual([
         ['assembling-machine-3', 0.5, 0.5], ['stack-inserter', 0.5, -1.5], ['requester-chest', 0.5, -2.5], ['stack-inserter', 0.5, 2.5], ['steel-chest', 0.5, 3.5]]);
     expect(generateButton().disabled && document.querySelector('[data-clock-name]') === null).toBe(true);
     await act(async () => {
@@ -398,10 +398,10 @@ it('goes from an empty grid to a clock: the machine and its chests by the pointe
 it.each([['one entity', 1], ['all of them in a box', 0]])('turns, moves, copies and removes %s, each as one step of Undo', async (_what, count) => {
     const now = await openCable();
     const all = now().entities;
-    const [{ entity }] = all;
-    const numbers = count === 1 ? [entity.entity_number] : all.map(({ entity_number }) => entity_number);
+    const [{ entity_number: first, placed: { position } }] = all;
+    const numbers = count === 1 ? [first] : all.map(({ entity_number }) => entity_number);
     const bounds = now().scene.bounds!;
-    const placesOf = (keys: Iterable<number>) => [...keys].map(number => now().entityOf(number)!.entity).map(({ position: { x, y } }) => [x, y]);
+    const placesOf = (keys: Iterable<number>) => [...keys].map(number => now().entityOf(number)!.placed).map(({ position: { x, y } }) => [x, y]);
     const before = saved();
     const start = placesOf(numbers);
     /** The step changed the build, and one Undo takes all of it back */
@@ -415,7 +415,7 @@ it.each([['one entity', 1], ['all of them in a box', 0]])('turns, moves, copies 
 
     // with nothing selected, Move first takes what is clicked or boxed
     await click(button('Move'));
-    if (count === 1) await clickPicture(now(), [entity.position.x, entity.position.y]);
+    if (count === 1) await clickPicture(now(), [position.x, position.y]);
     else await clickPicture(now(), [bounds.min_x - 1, bounds.min_y - 1], [bounds.max_x + 1, bounds.max_y + 1]);
     expect([...now().selection]).toEqual(numbers);
     expect(saved()).toEqual(before);
@@ -444,7 +444,7 @@ it.each([['one entity', 1], ['all of them in a box', 0]])('turns, moves, copies 
 it('refuses a place where something stands, says why, and keeps the entity in hand', async () => {
     const now = await openCable();
     const before = saved();
-    const { x, y } = now().entities[0].entity.position;
+    const { x, y } = now().entities[0].placed.position;
     await click(button('Add entity'));
     await click(button('Chests'));
     await click(button('Steel chest'));
@@ -552,7 +552,7 @@ it('takes what a part puts in each slot, without a change to the frame', async (
     const Rates = () => { const { rate_view, setRateView } = useEditor(); return <button onClick={() => setRateView('target')}>Rates {rate_view}</button>; };
     const seen: string[] = [];
     const now = await openCable({
-        tabs: [{ kind: 'machine', key: 'effects', label: 'Effects', order: 5, content: ({ entity }) => <>Effects of {entity.entity.name}</> }],
+        tabs: [{ kind: 'machine', key: 'effects', label: 'Effects', order: 5, content: ({ entity }) => <>Effects of {entity.prototype}</> }],
         tables: [{ key: 'speeds', label: 'Speeds', content: () => <table><tbody><tr><td>Table of speeds</td></tr></tbody></table> }],
         register_filters: [{ key: 'fast', label: 'Fast', order: 5, count: ({ entities }) => entities.length, content: () => <>Rows of a part</> }],
         marks: [{ key: 'rate', content: RateMark }],

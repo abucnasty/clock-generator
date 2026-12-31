@@ -8,7 +8,8 @@ import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
 import { itemWayOf } from './itemWay';
 import { machineGridOf } from './machineGrid';
-import { overrideEdit, overridesOf, withoutOverrides } from './overrides';
+import { overridesOf, withoutOverrides, type OverrideName } from './overrides';
+import { stateEdit } from './statements';
 
 const { build: cableBuild, edit_data, factorio_data } = cableLayout(engine);
 const read = (build: LayoutBuild) => layoutForm(build, engine.readLayoutBuild(build, factorio_data));
@@ -17,6 +18,7 @@ const edited = (build: LayoutBuild, edit: LayoutEdit) => {
     if (outcome.kind !== 'edited') throw new Error(JSON.stringify(outcome));
     return outcome.build;
 };
+const overrideEdit = (entity_number: number, name: OverrideName, value: unknown) => stateEdit([entity_number], { [name]: value });
 const entitiesOf = (build: LayoutBuild) => { const form = read(build); return editorEntitiesOf(form._layout!.build, form); };
 const machineOf = (build: LayoutBuild) => entitiesOf(build).find(entity => entity.kind === 'machine')!;
 const stateOf = (build: LayoutBuild) => { const form = read(build); return buildStateOf(form._layout!, form.setpoint, []); };
@@ -48,7 +50,7 @@ it('shows the way of the items through a machine and through an inserter', () =>
 it('counts as an override only a value set in place of a calculated one, and takes it back', () => {
     const build = cableBuild();
     const { entity_number } = machineOf(build);
-    const names = (of: LayoutBuild) => overridesOf(of, machineOf(of)).map(({ name }) => name);
+    const names = (of: LayoutBuild) => overridesOf(machineOf(of)).map(({ name }) => name);
     const others = names(build).filter(name => name !== 'crafting_speed');
     const faster = edited(build, overrideEdit(entity_number, 'crafting_speed', 12.5));
     expect(names(faster)).toEqual([...others, 'crafting_speed']);
@@ -59,7 +61,7 @@ it('counts as an override only a value set in place of a calculated one, and tak
     const smaller = edited(build, overrideEdit(inserter.entity_number, 'override_stack_size', 3));
     const row = entitiesOf(smaller).find(entity => entity.entity_number === inserter.entity_number)!;
     expect(row.row).toMatchObject({ stack_size: 3 });
-    expect(overridesOf(smaller, row).map(({ name }) => name)).toContain('override_stack_size');
+    expect(overridesOf(row).map(({ name }) => name)).toContain('override_stack_size');
 });
 
 it('names what the build still lacks, and says Ready once it has a configuration', () => {
@@ -80,7 +82,7 @@ it('asks for whole copies', () => {
 });
 
 const machinesAt = (places: readonly (readonly [x: number, y: number, recipe?: string])[]) => places.map(([x, y, name = 'iron-gear-wheel'], at) => ({
-    kind: 'machine', id: at + 1, entity_number: at + 1, key: `${at + 1}`, label: `Machine ${at + 1}`, entity: { entity_number: at + 1, name: 'assembling-machine-3', position: { x, y } }, row: { recipe: { name, quality: 'normal' } },
+    kind: 'machine', id: at + 1, entity_number: at + 1, key: `${at + 1}`, label: `Machine ${at + 1}`, placed: { entity_number: at + 1, name: 'assembling-machine-3', position: { x, y } }, row: { recipe: { name, quality: 'normal' } },
 }) as unknown as EditorEntity);
 const linesOf = (entities: readonly EditorEntity[]) => machineGridOf(entities)?.lines.map(({ label, machines }) => [label, machines.map(({ id }) => id).join()]);
 
@@ -115,5 +117,12 @@ it('gives the calculated values of several entities from one build without their
     }
     // of the other one the override stays
     const one = withoutOverrides(changed, [machine]);
-    expect(overridesOf(one, entitiesOf(one).find(entity => entity.entity_number === inserter.entity_number)!).map(({ name }) => name)).toContain('override_stack_size');
+    expect(overridesOf(entitiesOf(one).find(entity => entity.entity_number === inserter.entity_number)!).map(({ name }) => name)).toContain('override_stack_size');
+});
+
+it('states no filter for an inserter whose blueprint has an empty list of them', () => {
+    const build = cableBuild();
+    const { entity_number } = entitiesOf(build).find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!;
+    const emptied = edited(build, setValues([entity_number], { use_filters: true, filters: [] }));
+    expect(entitiesOf(emptied).find(entity => entity.entity_number === entity_number)!.stated).not.toHaveProperty('filters');
 });

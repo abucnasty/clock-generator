@@ -2,7 +2,8 @@ import { Box, Link, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { useEditor } from './editorPart';
 import type { EditorEntity } from './model/entities';
-import { overrideEdit, overrideFieldId, overrideValueOf, type OverrideName } from './model/overrides';
+import { overrideFieldId, overrideValueOf, type OverrideName } from './model/overrides';
+import { stateEdit } from './model/statements';
 import { useTypedStep } from './useTypedStep';
 
 interface OverrideFieldProps<Value extends number | string> {
@@ -23,16 +24,16 @@ interface OverrideFieldProps<Value extends number | string> {
  * override: marked, counted in the head of the settings, and taken back with Reset.
  */
 export function OverrideField<Value extends number | string>({ entity, name, calculated, textOf, accepts = () => true, children }: OverrideFieldProps<Value>) {
-    const { build, edit } = useEditor();
+    const { edit } = useEditor();
     const { joins, endStep } = useTypedStep(name);
-    const set = overrideValueOf(build, entity, name) as Value | undefined;
+    const set = overrideValueOf(entity, name) as Value | undefined;
     // what is in the field and is no value yet, as after it was cleared to type another
     const [draft, setDraft] = useState<{ value: Value | null } | null>(null);
-    const write = (value: Value | undefined) => edit(overrideEdit(entity.entity_number, name, value), joins);
+    const write = (value: Value | undefined) => edit(stateEdit([entity.entity_number], { [name]: value }), joins);
     // a step of its own, also right after typing: Undo gives the typed value back
     const reset = () => {
         setDraft(null);
-        edit(overrideEdit(entity.entity_number, name, undefined));
+        edit(stateEdit([entity.entity_number], { [name]: undefined }));
         endStep();
     };
     const is_set = set !== undefined;
