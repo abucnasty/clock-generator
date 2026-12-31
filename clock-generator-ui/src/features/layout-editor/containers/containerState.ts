@@ -6,7 +6,6 @@ import { entityKindOf } from '@/utils/layoutSizes';
 import type { BlockingRequestRow, CountedSlotFilterRow } from '../model/chestFilters';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
-import { hasSameFootprintParity } from '../model/prototypeParity';
 import { entityRowOf, resolvedFieldOf } from '../model/resolved';
 
 export type ChestEntity = EntityOf<'chest'>;
@@ -339,22 +338,21 @@ export function chestConnectionsOf(
     return { incoming_inserters, incoming_drills, incoming_machines, outgoing_inserters };
 }
 
-/** Chest prototypes that share tile width and height parity with `prototype` in `edit_data`, or `null` if only one exists. */
-export function switchableChestTypesOf(prototype: string, edit_data: EditData | null): readonly string[] | null {
-    const matching = SWITCHABLE_CHEST_PROTOTYPES.filter(option => hasSameFootprintParity(prototype, option, edit_data));
-    const list = matching.includes(prototype) ? matching : [prototype, ...matching];
-    return list.length > 1 ? list : null;
+/** Chest prototypes offered for a known chest prototype, or `null` for unknown/non-chest prototypes. */
+export function switchableChestTypesOf(prototype: string): readonly string[] | null {
+    if (entityKindOf(prototype) !== 'chest') return null;
+    return SWITCHABLE_CHEST_PROTOTYPES.includes(prototype)
+        ? SWITCHABLE_CHEST_PROTOTYPES
+        : [prototype, ...SWITCHABLE_CHEST_PROTOTYPES];
 }
 
-/** True when a chest prototype can be switched to `requester-chest` while staying grid-aligned. */
-export const canSwitchToRequester = (prototype: string, edit_data: EditData | null): boolean =>
+/** True when a chest prototype can be switched to `requester-chest`. */
+export const canSwitchToRequester = (prototype: string): boolean =>
     entityKindOf(prototype) === 'chest'
     && prototype !== 'requester-chest'
-    && prototype !== 'infinity-chest'
-    && hasSameFootprintParity(prototype, 'requester-chest', edit_data);
+    && prototype !== 'infinity-chest';
 
-/** True when a chest prototype can be switched to `infinity-chest` while staying grid-aligned. */
-export const canSwitchToInfinity = (prototype: string, edit_data: EditData | null): boolean =>
+/** True when a chest prototype can be switched to `infinity-chest`. */
+export const canSwitchToInfinity = (prototype: string): boolean =>
     entityKindOf(prototype) === 'chest'
-    && prototype !== 'infinity-chest'
-    && hasSameFootprintParity(prototype, 'infinity-chest', edit_data);
+    && prototype !== 'infinity-chest';

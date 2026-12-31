@@ -14,6 +14,12 @@ export const onGrid = (value: number) => Math.round(value * GRID) / GRID + 0;
 
 export const VEHICLE_TYPES = ["car", "cargo-wagon"];
 
+/** Prototype types that can receive a direct result drop from a drill or a recycler */
+export const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
+
+/** How far into the tile under a drop an entity's box has to reach for the drop to go into it: 12/256 of a tile */
+export const DROP_TILE_REACH = 12 / 256;
+
 /** The tile a point is in, shrunk by this much on each side, is what a box must overlap to stand there */
 const TILE_MARGIN = 0.01;
 
@@ -57,6 +63,22 @@ export function overlapsTile(polygon: readonly Point[], tile: Tile): boolean {
             const along = (points: readonly Point[]) => points.map((pt) => nx * pt.x + ny * pt.y);
             const pa = along(polygon), pb = along(square);
             if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+        }
+    }
+    return true;
+}
+
+/** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
+export function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
+    const x0 = tile.x + reach, y0 = tile.y + reach, x1 = tile.x + 1 - reach, y1 = tile.y + 1 - reach;
+    const square: Point[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    for (const shape of [polygon, square]) {
+        for (let i = 0; i < shape.length; i += 1) {
+            const p = shape[i], q = shape[(i + 1) % shape.length];
+            const nx = q.y - p.y, ny = p.x - q.x;
+            const along = (points: readonly Point[]) => points.map((pt) => nx * pt.x + ny * pt.y);
+            const pa = along(polygon), pb = along(square);
+            if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
         }
     }
     return true;

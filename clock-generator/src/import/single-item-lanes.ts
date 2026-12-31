@@ -4,11 +4,11 @@ import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
 import { endTypeOf, type BuildEntity } from './build-entity';
-import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, resultDropOf, stepFrom, walkBeltLane } from './flows-helpers';
+import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId } from './ids';
 import type { ImportInputs, SingleItemLane } from './outcome';
-import { tileOf, type BeltPiece, type BuildWorld, type Tile } from './world';
+import { resultDropOf, tileOf, type BeltPiece, type BuildWorld, type Tile } from './world';
 
 /**
  * The names of the entities that feed a lane of a belt line, by the line's first piece, where each surely lays single

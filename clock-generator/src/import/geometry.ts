@@ -18,10 +18,10 @@
 import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import { beltLinesOf } from './belt-lines';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
-import { directFeedsOf, resultDropOf } from './flows-helpers';
+import { directFeedsOf } from './flows-helpers';
 import { stocksItems } from './front-end-supply';
 import { collisionBox, endFinderOf, isNumber, reachedFrom, VEHICLE_TYPES } from './inserter-ends';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf } from './world';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, resultDropOf } from './world';
 import { CARDINAL, READ_PICKUP_CASES, beltPathOf, beltPiece, bendLayout, byNumber, dropCase, dropRead, laneEnds, lineAfter, nearLane, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem } from './geometry-paths';
 import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
 
