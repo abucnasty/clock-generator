@@ -284,7 +284,7 @@ it('offers fuel and energy consumption on burners, and keeps a stated fuel reada
     const with_fuel = setEntityAdditions([1], { fuel: itemRef('coal') })(cableBuild(), edit_data);
     if (with_fuel.kind !== 'edited') throw new Error('expected edited');
     await openBuild(with_fuel.build);
-    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inEditor().getByRole('button', { name: /^Machine 1, Copper cable$/ }));
     const stated_fuel_box = await waitFor(() => settingsEl().querySelector('[data-stated-electric-fuel]') as HTMLElement, SLOW);
     expect(stated_fuel_box.textContent).toContain('Coal');
     expect(inSettings().queryByLabelText('Fuel')).toBeNull();
