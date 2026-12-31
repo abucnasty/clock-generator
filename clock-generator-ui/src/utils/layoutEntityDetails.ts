@@ -1,4 +1,4 @@
-import { decodedItemRef, isItemRef, type ItemRef } from 'clock-generator/light';
+import { decodedItemRef, inserterFilterRowStanding, isItemRef, type ItemRef } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { CraftingMachineData } from '../worker/types';
 import type { EntityDetails, EntitySceneInput, PlacedEntity } from './layoutEntityScene';
@@ -7,6 +7,7 @@ import { entityKindOf, moduleSlotsOf } from './layoutSizes';
 import { burnsFuel } from './machinePrototype';
 
 interface NamedItem { name?: string; quality?: string }
+interface FilterRow extends NamedItem { index?: number; comparator?: string }
 /** The record of an entity: what the picture shows of it. A part that a mod wrote otherwise is not here */
 export interface PicturedRecord extends Omit<PlacedEntity, 'name'> {
     prototype: string;
@@ -18,7 +19,7 @@ export interface PicturedRecord extends Omit<PlacedEntity, 'name'> {
     /** By slot, null for an empty one, up to the last module */
     modules?: readonly (NamedItem | null)[];
     use_filters?: boolean;
-    filters?: readonly NamedItem[];
+    filters?: readonly FilterRow[];
     filter_mode?: 'whitelist' | 'blacklist';
     /** Of a chest, or of a pipe, which has the name of a fluid */
     infinity_settings?: { filters?: readonly NamedItem[]; name?: string };
@@ -54,7 +55,12 @@ function ownDetailsOf(entity: PicturedRecord): EntityDetails {
     const { prototype, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
     const kind = entityKindOf(prototype);
     if (kind === 'inserter') {
-        const items = entity.circuit_set?.filters ?? (use_filters === true ? listOf(entity.filters).flatMap(itemOf) : []);
+        const items = entity.circuit_set?.filters ?? (use_filters === true
+            ? [...listOf(entity.filters)].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap(row => {
+                const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
+                return standing.kind === 'counts' ? [standing.item] : [];
+            })
+            : []);
         return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];

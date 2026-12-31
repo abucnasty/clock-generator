@@ -1664,3 +1664,577 @@ it('changes the recipe icon and the filters in the picture together with the Lis
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(shown()).toEqual({ filters: [], in_list: [], idle: 'iron-stick' });
 });
+
+it('preserves non-counting inserter filter rows and slot indexes when editing a counting filter through the page', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('steel-chest', 0.5, 2.5),
+    ]));
+    apply(setValues([1], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    apply(setValues([2], {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [
+            { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+            { index: 4, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+            { index: 5, name: 'copper-plate', quality: 'normal', comparator: '=' },
+        ],
+    }));
+
+    const now = await openBuild(build);
+    await act(async () => { now().select([2]); });
+
+    // Only the counting row appears in the slot bar (2 of 5 slots are taken by non-counting rows, so 3 slots show)
+    expect(inSettings().getByRole('button', { name: 'Filter 1: Copper plate' })).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: /Filter \d+:.*Rare iron/i })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Add filter 3' })).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Add filter 4' })).toBeNull();
+
+    // Blocking rows are shown apart with item, quality, comparator, reason ("stops the clock"), and their own Remove
+    const blocking_box = document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]') as HTMLElement;
+    expect(blocking_box.textContent).toContain('Stops the clock');
+    expect(blocking_box.textContent).toMatch(/iron.?plate/i);
+    expect(blocking_box.textContent).toContain('>= rare');
+    expect(blocking_box.textContent).toContain('Comparator is not = · stops the clock');
+    expect(blocking_box.textContent).toContain('coal');
+    expect(blocking_box.textContent).toContain('= quality-unknown');
+    expect(blocking_box.textContent).toContain('Unknown quality · stops the clock');
+    expect(within(blocking_box).getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
+
+    // Replace counting row -> keeps >=, quality-unknown, index 5, and blacklist
+    await click(inSettings().getByRole('button', { name: /Filter \d+: Copper plate/ }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    const after_replace = [
+        { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+        { index: 5, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ];
+    expect(recordIn(savedBuild(), 2).filters).toEqual(after_replace);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+
+    // Add -> takes lowest free index (1), keeps others untouched; 1 Undo restores
+    await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+    await pickFilterItem('plastic bar', /^Plastic bar$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        ...after_replace,
+        { index: 1, name: 'plastic-bar', quality: 'normal', comparator: '=' },
+    ]);
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).filters).toEqual(after_replace);
+
+    // Reload persists exact rows and check List view matches settings (only steel-plate counts)
+    const afterReload = await reloadPage();
+    expect(recordIn(savedBuild(), 2).filters).toEqual(after_replace);
+    await waitFor(() => expect(inserterOf(afterReload(), 2).row?.filters).toEqual([itemRef('steel-plate')]), SLOW);
+    await clickView('List');
+    await click(within(editorRoot()).getByRole('button', { name: /^Inserters/ }));
+    await waitFor(() => expect(within(editorRoot()).getByRole('table', { name: 'Inserters' })).toBeTruthy(), SLOW);
+    const inserters_table = within(editorRoot()).getByRole('table', { name: 'Inserters' });
+    expect(inserters_table.textContent).toContain('Blacklist');
+    await clickView('Layout');
+
+    // Remove counting row -> blocking rows remain, panel says it stops the clock (never "automatic filters for the clock"), and Use automatic filters stays offered
+    await act(async () => { afterReload().select([2]); });
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Steel plate' }));
+    const clear_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(clear_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+    ]);
+    expect(inSettings().getByText(/Stops the clock until the filter rows below are removed or replaced\./i)).toBeTruthy();
+    expect(inSettings().queryByText(/Automatic filters for the clock/i)).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Use automatic filters' })).toBeTruthy();
+
+    // Use automatic filters removes ALL rows (including non-counting) and mode; 1 Undo restores them
+    await click(inSettings().getByRole('button', { name: 'Use automatic filters' }));
+    expect(recordIn(savedBuild(), 2)).not.toHaveProperty('filters');
+    expect(recordIn(savedBuild(), 2)).not.toHaveProperty('use_filters');
+    expect(recordIn(savedBuild(), 2)).not.toHaveProperty('filter_mode');
+    await act(async () => { afterReload().undo(); });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+    ]);
+});
+
+it('handles many inserters with non-counting rows, a full inserter, and unanswered/answered circuit-set inserters', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    const xs = [0, 4, 8, 12];
+    apply(placeEntities(xs.flatMap(x => [
+        at('infinity-chest', x + 0.5, 0.5),
+        at('stack-inserter', x + 0.5, 1.5, { direction: 0 }),
+        at('steel-chest', x + 0.5, 2.5),
+    ])));
+    apply(setValues([1, 4, 7, 10], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    // Entity 2: ordinary, counting [iron-plate] at index 4 + ignored >= at index 2
+    apply(setValues([2], {
+        use_filters: true,
+        filters: [
+            { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+            { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        ],
+    }));
+    // Entity 5: ordinary, full (5 rows: counting [iron-plate] + 4 ignored)
+    apply(setValues([5], {
+        use_filters: true,
+        filters: [
+            { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+            { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+            { index: 3, name: 'stone', quality: 'quality-unknown', comparator: '=' },
+            { index: 4, comparator: '=' },
+            { index: 5, name: 'wood', quality: 'epic', comparator: '<' },
+        ],
+    }));
+    // Entity 8: unanswered circuit-set with counting [iron-plate] + ignored >= (shown WITHOUT Remove)
+    apply(setValues([8], {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [
+            { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+            { index: 3, name: 'stone', quality: 'rare', comparator: '>=' },
+        ],
+    }));
+    build = withCircuits(build, 8, ['filters']);
+    // Entity 11: ordinary, different counting [copper-plate] + no ignored rows
+    apply(setValues([11], {
+        use_filters: true,
+        filters: [{ index: 3, name: 'copper-plate', quality: 'normal', comparator: '=' }],
+    }));
+
+    const now = await openBuild(build);
+
+    // Unanswered circuit-set inserter 8 shows blueprint blocking row WITH reason ("stops the clock") and WITHOUT Remove
+    await act(async () => { now().select([8]); });
+    const wired_blocking = document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]') as HTMLElement;
+    expect(wired_blocking.textContent).toContain('>= rare');
+    expect(wired_blocking.textContent).toContain('Comparator is not = · stops the clock');
+    expect(within(wired_blocking).queryByRole('button', { name: 'Remove' })).toBeNull();
+
+    // Multi-select [2, 5, 8]: same counting [iron-plate], all 3 stop the clock and entity 5 also has an empty row
+    await act(async () => { now().select([2, 5, 8]); });
+    expect(document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]')?.textContent)
+        .toBe('3 inserters have filter rows that stop the clock. Remove or replace them to solve.');
+    expect(document.getElementById('layout-settings')?.querySelector('[data-ignored-inserter-filters]')?.textContent)
+        .toBe('1 inserter has empty filter rows that do not count.');
+
+    // Adding a filter is refused naming the full inserter (Inserter 2 = entity 5), leaving all 3 unchanged
+    const snap_before = structuredClone(savedBuild().entities.filter(e => [2, 5, 8].includes(e.entity_number)));
+    expect(inSettings().queryByRole('button', { name: 'Add filter 2' })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Filter 1: Iron plate' })).toBeTruthy();
+    expect(savedBuild().entities.filter(e => [2, 5, 8].includes(e.entity_number))).toEqual(snap_before);
+
+    // Replace counting filter across [2, 5, 8] -> succeeds, keeps kept rows on 2 & 5, leaves blueprint untouched on circuit 8
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Iron plate' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect((recordIn(savedBuild(), 5).filters as unknown[])[0]).toEqual({ index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' });
+    expect(recordIn(savedBuild(), 5).filters).toHaveLength(5);
+    expect(recordIn(savedBuild(), 8).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 3, name: 'stone', quality: 'rare', comparator: '>=' },
+    ]);
+    expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: [itemRef('steel-plate')] });
+
+    // Once circuit 8 is answered, only 2 of the 3 inserters report blocking rows
+    await waitFor(() => expect(now().facts.circuit_filters.get(8)).toBe(true), SLOW);
+    expect(document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]')?.textContent)
+        .toBe('2 inserters have filter rows that stop the clock. Remove or replace them to solve.');
+
+    // Answered circuit 8 alone hides blueprint blocking/ignored row warnings
+    await act(async () => { now().select([8]); });
+    expect(document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]')).toBeNull();
+    expect(document.getElementById('layout-settings')?.querySelector('[data-ignored-inserter-filters]')).toBeNull();
+
+    // Mixed selection [2, 11]: choosing item replaces counting rows only, keeping ignored >= on 2
+    await act(async () => { now().select([2, 11]); });
+    expect(inSettings().getByText(/Different values across 2 inserters/)).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('plastic bar', /^Plastic bar$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'plastic-bar', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 11).filters).toEqual([
+        { index: 3, name: 'plastic-bar', quality: 'normal', comparator: '=' },
+    ]);
+
+    // 1 Undo restores [2, 11], and reload persists
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 11).filters).toEqual([
+        { index: 3, name: 'copper-plate', quality: 'normal', comparator: '=' },
+    ]);
+    await reloadPage();
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+        { index: 4, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+});
+
+it('keeps editing by item when two inserters hold the same counting filters in different slot orders', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('steel-chest', 0.5, 2.5),
+        at('infinity-chest', 4.5, 0.5),
+        at('stack-inserter', 4.5, 1.5, { direction: 0 }),
+        at('steel-chest', 4.5, 2.5),
+    ]));
+    apply(setValues([1, 4], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    // Entity 2 has iron-plate at index 1; entity 5 has iron-plate at index 4
+    apply(setValues([2], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }],
+    }));
+    apply(setValues([5], {
+        use_filters: true,
+        filters: [{ index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' }],
+    }));
+
+    const now = await openBuild(build);
+    await act(async () => { now().select([2, 5]); });
+
+    // Add copper-plate -> lands at index 2 on entity 2 and index 1 on entity 5 (different index orders!)
+    await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+    await pickFilterItem('copper plate', /^Copper plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'copper-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // Panel still treats them as the same counting filters (NOT "Different values") and shows both slots
+    expect(inSettings().queryByText(/Different values/)).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Filter 1: Iron plate' })).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Filter 2: Copper plate' })).toBeTruthy();
+
+    // Replacing copper-plate with steel-plate keeps iron-plate at index 1 on entity 2 and index 4 on entity 5
+    await click(inSettings().getByRole('button', { name: 'Filter 2: Copper plate' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // Removing steel-plate leaves iron-plate at index 1 on entity 2 and index 4 on entity 5
+    await click(inSettings().getByRole('button', { name: 'Filter 2: Steel plate' }));
+    const picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // One Undo restores steel-plate at index 2 on entity 2 and index 1 on entity 5
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+});
+
+it('blocks Generate for a >= filter row until removed, keeps Block list mode and avoids writing inferred items, refuses losing a 5th inferred item, skips no-op Undo, caps multi-inserter slots, and shrinks multi Hand size label', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // 1 & 2: infinity-chest (iron-plate, copper-plate) -> stack-inserter (2) -> steel-chest
+    // with Block list, = iron-plate, >= copper-plate
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('steel-chest', 0.5, 2.5),
+        // 3: infinity-chest with 5 loader ingredients -> stack-inserter (5) -> assembling-machine-3 (loader), with 1 kept empty row
+        at('infinity-chest', 6.5, 0.5),
+        at('stack-inserter', 6.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 6.5, 3.5),
+        // 4: infinity-chest (iron-plate only) -> stack-inserter (8) -> steel-chest (no kept rows)
+        at('infinity-chest', 12.5, 0.5),
+        at('stack-inserter', 12.5, 1.5, { direction: 0 }),
+        at('steel-chest', 12.5, 2.5),
+        // 5 & 6: two inserters with copper-plate and 2/1 kept rows
+        at('infinity-chest', 18.5, 0.5),
+        at('stack-inserter', 18.5, 1.5, { direction: 0 }),
+        at('steel-chest', 18.5, 2.5),
+        at('infinity-chest', 22.5, 0.5),
+        at('stack-inserter', 22.5, 1.5, { direction: 0 }),
+        at('steel-chest', 22.5, 2.5),
+    ]));
+    apply(setValues([1], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'copper-plate', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([2], {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [
+            { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+            { index: 2, name: 'copper-plate', quality: 'rare', comparator: '>=' },
+        ],
+    }));
+    apply(setValues([4], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'inserter', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'electronic-circuit', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 3, name: 'iron-gear-wheel', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 4, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 5, name: 'transport-belt', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([6], { recipe: 'loader' }));
+    apply(setValues([5], {
+        use_filters: true,
+        filter_mode: 'whitelist',
+        filters: [{ index: 1, comparator: '=' }],
+    }));
+    apply(setValues([7, 10, 13], {
+        infinity_settings: {
+            filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([11], {
+        use_filters: true,
+        filters: [
+            { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' },
+            { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+            { index: 3, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+        ],
+    }));
+    apply(setValues([14], {
+        use_filters: true,
+        filters: [
+            { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' },
+            { index: 2, comparator: '=' },
+        ],
+    }));
+
+    const now = await openBuild(build);
+
+    // Generate is blocked while >= copper-plate is present, and panel says it stops the clock
+    await act(async () => { now().select([2]); });
+    expect((header().getByRole('button', { name: 'Generate' }) as HTMLButtonElement).disabled).toBe(true);
+    const block_box = document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]') as HTMLElement;
+    expect(block_box.textContent).toContain('Stops the clock');
+    expect(block_box.textContent).toContain('>= rare');
+
+    // Remove = iron-plate -> Block list stays shown & pressed; choosing an item writes ONLY that item, never inferred items
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Iron plate' }));
+    const iron_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(iron_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 2)).toMatchObject({
+        filter_mode: 'blacklist',
+        filters: [{ index: 2, name: 'copper-plate', quality: 'rare', comparator: '>=' }],
+    });
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+    expect(inSettings().getByText(/Stops the clock until the filter row below is removed or replaced\./i)).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 2, name: 'copper-plate', quality: 'rare', comparator: '>=' },
+        { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+
+    // Remove >= copper-plate -> clears the blocking cause (only = steel-plate remains on entity 2)
+    await click(within(document.getElementById('layout-settings')?.querySelector('[data-blocking-inserter-filters]') as HTMLElement).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(now().facts.blockers.paste_causes.filter(c => c.entity_number === 2)).toEqual([]), SLOW);
+
+    // Five inferred items beside one kept empty row: replacing slot 1 refuses (drops none), removing slot 1 keeps the 5th
+    await act(async () => { now().select([5]); });
+    const snap_5 = structuredClone(recordIn(savedBuild(), 5));
+    const undo_before_refusal = now().can_undo;
+    await click(inSettings().getByRole('button', { name: /Filter 1:.*\(auto\)/ }));
+    await pickFilterItem('plastic bar', /^Plastic bar$/i);
+    expect(screen.getAllByText(/does not have enough free filter slots/i).length).toBeGreaterThan(0);
+    expect(recordIn(savedBuild(), 5)).toEqual(snap_5);
+    expect(now().can_undo).toBe(undo_before_refusal);
+
+    await click(inSettings().getByRole('button', { name: /Filter 1:.*\(auto\)/ }));
+    const auto_rm_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(auto_rm_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 5).filters).toHaveLength(5);
+    expect((recordIn(savedBuild(), 5).filters as { name?: string }[]).some(row => row.name === 'transport-belt')).toBe(true);
+
+    // Clearing the only automatic item without kept rows makes NO edit and NO Undo step
+    await act(async () => { now().select([8]); });
+    const build_before_noop = now().build;
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Iron plate (auto)' }));
+    const noop_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(noop_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(now().build).toBe(build_before_noop);
+
+    // Many inserters [11, 14]: only 3 slots shown (2 free on entity 11), and Hand size label is shrunk
+    await act(async () => { now().select([11, 14]); });
+    expect(inSettings().getByRole('button', { name: 'Filter 1: Copper plate' })).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Add filter 3' })).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Add filter 4' })).toBeNull();
+    const hand_label = inSettings().getByText('Hand size', { selector: 'label' });
+    expect(hand_label.getAttribute('data-shrink')).toBe('true');
+});
+
+it('handles unanswered circuit inserter rules through the page: Block list excludes nothing inferred, 6-item replace refused, clearing sole auto item saves [], and Clear filters answers [] on kept >= row', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Case A: electronic-circuit assembler fed by unanswered circuit-set blacklist inserter (2) with only >= rare coal
+    // Case B: fusion-reactor-equipment assembler fed by unanswered circuit-set allow-list inserter (5) with no saved rows and all 6 ingredients
+    // Case C: iron-gear-wheel assembler fed by unanswered circuit-set allow-list inserter (8) with only iron-plate supplied
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 0.5, 3.5),
+        at('infinity-chest', 8.5, 0.5),
+        at('stack-inserter', 8.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 8.5, 3.5),
+        at('infinity-chest', 16.5, 0.5),
+        at('stack-inserter', 16.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 16.5, 3.5),
+    ]));
+    apply(setValues([1], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'copper-cable', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([2], {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }],
+    }));
+    apply(setValues([3], { recipe: 'electronic-circuit' }));
+    apply(setValues([4], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'fission-reactor-equipment', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'fusion-power-cell', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 3, name: 'tungsten-plate', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 4, name: 'carbon-fiber', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 5, name: 'supercapacitor', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 6, name: 'quantum-processor', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([6], { recipe: 'fusion-reactor-equipment' }));
+    apply(setValues([7], {
+        infinity_settings: {
+            filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([8], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }],
+    }));
+    apply(setValues([9], { recipe: 'iron-gear-wheel' }));
+    build = withCircuits(build, 2, ['filters']);
+    build = withCircuits(build, 5, ['filters']);
+    build = withCircuits(build, 8, ['filters']);
+
+    const now = await openBuild(build);
+
+    // Case A: Block list visible and pressed, Clear filters directly answers [], Undo restores null, picking steel-plate writes ONLY steel-plate
+    await act(async () => { now().select([2]); });
+    expect(document.getElementById('layout-settings')?.querySelector('[data-unused-field="filter_mode"]')).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: [] });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: null });
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: [itemRef('steel-plate')] });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+
+    // Case B: replacing automatic slot 1 with 6 inferred ingredients is refused without dropping items or changing circuit_set.filters
+    await act(async () => { now().select([5]); });
+    const undo_before = now().can_undo;
+    const snap_5 = structuredClone(recordIn(savedBuild(), 5));
+    await click(inSettings().getByRole('button', { name: /Filter 1:.*\(auto\)/ }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(screen.getAllByText(/does not have enough free filter slots/i).length).toBeGreaterThan(0);
+    expect(recordIn(savedBuild(), 5)).toEqual(snap_5);
+    expect(recordIn(savedBuild(), 5).circuit_set).toEqual({ filters: null });
+    expect(now().can_undo).toBe(undo_before);
+
+    // Case C: clearing the sole automatic iron-plate slot saves [], keeps >= rare coal, clears filter-comparator blocker, and Undo restores null
+    await act(async () => { now().select([8]); });
+    expect(now().facts.blockers.paste_causes.some(c => c.entity_number === 8 && c.code === 'filter-comparator')).toBe(true);
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Iron plate (auto)' }));
+    const clear_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(clear_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: [] });
+    expect(recordIn(savedBuild(), 8).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    await waitFor(() => expect(now().facts.blockers.paste_causes.filter(c => c.entity_number === 8)).toEqual([]), SLOW);
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: null });
+});

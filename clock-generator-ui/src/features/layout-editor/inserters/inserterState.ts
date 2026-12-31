@@ -1,4 +1,4 @@
-import { editInOneStep, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
+import { sameItem, type ItemRef } from 'clock-generator/light';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editableRule } from '@/utils/enableControlDraft';
@@ -7,16 +7,13 @@ import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import type { IgnoredInserterFilterRow } from '../model/inserterFilters';
 import { isAutoEnableRule } from '../model/overrides';
 import { entityRowOf, resolvedFieldOf } from '../model/resolved';
-import { stateEdit } from '../model/statements';
 
 export type InserterEntity = EntityOf<'inserter'>;
 export type Quality = MachineFormData['quality'];
 export type FrontEndSupply = NonNullable<InserterEntity['stated']['front_end_supply']>;
-
-/** All supported inserter prototypes have 5 filter slots. */
-export const MAX_INSERTER_FILTERS = 5;
 
 /** The active enable rule override on an inserter; `undefined` when unset or stored as `AUTO`. */
 export function effectiveRuleOf(entity: InserterEntity): EnableControlOverride | undefined {
@@ -68,11 +65,15 @@ export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts
     });
 
 /** Whether a stated field on an inserter currently has no effect and should be shown as unused with Remove. */
-export function unusedInserterFieldsOf(entity: InserterEntity, facts: BuildFacts): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
+export function unusedInserterFieldsOf(
+    entity: InserterEntity,
+    facts: BuildFacts,
+    has_any_filter_row = false,
+): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
     const current = facts.read_state === 'current';
     const row = inserterRowOf(entity, facts);
     const front_active = row !== null && isFrontPickup(row.source);
-    const has_filters = (entity.stated.filters?.length ?? 0) > 0;
+    const has_filters = (entity.stated.filters?.length ?? 0) > 0 || has_any_filter_row;
     return {
         front_end_supply: entity.stated.front_end_supply !== undefined && (resolvedFieldOf(entity, facts, 'front_end_supply').state === 'unused' || (current && !front_active)),
         filter_mode: entity.stated.filter_mode !== undefined && !has_filters,
@@ -91,16 +92,34 @@ export function ruleCopySourcesOf(all_entities: readonly EditorEntity[], exclude
     return sources;
 }
 
-/** Stated filter list for comparison across inserters, keeping `undefined` (unset) distinct from `[]` (no filter). */
-export const statedFiltersOf = (entity: InserterEntity): readonly ItemRef[] | undefined => entity.stated.filters;
+/**
+ * Compares inserter filter lists by item, quality, and multiplicity independent of slot order,
+ * keeping `undefined` (unset) distinct from `[]` (explicitly empty) and retaining the first list's display order.
+ */
+export function sharedFilters(
+    entities: readonly InserterEntity[],
+): { kind: 'same'; value: readonly ItemRef[] | undefined } | { kind: 'mixed' } {
+    const keyOf = (items: readonly ItemRef[] | undefined): string => {
+        if (items === undefined) return 'undefined';
+        return JSON.stringify(items.map(item => `${item.name}\0${item.quality}`).sort());
+    };
+    const first = entities[0].stated.filters;
+    const first_key = keyOf(first);
+    for (let index = 1; index < entities.length; index++) {
+        if (keyOf(entities[index].stated.filters) !== first_key) return { kind: 'mixed' };
+    }
+    return { kind: 'same', value: first };
+}
 
 /** True when an inserter explicitly states no filters (`[]`), distinct from unset (`undefined`). */
 export const isStatedNoFilters = (entity: InserterEntity): boolean =>
     entity.stated.filters !== undefined && entity.stated.filters.length === 0;
 
-/** Normalized filter mode for comparison across inserters (only meaningful when explicit filter items exist). */
-export const activeFilterModeOf = (entity: InserterEntity): 'whitelist' | 'blacklist' | null =>
-    (entity.stated.filters?.length ?? 0) === 0 ? null : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
+/** Normalized filter mode for comparison across inserters (meaningful whenever any filter row is in force). */
+export const activeFilterModeOf = (entity: InserterEntity, has_any_row = false): 'whitelist' | 'blacklist' | null =>
+    (entity.stated.filters?.length ?? 0) === 0 && !has_any_row
+        ? null
+        : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
 
 /** Editable rule comparison key across inserters (`undefined` for Auto). */
 export const comparableRuleOf = (entity: InserterEntity): EnableControlOverride | undefined => editableRule(effectiveRuleOf(entity));
@@ -127,30 +146,23 @@ export function effectiveMovedItemsOf(filters: readonly ItemRef[] | undefined, f
     return inferred.filter(item => !explicit.some(entry => sameItem(entry, item)));
 }
 
-/**
- * Single-step edit for setting or clearing inserter filter items.
- * Non-empty item edits never write `filter_mode` (single or bulk, ordinary or circuit-controlled).
- * Clearing all items clears `filter_mode` only on ordinary inserters (returning to Automatic) while
- * leaving each circuit-controlled inserter's independent blueprint `filter_mode` intact.
- */
-export function editInserterFilters(
-    entities: readonly InserterEntity[],
-    facts: Pick<BuildFacts, 'circuit_filters'>,
-    next: readonly ItemRef[] | undefined,
-): LayoutEdit {
-    const cleaned = next?.filter(Boolean);
-    if (cleaned && cleaned.length > 0) {
-        return stateEdit(entities.map(entity => entity.entity_number), { filters: cleaned });
+/** How many times `items[slot]` appeared strictly before `slot` (for item-based bulk edits). */
+export function filterItemOccurrence(items: readonly ItemRef[], slot: number): number {
+    const target = items[slot];
+    let count = 0;
+    for (let i = 0; i < slot; i++) {
+        if (sameItem(items[i], target)) count += 1;
     }
-    const ordinary_numbers: number[] = [];
-    const circuit_numbers: number[] = [];
-    for (const entity of entities) {
-        if (facts.circuit_filters.has(entity.entity_number)) circuit_numbers.push(entity.entity_number);
-        else ordinary_numbers.push(entity.entity_number);
-    }
-    const edits = [
-        ...(ordinary_numbers.length > 0 ? [stateEdit(ordinary_numbers, { filters: [], filter_mode: undefined })] : []),
-        ...(circuit_numbers.length > 0 ? [stateEdit(circuit_numbers, { filters: [] })] : []),
-    ];
-    return edits.length === 1 ? edits[0] : editInOneStep(edits);
+    return count;
+}
+
+/** Human-readable detail and engine reason for a non-counting inserter filter row. */
+export function ignoredInserterFilterDetails(entry: IgnoredInserterFilterRow): { detail: string; reason: string } {
+    const detail = `${entry.comparator} ${entry.quality}`;
+    const reason = entry.reason === 'no-item'
+        ? 'No item · not counted'
+        : entry.reason === 'quality'
+            ? 'Unknown quality · stops the clock'
+            : 'Comparator is not = · stops the clock';
+    return { detail, reason };
 }

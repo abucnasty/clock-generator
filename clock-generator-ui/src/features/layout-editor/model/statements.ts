@@ -1,6 +1,7 @@
 import {
     decodedItemRef,
     editInOneStep,
+    inserterFilterRowStanding,
     isItemQuality,
     requestRowStanding,
     setEntityAdditions,
@@ -192,7 +193,12 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     ore: besideItem('ore'),
     filters: {
         read: ({ use_filters, filters = [], circuit_set }) => {
-            const held = use_filters === true ? filters.flatMap(itemOf) : [];
+            const held = use_filters === true
+                ? [...filters].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap(row => {
+                    const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
+                    return standing.kind === 'counts' ? [standing.item] : [];
+                })
+                : [];
             return circuit_set?.filters ?? (held.length === 0 ? undefined : held);
         },
         write: (value, { circuit_set }) => circuit_set?.filters !== undefined ? { additions: { filters: value && [...value] } }
