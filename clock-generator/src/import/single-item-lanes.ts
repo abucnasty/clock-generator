@@ -3,7 +3,7 @@ import type { BeltConfig } from '../config';
 import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
-import { buildEntitiesOf, endTypeOf, type EntityInput } from './build-entity';
+import { endTypeOf, type BuildEntity } from './build-entity';
 import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, resultDropOf, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId } from './ids';
@@ -19,8 +19,7 @@ export type SingleItemFeeders = (line: number, lane: 1 | 2) => readonly string[]
 interface Feeds { names: Set<string>; uncertain: boolean }
 
 /** Reads the whole blueprint: a section of it no longer shows what the rest puts onto its lanes */
-export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, EntityInput>, data: FactorioData): SingleItemFeeders {
-    const reads = buildEntitiesOf(world, entities.values());
+export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, BuildEntity>, data: FactorioData): SingleItemFeeders {
     const feeds_at = new Map<string, Feeds>();
     const feed = (piece: BeltPiece, lanes: readonly number[], name: string | null) => {
         for (const lane of lanes) {
@@ -59,7 +58,7 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
             const certain = lane !== undefined && lane === world.laneOfDrop(result, receiver, true)?.line;
             feed(receiver, certain ? [lane] : PHYSICAL_LANES, certain && drill?.drops_full_belt_stacks !== true ? name : null);
         }
-        if (!entity.placed || !CARDINAL.includes(direction) || (world.piece(entity.entity_number)?.end ?? endTypeOf(reads.get(entity.entity_number))) !== 'output') continue;
+        if (!entity.placed || !CARDINAL.includes(direction) || (world.piece(entity.entity_number)?.end ?? endTypeOf(entities.get(entity.entity_number))) !== 'output') continue;
         const ends = loaderEndsOf(world, entity);
         const front = ends && world.piece(world.entityAt(stepFrom(ends.front, direction))?.entity_number ?? 0);
         if (front) feed(front, loaderDropLanes(front, direction), (own(data.loader, name)?.max_belt_stack_size ?? 1) <= 1 ? name : null);

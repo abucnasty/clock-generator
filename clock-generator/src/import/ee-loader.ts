@@ -1,5 +1,5 @@
 import { EDITOR_LOADER } from "../entities/record/kinds";
-import { buildEntitiesOf, endTypeOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
+import { endTypeOf, ofKind, type BuildEntity } from "./build-entity";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import { tileOf, turnedVector, type BuildWorld, type PlacedEntity } from "./world";
 
@@ -8,10 +8,9 @@ import { tileOf, turnedVector, type BuildWorld, type PlacedEntity } from "./worl
  * mirrored into a hidden chest. Only the common item is evidence here. Keep the
  * loader out of the physical graph, which models a separate chest and belt end.
  */
-export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, EntityInput>) {
+export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, BuildEntity>) {
     const items = new Map<number, string>();
-    const reads = buildEntitiesOf(world, entities.values());
-    if (![...reads.values()].some(e => e.prototype === EDITOR_LOADER)) return items;
+    if (![...entities.values()].some(e => e.prototype === EDITOR_LOADER)) return items;
     const lines = new Map<number, BeltLine>();
     for (const line of geometry.lines) for (const n of line.pieces) lines.set(n, line);
     const drops = new Set(geometry.drops.map(d => d.piece));
@@ -20,7 +19,7 @@ export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, en
     const sources = new Map<BeltLine, { loader: BuildEntity; start: PlacedEntity } | null>();
     const occupied = new Set<string>();
     const overlaps = new Set<string>();
-    for (const e of reads.values()) {
+    for (const e of entities.values()) {
         const { x, y } = e.position;
         const key = `${x},${y}`;
         if (occupied.has(key)) overlaps.add(key);

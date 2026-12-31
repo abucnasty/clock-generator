@@ -14,7 +14,7 @@ import { compareItems, isItemRef, ItemSet, type ItemRef } from "../data/item-ref
  * The base order is the entity number: the blueprint keeps no other. A belt id belongs to one line, in the order of
  * the line's smallest piece number. The ids are final only when no question of the flows is open.
  */
-import { buildEntitiesOf, ofKind, type EntityInput } from "./build-entity";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BuildFlows, LaneFlow } from "./flows-helpers";
 import type { BuildGeometry, BeltLine } from "./geometry-paths";
 import type { BuildWorld, PlacedEntity } from "./world";
@@ -169,7 +169,7 @@ export function numbersMachine(row: IdsMachineData): boolean {
  */
 export function idsOf(
     world: BuildWorld,
-    entities: readonly EntityInput[],
+    entities: readonly BuildEntity[],
     geometry: BuildGeometry,
     flows: BuildFlows,
     data: IdsData,
@@ -192,13 +192,13 @@ const areNumbers = (value: unknown): boolean => Array.isArray(value) && value.ev
 const areItems = (value: unknown): boolean => Array.isArray(value) && value.every(isItemRef);
 const isEnd = (value: unknown): boolean => value === null || value === undefined || (isRecord(value) && isNumber(value.entity_number) && (value.target === "machine" || value.target === "belt" || value.target === "chest"));
 
-type Sound = { world: BuildWorld; entities: EntityInput[]; geometry: BuildGeometry; flows: BuildFlows; data: IdsData; skipped: IdsProblem[] };
+type Sound = { world: BuildWorld; entities: BuildEntity[]; geometry: BuildGeometry; flows: BuildFlows; data: IdsData; skipped: IdsProblem[] };
 
 /**
  * The input with each malformed entry of a list left out and listed (`bad-entry`, the list's name and the entity number
  * where it has one), or the problems alone where an argument is missing or is no record or list (`bad-input`).
  */
-function soundOf(world: BuildWorld, entities: readonly EntityInput[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): Sound | { problems: IdsProblem[] } {
+function soundOf(world: BuildWorld, entities: readonly BuildEntity[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): Sound | { problems: IdsProblem[] } {
     const missing: IdsProblem[] = [];
     const need = (ok: boolean, name: string) => {
         if (!ok) missing.push({ code: "bad-input", name });
@@ -241,11 +241,11 @@ function soundOf(world: BuildWorld, entities: readonly EntityInput[], geometry: 
     return { world: clean_world, entities: clean_entities, geometry: clean_geometry, flows: clean_flows, data: clean_data, skipped };
 }
 
-function numbered(world: BuildWorld, entities: readonly EntityInput[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): BuildIds {
+function numbered(world: BuildWorld, entities: readonly BuildEntity[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): BuildIds {
     const problems: IdsProblem[] = [];
     const differences: IdsDifference[] = [];
     const placed: PlacedEntity[] = [...world.entities].sort((a, b) => a.entity_number - b.entity_number);
-    const by_number = buildEntitiesOf(world, entities);
+    const by_number = entitiesByNumber(entities);
     const hasRecipe = (entity_number: number): boolean => {
         const recipe = ofKind(by_number.get(entity_number), "machine")?.recipe;
         return typeof recipe === "string" && recipe !== "";

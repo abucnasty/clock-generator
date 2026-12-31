@@ -72,13 +72,22 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 ## From and to the import
 
 `storedBuildOfPaste` in `src/stored-build/of-paste.ts` makes the build of a pasted blueprint, with the answers of the user in the records.
-`readStoredBuild` in `src/stored-build/read.ts` gives the rows, the questions and the configuration of a saved build. It has no rules of its own:
+`readStoredBuild` in `src/stored-build/read.ts` gives the rows, the questions and the configuration of a saved build.
 
-1. It writes the blueprint again from the records and reads it with the decoder of a paste. All defaults and refusals are those of
-   the paste, and a wrong value comes back from `blueprint_rest`.
-2. It puts the flags of `circuit_set` back that the import reads.
-3. It gives the import what the user stated, as the tables of `src/layout-build/additions.ts`, and the row numbers. The rules are in
-   [Builds of the Layout view](layout-build.md).
+A paste and a saved build take one way, in `src/resolve/`:
+
+1. `sourceOfPaste` and `sourceOfBuild` in `source.ts` give the entities. A record keeps the
+   keys of the game, so `readEntity` of the decoder reads the settings of one record at a time, with the defaults and refusals of a paste.
+   A wrong value comes back from `blueprint_rest`. No blueprint is made.
+2. `toEntity` makes each of them a `BuildEntity`: an entity by its kind, with only what the import reads. What circuits set comes from
+   `control_behavior` and the wires in a paste, and from `circuit_set` in a record.
+3. `contextOf` in `resolve.ts` puts in the recipes that the user chose where a circuit sets one, and places the entities.
+4. `resolve` calculates the rows with what the user stated, and cuts the section.
+
+`importBlueprint` and `readStoredBuild` both calculate their rows with these two. The build of the engine fails where a step of the
+import calls `src/resolve/`, or where that folder knows the reader of saved builds or the entry of the import (`checkResolve` in
+`scripts/engine-boundaries.js`). It does not stop the reader of saved builds from calling a step directly: do not do that for rows. `src/layout-build/read.ts` gives `resolve` what the records state, and puts
+on the rows what the import does not take as an input. The rules are in [Builds of the Layout view](layout-build.md).
 
 A saved build gives what its paste gave, but for these:
 
@@ -93,14 +102,8 @@ A saved build gives what its paste gave, but for these:
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 
-`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. Every step of the import takes
-both `BuildEntity` and `BlueprintEntityRead` (`EntityInput`) and works with `BuildEntity` alone:
-
-- Each step with a `BuildWorld` calls `buildEntitiesOf` at its start (`labsRefused` forwards its input to `geometryOf`).
-- Steps without a world (`assembleWhole`, `siloBlockersOf`, `withSlotsBehindRedBarBlocked`, `buildImportSpeeds`, and `cutLaneRoles`,
-  `suppliedCutLanes` and `sinkItemsOf` in `parts.ts`) project with `byKind` from the game data's prototype types. `resolveInserterFilters`
-  uses `isBuildEntity`.
-- `world.ts` has no import, because the light entry loads it. It reads `name` or `prototype` itself.
+The steps of the import take `BuildEntity` of `src/import/build-entity.ts`. `world.ts` has no import, because the light entry loads it.
+It reads `name` or `prototype` itself.
 
 A step reads a setting with `ofKind`, which names the kinds that have it. If the import has to read one more setting of a kind, add it to
 `OF_KIND` there and to the record of the kind. Else the step finds nothing, and no error says so. A key that the game does not write
@@ -122,7 +125,7 @@ for a kind, such as `recipe` on a chest, is not read.
 - Each entity has a number of its own. Wires, couplings of wagons, schedules and the section name only entities that the build has.
 - A combinator or a circuit wire is refused.
 
-`readBlueprint` in `src/blueprint-io/blueprint.ts` makes the head from a blueprint, and `writtenBlueprint` is the way back. A wrong row
+`readBlueprint` in `src/blueprint-io/blueprint.ts` makes the head from a blueprint, and `writtenHead` is the way back. A wrong row
 of a list goes to `blueprint_rest`, and the good rows stay in the head. A reference to an entity that is not there is left out, also in a
 wrong row, because a new entity could get its number later. `wrong` names each of these, and `repeated` has each entity with the number of
 an earlier one.
@@ -183,7 +186,7 @@ any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.j
 | `src/entities/record/` | What all kinds share: the common fields, the words to describe a kind, and the refusals |
 | `src/entities/<kind>/record.ts` | One kind |
 | `src/entities/record/kinds.ts`, `all.ts` | Which entity is of which kind, without Zod, and the records of all kinds |
-| `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenBlueprint` for all else. No code here reads a setting of one kind |
+| `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenHead` for all else. No code here reads a setting of one kind |
 | `src/build/` | The format, and `readBuild` for a whole saved build. Its JSON is the build itself. `readHead` checks the head, and `readRecord` one record |
 | `src/build/edits/` | The edits. They can also import four files of `src/import/`: `belt-lines.ts`, `inserter-ends.ts`, `outcome.ts` and `world.ts` |
 

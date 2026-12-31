@@ -8,7 +8,7 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
-import { buildEntitiesOf, endTypeOf, type EntityInput } from "./build-entity";
+import { endTypeOf, type BuildEntity } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
@@ -45,7 +45,7 @@ export const drillTargetRow = (target: DrillTargetId): MiningDrillConfig["target
 interface DrillBeltParts {
     world: BuildWorld;
     geometry: BuildGeometry;
-    entity_of: ReadonlyMap<number, EntityInput>;
+    entity_of: ReadonlyMap<number, BuildEntity>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
     inputs: Pick<ImportInputs, "research" | "setpoint">;
@@ -78,7 +78,6 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     }
     const found = new Map<number, DrillBelt>();
     if (![...results.values()].some(({ drill }) => drill)) return found;
-    const entity_of = buildEntitiesOf(world, entities.values());
 
     const supplied = new Set<BeltLine>();
     const supply = (piece: number | undefined) => {
@@ -90,7 +89,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     const unknown = world.entities.filter(entity => !FEEDS_NOTHING.has(entity.name) && !isCombinator(entity)).filter(entity => entity.prototype === null || without_data.has(entity.entity_number)
         || (entity.prototype === "mining-drill" && own(data["mining-drill"], entity.name) === undefined)).map(entity => tileOf(entity.position));
     for (const entity of world.entities) {
-        const feed = loaderFeed(world, entity, endTypeOf(entity_of.get(entity.entity_number)));
+        const feed = loaderFeed(world, entity, endTypeOf(entities.get(entity.entity_number)));
         if (feed !== null && feed.lanes.length > 0) supply(feed.piece.entity_number);
     }
     for (const piece of world.pieces) {
@@ -135,7 +134,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
         if (pickup?.piece !== last.entity_number || pickup.problem.value !== null || pickup.supply_problem.value !== null
             || pickup.pickup_layout.value !== "side-straight" || pickup.pickup_length.value !== 1 || pickup.near_lane.value !== 2
             || !ends?.every(end => end.value === "dead_end")) return null;
-        const arm = entity_of.get(inserter), read = entity_of.get(drill.entity_number);
+        const arm = entities.get(inserter), read = entities.get(drill.entity_number);
         if (arm === undefined || read === undefined || world.entity(inserter)?.direction !== 0) return null;
         const from = read.position, to = arm.position;
         if (to.x - from.x !== TILES_AFTER_DROP || to.y !== from.y - 2 || ![from.x, from.y, to.x, to.y].every(isTileCentre)) return null;

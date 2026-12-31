@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
@@ -46,8 +47,8 @@ function throttlesIn(entities: Raw[], lane_lines: readonly (1 | 2)[] = [1, 2]): 
     const decoded = decodeBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }));
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
     const world = worldOf(decoded.entities, worldDataOf(DATA));
-    const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
-    return throttlesOf(world, geometry, decoded.entities, () => lane_lines).map((t) => [t.inserter, t.chest, t.lane]);
+    const geometry = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA));
+    return throttlesOf(world, geometry, byKind(decoded.entities), () => lane_lines).map((t) => [t.inserter, t.chest, t.lane]);
 }
 
 describe("the throttles of a blueprint", () => {

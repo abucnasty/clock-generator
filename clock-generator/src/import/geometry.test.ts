@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
 import { geometryOf, pathSharingOf } from "./geometry";
@@ -23,7 +24,7 @@ type Built = { entities: BlueprintEntityRead[]; world: BuildWorld; geometry: Bui
 
 function buildOf(entities: BlueprintEntityRead[]): Built {
     const world = worldOf(entities, DATA);
-    return { entities, world, geometry: geometryOf(world, entities, DATA) };
+    return { entities, world, geometry: geometryOf(world, byKind(entities, DATA), DATA) };
 }
 
 function decoded(text: string): BlueprintEntityRead[] {
@@ -38,7 +39,7 @@ describe("prototype vector endpoints", () => {
     function geometryFor(vector: DataVector | undefined, direction = 0, mirror = false) {
         const entities: BlueprintEntityRead[] = [{ entity_number: 1, name: "arm", position: { x: 10, y: 20 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false }];
         const data: GeometryData & WorldData = { arm: { type: "inserter", tile_width: 2, tile_height: 2, pickup_position: vector, insert_position: vector } };
-        return geometryOf(worldOf(entities, data), entities, data);
+        return geometryOf(worldOf(entities, data), byKind(entities, data), data);
     }
 
     for (const [direction, point] of [
@@ -472,7 +473,7 @@ describe("a pickup in line with a straight belt", () => {
             { name: "turbo-transport-belt", x: 0.5, y: 0.5, direction: E }, { name: "one-tile-loader", x: 1.5, y: 0.5, direction: E, type: "input" },
             { name: "long-handed-inserter", x: 2.5, y: 0.5, direction: W },
         ]);
-        expect(geometryOf(worldOf(entities, data), entities, data).pickups).toMatchObject([{ inserter: 3, piece: 1, ...REFUSED }]);
+        expect(geometryOf(worldOf(entities, data), byKind(entities, data), data).pickups).toMatchObject([{ inserter: 3, piece: 1, ...REFUSED }]);
     });
 
     it("is refused as in line from behind the first tile", () => {
@@ -635,7 +636,7 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
 
     function endOf(specs: Spec[]) {
         const entities = blueprintOf(specs);
-        return geometryOf(worldOf(entities, data), entities, data).ends[0];
+        return geometryOf(worldOf(entities, data), byKind(entities, data), data).ends[0];
     }
 
     it.each([
@@ -1198,7 +1199,7 @@ describe("copy spacing with unread world entities", () => {
         const data = { ...DATA, "one-tile-loader": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
         const world = worldOf(read, data);
         expect(world.piece(copies[1].drop)).toBeUndefined();
-        const geometry = geometryOf(world, read, data);
+        const geometry = geometryOf(world, byKind(read, data), data);
         expect(geometry.ends.find((end) => end.sink?.entity_number === copies[1].drop)?.sink?.target).toBe("belt");
         expect(geometry.copy_offset).toEqual({ value: offset, basis: "unread" });
     });
@@ -1217,7 +1218,7 @@ describe("copy spacing with unread world entities", () => {
         const { s, copies } = repeated();
         const { world, entities } = s.build();
         const read = entities.filter((e) => e.entity_number !== copies[1].output);
-        expect(geometryOf(world, read, DATA).copy_offset).toEqual({ value: offset, basis: "unread" });
+        expect(geometryOf(world, byKind(read, DATA), DATA).copy_offset).toEqual({ value: offset, basis: "unread" });
     });
 });
 

@@ -3,13 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { arm, at, belts, buildOf, expectOneNumber, inEachList, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity, type CaseBuild } from "../../tests/import/layout-builds";
-import type { StoredNumbers } from "./numbers";
 
 /** A unit of gears at `x`: machine `n`, its inserters `n + 1` and `n + 2`, from the belt at y -1.5 onto the one at y 4.5 */
 const unit = (n: number, x: number): RawEntity[] => [at(n, "assembling-machine-3", x, 1.5, { recipe: "iron-gear-wheel" }), arm(n + 1, x, -0.5), arm(n + 2, x, 3.5)];
 /** Three units on an input belt (41-52) and an output belt (61-72) */
 const UNITS = [...unit(1, 1.5), ...unit(11, 5.5), ...unit(21, 9.5), ...belts(41, 12, 0.5, -1.5), ...belts(61, 12, 0.5, 4.5)];
-const numbersOf = (entities: readonly RawEntity[], numbers: StoredNumbers) => readStored(buildOf(entities, { numbers })).numbers;
+const numbersOf = (entities: readonly RawEntity[], numbers: CaseBuild["numbers"]) => readStored(buildOf(entities, { numbers })).numbers;
 const without = (...gone: number[]) => UNITS.filter(({ entity_number }) => !gone.includes(entity_number));
 /** The number of each stated piece */
 const pieces = (first: number, last: number, number: number) => Object.fromEntries(Array.from({ length: last - first + 1 }, (_, index) => [first + index, number]));
@@ -73,7 +72,7 @@ describe("the stored numbers", () => {
     });
 
     it("are the same for a chosen section as for the whole", () => {
-        const stored: StoredNumbers = { machines: { 1: 9, 11: 4 }, inserters: { 12: 8, 22: 2 } };
+        const stored: NonNullable<CaseBuild["numbers"]> = { machines: { 1: 9, 11: 4 }, inserters: { 12: 8, 22: 2 } };
         // a belt between the units, so that they are sections of their own
         const apart = UNITS.filter(({ entity_number }) => ![45, 49, 65, 69].includes(entity_number));
         const whole = readStored(buildOf(apart, { numbers: stored }));
@@ -88,7 +87,7 @@ describe("the stored numbers", () => {
 const [IRON, CABLE] = ["iron-plate", "copper-cable"].map(name => ({ name, quality: "normal" as const }));
 
 describe("a number while a question is open", () => {
-    const read = (entities: readonly RawEntity[], numbers: StoredNumbers | undefined, answered: boolean) => {
+    const read = (entities: readonly RawEntity[], numbers: NonNullable<CaseBuild["numbers"]> | undefined, answered: boolean) => {
         const build = readStored(buildOf(entities, { ...(numbers && { numbers }), ...(answered && { additions: { belts: { 31: { lane_1: { item: IRON }, lane_2: { item: CABLE } } } } }) }));
         expect(build.questions.length === 0).toBe(answered);
         expectOneNumber(build);
@@ -98,7 +97,7 @@ describe("a number while a question is open", () => {
     const line = (recipe: string, x = 0, n = 0) => [at(n + 1, "assembling-machine-3", x + 1.5, 1.5, { recipe }), arm(n + 12, x + 1.5, -0.5), arm(n + 13, x + 1.5, 3.5), ...belts(n + 31, 4, x - 0.5, -1.5), ...belts(n + 41, 4, x - 0.5, 4.5)];
 
     it("is the lowest that a joined belt keeps, before the answer and after it", () => {
-        const stored: StoredNumbers = { belts: { 31: 7, 32: 7, 33: 3, 34: 3, ...pieces(41, 44, 1) } };
+        const stored: NonNullable<CaseBuild["numbers"]> = { belts: { 31: 7, 32: 7, 33: 3, 34: 3, ...pieces(41, 44, 1) } };
         const open = read(line("electronic-circuit"), stored, false);
         expect(open.belts).toEqual({ ...pieces(31, 34, 3), ...pieces(41, 44, 1) });
         expect(read(line("electronic-circuit"), stored, true)).toEqual(open);
@@ -107,7 +106,7 @@ describe("a number while a question is open", () => {
 
     it("stays with the lower entity number of two belts that have it, also when that belt waits", () => {
         const entities = [...line("electronic-circuit"), ...line("iron-gear-wheel", 8, 100)];
-        const stored: StoredNumbers = { belts: { ...pieces(31, 34, 5), ...pieces(131, 134, 5), ...pieces(41, 44, 1), ...pieces(141, 144, 2) } };
+        const stored: NonNullable<CaseBuild["numbers"]> = { belts: { ...pieces(31, 34, 5), ...pieces(131, 134, 5), ...pieces(41, 44, 1), ...pieces(141, 144, 2) } };
         const open = read(entities, stored, false);
         expect(open.belts).toEqual({ ...stored.belts, ...pieces(131, 134, 6) });
         expect(read(entities, stored, true)).toEqual(open);
@@ -130,7 +129,7 @@ describe("a number while a question is open", () => {
             const tiles = Array.from({ length: 32 }, () => roll(6) > 0);
             let drill = true;
             // the first table has numbers that cut and joined belts left
-            let numbers: StoredNumbers | undefined = seed % 3 === 0 ? undefined : { belts: Object.fromEntries(tiles.flatMap((there, tile) => there ? [[101 + tile, 1 + roll(9)]] : [])), inserters: { 12: 1 + roll(3), 22: 1 + roll(3) } };
+            let numbers: NonNullable<CaseBuild["numbers"]> | undefined = seed % 3 === 0 ? undefined : { belts: Object.fromEntries(tiles.flatMap((there, tile) => there ? [[101 + tile, 1 + roll(9)]] : [])), inserters: { 12: 1 + roll(3), 22: 1 + roll(3) } };
             for (let step = 0; step < 8; step++) {
                 const [edit, tile, slot] = [roll(5), roll(32), slots[roll(4)]];
                 if (edit <= 1) tiles[tile] = !tiles[tile];
@@ -188,7 +187,7 @@ it("give a sample with other numbers the same rows, but for the numbers and what
     const stored = saved(text, inputs, build);
     // reversed: the rows stay in the order of the entity numbers
     const other = (table: Record<string, number>) => Object.fromEntries(Object.entries(table).map(([entity, id]) => [entity, 1000 - id]));
-    const numbers = Object.fromEntries(Object.entries(stored.numbers!).map(([list, table]) => [list, other(table)])) as StoredNumbers;
+    const numbers = Object.fromEntries(Object.entries(stored.numbers!).map(([list, table]) => [list, other(table)])) as NonNullable<CaseBuild["numbers"]>;
     const read = readStored({ ...stored, numbers });
     expect(read.numbers).toEqual(inEachList(numbers));
 

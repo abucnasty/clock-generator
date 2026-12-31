@@ -2,11 +2,10 @@ import { isItemRef, sameItem, type ItemRef } from '../data/item-ref';
 import { recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
 import type { FactorioData } from '../data/factorio-data-types';
 import type { FilterRead } from './blueprint-entities';
-import { buildEntitiesOf, ofKind, type EntityInput } from './build-entity';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { burnerFuelsOf } from './burner-fuels';
 import type { DrillBelts } from './drill-belts';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
-import { geometryOf } from './geometry';
 import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem, type PlaceOnPath } from './geometry-paths';
 import type { BeltId, BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
@@ -244,7 +243,7 @@ export function readKindOf(type: string | null): Exclude<ReadKind, "belt"> | nul
 }
 
 
-export const position = (e: Pick<EntityInput, "position">) => ({ x: e.position.x, y: e.position.y });
+export const position = (e: Pick<BuildEntity, "position">) => ({ x: e.position.x, y: e.position.y });
 
 
 /**
@@ -253,8 +252,8 @@ export const position = (e: Pick<EntityInput, "position">) => ({ x: e.position.x
  * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
  * else any machine).
  */
-export function notClockedOf(world: BuildWorld, entities: readonly EntityInput[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
-    const by_number = buildEntitiesOf(world, entities);
+export function notClockedOf(world: BuildWorld, entities: readonly BuildEntity[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+    const by_number = entitiesByNumber(entities);
     const with_recipe = new Set([...by_number.values()].flatMap((e) => {
         const recipe = ofKind(e, "machine")?.recipe;
         return typeof recipe === "string" && recipe !== "" ? [e.entity_number] : [];
@@ -400,11 +399,10 @@ export function circuitCutSupply(
  * candidate of it), or when labs are its only machines. A lab that no inserter reaches, beside other machines, is not read.
  * Read from the prototype type, so a biolab counts.
  */
-export function labsRefused(world: BuildWorld, entities: readonly EntityInput[], data: FactorioData): boolean {
+export function labsRefused(world: BuildWorld, geometry: BuildGeometry): boolean {
     const isLab = (entity_number: number) => world.entity(entity_number)?.prototype === "lab";
     if (!world.entities.some(e => e.prototype === "lab")) return false;
     if (!world.entities.some(e => e.placed && e.kind === "machine" && e.prototype !== "lab")) return true;
-    const geometry = geometryOf(world, entities, geometryDataOf(data));
     return geometry.ends.some(end => [...end.source_candidates, ...end.sink_candidates].some(isLab));
 }
 
@@ -506,8 +504,6 @@ export function unknownRecipeCauses(unknown: ReadonlyMap<number, string>, world:
 export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     removed: ReadonlySet<number>;
     removed_belt_pieces: ReadonlySet<number>;
-    /** Where anything of the whole paste puts items on its belts */
-    whole_landings: BuildGeometry["landings"];
     /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
     discovering_products: boolean;
     whole_fluid: ImportBuild["fluid_topology"];

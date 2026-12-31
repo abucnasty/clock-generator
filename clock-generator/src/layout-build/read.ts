@@ -1,22 +1,21 @@
 /**
- * The rows of a saved build: it calculates them each time from the blueprint that the records give (stored-build/read.ts) and
- * from what the user added, by the import of a pasted blueprint. Additions that the import can read go in as answers; the
- * others go onto its rows. The rules are in docs/maintainer/entity-records.md.
+ * The rows of a saved build: it calculates them each time from the records, by the way of a pasted blueprint (src/resolve/).
+ * What the user stated goes in as answers where the import can read it, and else onto the rows. The rules are in
+ * docs/maintainer/entity-records.md.
  */
 import { outputLinesAtSetpoint } from "../config/output-lines-at-setpoint";
+import type { StoredBuild } from "../build/build";
 import type { Config } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
 import type { EntityRecord } from "../entities/record/all";
 import type { Refusal } from "../entities/record/refusal";
-import { assembleWhole, chosenPartOf } from "../import/assemble";
-import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from "../import/assemble-data";
-import type { DecodedBlueprint } from "../import/decode";
-import { geometryOf } from "../import/geometry";
+import { byNumber, DRILL_TYPES, speedDataOf } from "../import/assemble-data";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
-import { admitWorldEntities, worldOf } from "../import/world";
-import type { BuildStatements } from "./additions";
+import { contextOf, resolve } from "../resolve/resolve";
+import { sourceOfBuild } from "../resolve/source";
+import { entityAdditionOf, hasUnusedFilters } from "./additions";
 import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
@@ -50,14 +49,11 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section, additions }: BuildStatements, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers">): ImportInputs {
-    const entities = Object.entries(additions?.entities ?? {});
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
         research, ...stated,
-        circuit_recipes: Object.fromEntries(entities.flatMap(([key, { recipe }]) => recipe === undefined ? [] : [[key, recipe]])),
-        inserterFilters: Object.fromEntries(entities.flatMap(([key, { filters }]) => filters === undefined ? [] : [[key, filters]])),
         // the import narrows a selection to its product only while no item is chosen
         setpoint: { copies: setpoint.copies, ...(setpoint.item !== null && !(selection.length > 0 && product !== undefined) && { item: setpoint.item }) },
         ...(selection.length > 0 && { selection }),
@@ -65,8 +61,9 @@ function inputsOf({ setpoint, research, section, additions }: BuildStatements, s
     };
 }
 
-function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: BuildStatements): Config | null {
+function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: StoredBuild): Config | null {
     if (item === null) return null;
+    const { setpoint_swing_count, ...settings } = advanced ?? {};
     const offset = copy_offset ?? build.copy_offset;
     const output_lines = build.output_lines && outputLinesAtSetpoint(build.output_lines, build.output_lines_item, { item, copies });
     return {
@@ -76,7 +73,7 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
         inserters: build.inserters,
         belts: build.belts,
         chests: build.chests,
-        ...(advanced !== undefined && { overrides: advanced }),
+        ...(advanced !== undefined && { overrides: { ...settings, ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }) } }),
         ...(output_lines && { output_lines }),
         ...(build.fluid_topology && { fluid_topology: build.fluid_topology }),
         research: build.research,
@@ -109,35 +106,38 @@ function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: Gath
     ].sort((a, b) => a.entity_number - b.entity_number);
 }
 
-/** The rows, questions and configuration of these entities, as the import sees them, with what the build states */
-export function readDecoded(blueprint: DecodedBlueprint, layout_build: BuildStatements, data: FactorioData): LayoutBuildOutcome {
-    const { entities } = blueprint;
-    const admitted = admitWorldEntities(entities).entities;
-    const world = worldOf(admitted, worldDataOf(data));
-    const geometry = geometryOf(world, admitted, geometryDataOf(data));
-    const places = placesOf(world, geometry, DRILL_TYPES);
-    const belts = gatherBeltAdditions(layout_build.additions?.belts, places);
-    const lines = belts.agreed.map(({ addition }) => addition);
-    const entity_additions = layout_build.additions?.entities ?? {};
-    const on_entities = Object.entries(entity_additions).flatMap(([at, addition]) => Object.entries(addition).filter(([, value]) => value !== undefined)
-        .map(([field, value]) => ({ on: "entity", at: Number(at), field, value }) as Addition));
+/** The additions on the entities themselves, each on its own */
+const additionsOn = (record: EntityRecord): Addition[] =>
+    Object.entries(entityAdditionOf(record)).map(([field, value]) => ({ on: "entity", at: record.entity_number, field, value }) as Addition);
 
-    const numbers = rowNumbersOf(world, geometry, data, layout_build.numbers);
-    const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers });
-    const importWith = (asked: ImportInputs) => {
-        const whole = assembleWhole(blueprint, asked, data);
-        return "kind" in whole ? { whole, outcome: whole } : { whole, outcome: chosenPartOf(whole, asked, data) };
-    };
-    const first = importWith(inputs);
+/** The rows, questions and configuration of a build whose records are checked */
+export function readRecords(build_of_records: StoredBuild, data: FactorioData): LayoutBuildOutcome {
+    const source = sourceOfBuild(build_of_records, data);
+    if ("kind" in source) return source.problem === "not-a-blueprint" ? { kind: "refused", reason: "The build has a value that the game does not write.", path: "entities" } : source;
+    const { setpoint } = build_of_records;
+    const records = [...build_of_records.entities].sort((a, b) => byNumber(a.entity_number, b.entity_number));
+    const on_entities = records.flatMap(additionsOn);
+    const circuit_recipes = Object.fromEntries(on_entities.flatMap(({ at, field, value }) => field === "recipe" ? [[at, value]] : []));
+    const inserter_filters = Object.fromEntries(on_entities.flatMap(({ at, field, value }) => field === "filters" ? [[at, value]] : []));
+    const context = contextOf(source, circuit_recipes, data);
+    const { world, geometry } = context;
+    const places = placesOf(world, geometry, DRILL_TYPES);
+    const belts = gatherBeltAdditions(records, places);
+    const lines = belts.agreed.map(({ addition }) => addition);
+
+    const numbers = rowNumbersOf(world, geometry, data, records);
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
-    const { whole, outcome: imported } = inputs.sectionProduct === undefined || first.outcome.kind === "problem" || (first.outcome.products?.length ?? 0) > 1 ? first
-        : importWith({ ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(layout_build.setpoint.item !== null && { item: layout_build.setpoint.item }) } });
-    if ("kind" in whole) return whole;
-    if (imported.kind === "problem") return imported;
+    const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first
+        : resolve(context, { ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(setpoint.item !== null && { item: setpoint.item }) } }, data);
+    if ("kind" in resolved) return resolved;
+    const { whole, chosen: imported } = resolved;
+    const record_of = new Map(records.map(record => [record.entity_number, record]));
     const used = new Set<string>();
     const with_rows = {
-        ...withAdditions(imported, entity_additions, lines, used),
-        whole: imported.whole && withAdditions(imported.whole, entity_additions, lines, used),
+        ...withAdditions(imported, record_of, lines, used),
+        whole: imported.whole && withAdditions(imported.whole, record_of, lines, used),
     };
     // a supply that the user states is not assumed
     const build = { ...with_rows, notes: with_rows.notes.filter(({ code, entity_number }) =>
@@ -145,18 +145,21 @@ export function readDecoded(blueprint: DecodedBlueprint, layout_build: BuildStat
     const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
     const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));
-    const reach_of = new Map(speedsOf(admitted, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
-    const asks_sharing = new Set(layout_build.setpoint.copies === 1 ? [] : geometry.lines
+    const reach_of = new Map(speedsOf(context.entities, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
+    const asks_sharing = new Set(setpoint.copies === 1 ? [] : geometry.lines
         .filter(({ first, sharing }) => places.arm_lines.includes(first) && sharing.some(({ basis }) => basis === "default")).map(line => line.first));
     const lanes_of = beltLanesOf(whole, lines, conflicts);
     return {
         kind: "read", build, questions,
-        config: isBlocked(build, questions) ? null : configOf(build, layout_build),
+        config: isBlocked(build, questions) ? null : configOf(build, build_of_records),
         belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null, lanes: lanes_of.get(entity_number)! })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
-        unused: unusedOf(build, on_entities, belts, used, asks_sharing),
+        unused: [
+            ...unusedOf(build, on_entities, belts, used, asks_sharing),
+            ...records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const })),
+        ].sort((a, b) => byNumber(a.entity_number, b.entity_number)),
     };
 }

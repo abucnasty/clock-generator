@@ -1,7 +1,7 @@
 import type { FluidTopology } from "../config/fluid-topology";
 import type { MachineConfiguration } from "../config";
 import type { FactorioData, FluidBoxPrototype, FluidPortPrototype, FluidPrototypes, Ingredient } from "../data/factorio-data-types";
-import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BlueprintTile, GameVersion } from "./decode";
 import { prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
 
@@ -237,7 +237,7 @@ function buildSegments(nodes: Node[], edges: Edge[], diagnostics: Diagnostic[]) 
 
 type PastedFluidInput = {
     world: BuildWorld;
-    entities: readonly EntityInput[];
+    entities: readonly BuildEntity[];
     machines: readonly { entity_number: number; config: MachineConfiguration }[];
     version: GameVersion | null;
     tiles?: readonly BlueprintTile[];
@@ -248,7 +248,7 @@ type PastedFluidInput = {
 export function fluidTopologyOf({ world, entities, machines, version, tiles = [], data, cut }: PastedFluidInput): FluidTopology | undefined {
     const prototypes = data.fluid_prototypes;
     if (prototypes === undefined) return undefined;
-    const sources = buildEntitiesOf(world, entities);
+    const sources = entitiesByNumber(entities);
     const configured = new Map(machines.map(machine => [machine.entity_number, machine.config]));
     const bad_placement = new Set(world.problems.filter(problem => problem.code === "off-grid" || problem.code === "bad-direction").map(problem => problem.entity_number));
     const nodes: Node[] = [];

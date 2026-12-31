@@ -31,7 +31,7 @@ import {
     CURVE_INNER_LINE_LENGTH, CURVE_OUTER_LINE_LENGTH, LOADER_LINE_LENGTH, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH,
     STRAIGHT_LINE_LENGTH, TILE_MIDDLE, TUNNEL_LINE_LENGTH_A_TILE, UNDERGROUND_END_LINE_LENGTH, dropSpotOn,
 } from "../entities/belt/join/join-rules";
-import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
+import { ofKind, type BuildEntity } from "./build-entity";
 import type { BuildFlows } from "./flows-helpers";
 import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry-paths";
 import type { OutputLineSource, OutputLinesWalk } from "./assemble-output-lines";
@@ -57,7 +57,7 @@ export interface OutputWalkInputs {
     geometry: BuildGeometry;
     flows: BuildFlows;
     /** The blueprint's entities, by entity number: loader and chest settings, a splitter's filter */
-    read: ReadonlyMap<number, EntityInput>;
+    read: ReadonlyMap<number, BuildEntity>;
     geometry_data: GeometryData;
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
     target: ItemRef | null;
@@ -412,8 +412,7 @@ interface Component {
 
 /** The output lines of the build, its fallbacks and the words of each fallback's note */
 export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
-    const { world, geometry, flows, target } = inputs;
-    const read = buildEntitiesOf(world, inputs.read.values());
+    const { world, geometry, flows, target, read } = inputs;
     const lines = linesOf(inputs, read);
     const feeders = feedersOf(lines);
     const hands = new Map(flows.drop_hands.map((h) => [h.inserter, h.items]));

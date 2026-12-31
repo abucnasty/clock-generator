@@ -17,7 +17,7 @@
  */
 import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import { beltLinesOf } from './belt-lines';
-import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from './build-entity';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { directFeedsOf, resultDropOf } from './flows-helpers';
 import { stocksItems } from './front-end-supply';
 import { collisionBox, endFinderOf, isNumber, reachedFrom, VEHICLE_TYPES } from './inserter-ends';
@@ -392,8 +392,8 @@ export function pathSharingOf(
  * The geometry of a blueprint: `entities` are those the world was made of, `data` the prototype rows by name.
  * A section has the `whole_landings` of the paste it was cut from: what the cut removed still puts its items on the belts
  */
-export function geometryOf(world: BuildWorld, entities: readonly EntityInput[], data: GeometryData, whole_landings: readonly Landing[] = []): BuildGeometry {
-    const read = buildEntitiesOf(world, entities);
+export function geometryOf(world: BuildWorld, entities: readonly BuildEntity[], data: GeometryData, whole_landings: readonly Landing[] = []): BuildGeometry {
+    const read = entitiesByNumber(entities);
     const rowOf = (name: string): GeometryRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
     const problems: GeometryProblem[] = [];
     const problem = (code: GeometryProblemCode, e: PlacedEntity) => problems.push({ code, entity_number: e.entity_number, name: e.name });

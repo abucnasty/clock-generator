@@ -6,7 +6,7 @@
  */
 import { ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import type { AssembledWhole } from "../import/assemble";
-import { buildEntitiesOf } from "../import/build-entity";
+import { entitiesByNumber } from "../import/build-entity";
 import { knownLaneItem, laneKey, nextLanes, PHYSICAL_LANES, soleOutlet, sortedOf, splitterLetsThrough, walkBeltLane } from "../import/flows-helpers";
 import { pickupPathOf, type BeltLine } from "../import/geometry-paths";
 import type { BeltPiece } from "../import/world";
@@ -56,7 +56,7 @@ export function beltLanesOf({ world, geometry, flows, entities }: Whole, additio
     const line_of = new Map(geometry.lines.flatMap(({ first, pieces }) => pieces.map(piece => [piece, first] as const)));
     const read_lines = new Set(flows.lanes.map(({ line }) => line));
 
-    const read_of = buildEntitiesOf(world, entities);
+    const read_of = entitiesByNumber(entities);
     /** Where an item can go from a piece to the next one. An item that is not known can go everywhere */
     const wayOf = (item: ItemRef | null) => (piece: BeltPiece, next: BeltPiece) =>
         item === null || splitterLetsThrough(piece, read_of.get(piece.entity_number), next, item);

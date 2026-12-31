@@ -13,6 +13,7 @@ import fs from "fs";
 import path from "path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
@@ -94,7 +95,7 @@ const WHOLE_ENTITY = "(the entity)";
 function beltLinesOf(run: Pick<Run, "text" | "outcome">): Map<number, number[]> {
     const decoded = decodeBlueprint(run.text);
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
-    const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+    const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), byKind(decoded.entities), geometryDataOf(DATA));
     const belt_of = new Map(run.outcome.entities.flatMap((e) => (e.row?.list === "belts" ? [[e.entity_number, e.row.id] as const] : [])));
     const out = new Map<number, number[]>();
     for (const line of geometry.lines) {
@@ -589,7 +590,7 @@ describe("copy spacing proved by the pasted entities", () => {
         const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: entities.map((e, i) => ({ ...e, entity_number: i + 1 })) } });
         const decoded = decodeBlueprint(text);
         if (decoded.kind !== "blueprint") throw new Error("Copy spacing mock did not decode");
-        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), byKind(decoded.entities), geometryDataOf(DATA));
         const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "copy spacing mock");
         expect(geometry.copy_offset.value).toEqual(value);
         expect(build.copy_offset).toEqual(value);
@@ -2115,7 +2116,7 @@ describe("a paste with labs", () => {
         const decoded = decodeBlueprint(text);
         if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
         const world = worldOf(decoded.entities, worldDataOf(DATA));
-        const end = geometryOf(world, decoded.entities, geometryDataOf(DATA)).ends.find((e) => e.inserter === 3)!;
+        const end = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA)).ends.find((e) => e.inserter === 3)!;
         expect({ source: end.source, candidates: end.source_candidates }).toStrictEqual({ source: null, candidates: [1, 2] });
         expect(importBlueprint(text, NO_RESEARCH, DATA)).toStrictEqual(refused);
     });
@@ -2933,7 +2934,7 @@ describe("lane sharing proof on belt paths", () => {
         const decoded = decodeBlueprint(blueprintOf(entities));
         if (decoded.kind !== "blueprint") throw new Error("expected a blueprint");
         const world = worldOf(decoded.entities, worldDataOf(DATA));
-        const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
+        const geometry = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA));
         const lineOf = (first: number) => geometry.lines.find(line => line.pieces.includes(first))!;
         return { world, geometry, lineOf };
     };
