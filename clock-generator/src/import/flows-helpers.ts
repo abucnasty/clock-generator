@@ -3,6 +3,7 @@ import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
+import { reaches } from './inserter-ends';
 import type { ImportInputs, LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import type { LaneDrops } from './shared-lanes';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
@@ -250,11 +251,6 @@ export type DropHand = { inserter: number; items: ItemRef[] };
 
 // ---------------------------------------------------------------- small helpers
 
-export const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
-
-/** How far into the tile under a drop an entity's box has to reach for the drop to go into it: 12/256 of a tile */
-export const DROP_TILE_REACH = 12 / 256;
-
 /** A list the data should hold: a value that is no list (the data's empty recipe holds an empty object) reads as empty */
 export const listOf = <T>(value: readonly T[] | undefined | null): readonly T[] => (Array.isArray(value) ? value : []);
 
@@ -265,23 +261,6 @@ export const sortedOf = (set: ItemSet): ItemRef[] => [...set].sort(compareItems)
 export const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
 
 export const intersect = (a: ItemSet, b: ItemSet): ItemSet => new ItemSet([...a].filter((x) => b.has(x)));
-
-
-/** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
-export function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
-    const x0 = tile.x + reach, y0 = tile.y + reach, x1 = tile.x + 1 - reach, y1 = tile.y + 1 - reach;
-    const square: Point[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-    for (const shape of [polygon, square]) {
-        for (let i = 0; i < shape.length; i += 1) {
-            const p = shape[i], q = shape[(i + 1) % shape.length];
-            const nx = q.y - p.y, ny = p.x - q.x;
-            const along = (points: readonly Point[]) => points.map((pt) => nx * pt.x + ny * pt.y);
-            const pa = along(polygon), pb = along(square);
-            if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
-        }
-    }
-    return true;
-}
 
 
 export type Tag = "infinity-loader" | "drop-lane-outside-pin";

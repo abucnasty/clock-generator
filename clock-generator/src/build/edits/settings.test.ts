@@ -331,6 +331,31 @@ describe("changing an entity to a type of another size", () => {
         expect(entityOf(edited(wreck, setValues([1], { name: "steel-chest" })), 1).position).toEqual({ x: 10.5, y: 9.5 });
     });
 
+    it("matches the import's result-drop eligibility, 12/256 vehicle reach, and sink-over-belt precedence", () => {
+        // 1. Car extends only 8/256 into tile (10, 11) (< 12/256 DROP_TILE_REACH), so (10, 10) loses the car; (10, 11) keeps it
+        const reach_build = buildOf([
+            at(1, "electric-mining-drill", 10.5, 10.5, { direction: 8 }),
+            at(2, "car", 10.5, 12.96875, { orientation: 0 }),
+        ]);
+        expect(entityOf(edited(reach_build, setValues([1], { name: "burner-mining-drill" })), 1).position).toEqual({ x: 10, y: 11 });
+
+        // 2. Car over eastbound belts is the sink before the edit; (10.5, 9.5) keeps the car whereas (9.5, 9.5) only hits the belt
+        const precedence_build = buildOf([
+            at(1, "burner-mining-drill", 10, 10, { direction: 8 }),
+            at(2, "transport-belt", 9.5, 11.5, { direction: 4 }),
+            at(3, "transport-belt", 10.5, 11.5, { direction: 4 }),
+            at(4, "car", 11, 12.5, { orientation: 0 }),
+        ]);
+        expect(entityOf(edited(precedence_build, setValues([1], { name: "electric-mining-drill" })), 1).position).toEqual({ x: 10.5, y: 9.5 });
+
+        // 3. An inserter on the drop tile is not a result-drop receiver, so tie breaks to up-left (9.5, 9.5)
+        const non_receiver_build = buildOf([
+            at(1, "burner-mining-drill", 10, 10, { direction: 8 }),
+            arm(2, 10.5, 11.5, { direction: 4 }),
+        ]);
+        expect(entityOf(edited(non_receiver_build, setValues([1], { name: "electric-mining-drill" })), 1).position).toEqual({ x: 9.5, y: 9.5 });
+    });
+
     it("processes two entities in one edit by entity number, each seeing the earlier one, and refuses all when one has no room", () => {
         // Two adjacent 2x2 drills passed in reverse order [2, 1]: entity 1 moves up-left to (9.5, 9.5), so entity 2 sees it and takes up-right (12.5, 9.5)
         const pair = buildOf([at(1, "burner-mining-drill", 10, 10), at(2, "burner-mining-drill", 12, 10)]);
