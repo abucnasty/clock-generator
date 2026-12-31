@@ -59,9 +59,10 @@ function noLane(): Config {
         overrides: { terminal_swing_count: 1 } };
 }
 
-describe("the SHA-256 of the pure TypeScript helper", () => {
-    it("is Node's on the standard vectors, on text that is not ASCII, and across the block boundaries", () => {
+describe("the SHA-256 of a text", () => {
+    it("is Node's on the standard vectors, on text that is not ASCII, on lone surrogates, and across the block boundaries", () => {
         const texts = ["", "abc", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "é ✓ 𝄞 中文",
+            "\ud834", "a\udd1eb", "\ud834x", "\udd1e\ud834",
             "a".repeat(55), "a".repeat(56), "a".repeat(63), "a".repeat(64), "a".repeat(65), "x".repeat(1_000_003)];
         for (const text of texts) expect(sha256(text)).toBe(createHash("sha256").update(text, "utf8").digest("hex"));
         expect(sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
