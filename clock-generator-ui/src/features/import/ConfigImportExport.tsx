@@ -407,7 +407,7 @@ export function ConfigImportExport({
         } catch {
             value = undefined;
         }
-        const format = isBuildFile(value) && !isLayoutBuild(value) ? formatProblemOf(value) : null;
+        const format = isBuildFile(value) ? formatProblemOf(value) : null;
         if (format !== null) {
             setRefused({ kind: format, sentence: formatSentence(value) });
             return null;

@@ -30,7 +30,7 @@ function checkedForm(answer: { problem: string | null; form: unknown }): ConfigF
     return answer.problem === null && isPreparedForm(answer.form) ? answer.form : null;
 }
 
-/** A build saved as its blueprint, opened with the rows that the worker reads from it */
+/** A build saved as its entities, opened with the rows that the worker reads from it */
 async function readSavedLayout(build: LayoutBuild): Promise<Exclude<CheckedSavedText, { kind: 'refused' }>> {
     const read = await askEngine({ kind: 'layout-read', build });
     return read.kind === 'refused' ? { kind: 'invalid', problem: read.reason } : { kind: 'ok', form: layoutForm(build, read) };
@@ -292,7 +292,7 @@ export function useOpenBuild(storage: BuildStorage) {
     const setConfig = useCallback<Dispatch<SetStateAction<ConfigFormData>>>((action) => {
         const previous = form_ref.current;
         const form = typeof action === 'function' ? action(previous) : action;
-        // the rows of a build saved as its blueprint are read from it: an edit of a row alone would be gone with the next read
+        // the rows of a build saved as its entities are read from it: an edit of a row alone would be gone with the next read
         if (form === previous || (form._layout !== undefined && form._layout === previous._layout)) return;
         form_ref.current = form;
         setCurrent({ id: id_ref.current, form, revision: ++revision_ref.current });

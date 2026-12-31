@@ -40,7 +40,7 @@ export interface ConfigurationState {
     section: BuildSection;
     load_notice: string | null;
     config: ConfigFormData;
-    /** The open build and its edits where it is saved as its blueprint, else null */
+    /** The open build and its edits where it is saved as its entities, else null */
     layout: ReturnType<typeof useConfigForm>['layout'];
     layout_editor_ref: RefObject<LayoutEditorHandle | null>;
     engine_config: Config;

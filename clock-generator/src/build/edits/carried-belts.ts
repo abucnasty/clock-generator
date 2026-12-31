@@ -1,6 +1,6 @@
 /**
  * What was stated for the belts, carried over an edit: a belt can be cut, joined, moved in part or copied, and nothing that the
- * user stated gets lost. The rules are in docs/maintainer/layout-build-format.md.
+ * user stated gets lost. The rules are in docs/maintainer/entity-records.md.
  */
 import { beltLinesOf } from "../../import/belt-lines";
 import type { BuildWorld } from "../../import/world";

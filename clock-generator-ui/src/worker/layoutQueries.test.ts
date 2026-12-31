@@ -24,10 +24,10 @@ it('makes the build of a paste, edits it with the data for the edits, and reads 
 
     const edited = setEntityAdditions([1], { crafting_speed: 12.5 })(build, await ask({ kind: 'layout-edit-data' }));
     if (edited.kind === 'refused') throw new Error(edited.reason);
-    expect(await ask({ kind: 'layout-read', build: edited.build })).toMatchObject({ kind: 'read', config: { machines: [{ id: 1, crafting_speed: 12.5 }] }, numbers: build.numbers });
+    expect(await ask({ kind: 'layout-read', build: edited.build })).toMatchObject({ kind: 'read', config: { machines: [{ id: 1, crafting_speed: 12.5 }] }, numbers: { machines: { 1: 1 } } });
 });
 
 it('answers a text that is no blueprint and a value that is no build with the reason', async () => {
     expect(await ask({ kind: 'layout-of-paste', text: 'no blueprint', inputs: cable.inputs, choices: { items_per_second: 4 } })).toMatchObject({ kind: 'problem' });
-    expect(await ask({ kind: 'layout-read', build: { format: 3 } })).toMatchObject({ kind: 'refused' });
+    expect(await ask({ kind: 'layout-read', build: { format: '3.0' } })).toMatchObject({ kind: 'refused' });
 });

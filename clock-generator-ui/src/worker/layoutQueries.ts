@@ -6,7 +6,7 @@ import type { WorkerClockGenerator } from './workerViews';
 
 export const isLayoutQuery = (query: EngineQuery): query is LayoutQuery => query.kind.startsWith('layout-');
 
-/** The answers about a build that is saved as its blueprint. Only the worker loads the engine, so it hands over its own. */
+/** The answers about a build that is saved as its entities. Only the worker loads the engine, so it hands over its own. */
 export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerator, data: FactorioData): LayoutAnswers[LayoutQuery['kind']] {
     switch (query.kind) {
         case 'layout-read': {

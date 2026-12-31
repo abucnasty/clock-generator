@@ -1,14 +1,11 @@
-// A saved build is read: what the user added is on its rows, what cannot be read is refused with a reason, and nothing is lost without a word.
+// A saved build is read: what the user added is on its rows, and what changes nothing is named.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, blueprintOf, buildOf, DATA, encode, importOf, inPasteNumbers, readStored, RESEARCH, saved, settle, takenOf, type Raw, type RawEntity } from "../../tests/import/layout-builds";
-import { CABLE, CIRCUITS, filtered, GEAR, GEARS, IRON, loader, ORE, outputAt, pumped, requester, ROCKET, STICKS, STORES, wiredFoundries } from "../../tests/import/made-builds";
+import { arm, at, buildOf, readStored, saved, settle, type CaseBuild } from "../../tests/import/layout-builds";
+import { CABLE, CIRCUITS, GEAR, GEARS, IRON, ORE, outputAt, ROCKET, STICKS, STORES } from "../../tests/import/made-builds";
 import { ConfigSchema } from "../config/schema";
 import { itemRef, recipeRef } from "../data/item-ref";
-import type { ImportBuild, ImportInputs } from "../import";
-import { readLayoutBuild } from "./read";
-import type { LayoutBuild } from "./schema";
 
 const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET, ...STORES, ...outputAt(50, 103), ...STICKS], {
     name: "Gears",
@@ -159,7 +156,7 @@ describe("what the user added", () => {
     });
 
     it("puts a front-end supply only on a pickup at the end of a straight belt", () => {
-        const suppliesOf = (entities: NonNullable<LayoutBuild["additions"]>["entities"]) => {
+        const suppliesOf = (entities: NonNullable<CaseBuild["additions"]>["entities"]) => {
             const { build, unused } = readStored(buildOf(STICKS, { additions: { entities } }));
             const supplies = build.inserters.map(({ source }) => "front_end_supply" in source ? source.front_end_supply : undefined);
             return { supplies, unused, assumed: build.notes.filter(({ code }) => code === "default:front-end-supply").map(({ entity_number }) => entity_number) };
@@ -173,7 +170,7 @@ describe("what the user added", () => {
 
     it("sets whether the cargo of a rocket silo is taken out, over what the import found", () => {
         const siloOf = (entities: typeof ROCKET, addition?: boolean) => {
-            const { build, unused } = readStored(buildOf(entities, { additions: { entities: { 20: { ore: ORE }, ...(addition !== undefined && { 26: { remove_cargo: addition } }) } } }));
+            const { build, unused } = readStored(buildOf(entities, { additions: { entities: { 20: { ore: ORE }, 26: addition === undefined ? {} : { remove_cargo: addition } } } }));
             expect(unused).toEqual([]);
             const { remove_cargo } = build.chests.find(({ type }) => type === "rocket-silo") as { remove_cargo?: boolean };
             return remove_cargo;
@@ -181,7 +178,7 @@ describe("what the user added", () => {
         // a drill that drops into the silo too: the import then leaves the cargo in it
         const drilled = [...ROCKET, at(28, "electric-mining-drill", 27.5, 0.5, { direction: 8 })];
         const drilledOf = (addition?: boolean) => {
-            const { build } = readStored(buildOf(drilled, { additions: { entities: { 20: { ore: ORE }, 28: { ore: ORE }, ...(addition !== undefined && { 26: { remove_cargo: addition } }) } } }));
+            const { build } = readStored(buildOf(drilled, { additions: { entities: { 20: { ore: ORE }, 28: { ore: ORE }, 26: addition === undefined ? {} : { remove_cargo: addition } } } }));
             const silo = build.chests.find(({ type }) => type === "rocket-silo")!;
             return "remove_cargo" in silo ? silo.remove_cargo : "no field";
         };
@@ -189,28 +186,16 @@ describe("what the user added", () => {
         expect([undefined, true, false].map(drilledOf)).toEqual(["no field", true, "no field"]);
     });
 
-    it("names a cargo removal that is on no rocket silo", () => {
-        const { build, unused } = readStored(buildOf([...ROCKET, ...STICKS], { additions: { entities: { 20: { ore: ORE, remove_cargo: true }, 24: { remove_cargo: true }, 120: { remove_cargo: false }, 127: { remove_cargo: true } } } }));
-        expect(unused).toEqual([20, 24, 120, 127].map(entity_number => ({ entity_number, field: "remove_cargo" })));
-        expect(build.chests.filter(chest => "remove_cargo" in chest).map(({ type }) => type)).toEqual(["rocket-silo"]);
-    });
-
     it("is named where it changes nothing", () => {
-        const { unused } = readStored(buildOf([...GEARS, at(60, "medium-electric-pole", 5.5, 1.5)], { additions: {
-            entities: { 60: { crafting_speed: 5 }, 1: { ore: ORE }, 12: { front_end_supply: "kept_fed" }, 13: { output_end: "shut" } },
-            belts: { 1: { lane_1: { stack_size: 2 } }, 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } },
-        } }));
-        expect(unused).toEqual([
-            { entity_number: 1, field: "ore" }, { entity_number: 1, field: "stack_size", lane: 1 }, { entity_number: 12, field: "front_end_supply" },
-            { entity_number: 13, field: "output_end" }, { entity_number: 43, field: "export_rate", lane: 1 }, { entity_number: 60, field: "crafting_speed" },
-        ]);
+        const { unused } = readStored(buildOf(GEARS, { additions: { entities: { 12: { front_end_supply: "kept_fed" } }, belts: { 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } } } }));
+        expect(unused).toEqual([{ entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
     });
 });
 
 describe("the additions of joined belts", () => {
-    const joined = (belts: NonNullable<LayoutBuild["additions"]>["belts"]) => readStored({ ...EVERYTHING, additions: { ...EVERYTHING.additions, belts: { ...EVERYTHING.additions!.belts, ...belts } } });
+    const joined = (belts: NonNullable<CaseBuild["additions"]>["belts"]) => readStored({ ...EVERYTHING, additions: { ...EVERYTHING.additions, belts: { ...EVERYTHING.additions!.belts, ...belts } } });
 
-    it.each<[string, NonNullable<LayoutBuild["additions"]>["belts"], object]>([
+    it.each<[string, NonNullable<CaseBuild["additions"]>["belts"], object]>([
         ["an item", { 54: { lane_1: { item: CABLE } } }, { key: "belt-addition:51:1:item", subject: { label: "Belt 3", entity_number: 51, lane: 1 }, field: "item",
             values: [{ value: IRON, tiles: [51] }, { value: CABLE, tiles: [54] }] }],
         ["a stack size", { 31: { lane_1: { stack_size: 4 } }, 34: { lane_1: { stack_size: 3 } } }, { key: "belt-addition:31:1:stack_size", subject: { label: "Belt 1", entity_number: 31, lane: 1 },
@@ -233,95 +218,6 @@ describe("the additions of joined belts", () => {
     it("ask nothing for the same value twice", () => {
         const { questions, unused } = joined({ 53: { lane_1: { item: IRON } }, 31: { flow_direction: 12 } });
         expect({ questions, unused }).toEqual({ questions: [], unused: [] });
-    });
-});
-
-describe("a value that is no build", () => {
-    const broken = (change: (build: Raw & { blueprint: { entities: RawEntity[] }; setpoint: Raw; additions: { entities: Record<string, Raw>; belts: Record<string, Raw> } }) => void): unknown => {
-        const build = JSON.parse(JSON.stringify(EVERYTHING));
-        change(build);
-        return build;
-    };
-
-    it.each<[string, unknown, string | undefined, string]>([
-        ["null", null, undefined, "not a build"],
-        ["a list", [], undefined, "not a build"],
-        ["format 2", { ...EVERYTHING, format: 2 }, "format", "not a build that is saved as a blueprint"],
-        ["format 4", { ...EVERYTHING, format: 4 }, "format", "newer version"],
-        ["no blueprint", { ...EVERYTHING, blueprint: undefined }, "blueprint", "does not have the field"],
-        ["5.5 copies", broken(build => { build.setpoint.copies = 5.5; }), "setpoint.copies", "smaller last copy is pasted whole as one build"],
-        ["0 copies", broken(build => { build.setpoint.copies = 0; }), "setpoint.copies", "whole number"],
-        ["a wrong value", broken(build => { build.additions.belts[33].flow_direction = 3; }), "additions.belts.33.flow_direction", "wrong value"],
-        ["a row number with no whole number after it", broken(build => { build.numbers = { machines: { 1: Number.MAX_SAFE_INTEGER } }; }), "numbers.machines.1", "wrong value"],
-        ["an unknown field", broken(build => { build.additions.belts[33].colour = "red"; }), "additions.belts.33.colour", "does not know"],
-        ["an unknown field in an enable control", broken(build => { build.additions.entities[12].enable_control = { mode: "ALWAYS", ranges: [] }; }),
-            "additions.entities.12.enable_control.ranges", "does not know"],
-        ["an unknown field in the research", broken(build => { build.research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, lab_speed: 1 } }; }), "research.bonuses.lab_speed", "does not know"],
-        ["an addition for no entity", broken(build => { build.additions.entities[99] = { crafting_speed: 1 }; }), "additions.entities.99", "no entity 99"],
-        ["a circuit on no entity", broken(build => { build.circuit_set = { 98: ["recipe"] }; }), "circuit_set.98", "no entity 98"],
-        ["a section of no entity", broken(build => { build.section = { entities: [1, 97] }; }), "section.entities.1", "no entity 97"],
-        ["a recipe that no circuit sets", broken(build => { build.circuit_set = { 57: ["filters"] }; }), "additions.entities.9.recipe", "The blueprint holds the recipe"],
-        ["filters that no circuit sets", broken(build => { build.circuit_set = { 9: ["recipe"], 57: ["requests"] }; }), "additions.entities.57.filters", "The blueprint holds the filters"],
-        ["an entity with no position", broken(build => { delete build.blueprint.entities[0].position; }), "blueprint", "cannot be read"],
-    ])("is refused with its reason: %s", (_, value, where, reason) => {
-        const outcome = readLayoutBuild(value, DATA);
-        expect(outcome).toEqual({ kind: "refused", reason: expect.stringContaining(reason), ...(where !== undefined && { path: where }) });
-    });
-
-    it("gives the import's own problem for an empty blueprint and for a lab", () => {
-        expect(readLayoutBuild(buildOf([]), DATA)).toEqual({ kind: "problem", problem: "no-entities" });
-        expect(readLayoutBuild(buildOf([at(1, "lab", 1.5, 1.5)]), DATA)).toEqual({ kind: "problem", problem: "labs" });
-    });
-});
-
-describe("the build of a paste", () => {
-    it("keeps all that the game or a mod wrote in the blueprint, but for the circuits", () => {
-        const rest = { label: "Kept", description: "text", icons: [{ index: 1, signal: { name: "iron-gear-wheel" } }], tiles: [{ name: "concrete", position: { x: 0, y: 0 } }], mod_field: { deep: [1, null] } };
-        const lamp = at(62, "mod-lamp", 6.5, 1.5, { tags: { note: "x" }, unread: true });
-        const text = encode(blueprintOf([...GEARS, { ...lamp, control_behavior: { use_colors: true } }, at(63, "constant-combinator", 20.5, 1.5)], { ...rest, wires: [[62, 1, 63, 1], [62, 5, 1, 5]] }));
-        const { build, inputs } = settle(text);
-        const stored = saved(text, inputs, build);
-        expect(JSON.parse(JSON.stringify(stored)).blueprint).toEqual({ ...blueprintOf([...GEARS, lamp], rest), wires: [[62, 5, 1, 5]] });
-        expect(readStored(stored).build.ignored).toEqual([{ name: "mod-lamp", count: 1 }]);
-    });
-
-    it.each([{ schedules: [null] }, { stock_connections: [null] }, { schedules: 1, stock_connections: "x", wires: {} }, { schedules: [{ locomotives: 3 }] }])("keeps what the import reads past: %j", more => {
-        const text = encode(blueprintOf(GEARS, more));
-        const { build, inputs } = settle(text);
-        expect(saved(text, inputs, build).blueprint).toMatchObject(more);
-    });
-
-    it("takes the typed values and the setpoint, and leaves out an answer that the import did not use", () => {
-        const text = encode(blueprintOf(GEARS));
-        const inputs = { research: RESEARCH, answers: { "lane-export:31:2": "3", "lane-supply:31:1": "4", "lane-sharing:31": "shared", "drill-ore:1": ORE, "lane-item:41:2": IRON }, setpoint: { item: GEAR, copies: 1 } };
-        const stored = saved(text, inputs, importOf(text, inputs), { name: "Mine", counts: "made", machines: { 1: { crafting_speed: 9 }, 12: { crafting_speed: 9 } } });
-        expect(stored).toMatchObject({ format: 3, name: "Mine", setpoint: { item: GEAR, items_per_second: 10, copies: 1, counts: "made" } });
-        expect(stored.additions).toEqual({ entities: { 1: { crafting_speed: 9 } } });
-        expect(readStored(stored).config!.machines[0].crafting_speed).toBe(9);
-    });
-
-    /** The rows, and what the page shows for the circuits */
-    const shownOf = (build: ImportBuild, taken: Partial<ReturnType<typeof takenOf>> = takenOf(build)) => ({ ...taken, recipes: build.circuit_recipe_choices, blockers: build.requester_blockers,
-        filters: build.entities.flatMap(({ entity_number, circuit_filters }) => circuit_filters === undefined ? [] : [[entity_number, circuit_filters]]) });
-
-    it.each<[string, Raw, Partial<ImportInputs>, LayoutBuild["circuit_set"]]>([
-        ["a recipe that the user chose", wiredFoundries(), { circuit_recipes: { 1: recipeRef("casting-steel") } }, { 1: ["recipe"] }],
-        ["a recipe that is not chosen yet", wiredFoundries(), {}, { 1: ["recipe"] }],
-        ["filters", filtered, {}, { 12: ["filters"] }],
-        ["filters that the user edited", filtered, { inserterFilters: { 12: [] } }, { 12: ["filters"] }],
-        ["the requests of a chest", requester, {}, { 30: ["requests"] }],
-        ["the enable condition of a pump", pumped, {}, { 25: ["enabled"] }],
-        ["the enable condition of an editor loader", loader, {}, { 64: ["enabled"] }],
-    ])("gives the rows of the paste where a circuit sets %s", (_, blueprint, change, circuit_set) => {
-        const text = encode(blueprint);
-        const { build, inputs } = settle(text, change);
-        const stored = saved(text, inputs, build);
-        // without its circuit the build would be another one
-        expect(shownOf(readStored({ ...stored, circuit_set: {}, additions: undefined }).build)).not.toEqual(shownOf(build));
-        expect(stored.circuit_set).toEqual(circuit_set);
-        const read = readStored(stored);
-        expect(shownOf(read.build, inPasteNumbers(read.build, build).taken)).toEqual(shownOf(build));
-        expect(read.unused).toEqual([]);
     });
 });
 

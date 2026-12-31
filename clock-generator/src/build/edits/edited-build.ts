@@ -28,17 +28,17 @@ function standing(entities: readonly EntityRecord[], data: EditData): Standing {
     return { entities: new Map(on_grid.map(entity => [entity.entity_number, entity])), world: worldOf(on_grid, data) };
 }
 
-/** The lists that name entities: without those that are gone, and with the wires between two copies */
-function carriedHead(head: BuildHead, isThere: (entity_number: number) => boolean, original_of: ReadonlyMap<number, number>): BuildHead {
-    const { kept } = keepReferences(head, isThere);
+/** The build with its lists that name entities: without those that are gone, and with the wires between two copies */
+function withCarriedLists(build: StoredBuild, isThere: (entity_number: number) => boolean, original_of: ReadonlyMap<number, number>): StoredBuild {
+    const { kept } = keepReferences(build, isThere);
     const copy_of = new Map([...original_of].map(([copy, original]) => [original, copy]));
-    const copied = (head.wires ?? []).flatMap(([from, from_connector, to, to_connector]): NonNullable<BuildHead["wires"]> => {
+    const copied = (build.wires ?? []).flatMap(([from, from_connector, to, to_connector]): NonNullable<BuildHead["wires"]> => {
         const [first, second] = [copy_of.get(from), copy_of.get(to)];
         return first === undefined || second === undefined ? [] : [[first, from_connector, second, to_connector]];
     });
     const lists = { ...kept, ...(copied.length > 0 && { wires: [...kept.wires ?? [], ...copied] }) };
     // a list that was empty before stays
-    const emptied = (["wires", "stock_connections", "schedules"] as const).filter(key => lists[key]?.length === 0 && head[key]!.length > 0);
+    const emptied = (["wires", "stock_connections", "schedules"] as const).filter(key => lists[key]?.length === 0 && build[key]!.length > 0);
     return withFields(lists, {
         ...Object.fromEntries(emptied.map(key => [key, undefined])),
         ...(lists.blueprint_rest !== undefined && isEmpty(lists.blueprint_rest) && { blueprint_rest: undefined }),
@@ -56,14 +56,14 @@ export function editedBuild(build: StoredBuild, data: EditData, { entities, plac
     const keepsNumber = keptBeltNumbers(beltNumbersOf(build.entities), belt_change);
     const numbered = beltNumbersOf(entities);
     const has_gone = [...recordsByNumber(build).keys()].some(number => !isThere(number));
-    const head = has_gone || original_of.size > 0 ? carriedHead(build.head, isThere, original_of) : build.head;
-    const chosen = build.head.section?.entities ?? [];
+    const carried = has_gone || original_of.size > 0 ? withCarriedLists(build, isThere, original_of) : build;
+    const chosen = build.section?.entities ?? [];
     const left = chosen.filter(isThere);
     const section_lost = chosen.length > 0 && left.length === 0;
     return {
         kind: "edited",
         build: {
-            head: chosen.length === left.length ? head : withFields(head, { section: section_lost ? undefined : { ...head.section, entities: left } }),
+            ...(chosen.length === left.length ? carried : withFields(carried, { section: section_lost ? undefined : { ...carried.section, entities: left } })),
             entities: withStatements(entities, statements)
                 .map(record => record.entity_number in numbered && !keepsNumber(record.entity_number) ? withFields(record, { number: undefined }) : record),
         },

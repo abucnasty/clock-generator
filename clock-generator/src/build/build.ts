@@ -7,7 +7,11 @@ import { BUILD_FORMAT } from "./format";
 import { readHead, referenceProblemOf, type BuildHead } from "./head";
 import { readRecord } from "./read-record";
 
-export interface StoredBuild { head: BuildHead; entities: EntityRecord[] }
+/** A build of records, in memory as in its saved JSON: its head, and one record for each entity */
+export interface StoredBuild extends BuildHead {
+    format: typeof BUILD_FORMAT;
+    entities: EntityRecord[];
+}
 
 /** The type of a prototype in the game data, or `undefined` for one that the data does not have */
 export type TypeOf = (prototype: string) => string | undefined;
@@ -41,8 +45,5 @@ export function readBuild(value: unknown, typeOf: TypeOf): { kind: "build"; buil
         if (outcome.kind === "refused") return outcome;
         entities.push(outcome.record);
     }
-    return referenceProblemOf(read.head, entities) ?? { kind: "build", build: { head: read.head, entities } };
+    return referenceProblemOf(read.head, entities) ?? { kind: "build", build: { format: BUILD_FORMAT, ...read.head, entities } };
 }
-
-/** The JSON to save */
-export const writtenBuild = ({ head, entities }: StoredBuild): object => ({ format: BUILD_FORMAT, ...head, entities });

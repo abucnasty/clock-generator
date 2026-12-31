@@ -103,7 +103,7 @@ export function useCheckAndRun({
     const check_crashed = validation.status === 'invalid' && validation.crashed === true;
     const refused_validation = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed ? validation : null;
     // A conversion capability belongs to the complete current input, including generation-only settings.
-    // One copy would have rows of its own, which a build saved as its blueprint cannot take.
+    // One copy would have rows of its own, which a build saved as its entities cannot take.
     const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => config._layout === undefined && recovery?.sourceConfigKey === config_key ? recovery : undefined;
     // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
     const repeated_copies = validation.status === 'valid' && check_status === 'valid' ? recoveryForBuild(validation.recovery) : undefined;

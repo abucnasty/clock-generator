@@ -1,6 +1,6 @@
 /** What the tests of a build saved as records share: the paste, saved and opened again, against the paste alone */
 import { expect } from "vitest";
-import { readBuild, writtenBuild } from "../../src/build/build";
+import { readBuild } from "../../src/build/build";
 import type { ImportBuild, ImportInputs } from "../../src/import";
 import type { PasteChoices } from "../../src/layout-build/of-paste";
 import type { LayoutBuildRead } from "../../src/layout-build/read";
@@ -14,7 +14,7 @@ interface GoneNote { code: string; entity_number: number }
 export function storedJson(text: string, inputs: ImportInputs, build: ImportBuild, choices: Partial<PasteChoices> = {}): Record<string, unknown> {
     const stored = storedBuildOfPaste(text, inputs, build, DATA, { items_per_second: 10, ...choices });
     if ("kind" in stored) throw new Error(stored.problem);
-    return JSON.parse(JSON.stringify(writtenBuild(stored)));
+    return JSON.parse(JSON.stringify(stored));
 }
 
 export function readJson(json: unknown): LayoutBuildRead {
@@ -66,6 +66,6 @@ export function expectPasteAgain(blueprint: Blueprint, change: Partial<ImportInp
     expect(read.unused).toEqual([]);
     // the file that is read is written again as it was
     const opened = readBuild(json, typesIn(DATA));
-    expect(opened.kind === "build" && writtenBuild(opened.build)).toStrictEqual(json);
+    expect(opened.kind === "build" && opened.build).toStrictEqual(json);
     return build;
 }

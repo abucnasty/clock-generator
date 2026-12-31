@@ -207,7 +207,7 @@ export function useUndo(
             return;
         }
         if (sameForm(config, previous.config)) return;
-        // a build saved as its blueprint has its own Undo and Redo, a step at a time
+        // a build saved as its entities has its own Undo and Redo, a step at a time
         if (before !== undefined && layout !== undefined) {
             withdrawUndo();
             return;

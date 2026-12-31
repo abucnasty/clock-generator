@@ -15,16 +15,16 @@ it('lets no other file of the Layout view look into a build or a read, or change
         return messages.filter(({ ruleId }: Linter.LintMessage) => ruleId === 'standard/layout-model').map(({ line }) => line - 2);
     };
     const looks = [
-        'export const a = (kept: LayoutBuild) => kept.additions;',
-        'export const b = ({ blueprint }: LayoutBuild) => blueprint;',
-        'export const c = (kept: LayoutBuild | null) => kept?.numbers;',
+        'export const a = (kept: LayoutBuild) => kept.section;',
+        'export const b = ({ entities }: LayoutBuild) => entities;',
+        'export const c = (kept: LayoutBuild | null) => kept?.wires;',
         'export const d = (last: LayoutBuildRead) => last.questions;',
         "export type E = LayoutBuild['setpoint'];",
         "import { setModules } from 'clock-generator/light'; export const g = setModules;",
-        'export const i = (kept: LayoutBuild): LayoutBuild => ({ ...kept, additions: undefined });',
-        "export const j = (kept: Pick<LayoutBuild, 'blueprint'>) => kept.blueprint;",
+        'export const i = (kept: LayoutBuild): LayoutBuild => ({ ...kept, section: undefined });',
+        "export const j = (kept: Pick<LayoutBuild, 'entities'>) => kept.entities;",
         "export const k = ({ questions }: Pick<LayoutBuildRead, 'questions'>) => questions;",
-        "export const l = (kept: Omit<LayoutBuild, 'format'>) => kept['additions'];",
+        "export const l = (kept: Omit<LayoutBuild, 'format'>) => kept['advanced'];",
         // handing one on and telling whether there was a read are no looks into it
         "export const h = (kept: LayoutBuild, last: LayoutRead) => last.kind === 'read' ? { kept } : null;",
     ].join('\n');

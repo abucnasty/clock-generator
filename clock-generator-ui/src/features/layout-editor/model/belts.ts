@@ -1,5 +1,5 @@
-import { isItemRef, sameItem, setBeltAdditions, type ItemRef, type LayoutEdit } from 'clock-generator/light';
-import type { BeltAddition, LaneAddition, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import { isItemRef, sameItem, setBeltAdditions, type BeltAdditionPatch, type ItemRef, type LayoutEdit, type StatedOfLane } from 'clock-generator/light';
+import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 
 // What is stated of a belt, on which of its tiles, and the one edit that states it. Where a build keeps it is known here alone.
 
@@ -7,8 +7,8 @@ import type { BeltAddition, LaneAddition, LayoutBuild, LayoutBuildRead } from 'c
 interface LaneStatements {
     item: ItemRef | null;
     supply_rate: number;
-    lane_end: NonNullable<LaneAddition['lane_end']>;
-    sharing: NonNullable<LaneAddition['sharing']>;
+    lane_end: StatedOfLane['lane_end'];
+    sharing: StatedOfLane['sharing'];
     stack_size: number;
     /** Items per second that leave the lane beside the setpoint of the build */
     secondary_setpoint: number;
@@ -39,18 +39,14 @@ export interface StatedBelt {
 
 export type LanePatch = { readonly [Name in LaneField]?: LaneStatements[Name] | undefined };
 /** A change of what is stated of a belt: `undefined` takes a statement back from all of its tiles */
-export interface BeltPatch { readonly flow_direction?: number | undefined; readonly lanes?: Readonly<Partial<Record<LaneNumber, LanePatch>>> }
+export interface BeltPatch { readonly flow_direction?: BeltAdditionPatch['flow_direction']; readonly lanes?: Readonly<Partial<Record<LaneNumber, LanePatch>>> }
 
-/** The name that the draft has for a field of a lane, where it is another one */
-const KEPT_AS: Readonly<Record<LaneField, keyof LaneAddition>> = {
-    item: 'item', supply_rate: 'supply_rate', lane_end: 'lane_end', sharing: 'sharing', stack_size: 'stack_size', secondary_setpoint: 'export_rate',
-};
-const LANE_FIELDS = Object.keys(KEPT_AS) as LaneField[];
-const LANES = [[1, 'lane_1'], [2, 'lane_2']] as const;
+const LANE_FIELDS: readonly LaneField[] = ['item', 'supply_rate', 'lane_end', 'sharing', 'stack_size', 'secondary_setpoint'];
+const LANES = [1, 2] as const;
 
 /** The contract's name of a field that the engine names, also one of an entity */
-export const contractFieldOf = <Name extends string>(kept_as: Name): Exclude<Name, 'export_rate'> | 'secondary_setpoint' =>
-    kept_as === 'export_rate' ? 'secondary_setpoint' : kept_as as Exclude<Name, 'export_rate'>;
+export const contractFieldOf = <Name extends string>(name: Name): Exclude<Name, 'export_rate'> | 'secondary_setpoint' =>
+    name === 'export_rate' ? 'secondary_setpoint' : name as Exclude<Name, 'export_rate'>;
 
 const sameValue = (a: unknown, b: unknown) => a === b || (isItemRef(a) && isItemRef(b) && sameItem(a, b));
 
@@ -66,8 +62,11 @@ function statedOn<Value>(tiles: readonly number[], valueOf: (tile: number) => Va
     return found;
 }
 
+/** What is stated on the tiles of belts, by entity number */
+type BeltStatements = Readonly<Record<number, { flow_direction?: number; lanes?: Readonly<Partial<Record<LaneNumber, LanePatch>>> }>>;
+
 /** The belts of the last read by each of their tiles, with the statements of the build as it is now */
-export function statedBeltsOf(statements: Readonly<Record<string, BeltAddition>> | undefined, read: LayoutBuildRead | null): ReadonlyMap<number, StatedBelt> {
+export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead | null): ReadonlyMap<number, StatedBelt> {
     const lines = new Map<number, number[]>();
     for (const { entity_number, line } of read?.belt_tiles ?? []) {
         const tiles = lines.get(line);
@@ -77,28 +76,30 @@ export function statedBeltsOf(statements: Readonly<Record<string, BeltAddition>>
     const layout_of = new Map(read?.build.layout.lines.map(line => [line.first, line]));
     const belts = new Map<number, StatedBelt>();
     for (const [first, tiles] of lines) {
-        const own = tiles.filter(tile => statements?.[tile] !== undefined);
+        const own = tiles.filter(tile => statements[tile] !== undefined);
         const layout = layout_of.get(first);
-        const [one, two] = LANES.map(([lane, key]): StatedLane => {
+        const [one, two] = LANES.map((lane): StatedLane => {
             const at = layout === undefined || layout.belt === null ? -1 : layout.lane_lines?.indexOf(lane) ?? -1;
             return { lane, at: at < 0 ? null : at, stated: Object.fromEntries(LANE_FIELDS.flatMap(name => {
-                const values = statedOn<unknown>(own, tile => statements![tile][key]?.[KEPT_AS[name]]);
+                const values = statedOn<unknown>(own, tile => statements[tile].lanes?.[lane]?.[name]);
                 return values.length === 0 ? [] : [[name, values]];
             })) };
         });
-        const belt: StatedBelt = { tiles, flow_direction: statedOn(own, tile => statements![tile].flow_direction), lanes: [one, two] };
+        const belt: StatedBelt = { tiles, flow_direction: statedOn(own, tile => statements[tile].flow_direction), lanes: [one, two] };
         for (const tile of tiles) belts.set(tile, belt);
     }
     return belts;
 }
 
-export const beltStatementsIn = (build: LayoutBuild): Readonly<Record<string, BeltAddition>> | undefined => build.additions?.belts;
+export const beltStatementsIn = (build: LayoutBuild): BeltStatements => Object.fromEntries(build.entities
+    .flatMap(record => 'lanes' in record || 'flow_direction' in record ? [[record.entity_number, { flow_direction: record.flow_direction, lanes: record.lanes }]] : []));
+
+/** The change of a lane as the edit of the engine takes it, which has another name for the secondary setpoint */
+function laneChange(patch: LanePatch) {
+    const { secondary_setpoint, ...others } = patch;
+    return { ...others, ...('secondary_setpoint' in patch && { export_rate: secondary_setpoint }) };
+}
 
 /** States values of a whole belt on one of its tiles, in place of what its other tiles state for them, or takes them back */
-export function stateBeltEdit(tile: number, { lanes, ...of_belt }: BeltPatch): LayoutEdit {
-    const kept = LANES.flatMap(([lane, key]) => {
-        const patch = lanes?.[lane];
-        return patch === undefined ? [] : [[key, Object.fromEntries(Object.entries(patch).map(([name, value]) => [KEPT_AS[name as LaneField], value]))]];
-    });
-    return setBeltAdditions(tile, { ...of_belt, ...Object.fromEntries(kept) });
-}
+export const stateBeltEdit = (tile: number, { lanes = {}, ...of_belt }: BeltPatch): LayoutEdit =>
+    setBeltAdditions(tile, { ...of_belt, ...(lanes[1] && { lane_1: laneChange(lanes[1]) }), ...(lanes[2] && { lane_2: laneChange(lanes[2]) }) });

@@ -5,7 +5,7 @@ import { itemRef, placeEntities, setEntityAdditions } from 'clock-generator/ligh
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild, LayoutBuildOutcome } from 'clock-generator/browser';
 import { useConfigForm } from '@/features/configuration';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, recordIn, withRecord } from '@/test/layoutBuild';
 import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { MessageInput } from '@/utils/messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -64,9 +64,10 @@ const place = (page: Page, x: number) => act(() => { expect(layoutOf(page).edit(
 const setSpeed = (page: Page, crafting_speed: number) => act(() => {
     expect(layoutOf(page).edit(build => setEntityAdditions([1], { crafting_speed })(build, edit_data))?.kind).toBe('edited');
 });
+const numberedChests = ({ entities }: LayoutBuild) => entities.filter(({ kind, number }) => kind === 'chest' && number !== undefined).length;
 const speed = (page: Page) => page.result.current.config.machines[0].crafting_speed;
 
-it('keeps every part of a build saved as its blueprint through an edit, a reload, a switch and a copy, also while a read still runs', async () => {
+it('keeps every part of a build saved as its entities through an edit, a reload, a switch and a copy, also while a read still runs', async () => {
     const page = await open({ cable: saved_build, other: cableBuild(2) });
     expect(page.result.current.config).toMatchObject({ setpoint: { item: itemRef('copper-cable'), items_per_second: 4 }, machines: [{ id: 1 }] });
     expect(page.result.current.config.inserters).toHaveLength(4);
@@ -75,7 +76,7 @@ it('keeps every part of a build saved as its blueprint through an edit, a reload
     is_holding = true;
     setSpeed(page, 12.5);
     // saved before the worker answers
-    const edited = { ...saved_build, additions: { ...saved_build.additions, entities: { ...saved_build.additions?.entities, 1: { ...saved_build.additions?.entities?.[1], crafting_speed: 12.5 } } } };
+    const edited = withRecord(saved_build, 1, { overrides: { ...recordIn(saved_build, 1).overrides, crafting_speed: 12.5 } });
     expect(held).toHaveLength(1);
     expect(stored('cable')).toEqual(edited);
 
@@ -103,7 +104,7 @@ it('keeps every part of a build saved as its blueprint through an edit, a reload
     expect(localStorage.getItem(backupKey('cable'))).toBeNull();
 });
 
-it('takes edits back and does them again with all their additions, and counts no read as a step', async () => {
+it('takes edits back and does them again with all that is stated, and counts no read as a step', async () => {
     const page = await open();
     const rows = page.result.current.config.chests.map(row => row._uuid);
     setSpeed(page, 12.5);
@@ -112,12 +113,12 @@ it('takes edits back and does them again with all their additions, and counts no
     await settle();
     // the read gave the new chest its number, which is stored with the build
     const placed = layoutOf(page).build;
-    expect(Object.keys(placed.numbers?.chests ?? {})).toHaveLength(4);
+    expect(numberedChests(placed)).toBe(4);
     expect(page.result.current.config.chests.map(row => row._uuid)).toEqual(rows);
 
     act(() => layoutOf(page).undo());
     await settle();
-    expect(Object.keys(stored('cable')!.numbers!.chests!)).toHaveLength(3);
+    expect(numberedChests(stored('cable')!)).toBe(3);
     expect(speed(page)).toBe(12.5);
     act(() => layoutOf(page).undo());
     await settle();
@@ -155,7 +156,7 @@ it('drops the rows and numbers of a read when the build was edited after it', as
     expect(held[1].build).toEqual(newest);
     await held[1].answer();
     expect(speed(page)).toBe(12.5);
-    expect(Object.keys(layoutOf(page).build.numbers!.chests!)).toHaveLength(4);
+    expect(numberedChests(layoutOf(page).build)).toBe(4);
     expect(stored('cable')).toEqual(layoutOf(page).build);
 });
 
@@ -170,7 +171,7 @@ it('opens another build although a read of the open one arrives meanwhile', asyn
     await held[1].answer();
     expect(opened).toBe(true);
     expect(page.result.current.config.setpoint.items_per_second).toBe(2);
-    expect(Object.keys(stored('cable')!.numbers!.chests!)).toHaveLength(4);
+    expect(numberedChests(stored('cable')!)).toBe(4);
 });
 
 it('says when the build could not be read and reads it again on demand', async () => {
@@ -182,7 +183,7 @@ it('says when the build could not be read and reads it again on demand', async (
     expect(message).toMatchObject({ severity: 'error', duration_ms: null, action: { label: 'Read again' } });
     expect(message.text).toContain('The worker stopped.');
     expect(layoutOf(page).read).toEqual({ kind: 'failed', message: 'The worker stopped.' });
-    expect(stored('cable')?.additions?.entities?.[1]?.crafting_speed).toBe(12.5);
+    expect(recordIn(stored('cable'), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
 
     act(() => message.action!.onClick());
     expect(dismiss).toHaveBeenCalled();
@@ -205,10 +206,10 @@ it('says so when no answer comes, and still takes a late answer for the same bui
 });
 
 it('keeps and backs up a build that the engine refuses', async () => {
-    const page = await open({ cable: { ...saved_build, additions: { entities: { 999: { crafting_speed: 2 } } } } });
+    const page = await open({ cable: { ...saved_build, section: { entities: [999] } } });
     expect(page.result.current.layout).toBeNull();
     expect(page.result.current.load_notice).not.toBeNull();
-    expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toMatchObject({ format: 3, additions: { entities: { 999: { crafting_speed: 2 } } } });
+    expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toEqual({ ...saved_build, section: { entities: [999] } });
 });
 
 it('changes the build and not its rows alone', async () => {
@@ -231,7 +232,7 @@ function otherTab(id: string, build: LayoutBuild | null) {
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: buildKey(id), newValue: text, storageArea: localStorage })); });
 }
 /** As a paste is saved before its first read, so each read has numbers to add */
-const unnumbered = (items_per_second?: number): LayoutBuild => { const { numbers: _numbers, ...build } = cableBuild(items_per_second); void _numbers; return build; };
+const unnumbered = (items_per_second?: number): LayoutBuild => { const build = cableBuild(items_per_second); return { ...build, entities: build.entities.map(({ number: _number, ...record }) => { void _number; return record as LayoutBuild['entities'][number]; }) }; };
 
 it.each([['saved', cableBuild(7)], ['deleted', null]])('does not write a read over the build that another tab %s meanwhile, but does write the next edit', async (_what, other) => {
     const page = await open();
@@ -256,6 +257,22 @@ it('does not write its first read over what another tab saved while the page sta
     expect(page.result.current.library.conflict.status).toBe('raised');
 });
 
+it('takes the record of an entity that the game data has only now as no change by the user', async () => {
+    const { recipe, prototype, position, number } = recordIn(saved_build, 1);
+    const older = { ...saved_build, entities: saved_build.entities.map(record => record.entity_number === 1 ? { kind: 'other', entity_number: 1, prototype, position, number, blueprint_rest: { recipe } } : record) } as LayoutBuild;
+    const page = await open({ cable: older });
+    expect(recordIn(layoutOf(page).build, 1)).toEqual({ kind: 'machine', entity_number: 1, prototype, position, number, recipe });
+    expect(layoutOf(page).can_undo).toBe(false);
+    page.unmount();
+
+    is_holding = true;
+    const again = await open({ cable: older });
+    otherTab('cable', cableBuild(7));
+    await held[0].answer();
+    expect(recordIn(layoutOf(again).build, 1)).toMatchObject({ kind: 'machine' });
+    expect(stored('cable')).toEqual(cableBuild(7));
+});
+
 it.each([['saved', cableBuild(7)], ['deleted', null]])('opens no earlier version of a build that another tab %s while it was read', async (_what, other) => {
     const page = await open({ cable: saved_build, other: unnumbered(2) });
     is_holding = true;
@@ -270,8 +287,8 @@ it.each([['saved', cableBuild(7)], ['deleted', null]])('opens no earlier version
 });
 
 it.each([{}, { setpoint: null }, { setpoint: { item: 5, items_per_second: 'x', copies: 1 } }, { setpoint: cableBuild().setpoint, advanced: 1 }])(
-    'starts and backs up a saved build with a blueprint and wrong or missing parts: %j', async parts => {
-        const broken = { format: 3, blueprint: {}, ...parts };
+    'starts and backs up a saved build with entities and wrong or missing parts: %j', async parts => {
+        const broken = { format: '3.0', entities: [], ...parts };
         const page = await open({ cable: broken });
         expect(page.result.current.is_loaded).toBe(true);
         expect(page.result.current.layout).toBeNull();
@@ -321,7 +338,7 @@ it('opens the newer build when another tab saved it as its blueprint during the 
 
 it('does not put the defaults for a refused build over the one that another tab saved meanwhile', async () => {
     is_holding = true;
-    const page = await open({ cable: { format: 3, blueprint: {} } });
+    const page = await open({ cable: { format: '3.0', entities: [] } });
     otherTab('cable', cableBuild(7));
     await held[0].answer();
     expect(page.result.current.is_loaded).toBe(true);
@@ -371,9 +388,9 @@ it('keeps the setpoint in the build, one step for all that is typed in one field
 it('starts a build with an empty grid, on which a first entity can be placed', async () => {
     const page = await open();
     act(() => page.result.current.replaceConfig(emptyLayoutForm(saved_build.research)));
-    expect(layoutOf(page).build.blueprint.entities).toEqual([]);
+    expect(layoutOf(page).build.entities).toEqual([]);
     place(page, 3);
     await settle();
-    expect(layoutOf(page).build.blueprint.entities).toHaveLength(1);
+    expect(layoutOf(page).build.entities).toHaveLength(1);
     expect(stored('cable')).toMatchObject({ research: saved_build.research, setpoint: { item: null } });
 });

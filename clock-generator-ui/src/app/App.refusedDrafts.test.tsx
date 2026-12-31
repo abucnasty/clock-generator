@@ -14,17 +14,17 @@ import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLi
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { refusedConfigOf, type EngineQuery, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 
-// The page and its real worker with the refusal of drafts switched on.
-vi.mock('@/utils/refusesDrafts', () => ({ REFUSES_DRAFTS: true }));
+// The page and its real worker with a build that a preview of the Layout view saved: it is refused, kept and handed back.
 vi.setConfig({ testTimeout: 30_000 });
 const SLOW = { timeout: 10_000 };
 
 const DRAFT = 'This build is a draft from a preview of the Layout view, and this version does not open drafts. Paste its blueprint again, or place its entities again.';
 const NEWER = 'This build was made by a newer version of the site: it has format 3.10, and this page opens formats up to 3.0.';
 
-const { build: cableBuild } = cableLayout(engine);
+const { research, setpoint } = cableLayout(engine).build();
+const draft = { format: 3, blueprint: { item: 'blueprint', entities: [{ entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable' }] }, setpoint, research, additions: { entities: { 1: { crafting_speed: 12.5 } } }, numbers: { machines: { 1: 1 } } };
 /** Not as the page writes it, so that a text written again would differ */
-const draft_text = `${JSON.stringify({ ...cableBuild(), name: 'Kabel – über' }, null, 3)}\n`;
+const draft_text = `${JSON.stringify({ ...draft, name: 'Kabel – über' }, null, 3)}\n`;
 const newer_text = JSON.stringify({ format: '3.10', setpoint: { item: itemRef('copper-cable'), items_per_second: 1, copies: 1 }, entities: [] });
 const gears_text = serializeConfig({ ...createDefaultConfig(), setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } });
 
@@ -182,7 +182,6 @@ it.each([
 });
 
 it('refuses a draft in the worker with the same sentence', async () => {
-    const draft = JSON.parse(draft_text) as unknown;
     expect(await ask({ kind: 'layout-read', build: draft })).toEqual({ kind: 'refused', reason: DRAFT });
     expect(await ask({ kind: 'saved-config', config: draft })).toMatchObject({ problem: DRAFT, refused: 'draft' });
     expect(await ask({ kind: 'saved-config', config: JSON.parse(newer_text) as unknown })).toMatchObject({ problem: NEWER, refused: 'newer' });

@@ -1,28 +1,24 @@
-/** A build to save from a pasted blueprint: its blueprint without circuits, and what the user added in the import */
-import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+/** What the build of a pasted blueprint states beside it: what the user added in the import, and the numbers of its rows */
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "../import/assemble-data";
-import { decodeBlueprint, type DecodedBlueprint } from "../import/decode";
+import type { DecodedBlueprint } from "../import/decode";
 import { geometryOf } from "../import/geometry";
-import type { ImportBuild, ImportInputs, ImportProblem } from "../import/outcome";
-import { isCombinator, withoutCircuits } from "../import/stored-blueprint";
+import type { ImportBuild, ImportInputs } from "../import/outcome";
+import { isCombinator } from "../import/stored-blueprint";
 import { admitWorldEntities, worldOf } from "../import/world";
+import type { BuildStatements, EntityAddition } from "./additions";
 import { additionsOf, type Addition } from "./answers";
-import { circuitSetOf } from "./circuits";
-import { LAYOUT_BUILD_FORMAT } from "./format";
 import { rowNumbersOf } from "./numbers";
-import type { BuildStatements } from "./read";
 import { isHeldBack, isImportAdditionUsed, isLaneAnswerStated } from "./rows";
-import type { EntityAddition, LayoutBuild } from "./schema";
 
 /** What the user chose for a paste that its import does not know */
 export interface PasteChoices {
     name?: string;
-    items_per_second: LayoutBuild["setpoint"]["items_per_second"];
-    counts?: LayoutBuild["setpoint"]["counts"];
+    items_per_second: BuildStatements["setpoint"]["items_per_second"];
+    counts?: BuildStatements["setpoint"]["counts"];
     /** Only one that the user stated: the import gives that of the blueprint at each read */
-    copy_offset?: LayoutBuild["setpoint"]["copy_offset"];
-    advanced?: LayoutBuild["advanced"];
+    copy_offset?: BuildStatements["setpoint"]["copy_offset"];
+    advanced?: BuildStatements["advanced"];
     /** The values typed over a machine, by entity number */
     machines?: Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
 }
@@ -41,9 +37,9 @@ function chosenAdditions({ answers, circuit_recipes, inserterFilters }: ImportIn
     return [...[...additionsOf(answers), ...entities].filter(addition => isUsed(build, addition)), ...typed];
 }
 
-function additionTables(additions: readonly Addition[]): Pick<LayoutBuild, "additions"> {
+function additionTables(additions: readonly Addition[]): Pick<BuildStatements, "additions"> {
     const entities: Record<number, EntityAddition> = {};
-    const belts: NonNullable<NonNullable<LayoutBuild["additions"]>["belts"]> = {};
+    const belts: NonNullable<NonNullable<BuildStatements["additions"]>["belts"]> = {};
     for (const addition of additions) {
         const { at, field, value } = addition;
         if (addition.on === "entity") entities[at] = { ...entities[at], [field]: value };
@@ -54,31 +50,15 @@ function additionTables(additions: readonly Addition[]): Pick<LayoutBuild, "addi
     } };
 }
 
-function sectionOf({ selection, product, sectionProduct }: ImportInputs, kept: ReadonlySet<number>): Pick<LayoutBuild, "section"> {
+function sectionOf({ selection, product, sectionProduct }: ImportInputs, kept: ReadonlySet<number>): Pick<BuildStatements, "section"> {
     // a product of the whole paste comes before a selection, as in the import
     if (product !== undefined) return { section: { product } };
     const entities = selection?.filter(entity_number => kept.has(entity_number)) ?? [];
     return entities.length === 0 ? {} : { section: { entities, ...(sectionProduct !== undefined && { product: sectionProduct }) } };
 }
 
-/**
- * The build of a pasted text, or why the text gives none. `build` is what the import gave for the text and `inputs`. Every
- * section of the paste stays in the blueprint. The reader refuses a build of part copies: that is pasted whole as one build.
- */
-export function layoutBuildOfPaste(text: string, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): LayoutBuild | { kind: "problem"; problem: ImportProblem } {
-    const decoded = decodeBlueprint(text);
-    if (decoded.kind === "problem") return decoded;
-    const circuit_set = circuitSetOf(decoded.entities, data);
-    return {
-        format: LAYOUT_BUILD_FORMAT,
-        blueprint: withoutCircuits(decodeBlueprintFileBrowser(text.trim()).blueprint),
-        ...statementsOfPaste(decoded, inputs, build, data, choices),
-        ...(Object.keys(circuit_set).length > 0 && { circuit_set }),
-    };
-}
-
 /** What a build of this paste states beside its entities, with a number for each entity that can be a row */
-export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): BuildStatements & Pick<LayoutBuild, "name"> {
+export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): BuildStatements {
     const { name, items_per_second, counts, copy_offset, advanced, machines } = choices;
     const { profile, template, bonuses } = inputs.research;
     const admitted = admitWorldEntities(decoded.entities).entities;

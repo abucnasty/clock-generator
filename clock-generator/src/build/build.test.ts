@@ -1,7 +1,7 @@
 // A build is opened with other game data than it was saved with: what a mod added then is known now, or the other way round.
 import { describe, expect, it } from "vitest";
 import { RESEARCH } from "../../tests/import/layout-builds";
-import { readBuild, writtenBuild, type TypeOf } from "./build";
+import { readBuild, type TypeOf } from "./build";
 
 const TYPES: Readonly<Record<string, string>> = { "assembling-machine-3": "assembling-machine", "new-machine": "assembling-machine", "new-inserter": "inserter" };
 const typeOf: TypeOf = prototype => TYPES[prototype];
@@ -11,7 +11,7 @@ const buildOf = (...entities: object[]) => ({ format: "3.0", setpoint: { item: n
 /** The entities of the saved file after it was opened, or the path and the reason of the refusal */
 function opened(...entities: object[]): unknown {
     const read = readBuild(buildOf(...entities), typeOf);
-    return read.kind === "refused" ? [read.path, read.reason] : (writtenBuild(read.build) as { entities: unknown }).entities;
+    return read.kind === "refused" ? [read.path, read.reason] : read.build.entities;
 }
 
 describe("the kind of a saved entity", () => {

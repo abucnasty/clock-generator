@@ -62,7 +62,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         latest.current = { ...current, context: next };
         setState({ owner: current.ownerKey, hydrated: hydrated.current === current.ownerKey, structure: current.structure, context: next });
     }, [cancelRestore]);
-    // a build that is saved as its blueprint opens first where it is edited
+    // a build that is saved as its entities opens first where it is edited
     const first_view = form._layout === undefined ? 'list' : 'layout';
     const readSavedView = useCallback((owner: string, id: string) => replacement.current?.owner === owner
         ? replacement.current.context : readBuildViewContext(storage(), id, first_view), [first_view]);

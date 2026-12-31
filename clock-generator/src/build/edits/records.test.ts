@@ -1,7 +1,7 @@
 // What only a build of records has: the values of `blueprint_rest`, the answers in `circuit_set`, and the names of its fields.
 import { describe, expect, it } from "vitest";
-import { expectSound, recordsOf } from "../../../tests/import/edited-builds";
-import { at, belts, blueprintOf, buildOf, DATA, type RawEntity } from "../../../tests/import/layout-builds";
+import { expectSound } from "../../../tests/import/edited-builds";
+import { at, belts, blueprintOf, buildOf, DATA, recordsOf, type RawEntity } from "../../../tests/import/layout-builds";
 import { editDataOf } from "../../stored-build/edit-data";
 import type { StoredBuild } from "../build";
 import { setBeltAdditions, setEntityAdditions } from "./additions";
@@ -83,9 +83,9 @@ describe("what is stated and then cleared", () => {
     it("leaves no Advanced settings", () => {
         const given = recordsOf(buildOf([]));
         const stated = edit(given, setAdvanced({ terminal_swing_count: 3, judged_start: "cold" })).build;
-        expect(stated.head.advanced).toStrictEqual({ setpoint_swing_count: 3, judged_start: "cold" });
+        expect(stated.advanced).toStrictEqual({ setpoint_swing_count: 3, judged_start: "cold" });
         // the page gives all of the settings, so one that it leaves out is gone
-        expect(edit(stated, setAdvanced({ search_for_fewer_wake_ups: true })).build.head.advanced).toStrictEqual({ search_for_fewer_wake_ups: true });
+        expect(edit(stated, setAdvanced({ search_for_fewer_wake_ups: true })).build.advanced).toStrictEqual({ search_for_fewer_wake_ups: true });
         expect(edit(stated, setAdvanced({})).build).toStrictEqual(given);
     });
 });
@@ -143,8 +143,8 @@ it("a removed entity is gone from the wrong rows of the head too", () => {
     // a connector that is text is a row that the game does not write
     const wires = [[1, 5, 2, 5], [2, 5, 3, 5], [1, "5", 3, 5]] as never;
     const given = recordsOf(buildOf([], { blueprint: blueprintOf(poles, { wires }) }));
-    const { build: { head } } = edit(given, removeEntities([1]));
-    expect([head.wires, head.blueprint_rest?.wires]).toEqual([[[2, 5, 3, 5]], undefined]);
+    const { build } = edit(given, removeEntities([1]));
+    expect([build.wires, build.blueprint_rest?.wires]).toEqual([[[2, 5, 3, 5]], undefined]);
 });
 
 describe("a blueprint with numbers that the game does not write", () => {

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { isBlockingQuestion, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
 import type { ImportBuild, ImportCutLane, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { editedTo } from '@/utils/configForm/layoutForm';
-import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
+import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { stateEdit } from './statements';
 
@@ -101,8 +101,9 @@ const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltO
 /** `factsOf`, with the same object until something in it is new */
 export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
     const of_read = useMemo(() => readFactsOf(read), [read]);
-    const statements = beltStatementsIn(build);
-    const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(statements, read)), [statements, read]);
+    // an edit gives a new build, and most of them state nothing new of a belt
+    const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
+    const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
     return useMemo(() => ({ ...of_read, beltOf }), [of_read, beltOf]);
 }
 
@@ -119,7 +120,7 @@ export function answerEdit(question: BuildQuestion, answer: BuildAnswer): Layout
         case 'lane-export': return ofLane('secondary_setpoint');
         // one question for both lanes
         case 'lane-sharing': return stateBeltEdit(entity_number, { lanes: { 1: { sharing: answer as 'shared' | undefined }, 2: { sharing: answer as 'shared' | undefined } } });
-        case 'belt-conflict': return question.field === 'flow_direction' ? stateBeltEdit(entity_number, { flow_direction: answer as number | undefined }) : ofLane(question.field);
+        case 'belt-conflict': return question.field === 'flow_direction' ? stateBeltEdit(entity_number, { flow_direction: answer as BeltPatch['flow_direction'] }) : ofLane(question.field);
     }
 }
 

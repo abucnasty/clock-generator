@@ -173,7 +173,7 @@ interface StoredBuild {
     text: string;
     /** Null when it cannot be read as the form state, or is refused */
     config: Record<string, unknown> | null;
-    /** The build when it is saved as its blueprint, which has no form state until it is read */
+    /** The build when it is saved as its entities, which has no form state until it is read */
     layout: LayoutBuild | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
     refused: SavedBuildProblem | null;

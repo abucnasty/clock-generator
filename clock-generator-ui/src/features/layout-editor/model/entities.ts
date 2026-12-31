@@ -1,9 +1,10 @@
 import { entityLabel, type ImportList, type LabelKind } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, ConfigFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
+import { placedOf } from '@/utils/layoutEntityDetails';
 import { entityKey, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { entityKindOf, type EntityKind } from '@/utils/layoutSizes';
-import { entitiesIn, holdingOf, statedOf, type BlueprintEntity, type StatedOf } from './statements';
+import { recordsIn, statedOf, type StatedOf, type StatedRecord } from './statements';
 
 /** The kinds of entity that have settings of their own. Vehicles and silos have those of a chest, as they are rows of that list. */
 export type SettingsKind = 'machine' | 'drill' | 'inserter' | 'belt' | 'chest' | 'beacon' | 'other';
@@ -43,35 +44,33 @@ const LIST_OF: Readonly<Partial<Record<SettingsKind, ImportList>>> = { machine: 
 
 type Rows = Pick<ConfigFormData, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>;
 
-/** The last entity made of each one of a blueprint. An edit and a read leave most of them as they were, and those stay the same object. */
-const made = new WeakMap<BlueprintEntity, { holding: ReturnType<typeof holdingOf>; entity: EditorEntity }>();
+/** The last entity made of each record. An edit and a read leave most records as they were, and their entities stay the same object. */
+const made = new WeakMap<StatedRecord, EditorEntity>();
 
 /** Every entity of the build, in its order, with its number and its row */
 export function editorEntitiesOf(build: LayoutBuild, rows: Rows): EditorEntity[] {
     const tables = { machines: rows.machines, drills: rows.drills?.configs ?? [], inserters: rows.inserters, belts: rows.belts, chests: rows.chests };
     const by_id = new Map(Object.entries(tables).map(([list, entries]) => [list, new Map<number, unknown>(entries.map(row => [row.id, row]))]));
-    return entitiesIn(build).map(raw => {
-        const { entity_number, name, quality } = raw;
-        const before = made.get(raw);
-        const kind = settingsKindOf(name);
+    return recordsIn(build).map(record => {
+        const { entity_number, prototype, quality, number } = record;
+        const before = made.get(record);
+        const kind = settingsKindOf(prototype);
         const list = LIST_OF[kind];
-        const id = (list === undefined ? undefined : build.numbers?.[list]?.[entity_number]) ?? null;
+        const id = list === undefined ? null : number ?? null;
         const row = id === null ? null : by_id.get(list!)?.get(id) ?? null;
-        const holding = holdingOf(build, raw);
-        const same = before !== undefined && before.holding.addition === holding.addition && before.holding.circuit_set === holding.circuit_set;
-        if (same && before.entity.id === id && before.entity.row === row) return before.entity;
+        if (before !== undefined && before.row === row) return before;
         const entity = {
-            entity_number, key: entityKey(entity_number), kind, prototype: name, ...(quality !== undefined && { quality }), placed: raw, id, row,
+            entity_number, key: entityKey(entity_number), kind, prototype, ...(quality !== undefined && { quality }), placed: placedOf(record), id, row,
             label: id === null ? null : entityLabel(kind as LabelKind, id),
-            stated: same ? before.entity.stated : statedOf(kind, holding),
+            stated: before?.stated ?? statedOf(kind, record),
         } as EditorEntity;
-        made.set(raw, { holding, entity });
+        made.set(record, entity);
         return entity;
     });
 }
 
 /** Where each entity of a build stands, by entity number, for a build that is not the open one */
-export const placesIn = (build: LayoutBuild): ReadonlyMap<number, PlacedEntity> => new Map(entitiesIn(build).map(raw => [raw.entity_number, raw]));
+export const placesIn = (build: LayoutBuild): ReadonlyMap<number, PlacedEntity> => new Map(recordsIn(build).map(record => [record.entity_number, placedOf(record)]));
 
 /** One of each: a belt by its first piece */
 export function firstOfEach(entities: readonly EditorEntity[]): EditorEntity[] {

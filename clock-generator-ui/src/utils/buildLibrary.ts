@@ -1,5 +1,4 @@
 import { isItemRef, itemLabel as labelItem, retiredPeriodSettingsOf, retiredPeriodSettingsSentence, sameItem, type ItemRef } from 'clock-generator/light';
-import { isLayoutBuild } from './configForm/layoutForm';
 import { sentenceStart } from './entityLabel';
 import { formatProblemOf, formatSentenceOfText, type FormatProblem } from './formatProblem';
 
@@ -116,7 +115,7 @@ function itemOfSavedText(text: string | null): ItemRef | null {
         const parsed: unknown = JSON.parse(text);
         const problem = formatProblemOf(parsed);
         // a draft names its item where a build does, so the list can name it while it is refused
-        if ((problem !== null && problem !== 'draft' && !isLayoutBuild(parsed)) || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
+        if ((problem !== null && problem !== 'draft') || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
         const setpoint = parsed.setpoint;
         return setpoint && typeof setpoint === 'object' && 'item' in setpoint && isItemRef(setpoint.item) ? setpoint.item : null;
     } catch {

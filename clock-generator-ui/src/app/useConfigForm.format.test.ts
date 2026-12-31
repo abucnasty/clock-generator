@@ -32,7 +32,8 @@ describe('savedFormatProblem', () => {
         expect(savedFormatProblem(serializeConfig(gears))).toBeNull();
         expect(savedFormatProblem(old_text)).toBe('old');
         expect(savedFormatProblem(ancient_text)).toBe('old');
-        expect(savedFormatProblem(JSON.stringify({ format: 3, ...gears }))).toBe('newer');
+        expect(savedFormatProblem(JSON.stringify({ format: 4, ...gears }))).toBe('newer');
+        expect(savedFormatProblem(JSON.stringify({ format: 3, ...gears }))).toBe('draft');
         expect(savedFormatProblem('not json')).toBeNull();
         expect(savedFormatProblem('[1]')).toBeNull();
         expect(Object.keys(JSON.parse(serializeConfig(gears)))[0]).toBe('format');
@@ -81,12 +82,12 @@ describe('a saved build made before this format', () => {
     });
 
     it('of a newer version is kept and listed the same way', async () => {
-        const newer = JSON.stringify({ format: 3, ...gears });
+        const newer = JSON.stringify({ format: 4, ...gears });
         localStorage.setItem(LIBRARY_KEY, index(['later']));
         localStorage.setItem(buildKey('later'), newer);
         const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
-        expect(result.current.load_notice).toBe(refusedStartNotice('newer'));
+        expect(result.current.load_notice).toBe(refusedStartNotice('newer', newer));
         expect(result.current.library.refused.get('later')?.problem).toBe('newer');
         expect(REFUSED_BUILD_LABELS[result.current.library.refused.get('later')!.problem]).toBe(REFUSED_BUILD_LABELS.newer);
         expect(localStorage.getItem(buildKey('later'))).toBe(newer);

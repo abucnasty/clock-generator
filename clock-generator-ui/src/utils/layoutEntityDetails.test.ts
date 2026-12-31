@@ -2,19 +2,15 @@ import { expect, it } from 'vitest';
 import { itemRef } from 'clock-generator/light';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { cableLayout } from '../test/layoutBuild';
+import { cableLayout, withRecord } from '../test/layoutBuild';
 import { entitySceneInputOf } from './layoutEntityDetails';
 import { entityKey, entitySceneOf } from './layoutEntityScene';
 
 const { build: cableBuild, factorio_data } = cableLayout(engine);
 /** The cable build with two modules in its machine and a beacon that reaches it */
-const withModules = (more: Partial<LayoutBuild> = {}): LayoutBuild => {
-    const build = structuredClone(cableBuild());
-    const entities = build.blueprint.entities as Record<string, unknown>[];
-    const at = (inventory: number, stack: number) => ({ in_inventory: [{ inventory, stack }] });
-    entities[0].items = [{ id: { name: 'speed-module-3', quality: 'rare' }, items: at(4, 2) }, { id: { name: 'productivity-module' }, items: at(4, 0) }];
-    entities.push({ entity_number: 50, name: 'beacon', position: { x: -2.5, y: 1.5 }, quality: 'epic', items: [{ id: { name: 'speed-module' }, items: at(1, 1) }] });
-    return { ...build, ...more };
+const withModules = (): LayoutBuild => {
+    const build = withRecord(cableBuild(), 1, { modules: [{ name: 'productivity-module' }, null, { name: 'speed-module-3', quality: 'rare' }] });
+    return { ...build, entities: [...build.entities, { kind: 'beacon', entity_number: 50, prototype: 'beacon', position: { x: -2.5, y: 1.5 }, quality: 'epic', modules: [null, { name: 'speed-module' }] }] };
 };
 const readOf = (build: LayoutBuild) => {
     const read = engine.readLayoutBuild(build, factorio_data);
@@ -25,6 +21,7 @@ const readOf = (build: LayoutBuild) => {
 it('shows the recipe, the filters and the modules in their slots before the build was read', () => {
     const { details, pieces, lines } = entitySceneInputOf({ build: withModules(), read: null });
     expect(details.get(1)).toMatchObject({ corner: { name: 'copper-cable', recipe: true }, modules: [itemRef('productivity-module'), null, itemRef('speed-module-3', 'rare'), null] });
+    expect(details.get(1)?.number).toBe(1);
     expect(details.get(50)).toEqual({ quality: 'epic', modules: [null, itemRef('speed-module')] });
     expect(details.get(2)).toMatchObject({ filters: { items: [itemRef('copper-plate')] } });
     expect(details.get(18)).toMatchObject({ corner: { name: 'copper-plate', recipe: false } });
@@ -33,8 +30,7 @@ it('shows the recipe, the filters and the modules in their slots before the buil
 
 it('puts the items that stand for a circuit in the place of the own ones, and keeps out what the blueprint keeps out', () => {
     const filtersOf = (own: object, filters?: ReturnType<typeof itemRef>[]) => {
-        const build = withModules(filters && { additions: { entities: { 2: { filters } } } });
-        Object.assign((build.blueprint.entities as { entity_number: number }[]).find(entity => entity.entity_number === 2)!, own);
+        const build = withRecord(withModules(), 2, { ...own, ...(filters && { circuit_set: { filters } }) });
         return entitySceneInputOf({ build, read: null }).details.get(2)?.filters;
     };
     const stone = { use_filters: true, filter_mode: 'blacklist', filters: [{ index: 1, name: 'stone', quality: 'normal' }] };
@@ -61,7 +57,7 @@ it('adds the numbers, the speeds, the hands, the reach of a beacon and what is o
 });
 
 it('marks the values that the user set, and shows them', () => {
-    const build = withModules({ additions: { entities: { 1: { crafting_speed: 7 } } } });
+    const build = withRecord(withModules(), 1, { overrides: { crafting_speed: 7 } });
     const { details } = entitySceneInputOf({ build, read: readOf(build) });
     expect(details.get(1)).toMatchObject({ speed: 7, overridden: ['speed'] });
     expect(details.get(2)?.overridden).toBeUndefined();

@@ -6,7 +6,8 @@ id: entity-records
 # Entity records
 
 A build in format 3.0 has one record for each placed entity, and a head for all else. A record holds what the blueprint states
-about the entity and what the user added. The site does not save builds in this format yet: it saves the [layout build format](layout-build-format.md).
+about the entity and what the user added. The site saves each build of the Layout view so. [Builds of the Layout view](layout-build.md) says
+what its rows are, what an edit does to it, and when the page saves it.
 
 ## Example
 
@@ -76,8 +77,8 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 1. It writes the blueprint again from the records and reads it with the decoder of a paste. All defaults and refusals are those of
    the paste, and a wrong value comes back from `blueprint_rest`.
 2. It puts the flags of `circuit_set` back that the import reads.
-3. It gives the import what the user stated, as the additions and row numbers of the
-   [layout build format](layout-build-format.md).
+3. It gives the import what the user stated, as the tables of `src/layout-build/additions.ts`, and the row numbers. The rules are in
+   [Builds of the Layout view](layout-build.md).
 
 A saved build gives what its paste gave, but for these:
 
@@ -128,16 +129,17 @@ an earlier one.
 
 ## Edits
 
-`src/build/edits/` has the edits of a build of records. The page does not use them yet. Each edit is a function of the build and the
+`src/build/edits/` has the edits of a build. Each edit is a function of the build and the
 game data in `EditData`. It gives a new build with what the page must tell the user, or a refusal, and it never changes the build that it gets.
 
 | File | Edits |
 | --- | --- |
 | `values.ts`, `modules.ts` | What the blueprint holds: `setValues` and `setModules` |
 | `additions.ts` | What only the user states: `setEntityAdditions` and `setBeltAdditions`. `places.ts` says where a record has each field |
-| `belt-line.ts`, `draw-belt.ts` | Whole belts and dragged belts: `setBeltLine`, `removeBeltLine` and `drawBelt`. `belt-changes.ts` holds what both formats share |
+| `belt-line.ts`, `draw-belt.ts` | Whole belts and dragged belts: `setBeltLine`, `removeBeltLine` and `drawBelt`. `belt-changes.ts` holds what they share |
 | `entities.ts` | `placeEntities`, `removeEntities`, `moveEntities`, `turnEntities` and `copyEntities` |
 | `head.ts` | `setAdvanced` and `withWholeSection` |
+| `of-read.ts` | `withReadRecords`: what a read gives back to the records, which is no edit |
 | `one-step.ts` | `editInOneStep`: several edits as one step of Undo |
 | `inserter-ends.ts` | `inserterEndsIn`, the ends of an inserter that is not placed yet |
 
@@ -148,8 +150,6 @@ game data in `EditData`. It gives a new build with what the page must tell the u
 - The edits load no Zod. `takers.ts` says which values a field can have, and `takers.test.ts` compares each of them with the schema of the
   record. When you change the schema of a field that an edit sets, change its taker too.
 - A wrong value is refused as `wrong-value`, with a sentence that says what to enter where the general one does not help.
-
-The cases of the tests run on both formats: `FORMATS` in `tests/import/edited-builds.ts`.
 
 ## Format
 
@@ -166,9 +166,8 @@ of two whole numbers, and they are compared as numbers: `"3.10"` is newer than `
 | Anything else | refused as `old` |
 
 The page and its worker ask through `formatProblemOf` in `clock-generator-ui/src/utils/formatProblem.ts`, which also has the sentences
-for the user. The page still saves drafts, so `REFUSES_DRAFTS` in `refusesDrafts.ts` beside it is off, and the page decides as before.
-When it is on, the page refuses drafts and reads a build whose format is `open` as a build of the Layout view. A refused build stays in
-the list of builds with the text that was saved, to download or remove.
+for the user. A build whose format is `open` is a build of the Layout view. A refused build stays in the list of builds with the text that
+was saved, to download or remove.
 
 A new optional field, value or kind raises the second number if a build without it means the same as before. Every other change raises
 the first number. If a new version starts to own a key, its reader must take the key out of the `blueprint_rest` of an older
@@ -185,7 +184,7 @@ any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.j
 | `src/entities/<kind>/record.ts` | One kind |
 | `src/entities/record/kinds.ts`, `all.ts` | Which entity is of which kind, without Zod, and the records of all kinds |
 | `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenBlueprint` for all else. No code here reads a setting of one kind |
-| `src/build/` | The format, and `readBuild` and `writtenBuild` for a whole saved build. `readHead` checks the head, and `readRecord` one record |
+| `src/build/` | The format, and `readBuild` for a whole saved build. Its JSON is the build itself. `readHead` checks the head, and `readRecord` one record |
 | `src/build/edits/` | The edits. They can also import four files of `src/import/`: `belt-lines.ts`, `inserter-ends.ts`, `outcome.ts` and `world.ts` |
 
 The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take

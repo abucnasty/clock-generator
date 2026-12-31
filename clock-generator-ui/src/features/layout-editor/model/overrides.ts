@@ -1,6 +1,6 @@
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { EditorEntity, SettingsKind } from './entities';
-import { entitiesIn } from './statements';
+import { recordsIn } from './statements';
 
 /**
  * The values that the clock generator calculates and a user can set in their place. An answer to a question of the import is
@@ -30,21 +30,14 @@ export const overridesOf = (entity: EditorEntity): readonly OverrideInfo[] => (O
 /** The build with the calculated values of some entities in place of those that the user set */
 export function withoutOverrides(build: LayoutBuild, entities: readonly EditorEntity[]): LayoutBuild {
     const changed = new Map(entities.map(entity => [entity.entity_number, new Set<string>(overridesOf(entity).map(({ name }) => name))]));
-    const additions = Object.entries(build.additions?.entities ?? {}).flatMap(([entity_number, own]) => {
-        const set = changed.get(Number(entity_number));
-        if (set === undefined) return [[entity_number, own]];
-        const kept = Object.entries(own).filter(([name]) => !set.has(name));
-        return kept.length === 0 ? [] : [[entity_number, Object.fromEntries(kept)]];
-    });
-    return { ...build,
-        additions: { ...build.additions, entities: Object.fromEntries(additions) as Record<string, unknown> },
-        blueprint: { ...build.blueprint, entities: entitiesIn(build).map(raw => {
-            if (raw.override_stack_size === undefined || !changed.has(raw.entity_number)) return raw;
-            const { override_stack_size: _set, ...rest } = raw;
-            void _set;
-            return rest;
-        }) },
-    } as LayoutBuild;
+    return { ...build, entities: recordsIn(build).map(record => {
+        const set = changed.get(record.entity_number);
+        if (set === undefined) return record;
+        const { overrides = {}, ...rest } = record;
+        const kept = Object.entries(overrides).filter(([name]) => !set.has(name));
+        const others = Object.entries(rest).filter(([name]) => !set.has(name));
+        return Object.fromEntries(kept.length === 0 ? others : [...others, ['overrides', Object.fromEntries(kept)]]);
+    }) } as LayoutBuild;
 }
 
 /** The element of an override's field, which the count of overrides leads to */

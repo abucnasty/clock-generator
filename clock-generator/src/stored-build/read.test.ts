@@ -138,8 +138,8 @@ describe("a paste with what the user added", () => {
         expect(config).toMatchObject({ setpoint: { item: GEAR, items_per_second: { numerator: 20, denominator: 3 }, copies: 1, copy_offset: { x: 0, y: 20 }, counts: "made" },
             overrides: { terminal_swing_count: 2, search_for_fewer_wake_ups: true, judged_start: "cold" } });
         const chosen = storedBuildOfPaste(encode(EVERYTHING), inputs, paste, DATA, { name: "Mine", items_per_second: 10, advanced: { terminal_swing_count: 2 }, machines: { 1: { crafting_speed: 9 } } });
-        expect(chosen).toMatchObject({ head: { name: "Mine", advanced: { setpoint_swing_count: 2 } }, entities: expect.arrayContaining([expect.objectContaining({ entity_number: 1, overrides: { crafting_speed: 9 } })]) });
-        expect(chosen).not.toHaveProperty("head.advanced.terminal_swing_count");
+        expect(chosen).toMatchObject({ format: "3.0", name: "Mine", advanced: { setpoint_swing_count: 2 }, entities: expect.arrayContaining([expect.objectContaining({ entity_number: 1, overrides: { crafting_speed: 9 } })]) });
+        expect(chosen).not.toHaveProperty("advanced.terminal_swing_count");
     });
 
     it("keeps the numbers that it was saved with, and names each statement that nothing uses", () => {
