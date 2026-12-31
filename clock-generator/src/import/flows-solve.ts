@@ -47,6 +47,7 @@ export function solveFlows(
     const lane = new Map<string, ItemSet>();
     // What drops and loaders put on each lane. Local answers and inferred items are separate.
     const dropped = new Map<string, ItemSet>();
+    const upstream_stated = new Map<string, ItemSet>();
     const proven_feeds = new Map<string, ItemSet>();
     const known_feeds = new Map<string, ItemMap<LaneFeedConflict>>();
     const rememberFeed = (key: string, item: ItemRef, source: LaneFeedConflict["source"], entity_number: number) => {
@@ -126,8 +127,8 @@ export function solveFlows(
                     grow(laneSet(reached_key), [answer]);
                     if (fuel_takers.has(reached_line)) rememberFeed(reached_key, answer, "belt", line.first);
                     else {
-                        let own = dropped.get(reached_key);
-                        if (!own) dropped.set(reached_key, (own = new ItemSet()));
+                        let own = upstream_stated.get(reached_key);
+                        if (!own) upstream_stated.set(reached_key, (own = new ItemSet()));
                         grow(own, [answer]);
                     }
                 }, (from, next) => splitterLetsThrough(from, reads.get(from.entity_number), next, answer));
@@ -551,7 +552,7 @@ export function solveFlows(
     }
 
     const { fills, conflicts, lanes, unread, questions, mixed_lanes, proven_lane_feeds, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
-        applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
+        applied, rejected, lane, dropped, upstream_stated, possible_drops, proven_feeds, known_feeds, tags,
         unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     });
     for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
