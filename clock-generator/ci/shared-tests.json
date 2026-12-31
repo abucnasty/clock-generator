@@ -405,7 +405,6 @@
  "tests/game/mechanics/waiting-loaders/order.test.ts",
  "tests/game/mechanics/waiting-loaders/recordings.test.ts",
  "tests/game/mechanics/waiting-loaders/simulation.test.ts",
- "tests/import/core-values.test.ts",
  "tests/import/paste-clock/paste-clock-helpers.test.ts",
  "tests/recorder/describe-boundary.test.ts",
  "tests/scripts/blast-digest.test.ts",

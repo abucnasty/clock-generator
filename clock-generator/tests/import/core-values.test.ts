@@ -22,10 +22,10 @@ const steelOn = (...fuels: string[]) => [at(60, "steel-furnace", 12, 2), gives(6
 const { recipes } = RESEARCH.bonuses;
 const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, recipes: { "steel-plate": recipes["steel-plate"], "rocket-part": recipes["rocket-part"] } } };
 
-/** Two copies of a build, saved as records, with these fields added to the records of its entities */
+/** A build with two copies, saved as records, with these fields added to the records of its entities */
 function caseOf(build: string, entities: readonly RawEntity[], stated: Record<number, object>): ValueCase {
     const text = encode(blueprintOf(entities)), settled = settle(text, { research, setpoint: { item: GEAR, copies: 2 } });
-    const json = storedJson(text, settled.inputs, settled.build, { copies: 2, copy_offset: { x: 4, y: 0 } }) as { entities: { entity_number: number }[] };
+    const json = storedJson(text, settled.inputs, settled.build, { copy_offset: { x: 4, y: 0 } }) as { entities: { entity_number: number }[] };
     const { config } = readJson({ ...json, entities: json.entities.map(entity => ({ ...entity, ...stated[entity.entity_number] })) });
     if (config === null) throw new Error(`${build} gives no configuration`);
     return valueCaseOf(build, config);
@@ -86,7 +86,7 @@ function choicesOf(file: string): { setpoint: Setpoint; answers?: ImportInputs["
     const stems = fs.readdirSync(dir).filter(it => /^[^.]+\.json$/.test(it)).map(it => path.parse(it).name).sort((a, b) => b.length - a.length);
     const chosen = fs.existsSync(answers) ? answers : path.join(dir, `${stems.find(it => name.startsWith(it)) ?? stems[0]}.json`);
     const { setpoint, ...more } = JSON.parse(fs.readFileSync(chosen, "utf8")) as { setpoint: Setpoint; answers?: ImportInputs["answers"] };
-    return { setpoint: { ...setpoint, copies: Math.ceil(setpoint.copies) }, answers: more.answers };
+    return { setpoint: { ...setpoint, copies: Math.ceil(setpoint.copies ?? 1) }, answers: more.answers };
 }
 
 it.runIf(FOLDER)("writes the values of every sample blueprint", () => {
