@@ -53,7 +53,7 @@ The clock that is about to be selected gets one more check: a longer run from th
 
 The generator shortens the enable windows of the selected clock where that saves wakeups. If this check refuses the shortened clock, the generator shortens the windows once more, and each step must pass the check. The clock it takes must also hold when it starts at any tick of its period, from the usual start and from a full build. One generation tries at most 1,000 such starts, two for each tick. So a clock with a period of more than 500 ticks is not shortened again. If no shortened clock passes, the clock keeps its windows.
 
-The generator then tries the clocks next to the one where the search of Coordinated Sources stopped ([clock candidates](clock-candidates.md#after-the-enable-windows-are-shortened)). Such a clock takes the place of the selected clock only if it has fewer wakeups and passes this check too. It never gets the second shortening, in which each step must pass the check.
+The generator then tries the clock that Coordinated Sources replaced and the clocks next to the one where the search of Coordinated Sources stopped ([clock candidates](clock-candidates.md#after-the-enable-windows-are-shortened)). Such a clock takes the place of the selected clock only if it has fewer wakeups and passes this check too. It never gets the second shortening, in which each step must pass the check.
 
 ### The rate of a clock that fails its first check
 

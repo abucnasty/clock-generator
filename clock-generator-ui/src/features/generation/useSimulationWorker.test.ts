@@ -1811,6 +1811,51 @@ describe('the check of the selected clock', () => {
         expect(latest().pending_alternatives).toEqual([]);
     });
 
+    describe('and then the clock that Coordinated Sources displaced', () => {
+        const tightenable = (id: string, wake_ups: number) => ({ ...checked(id, wake_ups),
+            tightenInput: { id, period: 72, wake_ups, as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> });
+        async function startStep() {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('slow', 40), tightenable('first', 30)] });
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
+            const requests = () => workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id).map(request => ({ worker, request })));
+            finishTightening(requests()[0].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
+            const { worker, request } = requests()[1];
+            expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_000 } });
+            expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [] });
+            const answer = (run: ClockAlternativeRunView | null) => worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run });
+            return { run_id, sent, answer };
+        }
+
+        it('selects it shortened where it has fewer wakeups, in its own place, and keeps both in the list', async () => {
+            const { run_id, sent, answer } = await startStep();
+            answer({ signature: 'displaced', alternatives: [checked('first', 0)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null });
+            expect(shownIds()).toEqual(['slow', 'first', 'sources']);
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).toEqual([40, 0, 10]);
+            expect(selected().id).toBe('first');
+        });
+
+        it.each([['is not made', null], ['has more wakeups', { signature: 'displaced', alternatives: [checked('first', 12)] }]])('leaves the results as they were where it %s', async (_, run) => {
+            const { answer } = await startStep();
+            answer(run);
+            expect(latest()).toMatchObject({ is_running: false, error: null });
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).toEqual([40, 30, 10]);
+            expect(selected().id).toBe('sources');
+        });
+
+        it('drops its answer after a cancel', async () => {
+            const { answer } = await startStep();
+            call(hook => hook.cancel());
+            answer({ signature: 'displaced', alternatives: [checked('first', 0)] });
+            expect(latest().is_running).toBe(false);
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).not.toContain(0);
+        });
+    });
+
     describe('and then the clocks next to the settings of Coordinated Sources', () => {
         const sources_end = {} as NonNullable<TaskCompletedResponse['sourcesEnd']>;
         const refused = { id: 'per-branch', label: 'Coordinated sources', reason: 'It does not hold.' };
