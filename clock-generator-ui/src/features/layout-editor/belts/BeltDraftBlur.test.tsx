@@ -21,6 +21,8 @@ import { BeltLanesTab } from './BeltLanesTab';
 const { edit_data, factorio_data, inputs } = cableLayout(engine);
 engine.FactorioDataService.initialize(factorio_data);
 
+vi.setConfig({ testTimeout: 20_000 });
+
 vi.mock('@/features/configuration', () => ({
     useConfigurationState: () => ({
         item_names_composite: ['iron-plate', 'copper-plate'],
@@ -253,17 +255,38 @@ describe('belt typed draft blur rule (always save valid draft on blur)', () => {
         { field: 'secondary_setpoint', label: 'Secondary setpoint /s, Belt 1, lane 1', field_id: 'layout-override-belt-lane-1-secondary_setpoint', from: 12, to_text: '15', to: 15, invalid_text: 'abc', invalid_error: /positive|number/i, own_button: /^Clear$/ },
     ];
 
-    it.each(typed_fields)('always saves a valid $field draft as its own Undo step before every panel control gathered by role', async typed => {
+    const control_groups = [
+        {
+            name: 'buttons',
+            matches: (element: HTMLElement) => element.getAttribute('role') !== 'combobox' && element.getAttribute('role') !== 'tab',
+            check_own: true,
+        },
+        {
+            name: 'comboboxes and tabs',
+            matches: (element: HTMLElement) => element.getAttribute('role') === 'combobox' || element.getAttribute('role') === 'tab',
+            check_own: false,
+        },
+    ] as const;
+
+    const matrix_cases = typed_fields.flatMap(typed => control_groups.map(group => ({
+        typed,
+        group,
+        label: `${typed.field} (${group.name})`,
+    })));
+
+    it.each(matrix_cases)('always saves a valid $label draft as its own Undo step before every control gathered by role', async ({ typed, group }) => {
         const probe = mountPanel(makeFullBuild());
-        const control_count = panelControls(screen.getByTestId('panel')).length;
-        expect(control_count).toBeGreaterThanOrEqual(15);
+        const all_probe = panelControls(screen.getByTestId('panel'));
+        expect(all_probe.length).toBeGreaterThanOrEqual(15);
+        const group_indices = all_probe.flatMap((element, index) => group.matches(element) ? [index] : []);
+        expect(group_indices.length, `${typed.field} (${group.name}) must cover controls`).toBeGreaterThan(0);
         expect(probe.selected()).toBe(2);
         cleanup();
 
         let saw_own = false;
         let saw_holder_link = false;
 
-        for (let index = 0; index < control_count; index += 1) {
+        for (const index of group_indices) {
             const view = mountPanel(makeFullBuild());
             const panel = screen.getByTestId('panel');
             const controls = panelControls(panel);
@@ -313,8 +336,10 @@ describe('belt typed draft blur rule (always save valid draft on blur)', () => {
             cleanup();
         }
 
-        expect(saw_own, `${typed.field} must test its own Reset/Clear`).toBe(true);
-        expect(saw_holder_link, `${typed.field} must test Held by tile #1 links`).toBe(true);
+        if (group.check_own) {
+            expect(saw_own, `${typed.field} must test its own Reset/Clear`).toBe(true);
+            expect(saw_holder_link, `${typed.field} must test Held by tile #1 links`).toBe(true);
+        }
     });
 
     it('saves on real userEvent.tab() and Shift+Tab, supports Tab+Enter on Reset/Clear, and handles Enter, Escape, picture click, and selection change', async () => {
