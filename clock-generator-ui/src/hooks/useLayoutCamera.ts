@@ -21,10 +21,12 @@ interface LayoutCameraInput {
     zoom_slot?: HTMLElement | null;
     /** Fit stays at what the build covered when it was last asked for, so that an edit does not move the picture */
     hold_fit?: boolean;
+    /** Build and keep the minimap overview (false hides it without reserving corner space) */
+    show_locator?: boolean;
 }
 
 /** Where a picture of a build stands: its measured size, its camera with Fit, the wheel, and what lies over its corners */
-export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit = false }: LayoutCameraInput) {
+export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit = false, show_locator = true }: LayoutCameraInput) {
     const [frame, setFrame] = useState<HTMLDivElement | null>(null);
     const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
     const size = useMemo(() => ({ width: measured?.width || 800, height: measured?.height || height }), [measured, height]);
@@ -54,7 +56,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom
 
     // a view as narrow as a phone has the compact locator, and the belt's labels keep clear of it
     const compact = size.width < COMPACT_LOCATOR_BELOW_PX;
-    const locator = useMemo(() => routeLocatorOf(scene, makeCanvas, compact), [scene, compact]);
+    const locator = useMemo(() => show_locator ? routeLocatorOf(scene, makeCanvas, compact) : null, [scene, compact, show_locator]);
     const viewport = locator === null ? null : locatorViewportOf(scene, locator, camera, size);
     const locator_box = useMemo((): ViewBox[] => {
         if (locator === null) return [];

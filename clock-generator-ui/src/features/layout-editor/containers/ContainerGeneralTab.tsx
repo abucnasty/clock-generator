@@ -21,6 +21,7 @@ import { shownSlotFilter } from '@/utils/containerSlotFilters';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
+import { touchHeight } from '../narrow';
 import { EntityIcon } from '../EntityIcon';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { RowEntityLink } from '../machines/MachineEntityLink';
@@ -372,9 +373,9 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
                     if (next === null) return;
                     edit(stateEdit([entity.entity_number], { remove_cargo: next === 'auto' ? undefined : next === 'yes' }));
                 }}>
-                <ToggleButton value="auto" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Auto</ToggleButton>
-                <ToggleButton value="yes" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Remove continuously</ToggleButton>
-                <ToggleButton value="no" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Keep in silo</ToggleButton>
+                <ToggleButton value="auto" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none', minHeight: touchHeight() }}>Auto</ToggleButton>
+                <ToggleButton value="yes" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none', minHeight: touchHeight() }}>Remove continuously</ToggleButton>
+                <ToggleButton value="no" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none', minHeight: touchHeight() }}>Keep in silo</ToggleButton>
             </ToggleButtonGroup>
             <Typography variant="caption" color="textSecondary">
                 {remove_cargo_mode === 'auto'
@@ -640,7 +641,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                         <Typography variant="caption">
                             Slot {filter.slot}: <GameName id={shownSlotFilter({ slot: filter.slot, item: filter.item })} icon_size={16} />
                         </Typography>
-                        <Button size="small" color="inherit" disabled={disabled} sx={{ textTransform: 'none', py: 0 }}
+                        <Button size="small" color="inherit" disabled={disabled} sx={{ textTransform: 'none', py: 0, minHeight: touchHeight() }}
                             onClick={() => edit(editSlotFilters(entity.entity_number, { remove: [filter.slot] }))}>
                             Remove
                         </Button>

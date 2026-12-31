@@ -140,3 +140,41 @@ it('drops a held tool and blocks placing, moving, copying and turning keys below
     expect(editor.now().tool).toBeNull();
     expect(JSON.stringify(editor.now().build)).toBe(before);
 });
+
+it('keeps every picture control outside the picture surface below 900 px and restores them from 900 px', async () => {
+    const floating_controls = 'button, a, [role="button"], [role="group"], [data-picture-cover], [data-route-locator], [data-edge-arrow]';
+    const editor = await openBuild(cableBuild());
+    const entity = editor.now().entities.find(it => it.kind === 'belt') ?? editor.now().entities.find(it => it.kind === 'machine')!;
+
+    for (const width of [390, 899]) {
+        await act(async () => { pageWidth(width); });
+        expect(editor.now().narrow, `width ${width}`).toBe(true);
+        await act(async () => {
+            editor.now().select([entity.entity_number]);
+            editor.now().setCamera({ x: 5000, y: 5000, zoom: 4 });
+        });
+
+        for (const view of ['Layout', 'List'] as const) {
+            await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: view })[0]); });
+            const picture = document.querySelector<HTMLElement>('[data-layout-picture]')!;
+            expect(picture, `${view} at ${width}px`).not.toBeNull();
+            expect(picture.querySelectorAll(floating_controls), `${view} at ${width}px`).toHaveLength(0);
+
+            const strip = document.querySelector<HTMLElement>('[data-picture-strip]')!;
+            expect(strip, `${view} strip at ${width}px`).not.toBeNull();
+            expect(picture.contains(strip), `${view} strip outside picture at ${width}px`).toBe(false);
+            expect(within(strip).getByRole('button', { name: 'Whole build' }), `${view} Whole build at ${width}px`).toBeTruthy();
+            expect(within(strip).queryByRole('button', { name: 'Fit View' }), `${view} no duplicate Fit View at ${width}px`).toBeNull();
+            expect(within(strip).getByRole('button', { name: 'Zoom in' }), `${view} Zoom in at ${width}px`).toBeTruthy();
+            expect(within(strip).getByRole('button', { name: 'Zoom out' }), `${view} Zoom out at ${width}px`).toBeTruthy();
+            if (view === 'List') expect(within(strip).getByRole('button', { name: 'Layers' }), `List Layers in strip at ${width}px`).toBeTruthy();
+            else expect(within(strip).queryByRole('button', { name: 'Layers' }), `Layout Layers stays in toolbar at ${width}px`).toBeNull();
+        }
+    }
+
+    await act(async () => { pageWidth(900); });
+    expect(editor.now().narrow).toBe(false);
+    expect(document.querySelector('[data-picture-strip]')).toBeNull();
+    const wide_picture = document.querySelector<HTMLElement>('[data-layout-picture]')!;
+    expect(wide_picture.querySelectorAll('[data-picture-cover]').length).toBeGreaterThan(0);
+});

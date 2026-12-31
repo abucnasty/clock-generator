@@ -13,11 +13,11 @@ const NARROW_PX = 800;
 export function LineButtons() {
     const { view, narrow: is_narrow, selected, tool, edit, picture_size } = useEditor();
     if (view === 'diagram' || tool !== null || selected?.kind !== 'belt') return null;
-    const narrow = picture_size.width < NARROW_PX;
+    const narrow = !is_narrow && picture_size.width < NARROW_PX;
     const can_reverse = canUseCommand('reverse-belt', is_narrow);
     const button = (label: string, icon: ReactNode, made: LayoutEdit) => (
         <Button size="small" color="inherit" startIcon={narrow ? undefined : icon} aria-label={label} title={label} onClick={() => edit(made)}
-            sx={{ order: 1, minWidth: 0, px: 1.25, minHeight: touchHeight(34), textTransform: 'none', whiteSpace: 'nowrap' }}>
+            sx={{ order: 1, minWidth: { xs: 40, md: 0 }, px: 1.25, minHeight: touchHeight(34), textTransform: 'none', whiteSpace: 'nowrap' }}>
             {narrow ? icon : label}
         </Button>
     );

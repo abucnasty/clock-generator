@@ -38,6 +38,12 @@ interface LayoutEntityPictureProps {
     /** The camera while the picture fits the build, for what the owner lays over it. Keep the function while it stays the same */
     onFitted?(camera: RouteCamera): void;
     zoom_slot?: HTMLElement | null;
+    /** Whether to show the minimap overview over the picture */
+    show_locator?: boolean;
+    /** Omit Fit View from the zoom controls when another Fit control sits beside them */
+    hide_fit?: boolean;
+    /** Wait for `zoom_slot` rather than floating zoom controls over the picture */
+    slot_only?: boolean;
     /** The locator is a map that moves the view and shows the selection */
     map?: boolean;
     /** Announced once after entities are removed, paired with the new focused entity (or that the build is empty) */
@@ -105,9 +111,9 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
-    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
+    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true, show_locator });
     const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
@@ -599,7 +605,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onKeyDownCapture={onKeyDownCapture} onEnter={() => setByKeys(true)} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} show_locator={show_locator} hide_fit={hide_fit} slot_only={slot_only} onKeyDown={onKeyDown} onKeyDownCapture={onKeyDownCapture} onEnter={() => setByKeys(true)} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, !walks ? CURSOR_GUIDE : used.selects_one ? SELECT_ONE_GUIDE : SELECT_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}
