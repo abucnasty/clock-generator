@@ -1,4 +1,5 @@
 import { sameItem, sameRecipe } from 'clock-generator/light';
+import type { ImportSpeed } from 'clock-generator/browser';
 import { speedBonusPercent } from '@/utils/drillsSection';
 import { craftingMachineOf, qualityLabel } from '@/utils/machinePrototype';
 import { formatNumberText, ALL_DECIMALS } from '@/utils/numberText';
@@ -9,6 +10,7 @@ import type { EditorEntity, EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
 
 type Producer = EntityOf<'machine' | 'drill'>;
+type SpeedParts = Omit<ImportSpeed, 'list' | 'id'>;
 
 interface NameLookup {
     readonly iconLabel: (name: string) => string;
@@ -39,89 +41,85 @@ const QUALITY_RANK: Readonly<Record<string, number>> = {
     legendary: 4,
 };
 
-function moduleInfoOf(entity: Producer, facts: BuildFacts): {
-    count: number;
-    signature: string;
-    effect: number | null;
-} {
-    const parts = facts.speedPartsOf(entity);
-    const own = parts?.own_modules;
-    const speed_mod = parts?.speed?.modules ?? parts?.speed_bonus?.modules ?? null;
-    const prod_mod = parts === null
-        ? null
-        : (parts.productivity.own_modules ?? (parts.productivity.beacons !== undefined
-            ? parts.productivity.modules - parts.productivity.beacons
-            : null));
-    const effect = speed_mod !== null
-        ? (1 + speed_mod / 100) * (1 + (prod_mod ?? 0) / 100)
-        : null;
+const EPS = 1e-9;
 
-    if (own !== undefined) {
-        const count = own.reduce((sum, entry) => sum + entry.count, 0);
-        const signature = [...own]
-            .sort((a, b) => a.item.name.localeCompare(b.item.name) || a.item.quality.localeCompare(b.item.quality))
-            .map(entry => `${entry.count}x${entry.item.name}:${entry.item.quality}`)
-            .join(',');
-        return { count, signature, effect };
-    }
-    const stated = (entity.stated.modules ?? []).filter((slot): slot is NonNullable<typeof slot> => slot !== null);
-    const counts = new Map<string, number>();
-    for (const mod of stated) {
-        const key = `${mod.name}:${mod.quality}`;
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    const signature = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${n}x${k}`).join(',');
-    return { count: stated.length, signature, effect };
-}
-
-function beaconInfoOf(entity: Producer, facts: BuildFacts): {
-    count: number;
-    speed_bonus: number | null;
-    effect: number | null;
-} {
-    const parts = facts.speedPartsOf(entity);
-    const count = parts?.beacon_prototypes !== undefined
-        ? parts.beacon_prototypes.reduce((sum, entry) => sum + entry.count, 0)
-        : (parts?.beacons ?? (facts.reached_by.get(entity.entity_number)?.length ?? 0));
-    const speed_bonus = parts?.speed?.beacons ?? parts?.speed_bonus?.beacons ?? null;
-    const prod_bonus = parts?.productivity.beacons ?? 0;
-    const effect = speed_bonus !== null
-        ? (1 + speed_bonus / 100) * (1 + prod_bonus / 100)
-        : null;
-    return { count, speed_bonus, effect };
-}
-
-function baseSpeedOf(entity: Producer, facts: BuildFacts, crafting_machines?: CraftingMachineData): number | null {
-    if (entity.kind === 'drill') return DRILL_BASE_SPEED[entity.prototype] ?? null;
-    const from_parts = facts.speedPartsOf(entity)?.speed?.base_speed;
-    if (from_parts !== undefined) return from_parts;
-    return crafting_machines === undefined ? null : (craftingMachineOf(crafting_machines, entity.prototype)?.crafting_speed ?? null);
+function isCalculated(entity: Producer, facts: BuildFacts, field: 'crafting_speed' | 'speed_bonus' | 'productivity'): boolean {
+    if (facts.stated_map?.has(`entity:${entity.entity_number}:${field}`)) return false;
+    return (entity.stated as Partial<Record<string, unknown>>)[field] === undefined;
 }
 
 function qualityOf(entity: Producer): string {
     return (entity.kind === 'machine' ? entity.row?.quality : entity.quality) ?? 'normal';
 }
 
+function baseSpeedOf(entity: Producer, parts: SpeedParts | null, crafting_machines?: CraftingMachineData): number | null {
+    if (entity.kind === 'drill') return DRILL_BASE_SPEED[entity.prototype] ?? null;
+    if (parts?.speed?.base_speed !== undefined) return parts.speed.base_speed;
+    return crafting_machines === undefined ? null : (craftingMachineOf(crafting_machines, entity.prototype)?.crafting_speed ?? null);
+}
+
 function machineEffectiveRate(entity: EntityOf<'machine'>): number {
-    if (entity.row === null) return 0;
-    return entity.row.crafting_speed * (1 + entity.row.productivity / 100);
+    return entity.row === null ? 0 : entity.row.crafting_speed * (1 + entity.row.productivity / 100);
+}
+
+function drillMiningSpeed(entity: EntityOf<'drill'>): number {
+    return entity.row === null ? 0 : (DRILL_BASE_SPEED[entity.prototype] ?? 1) * (1 + entity.row.speed_bonus);
 }
 
 function drillEffectiveRate(entity: EntityOf<'drill'>): number {
-    if (entity.row === null) return 0;
-    const base = DRILL_BASE_SPEED[entity.prototype] ?? 1;
-    return base * (1 + entity.row.speed_bonus) * (1 + entity.row.productivity / 100);
+    return entity.row === null ? 0 : drillMiningSpeed(entity) * (1 + entity.row.productivity / 100);
+}
+
+function speedModuleCause(own: SpeedParts | null, peer: SpeedParts | null): string | null {
+    const own_mod = own?.speed?.modules ?? own?.speed_bonus?.modules;
+    const peer_mod = peer?.speed?.modules ?? peer?.speed_bonus?.modules;
+    if (own_mod === undefined || peer_mod === undefined || !(own_mod < peer_mod - EPS)) return null;
+    const own_pos = (own?.own_modules ?? []).filter(m => m.speed > 0).reduce((s, m) => s + m.count, 0);
+    const peer_pos = (peer?.own_modules ?? []).filter(m => m.speed > 0).reduce((s, m) => s + m.count, 0);
+    if (own?.own_modules !== undefined && peer?.own_modules !== undefined && own_pos < peer_pos && own_mod >= -EPS) {
+        return own_pos === 0 ? `no speed modules instead of ${peer_pos}` : `${countOf(own_pos, 'speed module', 'speed modules')} instead of ${peer_pos}`;
+    }
+    return 'slower modules';
+}
+
+function beaconSpeedCause(own: SpeedParts | null, peer: SpeedParts | null): string | null {
+    const own_b = own?.speed?.beacons ?? own?.speed_bonus?.beacons;
+    const peer_b = peer?.speed?.beacons ?? peer?.speed_bonus?.beacons;
+    if (own_b === undefined || peer_b === undefined || !(own_b < peer_b - EPS)) return null;
+    const own_count = own!.beacons;
+    const peer_count = peer!.beacons;
+    if (own_count < peer_count) {
+        return own_count === 0 ? `no beacons instead of ${peer_count}` : `${countOf(own_count, 'beacon', 'beacons')} instead of ${peer_count}`;
+    }
+    return 'weaker beacons';
+}
+
+function prodModuleCause(own: SpeedParts | null, peer: SpeedParts | null): string | null {
+    if (own === null || peer === null) return null;
+    const own_mod = own.productivity.own_modules ?? (own.productivity.modules - (own.productivity.beacons ?? 0));
+    const peer_mod = peer.productivity.own_modules ?? (peer.productivity.modules - (peer.productivity.beacons ?? 0));
+    if (!(own_mod < peer_mod - EPS)) return null;
+    const own_count = (own.own_modules ?? []).filter(m => m.productivity > 0).reduce((s, m) => s + m.count, 0);
+    const peer_count = (peer.own_modules ?? []).filter(m => m.productivity > 0).reduce((s, m) => s + m.count, 0);
+    if (own.own_modules !== undefined && peer.own_modules !== undefined && own_count < peer_count) {
+        return own_count === 0
+            ? `no productivity modules instead of ${peer_count}`
+            : `${countOf(own_count, 'productivity module', 'productivity modules')} instead of ${peer_count}`;
+    }
+    return 'weaker productivity modules';
+}
+
+function withCauses(number_text: string, causes: readonly string[]): string {
+    return causes.length === 0 ? number_text : `${number_text} (${causes.join(', ')})`;
 }
 
 /** Picks one deterministic peer: most common faster config, breaking ties by fastest rate then lowest id. */
-function pickRepresentativePeer<T extends Producer>(peers: readonly T[], facts: BuildFacts, rateOf: (entity: T) => number): T {
+function pickRepresentativePeer<T extends Producer>(peers: readonly T[], rateOf: (entity: T) => number): T {
     const by_sig = new Map<string, { peer: T; count: number; rate: number }>();
     const orderOf = (entity: T) => entity.id ?? entity.entity_number;
     for (const peer of peers) {
-        const mods = moduleInfoOf(peer, facts);
-        const beacons = beaconInfoOf(peer, facts);
         const rate = rateOf(peer);
-        const sig = `${peer.prototype}|${qualityOf(peer)}|${mods.signature}|${beacons.count}|${rate.toPrecision(8)}`;
+        const sig = `${peer.prototype}|${qualityOf(peer)}|${rate.toPrecision(8)}`;
         const existing = by_sig.get(sig);
         if (existing) {
             existing.count += 1;
@@ -145,9 +143,9 @@ function pickRepresentativePeer<T extends Producer>(peers: readonly T[], facts: 
 }
 
 /**
- * Picks one unmarked faster peer (from the same limiting pool if one exists) and returns only the differences
- * that make `entity` slower than that peer. Differences in `entity`'s favour are never named.
- * Falls back to crafting speed (or mining speed / productivity) when none of type/quality/modules/beacons explains it.
+ * Picks one unmarked faster peer (same pool first if any) and reports numbers that count and are lower first,
+ * followed in parentheses by causes only where that number is calculated (not stated) on both entities and the cause
+ * acts on that number in the slower direction.
  */
 export function whySlowerThanPeers(
     entity: Producer,
@@ -171,11 +169,11 @@ export function whySlowerThanPeers(
             && other.row.recipe !== null
             && entity.row.recipe !== null
             && sameRecipe(other.row.recipe, entity.row.recipe)
-            && machineEffectiveRate(other) > own_rate * (1 + 1e-9),
+            && machineEffectiveRate(other) > own_rate * (1 + EPS),
         );
         if (unmarked_faster.length === 0) return null;
         const in_pool = pool_peers === undefined ? [] : unmarked_faster.filter(other => pool_peers.has(other.entity_number));
-        peer = pickRepresentativePeer(in_pool.length > 0 ? in_pool : unmarked_faster, facts, machineEffectiveRate);
+        peer = pickRepresentativePeer(in_pool.length > 0 ? in_pool : unmarked_faster, machineEffectiveRate);
     } else {
         const own_rate = drillEffectiveRate(entity);
         const unmarked_faster = entities.filter((other): other is EntityOf<'drill'> =>
@@ -187,82 +185,85 @@ export function whySlowerThanPeers(
             && other.row.mined_item_name !== undefined
             && entity.row.mined_item_name !== undefined
             && sameItem(other.row.mined_item_name, entity.row.mined_item_name)
-            && drillEffectiveRate(other) > own_rate * (1 + 1e-9),
+            && drillEffectiveRate(other) > own_rate * (1 + EPS),
         );
         if (unmarked_faster.length === 0) return null;
         const in_pool = pool_peers === undefined ? [] : unmarked_faster.filter(other => pool_peers.has(other.entity_number));
-        peer = pickRepresentativePeer(in_pool.length > 0 ? in_pool : unmarked_faster, facts, drillEffectiveRate);
+        peer = pickRepresentativePeer(in_pool.length > 0 ? in_pool : unmarked_faster, drillEffectiveRate);
     }
 
-    const reasons: string[] = [];
+    const own_parts = facts.speedPartsOf(entity);
+    const peer_parts = facts.speedPartsOf(peer);
+    const parts: string[] = [];
 
-    // 1. Prototype with lower base speed only
-    if (entity.prototype !== peer.prototype) {
-        const own_base = baseSpeedOf(entity, facts, crafting_machines);
-        const peer_base = baseSpeedOf(peer, facts, crafting_machines);
-        if (own_base !== null && peer_base !== null && own_base < peer_base - 1e-9) {
-            reasons.push(`uses ${names.iconLabel(entity.prototype)} instead of ${names.iconLabel(peer.prototype)}`);
-        }
-    }
-
-    // 2. Strictly lower quality only (higher quality is in entity's favour and never named)
-    const own_quality = qualityOf(entity);
-    const peer_quality = qualityOf(peer);
-    if ((QUALITY_RANK[own_quality] ?? 0) < (QUALITY_RANK[peer_quality] ?? 0)) {
-        reasons.push(`${qualityLabel(own_quality)} quality instead of ${qualityLabel(peer_quality)}`);
-    }
-
-    // 3. Fewer or slower modules only
-    const own_mods = moduleInfoOf(entity, facts);
-    const peer_mods = moduleInfoOf(peer, facts);
-    const mods_slower = own_mods.effect !== null && peer_mods.effect !== null
-        ? own_mods.effect < peer_mods.effect - 1e-9
-        : own_mods.count < peer_mods.count;
-    if (mods_slower) {
-        if (own_mods.count < peer_mods.count) {
-            reasons.push(own_mods.count === 0
-                ? `no modules instead of ${peer_mods.count}`
-                : `${countOf(own_mods.count, 'module', 'modules')} instead of ${peer_mods.count}`);
-        } else {
-            reasons.push('slower modules');
-        }
-    }
-
-    // 4. Fewer or weaker beacons only
-    const own_beacons = beaconInfoOf(entity, facts);
-    const peer_beacons = beaconInfoOf(peer, facts);
-    const beacons_slower = own_beacons.effect !== null && peer_beacons.effect !== null
-        ? own_beacons.effect < peer_beacons.effect - 1e-9
-        : own_beacons.count < peer_beacons.count;
-    if (beacons_slower) {
-        if (own_beacons.count < peer_beacons.count) {
-            reasons.push(own_beacons.count === 0
-                ? `no beacons instead of ${peer_beacons.count}`
-                : `reached by ${countOf(own_beacons.count, 'beacon', 'beacons')} instead of ${peer_beacons.count}`);
-        } else {
-            reasons.push('weaker beacons');
-        }
-    }
-
-    if (reasons.length > 0) return { peer, reason: reasons.join(', ') };
-
-    // 5. Fallback to crafting speed / mining speed bonus / productivity
     if (entity.kind === 'machine' && peer.kind === 'machine' && entity.row !== null && peer.row !== null) {
-        if (entity.row.crafting_speed < peer.row.crafting_speed * (1 - 1e-9)) {
-            return { peer, reason: `crafting speed ${formatNumberText(entity.row.crafting_speed)}× instead of ${formatNumberText(peer.row.crafting_speed)}×` };
-        }
-        if (entity.row.productivity < peer.row.productivity - 1e-9) {
-            return { peer, reason: `productivity ${formatNumberText(entity.row.productivity)}% instead of ${formatNumberText(peer.row.productivity)}%` };
+        if (entity.row.crafting_speed < peer.row.crafting_speed * (1 - EPS)) {
+            const causes: string[] = [];
+            if (isCalculated(entity, facts, 'crafting_speed') && isCalculated(peer, facts, 'crafting_speed')) {
+                const own_base = baseSpeedOf(entity, own_parts, crafting_machines);
+                const peer_base = baseSpeedOf(peer, peer_parts, crafting_machines);
+                if (entity.prototype !== peer.prototype && own_base !== null && peer_base !== null && own_base < peer_base - EPS) {
+                    causes.push(`uses ${names.iconLabel(entity.prototype)} instead of ${names.iconLabel(peer.prototype)}`);
+                }
+                const own_q = qualityOf(entity);
+                const peer_q = qualityOf(peer);
+                if ((QUALITY_RANK[own_q] ?? 0) < (QUALITY_RANK[peer_q] ?? 0)) {
+                    causes.push(`${qualityLabel(own_q)} quality instead of ${qualityLabel(peer_q)}`);
+                }
+                const mod_cause = speedModuleCause(own_parts, peer_parts);
+                if (mod_cause !== null) causes.push(mod_cause);
+                const b_cause = beaconSpeedCause(own_parts, peer_parts);
+                if (b_cause !== null) causes.push(b_cause);
+            }
+            parts.push(withCauses(
+                `crafting speed ${formatNumberText(entity.row.crafting_speed)}× instead of ${formatNumberText(peer.row.crafting_speed)}×`,
+                causes,
+            ));
         }
     } else if (entity.kind === 'drill' && peer.kind === 'drill' && entity.row !== null && peer.row !== null) {
-        if (entity.row.speed_bonus < peer.row.speed_bonus - 1e-9) {
-            return { peer, reason: `mining speed bonus ${formatNumberText(speedBonusPercent(entity.row.speed_bonus))}% instead of ${formatNumberText(speedBonusPercent(peer.row.speed_bonus))}%` };
+        const own_base = baseSpeedOf(entity, own_parts);
+        const peer_base = baseSpeedOf(peer, peer_parts);
+        const slower_proto = entity.prototype !== peer.prototype && own_base !== null && peer_base !== null && own_base < peer_base - EPS;
+        const lower_bonus = entity.row.speed_bonus < peer.row.speed_bonus - EPS;
+        if (slower_proto) {
+            parts.push(withCauses(
+                `mining speed ${formatNumberText(drillMiningSpeed(entity))}/s instead of ${formatNumberText(drillMiningSpeed(peer))}/s`,
+                [`uses ${names.iconLabel(entity.prototype)} instead of ${names.iconLabel(peer.prototype)}`],
+            ));
         }
-        if (entity.row.productivity < peer.row.productivity - 1e-9) {
-            return { peer, reason: `productivity ${formatNumberText(entity.row.productivity)}% instead of ${formatNumberText(peer.row.productivity)}%` };
+        if (lower_bonus) {
+            const causes: string[] = [];
+            if (isCalculated(entity, facts, 'speed_bonus') && isCalculated(peer, facts, 'speed_bonus')) {
+                const mod_cause = speedModuleCause(own_parts, peer_parts);
+                if (mod_cause !== null) causes.push(mod_cause);
+                const b_cause = beaconSpeedCause(own_parts, peer_parts);
+                if (b_cause !== null) causes.push(b_cause);
+            }
+            parts.push(withCauses(
+                `mining speed bonus ${formatNumberText(speedBonusPercent(entity.row.speed_bonus))}% instead of ${formatNumberText(speedBonusPercent(peer.row.speed_bonus))}%`,
+                causes,
+            ));
         }
     }
-    return null;
+
+    if (entity.row !== null && peer.row !== null && entity.row.productivity < peer.row.productivity - EPS) {
+        const causes: string[] = [];
+        if (isCalculated(entity, facts, 'productivity') && isCalculated(peer, facts, 'productivity')) {
+            const own_base_prod = own_parts?.productivity.base;
+            const peer_base_prod = peer_parts?.productivity.base;
+            if (entity.prototype !== peer.prototype && own_base_prod !== undefined && peer_base_prod !== undefined && own_base_prod < peer_base_prod - EPS) {
+                causes.push(`uses ${names.iconLabel(entity.prototype)} instead of ${names.iconLabel(peer.prototype)}`);
+            }
+            const mod_cause = prodModuleCause(own_parts, peer_parts);
+            if (mod_cause !== null) causes.push(mod_cause);
+        }
+        parts.push(withCauses(
+            `productivity ${formatNumberText(entity.row.productivity)}% instead of ${formatNumberText(peer.row.productivity)}%`,
+            causes,
+        ));
+    }
+
+    return parts.length === 0 ? null : { peer, reason: parts.join(' and ') };
 }
 
 /** Formats a highest setpoint rounded down via `highestRoundedRate` with the setpoint item's unit. */

@@ -35,13 +35,13 @@ const DUAL_REL_TOL = 1e-9;
 export interface SetpointLimitProducer {
     readonly kind: "machine" | "drill";
     readonly id: number;
-    /** Main product item (or mined item for a drill). */
+    /** Limiting recipe result (main product or by-product), or mined item for a drill. */
     readonly item: ItemRef;
-    /** Maximum main-product rate for one copy (items/second). */
+    /** Maximum rate of `item` for one copy (items/second). */
     readonly capacity_per_second: number;
-    /** Planned main-product rate at the asked setpoint for one copy, or null if unavailable. */
+    /** Planned rate of `item` at the asked setpoint for one copy, or null if unavailable. */
     readonly planned_per_second: number | null;
-    /** Planned share of capacity (`planned / capacity`), or null if unavailable. */
+    /** Planned share of capacity (`planned / capacity`) for `item`, or null if unavailable. */
     readonly planned_share: number | null;
     /** Highest setpoint (for all copies together) that this producer's limiting pool can reach. */
     readonly highest_setpoint: number;
