@@ -12,12 +12,13 @@ import { digestAlternative, digestJob } from '../../../scripts/blast/blast.diges
 import { windowsHashOf } from '../../../src/crafting/run-log/maker-log-events';
 import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/run-log/tick-ledger';
 import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
+import { RANKING_MODEL } from '../../../src/crafting/search';
 
 // The tests of the maker log that need no generation of the job in maker-log.test.ts, the longest one: they run beside it.
 
-/** The fields of each kind of event that format maker-log-1 had, which maker-log-2 keeps as they were */
+/** The fields of each kind of event checked by the format contract */
 const FIRST_FORMAT_FIELDS: Record<string, string[]> = {
-    job: ['copies', 'copy_offset', 'event', 'format', 'group', 'job', 'name', 'recipe', 'shared_lanes', 'unknown_end_lanes'],
+    job: ['copies', 'copy_offset', 'event', 'format', 'group', 'job', 'name', 'ranking_model', 'recipe', 'shared_lanes', 'unknown_end_lanes'],
     clock: ['event', 'holds', 'id', 'job', 'listed_index', 'loss_trials', 'maker', 'meets_target_rate', 'ranked_wake_ups', 'selected',
         'shared_lane_losses', 'shared_lanes_not_checked', 'verdict', 'wake_ups', 'window_cycle_ticks'],
 };
@@ -99,6 +100,7 @@ describe('the switch of the maker log', () => {
         const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: ItemRef; copies: number[]; swings_lost: number }[]);
         expect(lost).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate'), copies: [2, 3], takers_losing: 2, swings_lost: 968 });
         expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate') });
+        expect(events.find(it => it.event === 'job')!.ranking_model).toBe(RANKING_MODEL.short_name);
         // the events of the first format keep their fields
         for (const [kind, fields] of Object.entries(FIRST_FORMAT_FIELDS)) {
             for (const event of events.filter(it => it.event === kind)) expect(Object.keys(event).sort()).toEqual(fields);

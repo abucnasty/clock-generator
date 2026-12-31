@@ -118,7 +118,7 @@ it("confirms only on the unrestricted retry after the wait pass rejects a qualif
 
 it("stops at eight swings before the earlier display slot for sixteen", async () => {
     const plan = await import("../alternatives/alternatives-plan");
-    const { findQualification } = await import("../search");
+    const { findQualification, ORDINARY_MODEL_VERSION } = await import("../search");
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const original = plan.planClockAlternativesOnBuild;
     let preference: Parameters<typeof original>[0];
@@ -126,7 +126,7 @@ it("stops at eight swings before the earlier display slot for sixteen", async ()
     vi.spyOn(plan, "planClockAlternativesOnBuild").mockImplementation((...args) => {
         preference = args[0];
         expect(Object.isFrozen(preference)).toBe(true);
-        expect(preference.version).toBe("ordinary-v1");
+        expect(preference.version).toBe(ORDINARY_MODEL_VERSION);
         const made = original(...args);
         clock = made.primary!.alternatives[0];
         const order = made.context.initial_task_ids!;

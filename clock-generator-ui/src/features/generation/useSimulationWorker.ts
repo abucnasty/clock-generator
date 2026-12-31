@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -164,7 +164,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             const occurrence = combined.occurrences[index];
             const ordinary: OrdinaryRow = {
                 occurrence, rank: combined.ranks[index], recommended: index === preferred,
-                recommendation: index === combined.recommendation,
+                recommendation: index === combined.recommendation, ranking_model: combined.ranking_model,
             };
             // Preserve the worker's output_binding and never relabel a foreign row.
             return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary };
@@ -184,6 +184,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             output_wait: wait,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
+            ranking_model: combined.ranking_model,
             recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
             pending_alternatives: generation.tasks.filter(task => ![TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(task.id) && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
@@ -197,6 +198,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     /** The generation's clocks so far, as they are kept */
     const keptResultsOf = useCallback((generation: Generation, stopped: boolean): KeptResults => ({
         planner: 'ordinary',
+        ranking_model: results_view_ref.current.ranking_model ?? generation.search?.request.model ?? ORDINARY_MODEL_VERSION,
         generatedFor: generation.generated_for,
         generationAssumptions: generation.assumptions === null ? null : { ...generation.assumptions, complete: !stopped },
         alternatives: results_view_ref.current.alternatives,
@@ -240,6 +242,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             generation_assumptions: results.generationAssumptions,
             output_wait: undefined,
             alternatives: results.alternatives,
+            ranking_model: isKnownRankingModel(results.ranking_model) ? results.ranking_model : null,
             recommendation: restoredRecommendation(results.alternatives),
             selected_alternative_index: index,
             pending_alternatives: [],
@@ -698,6 +701,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         simulation_duration_ticks: selected?.simulationDurationTicks ?? null,
         swing_backoff_report: selected?.swingBackoffReport ?? null,
         alternatives,
+        ranking_model: results_view.ranking_model,
         selected_alternative_index,
         recommendation: results_view.recommendation,
         find_note: results_view.find_note,

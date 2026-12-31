@@ -575,8 +575,10 @@ if (part === 'main') it('keeps unpriced proof recipes from a real default run fo
     expect(captured.ticks).toEqual(ordinary.ticks);
     expect(ordinary.primary).not.toHaveProperty('resumeEvidence');
     const primary = captured.primary.resumeEvidence;
-    expect(primary?.saved.model).toBe('ordinary-v1');
-    expect(primary?.saved.model).toBe((await import('clock-generator/light')).ORDINARY_MODEL_VERSION);
+    const { ORDINARY_MODEL_VERSION: current_model, RANKING_MODEL } = await import('clock-generator/light');
+    expect(primary?.saved.model).toBe(RANKING_MODEL.short_name);
+    expect(primary?.saved.model).toBe(current_model);
+    expect(primary?.saved.model).not.toBe('ordinary-v1');
     expect(primary?.saved.rows[0]).toMatchObject({ required: true, priceable: false, proof: expect.any(String) });
     expect(primary?.deeper).toStrictEqual(primary?.saved);
     const evidence = captured.completed.resumeEvidence;

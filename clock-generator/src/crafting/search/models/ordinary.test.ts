@@ -135,12 +135,62 @@ describe("ordinary preference on fixed evidence", () => {
         }
     });
 
+    it("exposes one typed semantic model identity independent of the app version", async () => {
+        const { RANKING_MODEL, isKnownRankingModel, ordinaryModel } = await load();
+        expect(Object.isFrozen(RANKING_MODEL)).toBe(true);
+        expect(RANKING_MODEL).toEqual({
+            name: "Axiom 1.0",
+            short_name: "axiom-1-0",
+            version: "1.0.0",
+        });
+        expect(ordinaryModel(rank).version).toBe(RANKING_MODEL.short_name);
+        expect(isKnownRankingModel(RANKING_MODEL.short_name)).toBe(true);
+        for (const unknown of ["ordinary-v1", "axiom-1-0@1.0.0", "", undefined, null, "other-2-0", "axiom-2-0"]) {
+            expect(isKnownRankingModel(unknown)).toBe(false);
+        }
+    });
+
+    it("holds the exact total order of a fixed set of rankings for the published model version", async () => {
+        const { ordinaryModel, compareListed } = await load();
+        const model = ordinaryModel(rank);
+        const entry = (name: string, patch: Partial<ClockRanking>, preference = 0, index = 0) =>
+            Object.freeze({ name, ranking: evidence(patch), preference, index });
+        const expected = [
+            entry("preferred-exact-fast-wakes", { wake_ups_per_minute: 5, signals_per_minute: 2, recovery_ticks: 120, window_cycle_ticks: 60, window_count: 1 }, 0, 1),
+            entry("preferred-exact-tie-first-listed", { wake_ups_per_minute: 10.0004, signals_per_minute: 3.0004, recovery_ticks: 240, window_cycle_ticks: 120, window_count: 2 }, 0, 2),
+            entry("preferred-exact-tie-second-listed", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: 240, window_cycle_ticks: 120, window_count: 2 }, 0, 5),
+            entry("preferred-exact-more-windows", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: 240, window_cycle_ticks: 120, window_count: 3 }, 0, 3),
+            entry("preferred-exact-longer-period", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: 240, window_cycle_ticks: 180, window_count: 1 }, 0, 4),
+            entry("preferred-exact-missing-period", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: 240, window_count: 1 }, 0, 6),
+            entry("preferred-exact-slower-recovery", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: 360, window_cycle_ticks: 60, window_count: 1 }, 0, 7),
+            entry("preferred-exact-legacy-recovery-2", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_window_cycles: 2, window_cycle_ticks: 60, window_count: 1 }, 0, 9),
+            entry("preferred-exact-legacy-recovery-3", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_window_cycles: 3, window_cycle_ticks: 60, window_count: 1 }, 0, 10),
+            entry("preferred-exact-null-recovery", { wake_ups_per_minute: 10, signals_per_minute: 3, recovery_ticks: null, recovery_window_cycles: 1, window_cycle_ticks: 60, window_count: 1 }, 0, 8),
+            entry("preferred-exact-more-signals", { wake_ups_per_minute: 10, signals_per_minute: 3.0006, recovery_ticks: 1, window_cycle_ticks: 1, window_count: 1 }, 0, 11),
+            entry("preferred-exact-uncounted-signals", { wake_ups_per_minute: 10, signals_per_minute: null, recovery_ticks: 1, window_cycle_ticks: 1, window_count: 1 }, 0, 12),
+            entry("preferred-exact-uncounted-wakes", { wake_ups_per_minute: null, signals_per_minute: 0, recovery_ticks: 1, window_cycle_ticks: 1, window_count: 1 }, 0, 13),
+            entry("preferred-rounded-tier-1", { runs_fast: 0.0005, wake_ups_per_minute: 0, signals_per_minute: 0 }, 0, 14),
+            entry("preferred-untried-tier-2", { recovery_untried: true, wake_ups_per_minute: 0, signals_per_minute: 0 }, 0, 15),
+            entry("preferred-above-target-tier-3-near", { ...miss, stable_above_target: true, rate_off_target: 0.5, wake_ups_per_minute: 50 }, 0, 16),
+            entry("preferred-above-target-tier-3-far", { ...miss, stable_above_target: true, rate_off_target: 1.0, wake_ups_per_minute: 0 }, 0, 17),
+            entry("preferred-tier-4-with-windows-near-holds", { ...miss, rate_off_target: -0.2, holds_expected_output: true }, 0, 18),
+            entry("preferred-tier-4-with-windows-near-unstable", { ...miss, rate_off_target: 0.2, holds_expected_output: false }, 0, 19),
+            entry("preferred-tier-4-with-windows-far", { ...miss, rate_off_target: 0.5, holds_expected_output: true }, 0, 20),
+            entry("preferred-tier-4-no-enable-windows", { ...miss, no_enable_windows: true, rate_off_target: 0.01, holds_expected_output: true }, 0, 21),
+            entry("non-preferred-wait-exact", { wake_ups_per_minute: 0, signals_per_minute: 0 }, 1, 0),
+        ];
+        // Reverse and interleave to prove sorting recovers the exact published order.
+        const shuffled = [...expected.filter((_, i) => i % 2 === 1).reverse(), ...expected.filter((_, i) => i % 2 === 0).reverse()];
+        const sorted = [...shuffled].sort((a, b) => compareListed(rank, model, a, b).order);
+        expect(sorted.map(item => item.name)).toEqual(expected.map(item => item.name));
+    });
+
     it("rescoring changes only a comparable signal tie-break, independently of labels and other attempts", async () => {
-        const { ordinaryModel, compareRank, compareListed } = await load();
+        const { ordinaryModel, compareRank, compareListed, RANKING_MODEL } = await load();
         const ordinary = ordinaryModel(rank);
         const independent = ordinaryModel(rank);
         expect(Object.isFrozen(ordinary)).toBe(true);
-        expect(ordinary.version).toBe("ordinary-v1");
+        expect(ordinary.version).toBe(RANKING_MODEL.short_name);
         expect(independent).not.toBe(ordinary);
         const compare = vi.fn<PreferenceModel["compare"]>((a, b) => {
             const decision = ordinary.compare(a, b);
