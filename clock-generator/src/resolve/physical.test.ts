@@ -1,0 +1,245 @@
+// Stated lane stack sizes and drill overrides count from the first step that reads them, and a proven contradiction stops the clock.
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { arm, at, belts, blueprintOf, encode, importOf } from "../../tests/import/layout-builds";
+import { editDataOf } from "../stored-build/edit-data";
+import { editInOneStep } from "../build/edits/one-step";
+import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
+import { setModules } from "../build/edits/modules";
+import type { StoredBuild } from "../build/build";
+import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
+import { storedBuildOfPaste } from "../stored-build/of-paste";
+import { readStoredBuild } from "../stored-build/read";
+import type { LayoutBuildRead } from "../layout-build/read";
+import type { ImportInputs } from "../import/outcome";
+
+const ENGINE = path.resolve(__dirname, "../..");
+const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
+const textOf = (rel: string) => fs.readFileSync(path.join(ENGINE, rel), "utf8").trim();
+const DATA = json<FactorioData>("resources/data-filtered.json");
+const EDIT_DATA = editDataOf(DATA);
+const ALL_RESEARCH = json<ImportInputs["research"]>("src/import/fixtures/parts/all-research.json");
+
+const researchWith = (bonuses: Partial<ImportInputs["research"]["bonuses"]>, base = ALL_RESEARCH): ImportInputs["research"] => ({
+    profile: "Test",
+    template: null,
+    bonuses: { ...base.bonuses, ...bonuses },
+});
+
+function readOf(build: StoredBuild): LayoutBuildRead {
+    const outcome = readStoredBuild(structuredClone(build), DATA);
+    if (outcome.kind !== "read") throw new Error("reason" in outcome ? outcome.reason : outcome.problem);
+    return outcome;
+}
+
+function savedSample(rel: string, answers_rel: string | null, research = ALL_RESEARCH, item?: ReturnType<typeof itemRef>): { stored: StoredBuild; read: LayoutBuildRead; inputs: ImportInputs } {
+    const text = textOf(`resources/config-samples/${rel}`);
+    const saved_answers = answers_rel === null ? { research, answers: {}, setpoint: { item: item ?? null, copies: 1, items_per_second: 1 } }
+        : json<ImportInputs & { setpoint: { item: ReturnType<typeof itemRef> | null; copies: number; items_per_second: number } }>(`resources/config-samples/${answers_rel}`);
+    const inputs: ImportInputs = { ...saved_answers, research, ...(item !== undefined && { setpoint: { ...saved_answers.setpoint, item } }) };
+    const paste = importOf(text, inputs);
+    const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: saved_answers.setpoint.items_per_second });
+    if ("kind" in stored) throw new Error(stored.problem);
+    return { stored, read: readOf(stored), inputs };
+}
+
+function setOutputStacks(stored: StoredBuild, read: LayoutBuildRead, stack_size: number | undefined): StoredBuild {
+    const pieces = new Set(read.build.layout.output_lines.flatMap(line => line.pieces));
+    const lines = read.build.layout.lines.filter(({ first, belt }) => belt !== null && pieces.has(first));
+    const outcome = editInOneStep(lines.map(({ first }) => setBeltAdditions(first, { lane_1: { stack_size }, lane_2: { stack_size } })))(stored, EDIT_DATA);
+    if (outcome.kind !== "edited") throw new Error(outcome.reason);
+    return outcome.build;
+}
+
+function edit(stored: StoredBuild, fn: ReturnType<typeof setBeltAdditions> | ReturnType<typeof setEntityAdditions> | ReturnType<typeof setModules>): StoredBuild {
+    const outcome = fn(stored, EDIT_DATA);
+    if (outcome.kind !== "edited") throw new Error(outcome.reason);
+    return outcome.build;
+}
+
+describe("stated lane stack sizes count for output lines", () => {
+    it.each([
+        ["gleba/rocket-fuel/rocket-fuel-60-build.blueprint", "gleba/rocket-fuel/rocket-fuel-60-build.answers"],
+        ["intermediates/accumulator/accumulator-320-build.blueprint", "intermediates/accumulator/accumulator-320-build.answers"],
+    ])("matches research stacks of 3 on %s, and restores when cleared", (blueprint, answers) => {
+        const base = savedSample(blueprint, answers, researchWith({ belt_stack_size_bonus: 3 }));
+        const control = savedSample(blueprint, answers, researchWith({ belt_stack_size_bonus: 2 }));
+        const stated = readOf(setOutputStacks(base.stored, base.read, 3));
+        expect(stated.build.output_lines).toEqual(control.read.build.output_lines);
+        expect(stated.unused).toEqual([]);
+        const cleared = readOf(setOutputStacks(setOutputStacks(base.stored, base.read, 3), stated, undefined));
+        expect(cleared.build.output_lines).toEqual(base.read.build.output_lines);
+    });
+
+    it("matches research stacks of 4 on rocket-fuel-60 when research gives 3, and restores when cleared", () => {
+        const base = savedSample("gleba/rocket-fuel/rocket-fuel-60-build.blueprint", "gleba/rocket-fuel/rocket-fuel-60-build.answers", researchWith({ belt_stack_size_bonus: 2 }));
+        const control = savedSample("gleba/rocket-fuel/rocket-fuel-60-build.blueprint", "gleba/rocket-fuel/rocket-fuel-60-build.answers", researchWith({ belt_stack_size_bonus: 3 }));
+        const stated = readOf(setOutputStacks(base.stored, base.read, 4));
+        expect(stated.build.output_lines).toEqual(control.read.build.output_lines);
+        expect(stated.unused).toEqual([]);
+        const cleared = readOf(setOutputStacks(setOutputStacks(base.stored, base.read, 4), stated, undefined));
+        expect(cleared.build.output_lines).toEqual(base.read.build.output_lines);
+    });
+});
+
+describe("stated stack sizes and drill overrides count for drills on a belt", () => {
+    const withBrick = (research: ImportInputs["research"]) => {
+        const text = textOf("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold");
+        const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("stone-brick"), copies: 1 } };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 0.5 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        return stored;
+    };
+    const leftOut = (read: LayoutBuildRead) => read.build.layout.left_out_drills.map(({ entity_number, code }) => ({ entity_number, code }));
+
+    it("checks lane stack size in both directions", () => {
+        const four = withBrick(researchWith({ mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 }));
+        expect(leftOut(readOf(edit(four, setBeltAdditions(1, { lane_2: { stack_size: 3 } }))))).toEqual([{ entity_number: 7, code: "drill:belt-stack" }]);
+
+        const three = withBrick(researchWith({ mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 2 }));
+        expect(leftOut(readOf(three))).toEqual([{ entity_number: 7, code: "drill:belt-stack" }]);
+        const raised = readOf(edit(three, setBeltAdditions(1, { lane_2: { stack_size: 4 } })));
+        expect(leftOut(raised)).toEqual([]);
+        expect(raised.build.drills).toHaveLength(1);
+        expect(raised.build.belts[0].lanes[1].stack_size).toBe(4);
+    });
+
+    it("checks drill speed bonus, productivity and enable control before refusing a belt drill", () => {
+        const base = withBrick(researchWith({ mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 }));
+        expect(leftOut(readOf(edit(base, setEntityAdditions([7], { speed_bonus: 1 }))))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
+        expect(leftOut(readOf(edit(base, setEntityAdditions([7], { productivity: 10 }))))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
+        expect(leftOut(readOf(edit(base, setEntityAdditions([7], { enable_control: { mode: "CLOCKED", ranges: [{ start: 1, end: 10 }] } }))))).toEqual([{ entity_number: 7, code: "drill:onto-belt" }]);
+
+        const moduled = edit(base, setModules([7], [{ name: "speed-module", quality: "normal" }]));
+        expect(leftOut(readOf(moduled))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
+        expect(leftOut(readOf(edit(moduled, setEntityAdditions([7], { speed_bonus: 0 }))))).toEqual([]);
+
+        const researched = withBrick(researchWith({ mining_drill_productivity_bonus: 10, belt_stack_size_bonus: 3 }));
+        expect(leftOut(readOf(researched))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
+        expect(leftOut(readOf(edit(researched, setEntityAdditions([7], { productivity: 0 }))))).toEqual([]);
+    });
+
+    it("uses stated drill productivity as the total, leaving the research base unresearched", () => {
+        const { stored } = savedSample("smelting/stone-brick/stone-brick-120-drill-direct-insert-build.blueprint", "smelting/stone-brick/stone-brick-120-drill-direct-insert-build.answers");
+        const drill_number = readOf(stored).build.entities.find(entity => entity.row?.list === "drills")!.entity_number;
+        const read = readOf(edit(stored, setEntityAdditions([drill_number], { productivity: 100 })));
+        expect(read.build.drills[0].productivity).toBe(100);
+        expect(read.build.research.base.drills[0].productivity).toBe(0);
+        expect(read.unused).toEqual([]);
+    });
+});
+
+describe("stated stack size counts for section capacity in both directions", () => {
+    const blueprint = blueprintOf([
+        ...belts(1, 8, 0.5, -1.5),
+        arm(10, 1.5, -0.5),
+        at(11, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel" }),
+        arm(12, 5.5, -0.5),
+        at(13, "assembling-machine-3", 5.5, 1.5, { recipe: "iron-stick" }),
+    ]);
+
+    const capacityOf = (belt_stack_size_bonus: number, stack_size?: number) => {
+        const text = encode(blueprint);
+        const inputs: ImportInputs = {
+            research: researchWith({ belt_stack_size_bonus }),
+            answers: { "lane-item:1:1": itemRef("iron-plate"), "lane-item:1:2": itemRef("iron-plate") },
+            selection: [11],
+            setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
+        };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        const line = readOf(stored).build.selection!.lanes[0];
+        const lane_key = line.lane === 1 ? "lane_1" : "lane_2";
+        const next = stack_size === undefined ? stored : edit(stored, setBeltAdditions(line.line, { [lane_key]: { stack_size } }));
+        return readOf(next).build.selection!.lanes.find(entry => entry.line === line.line && entry.lane === line.lane)!.capacity;
+    };
+
+    it("lowers and raises a cut lane's capacity", () => {
+        const base_four = capacityOf(3);
+        const base_one = capacityOf(0);
+        expect(capacityOf(3, 1)).toBe(base_one);
+        expect(capacityOf(0, 4)).toBe(base_four);
+        expect(base_four).toBe(base_one * 4);
+    });
+});
+
+describe("proven stack size contradictions stop the clock with a reason", () => {
+    const cable = () => savedSample("intermediates/copper-cable/copper-cable-fast-build.blueprint", null, ALL_RESEARCH, itemRef("copper-cable"));
+
+    it("stops on a lane fed only by fast-inserter while keeping the stated stack visible", () => {
+        const { stored } = cable();
+        const read = readOf(edit(stored, setBeltAdditions(18, { lane_2: { stack_size: 4 } })));
+        expect(read.config).toBeNull();
+        expect(read.unused).toEqual([]);
+        expect(read.build.belts.find(belt => belt.id === read.numbers.belts[18])!.lanes[1].stack_size).toBe(4);
+        expect(read.build.stated_contradictions).toEqual([{
+            entity_number: 18,
+            lane: 2,
+            field: "stack_size",
+            value: 4,
+            reason: "Belt 2, lane 2 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.",
+        }]);
+
+        const ok = readOf(edit(stored, setBeltAdditions(18, { lane_2: { stack_size: 1 } })));
+        expect(ok.build.stated_contradictions).toBeUndefined();
+        expect(ok.config).not.toBeNull();
+
+        const cleared = readOf(edit(edit(stored, setBeltAdditions(18, { lane_2: { stack_size: 4 } })), setBeltAdditions(18, { lane_2: { stack_size: undefined } })));
+        expect(cleared.build.stated_contradictions).toBeUndefined();
+        expect(cleared.config).not.toBeNull();
+    });
+
+    it("does not flag a lane inside a section when a stack-inserter feeds it from outside", () => {
+        const text = encode(blueprintOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel" }),
+            at(2, "fast-inserter", 1.5, -0.5, { direction: 0 }),
+            ...belts(31, 6, 0.5, -1.5),
+            at(3, "assembling-machine-3", 4.5, 1.5, { recipe: "iron-gear-wheel" }),
+            at(4, "stack-inserter", 4.5, -0.5, { direction: 0 }),
+            at(5, "fast-inserter", 5.5, -0.5, { direction: 8 }),
+            at(6, "assembling-machine-3", 5.5, 1.5, { recipe: "iron-stick" }),
+        ]));
+        const inputs: ImportInputs = { research: ALL_RESEARCH, answers: {}, selection: [1], setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        const read = readOf(edit(stored, setBeltAdditions(31, { lane_2: { stack_size: 4 } })));
+        expect(read.build.stated_contradictions).toBeUndefined();
+    });
+
+    it("keeps a contradicted stack visible on a held-back belt while a question is open", () => {
+        // A closed 4x2 loop with a straight top run fed only by a fast-inserter (no outside feed), plus a machine taking from it.
+        const loop = blueprintOf([
+            at(1, "turbo-transport-belt", 0.5, 0.5, { direction: 4 }),
+            at(2, "turbo-transport-belt", 1.5, 0.5, { direction: 4 }),
+            at(3, "turbo-transport-belt", 2.5, 0.5, { direction: 4 }),
+            at(4, "turbo-transport-belt", 3.5, 0.5, { direction: 8 }),
+            at(5, "turbo-transport-belt", 3.5, 1.5, { direction: 12 }),
+            at(6, "turbo-transport-belt", 2.5, 1.5, { direction: 12 }),
+            at(7, "turbo-transport-belt", 1.5, 1.5, { direction: 12 }),
+            at(8, "turbo-transport-belt", 0.5, 1.5, { direction: 0 }),
+            at(10, "fast-inserter", 1.5, -0.5, { direction: 0 }),
+            at(11, "assembling-machine-3", 1.5, -2.5, { recipe: "iron-gear-wheel" }),
+            at(12, "fast-inserter", 4.5, 1.5, { direction: 4 }),
+            at(13, "assembling-machine-3", 6.5, 1.5, { recipe: "inserter" }),
+            at(14, "turbo-transport-belt", 2.5, -0.5, { direction: 8 }),
+        ]);
+        const text = encode(loop);
+        const inputs: ImportInputs = { research: ALL_RESEARCH, answers: {}, setpoint: { item: itemRef("inserter"), copies: 1 } };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        const base = readOf(stored);
+        const line = base.build.layout.lines[0];
+        const read = readOf(edit(stored, setBeltAdditions(line.first, { lane_2: { stack_size: 4 } })));
+        expect(read.config).toBeNull();
+        expect(read.build.layout.held_back.belts).toHaveLength(1);
+        expect(read.build.layout.held_back.belts[0].lanes[1].stack_size).toBe(4);
+        expect(read.build.stated_contradictions).toEqual([expect.objectContaining({ entity_number: line.first, lane: 2, field: "stack_size", value: 4 })]);
+        expect(read.unused).toEqual([]);
+    });
+});

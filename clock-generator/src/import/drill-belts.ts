@@ -48,7 +48,7 @@ interface DrillBeltParts {
     entity_of: ReadonlyMap<number, BuildEntity>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
-    inputs: Pick<ImportInputs, "research" | "setpoint">;
+    inputs: Pick<ImportInputs, "research" | "setpoint" | "lane_values" | "drill_overrides">;
     data: FactorioData;
 }
 
@@ -105,8 +105,12 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     const unread_speeds = new Set(speeds.problems.map(problem => problem.entity_number));
     const hasNoBonus = (drill: PlacedEntity): boolean => {
         const row = speed_of.get(drill.entity_number);
-        return row !== undefined && !unread_speeds.has(drill.entity_number) && row.speed_bonus?.toDecimal() === 0
-            && row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus === 0;
+        const stated = inputs.drill_overrides?.[drill.entity_number];
+        const no_speed = stated?.speed_bonus !== undefined ? stated.speed_bonus === 0
+            : row !== undefined && !unread_speeds.has(drill.entity_number) && row.speed_bonus?.toDecimal() === 0;
+        const no_productivity = stated?.productivity !== undefined ? stated.productivity === 0
+            : row !== undefined && !unread_speeds.has(drill.entity_number) && row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus === 0;
+        return no_speed && no_productivity;
     };
     /** Where the drill drops, or null where Check does not accept the shape of the drill, its belt and the belt's inserter */
     const shapeOf = (drill: PlacedEntity, { piece, lanes, line }: DirectFeed & { line: BeltLine }): DrillBeltTarget | null => {
@@ -150,7 +154,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
             : supplied.has(line) ? { reason: "belt-other-supply" }
                 : target === null ? { reason: "onto-belt" }
                     : !hasNoBonus(drill) ? { reason: "belt-bonus" }
-                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses) !== FULL_STACK ? { reason: "belt-stack" }
+                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values) !== FULL_STACK ? { reason: "belt-stack" }
                             : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
                                 : { target });
     }
