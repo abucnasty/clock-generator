@@ -73,7 +73,7 @@ function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData
         const given = source.type === "belt" ? rows.belts.find(belt => belt.id === source.id)?.lanes.flatMap(lane => lane.ingredient ?? []) ?? []
             : source.type === "machine" ? rows.machines.filter(machine => machine.id === source.id).flatMap(machine => recipeItems(flows_data, machine.recipe, "results"))
             : [...(offer?.items ?? [])];
-        if (given.length === 0 && source.type !== "belt" && !offer?.known_empty && inserter.filter_mode !== "blacklist") return filters ?? [];
+        if (given.length === 0 && source.type !== "belt" && !offer?.has_stated_contents && inserter.filter_mode !== "blacklist") return filters ?? [];
         return given.filter(item => !filtersExclude(inserter, item));
     };
     // a container without items of its own gives what the build puts into it

@@ -647,3 +647,141 @@ describe("furnace settling and stated contents replacing slot filters", () => {
         expect(readOf(edit(auto_silo, 10, { contents: [] })).build.silo_blockers).toBeUndefined();
     });
 });
+
+describe("stated chest reachability settles chains from start to end", () => {
+    const chain_cases = [
+        { label: "car", kind: "car" as const, belt: false, reversed: false },
+        { label: "silo", kind: "rocket-silo" as const, belt: false, reversed: false },
+        { label: "car with belt", kind: "car" as const, belt: true, reversed: false },
+        { label: "silo with belt", kind: "rocket-silo" as const, belt: true, reversed: false },
+        { label: "car with reversed inserter numbers", kind: "car" as const, belt: false, reversed: true },
+    ];
+
+    const buildChain = (shape: (typeof chain_cases)[number], mode: "input" | "output" | "stated") => {
+        const [arm_in, arm_mid, arm_out] = shape.reversed ? [30, 20, 3] : [8, 9, 10];
+        const is_silo = shape.kind === "rocket-silo";
+        const box_x = is_silo ? 0.5 : -0.5;
+        const left_arm_x = is_silo ? -4.5 : -2.5;
+        const right_arm_x = is_silo ? 5.5 : 0.5;
+        const f2_x = is_silo ? -6 : -4;
+        const f1_x = shape.belt ? (is_silo ? 10 : 5) : (is_silo ? 7 : 2);
+        const container = is_silo
+            ? at(50, "rocket-silo", box_x, 1.5, { recipe: "rocket-part" })
+            : at(50, "car", box_x, 1.5, {
+                orientation: 0,
+                ...(mode === "output" && { trunk_inventory: { filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] } }),
+            });
+        // A rocket silo has no slot filters, so for its output-inferred test feed an iron-plate-filtered car into the silo.
+        const output_bridge = mode === "output" && is_silo
+            ? [
+                at(2, "stone-furnace", -9, 1),
+                at(arm_mid, "stack-inserter", -7.5, 1.5, { direction: 12, quality: "legendary" }),
+                at(49, "car", -5.5, 1.5, { orientation: 0, trunk_inventory: { filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] } }),
+                at(15, "stack-inserter", -4.5, 1.5, { direction: 12, quality: "legendary" }),
+            ]
+            : [
+                ...(mode === "input" || mode === "stated"
+                    ? [stock(51, f2_x - 2.5, 1.5, "iron-ore"), at(arm_in, "stack-inserter", f2_x - 1.5, 1.5, { direction: 12, quality: "legendary" })]
+                    : []),
+                at(2, "stone-furnace", f2_x, 1, mode === "stated" ? { recipe: "iron-plate" } : {}),
+                at(arm_mid, "stack-inserter", left_arm_x, 1.5, { direction: 12, quality: "legendary" }),
+            ];
+        const downstream = shape.belt
+            ? [
+                ...belts(31, 3, right_arm_x + 1, 1.5),
+                at(11, "stack-inserter", right_arm_x + 4, 1.5, { direction: 12, quality: "legendary" }),
+            ]
+            : [];
+        const stored = savedBlueprinted([
+            ...output_bridge,
+            container,
+            at(arm_out, "stack-inserter", right_arm_x, 1.5, { direction: 12, quality: "legendary" }),
+            ...downstream,
+            at(1, "stone-furnace", f1_x, 1),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const contents = is_silo ? [{ item: ORE, count: 5 }] : [{ slot: 1, item: ORE, count: 5 }];
+        return { stored, contents };
+    };
+
+    it.each(chain_cases)("gives furnace 1 the same ambiguous outcome for input, output and stated furnace 2 ($label)", shape => {
+        const outcomes = (["input", "output", "stated"] as const).map(mode => {
+            const { stored, contents } = buildChain(shape, mode);
+            const read = readOf(edit(stored, 50, { contents }));
+            const recipes = read.build.machines.map(machine => machine.recipe.name);
+            const unclocked = read.build.layout.not_clocked.filter(machine => machine.entity_number === 1).map(machine => machine.code);
+            return { recipes, unclocked };
+        });
+        for (const outcome of outcomes) {
+            expect(outcome.recipes).toEqual(["iron-plate"]);
+            expect(outcome.unclocked).toEqual(["furnace:no-product"]);
+        }
+        // Clearing or emptying restores steel-plate downstream (except the output-inferred car case, which reverts to its iron-plate filter).
+        const input_case = buildChain(shape, "input");
+        const cleared_recipes = readOf(edit(edit(input_case.stored, 50, { contents: input_case.contents }), 50, { contents: undefined }))
+            .build.machines.map(machine => machine.recipe.name).sort();
+        expect(cleared_recipes).toEqual(["iron-plate", "steel-plate"]);
+        expect(readOf(edit(input_case.stored, 50, { contents: [] })).build.machines.map(machine => machine.recipe.name).sort())
+            .toEqual(["iron-plate", "steel-plate"]);
+    });
+
+    it.each([
+        { label: "cars", kind: "car" as const, belt: false },
+        { label: "silos", kind: "rocket-silo" as const, belt: false },
+        { label: "cars with belt", kind: "car" as const, belt: true },
+    ])("settles a chain of two stated containers with a furnace between them ($label)", ({ kind, belt }) => {
+        const is_silo = kind === "rocket-silo";
+        const c1 = is_silo
+            ? at(50, "rocket-silo", -10.5, 1.5, { recipe: "rocket-part" })
+            : at(50, "car", -6.5, 1.5, { orientation: 0 });
+        const c2 = is_silo
+            ? at(55, "rocket-silo", 2.5, 1.5, { recipe: "rocket-part" })
+            : at(55, "car", -0.5, 1.5, { orientation: 0 });
+        const stored = savedBlueprinted([
+            stock(51, is_silo ? -16.5 : -9.5, 1.5, "iron-ore"),
+            at(8, "stack-inserter", is_silo ? -15.5 : -8.5, 1.5, { direction: 12, quality: "legendary" }),
+            c1,
+            at(9, "stack-inserter", is_silo ? -5.5 : -5.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(2, "stone-furnace", -4, 1),
+            at(12, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary" }),
+            c2,
+            at(10, "stack-inserter", is_silo ? 7.5 : 0.5, 1.5, { direction: 12, quality: "legendary" }),
+            ...(belt
+                ? [...belts(31, 3, is_silo ? 8.5 : 1.5, 1.5), at(11, "stack-inserter", is_silo ? 11.5 : 4.5, 1.5, { direction: 12, quality: "legendary" })]
+                : []),
+            at(1, "stone-furnace", belt ? (is_silo ? 12 : 5) : (is_silo ? 9 : 2), 1),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const ore_contents = is_silo ? [{ item: ORE, count: 5 }] : [{ slot: 1, item: ORE, count: 5 }];
+        const both = edit(edit(stored, 50, { contents: [] }), 55, { contents: ore_contents });
+        const read = readOf(both);
+        expect(read.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        expect(read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+    });
+
+    it("settles a two-chest loop from its starting contents and does not reverse decided recipes", () => {
+        // car 50 (iron-ore) -> furnace 2 -> car 55 (iron-plate) -> furnace 1 -> belt back into car 50.
+        const loop = savedBlueprinted([
+            at(50, "car", -0.5, 1.5, { orientation: 0 }),
+            at(9, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(2, "stone-furnace", 2, 1),
+            at(12, "stack-inserter", 3.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(55, "car", 5.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 6.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 8, 1),
+            at(13, "stack-inserter", 8.5, 3.5, { direction: 0, quality: "legendary" }),
+            at(40, "turbo-transport-belt", 8.5, 4.5, { direction: 12 }),
+            at(41, "turbo-transport-belt", 7.5, 4.5, { direction: 12 }),
+            at(42, "turbo-transport-belt", 6.5, 4.5, { direction: 12 }),
+            at(43, "turbo-transport-belt", 5.5, 4.5, { direction: 12 }),
+            at(44, "turbo-transport-belt", 4.5, 4.5, { direction: 12 }),
+            at(45, "turbo-transport-belt", 3.5, 4.5, { direction: 12 }),
+            at(46, "turbo-transport-belt", 2.5, 4.5, { direction: 12 }),
+            at(47, "turbo-transport-belt", 1.5, 4.5, { direction: 12 }),
+            at(48, "turbo-transport-belt", 0.5, 4.5, { direction: 12 }),
+            at(49, "turbo-transport-belt", -0.5, 4.5, { direction: 0 }),
+            at(14, "stack-inserter", -0.5, 3.5, { direction: 8, quality: "legendary" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const stocked = edit(edit(loop, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 55, { contents: [{ slot: 1, item: PLATE, count: 5 }] });
+        const read = readOf(stocked);
+        expect(read.build.machines.map(machine => machine.recipe.name).sort()).toEqual(["iron-plate", "steel-plate"]);
+    });
+});

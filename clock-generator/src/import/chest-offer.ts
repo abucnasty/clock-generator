@@ -17,7 +17,7 @@ export type ChestOffer = {
     /** Items guaranteed by blueprint slot filters (absent once stated contents replace those filters). */
     proven: ItemSet;
     /** True when stated contents supply the full starting state, so a taker's whitelist cannot invent missing items. */
-    known_empty: boolean;
+    has_stated_contents: boolean;
 };
 
 /**
@@ -34,12 +34,12 @@ export function chestOffer(
         return {
             items: new ItemSet([...stated_contents, ...(incoming ?? [])]),
             proven: new ItemSet(),
-            known_empty: true,
+            has_stated_contents: true,
         };
     }
     return {
         items: slot_filters.size > 0 ? slot_filters : incoming ?? null,
         proven: slot_filters,
-        known_empty: false,
+        has_stated_contents: false,
     };
 }
