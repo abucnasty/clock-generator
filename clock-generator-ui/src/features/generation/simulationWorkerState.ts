@@ -5,16 +5,16 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, type RankingModelId, type RatedClockLoss, type SelectedClockCheck, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
-import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
+import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions, LongerCheckOutcome } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
-import type { PickRule } from '@/features/results';
+import { recommendedIndexOf, type PickRule } from '@/features/results';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { KeptPick } from '@/features/results/selection';
@@ -67,8 +67,11 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
-    /** Ranking model identifier that ordered the clocks and chose the recommendation; null before any result */
+    /** Ranking model identifier that led the generation and search; null before any result */
     ranking_model: string | null;
+    /** Ranking model currently ordering the displayed list; always opens on Axiom and is never persisted */
+    display_ranking_model: RankingModelId;
+    selectDisplayRankingModel: (model: RankingModelId) => void;
     recommendation?: number | null;
     deferred_find?: string[];
     find_note?: { slot: { id: string; index: number }; clock: string; pass: number | null; labels: string[] } | null;
@@ -345,7 +348,12 @@ export function recordCrash(generation: Generation, worker: Worker, reason: stri
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
     'ranking_model' | 'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
-    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
+    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'> & {
+    /** Engine-published Axiom default index for the current `alternatives` listing (e.g. live output-swing `display`). */
+    axiom_default_index: number | null;
+    /** Whether the currently visible selection was explicitly chosen; preserved across pass transitions and errors until the listing changes. */
+    has_explicit_selection: boolean;
+};
 
 
 /** The counts a worker posted for the request whose result it posts now, taken so that no later result reads them */
@@ -365,9 +373,30 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 export const emptyResults = (): ResultsView => ({
     ranking_model: null, recommendation: undefined, find_note: undefined, deferred_find: undefined,
-    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [], output_wait: undefined,
+    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, axiom_default_index: null, has_explicit_selection: false, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
+
+/** Resolve the explicit automatic longer-check outcome without mutating assessment or ranking. */
+export function longerCheckOf(
+    clock: ClockAlternativeView,
+    checks: readonly { clock: string; check: SelectedClockCheck<RatedClockLoss> }[] | undefined,
+): LongerCheckOutcome {
+    if (clock.assessment?.longer_run !== undefined) return clock.assessment.longer_run;
+    if (clock.finished !== undefined && checks !== undefined && checks.length > 0) {
+        const key = JSON.stringify(clock.finished);
+        const match = checks.find(entry => entry.clock === key);
+        if (match !== undefined) return match.check;
+    }
+    return { answer: 'unchecked' };
+}
+
+/** Reuse the engine-published Axiom default for the current listing, falling back safely if unset or out of range. */
+export function axiomDefaultOf(view: ResultsView): number | null {
+    const index = view.axiom_default_index;
+    if (index !== null && index >= 0 && index < view.alternatives.length) return index;
+    return recommendedIndexOf(view.alternatives);
+}
 
 
 export function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): void {

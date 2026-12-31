@@ -8,7 +8,7 @@ import type { GenerationProgressStore } from './progress/generationProgress';
 
 /** Where checking, generating and copying stand, for the workflow bar; the fields it announces are the snapshot's */
 export interface GenerationState extends Pick<WorkflowSnapshot,
-    'check_status' | 'checked_for_generate' | 'is_loading' | 'selected_label' | 'selected_id' | 'selection_quiet' | 'restored_id' | 'pick_gone'> {
+    'check_status' | 'checked_for_generate' | 'is_loading' | 'selected_label' | 'selected_id' | 'selected_recommended' | 'selection_quiet' | 'restored_id' | 'pick_gone'> {
     /** The last generation stopped on an error */
     generation_failed: WorkflowSnapshot['failed'];
     progress_store: GenerationProgressStore;

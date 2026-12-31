@@ -21,8 +21,8 @@ export const ANNOUNCEMENTS = {
     /** After "Opened build: …" when the build's kept clocks come back with it */
     itsClocksBack: 'Its clocks are back.',
     /** Also above Results while the clock the player picked is not in the list any more */
-    pickGone: (label: string, clock_selected: boolean) => `${label}, the clock you picked, is no longer in the list`
-        + (clock_selected ? ', so the recommended clock is selected.' : '. Pick another clock.'),
+    pickGone: (label: string, clock_selected: boolean, selected_recommended = true) => `${label}, the clock you picked, is no longer in the list`
+        + (clock_selected ? (selected_recommended ? ', so the recommended clock is selected.' : ', so the first clock is selected.') : '. Pick another clock.'),
     copiedCurrentBest: (selected_label: string) => `Copied the best clock so far: ${selected_label}. It stays selected.`,
     developerToolsOn: 'Developer logs on. They are at the end of Results.',
     developerToolsOff: 'Developer logs off.',
@@ -52,6 +52,8 @@ export interface WorkflowSnapshot {
     selected_label: string | null;
     /** The selected clock's id, which tells apart two clocks of the same name */
     selected_id: string | null;
+    /** Whether the selected clock is marked Recommended in the active ranking model */
+    selected_recommended?: boolean;
     /**
      * The selection last changed by a press that moves the focus to the card's name (Back to recommended in the card),
      * which reads the name out itself
@@ -72,7 +74,7 @@ export interface WorkflowSnapshot {
  * of date is not announced either: every edit would say it, and Generate checks again by itself.
  */
 export function workflowAnnouncement(prev: WorkflowSnapshot, next: WorkflowSnapshot): string | null {
-    const pick_gone = next.pick_gone === null ? null : ANNOUNCEMENTS.pickGone(next.pick_gone, next.selected_id !== null);
+    const pick_gone = next.pick_gone === null ? null : ANNOUNCEMENTS.pickGone(next.pick_gone, next.selected_id !== null, next.selected_recommended ?? true);
     // a Cancel says what it left on screen, and nothing else of the same change (the run ending, another clock shown)
     if (next.stop !== null && next.stop.id !== prev.stop?.id) {
         return STOPPED[next.stop.kept];

@@ -1,5 +1,17 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem, withLongerRun } from 'clock-generator/light';
+import {
+    estimatePrismClock,
+    itemRef as fixtureItem,
+    PRISM_1_0_PRICES,
+    PRISM_1_0_UNPRICED_ITEMS,
+    PRISM_RANKING_MODEL,
+    RANKING_MODEL,
+    withLongerRun,
+    type PrismClockCounts,
+    type PrismPartId,
+    type PrismUnpricedItemId,
+    type RankingModelId,
+} from 'clock-generator/light';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -32,17 +44,20 @@ type FixtureProps = Partial<Pick<Simulation, 'not_made' | 'generation_assumption
     & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true, children = <ResultsWorkspace /> }: {
+function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true, initial_model = RANKING_MODEL.short_name, onSelect, children = <ResultsWorkspace /> }: {
     children?: ReactNode;
     active?: boolean;
     alternatives: ClockAlternativeView[]; recommended_index: number | null; initial_index: number;
     swing_backoff_report?: Simulation['swing_backoff_report'];
     is_running?: boolean;
+    initial_model?: RankingModelId;
+    onSelect?: (index: number) => void;
     /** The start the results were made for, in the config they were generated from; none names none */
     judged_start?: 'cold';
     fixture?: FixtureProps;
 }) {
     const [selected_index, setSelectedIndex] = useState(initial_index);
+    const [display_ranking_model, setDisplayRankingModel] = useState<RankingModelId>(initial_model);
     const config: Config = { setpoint: { item: fixtureItem('automation-science-pack'), items_per_second: 4, copies: 1 },
         machines: [], inserters: [], belts: [], chests: [], ...(judged_start && { overrides: { judged_start } }) };
     const { onSearchDeeper = () => {}, ...simulation_fixture } = fixture ?? {};
@@ -50,7 +65,8 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
         generated_for: judged_start === undefined ? null
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         run_stats: undefined, generation_assumptions: null, is_running, error: null,
-        alternatives, selected_alternative_index: selected_index, selectAlternative: setSelectedIndex, recommended_index,
+        alternatives, display_ranking_model, selectDisplayRankingModel: setDisplayRankingModel,
+        selected_alternative_index: selected_index, selectAlternative: (index: number) => { onSelect?.(index); setSelectedIndex(index); }, recommended_index,
         pending_alternatives: empty, find_previews: empty, skipped_searches: empty, not_made: empty, searched_deeper: false, blueprint_string: null,
         fuel_view: null, shift_options: null, swing_backoff_report, logs: empty, clearLogs: () => {},
         stopped_early: false, pick_gone: null, ...simulation_fixture,
@@ -350,6 +366,8 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         const [first, second] = within(rail).getAllByRole('option');
 
         await user.tab();
+        expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Ranking model' }));
+        await user.tab();
         expect(document.activeElement).toBe(first);
         const preview_on_focus = document.querySelector('[data-rail-preview]');
         await user.keyboard('{ArrowDown}');
@@ -366,6 +384,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         const { user } = results(military, recommended, recommended);
         const first = rowOf(military[recommended].id);
         const preview = () => document.querySelector('[data-rail-preview]');
+        await user.tab();
         await user.tab();
 
         await user.hover(first);
@@ -536,6 +555,12 @@ describe('the note of a picked clock that is no longer in the list', () => {
     it('says that the recommended clock is selected', () => {
         results(views, 0, 0, null, undefined, { pick_gone });
         expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list, so the recommended clock is selected.');
+    });
+
+    it('says the first clock is selected without claiming a recommendation when none is recommended', () => {
+        results(views, null, 0, null, undefined, { pick_gone });
+        expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list, so the first clock is selected.');
+        expect(note()).not.toContain('recommended');
     });
 
     it('asks for another pick when no clock is selected', () => {
@@ -950,5 +975,107 @@ it('shows the rounded window cycle once in the rail preview and in the timing ti
         expect(preview).toContain('972 ticks');
         expect(preview).toContain('Enable windows over one period · one row per inserter');
         expect(preview).not.toContain('973.25');
+    });
+});
+
+describe('ranking model selector, uncertainty causes and workspace check slot', () => {
+    const base = withInstall(viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index]);
+    const countsFor = (
+        priced_overrides: Partial<Record<PrismPartId, number>> = {},
+        unpriced_overrides: Partial<Record<PrismUnpricedItemId, number>> = {},
+    ): PrismClockCounts => ({
+        priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
+        unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, unpriced_overrides[rule.id] ?? 0])) as Record<PrismUnpricedItemId, number>,
+        borrowed: [],
+        start_count: 1,
+    });
+    const pricedClock = (id: string, wake_ups: number, counts: PrismClockCounts | null, longer_check?: ClockAlternativeView['longer_check']): ClockAlternativeView => ({
+        ...base,
+        id,
+        strategy: undefined,
+        label: id,
+        ranking: { ...base.ranking, meets_target_rate: true, rate_off_target: 0, holds_expected_output: true, wake_ups_per_minute: wake_ups },
+        assessment: { ...base.assessment, holds: true, wake_ups_per_minute: wake_ups, longer_run: undefined },
+        prism_counts: counts,
+        prism_estimate: counts === null ? null : estimatePrismClock(counts),
+        longer_check,
+    });
+
+    it('renders the workspace-supplied check action inside the timing header controls and links the UPS limitation to the selector', () => {
+        show(
+            <Results alternatives={[pricedClock('a', 100, countsFor({ counters: 1 }), { answer: 'unchecked' })]} recommended_index={null} initial_index={0} initial_model={PRISM_RANKING_MODEL.short_name}>
+                <ResultsWorkspace longer_check_action={<button type="button">Run longer check</button>} />
+            </Results>,
+            { names: game_names },
+        );
+        const header_controls = document.querySelector<HTMLElement>('[data-clock-header] [data-clock-controls]')!;
+        expect(within(header_controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
+
+        const selector = screen.getByRole('combobox', { name: 'Ranking model' });
+        const note = document.querySelector<HTMLElement>('[data-ranking-model-note]')!;
+        expect(note.textContent).toContain('does not predict your UPS');
+        expect(selector.getAttribute('aria-describedby')).toContain(note.id);
+    });
+
+    it.each([
+        {
+            name: 'price readings alone',
+            cause: 'prices',
+            rail_text: 'Uncertain · price readings',
+            header_text: 'other price readings could put another clock first',
+            first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }),
+            second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
+        },
+        {
+            name: 'unpriced work alone',
+            cause: 'unpriced',
+            rail_text: 'Uncertain · unpriced work',
+            header_text: 'differs in unpriced work',
+            first_counts: countsFor({ input_wake_ups: 180, deciders: 1, counters: 1 }, { part_hand_wait_ticks: 30 }),
+            second_counts: countsFor({ input_wake_ups: 900, deciders: 1, counters: 1 }),
+        },
+        {
+            name: 'both price readings and unpriced work',
+            cause: 'both',
+            rail_text: 'Uncertain · price readings and unpriced work',
+            header_text: 'other price readings could put another clock first, and it differs in unpriced work',
+            first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }, { belt_wait_ticks: 60 }),
+            second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
+        },
+    ])('distinguishes Prism uncertainty from $name in both list and header, and at phone width', ({ cause, rail_text, header_text, first_counts, second_counts }) => {
+        pageWidth(390, 844);
+        const first = pricedClock('prism-first', 200, first_counts, { answer: 'unchecked' });
+        const second = pricedClock('axiom-first', 50, second_counts, { answer: 'holds' });
+        const missing = pricedClock('missing-est', 150, null, { answer: 'none' });
+        show(<Results alternatives={[second, first, missing]} recommended_index={null} initial_index={1} initial_model={PRISM_RANKING_MODEL.short_name} />, { names: game_names });
+
+        const rail_badge = document.querySelector<HTMLElement>('[data-rail-uncertainty]')!;
+        expect(rail_badge.dataset.railUncertainty).toBe(cause);
+        expect(rail_badge.textContent).toBe(rail_text);
+        expect(rowOf('prism-first').getAttribute('aria-label')).toContain('uncertain because');
+        expect(rowOf('missing-est').textContent).toContain('No estimate');
+        expect(rowOf('missing-est').textContent).toContain('Longer check: no answer');
+
+        const header_note = document.querySelector<HTMLElement>('[data-header-uncertainty]')!;
+        expect(header_note.dataset.headerUncertainty).toBe(cause);
+        expect(header_note.textContent).toContain(header_text);
+        expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
+    });
+
+    it.each(['{Enter}', ' '])('activates the focused implicit first clock with %s without moving rows first', async key => {
+        const first = pricedClock('axiom-first', 50, countsFor({ deciders: 6, counters: 1 }));
+        const second = pricedClock('prism-first', 200, countsFor({ deciders: 1, counters: 1 }));
+        const onSelect = vi.fn();
+        const { user } = show(
+            <Results alternatives={[first, second]} recommended_index={0} initial_index={0} onSelect={onSelect} />,
+            { names: game_names },
+        );
+        const option = rowOf('axiom-first');
+        expect(option.getAttribute('aria-label')).toContain('Recommended');
+        expect(rowOf('prism-first').getAttribute('aria-label')).not.toContain('Recommended');
+        option.focus();
+        expect(document.activeElement).toBe(option);
+        await user.keyboard(key);
+        expect(onSelect).toHaveBeenCalledWith(0);
     });
 });

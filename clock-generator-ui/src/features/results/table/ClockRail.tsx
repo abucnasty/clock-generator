@@ -3,14 +3,24 @@ import CompareArrows from '@mui/icons-material/CompareArrows';
 import { formatNumberText } from '@/utils/numberText';
 import { timingColor } from '@/theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
-import type { ItemMap, ItemRef } from 'clock-generator/light';
-import { findPreviewKey } from 'clock-generator/light';
+import { findPreviewKey, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemMap, type ItemRef, type RankingModelId } from 'clock-generator/light';
 import type { Config, FindPreviewEntry } from 'clock-generator/browser';
 import type { ItemChartStyle } from '@/theme/beltCharts';
+import { SelectField } from '@/controls/SelectField';
 import { makesText, showsWakeUps } from '@/utils/clockSummary';
 import { rateVerbs } from '@/utils/targetCounts';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { outputSwingDetail, outputSwingRailText, outputSwingText, windowCycleTicksOf } from '@/utils/swingCounts';
+import {
+    LONGER_CHECK_TONE,
+    longerCheckDisplayOf,
+    prismEstimateAriaText,
+    prismEstimateText,
+    prismUncertaintyDisplayOf,
+    RANKING_MODEL_OPTIONS,
+    rankingModelLabel,
+    rankingModelNote,
+} from '../rankingModelDisplay';
 import { ClockStatusMark } from './ClockStatusMark';
 import type { ClockTable, ClockTableRow } from './clockTable';
 import { tiledRows } from '../timing/chartLogic';
@@ -60,8 +70,10 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, no_clock_reason, find_previews, compact = false, table, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
+export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, no_clock_reason, find_previews, compact = false, table, ranking_model = RANKING_MODEL.short_name, onRankingModelChange, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
     table: ClockTable;
+    ranking_model?: RankingModelId;
+    onRankingModelChange?(model: RankingModelId): void;
     search: ReactNode;
     pending: string[];
     generation_stats?: string | null;
@@ -80,7 +92,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     known?: Map<string, ItemRef[]>;
 }) {
     const down = useTheme().breakpoints.down('md');
-    const { groups, rows: all } = table;
+    const model_note_id = useId();
+    const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
+    const { groups, rows: all, uncertainty } = table;
     const previews = useMemo(() => new Map(all.map(({ alternative, key }) => {
         const ticks = windowCycleTicksOf(alternative);
         return [key, tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), ticks, { start: 0, end: Math.ceil(ticks) })];
@@ -94,7 +108,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         setBig(null);
         const at = all.findIndex(clock => clock.index === selected_index);
         const next = all[Math.max(0, Math.min(all.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-        if (!next) return;
+        if (!next || next.index === selected_index) return;
         onSelect(next.index);
         const { key } = next;
         requestAnimationFrame(() => {
@@ -113,11 +127,36 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const show_wakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
+        const estimate = is_prism ? prismEstimateText(alternative) : null;
+        const longer = longerCheckDisplayOf(alternative);
+        const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, index) : null;
+        const metric_aria = is_prism
+            ? prismEstimateAriaText(alternative)
+            : `${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute`;
         const rows = previews.get(key) ?? [];
+        const is_recommended = index === recommended_index;
+        const tab_stop = selected || (selected_index < 0 && all[0]?.key === key);
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
-        return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}; ${status.text}; ${rateVerbs(alternative.counts).third} ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+        return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={tab_stop ? 0 : -1} data-rail-clock={alternative.id}
+            aria-label={[
+                `Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}`,
+                is_recommended ? 'Recommended' : null,
+                status.text,
+                `${rateVerbs(alternative.counts).third} ${rate}`,
+                metric_aria,
+                longer?.aria_text,
+                uncertain?.aria_text,
+                other ? 'shown as the other clock' : null,
+            ].filter(Boolean).join('; ')}
             onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
+            onKeyDown={event => {
+                if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+                    event.preventDefault();
+                    setBig(null);
+                    if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index);
+                    else onSelect(index);
+                }
+            }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
                 if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });
@@ -152,7 +191,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 <Typography component="span" sx={{ fontWeight: selected ? 700 : 600, fontSize: compact ? 13 : 15, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: selected ? 'var(--studio-overlay)' : 'var(--studio-text)' }} data-rail-name="">
                     {strategyNameOf(alternative)}
                 </Typography>
-                {index === recommended_index && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
+                {is_recommended && <Typography component="span" aria-hidden="true" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
                 {swings ? <Tooltip title={swing_detail} describeChild open={swing_tooltip === key}
                     onOpen={() => setSwingTooltip(key)} onClose={closeSwingTooltip}>
                     <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
@@ -186,10 +225,33 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
                     <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
                 </Box>
-                <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, letterSpacing: '-0.025em', color: 'var(--studio-quiet)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={show_wakeups ? 'Wakeups and signals per minute (one copy)' : 'Signals per minute (one copy)'} data-rail-counts="">
-                    {show_wakeups && <><span data-rail-wakeups="">{wakeups}</span> wk · </>}{signals} sig/m
-                </Typography>
+                {is_prism ? (
+                    <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, fontWeight: 600, letterSpacing: '-0.02em', color: alternative.prism_estimate == null ? 'var(--studio-quiet)' : 'var(--studio-label)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={alternative.prism_estimate == null ? 'Missing counts for Prism estimate' : 'Estimated game time per tick (one copy)'} data-rail-estimate={alternative.prism_estimate == null ? 'missing' : 'present'}>
+                        {estimate}
+                    </Typography>
+                ) : (
+                    <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, letterSpacing: '-0.025em', color: 'var(--studio-quiet)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={show_wakeups ? 'Wakeups and signals per minute (one copy)' : 'Signals per minute (one copy)'} data-rail-counts="">
+                        {show_wakeups && <><span data-rail-wakeups="">{wakeups}</span> wk · </>}{signals} sig/m
+                    </Typography>
+                )}
             </Box>
+
+            {(longer || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.4, mt: compact ? 0.25 : 0.4 }}>
+                {longer && <Box component="span" data-rail-longer-check={longer.kind} title={longer.detail} sx={{
+                    display: 'inline-flex', alignItems: 'center', px: 0.55, py: 0.05, borderRadius: '3px',
+                    fontSize: 10.5, fontWeight: 600, lineHeight: 1.35,
+                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
+                }}>
+                    {longer.rail_label}
+                </Box>}
+                {uncertain && <Box component="span" data-rail-uncertainty={uncertain.cause} title={uncertain.header_text} sx={{
+                    display: 'inline-flex', alignItems: 'center', px: 0.55, py: 0.05, borderRadius: '3px',
+                    fontSize: 10.5, fontWeight: 600, lineHeight: 1.35,
+                    color: 'var(--studio-warning)', bgcolor: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--studio-warning) 50%, transparent)',
+                }}>
+                    {uncertain.rail_label}
+                </Box>}
+            </Box>}
 
             {/* Full-width timing waveform preview */}
             <Box sx={{ mt: compact ? 0.3 : 0.45, border: '1px solid var(--studio-rule)', borderRadius: '3px', overflow: 'hidden' }}>
@@ -210,6 +272,25 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             </Box>
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11, display: 'none', '@media (pointer: fine)': { display: 'inline' } }}>↑↓ browse · Shift-click compare</Typography>
         </Box>
+        {onRankingModelChange && <Box sx={{ px: 1.25, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-edge)' }} data-ranking-model-bar="">
+            <SelectField
+                fullWidth
+                label="Ranking model"
+                value={ranking_model}
+                options={RANKING_MODEL_OPTIONS}
+                render={rankingModelLabel}
+                onChange={onRankingModelChange}
+                described_by={model_note_id}
+                sx={{
+                    '& .MuiSelect-select': { py: 0.45, fontSize: 12.5, fontWeight: 600 },
+                    '& label': { fontSize: 13.5, fontWeight: 600 },
+                }}
+            />
+            <Typography id={model_note_id} variant="caption" component="p" data-ranking-model-note=""
+                sx={{ m: 0, mt: 0.45, fontSize: 11.5, lineHeight: 1.35, color: 'var(--studio-secondary)' }}>
+                {rankingModelNote(ranking_model)}
+            </Typography>
+        </Box>}
         <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
             {find_previews?.map(preview => <Box key={findPreviewKey(preview.id)} role="status" data-find-preview={preview.reason === undefined ? 'pending' : 'withdrawn'}
                 sx={{ px: 1.25, py: 0.75, borderBottom: '1px solid var(--studio-rule)', color: 'var(--studio-text)' }}>
