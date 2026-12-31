@@ -1,6 +1,6 @@
 // A build of records is opened: it has the rows of its paste where circuits set something, and what the user stated is on its row.
 import { describe, expect, it } from "vitest";
-import { at, belts, blueprintOf, DATA, encode, importOf, RESEARCH, settle, type Blueprint, type Raw, type RawEntity } from "../../tests/import/layout-builds";
+import { arm, at, belts, blueprintOf, DATA, encode, importOf, RESEARCH, settle, type Blueprint, type Raw, type RawEntity } from "../../tests/import/layout-builds";
 import { CIRCUITS, filtered, GEAR, GEARS, loader, ORE, outputAt, pumped, requester, ROCKET, STICKS, STORES, wiredFoundries } from "../../tests/import/made-builds";
 import { expectPasteAgain, readJson, storedJson } from "../../tests/import/stored-builds";
 import { itemRef, recipeRef } from "../data/item-ref";
@@ -28,6 +28,11 @@ const SORTED = blueprintOf([
     ...belts(30, 2, 8.5, 1.5), ...belts(40, 2, 8.5, 2.5),
     at(50, "bulk-inserter", 9.5, 0.5, { direction: 8 }), at(51, "steel-chest", 9.5, -0.5), at(52, "bulk-inserter", 9.5, 3.5), at(53, "steel-chest", 9.5, 4.5),
 ]);
+
+/** The machine two times, four tiles apart, on the same belts */
+const COPIES = blueprintOf([...belts(31, 8, -0.5, -1.5), ...belts(41, 8, -0.5, 4.5), ...[0, 4].flatMap(x => [
+    at(1 + x, "assembling-machine-3", x + 1.5, 1.5, { recipe: "iron-gear-wheel" }), arm(2 + x, x + 1.5, -0.5), arm(3 + x, x + 1.5, 3.5),
+])]);
 
 describe("a paste with circuits", () => {
     /** Foundry 2 has the flag too, and no wire */
@@ -68,6 +73,21 @@ describe("a paste with circuits", () => {
     it("loses only the notes on a flag that has no wire", () => {
         const flags = changed(blueprintOf([...GEARS, at(60, "turbo-loader", 31, 1.5, { direction: 4, type: "input" })]), { 1: { control_behavior: { set_recipe: true } }, 60: { control_behavior: { circuit_set_filters: true } } });
         expectPasteAgain(flags, {}, { gone: [{ code: "circuit:recipe", entity_number: 1 }, { code: "circuit:filters", entity_number: 60 }] });
+    });
+
+    it("compares two copies without a flag that has no wire", () => {
+        const copies = changed(COPIES, { 1: { control_behavior: { set_recipe: true } } });
+        const { copy_offset } = expectPasteAgain(copies, { setpoint: { item: GEAR, copies: 2 } }, { gone: [{ code: "circuit:recipe", entity_number: 1 }, { code: "unread:copy-offset", entity_number: 0 }] });
+        expect(copy_offset).toEqual(importOf(encode(COPIES), { research: RESEARCH, answers: {}, setpoint: { item: GEAR, copies: 2 } }).copy_offset);
+    });
+
+    it("loses the notes on what a circuit sets on an entity that the game data does not have", () => {
+        const of_mods = changed(blueprintOf([...GEARS, at(60, "a-mod-machine", 31.5, 1.5), at(61, "a-mod-inserter", 35.5, 1.5)]), { 60: { control_behavior: { set_recipe: true } }, 61: { control_behavior: { circuit_set_filters: true } } }, true);
+        expectPasteAgain(of_mods, {}, {
+            gone: [{ code: "circuit:wired-recipe", entity_number: 60 }, { code: "circuit:filters", entity_number: 61 }],
+            // the paste tells of the machine by its note only, and the build among the entities that it ignores
+            differs: ({ ignored }) => { expect(ignored).toEqual([{ name: "a-mod-inserter", count: 1 }, { name: "constant-combinator", count: 1 }]); ignored.push({ name: "a-mod-machine", count: 1 }); ignored.sort((a, b) => a.name < b.name ? -1 : 1); },
+        });
     });
 });
 

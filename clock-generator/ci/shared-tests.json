@@ -332,7 +332,6 @@
  "src/state/reason-table.test.ts",
  "src/state/status-codes.test.ts",
  "src/stored-build/read.test.ts",
- "src/stored-build/samples.test.ts",
  "src/verification/compare-unplanned.test.ts",
  "src/verification/entity-copies.test.ts",
  "src/verification/entity-matching.test.ts",

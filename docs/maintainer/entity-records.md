@@ -82,7 +82,12 @@ A saved build gives what its paste gave, but for these:
 
 - The combinators, and the notes on them and on removed circuits.
 - The notes `circuit:recipe` on a machine and `circuit:filters` on a loader where the flag has no circuit wire. Such a flag does nothing in the game.
+  Where only one of two copies has such a recipe flag, the note `unread:copy-offset` is gone too, because the copies are equal then.
+- The notes on what a circuit sets on an entity that the game data does not have. A machine with such a recipe is then among
+  the entities that the import ignores.
 - The second of two entities with one number, and the note on it.
+- The import asks again where an answer contradicts what an inserter drops. The belt row that waits for this question then has the item that
+  the user stated, and in the import of the paste it has none.
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 

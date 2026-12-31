@@ -22,7 +22,8 @@ const OF_KIND = {
     chest: ["bar", "infinity", "request_filters", "requests"],
     vehicle: ["orientation", "inventory", "requests"],
     "rocket-silo": ["recipe", "recipe_quality", "use_transitional_requests", "requests"],
-    other: ["orientation"],
+    // the import counts each entity of type "output" as a source of its belt, also one that the game data does not have
+    other: ["orientation", "type"],
 } as const satisfies Readonly<Record<KindName, readonly ReadKey[]>>;
 
 /** What a circuit sets on an entity. With no wire it sets nothing in the game, but the import has a note for some of these. */
@@ -35,11 +36,11 @@ export type BuildEntity = { [Kind in KindName]: EntityOfKind<Kind> }[KindName];
 
 const isAnyCircuit = () => true;
 const hasFlag = (flag: string) => (control: Record<string, unknown>): boolean => control[flag] === true;
+/** The import has a note for these two on an entity of any kind */
+const OF_ANY_KIND = { recipe: hasFlag("set_recipe"), filters: hasFlag("circuit_set_filters") };
 const SETTINGS: Readonly<Partial<Record<KindName, { [Setting in SetByCircuit]?: (control: Record<string, unknown>, name: string) => boolean }>>> = {
-    machine: { recipe: hasFlag("set_recipe") },
-    inserter: { filters: hasFlag("circuit_set_filters") },
     // the import takes no item from an editor loader with any circuit
-    loader: { filters: hasFlag("circuit_set_filters"), enabled: (_control, name) => name === EDITOR_LOADER },
+    loader: { enabled: (_control, name) => name === EDITOR_LOADER },
     chest: { requests: hasFlag("set_requests") },
     fluid: { enabled: hasFlag("circuit_enabled") },
     // the import counts on no filter where a splitter has any circuit
@@ -47,7 +48,7 @@ const SETTINGS: Readonly<Partial<Record<KindName, { [Setting in SetByCircuit]?: 
 };
 
 function circuitSettingsOf(kind: KindName, { name, control_behavior, wired }: BlueprintEntityRead): CircuitSettings | undefined {
-    const set = control_behavior === undefined ? [] : Object.entries(SETTINGS[kind] ?? {}).filter(([, isSet]) => isSet(control_behavior, name));
+    const set = control_behavior === undefined ? [] : Object.entries({ ...OF_ANY_KIND, ...SETTINGS[kind] }).filter(([, isSet]) => isSet(control_behavior, name));
     return set.length === 0 ? undefined : Object.fromEntries(set.map(([setting]) => [setting, { wired: wired === true }]));
 }
 
