@@ -675,6 +675,36 @@ describe('selection after generation', () => {
             expect(openClock()).toBe('backward');
         });
 
+        describe('with a clock whose windows merge', () => {
+            const merged = { ...selectionClock('other', 9), blueprintString: 'merged blueprint' };
+            const openBlueprint = () => latest().alternatives[latest().selected_alternative_index].blueprintString;
+            async function reachLastStepWithMerge() {
+                await startGeneration();
+                const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [selectionClock('best', 5), selectionClock('other', 10)], merged_windows: { 1: merged } });
+                finishTask(run_id, remaining.id, null);
+                expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
+                call(hook => hook.selectAlternative(1));
+                expect(openBlueprint()).toBe('merged blueprint');
+                return run_id;
+            }
+
+            it('lists the merged windows before that strategy runs, and a pick of them stays the same clock', async () => {
+                const run_id = await reachLastStepWithMerge();
+                const { occurrence } = latest().alternatives[1] as { occurrence?: string };
+                finishTask(run_id, last.id, backward);
+                expect(latest()).toMatchObject({ is_running: false, pick_gone: null });
+                expect(openBlueprint()).toBe('merged blueprint');
+                expect((latest().alternatives[latest().selected_alternative_index] as { occurrence?: string }).occurrence).toBe(occurrence);
+            });
+
+            it('keeps the merged windows on Cancel', async () => {
+                await reachLastStepWithMerge();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'partial' });
+                expect(openBlueprint()).toBe('merged blueprint');
+            });
+        });
+
         it('keeps every clock on Cancel, with a recommended one', async () => {
             await reachLastStep();
             call(hook => hook.cancel());

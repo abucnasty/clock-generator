@@ -151,7 +151,8 @@ the selected clock. It is the last step of the generation: `runs_last` in its de
   (`TICK_LIMIT_BESIDE_STABLE_CLOCK` in `src/crafting/candidates/backward-scheduling.ts`). If none is stable, it is 1,500 million.
 - If the strategy makes no clock, `not_made` has the reason. The site shows that reason below the list of clocks.
 
-On the site, the other clocks are complete while this step runs, and **Cancel** keeps them. If the user selects a clock during this step,
+On the site, the other clocks are complete while this step runs, with their merged windows. **Cancel** keeps them, but if the results of a
+complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
 that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
 calculates them again only if another strategy now has one of them, or no longer has one that was left out, or if there was no stable
 clock before and there is one now (or the opposite).

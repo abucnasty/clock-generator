@@ -158,7 +158,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     }, [storage]);
 
     const publishAlternatives = useCallback((generation: Generation, use_merged_windows = false) => {
-        const combined = rankedGeneration(generation, use_merged_windows);
+        // every other clock is complete when the strategy that runs last starts, so its merged windows do not wait for that strategy
+        const others_are_complete = generation.search !== undefined && inLastStep(generation.search);
+        const combined = rankedGeneration(generation, use_merged_windows || others_are_complete);
         const insight = generation.output_swing_report === undefined ? [] : outputSwingLimitInsights(generation.output_swing_report);
         const wait = generation.output_swing_report?.wait;
         const run_stats = runStatsOf(generation.core, performance.now());

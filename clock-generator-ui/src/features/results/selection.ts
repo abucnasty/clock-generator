@@ -75,11 +75,11 @@ export function selectionAfterRun(
 
 /**
  * The clock that a finished generation opens, and the pick that is kept with it: the clock that was picked during the last step, else the
- * recommended one. The end of a generation can merge the windows of a clock, so a pick is also found by its id.
+ * recommended one. The longer check at the end can change the verdict of a clock, so a pick is also found by its id and blueprint.
  */
 export function selectionAfterLastStep(alternatives: (ClockAlternativeView & Listing)[], pick: KeptPick, recommended_index: number | null): { index: number; pick: KeptPick } {
     const { index, pick_gone } = selectionAfterRun(alternatives, pick, recommended_index);
     if (pick === null || !pick_gone) return { index, pick };
-    const same = alternatives.findIndex(clock => clock.id === pick.id);
+    const same = alternatives.findIndex(clock => clock.id === pick.id && clock.blueprintString === (JSON.parse(pick.output) as unknown[]).at(-1));
     return same === -1 ? { index, pick: null } : { index: same, pick: pickOf(alternatives[same], pick.label) };
 }
