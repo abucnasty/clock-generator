@@ -68,6 +68,19 @@ describe("inserter counters", () => {
         expect(count.extra_grabs_per_minute).toBe(perMinute(1, 12));
     });
 
+    it("counts enabled ticks waiting at the source with items in hand separately from partial swings", () => {
+        //               0       1       2                          3                          4       5       6      7       8
+        const states = [WORKING, SOURCE, "waiting_for_more_items", "waiting_for_more_items", SOURCE,   OFF,   SPACE, WORKING, WORKING];
+        const held =   [0,       0,      2,                         2,                         2,      2,     2,     4,       0];
+        const { counters } = of(stockOf(states, held));
+        const count = counters.inserters[0];
+        // Ticks 2, 3, 4 wait at the source with held > 0 (3 ticks). Tick 1 has held === 0, tick 5 is disabled, tick 6 waits for space.
+        // The swing fills to 4 before emptying at tick 8, so part_hand_swings_per_minute is 0 while part_hand_wait_ticks_per_minute is 3.
+        expect(count.waiting_for_items.ticks_per_minute).toBe(perMinute(4, 8));
+        expect(count.part_hand_wait_ticks_per_minute).toBe(perMinute(3, 8));
+        expect(count.part_hand_swings_per_minute).toBe(0);
+    });
+
     it("counts the hand held at the first counted tick as a grab, so that a swing it ends has a grab (#626)", () => {
         //              0  1  2  3  4  5  6  7  8  9
         const held =   [0, 0, 4, 4, 4, 0, 0, 3, 3, 0];

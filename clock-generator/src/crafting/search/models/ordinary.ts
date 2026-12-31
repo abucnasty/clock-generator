@@ -32,17 +32,40 @@ const RANKING_MODEL_NAME = "Axiom 1.0";
 const RANKING_MODEL_SHORT_NAME = "axiom-1-0";
 const RANKING_MODEL_VERSION: SemanticVersion = "1.0.0";
 
-/** Source of truth for the published clock ranking model identity, independent of the generator's app version. */
+const PRISM_MODEL_NAME = "Prism 1.0";
+const PRISM_MODEL_SHORT_NAME = "prism-1-0";
+const PRISM_MODEL_VERSION: SemanticVersion = "1.0.0";
+
+/** Source of truth for the published default clock ranking model identity, independent of the generator's app version. */
 export const RANKING_MODEL: RankingModelIdentity<typeof RANKING_MODEL_SHORT_NAME> = Object.freeze({
     name: RANKING_MODEL_NAME,
     short_name: RANKING_MODEL_SHORT_NAME,
     version: RANKING_MODEL_VERSION,
 });
 
-export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
+/** Published Prism 1.0 finished-list ranking model identity. */
+export const PRISM_RANKING_MODEL: RankingModelIdentity<typeof PRISM_MODEL_SHORT_NAME> = Object.freeze({
+    name: PRISM_MODEL_NAME,
+    short_name: PRISM_MODEL_SHORT_NAME,
+    version: PRISM_MODEL_VERSION,
+});
 
-export function isKnownRankingModel(value: unknown): value is OrdinaryRankingModelId {
-    return value === RANKING_MODEL.short_name;
+export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
+export type PrismRankingModelId = typeof PRISM_RANKING_MODEL.short_name;
+export type RankingModelId = OrdinaryRankingModelId | PrismRankingModelId;
+
+/** Registry of every published ranking model identity. Axiom stays first as the default. */
+export const RANKING_MODELS: readonly RankingModelIdentity<RankingModelId>[] = Object.freeze([
+    RANKING_MODEL,
+    PRISM_RANKING_MODEL,
+]);
+
+export function isKnownRankingModel(value: unknown): value is RankingModelId {
+    return value === RANKING_MODEL.short_name || value === PRISM_RANKING_MODEL.short_name;
+}
+
+export function rankingModelOf(id: RankingModelId): RankingModelIdentity<RankingModelId> {
+    return id === PRISM_RANKING_MODEL.short_name ? PRISM_RANKING_MODEL : RANKING_MODEL;
 }
 
 export type Preference = "wakes" | "signals" | "recovery" | "legacyRecovery" | "period" | "windows";

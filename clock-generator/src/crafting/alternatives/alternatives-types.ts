@@ -1,4 +1,4 @@
-import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from '../search';
+import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf, type PrismClockCounts, type PrismClockEstimate } from '../search';
 import { sameItem } from '../../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from '../generate/output-swing-pass';
 import type { TargetCounts, Config } from '../../config';
@@ -81,6 +81,10 @@ export interface ClockAlternative {
      * can leave them out; absent where the description has none
      */
     shared_lane_loss_note?: string;
+    /** Prism 1.0 counts over the same starts as Axiom and exported clock wiring; null when required counts are missing. */
+    prism_counts?: PrismClockCounts | null;
+    /** Prism 1.0 cost estimate in ns per tick for one copy; null when counts are missing. */
+    prism_estimate?: PrismClockEstimate | null;
     result: BlueprintGenerationResult;
 }
 

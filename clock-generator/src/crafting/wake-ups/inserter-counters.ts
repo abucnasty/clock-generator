@@ -57,6 +57,8 @@ export interface InserterCount {
     waiting_for_items: WaitAtEnd;
     /** Ticks a minute it was enabled and waiting for space in its destination, at its sink */
     waiting_for_space: WaitAtEnd;
+    /** Ticks a minute it was enabled and waiting at its source while holding at least one item in hand */
+    part_hand_wait_ticks_per_minute: number;
 
     /**
      * Ticks a minute in which its hand grew. A hand already held at the first counted tick, which the range begins in the
@@ -229,6 +231,7 @@ export interface InserterTally {
     working: number;
     waiting_for_items: number;
     waiting_for_space: number;
+    part_hand_wait_ticks?: number;
     disabled: number;
     grabs: number;
     swings: number;
@@ -278,6 +281,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
         let working = 0;
         let waiting_for_items = 0;
         let waiting_for_space = 0;
+        let part_hand_wait_ticks = 0;
         let disabled = 0;
         let switch_ons = 0;
         let switch_offs = 0;
@@ -321,6 +325,9 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
                     waiting_for_space++;
                 } else if (kind === KIND_ITEMS) {
                     waiting_for_items++;
+                    if (held[tick] > 0) {
+                        part_hand_wait_ticks++;
+                    }
                 }
             }
             if (held[tick] > held[tick - 1]) {
@@ -337,7 +344,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
                 swing_grabs = 0;
             }
         }
-        return [{ inserter_id: inserter.inserter_id, working, waiting_for_items, waiting_for_space, disabled, grabs, swings, part_hand_swings, extra_grabs,
+        return [{ inserter_id: inserter.inserter_id, working, waiting_for_items, waiting_for_space, part_hand_wait_ticks, disabled, grabs, swings, part_hand_swings, extra_grabs,
             switch_ons, switch_offs, ons_at_rest, merged: merged.get(inserter.inserter_id) ?? 0 }];
     });
     return { wake_ups, counters: countersOfTallies(counted, tallies, wake_ups, build.copies) };
@@ -365,6 +372,7 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
             working_ticks_per_minute: perMinute(tally.working),
             waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(tally.waiting_for_items) },
             waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(tally.waiting_for_space) },
+            part_hand_wait_ticks_per_minute: perMinute(tally.part_hand_wait_ticks ?? 0),
             grabs_per_minute: perMinute(tally.grabs),
             swings_per_minute: perMinute(tally.swings),
             part_hand_swings_per_minute: perMinute(tally.part_hand_swings),
@@ -379,6 +387,38 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
     });
     const wired = inserters.filter(it => it.network_width === null).length;
     return { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
+}
+
+/**
+ * Populate `part_hand_wait_ticks` on tallies returned without it (such as core wake-count tallies),
+ * reading `held` and `factorio_state` only for inserters that actually waited for items in the span.
+ */
+export function withPartHandWaitTicks<T extends InserterTally>(
+    tallies: readonly T[],
+    stock: StockRecording,
+    from_tick: number,
+    to_tick: number,
+): T[] {
+    if (!tallies.some(tally => tally.waiting_for_items > 0 && tally.part_hand_wait_ticks === undefined)) {
+        return tallies.map(tally => tally.part_hand_wait_ticks === undefined ? { ...tally, part_hand_wait_ticks: 0 } : tally);
+    }
+    const recorded = new Map(stock.inserters.map(series => [series.inserter_id, series]));
+    const first = Math.max(1, from_tick);
+    const end = Math.min(to_tick, stock.ticks);
+    return tallies.map(tally => {
+        if (tally.part_hand_wait_ticks !== undefined) return tally;
+        if (tally.waiting_for_items === 0) return { ...tally, part_hand_wait_ticks: 0 };
+        const series = recorded.get(tally.inserter_id);
+        if (series === undefined) return { ...tally, part_hand_wait_ticks: 0 };
+        const { held, factorio_state: states } = series;
+        let part_hand_wait_ticks = 0;
+        for (let tick = first; tick < end; tick++) {
+            if (held[tick] > 0 && WATCHED_END[states[tick]] === "source") {
+                part_hand_wait_ticks++;
+            }
+        }
+        return { ...tally, part_hand_wait_ticks };
+    });
 }
 
 /**

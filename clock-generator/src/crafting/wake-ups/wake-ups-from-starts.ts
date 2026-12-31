@@ -1,5 +1,6 @@
 import { Entity, ReadableEntityRegistry } from "../../entities";
 import { loopInserters } from "../sequence/unplanned-inserter-clock";
+import type { InserterCount, InserterCounters } from "./inserter-counters";
 
 /**
  * Wake-ups from more than one start (GOALS.md, goal 2; docs/wake-ups.md, "Wake-ups from more than one start").
@@ -72,4 +73,60 @@ export function wakeUpsFromStarts(window_cycle_ticks: number, figureAt: (place: 
         wake_ups_per_minute.push(figure);
     }
     return { places, wake_ups_per_minute, mean: wake_ups_per_minute.reduce((sum, figure) => sum + figure, 0) / wake_ups_per_minute.length };
+}
+
+// Keep full per-start averaged counters outside WakeUpsFromStarts so assessment digests stay unchanged.
+const start_counters = new WeakMap<WakeUpsFromStarts, InserterCounters>();
+
+export function rememberStartCounters(from_starts: WakeUpsFromStarts, counters: InserterCounters): void {
+    start_counters.set(from_starts, counters);
+}
+
+export function startCountersOf(from_starts: WakeUpsFromStarts): InserterCounters | undefined {
+    return start_counters.get(from_starts);
+}
+
+/** Average all per-minute inserter counters across starts. Returns null when empty or when inserter sets do not match. */
+export function meanInserterCounters(runs: readonly InserterCounters[]): InserterCounters | null {
+    if (runs.length === 0) return null;
+    const first = runs[0];
+    const by_run = runs.map(run => new Map(run.inserters.map(it => [it.inserter_id, it])));
+    if (by_run.some(map => map.size !== first.inserters.length)) return null;
+    const n = runs.length;
+    const inserters: InserterCount[] = [];
+    for (const template of first.inserters) {
+        const samples: InserterCount[] = [];
+        for (const map of by_run) {
+            const sample = map.get(template.inserter_id);
+            if (sample === undefined || sample.pickup_kind !== template.pickup_kind || sample.drop_kind !== template.drop_kind) {
+                return null;
+            }
+            samples.push(sample);
+        }
+        const mean = (read: (it: InserterCount) => number) => samples.reduce((sum, it) => sum + read(it), 0) / n;
+        const has_merged = samples.every(it => it.merged_crafts_per_minute !== undefined);
+        inserters.push({
+            ...template,
+            input_wake_ups_per_minute: mean(it => it.input_wake_ups_per_minute),
+            output_wake_ups_per_minute: mean(it => it.output_wake_ups_per_minute),
+            working_ticks_per_minute: mean(it => it.working_ticks_per_minute),
+            waiting_for_items: { ...template.waiting_for_items, ticks_per_minute: mean(it => it.waiting_for_items.ticks_per_minute) },
+            waiting_for_space: { ...template.waiting_for_space, ticks_per_minute: mean(it => it.waiting_for_space.ticks_per_minute) },
+            part_hand_wait_ticks_per_minute: mean(it => it.part_hand_wait_ticks_per_minute),
+            grabs_per_minute: mean(it => it.grabs_per_minute),
+            swings_per_minute: mean(it => it.swings_per_minute),
+            part_hand_swings_per_minute: mean(it => it.part_hand_swings_per_minute),
+            extra_grabs_per_minute: mean(it => it.extra_grabs_per_minute),
+            switch_ons_per_minute: mean(it => it.switch_ons_per_minute),
+            switch_offs_per_minute: mean(it => it.switch_offs_per_minute),
+            switch_ons_at_rest_per_minute: mean(it => it.switch_ons_at_rest_per_minute),
+            switch_ons_moving_per_minute: mean(it => it.switch_ons_moving_per_minute),
+            ...(has_merged && { merged_crafts_per_minute: mean(it => it.merged_crafts_per_minute!) }),
+        });
+    }
+    return {
+        ...first,
+        ticks: Math.round(runs.reduce((sum, run) => sum + run.ticks, 0) / n),
+        inserters,
+    };
 }

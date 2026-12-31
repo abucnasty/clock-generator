@@ -1,5 +1,5 @@
 import { bindOutputControls } from "../search/verification/worker-controls";
-import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { estimatePrismClock, openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { recording, recordListing, recordLosses } from "../search/verification/record";
 import { ordinaryLossGroups } from "../search/verification/ordinary-plan";
 import { excessLossOf } from "../candidates/random-margins";
@@ -38,7 +38,7 @@ import {
 import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from '../trial/trial';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from '../trial/trial-core';
 import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from '../trial/trial-long-run';
-import type { WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
+import { startCountersOf, type WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from '../clock/clock-strategy';
 import { signalsPerMinuteOf } from '../clock/clock-signals';
 import { StartDependence, startDependenceNote } from '../trial/start-dependence';
@@ -60,8 +60,9 @@ import { CheckedLanes } from '../shared-lanes/checked-lanes-types';
 import { buildToNameOf } from '../names/build-names';
 import { copiesJudged, CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from '../run-log/find-production-preview';
-import { deciderOrderMatches, mergeCloseWindows, windowMap } from '../installation';
+import { deciderOrderMatches, mergeCloseWindows, primaryExportBlueprint, windowMap } from '../installation';
 import { evenOutputSwings } from '../sequence/cycle/target-ends';
+import { prismCountsOf } from './prism-counts';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
@@ -631,7 +632,17 @@ export function runAlternativeOfWithModel(
                 }
             }, source.stability_check.as_built);
         }
-        const listed = { ...final, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
+        const prism_counts = prismCountsOf({
+            entity_registry,
+            counters: from_starts !== null ? startCountersOf(from_starts) : final.result.stability_check.as_built?.counters,
+            blueprint: row.listing?.subtick_clock ? final.result.blueprint : primaryExportBlueprint(final.result),
+            clock_window_cycle: trial.exact_window_cycle ?? trial.clock_window_cycle,
+            windows: final.result,
+            start_count: from_starts !== null ? from_starts.places.length : 1,
+            feed_gates: final.result.output_witness?.feed_gates !== undefined,
+        });
+        const prism_estimate = estimatePrismClock(prism_counts);
+        const listed = { ...final, prism_counts, prism_estimate, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
         return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };
     };
     const exact_trial: Trial = { result, held, loss, start_dependence, clock_window_cycle: window_cycle_ticks, exact_window_cycle: result.simulation_duration.exact_ticks };
