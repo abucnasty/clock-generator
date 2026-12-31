@@ -15,6 +15,7 @@ import { AdvisoryLine } from '@/components/AdvisoryLine';
 import { InserterAssumptions } from '@/components/InserterAssumptions';
 import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
+import { LongerCheckControl } from './LongerCheckControl';
 import { backwardSchedulingRefusal } from './backwardSchedulingRefusal';
 import { ClockRail } from './table/ClockRail';
 import { clockTableOf } from './table/clockTable';
@@ -51,6 +52,20 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
     const no_clock_reason = backwardSchedulingRefusal(props.not_made, props.alternatives);
     const has_previews = (props.find_previews?.length ?? 0) > 0;
     const list_shown = has_results || generation_stats !== null || has_previews || notice_kind === 'searching';
+    const default_longer_check_action = selected && props.runLongerCheck && props.stopLongerCheck ? (
+        <LongerCheckControl
+            selected={selected}
+            selected_index={props.selected_alternative_index}
+            alternatives={props.alternatives}
+            generated_for={props.generated_for}
+            is_generating={props.is_running}
+            is_validating={props.is_validating}
+            is_stale={props.stale_for !== null}
+            longer_check_run={props.longer_check_run}
+            onRun={props.runLongerCheck}
+            onStop={props.stopLongerCheck}
+        />
+    ) : undefined;
     // below md (phones and tablets in portrait) Results is one column that scrolls with the page
     const narrow = useTheme().breakpoints.down('md');
     return (
@@ -82,7 +97,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
 
             {has_results && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults active={props.active} alternatives={props.alternatives} selected_index={props.selected_alternative_index} onSelect={selectClock} recommended_index={props.recommended_index}
-                    ranking_model={props.display_ranking_model} onRankingModelChange={props.selectDisplayRankingModel} longer_check_action={longer_check_action}
+                    ranking_model={props.display_ranking_model} onRankingModelChange={props.selectDisplayRankingModel} longer_check_action={longer_check_action ?? default_longer_check_action}
                     search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews} diagnostics_attention={diagnostics_attention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}

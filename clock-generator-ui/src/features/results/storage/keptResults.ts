@@ -10,7 +10,7 @@ import type { ClockAlternativeView, GenerationAssumptions, LongerCheckOutcome } 
 import type { RunStats } from '@/utils/nerdStats';
 import { configKeyOf, type GeneratedFor } from '@/utils/resultsStaleness';
 import type { PickRule } from '../recommendedClock';
-import { ordinaryListing, ordinaryPlanner, type Listing, type KeptPick } from '../selection';
+import { occurrenceOf, ordinaryListing, ordinaryPlanner, outputIdentity, type Listing, type KeptPick } from '../selection';
 
 /**
  * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
@@ -71,6 +71,81 @@ export interface KeptEntry {
     pick: KeptPick;
 }
 
+/** Atomic single-clock update payload for persisting a manual longer check or priced proof onto the matching saved generation. */
+export interface MatchingResultUpdate {
+    key: string;
+    generatedAt: number;
+    stopped: boolean;
+    target: {
+        id: string;
+        occurrence?: string;
+        output: string;
+        /**
+         * Optional cross-tab reconciliation mode when a concurrent proof or manual check updated only
+         * the disjoint proof/longer-check fields of the exact same clock in IndexedDB.
+         */
+        match?: 'exact' | 'manual-check' | 'priced-proof';
+    };
+    /**
+     * Applies the outcome to the latest stored generation and pick.
+     * Pure and synchronous so an IndexedDB readwrite transaction can run it atomically.
+     */
+    apply: (existing: KeptResults, currentPick: KeptPick) => { results: KeptResults; pick: KeptPick } | null;
+    shownAt: number;
+}
+
+const OUTPUT_TUPLE_LENGTH = 19;
+const ASSESSMENT_INDEX = 14;
+const QUALIFICATION_INDEX = 15;
+const VERDICT_INDEX = 16;
+
+function normalizedOutputIdentity(output: string, mode: 'manual-check' | 'priced-proof'): string | null {
+    try {
+        const parsed: unknown = JSON.parse(output);
+        if (!Array.isArray(parsed) || parsed.length !== OUTPUT_TUPLE_LENGTH) return null;
+        const tuple = [...parsed];
+        const assessment = tuple[ASSESSMENT_INDEX];
+        if (!assessment || typeof assessment !== 'object' || Array.isArray(assessment)) return null;
+        const copy = { ...(assessment as Record<string, unknown>) };
+        if (mode === 'manual-check') {
+            delete copy.proof_ledger;
+            delete copy.priced_proof;
+        } else {
+            delete copy.longer_run;
+            tuple[QUALIFICATION_INDEX] = null;
+            tuple[VERDICT_INDEX] = null;
+        }
+        tuple[ASSESSMENT_INDEX] = copy;
+        return JSON.stringify(tuple);
+    } catch {
+        return null;
+    }
+}
+
+/** Unique index of a clock matching `target` by id, occurrence and output identity, or -1 if absent or ambiguous. */
+export function matchingTargetIndex(
+    alternatives: readonly ClockAlternativeView[],
+    target: MatchingResultUpdate['target'],
+): number {
+    const exact = alternatives.flatMap((clock, index) => (
+        clock.id === target.id && occurrenceOf(clock) === target.occurrence && outputIdentity(clock) === target.output
+            ? [index] : []
+    ));
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return -1;
+    const mode = target.match;
+    if (mode !== 'manual-check' && mode !== 'priced-proof') return -1;
+    const expected = normalizedOutputIdentity(target.output, mode);
+    if (expected === null) return -1;
+    const matches = alternatives.flatMap((clock, index) => {
+        if (clock.id !== target.id || occurrenceOf(clock) !== target.occurrence || clock.proofIdentity === undefined) {
+            return [];
+        }
+        return normalizedOutputIdentity(outputIdentity(clock), mode) === expected ? [index] : [];
+    });
+    return matches.length === 1 ? matches[0] : -1;
+}
+
 /** The results on the page, with the player's pick */
 export interface ResultsStore {
     /** Whether what is kept outlives the page */
@@ -86,6 +161,11 @@ export interface ResultsStore {
      * to make room. Never rejects.
      */
     put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
+    /**
+     * Replaces a stored generation only when the store holds the exact matching save (same key, generatedAt, stopped
+     * flag and unique target clock identity). Returns whether the update was persisted.
+     */
+    updateMatching?(update: MatchingResultUpdate): Promise<boolean>;
     /** The player's pick for a kept generation */
     setPick(key: string, pick: KeptPick): Promise<void>;
     /** A kept generation is on screen again */
