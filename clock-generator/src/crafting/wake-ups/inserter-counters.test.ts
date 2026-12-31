@@ -5,7 +5,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { ConfigSchema } from "../../config/schema";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { game_fixture_paths } from "../../../tests/game/helpers/fixture-paths";
-import { CountedInserter, countedInserters, countersOfStock, withNetwork } from "./inserter-counters";
+import { CountedInserter, countedInserters, countersOfStock, countersOfTallies, type InserterTally, partHandWaitTicksOf, withNetwork, withPartHandWaitTicks } from "./inserter-counters";
 import { StockRecording } from "./machine-stock";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 
@@ -66,6 +66,20 @@ describe("inserter counters", () => {
         // the swing of the grab to 3 left with fewer than the hand of 4; the first filled it in two grabs
         expect(count.part_hand_swings_per_minute).toBe(perMinute(1, 12));
         expect(count.extra_grabs_per_minute).toBe(perMinute(1, 12));
+    });
+
+    it("counts enabled ticks waiting at the source with items in hand separately from partial swings", () => {
+        //               0       1       2                          3                          4       5       6      7       8
+        const states = [WORKING, SOURCE, "waiting_for_more_items", "waiting_for_more_items", SOURCE,   OFF,   SPACE, WORKING, WORKING];
+        const held =   [0,       0,      2,                         2,                         2,      2,     2,     4,       0];
+        const { counters } = of(stockOf(states, held));
+        const count = counters.inserters[0];
+        // Ticks 2, 3, 4 wait at the source with held > 0 (3 ticks). Tick 1 has held === 0, tick 5 is disabled, tick 6 waits for space.
+        // The swing fills to 4 before emptying at tick 8, so part_hand_swings_per_minute is 0 while part-hand wait ticks is 3.
+        expect(count.waiting_for_items.ticks_per_minute).toBe(perMinute(4, 8));
+        expect(Object.keys(count)).not.toContain("part_hand_wait_ticks_per_minute");
+        expect(partHandWaitTicksOf(counters)?.get("inserter:1")).toBe(perMinute(3, 8));
+        expect(count.part_hand_swings_per_minute).toBe(0);
     });
 
     it("counts the hand held at the first counted tick as a grab, so that a swing it ends has a grab (#626)", () => {
@@ -238,5 +252,34 @@ describe("withNetwork", () => {
         expect(filled.deciders).toBe(2);
         expect(filled.inserters[0].network_width).toBe(3 * 2);
         expect(counters.inserters[0].network_width).toBeNull();
+        expect(partHandWaitTicksOf(filled)?.get("inserter:3")).toBe(0);
+    });
+});
+
+describe("withPartHandWaitTicks", () => {
+    it("leaves part_hand_wait_ticks unknown (NaN) when a core tally waited for items but its stock series is absent", () => {
+        const empty_stock = { ticks: 10, machines: [], inserters: [] } as unknown as StockRecording;
+        const wake_ups = {
+            ticks: 10,
+            wake_ups_per_minute: 0,
+            uncounted_per_minute: { "arm away": 0 },
+            true_starts_unknown: [],
+            inserters: [
+                { inserter_id: "inserter:1", input_wake_ups_per_minute: 0, output_wake_ups_per_minute: 0, wake_ups_per_minute: 0, uncounted_per_minute: { "arm away": 0 }, alarms_per_minute: 0, enabled_share: 0, waiting_share: 0 },
+                { inserter_id: "inserter:2", input_wake_ups_per_minute: 0, output_wake_ups_per_minute: 0, wake_ups_per_minute: 0, uncounted_per_minute: { "arm away": 0 }, alarms_per_minute: 0, enabled_share: 0, waiting_share: 0 },
+            ],
+            belts: [],
+        };
+        const input_tallies: InserterTally[] = [
+            { inserter_id: "inserter:1", working: 0, waiting_for_items: 5, waiting_for_space: 0, disabled: 0, grabs: 0, swings: 0, part_hand_swings: 0, extra_grabs: 0, switch_ons: 0, switch_offs: 0, ons_at_rest: 0, merged: 0 },
+            { inserter_id: "inserter:2", working: 0, waiting_for_items: 0, waiting_for_space: 0, disabled: 0, grabs: 0, swings: 0, part_hand_swings: 0, extra_grabs: 0, switch_ons: 0, switch_offs: 0, ons_at_rest: 0, merged: 0 },
+        ];
+        const tallies = withPartHandWaitTicks(input_tallies, empty_stock, 1, 10);
+        expect(tallies[0].part_hand_wait_ticks).toBeUndefined();
+        expect(tallies[1].part_hand_wait_ticks).toBe(0);
+        const counted = [inserter({ inserter_id: "inserter:1" }), inserter({ inserter_id: "inserter:2" })];
+        const counters = countersOfTallies(counted, tallies, wake_ups, 1);
+        expect(Number.isNaN(partHandWaitTicksOf(counters)?.get("inserter:1"))).toBe(true);
+        expect(partHandWaitTicksOf(counters)?.get("inserter:2")).toBe(0);
     });
 });

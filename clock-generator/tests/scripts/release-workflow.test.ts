@@ -3,7 +3,8 @@
 // test.yml already passed on the same tree. Before this check, `production` was skipped on such a release.
 // It also checks where the variable `PREVIEW_COMMIT` is set: on the build line of the `preview` job and nowhere else,
 // so that the page of the preview has a banner with the commit and the page of production has none.
-// And it checks that the Cloudflare secrets are read only by the two jobs of the environment that holds them.
+// And it checks that the Cloudflare secrets are read only by the two jobs of the environment that holds them, while
+// preview build and read-only cache access run in a separate job without deploy credentials.
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -23,8 +24,9 @@ describe('release.yml', () => {
     const condition = (id: string) => jobs[id].if ?? '';
 
     it('reads the jobs it is meant to have', () => {
-        expect(Object.keys(jobs)).toEqual(['lookup', 'tests', 'release', 'production', 'preview']);
+        expect(Object.keys(jobs)).toEqual(['lookup', 'tests', 'release', 'production', 'preview-build', 'preview']);
         expect([jobs.production.needs].flat()).toEqual(['release']);
+        expect([jobs.preview.needs].flat()).toEqual(['preview-build']);
     });
 
     it('gives every job that needs another job a status function in its if', () => {
@@ -108,35 +110,70 @@ describe('release.yml', () => {
             expect((jobs.lookup as Record<string, unknown>)['timeout-minutes']).toBeGreaterThan(40);
         });
 
-        it('compiles what it deploys itself, from the commit, with the whole build script', () => {
-            const preview_release = readWorkflow(fs.readFileSync(path.resolve(path.dirname(release_yml), 'preview-release.yml'), 'utf8'));
-            for (const [id, items] of [['production', steps('production')], ['preview', steps('preview')], ['build', preview_release.steps('build')]] as const) {
-                const run = items.map(item => item.run ?? '').join('\n');
-                expect.soft(run.match(/npm run build$/gm), id).toHaveLength(1);
-                expect.soft(items.filter(({ uses }) => /cache|download-artifact|rust-core/.test(uses ?? '')), id).toEqual([]);
-                expect.soft(run, id).not.toContain('SIMULATOR_BUILD');
-            }
+        it('compiles production from the commit with the whole build script and no cache', () => {
+            const items = steps('production');
+            const run = items.map(item => item.run ?? '').join('\n');
+            expect.soft(run.match(/npm run build$/gm), 'production').toHaveLength(1);
+            expect.soft(items.filter(({ uses }) => /cache|download-artifact|rust-core/.test(uses ?? '')), 'production').toEqual([]);
+            expect.soft(run, 'production').not.toContain('SIMULATOR_BUILD');
         });
 
-        it('lets release and preview go on after tests that ran and passed, or were skipped as tested', () => {
-            for (const id of ['release', 'preview']) {
+        it('builds master previews without secrets using read-only exact-key restores only', () => {
+            const test_yml = readWorkflow(fs.readFileSync(path.resolve(path.dirname(release_yml), 'test.yml'), 'utf8'));
+            const expected_modules_restore = test_yml.steps('ui-shards').find(item => item.id === 'modules')!.with;
+            const build_steps = steps('preview-build');
+
+            expect(jobs['preview-build'].environment).toBeUndefined();
+            expect(source('preview-build').body).not.toMatch(/secrets\.|CLOUDFLARE/);
+            expect(build_steps.map(item => item.uses).filter(Boolean)).toEqual([
+                'actions/checkout@v7',
+                'actions/setup-node@v7',
+                'actions/cache/restore@v6',
+                'actions/cache/restore@v6',
+                'actions/upload-artifact@v7',
+            ]);
+            const wasm_restore = step('preview-build', 'Restore shipping WASM');
+            expect(wasm_restore.with).toEqual({
+                path: 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm',
+                key: '${{ steps.wasm-key.outputs.key }}',
+            });
+            expect(wasm_restore.with).not.toHaveProperty('restore-keys');
+            expect(step('preview-build', 'Shipping WASM cache key').run).toBe('.github/scripts/preview-build.sh key');
+
+            const modules_restore = step('preview-build', 'Restore node_modules');
+            expect(modules_restore.with).toEqual(expected_modules_restore);
+            expect(modules_restore.with).not.toHaveProperty('restore-keys');
+            expect(source('preview-build').body).not.toContain('SIMULATOR_BUILD');
+        });
+
+        it('lets release and preview-build go on after tests that ran and passed, or were skipped as tested', () => {
+            for (const id of ['release', 'preview-build']) {
                 expect(condition(id), id).toContain("needs.tests.result == 'success'");
                 expect(condition(id), id).toContain("needs.tests.result == 'skipped' && needs.lookup.outputs.tested == 'true'");
             }
         });
 
-        it('lets neither release nor preview go on after tests that failed or were cancelled', () => {
-            for (const id of ['release', 'preview']) {
+        it('lets neither release nor preview-build go on after tests that failed or were cancelled', () => {
+            for (const id of ['release', 'preview-build', 'preview']) {
                 expect(condition(id), id).toContain('!cancelled()');
                 expect(condition(id), id).not.toMatch(/needs\.tests\.result\s*(!=|==)\s*'(failure|cancelled)'/);
                 expect(condition(id), id).not.toContain('always()');
             }
         });
 
-        it('previews master on a push to master only', () => {
+        it('previews master on a push to master only, uploading static files outside the checkout', () => {
+            expect(condition('preview-build')).toContain("github.event_name == 'push'");
+            expect(condition('preview-build')).toContain("github.ref == 'refs/heads/master'");
+            expect(jobs['preview-build'].needs).toEqual(['lookup', 'tests']);
             expect(condition('preview')).toContain("github.event_name == 'push'");
             expect(condition('preview')).toContain("github.ref == 'refs/heads/master'");
-            expect(jobs.preview.needs).toEqual(['lookup', 'tests']);
+            expect(condition('preview')).toContain("needs.preview-build.result == 'success'");
+            const download = steps('preview').find(item => item.uses === 'actions/download-artifact@v8');
+            expect(download?.with).toEqual({ name: 'site', path: '${{ runner.temp }}/site' });
+            const runs = scripts('preview');
+            expect(runs).not.toMatch(/npm (ci|run)|npx|node /);
+            expect(runs).not.toMatch(/wrangler deploy/);
+            expect(runs).toContain('wrangler versions upload --assets "$RUNNER_TEMP/site" --preview-alias master');
         });
 
         it('restores no cache in a job that has secrets', () => {
@@ -169,10 +206,10 @@ describe('release.yml', () => {
     });
 
     describe('PREVIEW_COMMIT', () => {
-        const build_line = 'PREVIEW_COMMIT="${GITHUB_SHA::7}" npm run build';
+        const build_line = 'PREVIEW_COMMIT="${GITHUB_SHA::7}" .github/scripts/preview-build.sh build';
 
-        it('is set on the build line of the preview job', () => {
-            const lines = scripts('preview').split('\n').map(line => line.trim());
+        it('is set on the build line of the preview-build job', () => {
+            const lines = scripts('preview-build').split('\n').map(line => line.trim());
             expect(lines).toContain(build_line);
         });
 
@@ -181,11 +218,11 @@ describe('release.yml', () => {
         });
 
         it('is set in no other job and not at the level of the workflow', () => {
-            expect(source('preview').outside).not.toContain('PREVIEW_COMMIT');
+            expect(source('preview-build').outside).not.toContain('PREVIEW_COMMIT');
         });
 
-        it('is not set in an env of the preview job, where wrangler and every later command would read it', () => {
-            for (const { env } of [jobs.preview, ...steps('preview')]) {
+        it('is not set in an env of the preview-build job, where later commands would read it', () => {
+            for (const { env } of [jobs['preview-build'], ...steps('preview-build')]) {
                 expect(env ?? {}).not.toHaveProperty('PREVIEW_COMMIT');
             }
         });

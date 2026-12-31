@@ -229,6 +229,7 @@ export interface InserterTally {
     working: number;
     waiting_for_items: number;
     waiting_for_space: number;
+    part_hand_wait_ticks?: number;
     disabled: number;
     grabs: number;
     swings: number;
@@ -278,6 +279,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
         let working = 0;
         let waiting_for_items = 0;
         let waiting_for_space = 0;
+        let part_hand_wait_ticks = 0;
         let disabled = 0;
         let switch_ons = 0;
         let switch_offs = 0;
@@ -321,6 +323,9 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
                     waiting_for_space++;
                 } else if (kind === KIND_ITEMS) {
                     waiting_for_items++;
+                    if (held[tick] > 0) {
+                        part_hand_wait_ticks++;
+                    }
                 }
             }
             if (held[tick] > held[tick - 1]) {
@@ -337,10 +342,21 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
                 swing_grabs = 0;
             }
         }
-        return [{ inserter_id: inserter.inserter_id, working, waiting_for_items, waiting_for_space, disabled, grabs, swings, part_hand_swings, extra_grabs,
+        return [{ inserter_id: inserter.inserter_id, working, waiting_for_items, waiting_for_space, part_hand_wait_ticks, disabled, grabs, swings, part_hand_swings, extra_grabs,
             switch_ons, switch_offs, ons_at_rest, merged: merged.get(inserter.inserter_id) ?? 0 }];
     });
     return { wake_ups, counters: countersOfTallies(counted, tallies, wake_ups, build.copies) };
+}
+
+// Keep Prism-only part-hand wait counts off plain InserterCount objects so verification signatures and worker views stay unchanged.
+const part_hand_wait_ticks_by_counters = new WeakMap<InserterCounters, ReadonlyMap<string, number>>();
+
+export function rememberPartHandWaitTicks(counters: InserterCounters, by_inserter: ReadonlyMap<string, number>): void {
+    part_hand_wait_ticks_by_counters.set(counters, by_inserter);
+}
+
+export function partHandWaitTicksOf(counters: InserterCounters): ReadonlyMap<string, number> | undefined {
+    return part_hand_wait_ticks_by_counters.get(counters);
 }
 
 /** The counters a minute of inserters counted with their wake-ups */
@@ -349,12 +365,17 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
     const tallied = new Map(tallies.map(it => [it.inserter_id, it]));
     const ticks = wake_ups.ticks;
     const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const part_hand_waits = new Map<string, number>();
     const inserters: InserterCount[] = counted.flatMap(inserter => {
         const tally = tallied.get(inserter.inserter_id);
         const wakes = woken.get(inserter.inserter_id);
         if (tally === undefined || wakes === undefined) {
             return [];
         }
+        part_hand_waits.set(
+            inserter.inserter_id,
+            tally.part_hand_wait_ticks === undefined ? Number.NaN : perMinute(tally.part_hand_wait_ticks),
+        );
         return [{
             inserter_id: inserter.inserter_id,
             pickup_kind: inserter.pickup_kind,
@@ -378,7 +399,41 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
         }];
     });
     const wired = inserters.filter(it => it.network_width === null).length;
-    return { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
+    const result: InserterCounters = { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
+    rememberPartHandWaitTicks(result, part_hand_waits);
+    return result;
+}
+
+/**
+ * Populate `part_hand_wait_ticks` on tallies returned without it (such as core wake-count tallies),
+ * reading `held` and `factorio_state` only for inserters that actually waited for items in the span.
+ */
+export function withPartHandWaitTicks<T extends InserterTally>(
+    tallies: readonly T[],
+    stock: StockRecording,
+    from_tick: number,
+    to_tick: number,
+): T[] {
+    if (!tallies.some(tally => tally.waiting_for_items > 0 && tally.part_hand_wait_ticks === undefined)) {
+        return tallies.map(tally => tally.part_hand_wait_ticks === undefined ? { ...tally, part_hand_wait_ticks: 0 } : tally);
+    }
+    const recorded = new Map(stock.inserters.map(series => [series.inserter_id, series]));
+    const first = Math.max(1, from_tick);
+    const end = Math.min(to_tick, stock.ticks);
+    return tallies.map(tally => {
+        if (tally.part_hand_wait_ticks !== undefined) return tally;
+        if (tally.waiting_for_items === 0) return { ...tally, part_hand_wait_ticks: 0 };
+        const series = recorded.get(tally.inserter_id);
+        if (series === undefined) return tally;
+        const { held, factorio_state: states } = series;
+        let part_hand_wait_ticks = 0;
+        for (let tick = first; tick < end; tick++) {
+            if (held[tick] > 0 && WATCHED_END[states[tick]] === "source") {
+                part_hand_wait_ticks++;
+            }
+        }
+        return { ...tally, part_hand_wait_ticks };
+    });
 }
 
 /**
@@ -396,9 +451,12 @@ export function withNetwork(counters: InserterCounters, blueprint: FactorioBluep
             widest.set(id, Math.max(widest.get(id) ?? 0, named.inserters!.length));
         }
     }
-    return {
+    const filled: InserterCounters = {
         ...counters,
         deciders,
         inserters: counters.inserters.map(it => it.network_width === null ? { ...it, network_width: (widest.get(it.inserter_id) ?? 0) * counters.copies } : it),
     };
+    const waits = partHandWaitTicksOf(counters);
+    if (waits !== undefined) rememberPartHandWaitTicks(filled, waits);
+    return filled;
 }
