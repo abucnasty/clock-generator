@@ -316,11 +316,16 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             } else {
                 const other_answer = applied.get(`lane-item:${line.first}:${3 - l}`);
                 const other_wired = drop_pieces.some((p) => wired_reach.has(laneKey(p, 3 - l)));
+                const stated_from_upstream = new ItemSet(proven_pieces.flatMap(p => [...(upstream_stated.get(laneKey(p, l)) ?? [])]));
+                const empty_from_upstream = proven_pieces.length > 0 && proven_pieces.every(p => upstream_empty.has(laneKey(p, l)));
                 pushUnread();
                 if (fuels.size > 0 || conflict !== undefined) {
                     if (all_reached && conflict === undefined) {
                         items = new ItemSet([reached_item]);
                         source = "drops";
+                    } else if (conflict === undefined && reached.size === 0 && !ask_wired && empty_from_upstream) {
+                        items = new ItemSet();
+                        source = "other-lane";
                     } else {
                         items = new ItemSet([...takers, ...fuels, ...found, ...reached]);
                         if (conflict !== undefined) items.add(conflict.item);
@@ -334,51 +339,55 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                     items = new ItemSet([...found, ...takers]);
                     source = "takers";
                     wait = waiting;
+                } else if (pickup_pieces.length > 0 && !has_pickup_drop && stated_from_upstream.size > 0) {
+                    items = stated_from_upstream;
+                    source = "takers";
+                    wait = waiting;
+                } else if (pickup_pieces.length > 0 && !has_pickup_drop && empty_from_upstream) {
+                    items = new ItemSet();
+                    source = "other-lane";
                 } else if (found.size === 1 && unresolved_feed) {
                     items = new ItemSet();
                     source = "other-lane";
                 } else if (found.size > 0) {
                     items = found;
                     source = "drops";
-                } else {
-                    const stated_from_upstream = new ItemSet(read_drop_at.flatMap(p => [...(upstream_stated.get(laneKey(p, l)) ?? [])]));
-                    if (stated_from_upstream.size > 0) {
-                        items = stated_from_upstream;
+                } else if (stated_from_upstream.size > 0) {
+                    items = stated_from_upstream;
+                    source = "takers";
+                    wait = waiting;
+                } else if (empty_from_upstream) {
+                    items = new ItemSet();
+                    source = "other-lane";
+                } else if (!is_settled && takers.size === 0 && outside_paths.has(key)) {
+                    items = takers;
+                    source = "takers";
+                    outside_feed = true;
+                } else if (fed) {
+                    items = new ItemSet();
+                    source = "other-lane";
+                } else if (loader_item && !filtered_silo && other_answer === undefined) {
+                    items = new ItemSet([loader_item]);
+                    source = "takers";
+                    fills.set(key, loader_item);
+                } else if (other_answer !== undefined && !waiting && (takers.size !== 1 || filtered_silo || other_wired) && !(other_answer === null && takers.size === 0)) {
+                    // Nothing drops onto the line and the other lane is answered. One item left fills this lane, none leaves it
+                    // empty; with more left it is asked with every item, as both lanes can hold the same one. An empty other
+                    // lane of a line with no candidates says nothing of this one: it stays asked.
+                    const left = [...takers].filter((x) => !sameItem(x, other_answer));
+                    items = left.length > 1 ? takers : new ItemSet(left);
+                    if (left.length === 0) source = "other-lane";
+                    else {
                         source = "takers";
-                        wait = waiting;
-                    } else if (proven_pieces.length > 0 && proven_pieces.every(p => upstream_empty.has(laneKey(p, l)))) {
-                        items = new ItemSet();
-                        source = "other-lane";
-                    } else if (!is_settled && takers.size === 0 && outside_paths.has(key)) {
-                        items = takers;
-                        source = "takers";
-                        outside_feed = true;
-                    } else if (fed) {
-                        items = new ItemSet();
-                        source = "other-lane";
-                    } else if (loader_item && !filtered_silo && other_answer === undefined) {
-                        items = new ItemSet([loader_item]);
-                        source = "takers";
-                        fills.set(key, loader_item);
-                    } else if (other_answer !== undefined && !waiting && (takers.size !== 1 || filtered_silo || other_wired) && !(other_answer === null && takers.size === 0)) {
-                        // Nothing drops onto the line and the other lane is answered. One item left fills this lane, none leaves it
-                        // empty; with more left it is asked with every item, as both lanes can hold the same one. An empty other
-                        // lane of a line with no candidates says nothing of this one: it stays asked.
-                        const left = [...takers].filter((x) => !sameItem(x, other_answer));
-                        items = left.length > 1 ? takers : new ItemSet(left);
-                        if (left.length === 0) source = "other-lane";
-                        else {
-                            source = "takers";
-                            if (left.length === 1) {
-                                fills.set(key, left[0]);
-                                filled_lane = true;
-                            }
+                        if (left.length === 1) {
+                            fills.set(key, left[0]);
+                            filled_lane = true;
                         }
-                    } else {
-                        items = takers;
-                        source = "takers";
-                        wait = waiting;
                     }
+                } else {
+                    items = takers;
+                    source = "takers";
+                    wait = waiting;
                 }
             }
             const unsettled = source === "other-lane" && (waiting || drop_pieces.some((p) => unread_fed.has(laneKey(p, l)) || (at_outlet && unproven_lanes.has(laneKey(p, l)))));

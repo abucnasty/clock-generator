@@ -6,6 +6,7 @@ import { arm, at, belts, blueprintOf, encode, importOf, type RawEntity } from ".
 import { GEAR, IRON } from "../../tests/import/made-builds";
 import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
 import type { StoredBuild } from "../build/build";
+import { validateInserterCoverage } from "../config/inserter-coverage-validator";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef, type ItemRef } from "../data/item-ref";
 import type { ImportInputs, ImportQuestion } from "../import/outcome";
@@ -269,6 +270,51 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         expect(stated.build.stated_contradictions).toBeUndefined();
         expect(stated.config).not.toBeNull();
         expect(beltLanes(stated, 10)?.[0]).toEqual(IRON);
+
+        // Stating iron plate or empty upstream of a splitter into DROP_AFTER_PICKUP counts at the pickup before the post-pickup gear drop.
+        const with_upstream = storedOf([
+            ...DROP_AFTER_PICKUP,
+            at(30, "turbo-splitter", -0.5, 1, { direction: EAST }),
+            ...belts(40, 4, -4.5, 0.5),
+        ], { setpoint: { item: GEAR, copies: 1 } });
+        const upstream_iron = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: IRON } })));
+        expect(upstream_iron.build.stated_contradictions).toBeUndefined();
+        expect(upstream_iron.config).not.toBeNull();
+        expect(beltLanes(upstream_iron, 10)?.[0]).toEqual(IRON);
+        expect(validateInserterCoverage(upstream_iron.config!)).toEqual([]);
+
+        const upstream_empty = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: null } })));
+        expect(upstream_empty.build.stated_contradictions).toBeUndefined();
+        expect(beltLanes(upstream_empty, 10)).toBeUndefined();
+
+        const upstream_empty_and_iron = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: null }, lane_2: { item: IRON } })));
+        expect(upstream_empty_and_iron.build.stated_contradictions).toBeUndefined();
+        expect(beltLanes(upstream_empty_and_iron, 10)).toEqual([null, IRON]);
+        expect(validateInserterCoverage(upstream_empty_and_iron.config!)).toEqual([]);
+    });
+
+    it("an upstream stated-empty lane settles a downstream burner fuel lane without asking and preserves missing-fuel coverage", () => {
+        const COAL = itemRef("coal");
+        const layout: RawEntity[] = [
+            at(1, "stone-furnace", 5, 3),
+            ...belts(40, 4, -3.5, 0.5),
+            at(30, "turbo-splitter", 0.5, 1, { direction: EAST }),
+            ...belts(10, 5, 1.5, 0.5),
+            arm(22, 4.5, 1.5, { direction: NORTH }),
+            arm(23, 4.5, 4.5, { direction: NORTH }),
+            at(24, "assembling-machine-3", 5.5, 6.5, { recipe: "iron-gear-wheel" }),
+        ];
+        const base = storedOf(layout, { setpoint: { item: GEAR, copies: 1 } });
+        const stated = readOf(edit(
+            edit(base, setEntityAdditions([1], { fuel: COAL })),
+            setBeltAdditions(40, { lane_1: { item: null }, lane_2: { item: ORE } }),
+        ));
+        expect(stated.build.stated_contradictions).toBeUndefined();
+        expect(stated.questions).toEqual([]);
+        expect(stated.config).not.toBeNull();
+        expect(beltLanes(stated, 10)).toEqual([null, ORE]);
+        expect(validateInserterCoverage(stated.config!).filter(issue => issue.is_fuel))
+            .toMatchObject([{ kind: "missing_input_inserter", item_name: COAL, is_fuel: true }]);
     });
 });
 
