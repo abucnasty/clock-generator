@@ -6,7 +6,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { mixTimingColors, resolveTimingColor, timingColor, timingColorWithAlpha, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
-import type { ChartPattern } from '@/theme/beltCharts';
 import { ChangeButtons, EnableProfile, type Overview } from './EnableOverview';
 import type { Config } from 'clock-generator/browser';
 import { PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '@/utils/tickScrub';
@@ -16,6 +15,7 @@ import { TickScrubberRuler } from './TickScrubberRuler';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
 import { createLaneHitIndex, findBarAt, snapLaneBar, type SnappedRect } from './timingMarks';
+import { drawIdleBar, drawSolidBar, fillBarShape, readBorderOffsets, traceRoundedRect } from './laneCanvas';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
@@ -39,138 +39,6 @@ function Grid({ domain, step }: { domain: TickDomain; step: number }) {
 
 /** Why a lane is empty, written on it; the paint of an unrecorded lane says that itself, and "Always on" has a mark of its own */
 const emptyNoteOf = (row: TimingRow) => row.note === 'Always on' || (row.note === 'Not recorded' && row.recorded_end !== undefined) ? undefined : row.note;
-
-function traceRoundedRect(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number, radius: number) {
-    if (radius > 0 && typeof ctx.roundRect === 'function') {
-        ctx.roundRect(left, top, width, height, radius);
-    } else if (typeof ctx.rect === 'function') {
-        ctx.rect(left, top, width, height);
-    }
-}
-
-function makePatternTile(ctx: CanvasRenderingContext2D, pattern: Exclude<ChartPattern, 'solid' | 'horizontal'>, track: string, dpr: number): CanvasPattern | null {
-    if (typeof document === 'undefined' || typeof ctx.createPattern !== 'function') return null;
-    const tile = document.createElement('canvas');
-    if (pattern === 'diagonal') {
-        const size = Math.max(1, Math.round(7 * dpr));
-        tile.width = size;
-        tile.height = size;
-        const tctx = tile.getContext('2d');
-        if (tctx) {
-            tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            tctx.fillStyle = track;
-            tctx.fillRect(5, 0, 2, 7);
-        }
-        const created = ctx.createPattern(tile, 'repeat');
-        if (created && typeof DOMMatrix !== 'undefined' && typeof created.setTransform === 'function') {
-            created.setTransform(new DOMMatrix().rotate(45));
-        }
-        return created;
-    }
-    const size = Math.max(1, Math.round(7 * dpr));
-    tile.width = size;
-    tile.height = size;
-    const tctx = tile.getContext('2d');
-    if (tctx) {
-        tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        tctx.fillStyle = track;
-        if (typeof tctx.arc === 'function') {
-            tctx.beginPath();
-            tctx.arc(3.5, 3.5, 1.2, 0, Math.PI * 2);
-            tctx.fill();
-        } else {
-            tctx.fillRect(2.3, 2.3, 2.4, 2.4);
-        }
-    }
-    const created = ctx.createPattern(tile, 'repeat');
-    return created;
-}
-
-function fillBarShape(ctx: CanvasRenderingContext2D, rect: SnappedRect, radius: number) {
-    if (radius > 0 && typeof ctx.roundRect === 'function' && typeof ctx.beginPath === 'function' && typeof ctx.fill === 'function') {
-        ctx.beginPath();
-        ctx.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
-        ctx.fill();
-    } else {
-        ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
-    }
-}
-
-function drawIdleBar(ctx: CanvasRenderingContext2D, rect: SnappedRect, radius: number, color: string, idle_bg: string, dpr: number) {
-    const border_px = Math.max(1, Math.round(dpr));
-    if (rect.width <= 2 * border_px || rect.height <= 2 * border_px) {
-        ctx.fillStyle = color;
-        fillBarShape(ctx, rect, radius);
-        return;
-    }
-    const stripe_w = Math.max(1, Math.round(dpr));
-    const stripe_step = Math.max(1, Math.round(4 * dpr));
-    const has_clip = typeof ctx.save === 'function' && typeof ctx.clip === 'function' && typeof ctx.beginPath === 'function';
-    if (has_clip) {
-        ctx.save();
-        ctx.beginPath();
-        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
-        ctx.clip();
-    }
-    ctx.fillStyle = idle_bg;
-    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
-    ctx.fillStyle = color;
-    for (let sx = 0; sx < rect.width; sx += stripe_step) {
-        ctx.fillRect(rect.left + sx, rect.top, stripe_w, rect.height);
-    }
-    if (typeof ctx.fill === 'function' && typeof ctx.beginPath === 'function') {
-        const inner_r = Math.max(0, radius - border_px);
-        ctx.beginPath();
-        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
-        traceRoundedRect(ctx, rect.left + border_px, rect.top + border_px, rect.width - 2 * border_px, rect.height - 2 * border_px, inner_r);
-        ctx.fill('evenodd');
-    }
-    if (has_clip) ctx.restore();
-}
-
-function drawSolidBar(
-    ctx: CanvasRenderingContext2D,
-    rect: SnappedRect,
-    radius: number,
-    color: string,
-    pattern: ChartPattern,
-    track: string,
-    dpr: number,
-    patterns: Map<string, CanvasPattern | null>,
-) {
-    ctx.fillStyle = color;
-    fillBarShape(ctx, rect, radius);
-    if (pattern === 'solid') return;
-    const has_clip = typeof ctx.save === 'function' && typeof ctx.clip === 'function' && typeof ctx.beginPath === 'function';
-    if (has_clip) {
-        ctx.save();
-        ctx.beginPath();
-        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
-        ctx.clip();
-    }
-    if (pattern === 'horizontal') {
-        const step = Math.max(1, Math.round(5 * dpr));
-        const offset = Math.max(1, Math.round(4 * dpr));
-        const band = Math.max(1, Math.round(dpr));
-        ctx.fillStyle = track;
-        // CSS `repeating-linear-gradient(0deg, ...)` counts upward from the bottom edge of the bar.
-        for (let sy = offset; sy < rect.height; sy += step) {
-            ctx.fillRect(rect.left, rect.top + rect.height - sy - band, rect.width, band);
-        }
-    } else {
-        let cached = patterns.get(pattern);
-        if (cached === undefined) {
-            cached = makePatternTile(ctx, pattern, track, dpr);
-            patterns.set(pattern, cached);
-        }
-        if (cached) {
-            ctx.translate?.(rect.left, rect.top);
-            ctx.fillStyle = cached;
-            ctx.fillRect(0, 0, rect.width, rect.height);
-        }
-    }
-    if (has_clip) ctx.restore();
-}
 
 function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title, step, scroll_root, layout_key, dpr, tokens }: {
     row: TimingRow; domain: TickDomain; height: number; mode: 'fill' | 'outline' | 'ghost';
@@ -204,7 +72,8 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
     const readInnerWidth = useCallback((element: HTMLDivElement) => {
         const rect = element.getBoundingClientRect();
-        return rect.width > 0 ? Math.max(0, rect.width - element.clientLeft * 2) : element.clientWidth;
+        const borders = readBorderOffsets(element);
+        return rect.width > 0 ? Math.max(0, rect.width - borders.left - borders.right) : element.clientWidth;
     }, []);
 
     useEffect(() => {
@@ -272,13 +141,12 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
         if (!ctx) return;
 
         const rect = element.getBoundingClientRect();
-        const border_x = element.clientLeft;
-        const border_y = element.clientTop;
-        const origin_x = rect.left + border_x;
-        const origin_y = rect.top + border_y;
-        // Prefer exact fractional border-box minus borders over integer clientWidth/clientHeight.
-        const inner_w = rect.width > 0 ? Math.max(0, rect.width - border_x * 2) : element.clientWidth;
-        const inner_h = rect.height > 0 ? Math.max(0, rect.height - border_y * 2) : element.clientHeight;
+        const borders = readBorderOffsets(element);
+        const origin_x = rect.left + borders.left;
+        const origin_y = rect.top + borders.top;
+        // Prefer exact fractional border-box minus computed borders over integer clientWidth/clientLeft.
+        const inner_w = rect.width > 0 ? Math.max(0, rect.width - borders.left - borders.right) : element.clientWidth;
+        const inner_h = rect.height > 0 ? Math.max(0, rect.height - borders.top - borders.bottom) : element.clientHeight;
         const scale = dpr > 0 ? dpr : 1;
 
         if (inner_w <= 0 || inner_h <= 0 || span <= 0) {
@@ -429,8 +297,9 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
         scrub?.onPointerMove(event);
         if (!lane_el) return;
         const rect = lane_el.getBoundingClientRect();
-        const width_css = rect.width > 0 ? Math.max(0, rect.width - lane_el.clientLeft * 2) : lane_el.clientWidth;
-        const next_x = event.clientX - (rect.left + lane_el.clientLeft);
+        const borders = readBorderOffsets(lane_el);
+        const width_css = rect.width > 0 ? Math.max(0, rect.width - borders.left - borders.right) : lane_el.clientWidth;
+        const next_x = event.clientX - (rect.left + borders.left);
         if (width_css !== lane_width) setLaneWidth(width_css);
         if (next_x !== pointer_x) setPointerX(next_x);
     };
