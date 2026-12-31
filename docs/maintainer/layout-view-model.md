@@ -51,7 +51,7 @@ The fields of each kind of entity are in `statements.ts`, and the fields of a be
 - `item` of a lane is `null` for a lane that the user stated to be empty.
 - Each field of a belt is a list of values with their tiles. More than one value means that joined belts state different ones.
   Then `facts.questions` has a `belt-conflict`.
-- `at` of a lane is its place in `row.lanes`. The first lane of a row is not always lane 1.
+- `at` of a lane is its place in `row.lanes`. It is `null` where the row does not show which lane is which.
 
 ## Edits
 
@@ -62,7 +62,7 @@ Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
 | `stateEdit(numbers, patch)` | States fields of entities, their prototype and their quality |
 | `stateBeltEdit(tile, patch)` | States fields of a whole belt on one tile |
 | `answerEdit(question, answer)` | Answers a question with a statement |
-| `recipeEdit(number, recipe, makes)` | States a recipe, and the item of a setpoint that has none |
+| `recipeEdit(number, recipe, makes)` | States a recipe in the blueprint, and the item of a setpoint that has none. Where a circuit sets the recipe, use `stateEdit` |
 | `chooseSectionEdit(section)` | Uses one section, or the whole build for `null` |
 
 An edit is one step of Undo. The engine can refuse it as a whole. Then the outcome has `kind: 'refused'` and a `reason`, which is one
@@ -71,7 +71,8 @@ sentence for the user. `editor.edit` shows it. A caller of `tryEdit` must show i
 ## What keeps other files out
 
 The ESLint rule `standard/layout-model` runs in `npm run lint:types`. It refuses each read of a field of a saved build or of a
-read outside the model. It also refuses the edits of the engine that name those fields.
+read outside the model. It also refuses a build that is written out or copied with a change, and the edits of the engine
+that name those fields.
 
 Two helpers outside the model also know the format: `utils/layoutEntityDetails.ts` for the picture, which Results uses too, and
 `utils/configForm/layoutForm.ts` for the form.

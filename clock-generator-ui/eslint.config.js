@@ -72,11 +72,24 @@ const layoutModelRule = {
       const known = (type.isUnion() ? type.types : [type]).filter(one => one.getProperties().length > 0)
       return known.length > 0 && known.every(one => (one.getProperty('format') && !one.getProperty('machines')) || one.getProperty('belt_tiles'))
     }
-    const check = (node, at) => { if (isKept(getTypeAtLocation(at))) context.report({ node, message: layout_model_message }) }
+    // a type that names a part of a build, as Pick does, still has the fields from where the build or the read declares them
+    const isFieldOfKept = (type, name) => (type.isUnion() ? type.types : [type]).some(one => (one.getProperty(name)?.declarations ?? []).some(({ parent }) => {
+      const names = (parent?.members ?? []).map(member => member.name?.text)
+      return (names.includes('format') && !names.includes('machines')) || names.includes('belt_tiles')
+    }))
+    const report = node => context.report({ node, message: layout_model_message })
+    // the kind of an outcome only tells whether there is a read
+    const check = (node, at, names) => {
+      const type = getTypeAtLocation(at)
+      if (isKept(type) || names.some(name => name !== undefined && name !== 'kind' && isFieldOfKept(type, name))) report(node)
+    }
+    const nameOf = key => key?.type === 'Identifier' ? key.name : key?.value
     return {
-      MemberExpression: node => check(node.property, node.object),
-      ObjectPattern: node => { if (node.properties.length > 0) check(node, node) },
-      TSIndexedAccessType: node => check(node.indexType, node.objectType),
+      MemberExpression: node => check(node.property, node.object, [nameOf(node.property)]),
+      ObjectPattern: node => { if (node.properties.length > 0) check(node, node, node.properties.map(({ key }) => nameOf(key))) },
+      // a build that is written out, or copied with a change
+      ObjectExpression: node => { if (node.properties.length > 0) check(node, node, []) },
+      TSIndexedAccessType: node => check(node.indexType, node.objectType, [node.indexType.literal?.value]),
       'ImportDeclaration[source.value="clock-generator/light"] > ImportSpecifier'(node) {
         if (layout_model_edits.includes(node.imported.name)) context.report({ node, message: layout_model_message })
       },

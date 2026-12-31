@@ -146,7 +146,10 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     enable_control: inAdditions('enable_control'),
     ore: inAdditions('ore'),
     filters: {
-        read: ({ raw, addition }) => addition?.filters ?? (raw.use_filters === true ? (raw.filters ?? []).flatMap(itemOf) : undefined),
+        read: ({ raw, addition }) => {
+            const held = raw.use_filters === true ? (raw.filters ?? []).flatMap(itemOf) : [];
+            return addition?.filters ?? (held.length === 0 ? undefined : held);
+        },
         write: (value, { circuit_set }) => circuit_set?.includes('filters') === true ? { additions: { filters: value && [...value] } }
             : { values: value === undefined || value.length === 0 ? { use_filters: undefined, filters: undefined } : { use_filters: true, filters: value.map((item, at) => rowOf(item, at + 1)) } },
     },
@@ -230,9 +233,12 @@ export function stateEdit(entity_numbers: readonly number[], patch: StatedPatch)
     };
 }
 
-/** States the recipe of a machine, and in the same step the item of a setpoint that has none yet: `makes` is what the recipe gives */
+/**
+ * States the recipe of a machine in its blueprint, and in the same step the item of a setpoint that has none yet: `makes` is
+ * what the recipe gives. It is refused where a circuit sets the recipe, and `stateEdit` states the choice for that one.
+ */
 export function recipeEdit(entity_number: number, recipe: RecipeRef | null, makes: ItemRef | null): LayoutEdit {
-    const set = stateEdit([entity_number], { recipe: recipe ?? undefined });
+    const set = setValues([entity_number], { recipe: recipe?.name, recipe_quality: qualityOf(recipe?.quality) });
     return (build, data, placed) => {
         const outcome = set(build, data, placed);
         if (outcome.kind !== 'edited' || outcome.build.setpoint.item !== null || makes === null) return outcome;

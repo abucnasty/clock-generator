@@ -1,4 +1,4 @@
-import { setBeltAdditions, type ItemRef, type LayoutEdit } from 'clock-generator/light';
+import { isItemRef, sameItem, setBeltAdditions, type ItemRef, type LayoutEdit } from 'clock-generator/light';
 import type { BeltAddition, LaneAddition, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 
 // What is stated of a belt, on which of its tiles, and the one edit that states it. Where a build keeps it is known here alone.
@@ -22,7 +22,7 @@ export interface Stated<Value> { value: Value; tiles: readonly number[] }
 export interface StatedLane {
     /** Lane 1 or 2, as the game counts them */
     lane: LaneNumber;
-    /** The place of this lane in `row.lanes` of the belt; null where the row has none for it */
+    /** The place of this lane in `row.lanes` of the belt; null where the row has none for it, or does not say which lane is which */
     at: number | null;
     /** Each field that is stated, with one entry for each value: two or more after belts with different values were joined */
     stated: { readonly [Name in LaneField]?: readonly Stated<LaneStatements[Name]>[] };
@@ -52,7 +52,7 @@ const LANES = [[1, 'lane_1'], [2, 'lane_2']] as const;
 export const contractFieldOf = <Name extends string>(kept_as: Name): Exclude<Name, 'export_rate'> | 'secondary_setpoint' =>
     kept_as === 'export_rate' ? 'secondary_setpoint' : kept_as as Exclude<Name, 'export_rate'>;
 
-const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const sameValue = (a: unknown, b: unknown) => a === b || (isItemRef(a) && isItemRef(b) && sameItem(a, b));
 
 function statedOn<Value>(tiles: readonly number[], valueOf: (tile: number) => Value | undefined): Stated<Value>[] {
     const found: { value: Value; tiles: number[] }[] = [];
@@ -80,7 +80,7 @@ export function statedBeltsOf(statements: Readonly<Record<string, BeltAddition>>
         const own = tiles.filter(tile => statements?.[tile] !== undefined);
         const layout = layout_of.get(first);
         const [one, two] = LANES.map(([lane, key]): StatedLane => {
-            const at = layout === undefined || layout.belt === null ? -1 : (layout.lane_lines ?? [1, 2]).indexOf(lane);
+            const at = layout === undefined || layout.belt === null ? -1 : layout.lane_lines?.indexOf(lane) ?? -1;
             return { lane, at: at < 0 ? null : at, stated: Object.fromEntries(LANE_FIELDS.flatMap(name => {
                 const values = statedOn<unknown>(own, tile => statements![tile][key]?.[KEPT_AS[name]]);
                 return values.length === 0 ? [] : [[name, values]];

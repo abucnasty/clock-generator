@@ -119,3 +119,10 @@ it('gives the calculated values of several entities from one build without their
     const one = withoutOverrides(changed, [machine]);
     expect(overridesOf(entitiesOf(one).find(entity => entity.entity_number === inserter.entity_number)!).map(({ name }) => name)).toContain('override_stack_size');
 });
+
+it('states no filter for an inserter whose blueprint has an empty list of them', () => {
+    const build = cableBuild();
+    const { entity_number } = entitiesOf(build).find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!;
+    const emptied = edited(build, setValues([entity_number], { use_filters: true, filters: [] }));
+    expect(entitiesOf(emptied).find(entity => entity.entity_number === entity_number)!.stated).not.toHaveProperty('filters');
+});

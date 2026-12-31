@@ -21,10 +21,14 @@ it('lets no other file of the Layout view look into a build or a read, or change
         'export const d = (last: LayoutBuildRead) => last.questions;',
         "export type E = LayoutBuild['setpoint'];",
         "import { setModules } from 'clock-generator/light'; export const g = setModules;",
+        'export const i = (kept: LayoutBuild): LayoutBuild => ({ ...kept, additions: undefined });',
+        "export const j = (kept: Pick<LayoutBuild, 'blueprint'>) => kept.blueprint;",
+        "export const k = ({ questions }: Pick<LayoutBuildRead, 'questions'>) => questions;",
+        "export const l = (kept: Omit<LayoutBuild, 'format'>) => kept['additions'];",
         // handing one on and telling whether there was a read are no looks into it
         "export const h = (kept: LayoutBuild, last: LayoutRead) => last.kind === 'read' ? { kept } : null;",
     ].join('\n');
-    expect(await rule('EntityIcon.tsx', looks)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(await rule('model/contract.test.ts', looks)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(await rule('EntityIcon.tsx', looks)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(await rule('model/contract.test.ts', looks)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(await rule('model/entities.ts', looks)).toEqual([]);
 }, 60_000);
