@@ -1,0 +1,528 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { itemRef, placeEntities, setEntityAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import type * as Configuration from '@/features/configuration';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
+import { pageWidth } from '@/test/fixtures';
+import { cableLayout } from '@/test/layoutBuild';
+import { planAdmission } from '@/test/planAdmission';
+import { pointerHits } from '@/test/pointerHits';
+import { startWorker } from '@/test/simulationWorker';
+import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+const { edit_data, inputs } = cableLayout(engine);
+const SLOW = { timeout: 10_000 };
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+let layout_read_count = 0;
+type Form = ReturnType<typeof Configuration.useConfigForm>;
+const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
+
+vi.mock('@/features/configuration', async importOriginal => {
+    const original = await importOriginal<typeof Configuration>();
+    return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
+        const form = original.useConfigForm(...args);
+        page.layout = form.layout;
+        return form;
+    } };
+});
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        if (query.kind === 'layout-read') layout_read_count += 1;
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return structuredClone(response.answer);
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: WorkerResponse) => {
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                else if (message.type === 'plan') {
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
+                        context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
+                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [] } });
+                } else if (message.type === 'validate') void worker(message).then(send);
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: () => null, writeShownMarker: () => {},
+} }));
+
+const own_parts = EDITOR_PARTS.length;
+const header = () => within(document.querySelector('header')!);
+const inSettings = () => within(document.getElementById('layout-settings')!);
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const clickView = (label: 'Layout' | 'List' | 'Diagram') => click(within(screen.getByRole('group', { name: 'How the build is shown' })).getByRole('button', { name: label }));
+const savedBuild = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
+
+function chestOf(editor: Editor, number: number) {
+    const entity = editor.entityOf(number);
+    if (entity?.kind !== 'chest') throw new Error(`expected chest ${number}`);
+    return entity;
+}
+function drillOf(editor: Editor, number: number) {
+    const entity = editor.entityOf(number);
+    if (entity?.kind !== 'drill') throw new Error(`expected drill ${number}`);
+    return entity;
+}
+
+const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+function makeBuild(entities: NewEntity[], ...edits: LayoutEdit[]): LayoutBuild {
+    const start = emptyLayoutForm(inputs.research)._layout!.build;
+    const placed = placeEntities(entities)(start, edit_data);
+    if (placed.kind === 'refused') throw new Error(placed.reason);
+    return edits.reduce((open, edit) => {
+        const outcome = edit(open, edit_data);
+        if (outcome.kind === 'refused') throw new Error(outcome.reason);
+        return outcome.build;
+    }, placed.build);
+}
+
+async function openBuild(build: LayoutBuild): Promise<() => Editor> {
+    let seen: Editor | null = null;
+    function Probe() { seen = useEditor(); return null; }
+    (EDITOR_PARTS as EditorPart[]).push({ key: 'probe', overlays: [{ key: 'probe', content: Probe }] } as EditorPart);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const { format, ...rest } = build;
+    await act(async () => {
+        fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format, name: 'Test build', ...rest })], 'build.json')] } });
+    });
+    await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
+    return () => seen!;
+}
+
+async function reloadPage(): Promise<() => Editor> {
+    cleanup();
+    let seen: Editor | null = null;
+    function Probe() { seen = useEditor(); return null; }
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    (EDITOR_PARTS as EditorPart[]).push({ key: 'probe', overlays: [{ key: 'probe', content: Probe }] } as EditorPart);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
+    return () => seen!;
+}
+
+async function selectEntity(now: () => Editor, entity_number: number) {
+    await act(async () => { now().select([entity_number]); });
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+}
+
+async function chooseSelectOption(scope: ReturnType<typeof within>, label: string, option_text: RegExp | string) {
+    const combobox = scope.getByRole('combobox', { name: label });
+    await act(async () => { fireEvent.mouseDown(combobox); });
+    const listbox = await screen.findByRole('listbox');
+    await click(within(listbox).getByRole('option', { name: option_text }));
+}
+
+async function pickItemField(scope: ReturnType<typeof within>, label: string, query: string, button_name: RegExp) {
+    await click(scope.getByRole('button', { name: label }));
+    const dialog = await screen.findByRole('dialog', { name: new RegExp(label) });
+    const search = within(dialog).getByRole('textbox');
+    await act(async () => { fireEvent.change(search, { target: { value: query } }); });
+    await click(within(dialog).getByRole('button', { name: button_name }));
+    await click(within(dialog).getByRole('button', { name: 'Apply' }));
+}
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+}, 30_000);
+
+beforeEach(() => {
+    pointerHits();
+    layout_read_count = 0;
+    pageWidth(1280);
+    localStorage.clear();
+    sessionStorage.clear();
+});
+
+afterEach(() => {
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+});
+
+it('warns on an unsupplied chest, switches to requester chest in one Undo step, validates slot limits, and persists across reload', async () => {
+    const build = makeBuild([
+        at('steel-chest', 1.5, -0.5), // 1: unsupplied chest
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2: takes from 1 into 3
+        at('assembling-machine-3', 1.5, 2.5), // 3: iron-gear-wheel
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 4: takes from 3 into 5
+        at('steel-chest', 1.5, 5.5), // 5: output chest
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Unsupplied warning is shown from the read (not on output chest 5)
+    expect(document.querySelector('[data-unsupplied-chest]')).not.toBeNull();
+    expect(inSettings().getByText(/This chest needs a supply/)).toBeTruthy();
+
+    // Slot limit validation: 99 (> 48) is refused at edit, 10 saves, 0 saves and warns
+    const slot_input = inSettings().getByRole('spinbutton', { name: 'Slot limit' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '99' } }); });
+    expect(inSettings().getByText('Enter at most 48.')).toBeTruthy();
+    expect(chestOf(now(), 1).stated.slot_limit).toBeUndefined();
+
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '10' } }); });
+    expect(chestOf(now(), 1).stated.slot_limit).toBe(10);
+
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '0' } }); });
+    expect(chestOf(now(), 1).stated.slot_limit).toBe(0);
+    expect(document.querySelector('[data-zero-slots]')).not.toBeNull();
+
+    // Emptying and blurring clears slot_limit
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '' } }); });
+    await act(async () => { fireEvent.blur(slot_input); });
+    expect(chestOf(now(), 1).stated.slot_limit).toBeUndefined();
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Switch to requester chest in one atomic step
+    await click(inSettings().getByRole('button', { name: 'Switch to requester chest' }));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(now().entityOf(1)).toMatchObject({ prototype: 'requester-chest', stated: { requests: [itemRef('iron-plate')] } });
+    expect(document.querySelector('[data-unsupplied-chest]')).toBeNull();
+
+    // Reload keeps requester chest & requested item
+    const reloaded = await reloadPage();
+    expect(reloaded().entityOf(1)).toMatchObject({ prototype: 'requester-chest', stated: { requests: [itemRef('iron-plate')] } });
+    expect(savedBuild().entities.find(e => e.entity_number === 1)).toMatchObject({ prototype: 'requester-chest' });
+
+    // Undo in a fresh edit restores steel-chest in one step
+    await selectEntity(reloaded, 1);
+    await chooseSelectOption(inSettings(), 'Type', /Steel chest/);
+    expect(reloaded().entityOf(1)?.prototype).toBe('steel-chest');
+    // Lingering requests on a plain chest stay saved and are flagged as not used with Remove
+    expect(document.querySelector('[data-unused-field="requests"]')).not.toBeNull();
+    await act(async () => { reloaded().undo(); });
+    expect(reloaded().entityOf(1)?.prototype).toBe('requester-chest');
+});
+
+it('edits infinity chest filters and removal, and persists across reload', async () => {
+    const build = makeBuild([
+        at('infinity-chest', 1.5, -0.5), // 1
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 1.5, 2.5), // 3
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Toggle "Also remove unfiltered items"
+    const checkbox = inSettings().getByRole('checkbox', { name: 'Also remove unfiltered items' });
+    await click(checkbox);
+    expect(chestOf(now(), 1).stated.infinity).toEqual({ stock: [], remove_unfiltered_items: true });
+
+    // Add an infinity stock filter via ChestFilterSlotSelector
+    await click(inSettings().getByRole('button', { name: 'Configure filter 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+    const search = within(dialog).getByRole('textbox', { name: /Search/i });
+    await act(async () => { fireEvent.change(search, { target: { value: 'iron plate' } }); });
+    await click(within(dialog).getByRole('button', { name: /Iron plate/i }));
+    const qty = within(dialog).getByRole('spinbutton', { name: 'Stock to maintain' });
+    await act(async () => { fireEvent.change(qty, { target: { value: '50' } }); });
+    await click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    expect(chestOf(now(), 1).stated.infinity).toEqual({
+        stock: [{ item: itemRef('iron-plate'), count: 50 }],
+        remove_unfiltered_items: true,
+    });
+
+    const reloaded = await reloadPage();
+    expect(chestOf(reloaded(), 1).stated.infinity).toEqual({
+        stock: [{ item: itemRef('iron-plate'), count: 50 }],
+        remove_unfiltered_items: true,
+    });
+});
+
+it('handles cargo wagon quality slot scaling, red bar, behind-bar filters, shared free slots warning, and 3-state contents with validation and post-filter conflict', async () => {
+    const build = makeBuild([
+        at('cargo-wagon', 4.5, 4.5, { orientation: 0 }), // 1: wagon
+        at('electric-mining-drill', 1.5, 3.5, { direction: 4 }), // 2: drops east into wagon
+        at('electric-mining-drill', 1.5, 6.5, { direction: 4 }), // 3: drops east into wagon
+        at('stack-inserter', 6.5, 4.5, { direction: 12 }), // 4: takes from wagon into machine
+        at('assembling-machine-3', 8.5, 4.5), // 5
+    ],
+    setEntityAdditions([2], { ore: itemRef('iron-ore') }),
+    setEntityAdditions([3], { ore: itemRef('copper-ore') }),
+    setValues([5], { recipe: 'iron-gear-wheel' }),
+    );
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Shared free slots warning from validation_issues (two ores in one wagon with free slots)
+    await waitFor(() => expect(document.querySelector('[data-shared-slots-warning]')).not.toBeNull(), SLOW);
+
+    // Slot grid has 40 slots for normal cargo wagon (from edit_data)
+    const grid = inSettings().getByRole('group', { name: /inventory filters/ });
+    expect(within(grid).getAllByRole('button')).toHaveLength(40);
+
+    // Upgrading quality to legendary scales slots to 100 from game data
+    await chooseSelectOption(inSettings(), 'Quality', /Legendary/);
+    expect(within(inSettings().getByRole('group', { name: /inventory filters/ })).getAllByRole('button')).toHaveLength(100);
+
+    // Set red bar to 10 and filter slot 12 -> behind-bar filter stays saved and is named as not counted
+    const bar_input = inSettings().getByRole('spinbutton', { name: 'Slot limit (red bar)' });
+    await act(async () => { fireEvent.change(bar_input, { target: { value: '10' } }); });
+    await act(async () => { now().edit(setValues([1], { inventory: { bar: 10, filters: [{ index: 12, name: 'iron-ore', quality: 'normal', comparator: '=' }] } })); });
+    await waitFor(() => expect(document.querySelector('[data-behind-limit-filters]')).not.toBeNull(), SLOW);
+
+    // Starting contents: 1-sentence rule note + 3 states
+    expect(inSettings().getByText(/Stated contents are everything there at the start/)).toBeTruthy();
+    expect(document.querySelector('[data-contents-state="not-stated"]')).not.toBeNull();
+
+    // Mark as empty -> stated empty []
+    await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
+    expect(document.querySelector('[data-contents-state="empty"]')).not.toBeNull();
+    expect(chestOf(now(), 1).stated.contents).toEqual([]);
+
+    // Add item -> refuse slot behind red bar (11) and refuse count over stack (51 > 50 for iron-ore)
+    await click(inSettings().getByRole('button', { name: 'Add item' }));
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents slot' }), { target: { value: '11' } }); });
+    await pickItemField(inSettings(), 'New contents item', 'iron ore', /Iron ore/i);
+    await click(inSettings().getByRole('button', { name: 'Save item' }));
+    expect(document.querySelector('[data-contents-add-error]')?.textContent).toMatch(/behind the slot limit/);
+
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents slot' }), { target: { value: '1' } }); });
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents count' }), { target: { value: '51' } }); });
+    await click(inSettings().getByRole('button', { name: 'Save item' }));
+    expect(document.querySelector('[data-contents-add-error]')?.textContent).toMatch(/At most 50 fit/);
+
+    // Valid count (25) saves
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents count' }), { target: { value: '25' } }); });
+    await click(inSettings().getByRole('button', { name: 'Save item' }));
+    expect(document.querySelector('[data-contents-state="items"]')).not.toBeNull();
+    expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
+
+    // Filtering slot 1 to copper-ore afterwards is NOT refused; contents stay saved and name the conflict
+    await act(async () => {
+        now().edit(setValues([1], { inventory: { bar: 10, filters: [{ index: 1, name: 'copper-ore', quality: 'normal', comparator: '=' }] } }));
+    });
+    expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
+    expect(document.querySelector('[data-contents-problem]')?.textContent).toMatch(/filtered to Copper ore/);
+
+    // Clear statement returns to not-stated, Undo restores items
+    await click(inSettings().getByRole('button', { name: 'Clear statement' }));
+    expect(document.querySelector('[data-contents-state="not-stated"]')).not.toBeNull();
+    await act(async () => { now().undo(); });
+    expect(document.querySelector('[data-contents-state="items"]')).not.toBeNull();
+});
+
+it('edits rocket silo recipe quality, blocked automatic requests, remove_cargo, contents, and speed/productivity overrides with head links and Reset', async () => {
+    const build = makeBuild([
+        at('rocket-silo', 4.5, 4.5), // 1
+        at('stack-inserter', 4.5, 9.5, { direction: 8 }), // 2: drops north into silo from infinity chest
+        at('infinity-chest', 4.5, 10.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } }), // 3
+    ], setValues([1], { use_transitional_requests: true }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Blocked silo warning shown & switching off automatic requests unblocks it
+    expect(document.querySelector('[data-silo-blocker]')).not.toBeNull();
+    const auto_req = inSettings().getByRole('checkbox', { name: 'Automatic requests from space platforms' });
+    expect((auto_req as HTMLInputElement).checked).toBe(true);
+    await click(auto_req);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(document.querySelector('[data-silo-blocker]')).toBeNull();
+
+    // Recipe quality round-trips and persists across reload
+    await chooseSelectOption(inSettings(), 'Recipe quality', /Rare/);
+    expect(chestOf(now(), 1).stated.recipe_quality).toBe('rare');
+
+    // remove_cargo 3 states: Auto -> Keep in silo (false) -> Remove continuously (true)
+    await click(inSettings().getByRole('button', { name: 'Keep in silo' }));
+    expect(chestOf(now(), 1).stated.remove_cargo).toBe(false);
+    await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
+    expect(chestOf(now(), 1).stated.remove_cargo).toBe(true);
+
+    // Overrides under Used for the clock: Productivity & Crafting speed
+    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' });
+    const speed_input = inSettings().getByRole('spinbutton', { name: 'Crafting speed' });
+    await act(async () => { fireEvent.change(prod_input, { target: { value: '25' } }); });
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '2.5' } }); });
+    expect(chestOf(now(), 1).stated).toMatchObject({ productivity: 25, crafting_speed: 2.5 });
+
+    // Head shows "2 overrides" and clicking Crafting speed jumps focus to the input
+    const override_chip = inSettings().getByRole('button', { name: '2 overrides' });
+    await click(override_chip);
+    const popover = await screen.findByRole('dialog', { name: 'Overrides' });
+    await click(within(popover).getByRole('button', { name: 'Crafting speed' }));
+    await waitFor(() => expect(document.activeElement).toBe(speed_input), SLOW);
+
+    // Emptying speed and blurring resets to calculated in 1 Undo step
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '' } }); });
+    await act(async () => { fireEvent.blur(speed_input); });
+    expect(chestOf(now(), 1).stated.crafting_speed).toBeUndefined();
+
+    // Reset link on Productivity names the calculated value and clears it
+    const reset_prod = await waitFor(() => inSettings().getByRole('button', { name: /^Reset to \d+(\.\d+)?%$/ }), SLOW);
+    await click(reset_prod);
+    expect(chestOf(now(), 1).stated.productivity).toBeUndefined();
+
+    // Reload preserves recipe_quality & remove_cargo
+    const reloaded = await reloadPage();
+    expect(chestOf(reloaded(), 1).stated).toMatchObject({
+        recipe_quality: 'rare',
+        remove_cargo: true,
+    });
+});
+
+it('edits mining drill type, ore, speed bonus, productivity, and Auto enable rule with head links, Connections, drafts, and zero queries on camera move', async () => {
+    const build = makeBuild([
+        at('electric-mining-drill', 1.5, 1.5, { direction: 8 }), // 1: drops south onto steel-chest (1.5, 3.5)
+        at('steel-chest', 1.5, 3.5), // 2
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 3: takes iron-ore from 2 into furnace 4
+        at('electric-furnace', 1.5, 6.5), // 4: smelts iron-ore -> iron-plate
+        at('electric-mining-drill', 11.5, 1.5, { direction: 8 }), // 5: second drill for Copy from
+        at('steel-chest', 11.5, 3.5), // 6
+        at('stack-inserter', 11.5, 4.5, { direction: 0 }), // 7
+        at('electric-furnace', 11.5, 6.5), // 8
+    ],
+    setEntityAdditions([1], { ore: itemRef('iron-ore') }),
+    setEntityAdditions([5], { ore: itemRef('iron-ore'), enable_control: { mode: 'ALWAYS' } }),
+    );
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Speed bonus & productivity overrides
+    const speed_input = inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' });
+    const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' });
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '50' } }); });
+    await act(async () => { fireEvent.change(prod_input, { target: { value: '30' } }); });
+    expect(drillOf(now(), 1).stated).toMatchObject({ speed_bonus: 0.5, productivity: 30 });
+
+    // Enable rule starts as Auto, can be changed to Always on via modal, and Reset to Auto clears it
+    const enabled_btn = inSettings().getByRole('button', { name: 'Enabled: Auto' });
+    await click(enabled_btn);
+    const modal = await screen.findByRole('dialog');
+    await click(within(modal).getByRole('radio', { name: /Always on/i }));
+    await click(within(modal).getByRole('button', { name: 'Save' }));
+    expect(drillOf(now(), 1).stated.enable_control).toEqual({ mode: 'ALWAYS' });
+
+    // Head shows "3 overrides" and links to Productivity, Speed bonus, Enabled
+    await click(inSettings().getByRole('button', { name: '3 overrides' }));
+    const popover = await screen.findByRole('dialog', { name: 'Overrides' });
+    expect(within(popover).getByRole('button', { name: 'Productivity' })).toBeTruthy();
+    expect(within(popover).getByRole('button', { name: 'Speed bonus' })).toBeTruthy();
+    await click(within(popover).getByRole('button', { name: 'Enabled' }));
+    await waitFor(() => expect(document.activeElement).toBe(inSettings().getByRole('button', { name: 'Enabled: Always on' })), SLOW);
+
+    // Reset Enabled back to Auto
+    await click(inSettings().getByRole('button', { name: 'Reset to Auto' }));
+    expect(drillOf(now(), 1).stated.enable_control).toBeUndefined();
+
+    // Unfinished draft text ("-") survives entity switch and is pruned on Undo
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '-' } }); });
+    await selectEntity(now, 2);
+    await selectEntity(now, 1);
+    expect((inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' }) as HTMLInputElement).value).toBe('-');
+
+    // Camera move triggers zero extra layout-read queries
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const reads_before = layout_read_count;
+    await act(async () => { now().setCamera({ x: 120, y: 80, zoom: 1.5 }); });
+    await act(async () => { now().setCamera({ x: 240, y: 120, zoom: 2 }); });
+    expect(layout_read_count).toBe(reads_before);
+
+    // Connections tab shows Drop target link -> clicking selects Chest 1
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    const target_link = inSettings().getByRole('button', { name: /Chest 1/ });
+    await click(target_link);
+    expect(now().selected?.entity_number).toBe(2);
+
+    // Diagram is read-only
+    await clickView('Diagram');
+    expect(inSettings().getByText(/The Diagram only shows these/)).toBeTruthy();
+    const before_diagram_edit = now().build;
+    await act(async () => { now().edit(setValues([2], { bar: 5 })); });
+    expect(now().build).toBe(before_diagram_edit);
+
+    // Reload keeps drill overrides
+    const reloaded = await reloadPage();
+    expect(drillOf(reloaded(), 1).stated).toMatchObject({
+        ore: itemRef('iron-ore'),
+        speed_bonus: 0.5,
+        productivity: 30,
+    });
+});
+
+it('keeps settings and Connections outside a chosen section, handles rapid edits, tryEdit, car-to-tank switch, and rowless entities', async () => {
+    const build = makeBuild([
+        // Section A: drill 1 -> chest 2 -> inserter 3 -> furnace 4
+        at('electric-mining-drill', 1.5, 1.5, { direction: 8 }), // 1
+        at('steel-chest', 1.5, 3.5), // 2
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 3
+        at('electric-furnace', 1.5, 6.5), // 4
+        // Section B: car 5 -> inserter 6 -> furnace 7
+        at('car', 20.5, 3.5, { orientation: 0 }), // 5
+        at('stack-inserter', 20.5, 5.5, { direction: 0 }), // 6
+        at('electric-furnace', 20.5, 7.5), // 7
+        // Rowless untouched chest 8
+        at('steel-chest', 35.5, 3.5), // 8
+    ],
+    setEntityAdditions([1], { ore: itemRef('iron-ore'), speed_bonus: 0.2 }),
+    setEntityAdditions([5], { contents: [{ slot: 1, item: itemRef('iron-ore'), count: 10 }] }),
+    );
+
+    const now = await openBuild(build);
+    // Choose only section B (entities 5, 6, 7), excluding drill 1 and chest 2
+    await act(async () => { now().edit((open) => ({ kind: 'edited', build: { ...open, section: { entities: [5, 6, 7] } }, placed: [], belt_notices: [] })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Excluded drill 1 keeps Connections drop target via whole_rows and does not flag speed_bonus as unused
+    await selectEntity(now, 1);
+    expect(document.querySelector('[data-unused-field="speed_bonus"]')).toBeNull();
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByRole('button', { name: /Chest 1/ })).toBeTruthy();
+
+    // Car 5 switches to tank, rapid consecutive edits both persist, and tryEdit does not mutate
+    await selectEntity(now, 5);
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await chooseSelectOption(inSettings(), 'Type', /Tank/);
+    expect(now().entityOf(5)?.prototype).toBe('tank');
+
+    await act(async () => {
+        now().edit(setValues([5], { quality: 'rare' }));
+        now().edit(setEntityAdditions([5], { contents: [{ slot: 2, item: itemRef('copper-ore'), count: 15 }] }));
+    });
+    expect(now().entityOf(5)).toMatchObject({ quality: 'rare', stated: { contents: [{ slot: 2, item: itemRef('copper-ore'), count: 15 }] } });
+    const preview = now().tryEdit(setEntityAdditions([5], { contents: [] }));
+    expect(preview?.kind).toBe('edited');
+    expect(chestOf(now(), 5).stated.contents).toEqual([{ slot: 2, item: itemRef('copper-ore'), count: 15 }]);
+
+    // Rowless untouched chest 8 shows left-out note and stays editable
+    await selectEntity(now, 8);
+    expect(inSettings().getByText(/no inserter takes from it/i)).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByText(/Left out of the clock/)).toBeTruthy();
+});

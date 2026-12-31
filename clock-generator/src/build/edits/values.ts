@@ -60,7 +60,7 @@ const setting = (types: Setting["types"], taker: Taker, advice?: string): Settin
 const SETTINGS: Readonly<Record<Exclude<keyof EntityValues, "name">, Setting>> = {
     quality: setting(null, anyText),
     recipe: setting(["assembling-machine"], anyText),
-    recipe_quality: setting(["assembling-machine"], anyText),
+    recipe_quality: setting(["assembling-machine", "rocket-silo"], anyText),
     override_stack_size: setting(["inserter"], wholeNumber, WHOLE),
     use_filters: setting(["inserter"], yesOrNo),
     filters: setting(["inserter", ...LOADERS], filterRows),

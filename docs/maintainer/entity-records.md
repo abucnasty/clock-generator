@@ -39,6 +39,7 @@ what its rows are, what an edit does to it, and when the page saves it.
   `input_priority` and `output_priority` on a splitter. They are kept because a saved build cannot get them back later.
 - On an inserter, `circuit_set.filters` is `null` while the user has not answered, an empty list for no filter, or the list of items.
 - The rule in `overrides.enable_control` of a mining drill cannot read `HAND_QUANTITY` or `INSERTER_STACK_SIZE`, because a mining drill has no hand.
+- `setValues` takes `recipe_quality` on both an assembling machine and a rocket silo; clearing it restores normal quality.
 - An entity that the game data does not have, such as one of a mod, is of the kind `other`. Its settings are in `blueprint_rest`, but its
   `orientation` is a field. The exception is `ee-infinity-loader`, which is a `loader` by its name: in `src/entities/record/kinds.ts`, the `names` of a kind count
   before its `types`.

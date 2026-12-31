@@ -44,6 +44,10 @@ interface EveryStatement {
     contents: StatedOfEntity['contents'];
     /** Whether the cargo of a silo is taken out all the time */
     remove_cargo: boolean;
+    /** Quality of a rocket silo's fixed rocket-part recipe */
+    recipe_quality: ItemQuality;
+    /** Whether a rocket silo has automatic requests from space platforms enabled */
+    use_transitional_requests: boolean;
     /** Of an underground entrance with no exit */
     output_end: StatedOfEntity['output_end'];
 }
@@ -54,7 +58,7 @@ const FIELDS = {
     machine: ['recipe', 'fuel', 'modules', 'crafting_speed', 'productivity', 'energy_consumption_bonus'],
     drill: ['ore', 'modules', 'speed_bonus', 'productivity', 'enable_control'],
     inserter: ['filters', 'filter_mode', 'override_stack_size', 'front_end_supply', 'enable_control'],
-    chest: ['slot_limit', 'slot_filters', 'infinity', 'requests', 'contents', 'remove_cargo', 'modules', 'crafting_speed', 'productivity'],
+    chest: ['slot_limit', 'slot_filters', 'infinity', 'requests', 'contents', 'remove_cargo', 'recipe_quality', 'use_transitional_requests', 'modules', 'crafting_speed', 'productivity'],
     belt: ['output_end'],
     beacon: ['modules'],
     other: [],
@@ -80,6 +84,7 @@ export interface StatedRecord extends PicturedRecord {
     trunk_inventory?: Inventory;
     infinity_settings?: { filters?: readonly ItemRow[]; remove_unfiltered_items?: boolean; [key: string]: unknown };
     request_filters?: { sections?: readonly { filters?: readonly ItemRow[] }[] };
+    use_transitional_requests?: true;
 }
 
 export const recordsIn = (build: LayoutBuild): readonly StatedRecord[] => build.entities;
@@ -173,6 +178,14 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     },
     contents: beside('contents'),
     remove_cargo: beside('remove_cargo'),
+    recipe_quality: {
+        read: ({ recipe_quality }) => recipe_quality as ItemQuality | undefined,
+        write: value => ({ values: { recipe_quality: qualityOf(value) } }),
+    },
+    use_transitional_requests: {
+        read: ({ use_transitional_requests }) => use_transitional_requests === true ? true : undefined,
+        write: value => ({ values: { use_transitional_requests: value === true ? true : undefined } }),
+    },
     output_end: beside('output_end'),
 };
 

@@ -1,7 +1,7 @@
 import { Box, Link, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { useEditor } from './editorPart';
+import { useBuildEditor } from './editorPart';
 import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overrideValueOf, type OverrideName } from './model/overrides';
 import { stateEdit } from './model/statements';
@@ -25,7 +25,7 @@ interface OverrideFieldProps<Value extends number | string> {
  * override: marked, counted in the head of the settings, and taken back with Reset.
  */
 export function OverrideField<Value extends number | string>({ entity, name, calculated, textOf, accepts = () => true, children }: OverrideFieldProps<Value>) {
-    const { edit } = useEditor();
+    const { edit } = useBuildEditor();
     const { joins, endStep } = useTypedStep(name);
     const status_id = useId();
     const set = overrideValueOf(entity, name) as Value | undefined;

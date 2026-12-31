@@ -86,8 +86,12 @@ export interface BuildFacts {
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** Inserters whose filters a circuit sets (from the open build); `true` when a circuit answer is stated, `false` when using the blueprint fallback */
     circuit_filters: ReadonlyMap<number, boolean>;
+    /** Chests whose logistic requests a circuit sets (from the open build) */
+    circuit_requests: ReadonlySet<number>;
     /** Ground-pickup or ground-drop inserters left out of the clock across the whole build, with their connected end when one exists */
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
+    /** Finite chests that inserters take from with no inserter, drill, recycler, request, infinity stock, or stated content filling them */
+    unsupplied_chests: ReadonlySet<number>;
     /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
     whole_rows: {
         machines: MachineFormData[];
@@ -136,7 +140,40 @@ function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState
     return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters'> {
+function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
+    if (read === null) return new Set();
+    const unsupplied = new Set<number>();
+    const active_entities = new Set(read.build.entities.map(({ entity_number }) => entity_number));
+    const checkView = (
+        view: Pick<ImportBuild, 'chests' | 'inserters' | 'drills' | 'machines' | 'entities'>,
+        skip_active: boolean,
+    ) => {
+        const entity_by_chest_id = new Map<number, number>();
+        for (const entry of view.entities) {
+            if (entry.row?.list === 'chests') entity_by_chest_id.set(entry.row.id, entry.entity_number);
+        }
+        const taken = new Set(view.inserters.filter(({ source }) => source.type === 'chest').map(({ source }) => source.id));
+        const supplied = new Set<number>([
+            ...view.inserters.filter(({ sink }) => sink.type === 'chest').map(({ sink }) => sink.id),
+            ...view.drills.filter(({ target }) => target.type === 'chest').map(({ target }) => target.id),
+            ...view.machines.flatMap(({ result_target }) => result_target?.type === 'chest' ? [result_target.id] : []),
+        ]);
+        for (const chest of view.chests) {
+            if (chest.type === 'infinity-chest') continue;
+            if (!taken.has(chest.id) || supplied.has(chest.id)) continue;
+            if ('contents' in chest && (chest.contents?.length ?? 0) > 0) continue;
+            const entity_number = entity_by_chest_id.get(chest.id);
+            if (entity_number === undefined) continue;
+            if (skip_active && active_entities.has(entity_number)) continue;
+            unsupplied.add(entity_number);
+        }
+    };
+    checkView(read.build, false);
+    if (read.build.whole != null) checkView(read.build.whole, true);
+    return unsupplied;
+}
+
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
@@ -192,6 +229,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             entity_number,
             { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
         ])),
+        unsupplied_chests: unsuppliedChestsOf(read),
         whole_rows,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
@@ -215,12 +253,17 @@ const circuitFilterEntriesIn = (build: LayoutBuild): [number, boolean][] =>
     recordsIn(build)
         .filter(record => entityKindOf(record.prototype) === 'inserter' && record.circuit_set?.filters !== undefined)
         .map(record => [record.entity_number, record.circuit_set!.filters !== null]);
+const circuitRequestNumbersIn = (build: LayoutBuild): number[] =>
+    recordsIn(build)
+        .filter(record => entityKindOf(record.prototype) === 'chest' && record.circuit_set?.requests === true)
+        .map(record => record.entity_number);
 
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
     return {
         ...readFactsOf(read),
         circuit_filters: new Map(circuitFilterEntriesIn(build)),
+        circuit_requests: new Set(circuitRequestNumbersIn(build)),
         has_section: hasSectionIn(build),
         beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)),
     };
@@ -237,10 +280,15 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
         () => new Map(JSON.parse(circuit_entries) as [number, boolean][]),
         [circuit_entries],
     );
+    const circuit_request_entries = useMemo(() => JSON.stringify(circuitRequestNumbersIn(build)), [build]);
+    const circuit_requests = useMemo(
+        () => new Set(JSON.parse(circuit_request_entries) as number[]),
+        [circuit_request_entries],
+    );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, circuit_filters, has_section, beltOf }), [of_read, status, circuit_filters, has_section, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, circuit_filters, circuit_requests, has_section, beltOf }), [of_read, status, circuit_filters, circuit_requests, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;

@@ -22,6 +22,9 @@ export function entityOfTarget(target: FocusTarget, entities: readonly EditorEnt
             const issue = issues.find(({ id }) => id === target.id);
             if (issue?.coverage) return rowOf({ type: 'machine', id: issue.coverage.machine_id });
             if (issue?.chest) return rowOf({ type: 'chest', id: issue.chest.chest.id });
+            if (issue?.advisory?.kind === 'shared-drill-slots' || issue?.advisory?.kind === 'shared-item-slots') {
+                return rowOf({ type: 'chest', id: issue.advisory.shared.chest_id });
+            }
             if (issue?.inserters?.length) return rowOf({ type: 'inserter', id: issue.inserters[0] });
             return issue?.field_target ? entityOfTarget(issue.field_target, entities, issues) : null;
         }

@@ -75,6 +75,8 @@ const STATEMENTS: readonly [number: number, stated: StatedPatch, nothing?: State
     [INFINITY, { infinity: { stock: [{ item: itemRef('iron-plate', 'rare'), count: 7 }], remove_unfiltered_items: true } }, { infinity: { stock: [], remove_unfiltered_items: false } }],
     [REQUESTER, { requests: [itemRef('iron-plate'), itemRef('copper-plate', 'epic')] }, { requests: [] }],
     [SILO, { remove_cargo: true }, { remove_cargo: false }],
+    [SILO, { recipe_quality: 'rare' }],
+    [SILO, { use_transitional_requests: true }],
     [ENTRANCE, { output_end: 'shut' }],
 ];
 
@@ -307,4 +309,20 @@ it('keeps the same object for an entity that an edit did not change', () => {
     const before = editorEntitiesOf(form._layout!.build, form);
     const after = editorEntitiesOf(made(form._layout!.build, stateEdit([before[0].entity_number], { productivity: 5 })), form);
     expect(after.filter((entity, index) => entity !== before[index]).map(({ entity_number }) => entity_number)).toEqual([before[0].entity_number]);
+});
+
+it('flags finite chests taken from with no supply and omits supplied, requester, and stocked ones', () => {
+    const build = made(empty(), placeEntities([
+        at('steel-chest', 1.5, -0.5), // 1: unsupplied buffer chest
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2: takes from 1 into 3
+        at('assembling-machine-3', 1.5, 2.5), // 3: iron-gear-wheel
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 4: takes from 3 into 5
+        at('steel-chest', 1.5, 5.5), // 5: output chest (nothing takes from it)
+    ]), stateEdit([3], { recipe: recipeRef('iron-gear-wheel') }));
+    const { facts } = seen(build);
+    expect(facts.unsupplied_chests.has(1)).toBe(true);
+    expect(facts.unsupplied_chests.has(5)).toBe(false);
+    // Switching to a requester chest with iron-plate removes it from unsupplied_chests
+    const supplied = seen(made(build, stateEdit([1], { prototype: 'requester-chest', requests: [itemRef('iron-plate')] })));
+    expect(supplied.facts.unsupplied_chests.has(1)).toBe(false);
 });

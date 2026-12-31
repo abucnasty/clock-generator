@@ -21,10 +21,11 @@ interface ChestFilterSlotSelectorProps {
     quantity_label?: string;
     can_add_more?: boolean;
     show_quantity?: boolean;
+    group_aria_label?: string;
 }
 
 export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, onRemoveFilter,
-    max_slots = 10, quantity_label = 'Count', can_add_more = true, show_quantity = true,
+    max_slots = 10, quantity_label = 'Count', can_add_more = true, show_quantity = true, group_aria_label = 'Chest filters',
 }: ChestFilterSlotSelectorProps) {
     const { itemLabel } = useGameNames();
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
@@ -33,7 +34,7 @@ export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, o
     const slots = Math.min(max_slots, filters.length + (can_add_more && !has_empty_slot ? 1 : 0));
     const remove = (index: number) => clear(() => onRemoveFilter(index), Math.min(index, Math.max(0, filters.length - 2)));
     return <>
-        <Box role="group" aria-label="Chest filters" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, minWidth: 0 }}>
+        <Box role="group" aria-label={group_aria_label} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, minWidth: 0 }}>
             {Array.from({ length: slots }, (_, index) => {
                 const filter = filters[index];
                 const label = filter?.item_name ? `Filter ${index + 1}: ${itemLabel(filter.item_name)}${show_quantity ? ` (${filter.quantity})` : ''}` : `Configure filter ${index + 1}`;
