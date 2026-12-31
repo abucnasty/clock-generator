@@ -9,6 +9,7 @@ import { chestAsModelled } from "../../config/modelled-chest";
 import { BeltConfig, ChestConfig, Config } from "../../config/schema";
 import { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../../config";
 import { FactorioDataService } from "../../data";
+import { ProductivityPercent } from "../../data-types/productivity-percent";
 import { Lane, lanesOf } from "../belt/belt";
 import { BeltSpeed } from "../belt/belt-speed";
 import { BeltStackSize } from "../belt/belt-stack-size";
@@ -106,16 +107,17 @@ export function machineTraitsOf(config: MachineConfiguration, target?: ItemRef):
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(config.crafting_speed, recipe.energy_required);
     const inputs = recipe.raw.ingredients.map(ingredient => machineInputOf(ingredient, config.crafting_speed, recipe.energy_required, overload_multiplier));
     const crafting_rate = machineCraftingRate(recipe, config.crafting_speed);
-    const main = mainProductOf(recipe, crafting_rate, config.productivity);
+    const productivity = ProductivityPercent.of(config.productivity);
+    const main = mainProductOf(recipe, crafting_rate, productivity);
     const recipe_selection = recipeSelectionOf(prototype?.type ?? null);
     // every burner burns fuel from its energy source (energy.ts modelledBurnerOf)
     const energy = machineEnergy(prototype, config, recipe.energy_required);
     const outputs = recipe.outputs.map(output => output.name);
-    const yield_trait = machineYield(recipe, crafting_rate, config.productivity);
+    const yield_trait = machineYield(recipe, crafting_rate, productivity);
     return {
         kind: "machine",
         entity: EntityId.forMachine(config.id).id,
-        production: machineProduction(config, prototype?.type ?? null, recipe, crafting_rate, inputs, main.production_rate,
+        production: machineProduction(config, prototype?.type ?? null, recipe, crafting_rate, productivity, inputs, main.production_rate,
             ingredientsStopAt(recipe_selection, recipe, overload_multiplier, machinePlacesResults(config))),
         yield: yield_trait,
         input_limits: machineInputLimits(overload_multiplier, inputs, energy.fuel),
@@ -156,7 +158,7 @@ function drillTraitsOf(config: MiningDrillConfig, machines: ReadonlyMap<number, 
         kind: "drill",
         entity: EntityId.forDrill(config.id).id,
         production: drillProduction(config, spec, resource, crafting_rate),
-        yield: drillYield(item, crafting_rate, config.productivity),
+        yield: drillYield(item, crafting_rate, ProductivityPercent.of(config.productivity)),
         placement,
         energy: drillEnergy(spec),
     };

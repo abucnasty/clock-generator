@@ -5,9 +5,8 @@ import { FactorioDataService, Item, MiningDrillSpec, Resource } from "../../data
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 import { CraftingRate } from "../machine/traits";
-import { MiningProductivity } from "./mining-productivity";
 import { fraction } from "../../data-types/fraction";
-import { Percentage } from "../../data-types";
+import { ProductivityPercent } from "../../data-types/productivity-percent";
 import { ProductionRate } from "../machine";
 
 export interface MiningDrillMetadata {
@@ -26,13 +25,13 @@ interface MiningDrillOutput {
     sink_id: EntityId
 }
 
-export interface MiningDrill extends Entity, MiningProductivity, MiningDrillOutput {
+export interface MiningDrill extends Entity, MiningDrillOutput {
     meta: MiningDrillMetadata
     stop_margin?: number
 }
 
 function create(args: {
-    productivity: Percentage,
+    productivity: ProductivityPercent,
     id: number,
     type: MiningDrillType,
     resource: Resource,
@@ -44,7 +43,6 @@ function create(args: {
     stop_margin?: number
 }): MiningDrill {
     return {
-        productivity: args.productivity,
         entity_id: EntityId.forDrill(args.id),
         meta: {
             type: args.type,
@@ -54,7 +52,7 @@ function create(args: {
         crafting_rate: args.crafting_rate,
         production_rate: args.production_rate,
         mining_step: args.mining_step,
-        bonus_step: args.mining_step * args.productivity.normalized,
+        bonus_step: args.mining_step * args.productivity.ratio,
         sink_id: args.sink_id,
         ...(args.stop_margin !== undefined && { stop_margin: args.stop_margin })
     }
@@ -106,9 +104,9 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
         config.speed_bonus,
     )
 
-    const productivity = new Percentage(config.productivity)
+    const productivity = ProductivityPercent.of(config.productivity)
     const item = itemRef(resource.minable.result, config.mined_item_name.quality);
-    const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, fraction(1).add(fraction(config.productivity).divide(100)))
+    const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, productivity.factor)
 
     return create({
         productivity,

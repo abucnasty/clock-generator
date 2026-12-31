@@ -2643,6 +2643,30 @@ if (part === 'main') describe('the lane roles query', () => {
     });
 });
 
+if (part === 'main') describe('a draft with a negative productivity on one of its machines', () => {
+    // machines 1, 2, 4 and 5 make grenades at 8.8 a second each, and machine 3 makes their iron plates; machine 4 is at -10 %
+    const draft = () => {
+        const config = JSON.parse(grenadeSample) as Config;
+        config.machines.find(machine => machine.id === 4)!.productivity = -10;
+        return config;
+    };
+
+    it('keeps the roles of the lanes', async () => {
+        expect(await ask({ kind: 'lane-roles', config: draft() }))
+            .toMatchObject([{ belt_id: 1, lane: 1, role: 'output' }, { belt_id: 1, lane: 2, role: 'output' }]);
+    });
+
+    it('keeps the rates of every machine at the setpoint', async () => {
+        const rates = await ask({ kind: 'machine-target-rates', config: draft() });
+        // 240 a second for 7 copies is 34.29 of the 34.32 that the machines of one copy make
+        expect(rates.map(rate => [rate.machine_id, Number(rate.crafting_share.toFixed(3))])).toEqual([[1, 0.999], [2, 0.999], [3, 0.783], [4, 0.999], [5, 0.999]]);
+    });
+
+    it('counts that machine in the most of the setpoint', async () => {
+        expect((await ask({ kind: 'target-rate-max', config: draft() }))?.per_copy_per_second).toBeCloseTo(3 * 8.8 + 0.9 * 8.8, 1);
+    });
+});
+
 if (part === 'main') describe('the engine\'s refusals reach the user at Check', () => {
     // the engine names the lane by its number and its belt's (errors.ts describeLanes); its texts are not this page's to change
     it('refuses a supply rate under what the copies take from a shared lane, with the engine\'s message', async () => {
