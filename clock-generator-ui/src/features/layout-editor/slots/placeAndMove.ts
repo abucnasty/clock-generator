@@ -1,5 +1,6 @@
 import type { Editor, EditorKey, EditorPart } from '../editorPart';
 import { GROUP_TOOLS } from '../placing/groupTool';
+import { takeLike } from '../placing/like';
 import { PALETTE } from '../placing/palette';
 import { pointerOn } from '../placing/pointerPlace';
 import { PointerWatch } from '../placing/PointerWatch';
@@ -25,6 +26,8 @@ const pick = (editor: Editor) => {
     if (under === undefined && editor.selection.size === 0) return false;
     // Copy takes what is selected
     if (under !== undefined) editor.select([under.entity_number]);
+    // a belt is drawn on, and what fits onto it is placed
+    if (under !== undefined && takeLike(editor, under, PALETTE)) return;
     editor.takeTool('copy');
 };
 
