@@ -21,7 +21,8 @@ export const isSamePlaces = (before: Shown, now: Shown): boolean => before.entit
 /**
  * The stated ends of lanes that count for a tile where they did not count before: a stated end goes for the whole belt. Before
  * is what the same entity had, or else the belts that stood in its place, in any of `before`. A belt of which nothing stood
- * there before, as a copy, only brings its own statement along. `placed` are the new entities.
+ * there before, as a copy, only brings its own statement along, and one that
+ * only got longer before its last tile still ends as stated. `placed` are the new entities.
  */
 export function joinedEnds(before: readonly Shown[], now: Shown, placed: ReadonlySet<number>): JoinedEnd[] {
     /** The entities that a tile of a belt was before */
@@ -43,7 +44,7 @@ export function joinedEnds(before: readonly Shown[], now: Shown, placed: Readonl
             .flat().some(item => item.kind === 'piece' && item.piece.entity_number !== number && all.includes(item.piece.entity_number));
     });
     const belts = new Set(now.entities.flatMap(entity => now.facts.beltOf(entity) ?? []));
-    return [...belts].flatMap(belt => belt.lanes.flatMap(({ lane, stated: { lane_end = [] } }) => lane_end.flatMap(({ value, tiles: on }): JoinedEnd[] => {
+    return [...belts].flatMap(belt => belt.lanes.flatMap(({ lane, stated: { lane_end = [] } }) => lane_end.flatMap(({ value }): JoinedEnd[] => {
         const had = (number: number) => before.some(shown => {
             const former = formerOf(shown, number);
             return former.length > 0 && former.every(entity => shown.facts.beltOf(entity)?.lanes[lane - 1].stated.lane_end?.some(one => one.value === value));
@@ -51,8 +52,8 @@ export function joinedEnds(before: readonly Shown[], now: Shown, placed: Readonl
         const stood = (number: number) => before.some(shown => formerOf(shown, number).length > 0);
         const joined = belt.tiles.filter(number => !had(number));
         if (joined.length === 0 || !belt.tiles.some(stood)) return [];
-        // new pieces before the stated end of a belt, whose last tile a new one took the place of, leave that end where it was
-        if (on.some(number => placed.has(number)) && !joined.some(stood) && hasLast(belt.tiles.filter(had), belt)) return [];
+        // a belt that only got longer before its last tile still ends where the user said how it ends
+        if (!joined.some(stood) && hasLast(belt.tiles.filter(had), belt)) return [];
         return [{ lane, value, belt }];
     })));
 }

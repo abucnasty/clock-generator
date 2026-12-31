@@ -1357,6 +1357,38 @@ it('tells once of a stated end that counts for a belt that it did not count for 
     await told(0);
 });
 
+it('tells nothing of a stated end where a belt only gets longer before it, and tells it where the belt goes on past it', async () => {
+    const row = (y: number, ...xs: number[]) => xs.map(x => ({ name: BELT, position: { x: x - 5.5, y }, direction: 4 }));
+    const rows = [7.5, 9.5, 13.5, 15.5, 17.5];
+    const now = await openBuild(pasteOf([...BESIDE, ...rows.flatMap(y => row(y, 2, 3)), ...row(11.5, 3, 4), { name: 'steel-chest', position: { x: -4.5, y: 11.5 } }]));
+    const numberAt = (x: number, y: number) => now().entities.find(({ placed: { position } }) => position.x === x - 5.5 && position.y === y)!.entity_number;
+    for (const [x, y] of [...rows.map(y => [3, y]), [4, 11.5]]) await act(async () => { now().edit(setBeltAdditions(numberAt(x, y), { lane_2: { lane_end: 'dead_end' } })); });
+    await isRead();
+    const endsAt = (x: number, y: number) => now().facts.beltOf(now().entityOf(numberAt(x, y))!)?.lanes[1].stated.lane_end?.map(({ value }) => value);
+    await act(async () => { now().takeTool(`place:${BELT}`); });
+    const drag = async (y: number, from: number, to: number) => { await clickPicture(now(), [from - 5.5, y], [to - 5.5, y]); };
+    // up to the belt, onto it, below a chest up to it, and away from it
+    for (const [y, from, to, first] of [[7.5, 0, 1, 0], [9.5, 0, 2, 0], [11.5, 0, 2, 0]]) {
+        await drag(y, from, to);
+        await waitFor(() => expect(endsAt(first, y)).toEqual(['dead_end']), SLOW);
+        expect(message()).toBe('');
+    }
+    await drag(13.5, 1, 0);
+    await waitFor(() => expect(now().facts.beltOf(now().entityOf(numberAt(0, 13.5))!)).not.toBeNull(), SLOW);
+    expect(endsAt(0, 13.5)).toBeUndefined();
+    expect(message()).toBe('');
+    // past the end, and over the whole belt the other way, which then ends at the other side
+    const told = async () => {
+        await waitFor(() => expect(message()).toContain('The end of lane 2 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+        await click(screen.getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(message()).toBe(''), SLOW);
+    };
+    await drag(15.5, 4, 5);
+    await told();
+    await drag(17.5, 3, 0);
+    await told();
+});
+
 it('takes a belt with Q to draw another one like it, turns it both ways, and reverses and removes a whole belt', async () => {
     const now = await openBuild(pasteOf([...BESIDE, ...DRAWN]));
     await act(async () => { now().edit(setValues([12], { quality: 'rare' })); });
