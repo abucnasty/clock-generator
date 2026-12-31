@@ -11,7 +11,7 @@ import { kindOf } from "../../src/entities/record/kinds";
 import { isCircuitWire } from "../../src/import/decode";
 import { at, DATA, type RawEntity } from "./layout-builds";
 
-const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
+export const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 
 export interface SampleEntity { file: string; raw: RawEntity; wired: boolean }
 
