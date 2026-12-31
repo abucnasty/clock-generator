@@ -68,16 +68,11 @@
     },
     "generated-three-copies": {
       "recorded": {
-        "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-        "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-three-copies.json.zst.",
-        "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7",
-        "clock_basis": "capture",
-        "capture": {
-          "validation_pr": 1173,
-          "control_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-          "harness_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-          "game_version": "2.1.24"
-        }
+        "commit": "61b10fafca4b31187f8543732b4e96b29e8a80d4",
+        "frozen_head": "61b10fafca4b31187f8543732b4e96b29e8a80d4",
+        "note": "Recorded twice from the backpressure start under the trailing-minute protocol, in Factorio 2.1.24.",
+        "clock_sha256": "8729258b16f960db7f1aeac975b2850df4f0267337566e0aaa5c2165f2808880",
+        "clock_basis": "capture"
       },
       "native": {
         "protocol": "trailing-minute",
@@ -99,8 +94,8 @@
             "ticks": 3600,
             "items": 14400,
             "expected": 14400,
-            "stock_start": 21,
-            "stock_end": 21,
+            "stock_start": 42,
+            "stock_end": 42,
             "net": 14400
           }
         },
@@ -108,23 +103,23 @@
           {
             "kind": "cut iron-ore",
             "start": 10800,
-            "drop": 10922,
-            "release": 10922,
-            "recovered": 15340
+            "drop": 10939,
+            "release": 10939,
+            "recovered": 15305
           },
           {
             "kind": "block output",
-            "start": 15340,
-            "drop": 15363,
-            "release": 15363,
-            "recovered": 15376
+            "start": 15305,
+            "drop": 15337,
+            "release": 15337,
+            "recovered": 15377
           },
           {
             "kind": "cut electronic-circuit",
-            "start": 15376,
-            "drop": 15442,
-            "release": 15442,
-            "recovered": 19423
+            "start": 15377,
+            "drop": 15443,
+            "release": 15443,
+            "recovered": 19368
           }
         ],
         "stock": {
@@ -133,33 +128,28 @@
           "holds": true
         },
         "result": "holds",
-        "ended": 19423
+        "ended": 19368
       },
       "generation": {
         "period": 72,
         "expected": 288,
         "verdict": "stable",
         "selection": {
-          "id": "coordinated_sources",
+          "id": "round_robin_polling_swings_6",
           "holds": true,
           "rate": 240,
           "supply": "backed_up"
         },
-        "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7"
+        "clock_sha256": "8729258b16f960db7f1aeac975b2850df4f0267337566e0aaa5c2165f2808880"
       }
     },
     "generated-backed-up-one-copy": {
       "recorded": {
-        "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-        "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-backed-up-one-copy.json.zst.",
-        "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985",
-        "clock_basis": "capture",
-        "capture": {
-          "validation_pr": 1173,
-          "control_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-          "harness_head": "832813b00c75412b474f112cc31d0624cf0ab153",
-          "game_version": "2.1.24"
-        }
+        "commit": "61b10fafca4b31187f8543732b4e96b29e8a80d4",
+        "frozen_head": "61b10fafca4b31187f8543732b4e96b29e8a80d4",
+        "note": "Recorded twice on the one-copy scaffold under the trailing-minute protocol, in Factorio 2.1.24.",
+        "clock_sha256": "8729258b16f960db7f1aeac975b2850df4f0267337566e0aaa5c2165f2808880",
+        "clock_basis": "capture"
       },
       "native": {
         "protocol": "trailing-minute",
@@ -181,8 +171,8 @@
             "ticks": 3600,
             "items": 4800,
             "expected": 4800,
-            "stock_start": 9,
-            "stock_end": 9,
+            "stock_start": 12,
+            "stock_end": 12,
             "net": 4800
           }
         },
@@ -190,32 +180,32 @@
           {
             "kind": "cut iron-ore",
             "start": 10800,
-            "drop": 11013,
-            "release": 11013,
-            "recovered": 14795
+            "drop": 10900,
+            "release": 10900,
+            "recovered": 14650
           },
           {
             "kind": "block output",
-            "start": 14795,
-            "drop": 14856,
-            "release": 14856,
-            "recovered": 14879
+            "start": 14650,
+            "drop": 14711,
+            "release": 14711,
+            "recovered": 14734
           },
           {
             "kind": "cut electronic-circuit",
-            "start": 14879,
-            "drop": 14921,
-            "release": 14921,
-            "recovered": 15475
+            "start": 14734,
+            "drop": 14776,
+            "release": 14776,
+            "recovered": 18446
           }
         ],
         "stock": {
           "lowest": 0,
-          "end": 48,
+          "end": 16,
           "holds": true
         },
         "result": "holds",
-        "ended": 15475
+        "ended": 18446
       },
       "generation": {
         "period": 72,
@@ -227,7 +217,7 @@
           "rate": 240,
           "supply": "backed_up"
         },
-        "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985"
+        "clock_sha256": "8729258b16f960db7f1aeac975b2850df4f0267337566e0aaa5c2165f2808880"
       }
     }
   }

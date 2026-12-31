@@ -1,0 +1,163 @@
+{
+  "meaning": "Superseded native recordings of the inserter crafting 240 shared signal clock cases, oldest first for each case. Current recordings are in inserter-crafting-240-shared-signal-clock-controls.json.",
+  "cases": {
+    "generated-three-copies": [
+      {
+        "recorded": {
+          "commit": "832813b00c75412b474f112cc31d0624cf0ab153",
+          "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
+          "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-three-copies.json.zst (Factorio 2.1.24).",
+          "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 240,
+          "period": 72,
+          "window": 3600,
+          "expected": 14400,
+          "steady": 7200,
+          "baseline": {
+            "ticks": 3600,
+            "total": 14400,
+            "expected": 14400,
+            "min": 14400,
+            "max": 14400,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 14400,
+              "expected": 14400,
+              "stock_start": 21,
+              "stock_end": 21,
+              "net": 14400
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-ore",
+              "start": 10800,
+              "drop": 10922,
+              "release": 10922,
+              "recovered": 15340
+            },
+            {
+              "kind": "block output",
+              "start": 15340,
+              "drop": 15363,
+              "release": 15363,
+              "recovered": 15376
+            },
+            {
+              "kind": "cut electronic-circuit",
+              "start": 15376,
+              "drop": 15442,
+              "release": 15442,
+              "recovered": 19423
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 48,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 19423
+        },
+        "generation": {
+          "period": 72,
+          "expected": 288,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 240,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7"
+        }
+      }
+    ],
+    "generated-backed-up-one-copy": [
+      {
+        "recorded": {
+          "commit": "832813b00c75412b474f112cc31d0624cf0ab153",
+          "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
+          "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-backed-up-one-copy.json.zst (Factorio 2.1.24).",
+          "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 72,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7200,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4800,
+            "expected": 4800,
+            "min": 4800,
+            "max": 4800,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 4800,
+              "expected": 4800,
+              "stock_start": 9,
+              "stock_end": 9,
+              "net": 4800
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut iron-ore",
+              "start": 10800,
+              "drop": 11013,
+              "release": 11013,
+              "recovered": 14795
+            },
+            {
+              "kind": "block output",
+              "start": 14795,
+              "drop": 14856,
+              "release": 14856,
+              "recovered": 14879
+            },
+            {
+              "kind": "cut electronic-circuit",
+              "start": 14879,
+              "drop": 14921,
+              "release": 14921,
+              "recovered": 15475
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 48,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 15475
+        },
+        "generation": {
+          "period": 72,
+          "expected": 96,
+          "verdict": "stable",
+          "selection": {
+            "id": "round_robin_polling_swings_6",
+            "holds": true,
+            "rate": 240,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985"
+        }
+      }
+    ]
+  }
+}
