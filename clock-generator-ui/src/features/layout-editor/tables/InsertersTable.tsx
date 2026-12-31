@@ -41,7 +41,9 @@ function Moved({ row }: { row: InserterRow }) {
     </Box>;
 }
 
-function InserterDetails({ entity: { row } }: { entity: Inserter }) {
+function InserterDetails({ entity }: { entity: Inserter }) {
+    const { facts } = useBuildEditor();
+    const { row } = entity;
     const { itemLabel } = useGameNames();
     const { belts } = useReadBuild();
     const ruleFacts = useRuleFacts('inserter');
@@ -50,15 +52,21 @@ function InserterDetails({ entity: { row } }: { entity: Inserter }) {
     const labels = inserterTimingLabels(row, itemLabel);
     const lanes = nearLaneItems(source, belts);
     const near = lanes?.[(source.near_lane ?? 1) - 1];
+    const resolved_hand = resolvedFieldOf(entity, facts, 'override_stack_size');
+    const hand_shown = resolved_hand.value === null ? handText(row) : String(resolved_hand.value);
+    const resolved_front = resolvedFieldOf(entity, facts, 'front_end_supply');
+    const front_shown = resolved_front.is_stated ? (resolved_front.value ?? undefined) : (source.type === 'belt' ? source.front_end_supply : undefined);
+    const resolved_enable = resolvedFieldOf(entity, facts, 'enable_control');
+    const rule_row = resolved_enable.value ? { ...row, overrides: { ...row.overrides, enable_control: resolved_enable.value } } : { ...row, overrides: undefined };
     return <Facts facts={[
         ['Type', `${labels.type}, ${row.prototype === undefined ? 'automatic' : 'explicit'}`],
         ['Quality', `${labels.quality}, ${row.quality === undefined ? 'automatic' : 'explicit'}`],
         source.type === 'belt' && ['Picks up from', pickupTypeLabel(pickupTypeOf(source), unsupportedPickupOf(source))],
-        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', source.front_end_supply ? FRONT_END_SUPPLY_LABELS[source.front_end_supply] : 'Not set'],
+        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', front_shown ? FRONT_END_SUPPLY_LABELS[front_shown] : 'Not set'],
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${handText(row)}, ${row.stack_size === undefined ? 'automatic' : 'explicit'}`],
-        ...ruleFacts(row),
+        ['Hand size', `${hand_shown}, ${resolved_hand.is_stated ? 'explicit' : 'automatic'}`],
+        ...ruleFacts(rule_row),
     ]} />;
 }
 

@@ -501,5 +501,29 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             calculated: { kind: 'none' },
             state: null,
         });
+
+        // Changing a turbo belt line to express with stack_size: 2 stated drops old calculated 4 and used state
+        const turbo_with_stack = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate'), stack_size: 2 }, lane_2: { item: null } }),
+        ));
+        const belt_before = turbo_with_stack.entities.find(e => e.entity_number === setup.belt)!;
+        expect(resolvedFieldOf(belt_before, turbo_with_stack.facts, 'stack_size', 1)).toEqual({
+            is_stated: true,
+            value: 2,
+            calculated: { kind: 'calculated', value: 4 },
+            state: 'used',
+        });
+        const changed_belt = applyEdits(turbo_with_stack.build, stateEdit([setup.belt], { prototype: 'express-transport-belt' }));
+        const stale_belt_form = layoutForm(changed_belt, turbo_with_stack.read);
+        const stale_belt_entities = editorEntitiesOf(changed_belt, stale_belt_form, turbo_with_stack.facts.read_entity_type_of);
+        const stale_belt = stale_belt_entities.find(e => e.entity_number === setup.belt)!;
+        expect(resolvedFieldOf(stale_belt, turbo_with_stack.facts, 'stack_size', 1)).toEqual({
+            is_stated: true,
+            value: 2,
+            calculated: { kind: 'none' },
+            state: null,
+        });
     });
 });

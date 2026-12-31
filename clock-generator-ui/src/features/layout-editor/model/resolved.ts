@@ -72,7 +72,7 @@ type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial
 type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'held_back_belts' | 'read_entity_type_of' | 'inserter_hands'>>;
 
 /** True when the last read had a different entity prototype at this entity number (reused highest number or type change). */
-const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
+export const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
     const prev = facts.read_entity_type_of?.get(entity.entity_number);
     return prev !== undefined && prev !== entity.prototype;
 };
@@ -278,9 +278,10 @@ export function resolvedFieldOf(
     if (field === 'flow_direction') {
         const belt = entity.kind === 'belt' ? facts.beltOf(entity) : null;
         const values = belt?.flow_direction ?? [];
+        const stale_type = hasStaleReadType(entity, facts);
         const line = facts.belt_line_of.get(entity.entity_number);
-        const entry = facts.stated_map.get(beltStatedKey(line, entity.entity_number));
-        const belt_row = entity.kind === 'belt' ? entityRowOf(entity, facts) as BeltFormData | null : null;
+        const entry = stale_type ? undefined : facts.stated_map.get(beltStatedKey(line, entity.entity_number));
+        const belt_row = !stale_type && entity.kind === 'belt' ? entityRowOf(entity, facts) as BeltFormData | null : null;
         const row_result: RowLookupResult<unknown> = belt_row === null ? { found: false } : { found: true, value: belt_row.flow_direction ?? null };
         if (values.length > 1) {
             return { value: null, calculated: NONE_CALCULATED, is_stated: true, state: 'waiting' };
@@ -291,9 +292,10 @@ export function resolvedFieldOf(
         const lane_field = field as ResolvedLaneField;
         const belt = entity.kind === 'belt' ? facts.beltOf(entity) : null;
         const values = belt?.lanes[lane - 1].stated[lane_field] ?? [];
+        const stale_type = hasStaleReadType(entity, facts);
         const line = facts.belt_line_of.get(entity.entity_number);
-        const entry = facts.stated_map.get(laneStatedKey(line, entity.entity_number, lane, lane_field));
-        const row_result = laneRowValueOf(entity, facts, lane_field, lane);
+        const entry = stale_type ? undefined : facts.stated_map.get(laneStatedKey(line, entity.entity_number, lane, lane_field));
+        const row_result = stale_type ? { found: false as const } : laneRowValueOf(entity, facts, lane_field, lane);
         if (values.length > 1) {
             return { value: null, calculated: NONE_CALCULATED, is_stated: true, state: 'waiting' };
         }

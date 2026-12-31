@@ -1320,3 +1320,105 @@ it('shows calculated hand for stored override_stack_size 0, keeps ground bulk in
         worker = prevWorker;
     }
 });
+
+it('shows drill productivity in scene, keeps expanded rows and belt labels aligned during deferred edits, and drops stale corner on prototype replacement', async () => {
+    const build = cableBuild();
+    const now = await openBuild(build);
+    const boxItemOf = (entity_number: number) => {
+        const item = now().scene.items.find(it => it.key === `entity:${entity_number}`);
+        return item?.kind === 'box' ? item.box : undefined;
+    };
+
+    // 1. Drill productivity override (30% over calculated 20%) shows in final Picture scene and resets to 20
+    const drillBuild = editInOneStep([
+        placeEntities([
+            { name: 'electric-mining-drill', position: { x: 50.5, y: 1.5 }, direction: 8 },
+            { name: 'steel-chest', position: { x: 50.5, y: 3.5 } },
+            { name: 'stack-inserter', position: { x: 50.5, y: 4.5 }, direction: 0 },
+            { name: 'steel-furnace', position: { x: 51, y: 6 } },
+        ]),
+    ]);
+    await act(async () => { now().edit(drillBuild); });
+    const drill_num = now().entities.find(e => e.prototype === 'electric-mining-drill')!.entity_number;
+    await act(async () => { now().edit(setEntityAdditions([drill_num], { ore: itemRef('iron-ore'), productivity: 30 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(boxItemOf(drill_num)?.productivity).toBe(30);
+    await act(async () => { now().edit(setEntityAdditions([drill_num], { productivity: undefined })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(boxItemOf(drill_num)?.productivity).toBe(20);
+
+    // 2. Deferred edit on inserter hand (2 -> 4) keeps List column and expanded Hand size detail aligned;
+    //    deferred edit on inserter Enabled keeps expanded rule aligned;
+    //    deferred edit on belt lane 1 stack (2 -> 3) keeps Picture line stacks, List cell, and expanded BeltDetails aligned.
+    const live_ins = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
+    const live_belt = now().entities.find(e => e.kind === 'belt' && e.row !== null && e.row.lanes.some(l => l.ingredient !== null))!;
+    const belt_line = now().scene.lines.get(now().facts.beltOf(live_belt)!.line)!;
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([live_ins.entity_number], { override_stack_size: 2 }),
+            setEntityAdditions([live_belt.entity_number], {}),
+        ]));
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const prevBefore = beforeRead;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    beforeRead = async () => { await gate; };
+    try {
+        await act(async () => {
+            now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
+            now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
+            now().edit(open => {
+                const updated = open.entities.map(e => e.entity_number === belt_line.first
+                    ? { ...e, lanes: { ...(e as { lanes?: Record<number, Record<string, unknown>> }).lanes, 1: { ...((e as { lanes?: Record<number, Record<string, unknown>> }).lanes?.[1] ?? {}), stack_size: 3 } } }
+                    : e);
+                return editedTo({ ...open, entities: updated });
+            });
+        });
+        expect(now().scene.lines.get(belt_line.first)?.stacks?.[0]).toBe(3);
+
+        await clickView('List');
+        await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+        const ins_table = screen.getByRole('table', { name: 'Inserters' });
+        await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
+        expect(ins_table.textContent).toContain('4, explicit');
+        expect(ins_table.textContent).toContain('Always');
+
+        await click(screen.getByRole('button', { name: /^Belts \(/ }));
+        const belt_table = screen.getByRole('table', { name: 'Belts' });
+        expect(belt_table.textContent).toContain('×3');
+        await click(within(belt_table).getAllByRole('button', { name: /^Details of Belt/ })[0]);
+        expect(belt_table.textContent).toContain('Stack size');
+        await clickView('Layout');
+    } finally {
+        release();
+        beforeRead = prevBefore;
+    }
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // 3. Replacing highest-numbered assembler with electric furnace while read is held back drops stale corner icon
+    await act(async () => {
+        now().edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 65.5, y: 1.5 }, recipe: 'iron-gear-wheel' }]));
+    });
+    const high_asm = Math.max(...now().entities.map(e => e.entity_number));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(boxItemOf(high_asm)?.corner).toBeDefined();
+
+    const prevBefore2 = beforeRead;
+    let release2!: () => void;
+    const gate2 = new Promise<void>(resolve => { release2 = resolve; });
+    beforeRead = async () => { await gate2; };
+    try {
+        await act(async () => {
+            now().edit(editInOneStep([
+                removeEntities([high_asm]),
+                placeEntities([{ name: 'electric-furnace', position: { x: 65.5, y: 1.5 } }]),
+            ]));
+        });
+        expect(boxItemOf(high_asm)?.corner).toBeUndefined();
+    } finally {
+        release2();
+        beforeRead = prevBefore2;
+    }
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+});

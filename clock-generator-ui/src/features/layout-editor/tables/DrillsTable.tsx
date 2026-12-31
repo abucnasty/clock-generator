@@ -5,6 +5,7 @@ import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { speedBonusPercent } from '@/utils/drillsSection';
+import { MIN_DRILL_SPEED_BONUS } from '../drills/drillState';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
 import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
@@ -22,14 +23,18 @@ const bonusText = (speed_bonus: number) => percentText(speedBonusPercent(speed_b
 const summaryOf = (transfers: ReturnType<typeof useConfigurationState>['output_transfers'], id: number) =>
     transfers?.find(({ source }) => source.type === 'drill' && source.id === id) ?? null;
 
-function DrillDetails({ entity: { row } }: { entity: Drill }) {
+function DrillDetails({ entity }: { entity: Drill }) {
+    const { facts } = useBuildEditor();
+    const { row } = entity;
     const build = useReadBuild();
     const ruleFacts = useRuleFacts('drill');
     const selectInserter = useSelectInserter();
     const { output_transfers, output_transfers_loading } = useConfigurationState();
     if (row === null) return <Typography variant="body2">The clock leaves this drill out.</Typography>;
+    const resolved_enable = resolvedFieldOf(entity, facts, 'enable_control');
+    const rule_row = resolved_enable.value ? { ...row, overrides: { ...row.overrides, enable_control: resolved_enable.value } } : { ...row, overrides: undefined };
     return <Box sx={{ display: 'grid', gap: 2 }}>
-        <Facts facts={ruleFacts(row)} />
+        <Facts facts={ruleFacts(rule_row)} />
         <Box><OutputTransferPanel summary={summaryOf(output_transfers, row.id)} chests={build.chests} inserters={build.inserters} belts={build.belts}
             fallback_items={row.mined_item_name ? [row.mined_item_name] : []} loading={output_transfers_loading} onEditInserter={selectInserter} /></Box>
     </Box>;
@@ -60,7 +65,7 @@ export function DrillsTable() {
             if (drill.row === null) return '—';
             const resolved = resolvedFieldOf(drill, facts, 'speed_bonus');
             const value = resolved.value ?? drill.row.speed_bonus;
-            return <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(Math.max(-0.8, value))} calculated={textOr(calculatedValueOf(resolved) ?? undefined, bonusText)} />;
+            return <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(Math.max(MIN_DRILL_SPEED_BONUS, value))} calculated={textOr(calculatedValueOf(resolved) ?? undefined, bonusText)} />;
         } },
         { key: 'productivity', header: 'Productivity', align: 'right', cell: drill => {
             if (drill.row === null) return '—';

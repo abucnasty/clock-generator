@@ -17,7 +17,7 @@ import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldToo
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
-import { entityRowOf, resolvedFieldOf } from './model/resolved';
+import { entityRowOf, hasStaleReadType, resolvedFieldOf } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -79,7 +79,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const input = entitySceneInputOf({ build, read, rates, crafting_machines });
         // Overlay register numbers, resolved values, and active override marks from the single model function (O(1) per entity).
         const details = new Map(entities.map(entity => {
-            const { speed: _base_speed, productivity: _base_prod, hand: _base_hand, ...base } = input.details.get(entity.entity_number) ?? {};
+            const stale_type = hasStaleReadType(entity, facts);
+            const raw_base = stale_type ? {} : (input.details.get(entity.entity_number) ?? {});
+            const { speed: _base_speed, productivity: _base_prod, hand: _base_hand, ...base } = raw_base;
             void _base_speed;
             void _base_prod;
             void _base_hand;
@@ -91,10 +93,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             const unique_overridden = overridden.length > 0 ? [...new Set(overridden)] : undefined;
             const chest_row = entity.kind === 'chest' ? entityRowOf(entity, facts) : null;
             const has_machine_values = entity.kind === 'machine' || (chest_row !== null && chest_row.type === 'rocket-silo');
+            const has_prod_values = has_machine_values || entity.kind === 'drill';
             const speed_val = has_machine_values
                 ? resolvedFieldOf(entity, facts, 'crafting_speed').value ?? undefined
                 : undefined;
-            const prod_val = has_machine_values
+            const prod_val = has_prod_values
                 ? resolvedFieldOf(entity, facts, 'productivity').value ?? undefined
                 : undefined;
             const hand_val = entity.kind === 'inserter'
@@ -109,8 +112,16 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
                 ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base.overridden !== undefined ? { overridden: undefined } : {}),
             }];
         }));
-        return entitySceneOf({ ...input, details });
-    }, [build, read, entities, facts, rates, crafting_machines]);
+        const lines = input.lines.map(line => {
+            const first_entity = by_number.get(line.first);
+            if (first_entity === undefined || first_entity.kind !== 'belt') return line;
+            const s1 = resolvedFieldOf(first_entity, facts, 'stack_size', 1).value;
+            const s2 = resolvedFieldOf(first_entity, facts, 'stack_size', 2).value;
+            if (line.stacks === undefined && s1 === null && s2 === null) return line;
+            return { ...line, stacks: [s1, s2] as const };
+        });
+        return entitySceneOf({ ...input, details, lines });
+    }, [build, read, entities, by_number, facts, rates, crafting_machines]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it
