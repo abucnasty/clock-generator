@@ -178,3 +178,91 @@ it('keeps every picture control outside the picture surface below 900 px and res
     const wide_picture = document.querySelector<HTMLElement>('[data-layout-picture]')!;
     expect(wide_picture.querySelectorAll('[data-picture-cover]').length).toBeGreaterThan(0);
 });
+
+it('uses automatic fit on Fit below 900 px and keeps the centre point when resizing below 900 px', async () => {
+    const observers: Array<{ callback: ResizeObserverCallback; targets: Element[] }> = [];
+    vi.stubGlobal('ResizeObserver', class {
+        entry: { callback: ResizeObserverCallback; targets: Element[] };
+        constructor(callback: ResizeObserverCallback) {
+            this.entry = { callback, targets: [] };
+            observers.push(this.entry);
+        }
+        observe(target: Element) { this.entry.targets.push(target); }
+        unobserve() {}
+        disconnect() {}
+    });
+    const resizePicture = (width: number, height: number) => {
+        for (const observer of observers) {
+            for (const target of observer.targets) {
+                if (target.hasAttribute('data-route-diagram') || target.hasAttribute('data-layout-picture')) {
+                    observer.callback([{ target, contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+                }
+            }
+        }
+    };
+
+    pageWidth(844);
+    const editor = await openBuild(cableBuild());
+    await act(async () => { resizePicture(844, 338); });
+    await act(async () => { editor.now().setCamera({ x: 200, y: 120, zoom: 1.5 }); });
+
+    // Tapping Fit below 900 px returns to automatic fit (null camera), not a fixed pixel camera
+    const strip = document.querySelector<HTMLElement>('[data-picture-strip]')!;
+    await act(async () => { fireEvent.click(within(strip).getByRole('button', { name: 'Whole build' })); });
+    expect(editor.now().camera).toBeNull();
+
+    // A fixed camera keeps the same world point at the centre when turning 844 -> 390
+    const start_camera = { x: 200, y: 120, zoom: 1.5 };
+    await act(async () => { editor.now().setCamera(start_camera); });
+    const old_centre_world_x = (844 / 2 - start_camera.x) / start_camera.zoom;
+    const old_centre_world_y = (338 / 2 - start_camera.y) / start_camera.zoom;
+    await act(async () => {
+        pageWidth(390);
+        resizePicture(390, 338);
+    });
+    const next_camera = editor.now().camera!;
+    expect(next_camera).not.toBeNull();
+    expect(next_camera.zoom).toBe(start_camera.zoom);
+    expect((390 / 2 - next_camera.x) / next_camera.zoom).toBeCloseTo(old_centre_world_x, 5);
+    expect((338 / 2 - next_camera.y) / next_camera.zoom).toBeCloseTo(old_centre_world_y, 5);
+});
+
+it('scrolls the settings heading to the start when opening settings from a register row below 900 px', async () => {
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    pageWidth(390);
+    await openBuild(cableBuild());
+    const row = document.querySelector<HTMLElement>('[data-register-row]')!;
+    await act(async () => { fireEvent.click(row); });
+    const settings = document.getElementById('layout-settings');
+    expect(settings).not.toBeNull();
+    const call = scrollSpy.mock.calls.find(args => args[0]?.block !== undefined);
+    expect(call?.[0]).toEqual({ block: 'start' });
+});
+
+it('reopens settings when tapping an already-selected entity after Back at both narrow and wide widths', async () => {
+    for (const width of [390, 1280]) {
+        cleanup();
+        pageWidth(width);
+        const editor = await openBuild(cableBuild());
+        const machine = editor.now().entities.find(entity => entity.kind === 'machine')!;
+
+        // First tap opens settings
+        await act(async () => { editor.now().picture()!.select([machine.key]); });
+        expect(document.getElementById('layout-settings'), `open at ${width}px`).not.toBeNull();
+
+        // Back closes settings while keeping the entity selected
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+        expect(document.getElementById('layout-settings'), `closed at ${width}px`).toBeNull();
+        expect(editor.now().selection.has(machine.entity_number), `still selected at ${width}px`).toBe(true);
+
+        // Second tap on the same already-selected entity reopens settings
+        await act(async () => { editor.now().picture()!.select([machine.key]); });
+        expect(document.getElementById('layout-settings'), `reopened at ${width}px`).not.toBeNull();
+
+        // Tapping again while open keeps settings open and selection unchanged
+        await act(async () => { editor.now().picture()!.select([machine.key]); });
+        expect(document.getElementById('layout-settings'), `stays open at ${width}px`).not.toBeNull();
+        expect([...editor.now().selection]).toEqual([machine.entity_number]);
+    }
+});

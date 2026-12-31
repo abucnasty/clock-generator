@@ -22,6 +22,8 @@ interface LayoutEntityPictureProps {
     /** The keys of the selected entities. One that is not in the scene is not drawn */
     selection: ReadonlySet<string>;
     onSelectionChange(selection: ReadonlySet<string>): void;
+    /** Called when selecting the same non-empty selection again (for example tapping an already-selected entity) */
+    onSelectSame?(selection: ReadonlySet<string>): void;
     /** The words of an entity, as a screen reader hears it */
     labelOf(item: SceneItem): string;
     /** The tool in use; without one the user selects */
@@ -44,6 +46,8 @@ interface LayoutEntityPictureProps {
     hide_fit?: boolean;
     /** Wait for `zoom_slot` rather than floating zoom controls over the picture */
     slot_only?: boolean;
+    /** Shift a fixed camera on resize so the same world point stays centred */
+    keep_center_on_resize?: boolean;
     /** The locator is a map that moves the view and shows the selection */
     map?: boolean;
     /** Announced once after entities are removed, paired with the new focused entity (or that the build is empty) */
@@ -111,9 +115,9 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
-    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true, show_locator });
+    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true, show_locator, keep_center_on_resize });
     const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
@@ -271,6 +275,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         const { scene } = shown.current;
         const found = [...keys].flatMap(key => scene.by_key.get(key) ?? []);
         if (!sameKeys(keys, shown.current.selection)) onSelectionChange(keys);
+        else if (keys.size > 0) onSelectSame?.(keys);
         say(found.length === 0 ? 'Nothing selected' : found.length === 1 ? `${labelOf(found[0])}, selected` : `${found.length} entities selected`);
     };
     const itemsAt = (point: { x: number; y: number }) => queryRouteScene(shown.current.scene, { min_x: point.x - 1e-6, min_y: point.y - 1e-6, max_x: point.x + 1e-6, max_y: point.y + 1e-6 }).items;

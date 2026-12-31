@@ -207,7 +207,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     size="small"
                     // named in its own case: the button's capitals are only CSS, which Chrome reads into the name
                     aria-label={CHECK_TEXT.cancel}
-                    sx={{ flexShrink: 0, mt: -0.5 }}
+                    sx={{ flexShrink: 0, mt: -0.5, minHeight: { xs: 40, md: 0 } }}
                     onClick={() => {
                         cancelled_ref.current = true;
                         onCancel();

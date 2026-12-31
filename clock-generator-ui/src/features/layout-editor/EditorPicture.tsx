@@ -88,7 +88,7 @@ export function ReadStatusNotice({ sx }: { sx?: object }) {
 }
 
 /** The picture of the build with what the parts lay over it. */
-export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
+export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, reopenSettings, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
     const editor = useEditor();
     const parts = useEditorParts();
     const { layers_on } = editor;
@@ -126,9 +126,9 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         <Box ref={setFrame} data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
-            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
+            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map={!narrow} show_locator={!narrow}
-                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} removal={removal} onRemovalHandled={clearRemoval} />
+                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} keep_center_on_resize={narrow} removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
                 {!narrow && buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>

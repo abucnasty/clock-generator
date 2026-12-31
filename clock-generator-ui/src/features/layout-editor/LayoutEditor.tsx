@@ -117,7 +117,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         const previous = seen_settings.current;
         seen_settings.current = settings_key;
         if (narrow && settings_key !== null && settings_key !== previous) {
-            document.getElementById(ELEMENT_IDS.layoutSettings)?.scrollIntoView?.({ block: 'nearest' });
+            document.getElementById(ELEMENT_IDS.layoutSettings)?.scrollIntoView?.({ block: 'start' });
         }
     }, [narrow, settings_key]);
 

@@ -274,6 +274,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         selected_many,
         settings_many: settings_closed ? null : selected_many,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
+        reopenSettings: useCallback(() => setSettingsClosed(false), []),
     };
 }
 export type LayoutEditorState = ReturnType<typeof useLayoutEditor>;

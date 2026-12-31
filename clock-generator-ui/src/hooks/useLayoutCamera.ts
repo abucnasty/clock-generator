@@ -23,32 +23,58 @@ interface LayoutCameraInput {
     hold_fit?: boolean;
     /** Build and keep the minimap overview (false hides it without reserving corner space) */
     show_locator?: boolean;
+    /** Shift a fixed camera on resize so the same world point stays centred */
+    keep_center_on_resize?: boolean;
 }
 
 /** Where a picture of a build stands: its measured size, its camera with Fit, the wheel, and what lies over its corners */
-export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit = false, show_locator = true }: LayoutCameraInput) {
+export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit = false, show_locator = true, keep_center_on_resize = false }: LayoutCameraInput) {
     const [frame, setFrame] = useState<HTMLDivElement | null>(null);
     const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
     const size = useMemo(() => ({ width: measured?.width || 800, height: measured?.height || height }), [measured, height]);
+    // the camera: the owner's where it keeps one, else this view's; null is Fit
+    const [own_view, setOwnView] = useState<RouteCamera | null>(null);
+    const controlled = owned !== undefined;
+    const view = controlled ? owned : own_view;
+    const [held, setHeld] = useState<{ bounds: RouteScene['bounds']; owned: RouteCamera | null | undefined }>({ bounds: scene.bounds, owned });
+    if (controlled && owned === null && held.owned !== null) setHeld({ bounds: scene.bounds, owned });
+    else if (held.owned !== owned) setHeld({ bounds: held.bounds, owned });
+    const bounds = hold_fit ? held.bounds : scene.bounds;
+    const fit = useMemo(() => routeFitOf(bounds, size), [bounds, size]);
+    const prev_size = useRef<{ width: number; height: number } | null>(null);
+    const live = useRef({ view: view ?? null, onViewChange, keep_center_on_resize, controlled });
+    useEffect(() => {
+        live.current = { view: view ?? null, onViewChange, keep_center_on_resize, controlled };
+    });
     useEffect(() => {
         if (!frame || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(([entry]) => setMeasured({ width: entry.contentRect.width, height: entry.contentRect.height }));
+        const observer = new ResizeObserver(([entry]) => {
+            const next = { width: entry.contentRect.width, height: entry.contentRect.height };
+            if (next.width <= 0 || next.height <= 0) return;
+            const prev = prev_size.current;
+            prev_size.current = next;
+            setMeasured(next);
+            const cur = live.current;
+            if (cur.keep_center_on_resize && cur.view !== null && prev !== null && (prev.width !== next.width || prev.height !== next.height)) {
+                const recentered = {
+                    zoom: cur.view.zoom,
+                    x: cur.view.x + (next.width - prev.width) / 2,
+                    y: cur.view.y + (next.height - prev.height) / 2,
+                };
+                live.current.view = recentered;
+                cur.onViewChange?.(recentered);
+                if (!cur.controlled) setOwnView(recentered);
+            }
+        });
         observer.observe(frame);
         return () => observer.disconnect();
     }, [frame]);
 
-    // the camera: the owner's where it keeps one, else this view's; null is Fit
-    const [held_bounds, setHeldBounds] = useState(scene.bounds);
-    const bounds = hold_fit ? held_bounds : scene.bounds;
-    const fit = useMemo(() => routeFitOf(bounds, size), [bounds, size]);
-    const [own_view, setOwnView] = useState<RouteCamera | null>(null);
-    const controlled = owned !== undefined;
-    const view = controlled ? owned : own_view;
     // where nothing is placed, the origin is in the middle
     const camera = useMemo(() => view ?? fit?.camera ?? { x: size.width / 2, y: size.height / 2, zoom: 1 }, [view, fit, size]);
     const min_zoom = fit?.min_zoom ?? 0.1;
     const setView = useCallback((next: RouteCamera | null) => {
-        if (next === null) setHeldBounds(scene.bounds);
+        if (next === null) setHeld(current => ({ bounds: scene.bounds, owned: current.owned }));
         onViewChange?.(next);
         if (!controlled) setOwnView(next);
     }, [onViewChange, controlled, scene]);
