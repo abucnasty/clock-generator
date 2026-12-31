@@ -87,6 +87,15 @@ fn rejects_unsupported_drill_belt_shapes_at_the_direct_entry() {
     let mut consumed = sample.clone();
     consumed["belts"][0]["lanes"][1]["consumption_per_second"] = json!(1);
     refused(consumed, "lane_end");
+    // the whole words, which name the drill
+    let words = |key: &str, value: Value| {
+        let mut config = sample.clone();
+        config["belts"][0]["lanes"][1][key] = value;
+        let data: FactorioGameData = serde_json::from_str(DATA).unwrap();
+        parse_config(&config.to_string()).and_then(|config| build_of(&config, &data)).err().unwrap()
+    };
+    assert_eq!(words("lane_end", json!({"kind": "infinite"})), "drill:1 belt.lanes.lane_end: both lanes must have a dead end");
+    assert_eq!(words("supply_rate", json!(4)), "drill:1 belt.lanes.supply_rate: omit supply_rate on the drill-fed lane");
     let mut twice = sample.clone();
     let mut second = twice["drills"]["configs"][0].clone();
     second["id"] = json!(2);

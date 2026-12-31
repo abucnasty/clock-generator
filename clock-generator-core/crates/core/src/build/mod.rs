@@ -1734,6 +1734,8 @@ impl Build {
 #[cfg(test)]
 mod import_values_tests;
 #[cfg(test)]
+mod lane_texts_tests;
+#[cfg(test)]
 mod moving_start_tests;
 #[cfg(test)]
 mod tests {
