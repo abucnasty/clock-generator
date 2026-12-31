@@ -4,7 +4,22 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import {
+    canonicalVerificationJson,
+    estimatePrismClock,
+    ORDINARY_MODEL_VERSION,
+    PRISM_1_0_PRICES,
+    PRISM_1_0_UNPRICED_ITEMS,
+    rankFinishedList,
+    verificationDigest,
+    observeFills,
+    type FillReport,
+    type PrismClockCounts,
+    type PrismPartId,
+    type PrismUnpricedItemId,
+    type RatedClockLoss,
+    type SelectedClockCheck,
+} from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -13,6 +28,7 @@ import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
 import { newCoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import { statusOf } from '@/utils/clockSummary';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
+import { RESULTS_SCHEMA_VERSION } from '@/features/results/storage/keptResults';
 
 type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
 const probe = vi.hoisted(() => ({
@@ -1972,6 +1988,119 @@ describe('the check of the selected clock', () => {
         expect(latest().is_running).toBe(false);
         expect(latest().alternatives[0].ranking.meets_target_rate).toBe(true);
     });
+
+    it('records explicit longer_check outcomes outside assessment and ranking and reopens saved Prism data without regenerating', async () => {
+        const countsFor = (
+            priced_overrides: Partial<Record<PrismPartId, number>> = {},
+            unpriced_overrides: Partial<Record<PrismUnpricedItemId, number>> = {},
+            borrowed: PrismClockCounts['borrowed'] = [],
+            exact_priced?: PrismClockCounts['exact_priced'],
+        ): PrismClockCounts => {
+            const priced = Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>;
+            const unpriced = Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, unpriced_overrides[rule.id] ?? 0])) as Record<PrismUnpricedItemId, number>;
+            return { priced, unpriced, borrowed, start_count: 2, ...(exact_priced !== undefined && { exact_priced }) };
+        };
+        const withPrism = (id: string, wake_ups: number, counts: PrismClockCounts, with_finished = true): ClockAlternativeView => ({
+            ...selectionClock(id, wake_ups),
+            ...(with_finished && { finished: finished(wake_ups) }),
+            prism_counts: counts,
+            prism_estimate: estimatePrismClock(counts),
+        });
+
+        const store = createMemoryResultsStore();
+        vi.spyOn(storage, 'open').mockResolvedValue(store);
+        await initialize();
+        generate();
+
+        // Axiom order: fell_short (5) -> passed (10) -> unchecked (20).
+        // After fell_short fails, the planner checks passed (holds) and leaves unchecked unchecked.
+        const fell_short_counts = countsFor({ counters: 1 });
+        const passed_counts = countsFor(
+            { counters: 1, deciders: 3, switches: 240, switch_ons_at_rest: 120, wired_inserters: 2 },
+            { belt_wake_ups: 13.64, belt_wait_ticks: 21, part_hand_wait_ticks: 5 },
+            [{ part: 'output_wake_ups_other_machine', prototype: 'chemical-plant', count_per_minute: 12 }],
+        );
+        const unchecked_counts = countsFor({ counters: 1, deciders: 2, switches: 240, switch_ons_at_rest: 120, wired_inserters: 2, input_wake_ups: 244, output_wake_ups_assembling_machine: 295 });
+
+        const run_id = planSelection([
+            withPrism('fell-short', 5, fell_short_counts),
+            withPrism('passed', 10, passed_counts),
+            withPrism('unchecked', 20, unchecked_counts),
+        ]);
+        const sent = new Map<object, number>();
+
+        // 1. Live reply before check settles: all clocks must already be explicitly unchecked.
+        expect(latest().alternatives.every(clock => clock.longer_check?.answer === 'unchecked')).toBe(true);
+
+        // 2. Drive planner checks: fell_short -> holds (leaving 'unchecked' never checked).
+        expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(5);
+        expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
+
+        expect(latest().is_running).toBe(false);
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        const byId = (id: string) => latest().alternatives.find(clock => clock.id === id)!;
+        expect(byId('fell-short').longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(byId('passed').longer_check).toEqual({ answer: 'holds' });
+        expect(byId('passed').assessment.longer_run).toBeUndefined();
+        expect(byId('unchecked').longer_check).toEqual({ answer: 'unchecked' });
+        expect(byId('unchecked').assessment.longer_run).toBeUndefined();
+
+        const before_axiom = rankFinishedList(latest().alternatives, 'axiom-1-0');
+        const before_prism = rankFinishedList(latest().alternatives, 'prism-1-0');
+        const before_prism_data = structuredClone(latest().alternatives.map(clock => ({
+            id: clock.id,
+            prism_counts: clock.prism_counts,
+            prism_estimate: clock.prism_estimate,
+        })));
+        const key = latest().generated_for!.key;
+        await flush();
+
+        // Clear and reopen from storage with zero new worker requests.
+        const requests_before = workers.reduce((sum, worker) => sum + worker.requests('plan').length + worker.requests('task').length, 0);
+        call(hook => hook.clearResults());
+        expect(latest().alternatives).toEqual([]);
+        expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(true);
+        const requests_after = workers.reduce((sum, worker) => sum + worker.requests('plan').length + worker.requests('task').length, 0);
+        expect(requests_after).toBe(requests_before);
+
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().generated_for?.config).toEqual(config);
+        expect(byId('passed').finished).toEqual(finished(10));
+        expect(byId('passed').longer_check).toEqual({ answer: 'holds' });
+        expect(byId('passed').assessment.longer_run).toBeUndefined();
+        expect(byId('unchecked').longer_check).toEqual({ answer: 'unchecked' });
+        expect(byId('unchecked').assessment.longer_run).toBeUndefined();
+        expect(byId('fell-short').longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(latest().alternatives.map(clock => ({
+            id: clock.id,
+            prism_counts: clock.prism_counts,
+            prism_estimate: clock.prism_estimate,
+        }))).toEqual(before_prism_data);
+        expect(rankFinishedList(latest().alternatives, 'axiom-1-0')).toEqual(before_axiom);
+        expect(rankFinishedList(latest().alternatives, 'prism-1-0')).toEqual(before_prism);
+
+        // 3. Also verify 'none' outcome through the real planner check and reopen.
+        const unanswered_counts = countsFor({ counters: 1, input_wake_ups: 1e-14 }, {}, [], { input_wake_ups: ['1', '100000000000000'] });
+        generate();
+        const unanswered_run = planSelection([withPrism('unanswered', 8, unanswered_counts)]);
+        expect(finishCheck(unanswered_run, { answer: 'none' }, new Map())).toBe(8);
+        expect(byId('unanswered').longer_check).toEqual({ answer: 'none' });
+        expect(byId('unanswered').assessment.longer_run).toEqual({ answer: 'none' });
+        const unanswered_prism_data = structuredClone({
+            id: byId('unanswered').id,
+            prism_counts: byId('unanswered').prism_counts,
+            prism_estimate: byId('unanswered').prism_estimate,
+        });
+        await flush();
+        call(hook => hook.clearResults());
+        expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(true);
+        expect(byId('unanswered').longer_check).toEqual({ answer: 'none' });
+        expect({
+            id: byId('unanswered').id,
+            prism_counts: byId('unanswered').prism_counts,
+            prism_estimate: byId('unanswered').prism_estimate,
+        }).toEqual(unanswered_prism_data);
+    });
 });
 
 describe('the selected clock tightening task', () => {
@@ -2064,7 +2193,7 @@ describe('the selected clock tightening task', () => {
         call(hook => hook.cancel());
         expect(owner.terminate).toHaveBeenCalled();
         finishTightening(owner, run_id, { signature: 'late', alternatives: [selectionClock(winner.id, 1)] });
-        expect(latest().alternatives).toEqual([{ ...winner, planner: 'ordinary', ordinary: expect.any(Object), occurrence: expect.any(String) }]);
+        expect(latest().alternatives).toEqual([{ ...winner, planner: 'ordinary', ordinary: expect.any(Object), occurrence: expect.any(String), longer_check: { answer: 'unchecked' } }]);
         expect(latest().is_running).toBe(false);
     });
 });
@@ -2764,7 +2893,7 @@ describe('rejected reuse falls back once', () => {
         const stale_key = 'stale-key';
         const stale_store = {
             ...store,
-            entries: () => [{ format: 'ordinary/1' as const, key: stale_key, schema: 9, appVersion: APP_VERSION,
+            entries: () => [{ format: 'ordinary/1' as const, key: stale_key, schema: RESULTS_SCHEMA_VERSION, appVersion: APP_VERSION,
                 ranking_model: 'ordinary-v1', savedAt: 0, shownAt: 0, bytes: 1, stopped: false, pick: null }],
             has: (k: string) => k === stale_key,
             get: async (k: string) => k === stale_key ? {

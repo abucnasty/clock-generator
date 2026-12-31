@@ -5,8 +5,8 @@
  */
 
 import type { NotMadeClock } from 'clock-generator/browser';
-import { isKnownRankingModel } from 'clock-generator/light';
-import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/resultTypes';
+import { isKnownRankingModel, PRISM_1_0_PRICES, PRISM_1_0_UNPRICED_ITEMS, PRISM_RANKING_MODEL, type PrismClockCounts, type PrismClockEstimate, type PrismPartId, type PrismUnpricedItemId } from 'clock-generator/light';
+import type { ClockAlternativeView, GenerationAssumptions, LongerCheckOutcome } from '@/worker/resultTypes';
 import type { RunStats } from '@/utils/nerdStats';
 import { configKeyOf, type GeneratedFor } from '@/utils/resultsStaleness';
 import type { PickRule } from '../recommendedClock';
@@ -16,7 +16,7 @@ import { ordinaryListing, ordinaryPlanner, type Listing, type KeptPick } from '.
  * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
  * Kept results of another version are thrown away when the page opens.
  */
-export const RESULTS_SCHEMA_VERSION = 9;
+export const RESULTS_SCHEMA_VERSION = 10;
 export const ORDINARY_FORMAT = 'ordinary/1';
 
 /** The most generations kept, one per build */
@@ -113,11 +113,159 @@ const BYTES_PER_CHARACTER = 2;
 const BYTES_PER_HISTORY_ENTRY = 100;
 const BYTES_PER_CLOCK = 2048;
 
+const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
+const PRISM_PART_IDS = new Set<string>(PRISM_1_0_PRICES.map(rule => rule.id));
+const PRISM_UNPRICED_IDS = new Set<string>(PRISM_1_0_UNPRICED_ITEMS.map(rule => rule.id));
+const BORROWED_PART_IDS = new Set<string>(['output_wake_ups_assembling_machine', 'output_wake_ups_other_machine']);
+
+function isNonNegativeNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 && !Object.is(value, -0);
+}
+
+function isRationalTuple(value: unknown): value is readonly [string, string] {
+    return Array.isArray(value) && value.length === 2
+        && typeof value[0] === 'string' && typeof value[1] === 'string'
+        && /^(0|[1-9]\d*)$/.test(value[0]) && /^[1-9]\d*$/.test(value[1]);
+}
+
+function rationalTupleToNumber([num_str, den_str]: readonly [string, string]): number {
+    const num = BigInt(num_str);
+    const den = BigInt(den_str);
+    if (num === 0n) return 0;
+    if (num <= MAX_SAFE_BIG && den <= MAX_SAFE_BIG) return Number(num) / Number(den);
+    const shift = 60 + den.toString(2).length - num.toString(2).length;
+    const scaled = shift >= 0 ? (num << BigInt(shift)) / den : num / (den << BigInt(-shift));
+    return Number(scaled) * Math.pow(2, -shift);
+}
+
+function sameRationalTuple(a: readonly [string, string], b: readonly [string, string]): boolean {
+    return BigInt(a[0]) * BigInt(b[1]) === BigInt(b[0]) * BigInt(a[1]);
+}
+
+function isRatedLoss(value: unknown): value is Extract<LongerCheckOutcome, { answer: 'falls_short' }>['loss'] {
+    if (!value || typeof value !== 'object') return false;
+    const loss = value as Record<string, unknown>;
+    return (loss.start === 'judged' || loss.start === 'full')
+        && typeof loss.clock_tick === 'number' && Number.isFinite(loss.clock_tick)
+        && typeof loss.output_items_per_window_cycle === 'number' && Number.isFinite(loss.output_items_per_window_cycle)
+        && typeof loss.expected_output_items === 'number' && Number.isFinite(loss.expected_output_items)
+        && typeof loss.items_per_second === 'number' && Number.isFinite(loss.items_per_second)
+        && typeof loss.rate_off_target === 'number' && Number.isFinite(loss.rate_off_target);
+}
+
+function sameRatedLoss(a: Extract<LongerCheckOutcome, { answer: 'falls_short' }>['loss'], b: unknown): boolean {
+    if (!isRatedLoss(b)) return false;
+    return a.start === b.start && a.clock_tick === b.clock_tick
+        && a.output_items_per_window_cycle === b.output_items_per_window_cycle
+        && a.expected_output_items === b.expected_output_items
+        && a.items_per_second === b.items_per_second
+        && a.rate_off_target === b.rate_off_target;
+}
+
+function isValidLongerCheck(clock: ClockAlternativeView): boolean {
+    const check = clock.longer_check;
+    if (check === undefined) return true;
+    if (!check || typeof check !== 'object') return false;
+    const recorded = clock.assessment?.longer_run;
+    switch (check.answer) {
+        case 'unchecked':
+        case 'holds':
+            return recorded === undefined;
+        case 'none':
+            return recorded === undefined || recorded.answer === 'none';
+        case 'falls_short':
+            return isRatedLoss(check.loss) && (recorded === undefined || (recorded.answer === 'falls_short' && sameRatedLoss(check.loss, recorded.loss)));
+        default:
+            return false;
+    }
+}
+
+function isValidBorrowedEntry(entry: unknown): entry is { part: string; prototype: string; count_per_minute: number } {
+    if (!entry || typeof entry !== 'object') return false;
+    const row = entry as Record<string, unknown>;
+    return typeof row.part === 'string' && BORROWED_PART_IDS.has(row.part)
+        && typeof row.prototype === 'string' && isNonNegativeNumber(row.count_per_minute);
+}
+
+function isValidPrismCounts(value: unknown): value is PrismClockCounts {
+    if (!value || typeof value !== 'object') return false;
+    const counts = value as Partial<PrismClockCounts>;
+    if (!Number.isInteger(counts.start_count) || (counts.start_count ?? 0) < 1) return false;
+    if (!counts.priced || typeof counts.priced !== 'object' || !counts.unpriced || typeof counts.unpriced !== 'object') return false;
+    if (!Array.isArray(counts.borrowed) || !counts.borrowed.every(isValidBorrowedEntry)) return false;
+    for (const rule of PRISM_1_0_PRICES) {
+        if (!isNonNegativeNumber(counts.priced[rule.id])) return false;
+    }
+    for (const rule of PRISM_1_0_UNPRICED_ITEMS) {
+        if (!isNonNegativeNumber(counts.unpriced[rule.id])) return false;
+    }
+    if (counts.exact_priced !== undefined) {
+        if (!counts.exact_priced || typeof counts.exact_priced !== 'object') return false;
+        for (const [id, tuple] of Object.entries(counts.exact_priced)) {
+            if (tuple === undefined) continue;
+            if (!PRISM_PART_IDS.has(id) || !isRationalTuple(tuple)) return false;
+            if (!Object.is(rationalTupleToNumber(tuple), counts.priced[id as PrismPartId])) return false;
+        }
+    }
+    return true;
+}
+
+function isValidPrismEstimate(value: unknown): value is PrismClockEstimate {
+    if (!value || typeof value !== 'object') return false;
+    const estimate = value as Partial<PrismClockEstimate>;
+    if (estimate.model !== PRISM_RANKING_MODEL.short_name || typeof estimate.version !== 'string') return false;
+    if (!isNonNegativeNumber(estimate.ns_per_tick)) return false;
+    if (!Array.isArray(estimate.parts) || !Array.isArray(estimate.borrowed) || !Array.isArray(estimate.unpriced)) return false;
+    const seen_parts = new Set<string>();
+    for (const part of estimate.parts) {
+        if (!part || typeof part !== 'object' || typeof part.id !== 'string' || !PRISM_PART_IDS.has(part.id) || seen_parts.has(part.id)) return false;
+        seen_parts.add(part.id);
+        if (!isNonNegativeNumber(part.count)) return false;
+        if (part.exact_count !== undefined) {
+            if (!isRationalTuple(part.exact_count) || !Object.is(rationalTupleToNumber(part.exact_count), part.count)) return false;
+        }
+    }
+    if (seen_parts.size !== PRISM_1_0_PRICES.length) return false;
+    const seen_unpriced = new Set<string>();
+    for (const item of estimate.unpriced) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !PRISM_UNPRICED_IDS.has(item.id) || seen_unpriced.has(item.id)) return false;
+        seen_unpriced.add(item.id);
+        if (!isNonNegativeNumber(item.count)) return false;
+    }
+    if (seen_unpriced.size !== PRISM_1_0_UNPRICED_ITEMS.length) return false;
+    return estimate.borrowed.every(isValidBorrowedEntry);
+}
+
+function hasValidRankingData(clock: ClockAlternativeView): boolean {
+    if (!isValidLongerCheck(clock)) return false;
+    const { prism_counts: counts, prism_estimate: estimate } = clock;
+    if (counts === undefined && estimate === undefined) return true;
+    if (counts === null && estimate === null) return true;
+    if (!isValidPrismCounts(counts) || !isValidPrismEstimate(estimate)) return false;
+    const parts = new Map(estimate.parts.map(part => [part.id, part]));
+    for (const rule of PRISM_1_0_PRICES) {
+        const part = parts.get(rule.id)!;
+        if (!Object.is(counts.priced[rule.id], part.count)) return false;
+        const exact = counts.exact_priced?.[rule.id];
+        if (exact !== undefined && (part.exact_count === undefined || !sameRationalTuple(exact, part.exact_count))) return false;
+    }
+    const unpriced = new Map(estimate.unpriced.map(item => [item.id, item]));
+    for (const rule of PRISM_1_0_UNPRICED_ITEMS) {
+        if (!Object.is(counts.unpriced[rule.id], unpriced.get(rule.id as PrismUnpricedItemId)!.count)) return false;
+    }
+    const expected_borrowed = counts.borrowed.filter(entry => entry.count_per_minute !== 0);
+    if (expected_borrowed.length !== estimate.borrowed.length) return false;
+    return expected_borrowed.every((entry, i) => {
+        const actual = estimate.borrowed[i];
+        return entry.part === actual.part && entry.prototype === actual.prototype && Object.is(entry.count_per_minute, actual.count_per_minute);
+    });
+}
+
 export function storableResults(results: KeptResults): boolean {
     const { config, key } = results.generatedFor;
     return ordinaryResults(results)
         && (config === undefined || configKeyOf(config) === key)
-        && results.alternatives.every(clock => typeof clock.blueprintString === 'string');
+        && results.alternatives.every(clock => typeof clock.blueprintString === 'string' && hasValidRankingData(clock));
 }
 
 // Match the store's two-byte string estimate. The pick owns a second copy of the output.
@@ -136,6 +284,14 @@ function historyEntries(history: History): number {
         sum + (entity.transfers?.length ?? 0) + (entity.columns?.tick.length ?? 0) + (entity.columns?.state_tick.length ?? 0), 0) ?? 0;
 }
 
+function rankingDataBytes(clock: ClockAlternativeView): number {
+    let bytes = 0;
+    if (clock.prism_counts != null) bytes += JSON.stringify(clock.prism_counts).length * BYTES_PER_CHARACTER;
+    if (clock.prism_estimate != null) bytes += JSON.stringify(clock.prism_estimate).length * BYTES_PER_CHARACTER;
+    if (clock.longer_check !== undefined) bytes += JSON.stringify(clock.longer_check).length * BYTES_PER_CHARACTER;
+    return bytes;
+}
+
 /**
  * The size of a kept generation, estimated from what makes it big: the blueprints and the developer timelines. Cheap
  * enough to run at every save.
@@ -144,6 +300,7 @@ export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'>): n
     return results.alternatives.reduce((sum, clock: ClockAlternativeView & Listing) => sum
         + BYTES_PER_CLOCK
         + (clock.blueprintString.length + (clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)) * BYTES_PER_CHARACTER
+        + rankingDataBytes(clock)
         + BYTES_PER_HISTORY_ENTRY * (
             historyEntries(clock.transferHistory)
             + historyEntries(clock.stateTransitionHistory)
