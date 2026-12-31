@@ -1,8 +1,9 @@
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import CompareArrows from '@mui/icons-material/CompareArrows';
 import { formatNumberText } from '@/utils/numberText';
-import { timingColor } from '@/theme/timingPaint';
-import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { resolveTimingColor, timingColor } from '@/theme/timingPaint';
+import { themeTokens } from '@/theme/runtimeTokens';
+import { memo, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { findPreviewKey, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemMap, type ItemRef, type RankingModelId } from 'clock-generator/light';
 import type { Config, FindPreviewEntry } from 'clock-generator/browser';
 import type { ItemChartStyle } from '@/theme/beltCharts';
@@ -23,38 +24,174 @@ import {
 } from '../rankingModelDisplay';
 import { ClockStatusMark } from './ClockStatusMark';
 import type { ClockTable, ClockTableRow } from './clockTable';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { tiledRows } from '../timing/chartLogic';
-import { rowsOf, type TimingRow } from '../timing/timingRows';
+import { projectSpan } from '../timing/timingMarks';
+import { moverRowCount, rowsOf } from '../timing/timingRows';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 const OTHER = 'var(--studio-other)';
 const HOVER = 'var(--studio-accent)';
+const LABEL_MARGIN = 26;
+const FALLBACK_WIDTH = 300;
+const MIN_MARK_WIDTH = 1.5;
 
-/** A clock's own enable windows, one thin strip per inserter, over its window cycle */
-function Preview({ rows, period, height, labels = false, fixed_width }: { rows: TimingRow[]; period: number; height: number; labels?: boolean; fixed_width?: number }) {
-    const hatch = useId();
-    const pitch = height / Math.max(1, rows.length);
-    const left = labels ? 26 : 0;
-    const width = fixed_width ? fixed_width - left : 300;
-    return <svg viewBox={`0 0 ${width + left} ${height}`} preserveAspectRatio="none" width={fixed_width ?? '100%'} height={height} aria-hidden style={{ display: 'block', background: 'var(--studio-track)' }}>
-        <defs><pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-            <rect width="2" height="6" fill="var(--studio-track)" />
-        </pattern></defs>
-        {rows.map((row, r) => <g key={row.id}>
-            {labels && <text x={3} y={r * pitch + pitch * 0.78} fontSize={Math.min(9.5, pitch)} fill="var(--studio-muted)" fontFamily={MONO}>{row.number}</text>}
-            {row.bars.map((bar, b) => {
-                // a repeat can start before the window cycle or end after it
-                const start = Math.max(0, bar.start), end = Math.min(Math.ceil(period), bar.end);
-                const x = left + start / period * width, w = Math.max(1.5, (end - start) / period * width);
-                const band = Math.max(0.7, pitch - (rows.length > 12 ? 0.35 : 0.9));
-                return <g key={b}>
-                    <rect x={x} y={r * pitch} width={w} height={band} fill={timingColor(bar.styles[0].color)} />
-                    {row.note === 'Always on' && <rect x={x} y={r * pitch} width={w} height={band} fill={`url(#${hatch})`} />}
-                </g>;
-            })}
-        </g>)}
-    </svg>;
+function useDevicePixelRatio(): number {
+    const [dpr, setDpr] = useState(() => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1));
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+        let media: MediaQueryList | null = null;
+        const update = () => {
+            const next = window.devicePixelRatio || 1;
+            setDpr(next);
+            watch(next);
+        };
+        const watch = (ratio: number) => {
+            try {
+                media?.removeEventListener('change', update);
+                media = window.matchMedia(`(resolution: ${ratio}dppx)`);
+                media.addEventListener('change', update);
+            } catch {
+                media = null;
+            }
+        };
+        watch(window.devicePixelRatio || 1);
+        return () => {
+            try { media?.removeEventListener('change', update); } catch { /* ignore */ }
+        };
+    }, []);
+    return dpr;
 }
+
+function makeHatchPattern(ctx: CanvasRenderingContext2D, track: string, scale: number): CanvasPattern | null {
+    if (typeof document === 'undefined') return null;
+    const tile = document.createElement('canvas');
+    tile.width = Math.max(1, Math.round(6 * scale));
+    tile.height = Math.max(1, Math.round(6 * scale));
+    const hctx = tile.getContext('2d');
+    if (hctx) {
+        hctx.setTransform(scale, 0, 0, scale, 0, 0);
+        hctx.fillStyle = track;
+        hctx.fillRect(0, 0, 2, 6);
+    }
+    const pattern = ctx.createPattern(tile, 'repeat');
+    if (pattern && typeof DOMMatrix !== 'undefined' && typeof pattern.setTransform === 'function') {
+        pattern.setTransform(new DOMMatrix().rotate(35).scale(1 / scale));
+    }
+    return pattern;
+}
+
+interface PreviewProps {
+    alternative: ClockAlternativeView;
+    config: Config | null;
+    styles: ItemMap<ItemChartStyle>;
+    itemLabel(item: ItemRef): string;
+    known?: Map<string, ItemRef[]>;
+    height: number;
+    labels?: boolean;
+    fixed_width?: number;
+    dpr: number;
+    tokens: Readonly<Record<string, string>>;
+}
+
+/** A clock's own enable windows, one thin strip per inserter, drawn to a single canvas without retaining rows */
+const Preview = memo(function Preview({
+    alternative,
+    config,
+    styles,
+    itemLabel,
+    known,
+    height,
+    labels = false,
+    fixed_width,
+    dpr,
+    tokens,
+}: PreviewProps) {
+    const canvas_ref = useRef<HTMLCanvasElement>(null);
+    const [measured_width, setMeasuredWidth] = useState(0);
+
+    useEffect(() => {
+        if (fixed_width !== undefined) return;
+        const canvas = canvas_ref.current;
+        if (!canvas || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(([entry]) => {
+            const next = entry.contentRect.width;
+            setMeasuredWidth(prev => Math.abs(prev - next) < 0.5 ? prev : next);
+        });
+        observer.observe(canvas);
+        return () => observer.disconnect();
+    }, [fixed_width]);
+
+    useEffect(() => {
+        const canvas = canvas_ref.current;
+        const ctx = canvas?.getContext('2d') ?? null;
+        if (!canvas || !ctx) return;
+
+        const period = windowCycleTicksOf(alternative);
+        const left = labels ? LABEL_MARGIN : 0;
+        const plot_width = fixed_width ? fixed_width - left : FALLBACK_WIDTH;
+        const logical_width = plot_width + left;
+        const css_width = fixed_width ?? (measured_width > 0 ? measured_width : FALLBACK_WIDTH);
+        const scale = dpr > 0 ? dpr : 1;
+
+        canvas.width = Math.max(1, Math.round(css_width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+
+        const track = resolveTimingColor('var(--studio-track)', canvas, tokens);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = track;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Use the unmerged SVG coordinate space scaled to device pixels so partial cover accumulates identically.
+        ctx.setTransform(canvas.width / logical_width, 0, 0, canvas.height / height, 0, 0);
+
+        const domain = { start: 0, end: Math.ceil(period) };
+        const rows = tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), period, domain);
+        const pitch = height / Math.max(1, rows.length);
+        const band = Math.max(0.7, pitch - (rows.length > 12 ? 0.35 : 0.9));
+        const muted = labels ? resolveTimingColor('var(--studio-muted)', canvas, tokens) : '';
+        const resolved = new Map<string, string>();
+        let hatch: CanvasPattern | null = null;
+
+        if (labels) {
+            ctx.font = `${Math.min(9.5, pitch)}px ${MONO}`;
+            ctx.textBaseline = 'alphabetic';
+            ctx.textAlign = 'left';
+        }
+
+        for (let r = 0; r < rows.length; r++) {
+            const row = rows[r];
+            const y = r * pitch;
+            if (labels) {
+                ctx.fillStyle = muted;
+                ctx.fillText(String(row.number), 3, y + pitch * 0.78);
+            }
+            for (let b = 0; b < row.bars.length; b++) {
+                const bar = row.bars[b];
+                const rect = projectSpan(bar, domain, period, plot_width, MIN_MARK_WIDTH);
+                if (!rect) continue;
+                const paint = timingColor(bar.styles[0].color);
+                let fill = resolved.get(paint);
+                if (fill === undefined) {
+                    fill = resolveTimingColor(paint, canvas, tokens);
+                    resolved.set(paint, fill);
+                }
+                ctx.fillStyle = fill;
+                ctx.fillRect(left + rect.x, y, rect.width, band);
+                if (row.note === 'Always on') {
+                    hatch ??= makeHatchPattern(ctx, track, scale);
+                    if (hatch) {
+                        ctx.fillStyle = hatch;
+                        ctx.fillRect(left + rect.x, y, rect.width, band);
+                    }
+                }
+            }
+        }
+    }, [alternative, config, styles, itemLabel, known, height, labels, fixed_width, measured_width, dpr, tokens]);
+
+    return <canvas ref={canvas_ref} aria-hidden="true" width={fixed_width ?? FALLBACK_WIDTH} height={height}
+        style={{ display: 'block', width: fixed_width ?? '100%', height, background: 'var(--studio-track)' }} />;
+});
 
 const perMinute = (value: number | null | undefined) => value === null || value === undefined ? '—' : `${Math.round(value)}`;
 
@@ -91,14 +228,13 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     itemLabel(item: ItemRef): string;
     known?: Map<string, ItemRef[]>;
 }) {
-    const down = useTheme().breakpoints.down('md');
+    const theme = useTheme();
+    const down = theme.breakpoints.down('md');
+    const tokens = themeTokens(theme).studio;
+    const dpr = useDevicePixelRatio();
     const model_note_id = useId();
     const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
     const { groups, rows: all, uncertainty } = table;
-    const previews = useMemo(() => new Map(all.map(({ alternative, key }) => {
-        const ticks = windowCycleTicksOf(alternative);
-        return [key, tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), ticks, { start: 0, end: Math.ceil(ticks) })];
-    })), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: ClockTableRow } | null>(null);
     const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);
     const list_ref = useRef<HTMLDivElement>(null);
@@ -133,7 +269,6 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const metric_aria = is_prism
             ? prismEstimateAriaText(alternative)
             : `${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute`;
-        const rows = previews.get(key) ?? [];
         const is_recommended = index === recommended_index;
         const tab_stop = selected || (selected_index < 0 && all[0]?.key === key);
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
@@ -255,12 +390,13 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
 
             {/* Full-width timing waveform preview */}
             <Box sx={{ mt: compact ? 0.3 : 0.45, border: '1px solid var(--studio-rule)', borderRadius: '3px', overflow: 'hidden' }}>
-                <Preview rows={rows} period={windowCycleTicksOf(alternative)} height={compact ? 11 : 16} />
+                <Preview alternative={alternative} config={config} styles={styles} itemLabel={itemLabel} known={known}
+                    height={compact ? 11 : 16} dpr={dpr} tokens={tokens} />
             </Box>
         </Box>;
     };
 
-    const big_rows = big ? previews.get(big.clock.key) ?? [] : [];
+    const big_height = big ? Math.min(200, Math.max(64, moverRowCount(config, big.clock.alternative) * 9.5)) : 64;
     const total = all.length;
 
     // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside
@@ -337,7 +473,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     Enable windows over one period · one row per inserter
                 </Typography>
                 <Box sx={{ border: '1px solid var(--studio-rule)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <Preview rows={big_rows} period={windowCycleTicksOf(big.clock.alternative)} height={Math.min(200, Math.max(64, big_rows.length * 9.5))} labels fixed_width={370} />
+                    <Preview alternative={big.clock.alternative} config={config} styles={styles} itemLabel={itemLabel} known={known}
+                        height={big_height} labels fixed_width={370} dpr={dpr} tokens={tokens} />
                 </Box>
             </Box>}
         </Popper>
