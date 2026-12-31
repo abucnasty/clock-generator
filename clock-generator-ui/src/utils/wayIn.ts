@@ -68,3 +68,11 @@ export function openFileProblem(error: unknown): string {
     const reason = error instanceof Error && error.message ? asSentence(error.message) : 'it is not a configuration file this site can read.';
     return `Could not open that file: ${reason}`;
 }
+
+/** An example that downloaded but could not be opened by the engine; never blamed on the connection */
+export function exampleOpenProblem(error: unknown): string {
+    if (error instanceof Error && error.message && !(error instanceof SyntaxError)) {
+        return `Could not open the example: ${asSentence(error.message)}`;
+    }
+    return 'Could not open the example. Reload the page and try again.';
+}
