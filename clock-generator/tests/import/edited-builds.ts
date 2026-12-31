@@ -8,9 +8,10 @@ import { setBeltAdditions, setEntityAdditions } from "../../src/build/edits/addi
 import { removeBeltLine, setBeltLine } from "../../src/build/edits/belt-line";
 import { drawBelt } from "../../src/build/edits/draw-belt";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "../../src/build/edits/entities";
+import { beaconReachIn } from "../../src/build/edits/beacon-reach";
 import { withWholeSection } from "../../src/build/edits/head";
 import { inserterEndsIn } from "../../src/build/edits/inserter-ends";
-import { setModules } from "../../src/build/edits/modules";
+import { removeItemRequest, setModules, setModuleSlots } from "../../src/build/edits/modules";
 import { editInOneStep } from "../../src/build/edits/one-step";
 import type { LayoutEdit as RecordEdit } from "../../src/build/edits/records";
 import type { EditedOf, EditOf } from "../../src/build/edits/types";
@@ -61,10 +62,12 @@ const inCases = <Given extends unknown[]>(make: (...given: Given) => RecordEdit)
 
 /** The edits as the cases call them */
 export const EDITS = {
-    setValues: inCases(setValues), setModules: inCases(setModules), setEntityAdditions: inCases(setEntityAdditions), setBeltAdditions: inCases(setBeltAdditions),
+    setValues: inCases(setValues), setModules: inCases(setModules), setModuleSlots: inCases(setModuleSlots), removeItemRequest: inCases(removeItemRequest),
+    setEntityAdditions: inCases(setEntityAdditions), setBeltAdditions: inCases(setBeltAdditions),
     setBeltLine: inCases(setBeltLine), removeBeltLine: inCases(removeBeltLine), drawBelt: inCases(drawBelt), placeEntities: inCases(placeEntities),
     removeEntities: inCases(removeEntities), moveEntities: inCases(moveEntities), turnEntities: inCases(turnEntities), copyEntities: inCases(copyEntities),
     editInOneStep: (edits: readonly LayoutEdit[]): LayoutEdit => inTerms(editInOneStep(edits.map(onRecords))),
     withWholeSection: (build: CaseBuild, units: Parameters<typeof withWholeSection>[1]): CaseBuild => inCaseTerms(withWholeSection(recordsOf(build), units)),
     inserterEndsIn: (build: CaseBuild, ...given: Parameters<typeof inserterEndsIn> extends [unknown, ...infer Rest] ? Rest : never) => inserterEndsIn(recordsOf(build), ...given),
+    beaconReachIn: (build: CaseBuild, ...given: Parameters<typeof beaconReachIn> extends [unknown, ...infer Rest] ? Rest : never) => beaconReachIn(recordsOf(build), ...given),
 };

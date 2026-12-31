@@ -194,12 +194,13 @@ export { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities
 export type { GroupMove, NewEntity } from "../build/edits/entities";
 export { setAdvanced, withWholeSection } from "../build/edits/head";
 export { inserterEndsIn, type InserterEndsInBuild } from "../build/edits/inserter-ends";
-export { setModules } from "../build/edits/modules";
+export { beaconQualityInfo, beaconReachIn, beaconSupplyArea, type BeaconReachInBuild } from "../build/edits/beacon-reach";
+export { moduleSlotsOfPrototype, removeItemRequest, setModules, setModuleSlots, type ModuleSlotChange } from "../build/edits/modules";
 export { withReadRecords } from "../build/edits/of-read";
 export { editInOneStep } from "../build/edits/one-step";
 export { PLACES as STATED_PLACES } from "../build/edits/places";
 export type { StatedOfEntity, StatedOfLane } from "../build/edits/places";
 export type { Edited, EditOutcome, LayoutEdit } from "../build/edits/records";
-export type { BeltNotice, EditData, EditPrototype, EditRefusal, EditRefusalCode, TileStep } from "../build/edits/types";
+export type { BeltNotice, EditBeaconData, EditBeaconQuality, EditData, EditPrototype, EditRefusal, EditRefusalCode, TileStep } from "../build/edits/types";
 export { setValues } from "../build/edits/values";
 export type { EntityValues } from "../build/edits/values";

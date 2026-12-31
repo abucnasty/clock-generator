@@ -1,9 +1,10 @@
 /** What the edits of a build need of the game data, as plain JSON that a worker can post to the page */
+import { beaconDistributionEfficiency, beaconModuleSlots, beaconSupplyDistance } from "../common/beacon-area";
 import type { FactorioData } from "../data/factorio-data-types";
 import { ITEM_QUALITIES } from "../data/item-ref";
 import { geometryDataOf, own, speedDataOf, worldDataOf } from "../import/assemble-data";
 import { allowedEffectsOf, MODULE_INVENTORY, takesModule } from "../import/speeds";
-import type { EditData, EditPrototype } from "../build/edits/types";
+import type { EditBeaconData, EditData, EditPrototype } from "../build/edits/types";
 
 export function editDataOf(data: FactorioData): EditData {
     const speeds = speedDataOf(data);
@@ -36,10 +37,36 @@ export function editDataOf(data: FactorioData): EditData {
         ]));
         return { inventory_size: container.inventory_size, inventory_size_by_quality: by_quality };
     };
+    const beaconOf = (name: string): { beacon?: EditBeaconData } => {
+        const row = own(speeds.beacon, name);
+        if (row === undefined) return {};
+        const quality_names = [...new Set([...ITEM_QUALITIES, ...Object.keys(speeds.quality)])];
+        const by_quality = Object.fromEntries(quality_names.map(quality_name => {
+            const q = own(speeds.quality, quality_name);
+            const level = q?.level ?? 0;
+            const info = { level, beacon_supply_area_distance_bonus: q?.beacon_supply_area_distance_bonus, beacon_module_slots_bonus: q?.beacon_module_slots_bonus };
+            return [quality_name, {
+                level,
+                module_slots: beaconModuleSlots(row, info),
+                supply_area_distance: beaconSupplyDistance(row, info),
+                distribution_effectivity: beaconDistributionEfficiency(row, level),
+            }];
+        }));
+        return {
+            beacon: {
+                supply_area_distance: row.supply_area_distance,
+                distribution_effectivity: row.distribution_effectivity,
+                ...(row.distribution_effectivity_bonus_per_quality_level !== undefined && { distribution_effectivity_bonus_per_quality_level: row.distribution_effectivity_bonus_per_quality_level }),
+                ...(row.quality_affects_supply_area_distance !== undefined && { quality_affects_supply_area_distance: row.quality_affects_supply_area_distance }),
+                ...(row.quality_affects_module_slots !== undefined && { quality_affects_module_slots: row.quality_affects_module_slots }),
+                by_quality,
+            },
+        };
+    };
     return Object.fromEntries(Object.entries(worldDataOf(data)).map(([name, row]) => {
         const { speed: belt_speed, pickup_position, insert_position } = belts[name];
         // only a vehicle is compared by its box, with every other entity
         const { collision_box } = data.entity_footprint![name];
-        return [name, { ...row, ...(collision_box && { collision_box }), ...(belt_speed !== undefined && { belt_speed }), ...(pickup_position && { pickup_position }), ...(insert_position && { insert_position }), ...modulesOf(name), ...slotsOf(name) }];
+        return [name, { ...row, ...(collision_box && { collision_box }), ...(belt_speed !== undefined && { belt_speed }), ...(pickup_position && { pickup_position }), ...(insert_position && { insert_position }), ...modulesOf(name), ...beaconOf(name), ...slotsOf(name) }];
     }));
 }

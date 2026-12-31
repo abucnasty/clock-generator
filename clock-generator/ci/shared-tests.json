@@ -11,6 +11,7 @@
  "src/build/edits/by-hand.test.ts",
  "src/build/edits/entities.test.ts",
  "src/build/edits/inserter-ends.test.ts",
+ "src/build/edits/modules.test.ts",
  "src/build/edits/of-read.test.ts",
  "src/build/edits/records.test.ts",
  "src/build/edits/settings.test.ts",

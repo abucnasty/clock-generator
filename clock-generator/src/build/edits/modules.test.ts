@@ -1,0 +1,217 @@
+import { describe, expect, it } from "vitest";
+import { DATA, arm, at, buildOf, readStored, recordsOf, type CaseBuild, type RawEntity } from "../../../tests/import/layout-builds";
+import { EDITS, type LayoutEdit } from "../../../tests/import/edited-builds";
+import { editDataOf } from "../../stored-build/edit-data";
+import { beaconQualityInfo, beaconSupplyArea } from "./beacon-reach";
+import { moduleSlotsOfPrototype } from "./modules";
+
+const EDIT_DATA = editDataOf(DATA);
+const SPEED_3 = { name: "speed-module-3", quality: "normal" as const };
+const SPEED_3_LEG = { name: "speed-module-3", quality: "legendary" as const };
+const PROD_3 = { name: "productivity-module-3", quality: "normal" as const };
+
+const { beaconReachIn, placeEntities, removeItemRequest, setModuleSlots, setValues } = EDITS;
+
+function edited(build: CaseBuild, apply: LayoutEdit): CaseBuild {
+    const outcome = apply(build, EDIT_DATA);
+    if (outcome.kind === "refused") throw new Error(`${outcome.code}: ${outcome.reason}`);
+    return outcome.build;
+}
+
+const rawEntityOf = (build: CaseBuild, number: number) =>
+    (build.blueprint.entities as RawEntity[]).find(entity => entity.entity_number === number)!;
+
+const recordEntityOf = (build: CaseBuild, number: number) =>
+    recordsOf(build).entities.find(entity => entity.entity_number === number)! as Record<string, unknown>;
+
+describe("setModuleSlots and removeItemRequest", () => {
+    it("edits a single slot while leaving untouched unknown modules, explicit count: 1, and other requests unchanged", () => {
+        const fuel = { id: { name: "nutrients" }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 5 }] } };
+        const unknown = { id: { name: "mod-speed-99", quality: "mod-quality" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } };
+        const duplicate = { id: { name: "speed-module-2" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 2 }] } };
+        const base = buildOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel", items: [unknown, duplicate, fuel] }),
+        ]);
+
+        // Editing slot 1 must succeed even though slot 0 holds an unknown module & unknown quality.
+        const after_set = edited(base, setModuleSlots([1], [{ slot: 1, module: PROD_3 }]));
+        const items_after = rawEntityOf(after_set, 1).items as unknown[];
+        expect(items_after).toHaveLength(4);
+        expect(items_after).toEqual(expect.arrayContaining([
+            unknown,
+            duplicate,
+            fuel,
+            { id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 1 }] } },
+        ]));
+
+        // Clearing slot 1 preserves slot 0 (with count: 1), duplicate request, and fuel.
+        const after_clear = edited(after_set, setModuleSlots([1], [{ slot: 1, module: null }]));
+        expect(rawEntityOf(after_clear, 1).items).toEqual(expect.arrayContaining([unknown, duplicate, fuel]));
+        expect(rawEntityOf(after_clear, 1).items).toHaveLength(3);
+
+        // Removing the single unusual item_request leaves unknown slot 0 and fuel untouched.
+        const req_index = (recordEntityOf(after_clear, 1).item_requests as { item: { name: string } }[])
+            .findIndex(req => req.item.name === "speed-module-2");
+        const after_remove = edited(after_clear, removeItemRequest(1, req_index));
+        expect(rawEntityOf(after_remove, 1).items).toHaveLength(2);
+        expect(rawEntityOf(after_remove, 1).items).toEqual(expect.arrayContaining([unknown, fuel]));
+    });
+
+    it("fills multiple slots in one edit and allows clearing an out-of-range stored slot", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-2", 1.5, 1.5, {
+                items: [{ id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 3 }] } }],
+            }),
+        ]);
+        // Setting a module in slot 3 on a 2-slot machine is refused.
+        expect(setModuleSlots([1], [{ slot: 3, module: SPEED_3 }])(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "no-module-room", entities: [1] });
+        // Filling slots 0..1 leaves out-of-range slot 3 untouched.
+        const filled = edited(base, setModuleSlots([1], [{ slot: 0, module: SPEED_3 }, { slot: 1, module: SPEED_3_LEG }]));
+        expect(recordEntityOf(filled, 1).modules as unknown[]).toHaveLength(4);
+        // Clearing out-of-range slot 3 succeeds.
+        const cleared = edited(filled, setModuleSlots([1], [{ slot: 3, module: null }]));
+        expect(recordEntityOf(cleared, 1).modules as unknown[]).toHaveLength(2);
+    });
+
+    it("refuses disallowed modules, out-of-bounds item_requests removal, and missing entities", () => {
+        const base = buildOf([
+            at(1, "beacon", 1.5, 1.5),
+            at(2, "steel-chest", 4.5, 1.5),
+        ]);
+        expect(setModuleSlots([1], [{ slot: 0, module: PROD_3 }])(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "module-not-allowed", entities: [1] });
+        expect(setModuleSlots([2], [{ slot: 0, module: SPEED_3 }])(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "no-module-room", entities: [2] });
+        expect(setModuleSlots([99], [{ slot: 0, module: SPEED_3 }])(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "no-entity", entities: [99] });
+        expect(removeItemRequest(1, 0)(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "wrong-value", entities: [1] });
+        expect(removeItemRequest(1, -1)(base, EDIT_DATA))
+            .toMatchObject({ kind: "refused", code: "wrong-value", entities: [1] });
+    });
+
+    it("removes the last item_requests entry cleanly without touching modules", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, {
+                items: [
+                    { id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } },
+                    { id: { name: "speed-module-2" }, items: { in_inventory: [{ inventory: 1, stack: 0 }] } },
+                ],
+            }),
+        ]);
+        const after = edited(base, removeItemRequest(1, 0));
+        expect(recordEntityOf(after, 1)).not.toHaveProperty("item_requests");
+        expect(recordEntityOf(after, 1).modules).toEqual([{ name: "speed-module-3" }]);
+    });
+
+    it("enforces beacon quality-scaled slot counts on setModuleSlots and quality downgrades", () => {
+        const custom_data = {
+            ...EDIT_DATA,
+            beacon: {
+                ...EDIT_DATA.beacon,
+                beacon: {
+                    ...EDIT_DATA.beacon.beacon!,
+                    quality_affects_module_slots: true,
+                    by_quality: {
+                        normal: { level: 0, module_slots: 2, supply_area_distance: 3, distribution_effectivity: 1.5 },
+                        uncommon: { level: 1, module_slots: 3, supply_area_distance: 4, distribution_effectivity: 1.7 },
+                        rare: { level: 2, module_slots: 4, supply_area_distance: 5, distribution_effectivity: 1.9 },
+                        epic: { level: 3, module_slots: 5, supply_area_distance: 6, distribution_effectivity: 2.1 },
+                        legendary: { level: 5, module_slots: 7, supply_area_distance: 8, distribution_effectivity: 2.5 },
+                    },
+                },
+            },
+        };
+        const base = buildOf([at(1, "beacon", 1.5, 1.5, { quality: "rare" })]);
+        expect(moduleSlotsOfPrototype(custom_data.beacon, "rare")).toBe(4);
+        const filled = setModuleSlots([1], [
+            { slot: 0, module: SPEED_3 },
+            { slot: 1, module: SPEED_3 },
+            { slot: 2, module: SPEED_3 },
+        ])(base, custom_data);
+        expect(filled.kind).toBe("edited");
+        const filled_build = (filled as { build: CaseBuild }).build;
+        // Downgrading to normal (2 slots) would strand slot 2 and must be refused.
+        expect(setValues([1], { quality: undefined })(filled_build, custom_data))
+            .toMatchObject({ kind: "refused", code: "no-module-room", entities: [1] });
+        // Downgrading to uncommon (3 slots) still fits slots 0..2.
+        expect(setValues([1], { quality: "uncommon" })(filled_build, custom_data).kind).toBe("edited");
+        // Unknown module in slot 0 does not block raising quality when slot count fits.
+        const with_unknown = buildOf([
+            at(1, "beacon", 1.5, 1.5, {
+                items: [{ id: { name: "mod-speed-99" }, items: { in_inventory: [{ inventory: 1, stack: 0 }] } }],
+            }),
+        ]);
+        expect(setValues([1], { quality: "rare" })(with_unknown, custom_data).kind).toBe("edited");
+    });
+});
+
+describe("beaconReachIn and beaconSupplyArea", () => {
+    it("matches readStoredBuild beacons.reaches for edge-touching and out-of-range entities", () => {
+        // Beacon 3x3 at (1.5, 1.5) occupies tiles [0..2] x [0..2].
+        // With supply_area_distance 3, area is [-3..5] x [-3..5] (rect -3,-3 -> 6,6).
+        const base = buildOf([
+            at(1, "assembling-machine-3", 7.5, 1.5), // occupies x: 6..8 -> outside [-3, 6)
+            at(2, "assembling-machine-3", 6.5, 1.5), // occupies x: 5..7 -> edge tile x=5 is inside [-3, 6)
+            at(3, "steel-chest", -3.5, -3.5),        // tile (-4, -4) -> 1 tile outside
+            at(4, "steel-chest", -2.5, -2.5),        // tile (-3, -3) -> exact top-left corner inside
+            arm(5, 5.5, 5.5),                        // tile (5, 5) -> exact bottom-right corner inside
+        ]);
+        const reach = beaconReachIn(base, EDIT_DATA, { name: "beacon", position: { x: 1.5, y: 1.5 } });
+        expect(reach).toEqual({
+            rect: { min_x: -3, min_y: -3, max_x: 6, max_y: 6 },
+            reaches: [2, 4, 5],
+            supply_area_distance: 3,
+        });
+        expect(beaconSupplyArea(EDIT_DATA, { name: "beacon", position: { x: 1.5, y: 1.5 } }))
+            .toEqual({ rect: reach!.rect, supply_area_distance: 3 });
+
+        const placed = edited(base, placeEntities([{ name: "beacon", position: { x: 1.5, y: 1.5 } }]));
+        const read = readStored(placed);
+        expect(read.beacons).toHaveLength(1);
+        expect(read.beacons[0].reaches).toEqual(reach!.reaches);
+    });
+
+    it("excludes moved beacon from its old position when given `without`", () => {
+        const base = buildOf([
+            at(1, "beacon", 1.5, 1.5),
+            at(2, "steel-chest", 4.5, 1.5),
+        ]);
+        const moving = beaconReachIn(base, EDIT_DATA, { name: "beacon", position: { x: 3.5, y: 1.5 } }, new Set([1]));
+        expect(moving?.reaches).toEqual([2]);
+    });
+
+    it("uses quality-scaled supply_area_distance when enabled in data", () => {
+        const custom_data = {
+            ...EDIT_DATA,
+            beacon: {
+                ...EDIT_DATA.beacon,
+                beacon: {
+                    ...EDIT_DATA.beacon.beacon!,
+                    quality_affects_supply_area_distance: true,
+                    by_quality: {
+                        ...EDIT_DATA.beacon.beacon!.by_quality,
+                        legendary: { level: 5, module_slots: 2, supply_area_distance: 8, distribution_effectivity: 2.5 },
+                    },
+                },
+            },
+        };
+        const base = buildOf([at(1, "steel-chest", 10.5, 1.5)]); // tile x=10, y=1
+        expect(beaconReachIn(base, custom_data, { name: "beacon", position: { x: 1.5, y: 1.5 }, quality: "normal" })?.reaches).toEqual([]);
+        expect(beaconReachIn(base, custom_data, { name: "beacon", position: { x: 1.5, y: 1.5 }, quality: "legendary" })?.reaches).toEqual([1]);
+        expect(beaconQualityInfo(custom_data.beacon, "mod-unknown-quality")?.supply_area_distance).toBe(3);
+    });
+
+    it("exposes exact Factorio beacon scaling values via editDataOf", () => {
+        expect(beaconQualityInfo(EDIT_DATA.beacon, "normal")).toEqual({
+            level: 0, module_slots: 2, supply_area_distance: 3, distribution_effectivity: 1.5,
+        });
+        expect(beaconQualityInfo(EDIT_DATA.beacon, "rare")).toEqual({
+            level: 2, module_slots: 2, supply_area_distance: 3, distribution_effectivity: 1.9,
+        });
+        expect(beaconQualityInfo(EDIT_DATA.beacon, "legendary")).toEqual({
+            level: 5, module_slots: 2, supply_area_distance: 3, distribution_effectivity: 2.5,
+        });
+    });
+});
