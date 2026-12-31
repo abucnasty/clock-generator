@@ -10,7 +10,6 @@ const { crafting_speed, productivity, energy_consumption_bonus } = MachineConfig
 
 export const MACHINE = recordKind({
     kind: "machine",
-    types: ["assembling-machine", "furnace", "lab"],
     blueprint: { recipe: value(z.string()), recipe_quality: value(z.string()) },
     items: { module_inventory: 4 },
     circuit_set: {

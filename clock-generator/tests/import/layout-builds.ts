@@ -17,6 +17,7 @@ export const RESEARCH: ImportInputs["research"] = { profile, template, bonuses }
 
 export type Raw = Record<string, unknown>;
 export type RawEntity = Raw & { entity_number: number; name: string };
+export type Blueprint = Raw & { entities: readonly RawEntity[]; wires?: number[][] };
 
 export const encode = (blueprint: Raw): string => encodeBlueprintFileBrowser({ blueprint } as never);
 export const at = (entity_number: number, name: string, x: number, y: number, more: Raw = {}): RawEntity => ({ entity_number, name, position: { x, y }, ...more });
@@ -25,7 +26,7 @@ export const belts = (first: number, count: number, x: number, y: number): RawEn
     Array.from({ length: count }, (_, index) => at(first + index, "turbo-transport-belt", x + index, y, { direction: 4 }));
 /** A legendary stack inserter that takes from the north and drops to the south */
 export const arm = (entity_number: number, x: number, y: number, more: Raw = {}): RawEntity => at(entity_number, "stack-inserter", x, y, { quality: "legendary", ...more });
-export const blueprintOf = (entities: readonly RawEntity[], more: Raw = {}): Raw => ({ item: "blueprint", version: 562954248388608, entities, ...more });
+export const blueprintOf = (entities: readonly RawEntity[], more: Raw = {}): Blueprint => ({ item: "blueprint", version: 562954248388608, entities, ...more });
 
 export function importOf(text: string, change: Partial<ImportInputs> = {}): ImportBuild {
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...change }, DATA);

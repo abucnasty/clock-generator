@@ -39,7 +39,18 @@ about the entity and what the user added. The site does not save builds in this 
 - On an inserter, `circuit_set.filters` is `null` while the user has not answered, an empty list for no filter, or the list of items.
 - The rule in `overrides.enable_control` of a mining drill cannot read `HAND_QUANTITY` or `INSERTER_STACK_SIZE`, because a mining drill has no hand.
 - An entity that the game data does not have, such as one of a mod, is of the kind `other`. Its settings are in `blueprint_rest`, but its
-  `orientation` is a field. The exception is `ee-infinity-loader`, which is a `loader` by its name: `names` of a kind count before `types`.
+  `orientation` is a field. The exception is `ee-infinity-loader`, which is a `loader` by its name: in `src/entities/record/kinds.ts`, the `names` of a kind count
+  before its `types`.
+
+### When the game data changed after the save
+
+`readBuild` compares the stored `kind` with the kind that `kindOf` gives for the prototype now.
+
+| Stored | Now | Result |
+| --- | --- | --- |
+| `other` | A known kind | The record gets this kind, and the keys that the kind owns come out of `blueprint_rest` |
+| A known kind | `other` | The record stays as it is. The import calculates nothing with the entity |
+| A known kind | Another known kind | The build is refused |
 
 ### A wrong value in a blueprint
 
@@ -55,6 +66,28 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 
 - The circuits are gone.
 - `items` can have its requests in another order, and requests for the same item can be one request.
+
+## From and to the import
+
+`storedBuildOfPaste` in `src/stored-build/of-paste.ts` makes the build of a pasted blueprint, with the answers of the user in the records.
+`readStoredBuild` in `src/stored-build/read.ts` gives the rows, the questions and the configuration of a saved build. It has no rules of its own:
+
+1. It writes the blueprint again from the records and reads it with the decoder of a paste. All defaults and refusals are those of
+   the paste, and a wrong value comes back from `blueprint_rest`.
+2. It puts the flags of `circuit_set` back that the import reads.
+3. It gives the import what the user stated, as the additions and row numbers of the
+   [layout build format](layout-build-format.md).
+
+A saved build gives what its paste gave, but for these:
+
+- The combinators, and the notes on them and on removed circuits.
+- The notes `circuit:recipe` on a machine and `circuit:filters` on a loader where the flag has no circuit wire. Such a flag does nothing in the game.
+- The second of two entities with one number, and the note on it.
+
+`src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
+
+The steps of the import still take `BlueprintEntityRead`. `BuildEntity` in `src/import/build-entity.ts` is the type that they change to: an
+entity by its kind, with only what the import reads. `buildEntityOf` is the one way from the old type.
 
 ## Head
 
@@ -104,8 +137,9 @@ any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.j
 | --- | --- |
 | `src/entities/record/` | What all kinds share: the common fields, the words to describe a kind, and the refusals |
 | `src/entities/<kind>/record.ts` | One kind |
+| `src/entities/record/kinds.ts`, `all.ts` | Which entity is of which kind, without Zod, and the records of all kinds |
 | `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenBlueprint` for all else. No code here reads a setting of one kind |
-| `src/build/` | The format, `readHead`, and `readRecord`, which checks one record of a saved build |
+| `src/build/` | The format, and `readBuild` and `writtenBuild` for a whole saved build. `readHead` checks the head, and `readRecord` one record |
 
 The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take only
 `src/build/format.ts`. Take the types of the records with `import type`.
@@ -118,7 +152,6 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    ```ts
    export const FLUID = recordKind({
        kind: "fluid",
-       types: ["pipe", "pump", "infinity-pipe"],
        blueprint: { infinity_settings: object({}, { name: value(z.string()) }) },
        circuit_set: ENABLED_BY_CIRCUIT,
        stated: {},
@@ -126,12 +159,12 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    export type FluidRecord = RecordOfKind<typeof FLUID>;
    ```
 
-2. Fill in the parts:
+2. Put the kind into the two tables: `src/entities/record/kinds.ts` with the types in the game data that are of this kind, and with the
+   `names` of prototypes that the data does not have, and `src/entities/record/all.ts` with the constant.
+3. Fill in the parts:
 
    | Part | What goes in |
    | --- | --- |
-   | `types` | The types in the game data that are of this kind |
-   | `names` | Prototypes of this kind that the game data does not have |
    | `blueprint` | The game's keys that the kind owns, all optional. `value(schema)` for a plain value, `object(needed, optional)` for a value with keys, `rows(needed, optional)` for a list of them |
    | `items` | `{ module_inventory }` for a kind with modules, `{}` for a kind with other requests only. Leave it out if nothing reads the requests |
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
@@ -142,11 +175,11 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
 
    Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
    strict. A kind has one `circuit_set` and cannot use the name of a common field.
-3. If two correct fields can contradict each other, give `recordKind` a function as second argument that returns the path and a
+4. If two correct fields can contradict each other, give `recordKind` a function as second argument that returns the path and a
    sentence for the user.
-4. Write `record.test.ts` beside it. `tests/import/entity-records.ts` has `samplesOf` and a function for each check, such as `expectOwned` and `refusedAt`.
+5. Write `record.test.ts` beside it. `tests/import/entity-records.ts` has `samplesOf` and a function for each check, such as `expectOwned` and `refusedAt`.
    Test all samples of the kind, each field with a correct and a wrong value, and each `circuit_set`.
-5. Add the test to `ci/shared-tests.json`, which is sorted.
+6. Add the test to `ci/shared-tests.json`, which is sorted.
 
 If a kind does not fit into `recordKind`, it can have functions of its own with the parameters and results of `recordOfEntity`,
 `entityOfRecord` and `readRecord`.

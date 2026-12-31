@@ -6,7 +6,6 @@ import { recordKind, type RecordOfKind } from "../record/kind";
 /** Pipes, tanks and pumps. An infinity pipe has settings, and only a pump can be stopped by a circuit. */
 export const FLUID = recordKind({
     kind: "fluid",
-    types: ["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"],
     blueprint: {
         infinity_settings: object({}, {
             name: value(z.string()),

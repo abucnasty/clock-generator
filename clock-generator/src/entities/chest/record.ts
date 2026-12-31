@@ -14,7 +14,6 @@ const REQUESTS = rows({ index: number, count: number }, {
 /** Each chest that does not move. Only some have requests, and only an infinity chest has `infinity_settings`. */
 export const CHEST = recordKind({
     kind: "chest",
-    types: ["container", "logistic-container", "infinity-container", "linked-container"],
     blueprint: {
         /** The red bar: the number of slots that are open */
         bar: value(z.number().int().min(0)),

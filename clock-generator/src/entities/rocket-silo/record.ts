@@ -8,7 +8,6 @@ const { crafting_speed, productivity, remove_cargo } = RocketSiloConfigSchema.sh
 
 export const ROCKET_SILO = recordKind({
     kind: "rocket-silo",
-    types: ["rocket-silo"],
     blueprint: {
         recipe: value(z.string()),
         recipe_quality: value(z.string()),
