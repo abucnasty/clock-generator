@@ -1,40 +1,87 @@
 /**
  * Stated belt direction and lane supply, secondary setpoint, end and sharing overrides, their pre-flow drill checks,
- * belt-value notes, and the calculated values beside stated ones for Reset in the layout editor.
+ * belt-value notes, and shared calculated belt-value helpers.
  */
 import type { BeltConfig } from "../config";
 import { hasRemovedDownstreamActorOnEdgeEnd, mergedOf, type Cut, type Notes } from "./assemble-data";
 import type { LeftOutReason } from "./flows-helpers";
-import { laneEndsAtHeadOf, type Based, type BeltLine, type BuildGeometry, type PlaceOnPath } from "./geometry-paths";
+import { laneEndsAtHeadOf, type Based, type BeltLine, type PlaceOnPath } from "./geometry-paths";
 import type { BeltId } from "./ids";
-import type { CalculatedBeltValues, ImportInputs, SHARING_ANSWERS } from "./outcome";
+import type { ImportInputs, SHARING_ANSWERS } from "./outcome";
 import type { BuildWorld } from "./world";
 
 type LaneEndKind = "dead_end" | "infinite" | "unknown";
 type SharingValue = (typeof SHARING_ANSWERS)[number];
 
+/** One stated field on a drill or its belt that causes a physically eligible belt drill to be left out. */
+export type DrillStatedCause =
+    | { on: "entity"; at: number; field: "speed_bonus" | "productivity" | "enable_control" }
+    | { on: "belt"; at: number; field: "flow_direction" }
+    | { on: "lane"; at: number; lane: 1 | 2; field: "stack_size" | "supply_rate" | "export_rate" | "lane_end" };
+
+export interface DrillBeltStatementFailure {
+    reason: LeftOutReason;
+    note_reason: string;
+    cause: DrillStatedCause;
+}
+
 /**
- * Why belt or lane statements on a physically eligible drill belt leave the drill out, or null when they allow it.
+ * Every belt or lane statement on a physically eligible drill belt that leaves the drill out, in check order.
  * Mirrors `drillBeltProblems` before flows run: the drill fills lane 2 so lane 2 counts as carrying unless stated empty,
  * while lane 1 is empty unless stated with an item. Statements never admit a physically refused drill or turn a tile.
  */
-export function drillBeltStatementReason(
+export function drillBeltStatementFailures(
     line_first: number,
     lane_values: ImportInputs["lane_values"],
     belt_overrides: ImportInputs["belt_overrides"],
-): LeftOutReason | null {
+): DrillBeltStatementFailure[] {
+    const failures: DrillBeltStatementFailure[] = [];
     const flow = belt_overrides?.[line_first]?.flow_direction;
     const lane1 = lane_values?.[`${line_first}:1`];
     const lane2 = lane_values?.[`${line_first}:2`];
     const lane2_carries = lane2?.item !== null;
     const lane1_carries = lane1?.item !== undefined && lane1.item !== null;
-    if (lane2_carries && lane2?.supply_rate !== undefined) return "belt-other-supply";
-    if (flow !== undefined && flow !== 4) return "onto-belt";
-    const lane2_end = lane2_carries && lane2?.export_rate !== undefined ? "infinite" : lane2?.lane_end;
-    if (lane2_end !== undefined && lane2_end !== "dead_end") return "onto-belt";
-    const lane1_end = lane1_carries && lane1?.export_rate !== undefined ? "infinite" : lane1?.lane_end;
-    if (lane1_end !== undefined && lane1_end !== "dead_end") return "onto-belt";
-    return null;
+    if (lane2_carries && lane2?.supply_rate !== undefined) {
+        failures.push({
+            reason: "belt-other-supply",
+            note_reason: "left out: it drops onto a belt whose lane 2 has a stated supply rate. The site takes a belt that only the drill supplies.",
+            cause: { on: "lane", at: line_first, lane: 2, field: "supply_rate" },
+        });
+    }
+    if (flow !== undefined && flow !== 4) {
+        failures.push({
+            reason: "onto-belt",
+            note_reason: "left out: it drops onto a belt with a stated flow direction. The site takes a turbo belt running east.",
+            cause: { on: "belt", at: line_first, field: "flow_direction" },
+        });
+    }
+    if (lane2_carries && lane2?.export_rate !== undefined) {
+        failures.push({
+            reason: "onto-belt",
+            note_reason: "left out: it drops onto a belt whose lane 2 has a stated secondary setpoint. The site takes a belt with dead ends.",
+            cause: { on: "lane", at: line_first, lane: 2, field: "export_rate" },
+        });
+    } else if (lane2?.lane_end !== undefined && lane2.lane_end !== "dead_end") {
+        failures.push({
+            reason: "onto-belt",
+            note_reason: "left out: it drops onto a belt whose lane 2 has a stated lane end. The site takes a belt with dead ends.",
+            cause: { on: "lane", at: line_first, lane: 2, field: "lane_end" },
+        });
+    }
+    if (lane1_carries && lane1?.export_rate !== undefined) {
+        failures.push({
+            reason: "onto-belt",
+            note_reason: "left out: it drops onto a belt whose lane 1 has a stated secondary setpoint. The site takes a belt with dead ends.",
+            cause: { on: "lane", at: line_first, lane: 1, field: "export_rate" },
+        });
+    } else if (lane1?.lane_end !== undefined && lane1.lane_end !== "dead_end") {
+        failures.push({
+            reason: "onto-belt",
+            note_reason: "left out: it drops onto a belt whose lane 1 has a stated lane end. The site takes a belt with dead ends.",
+            cause: { on: "lane", at: line_first, lane: 1, field: "lane_end" },
+        });
+    }
+    return failures;
 }
 
 interface BeltNotesContext {
@@ -128,78 +175,4 @@ export function resolvedLaneSharingOf(
         return override?.(l) ?? (inferred ? entry.value : null);
     });
     return values.length > 0 && values.every((v): v is SharingValue => v !== null) ? mergedOf(values, "shared") : null;
-}
-
-interface CalculatedBeltsContext {
-    entries: readonly { belt_id: Pick<BeltId, "lines" | "first_line" | "lane_lines">; row: BeltConfig }[];
-    geometry: BuildGeometry;
-    paths: ReadonlyMap<number, PlaceOnPath>;
-    copies: number;
-    asksRate: (first: number, lane: number) => boolean;
-    by_products: ReadonlySet<string>;
-    lane_values?: ImportInputs["lane_values"];
-    belt_overrides?: ImportInputs["belt_overrides"];
-}
-
-/**
- * Calculated flow direction, lane ends and sharing beside stated ones, for Reset in the layout editor.
- * Returns undefined when no belt line has a stated direction, end, carrying secondary setpoint or sharing.
- */
-export function calculatedBeltsOf({
-    entries, geometry, paths, copies, asksRate, by_products, lane_values, belt_overrides,
-}: CalculatedBeltsContext): CalculatedBeltValues[] | undefined {
-    if (lane_values === undefined && belt_overrides === undefined) return undefined;
-    const line_of = new Map(geometry.lines.map(line => [line.first, line]));
-    const result: CalculatedBeltValues[] = [];
-
-    for (const { belt_id, row } of entries) {
-        const lines = belt_id.lines.map(n => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
-        const pickups = lines.flatMap(l => l.pickups);
-        const stated_flow = belt_overrides?.[belt_id.first_line]?.flow_direction;
-        const flow_direction = stated_flow !== undefined ? calculatedFlowDirectionOf(lines) : undefined;
-
-        const lane_end: Partial<Record<1 | 2, LaneEndKind | null>> = {};
-        const sharing: Partial<Record<1 | 2, SharingValue | null>> = {};
-        let has_lane_end = false;
-        let has_sharing = false;
-
-        if (belt_id.lane_lines !== null) {
-            for (let index = 0; index < row.lanes.length; index += 1) {
-                const lane_row = row.lanes[index];
-                const physical = belt_id.lane_lines[index];
-                if (physical === undefined) continue;
-                const stated = lane_values?.[`${belt_id.first_line}:${physical}`];
-                if (stated === undefined) continue;
-
-                if (stated.lane_end !== undefined || (stated.export_rate !== undefined && lane_row.ingredient !== null)) {
-                    const is_by_product = lines.some(l => by_products.has(`${l.first}:${physical}`));
-                    const asked = lines.some(l => asksRate(l.first, physical));
-                    const calculated = is_by_product ? "infinite" : calculatedPickupLaneEndOf(pickups, paths, physical, asked);
-                    if (stated.lane_end !== undefined || calculated !== null) {
-                        lane_end[physical] = calculated;
-                        has_lane_end = true;
-                    }
-                }
-
-                if (stated.sharing !== undefined) {
-                    const asked_sharing = copies > 1 && lines.some(l => l.sharing[physical - 1].basis === "default");
-                    if (!asked_sharing) {
-                        sharing[physical] = resolvedLaneSharingOf(lines, physical, copies, geometry.copy_offset.value !== null);
-                        has_sharing = true;
-                    }
-                }
-            }
-        }
-
-        if (stated_flow !== undefined || has_lane_end || has_sharing) {
-            result.push({
-                line: belt_id.first_line,
-                ...(stated_flow !== undefined && { flow_direction }),
-                ...(has_lane_end && { lane_end }),
-                ...(has_sharing && { sharing }),
-            });
-        }
-    }
-
-    return result.length === 0 ? undefined : result.sort((a, b) => a.line - b.line);
 }

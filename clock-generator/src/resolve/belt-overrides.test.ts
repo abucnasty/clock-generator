@@ -19,14 +19,14 @@ import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
 import { beltRowOf } from "../import/assemble-belts";
-import { calculatedBeltsOf } from "../import/belt-overrides";
 import { withExports } from "../import/export-lanes";
 import type { BuildGeometry } from "../import/geometry-paths";
 import type { BeltId } from "../import/ids";
 import type { ImportBuild, ImportInputs } from "../import/outcome";
+import { collectAssemblyMarks } from "../import/stated-marks";
 import by_product_fixture from "../import/fixtures/by-product.json";
 import type { LayoutBuildRead } from "../layout-build/read";
-import { isImportAdditionUsed } from "../layout-build/rows";
+import { statedValuesOf } from "./result";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
@@ -53,6 +53,14 @@ function readOf(build: StoredBuild): LayoutBuildRead {
     if (outcome.kind !== "read") throw new Error("reason" in outcome ? outcome.reason : outcome.problem);
     return outcome;
 }
+
+const configOf = (read: LayoutBuildRead) => {
+    if (read.status !== "ready") throw new Error("expected ready build");
+    return read.config;
+};
+
+const statedOf = (read: LayoutBuildRead, line: number, field: string, lane?: 1 | 2) =>
+    read.stated.find(entry => ("line" in entry ? entry.line : undefined) === line && entry.field === field && ("lane" in entry ? entry.lane : undefined) === lane);
 
 function savedBlueprinted(
     entities: Parameters<typeof blueprintOf>[0],
@@ -117,7 +125,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         expect(beltByLine(stated, 31).lanes[0].supply_rate).toBe(4);
         expect(stated.build.suggested_target?.target.items_per_second).toBe(2);
         expect(stated.build.suggested_target?.build_limit).toBeDefined();
-        expect(ConfigSchema.safeParse(stated.config).error).toBeUndefined();
+        expect(ConfigSchema.safeParse(configOf(stated)).error).toBeUndefined();
 
         const cleared = readOf(editBelt(stated_build, 31, { lane_1: { supply_rate: undefined } }));
         expect(cleared).toEqual(base);
@@ -174,20 +182,20 @@ describe("stated belt and lane fields count from the start and restore whole res
         });
         const asked_base = readOf(asked_stored);
         expect(asked_base.questions.map(q => q.key)).toEqual(["lane-export:21:2"]);
-        expect(asked_base.config).toBeNull();
+        expect(asked_base.status).toBe("partial");
 
         const asked_stated_build = editBelt(asked_stored, 21, { lane_2: { export_rate: 1.5 } });
         const asked_stated = readOf(asked_stated_build);
         expect(asked_stated.questions).toEqual([]);
         expect(asked_stated.unused).toEqual([]);
-        expect(asked_stated.config).not.toBeNull();
+        expect(asked_stated.status).toBe("ready");
         expect(beltByLine(asked_stated, 21)).toMatchObject({
             strategy: BeltStrategy.EXPORT,
             lanes: [{}, { consumption_per_second: 1.5 }],
         });
         expect(beltByLine(asked_stated, 21).lanes[1]).not.toHaveProperty("lane_end");
-        // Asked export lane has no calculated lane_end when lane_end was not stated.
-        expect(asked_stated.build.layout.calculated_belts).toBeUndefined();
+        // Asked export lane has no calculated value (removing it opens lane-export).
+        expect(statedOf(asked_stated, 21, "export_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
 
         // Expected belt row matches answering lane-export directly on a paste.
         const paste_answered = importOf(encode(blueprintOf(throttled_gears)), {
@@ -223,10 +231,9 @@ describe("stated belt and lane fields count from the start and restore whole res
         expect(row.lanes[1].supply_tiles).toBeDefined();
         // Secondary setpoint wins over stated lane_end: lane_end is unused.
         expect(both.unused).toEqual([{ entity_number: shared_line.first, field: "lane_end", lane: 1 }]);
-        expect(both.build.layout.calculated_belts).toEqual([
-            { line: shared_line.first, lane_end: { 1: shared_belt.lanes[0].lane_end?.kind ?? null } },
-        ]);
-        expect(ConfigSchema.safeParse(both.config).error).toBeUndefined();
+        expect(statedOf(both, shared_line.first, "export_rate", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(statedOf(both, shared_line.first, "lane_end", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(ConfigSchema.safeParse(configOf(both)).error).toBeUndefined();
 
         // Clearing export_rate lets stated lane_end apply.
         const only_end = readOf(editBelt(both_build, shared_line.first, { lane_1: { export_rate: undefined } }));
@@ -248,12 +255,12 @@ describe("stated belt and lane fields count from the start and restore whole res
         const stated = readOf(stated_build);
         expect(stated.unused).toEqual([]);
         expect(beltByLine(stated, 31).lanes[0].lane_end).toEqual({ kind: "infinite" });
-        expect(stated.build.layout.calculated_belts).toEqual([{ line: 31, lane_end: { 1: "dead_end" } }]);
+        expect(statedOf(stated, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
 
         const cleared = readOf(editBelt(stated_build, 31, { lane_1: { lane_end: undefined } }));
         expect(cleared).toEqual(base);
 
-        // Asked (open lane-export question): stated lane_end still applies and calculated_belts gives null.
+        // Asked (open lane-export question): stated lane_end still applies and calculated value is null.
         const throttled_gears = [...by_product_fixture.gears, ...by_product_fixture.gears_throttle] as Parameters<typeof blueprintOf>[0];
         const open_stored = savedBlueprinted(throttled_gears, { research: NO_RESEARCH, setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const open_base = readOf(open_stored);
@@ -262,7 +269,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         expect(open_end.questions.map(q => q.key)).toEqual(["lane-export:21:2"]);
         expect(open_end.unused).toEqual([]);
         expect(beltByLine(open_end, 21).lanes[1].lane_end).toEqual({ kind: "dead_end" });
-        expect(open_end.build.layout.calculated_belts).toEqual([{ line: 21, lane_end: { 2: null } }]);
+        expect(statedOf(open_end, 21, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(readOf(editBelt(open_end_build, 21, { lane_2: { lane_end: undefined } }))).toEqual(open_base);
     });
 
@@ -289,7 +296,8 @@ describe("stated belt and lane fields count from the start and restore whole res
             ["shared", [2]],
         ]);
         // Asked lane-sharing answers have no calculated sharing to override.
-        expect(answered.build.layout.calculated_belts).toBeUndefined();
+        expect(statedOf(answered, 31, "sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(statedOf(answered, 31, "sharing", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
 
         const two_cleared = readOf(editSteps(answered_build, [
             setBeltAdditions(31, { lane_1: { sharing: undefined }, lane_2: { sharing: undefined } }),
@@ -304,11 +312,11 @@ describe("stated belt and lane fields count from the start and restore whole res
         const one_copy_stated = readOf(one_copy_stated_build);
         expect(one_copy_stated.unused).toEqual([]);
         expect(beltByLine(one_copy_stated, 31).lanes[0].sharing).toBe("per_copy");
-        expect(one_copy_stated.build.layout.calculated_belts).toEqual([{ line: 31, sharing: { 1: null } }]);
+        expect(statedOf(one_copy_stated, 31, "sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(readOf(editBelt(one_copy_stated_build, 31, { lane_1: { sharing: undefined } }))).toEqual(one_copy_base);
 
         // Not asked (copies: 1 on automation-240.scaffold, which has copy_offset so geometry infers "shared"):
-        // per_copy removes supply_tiles & underground_entrances and calculated_belts reports "shared".
+        // per_copy removes supply_tiles & underground_entrances and stated reports calculated "shared".
         const text = textOf("resources/config-samples/science/automation/automation-240.scaffold");
         const { build: paste, inputs } = settle(text, { setpoint: { item: itemRef("automation-science-pack"), copies: 1 } });
         const shared_belt = paste.belts.find(({ lanes }) => lanes.every(lane => lane.supply_tiles !== undefined))!;
@@ -323,7 +331,10 @@ describe("stated belt and lane fields count from the start and restore whole res
         expect(beltByLine(per_copy, shared_line.first).lanes[0]).not.toHaveProperty("supply_tiles");
         expect(beltByLine(per_copy, shared_line.first).lanes[0]).not.toHaveProperty("underground_entrances");
         expect(beltByLine(per_copy, shared_line.first).lanes[1].supply_tiles).toBeDefined();
-        expect(per_copy.build.layout.calculated_belts).toEqual([{ line: shared_line.first, sharing: { 1: shared_belt.lanes[0].sharing ?? null } }]);
+        expect(statedOf(per_copy, shared_line.first, "sharing", 1)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: shared_belt.lanes[0].sharing ?? null },
+        });
         expect(readOf(editBelt(per_copy_build, shared_line.first, { lane_1: { sharing: undefined } }))).toEqual(one_base);
     });
 
@@ -336,7 +347,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         const stated = readOf(stated_build);
         expect(stated.unused).toEqual([]);
         expect(beltByLine(stated, 31).flow_direction).toBe(12);
-        expect(stated.build.layout.calculated_belts).toEqual([{ line: 31, flow_direction: 4 }]);
+        expect(statedOf(stated, 31, "flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
 
         const cleared = readOf(editBelt(stated_build, 31, { flow_direction: undefined }));
         expect(cleared).toEqual(base);
@@ -362,13 +373,14 @@ describe("stated belt and lane fields count from the start and restore whole res
         expect(edited.questions.map(q => q.key)).not.toContain("lane-export:8:1");
         expect(edited.unused).toEqual([]);
         expect(beltByLine(edited, 8)).toMatchObject({ strategy: BeltStrategy.EXPORT, lanes: [{ consumption_per_second: 3 }, {}] });
-        // Belt 21 is only in whole: its stated direction is used there and whole.layout.calculated_belts reports its calculated direction.
+        // Belt 21 is only in whole: its stated direction is used there and stated reports its calculated direction from whole.
         const whole_base_21 = base.build.whole!.belts.find(b => b.id === base.build.whole!.layout.lines.find(l => l.first === 21)!.belt)!;
         const whole_belt_21 = edited.build.whole!.belts.find(b => b.id === edited.build.whole!.layout.lines.find(l => l.first === 21)!.belt)!;
         expect(whole_belt_21.flow_direction).toBe(12);
-        expect(edited.build.whole!.layout.calculated_belts).toEqual(expect.arrayContaining([
-            expect.objectContaining({ line: 21, flow_direction: whole_base_21.flow_direction ?? null }),
-        ]));
+        expect(statedOf(edited, 21, "flow_direction")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: whole_base_21.flow_direction ?? null },
+        });
 
         const cleared = readOf(editSteps(edited_build, [
             setBeltAdditions(8, { lane_1: { export_rate: undefined } }),
@@ -396,14 +408,13 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         expect(row.lanes[0]).not.toHaveProperty("consumption_per_second");
         expect(row.lanes[0].lane_end).toEqual({ kind: "infinite" });
         expect(row.lanes[0].sharing).toBe("per_copy");
-        expect(edited.config).not.toBeNull();
+        expect(edited.status).toBe("ready");
         expect(edited.unused).toEqual([
             { entity_number: 31, field: "supply_rate", lane: 1 },
             { entity_number: 31, field: "export_rate", lane: 1 },
         ]);
-        expect(edited.build.layout.calculated_belts).toEqual([
-            { line: 31, lane_end: { 1: "dead_end" }, sharing: { 1: null } },
-        ]);
+        expect(statedOf(edited, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
+        expect(statedOf(edited, 31, "sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
 
         const cleared = readOf(editBelt(edited_build, 31, {
             lane_1: { supply_rate: undefined, export_rate: undefined, lane_end: undefined, sharing: undefined },
@@ -431,21 +442,21 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
             lanes: [{}, { ingredient: SEED, consumption_per_second: 7.5 }],
         });
         expect(beltByLine(with_rate, 11).lanes[1]).not.toHaveProperty("lane_end");
-        expect(with_rate.build.layout.calculated_belts).toEqual([{ line: 11, lane_end: { 2: "infinite" } }]);
+        expect(statedOf(with_rate, 11, "export_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(with_rate.build.suggested_target).toEqual(base.build.suggested_target);
         // Engine normalization turns the by-product export into an infinite end on a normal belt.
-        const engine_belt = withByProductLanes(with_rate.config!).belts.find(b => b.id === beltByLine(with_rate, 11).id)!;
+        const engine_belt = withByProductLanes(configOf(with_rate)).belts.find(b => b.id === beltByLine(with_rate, 11).id)!;
         expect(engine_belt.strategy).toBe(BeltStrategy.NORMAL);
         expect(engine_belt.lanes[1]).toMatchObject({ ingredient: SEED, lane_end: { kind: "infinite" } });
         expect(engine_belt.lanes[1]).not.toHaveProperty("consumption_per_second");
         expect(readOf(editBelt(with_rate_build, 11, { lane_2: { export_rate: undefined } }))).toEqual(base);
 
-        // Stated lane_end on by-product lane overrides default infinite end; calculated_belts reports "infinite".
+        // Stated lane_end on by-product lane overrides default infinite end; stated reports calculated "infinite".
         const with_end_build = editBelt(stored, 11, { lane_2: { lane_end: "dead_end" } });
         const with_end = readOf(with_end_build);
         expect(with_end.unused).toEqual([]);
         expect(beltByLine(with_end, 11).lanes[1].lane_end).toEqual({ kind: "dead_end" });
-        expect(with_end.build.layout.calculated_belts).toEqual([{ line: 11, lane_end: { 2: "infinite" } }]);
+        expect(statedOf(with_end, 11, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "infinite" } });
         expect(readOf(editBelt(with_end_build, 11, { lane_2: { lane_end: undefined } }))).toEqual(base);
     });
 
@@ -465,15 +476,15 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
             { lane_1: { item: null } },
         );
         const base = readOf(stored);
-        expect(outsideSupplyOf(base.config!).inserters.size).toBe(1);
+        expect(outsideSupplyOf(configOf(base)).inserters.size).toBe(1);
 
         const capped_build = editBelt(stored, 31, { lane_2: { supply_rate: 4 } });
         const capped = readOf(capped_build);
         expect(capped.unused).toEqual([]);
         expect(beltByLine(capped, 31).lanes[1].supply_rate).toBe(4);
-        expect(outsideSupplyOf(capped.config!).inserters.size).toBe(1);
+        expect(outsideSupplyOf(configOf(capped)).inserters.size).toBe(1);
         // Once outside supply is stripped for clocking, supply_rate: 4 on the iron-plate lane caps iron-gear-wheel to 2/s.
-        const clocked = withoutOutsideSupply(capped.config!);
+        const clocked = withoutOutsideSupply(configOf(capped));
         expect(targetRateMaxOf(clocked)?.per_copy_per_second).toBe(2);
         expect(readOf(editBelt(capped_build, 31, { lane_2: { supply_rate: undefined } }))).toEqual(base);
     });
@@ -494,10 +505,9 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
             strategy: BeltStrategy.EXPORT,
             lanes: [{ ingredient: null, lane_end: { kind: "infinite" } }, { ingredient: SEED, consumption_per_second: 4 }],
         });
-        // Lane 1 had calculated dead_end from its pickup, and lane 2 had calculated infinite as a by-product.
-        expect(held.build.layout.calculated_belts).toEqual([
-            { line: 11, flow_direction: 4, lane_end: { 1: "dead_end", 2: "infinite" } },
-        ]);
+        expect(statedOf(held, 11, "flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
+        expect(statedOf(held, 11, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
+        expect(statedOf(held, 11, "export_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(readOf(editBelt(held_build, 11, { flow_direction: undefined, lane_1: { lane_end: undefined }, lane_2: { export_rate: undefined } }))).toEqual(open_base);
 
         // Carrying lane 2 keeps export_rate over stated lane_end -> lane_end is unused even while lane 1 stays open,
@@ -526,7 +536,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
             }),
         };
         const conflict_read = readOf(with_conflict);
-        expect(conflict_read.config).toBeNull();
+        expect(conflict_read.status).toBe("partial");
         expect(conflict_read.unused).toEqual([]);
         expect(conflict_read.questions.map(q => q.key)).toEqual(["belt-addition:31:0:flow_direction", "belt-addition:31:1:lane_end"]);
     });
@@ -552,7 +562,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         });
         const edited = readOf(edited_build);
         expect(beltByLine(edited, 10).flow_direction).toBe(12);
-        expect(edited.build.layout.calculated_belts).toEqual([{ line: 10, flow_direction: null }]);
+        expect(statedOf(edited, 10, "flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(edited.unused).toEqual([
             { entity_number: 10, field: "supply_rate", lane: 1 },
             { entity_number: 10, field: "lane_end", lane: 1 },
@@ -605,8 +615,8 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         expect(with_items.build.drills).toEqual([]);
         expect(leftOutDrills(with_items)).toEqual([{ entity_number: 7, code }]);
         expect(with_items.unused).toEqual([]);
-        expect(with_items.config).not.toBeNull();
-        expect(ConfigSchema.safeParse(with_items.config).error).toBeUndefined();
+        expect(with_items.status).toBe("ready");
+        expect(ConfigSchema.safeParse(configOf(with_items)).error).toBeUndefined();
         const row = beltByLine(with_items, 1);
         if (patch.flow_direction !== undefined) expect(row.flow_direction).toBe(patch.flow_direction);
         if (patch.lane_2?.supply_rate !== undefined) expect(row.lanes[1].supply_rate).toBe(patch.lane_2.supply_rate);
@@ -678,8 +688,8 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         }));
         expect(leftOutDrills(agreeing)).toEqual([]);
         expect(agreeing.build.drills).toHaveLength(1);
-        expect(agreeing.config).not.toBeNull();
-        expect(drillBeltProblems(agreeing.config!)).toEqual([]);
+        expect(agreeing.status).toBe("ready");
+        expect(drillBeltProblems(configOf(agreeing))).toEqual([]);
         // supply_rate and export_rate on empty lane 1 are dropped and unused.
         expect(agreeing.unused).toEqual([
             { entity_number: 1, field: "supply_rate", lane: 1 },
@@ -790,42 +800,51 @@ describe("swapped lane_lines ([2, 1]) resolves every lane field and calculated_b
         expect(row.lanes[1]).toMatchObject({ ingredient: GEAR, supply_rate: 11, lane_end: { kind: "infinite" }, sharing: "per_copy" });
         expect(row.lanes[1]).not.toHaveProperty("consumption_per_second");
 
-        // calculatedBeltsOf reports by physical lane: physical 1 had dead_end & shared; physical 2 had infinite & per_copy.
-        const calculated = calculatedBeltsOf({
-            entries: [{ belt_id, row }],
-            geometry,
-            paths: new Map(),
-            copies: 2,
-            asksRate: () => false,
-            by_products: new Set(),
-            lane_values,
-            belt_overrides,
+        // collectAssemblyMarks + statedValuesOf resolve both state and calculated values by physical lane through lane_lines: [2, 1].
+        const marks = collectAssemblyMarks({
+            ids: { machines: [], drills: [], inserters: [], belts: [belt_id], chests: [], lines: [], differences: [], problems: [], left_out_inserters: [], left_out_drills: [], final: true },
+            kept_inserters: [], kept_chests: [], held_inserters: new Set(), waiting_drills: new Set(), held_belt_ids: [],
+            listed: { machines: [], drills: [], belts: [row], chests: [] },
+            held_back: { belts: [], inserters: [], drills: [] },
+            researched_machine_prod: new Map(), researched_drill_prod: new Map(), researched_silo_prod: new Map(),
+            auto_remove_cargo: new Map(), front_end_marks: new Map(), speed_of: new Map(), entity_of: new Map(), ends_of: new Map(),
+            drill_belts: new Map(),
+            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set() },
+            geometry, paths: new Map(), copies: 2, arm_lines: [31], asks_sharing_lines: new Set(), asksRate: () => false,
+            by_products: new Set(), singleItemFeeders: () => null, walked_stacks: new Set(), walked_items: new Set(),
+            unpaired_entrances: [], notes: [], cut_lane_lines: new Set(),
+            inputs: { research: ALL_RESEARCH, answers: {}, lane_values, belt_overrides },
+            data: DATA,
         });
-        expect(calculated).toEqual([{
-            line: 31,
-            flow_direction: 4,
-            lane_end: { 1: "dead_end", 2: "infinite" },
-            sharing: { 1: "shared", 2: "per_copy" },
-        }]);
-
-        // isImportAdditionUsed also resolves by physical lane through lane_lines: [2, 1].
-        const fake_build = {
-            machines: [], drills: [], inserters: [], chests: [], entities: [],
-            belts: [row],
-            layout: {
-                lines: [{ first: 31, place: 1, belt: 1, lane_lines: [2, 1], pieces: [] }],
-                held_back: { belts: [], inserters: [], drills: [] },
-                drills: [], left_out_drills: [], inserter_lines: [], drop_lanes: [], drop_positions: [], output_lines: [], not_clocked: [],
+        const fake_build = { whole: null, removed_entities: [] } as unknown as ImportBuild;
+        const stated = statedValuesOf(
+            { build: fake_build, chosen_marks: marks, whole_marks: marks, used_circuit_recipes: new Set() },
+            {
+                entities: [],
+                agreed_belts: [
+                    { addition: { on: "belt", at: 31, field: "flow_direction", value: 12 }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 1, field: "supply_rate", value: 11 }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 1, field: "lane_end", value: "infinite" }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 1, field: "sharing", value: "per_copy" }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 2, field: "supply_rate", value: 22 }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 2, field: "export_rate", value: 7 }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 2, field: "lane_end", value: "dead_end" }, tiles: [31] },
+                    { addition: { on: "lane", at: 31, lane: 2, field: "sharing", value: "shared" }, tiles: [31] },
+                ],
+                conflicts: [],
+                astray_belts: [],
+                unused_loader_filters: [],
             },
-        } as unknown as ImportBuild;
-        expect(isImportAdditionUsed(fake_build, { on: "belt", at: 31, field: "flow_direction", value: 12 })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 1, field: "supply_rate", value: 11 })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 1, field: "lane_end", value: "infinite" })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 1, field: "sharing", value: "per_copy" })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 2, field: "supply_rate", value: 22 })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 2, field: "export_rate", value: 7 })).toBe(true);
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 2, field: "sharing", value: "shared" })).toBe(true);
+        );
+        const byKey = (field: string, lane?: 1 | 2) => stated.find(s => s.field === field && ("lane" in s ? s.lane : undefined) === lane);
+        expect(byKey("flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
+        expect(byKey("supply_rate", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(byKey("lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
+        expect(byKey("sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "shared" } });
+        expect(byKey("supply_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(byKey("export_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(byKey("sharing", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "per_copy" } });
         // Physical lane 2's lane_end was beaten by export_rate: unused!
-        expect(isImportAdditionUsed(fake_build, { on: "lane", at: 31, lane: 2, field: "lane_end", value: "dead_end" })).toBe(false);
+        expect(byKey("lane_end", 2)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
     });
 });

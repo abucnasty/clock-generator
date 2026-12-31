@@ -40,15 +40,18 @@ const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET, ...STORES, ...outp
 
 describe("what the user added", () => {
     it("is all in the configuration, which the schema accepts", () => {
-        const { build, config, unused, questions, numbers } = readStored(EVERYTHING);
+        const read = readStored(EVERYTHING);
+        expect(read.status).toBe("ready");
+        if (read.status !== "ready") throw new Error("expected ready");
+        const { build, config, unused, questions, numbers } = read;
         expect({ unused, questions }).toEqual({ unused: [], questions: [] });
         // the gears are the chosen section, and the other units are in the whole blueprint only
         const all = build.whole!;
         expect(build.selection).toMatchObject({ units: [1, 70, 103] });
-        expect(config!.machines).toEqual(all.machines.filter(({ recipe }) => recipe.name === "iron-gear-wheel"));
+        expect(config.machines).toEqual(all.machines.filter(({ recipe }) => recipe.name === "iron-gear-wheel"));
         const row = <Row extends { id?: number }>(rows: readonly Row[], list: keyof typeof numbers, entity: number) => rows.find(({ id }) => id === numbers[list][entity]);
-        expect(config!.setpoint).toEqual(EVERYTHING.setpoint);
-        expect(config!.overrides).toEqual(EVERYTHING.advanced);
+        expect(config.setpoint).toEqual(EVERYTHING.setpoint);
+        expect(config.overrides).toEqual(EVERYTHING.advanced);
         expect(row(all.machines, "machines", 1)).toMatchObject({ crafting_speed: 5, productivity: 40 });
         expect(row(all.machines, "machines", 130)).toMatchObject({ fuel: itemRef("coal"), energy_consumption_bonus: 80 });
         expect(row(all.machines, "machines", 9)).toMatchObject({ recipe: recipeRef("electronic-circuit") });
@@ -94,18 +97,22 @@ describe("what the user added", () => {
     it("reads a section that has one product by the setpoint's item, also where it names the product", () => {
         const section = (product: object) => readStored(buildOf([...GEARS, ...outputAt(50, 103)], {
             setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, section: { entities: [103], ...product }, additions: { entities: { 109: { output_end: "shut" } } } }));
-        const { build, unused, config } = section({ product: GEAR });
-        expect(unused).toEqual([]);
-        expect(config).toEqual(section({}).config);
-        expect(build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "109/2", end: "shut" })]) });
+        const with_product = section({ product: GEAR });
+        const without_product = section({});
+        expect(with_product.unused).toEqual([]);
+        expect(with_product.status).toBe("ready");
+        expect(without_product.status).toBe("ready");
+        if (with_product.status === "ready" && without_product.status === "ready") expect(with_product.config).toEqual(without_product.config);
+        expect(with_product.build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "109/2", end: "shut" })]) });
     });
 
     it("narrows a section that makes two products to the chosen one", () => {
         const circuits = CIRCUITS.map(entity => entity.entity_number === 9 ? { ...entity, recipe: "electronic-circuit" } : entity);
-        const { build, config } = readStored(buildOf([...GEARS, ...circuits, ...outputAt(50, 103)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 },
+        const read = readStored(buildOf([...GEARS, ...circuits, ...outputAt(50, 103)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 },
             section: { entities: [1, 9], product: GEAR }, additions: { belts: { 51: { lane_1: { item: IRON }, lane_2: { item: CABLE } } } } }));
-        expect(build.selection).toMatchObject({ product: GEAR, units: [1] });
-        expect(config!.machines.map(({ recipe }) => recipe.name)).toEqual(["iron-gear-wheel"]);
+        expect(read.build.selection).toMatchObject({ product: GEAR, units: [1] });
+        expect(read.status).toBe("ready");
+        if (read.status === "ready") expect(read.config.machines.map(({ recipe }) => recipe.name)).toEqual(["iron-gear-wheel"]);
     });
 
     it("replaces the item that the import finds on a lane, also with nothing", () => {
@@ -120,14 +127,19 @@ describe("what the user added", () => {
     });
 
     it("names drills in the configuration only where the build has some, as the form does", () => {
-        expect(readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 10, copies: 1 } })).config).not.toHaveProperty("drills");
-        expect(readStored(EVERYTHING).config).toHaveProperty("drills");
+        const gears = readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 10, copies: 1 } }));
+        const everything = readStored(EVERYTHING);
+        expect(gears.status).toBe("ready");
+        expect(everything.status).toBe("ready");
+        if (gears.status === "ready") expect(gears.config).not.toHaveProperty("drills");
+        if (everything.status === "ready") expect(everything.config).toHaveProperty("drills");
     });
 
     it("gives no configuration while a circuit's recipe is not chosen", () => {
-        const { build, questions, config } = readStored(buildOf([...GEARS, at(9, "assembling-machine-3", 11.5, 1.5)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, circuit_set: { 9: ["recipe"] } }));
-        expect(build.missing_circuit_recipes).toEqual([9]);
-        expect({ questions, config }).toEqual({ questions: [], config: null });
+        const read = readStored(buildOf([...GEARS, at(9, "assembling-machine-3", 11.5, 1.5)], { setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, circuit_set: { 9: ["recipe"] } }));
+        expect(read.build.missing_circuit_recipes).toEqual([9]);
+        expect({ questions: read.questions, status: read.status }).toEqual({ questions: [], status: "partial" });
+        if (read.status === "partial") expect(read.missing).toEqual([{ kind: "missing-circuit-recipe", entity_number: 9 }]);
     });
 
     it("answers how an output line ends, and gives no supply length to a lane that each copy has to itself", () => {
@@ -150,13 +162,14 @@ describe("what the user added", () => {
 
     it("changes the machine of the fluid connections too, and is on the rows of a chosen section and of the whole", () => {
         const PIPES = [at(70, "chemical-plant", 31.5, 1.5, { recipe: "sulfur" }), arm(71, 31.5, 3.5), at(72, "steel-chest", 31.5, 4.5)];
-        const { build, config } = readStored(buildOf([...GEARS, ...PIPES], {
+        const read = readStored(buildOf([...GEARS, ...PIPES], {
             setpoint: { item: itemRef("sulfur"), items_per_second: 1, copies: 1 }, section: { entities: [70] }, additions: { entities: { 70: { crafting_speed: 7, productivity: 11 }, 1: { crafting_speed: 5 } } },
         }));
-        expect(build.selection?.units).toEqual([70]);
-        expect(build.machines).toMatchObject([{ crafting_speed: 7 }]);
-        expect(config!.fluid_topology!.machines).toMatchObject([{ crafting_speed: 7, productivity: 11 }]);
-        expect(build.whole!.machines).toMatchObject([{ crafting_speed: 5 }, { crafting_speed: 7 }]);
+        expect(read.build.selection?.units).toEqual([70]);
+        expect(read.build.machines).toMatchObject([{ crafting_speed: 7 }]);
+        expect(read.status).toBe("ready");
+        if (read.status === "ready") expect(read.config.fluid_topology!.machines).toMatchObject([{ crafting_speed: 7, productivity: 11 }]);
+        expect(read.build.whole!.machines).toMatchObject([{ crafting_speed: 5 }, { crafting_speed: 7 }]);
     });
 
     it("puts a front-end supply only on a pickup at the end of a straight belt", () => {
@@ -191,11 +204,11 @@ describe("what the user added", () => {
     });
 
     it("is named where it changes nothing", () => {
-        const { unused, config, build } = readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 }, additions: { entities: { 1: { fuel: itemRef("coal"), energy_consumption_bonus: 50 }, 12: { front_end_supply: "kept_fed" } }, belts: { 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } } } }));
-        expect(config).not.toBeNull();
-        expect(build.machines[0]).not.toHaveProperty("fuel");
-        expect(build.machines[0]).not.toHaveProperty("energy_consumption_bonus");
-        expect(unused).toEqual([{ entity_number: 1, field: "energy_consumption_bonus" }, { entity_number: 1, field: "fuel" }, { entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
+        const read = readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 }, additions: { entities: { 1: { fuel: itemRef("coal"), energy_consumption_bonus: 50 }, 12: { front_end_supply: "kept_fed" } }, belts: { 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } } } }));
+        expect(read.status).toBe("ready");
+        expect(read.build.machines[0]).not.toHaveProperty("fuel");
+        expect(read.build.machines[0]).not.toHaveProperty("energy_consumption_bonus");
+        expect(read.unused).toEqual([{ entity_number: 1, field: "energy_consumption_bonus" }, { entity_number: 1, field: "fuel" }, { entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
     });
 });
 
@@ -210,9 +223,10 @@ describe("the additions of joined belts", () => {
         ["the direction", { 34: { flow_direction: 4 } }, { key: "belt-addition:31:0:flow_direction", subject: { label: "Belt 1", entity_number: 31 }, field: "flow_direction",
             values: [{ value: 12, tiles: [33] }, { value: 4, tiles: [34] }] }],
     ])("ask for %s that they do not agree on, in place of the import's own question", (_, belts, question) => {
-        const { questions, config, unused } = joined(belts);
-        expect(questions).toEqual([{ kind: "belt-addition", ...question }]);
-        expect({ config, unused }).toEqual({ config: null, unused: [] });
+        const read = joined(belts);
+        expect(read.questions).toEqual([{ kind: "belt-addition", ...question }]);
+        expect({ status: read.status, unused: read.unused }).toEqual({ status: "partial", unused: [] });
+        if (read.status === "partial") expect(read.missing).toContainEqual(expect.objectContaining({ kind: "belt-conflict", key: (question as { key: string }).key }));
     });
 
     it("are asked by the number of the belt's row, as is the sharing", () => {

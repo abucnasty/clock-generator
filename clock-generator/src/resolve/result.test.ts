@@ -1,0 +1,774 @@
+// One resolved build result (ready or partial), one list of stated values with each statement's state and calculated
+// override value from the same single read, named repairs, section precedence, retries, and full sample cases.
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { arm, at, belts, blueprintOf, encode, importOf, type RawEntity } from "../../tests/import/layout-builds";
+import { GEAR, GEARS, IRON, ORE, outputAt, requester, ROCKET, STICKS, wiredFoundries } from "../../tests/import/made-builds";
+import type { StoredBuild } from "../build/build";
+import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
+import { editInOneStep } from "../build/edits/one-step";
+import type { BeltConfig } from "../config";
+import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
+import { beltRowOf } from "../import/assemble-belts";
+import { withExports } from "../import/export-lanes";
+import type { BuildGeometry } from "../import/geometry-paths";
+import type { BeltId } from "../import/ids";
+import type { ImportBuild, ImportInputs } from "../import/outcome";
+import { collectAssemblyMarks } from "../import/stated-marks";
+import by_product_fixture from "../import/fixtures/by-product.json";
+import type { LayoutBuildRead, ReadyBuildRead } from "../layout-build/read";
+import { editDataOf } from "../stored-build/edit-data";
+import { storedBuildOfPaste } from "../stored-build/of-paste";
+import { readStoredBuild } from "../stored-build/read";
+import { statedValuesOf, type StatedValue } from "./result";
+
+const ENGINE = path.resolve(__dirname, "../..");
+const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
+const textOf = (rel: string) => fs.readFileSync(path.join(ENGINE, rel), "utf8").trim();
+const DATA = json<FactorioData>("resources/data-filtered.json");
+const EDIT_DATA = editDataOf(DATA);
+const ALL_RESEARCH = json<ImportInputs["research"]>("src/import/fixtures/parts/all-research.json");
+const NO_RESEARCH: ImportInputs["research"] = {
+    profile: "Test",
+    template: "no-research",
+    bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
+};
+
+const COAL = itemRef("coal");
+const PLATE = itemRef("iron-plate");
+const COPPER_ORE = itemRef("copper-ore");
+const NUTRIENTS = itemRef("nutrients");
+
+function readOf(build: StoredBuild): LayoutBuildRead {
+    const outcome = readStoredBuild(structuredClone(build), DATA);
+    if (outcome.kind !== "read") throw new Error("reason" in outcome ? outcome.reason : outcome.problem);
+    return outcome;
+}
+
+function readyOf(build: StoredBuild): ReadyBuildRead {
+    const read = readOf(build);
+    if (read.status !== "ready") throw new Error(`expected ready build, got partial: ${read.missing.map(m => m.kind).join(", ")}`);
+    return read;
+}
+
+function savedBlueprinted(
+    entities: readonly RawEntity[],
+    extra: {
+        setpoint?: Partial<StoredBuild["setpoint"]>;
+        research?: ImportInputs["research"];
+        answers?: ImportInputs["answers"];
+        selection?: number[];
+        section_product?: ReturnType<typeof itemRef>;
+    } = {},
+): StoredBuild {
+    const text = encode(blueprintOf([...entities]));
+    const research = extra.research ?? ALL_RESEARCH;
+    const answers = extra.answers ?? {};
+    const inputs: ImportInputs = {
+        research,
+        answers,
+        setpoint: { item: extra.setpoint?.item ?? null, copies: extra.setpoint?.copies ?? 1 },
+        ...(extra.selection !== undefined && { selection: extra.selection }),
+        ...(extra.section_product !== undefined && { sectionProduct: extra.section_product }),
+    };
+    const stored = storedBuildOfPaste(text, inputs, importOf(text, inputs), DATA, { items_per_second: extra.setpoint?.items_per_second ?? 1 });
+    if ("kind" in stored) throw new Error(stored.problem);
+    return stored;
+}
+
+function savedSample(rel: string, answers_rel: string): StoredBuild {
+    const text = textOf(`resources/config-samples/${rel}`);
+    const saved_answers = json<ImportInputs & { setpoint: { item: ReturnType<typeof itemRef> | null; copies: number; items_per_second: number } }>(`resources/config-samples/${answers_rel}`);
+    const stored = storedBuildOfPaste(text, saved_answers, importOf(text, saved_answers), DATA, { items_per_second: saved_answers.setpoint.items_per_second });
+    if ("kind" in stored) throw new Error(stored.problem);
+    return stored;
+}
+
+function editEntity(stored: StoredBuild, entity_number: number, patch: Parameters<typeof setEntityAdditions>[1]): StoredBuild {
+    const outcome = setEntityAdditions([entity_number], patch)(stored, EDIT_DATA);
+    if (outcome.kind !== "edited") throw new Error(outcome.reason);
+    return outcome.build;
+}
+
+function editBelt(stored: StoredBuild, entity_number: number, patch: Parameters<typeof setBeltAdditions>[1]): StoredBuild {
+    const outcome = setBeltAdditions(entity_number, patch)(stored, EDIT_DATA);
+    if (outcome.kind !== "edited") throw new Error(outcome.reason);
+    return outcome.build;
+}
+
+function editSteps(stored: StoredBuild, edits: Parameters<typeof editInOneStep>[0]): StoredBuild {
+    const outcome = editInOneStep(edits)(stored, EDIT_DATA);
+    if (outcome.kind !== "edited") throw new Error(outcome.reason);
+    return outcome.build;
+}
+
+const findStated = (read: LayoutBuildRead, at: number, field: string, lane?: 1 | 2): StatedValue | undefined =>
+    read.stated.find(s => s.entity_number === at && s.field === field && ("lane" in s ? s.lane : undefined) === lane);
+
+const findLineStated = (read: LayoutBuildRead, line: number, field: string, lane?: 1 | 2): StatedValue | undefined =>
+    read.stated.find(s => ("line" in s ? s.line : undefined) === line && s.field === field && ("lane" in s ? s.lane : undefined) === lane);
+
+const beltByLine = (read: LayoutBuildRead, first: number): BeltConfig => {
+    const id = read.build.layout.lines.find(l => l.first === first)?.belt;
+    const row = read.build.belts.find(b => b.id === id);
+    if (!row) throw new Error(`no belt row for line ${first}`);
+    return row;
+};
+
+/** Belt-drill fixture accepted by `drillBeltsOf` with 0 mining prod bonus and belt stack 4. */
+function drillOntoBeltLayout(): StoredBuild {
+    const text = textOf("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold");
+    const research: ImportInputs["research"] = {
+        ...NO_RESEARCH,
+        bonuses: { ...ALL_RESEARCH.bonuses, mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 },
+    };
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("stone-brick"), copies: 1 } };
+    const stored = storedBuildOfPaste(text, inputs, importOf(text, inputs), DATA, { items_per_second: 0.5 });
+    if ("kind" in stored) throw new Error(stored.problem);
+    return stored;
+}
+
+describe("one resolved build: ready vs partial and missing list", () => {
+    it("returns status: 'partial' with missing entries and no config for every blocking kind", () => {
+        // 1. setpoint-item
+        const no_setpoint = readOf(savedBlueprinted(GEARS));
+        expect(no_setpoint.status).toBe("partial");
+        expect("config" in no_setpoint).toBe(false);
+        if (no_setpoint.status === "partial") expect(no_setpoint.missing.map(m => m.kind)).toEqual(["setpoint-item"]);
+
+        // 2. blocking question (lane-item)
+        const open_q = readOf(savedBlueprinted([
+            at(1, "assembling-machine-3", 2.5, 1.5, { recipe: "electronic-circuit" }),
+            ...belts(10, 4, 0.5, -1.5),
+            arm(15, 2.5, -0.5),
+        ], { setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1 } }));
+        expect(open_q.status).toBe("partial");
+        if (open_q.status === "partial") expect(open_q.missing.map(m => m.kind)).toEqual(["question", "question"]);
+
+        // 3. belt-conflict
+        const base_gears = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const conflict_build: StoredBuild = {
+            ...base_gears,
+            entities: base_gears.entities.map(e => {
+                if (e.entity_number === 31 && e.kind === "belt") return { ...e, flow_direction: 4 as const };
+                if (e.entity_number === 32 && e.kind === "belt") return { ...e, flow_direction: 8 as const };
+                return e;
+            }),
+        };
+        const conflict_read = readOf(conflict_build);
+        expect(conflict_read.status).toBe("partial");
+        if (conflict_read.status === "partial") expect(conflict_read.missing.map(m => m.kind)).toEqual(["belt-conflict"]);
+        expect(findStated(conflict_read, 31, "flow_direction")).toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+        expect(findStated(conflict_read, 32, "flow_direction")).toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+
+        // 4. missing-circuit-recipe (wired foundry with set_recipe and no chosen recipe)
+        const circuit_text = encode(wiredFoundries());
+        const circuit_inputs: ImportInputs = { research: ALL_RESEARCH, answers: {}, setpoint: { item: GEAR, copies: 1 } };
+        const circuit_stored = storedBuildOfPaste(circuit_text, circuit_inputs, importOf(circuit_text, circuit_inputs), DATA, { items_per_second: 1 });
+        if ("kind" in circuit_stored) throw new Error(circuit_stored.problem);
+        const circuit_recipe = readOf(circuit_stored);
+        expect(circuit_recipe.status).toBe("partial");
+        if (circuit_recipe.status === "partial") expect(circuit_recipe.missing.map(m => m.kind)).toContain("missing-circuit-recipe");
+
+        // 5. requester-blocker (circuit-set requester chest)
+        const req_text = encode(requester);
+        const req_inputs: ImportInputs = { research: ALL_RESEARCH, answers: {}, setpoint: { item: GEAR, copies: 1 } };
+        const req_stored = storedBuildOfPaste(req_text, req_inputs, importOf(req_text, req_inputs), DATA, { items_per_second: 1 });
+        if ("kind" in req_stored) throw new Error(req_stored.problem);
+        const requester_block = readOf(req_stored);
+        expect(requester_block.status).toBe("partial");
+        if (requester_block.status === "partial") expect(requester_block.missing.map(m => m.kind)).toContain("requester-blocker");
+
+        // 6. silo-blocker
+        const silo_block = readOf(savedBlueprinted([
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part", use_transitional_requests: true }),
+            arm(11, 0.5, -4.5),
+            at(10, "infinity-chest", 0.5, -5.5, { infinity_settings: { filters: [{ index: 1, name: "iron-plate", quality: "normal", count: 100, mode: "at-least" }] } }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }));
+        expect(silo_block.status).toBe("partial");
+        if (silo_block.status === "partial") expect(silo_block.missing.map(m => m.kind)).toContain("silo-blocker");
+
+        // 7. paste-cause (unknown recipe)
+        const paste_cause = readOf(savedBlueprinted([
+            at(1, "assembling-machine-3", 2.5, 1.5, { recipe: "not-a-real-recipe" }),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }));
+        expect(paste_cause.status).toBe("partial");
+        if (paste_cause.status === "partial") expect(paste_cause.missing.map(m => m.kind)).toContain("paste-cause");
+
+        // 8. stated-contradiction
+        const contradicted = readOf(editBelt(base_gears, 41, { lane_2: { item: PLATE } }));
+        expect(contradicted.status).toBe("partial");
+        if (contradicted.status === "partial") expect(contradicted.missing.map(m => m.kind)).toEqual(["stated-contradiction"]);
+    });
+
+    it("keeps status: 'ready' when only a non-blocking defaultable output-end question is open", () => {
+        const stored = savedBlueprinted(outputAt(0, 3), { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const read = readyOf(stored);
+        expect(read.questions.map(q => q.kind)).toEqual(["output-end"]);
+        expect(read.config.machines.length).toBeGreaterThan(0);
+    });
+});
+
+describe("calculated value of every override equals reading the build without that one statement", () => {
+    it("matches the without-this-statement read for machine overrides (including with another statement on the same entity and neighbour)", () => {
+        // Two stone furnaces (1 and 2) fed by belt 10..15 (coal + iron-ore), outputting onto belt 30..35.
+        const entities: RawEntity[] = [
+            at(1, "stone-furnace", 3, 2),
+            arm(21, 2.5, 0.5, { direction: 0 }),
+            arm(22, 2.5, 3.5, { direction: 0 }),
+            at(2, "stone-furnace", 6, 2, { recipe: "iron-plate" }),
+            arm(23, 5.5, 0.5, { direction: 0 }),
+            arm(24, 5.5, 3.5, { direction: 0 }),
+            ...belts(10, 6, 1.5, -0.5),
+            ...belts(30, 6, 1.5, 4.5),
+        ];
+        const base = editBelt(savedBlueprinted(entities, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 10, {
+            lane_1: { item: COAL },
+            lane_2: { item: ORE },
+        });
+        // State crafting_speed, productivity, energy_consumption_bonus, fuel on machine 1 AND crafting_speed on neighbour machine 2.
+        const all_stated = editSteps(base, [
+            setEntityAdditions([1], { crafting_speed: 4, productivity: 25, energy_consumption_bonus: -0.5, fuel: COAL }),
+            setEntityAdditions([2], { crafting_speed: 3 }),
+        ]);
+        const read = readyOf(all_stated);
+        expect(read.unused).toEqual([]);
+
+        // Without crafting_speed on machine 1 (keeping productivity, energy_consumption_bonus, fuel, and neighbour 2)
+        const without_speed = readyOf(editEntity(all_stated, 1, { crafting_speed: undefined }));
+        const m1_no_speed = without_speed.build.machines.find(m => m.id === without_speed.numbers.machines[1])!;
+        expect(findStated(read, 1, "crafting_speed")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: m1_no_speed.crafting_speed } });
+
+        // Without productivity on machine 1
+        const without_prod = readyOf(editEntity(all_stated, 1, { productivity: undefined }));
+        const m1_no_prod = without_prod.build.machines.find(m => m.id === without_prod.numbers.machines[1])!;
+        expect(findStated(read, 1, "productivity")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: m1_no_prod.productivity } });
+
+        // Without energy_consumption_bonus on machine 1
+        const without_energy = readyOf(editEntity(all_stated, 1, { energy_consumption_bonus: undefined }));
+        const m1_no_energy = without_energy.build.machines.find(m => m.id === without_energy.numbers.machines[1])!;
+        expect(findStated(read, 1, "energy_consumption_bonus")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: m1_no_energy.energy_consumption_bonus ?? null },
+        });
+
+        // Flow field `fuel` has calculated: none
+        expect(findStated(read, 1, "fuel")).toMatchObject({ state: "used", calculated: { kind: "none" } });
+
+        // Nutrient burner (biochamber): energy_consumption_bonus calculated matches without-this-statement read
+        const bio_base = editBelt(savedBlueprinted([
+            at(1, "biochamber", 2.5, 1.5, { recipe: "rocket-fuel-from-jelly" }),
+            ...belts(10, 4, 0.5, -1.5),
+            arm(15, 2.5, -0.5),
+        ], { setpoint: { item: itemRef("rocket-fuel"), items_per_second: 1, copies: 1 } }), 10, {
+            lane_1: { item: NUTRIENTS },
+            lane_2: { item: itemRef("jelly") },
+        });
+        const bio_stated = editEntity(bio_base, 1, { energy_consumption_bonus: 0.4, crafting_speed: 3 });
+        const bio_read = readyOf(bio_stated);
+        const bio_no_energy = readyOf(editEntity(bio_stated, 1, { energy_consumption_bonus: undefined }));
+        expect(findStated(bio_read, 1, "energy_consumption_bonus")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: bio_no_energy.build.machines[0].energy_consumption_bonus ?? null },
+        });
+    });
+
+    it("matches the without-this-statement read for drill, inserter, silo, and underground output_end overrides", () => {
+        // ROCKET has drill 20 (mining into silo 26 via furnace/chest) and silo 26.
+        const rocket = savedBlueprinted(ROCKET, { answers: { "drill-ore:20": ORE }, setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const rocket_stated = editSteps(rocket, [
+            setEntityAdditions([20], { speed_bonus: 2, productivity: 50, enable_control: { mode: "ALWAYS" } }),
+            setEntityAdditions([26], { crafting_speed: 5, productivity: 15, remove_cargo: false }),
+        ]);
+        const rocket_read = readyOf(rocket_stated);
+        expect(rocket_read.unused).toEqual([]);
+
+        const no_drill_speed = readyOf(editEntity(rocket_stated, 20, { speed_bonus: undefined }));
+        expect(findStated(rocket_read, 20, "speed_bonus")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: no_drill_speed.build.drills[0].speed_bonus },
+        });
+
+        const no_drill_prod = readyOf(editEntity(rocket_stated, 20, { productivity: undefined }));
+        expect(findStated(rocket_read, 20, "productivity")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: no_drill_prod.build.drills[0].productivity },
+        });
+
+        const no_drill_ctrl = readyOf(editEntity(rocket_stated, 20, { enable_control: undefined }));
+        expect(findStated(rocket_read, 20, "enable_control")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: no_drill_ctrl.build.drills[0].overrides?.enable_control ?? null },
+        });
+        expect(findStated(rocket_read, 20, "ore")).toMatchObject({ state: "used", calculated: { kind: "none" } });
+
+        const siloRow = (r: LayoutBuildRead) => r.build.chests.find((c): c is Extract<typeof c, { type: "rocket-silo" }> => c.type === "rocket-silo")!;
+        expect(findStated(rocket_read, 26, "crafting_speed")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: siloRow(readyOf(editEntity(rocket_stated, 26, { crafting_speed: undefined }))).crafting_speed ?? null },
+        });
+        expect(findStated(rocket_read, 26, "productivity")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: siloRow(readyOf(editEntity(rocket_stated, 26, { productivity: undefined }))).productivity ?? 0 },
+        });
+        expect(findStated(rocket_read, 26, "remove_cargo")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: Boolean(siloRow(readyOf(editEntity(rocket_stated, 26, { remove_cargo: undefined }))).remove_cargo) },
+        });
+
+        // Inserter: enable_control + front_end_supply together on front-straight-end inserter 125 of STICKS
+        const sticks = savedBlueprinted(STICKS, { setpoint: { item: itemRef("iron-stick"), items_per_second: 1, copies: 1 } });
+        const sticks_stated = editEntity(sticks, 125, { enable_control: { mode: "ALWAYS" }, front_end_supply: "moving" });
+        const sticks_read = readyOf(sticks_stated);
+        const insRow = (r: LayoutBuildRead, n: number) => r.build.inserters.find(i => i.id === r.numbers.inserters[n])!;
+        expect(findStated(sticks_read, 125, "enable_control")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: insRow(readyOf(editEntity(sticks_stated, 125, { enable_control: undefined })), 125).overrides?.enable_control ?? null },
+        });
+        const no_front = readyOf(editEntity(sticks_stated, 125, { front_end_supply: undefined }));
+        const no_front_src = insRow(no_front, 125).source;
+        expect(findStated(sticks_read, 125, "front_end_supply")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: no_front_src.type === "belt" ? no_front_src.front_end_supply ?? null : null },
+        });
+
+        // Unpaired output underground entrance: output_end calculated value is "drain"
+        const ug_stored = savedBlueprinted(outputAt(0, 3), { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const ug_stated = editEntity(ug_stored, 9, { output_end: "shut" });
+        const ug_read = readyOf(ug_stated);
+        expect(findStated(ug_read, 9, "output_end")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "drain" } });
+    });
+
+    it("matches the without-this-statement read for every belt and lane override field", () => {
+        const stored = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        // State multiple belt/lane fields together on line 31 and neighbour line 41
+        const all_stated = editSteps(stored, [
+            setBeltAdditions(31, {
+                flow_direction: 12,
+                lane_1: { stack_size: 2, supply_rate: 10, lane_end: "infinite", sharing: "per_copy" },
+                lane_2: { stack_size: 3, export_rate: 5 },
+            }),
+            setBeltAdditions(41, { flow_direction: 8, lane_2: { stack_size: 2 } }),
+        ]);
+        const read = readyOf(all_stated);
+        expect(read.unused).toEqual([]);
+
+        const without_flow = readyOf(editBelt(all_stated, 31, { flow_direction: undefined }));
+        expect(findLineStated(read, 31, "flow_direction")).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: beltByLine(without_flow, 31).flow_direction ?? null },
+        });
+
+        const without_stack1 = readyOf(editBelt(all_stated, 31, { lane_1: { stack_size: undefined } }));
+        expect(findLineStated(read, 31, "stack_size", 1)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: beltByLine(without_stack1, 31).lanes[0].stack_size },
+        });
+
+        const without_supply1 = readyOf(editBelt(all_stated, 31, { lane_1: { supply_rate: undefined } }));
+        expect(findLineStated(read, 31, "supply_rate", 1)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: beltByLine(without_supply1, 31).lanes[0].supply_rate ?? null },
+        });
+
+        const without_end1 = readyOf(editBelt(all_stated, 31, { lane_1: { lane_end: undefined } }));
+        expect(findLineStated(read, 31, "lane_end", 1)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: beltByLine(without_end1, 31).lanes[0].lane_end?.kind ?? null },
+        });
+
+        const without_sharing1 = readyOf(editBelt(all_stated, 31, { lane_1: { sharing: undefined } }));
+        expect(findLineStated(read, 31, "sharing", 1)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: beltByLine(without_sharing1, 31).lanes[0].sharing ?? null },
+        });
+
+        const without_export2 = readyOf(editBelt(all_stated, 31, { lane_2: { export_rate: undefined } }));
+        const l2_no_export = beltByLine(without_export2, 31).lanes[1];
+        expect(findLineStated(read, 31, "export_rate", 2)).toMatchObject({
+            state: "used",
+            calculated: { kind: "calculated", value: "consumption_per_second" in l2_no_export ? l2_no_export.consumption_per_second ?? null : null },
+        });
+
+        // By-product lane: calculated lane_end is "infinite", export_rate calculated is null
+        const throttled = [...by_product_fixture.jellynut, ...by_product_fixture.jellynut_throttle] as RawEntity[];
+        const bp_stored = savedBlueprinted(throttled, {
+            research: NO_RESEARCH,
+            setpoint: { item: itemRef("jelly"), items_per_second: 1, copies: 1 },
+        });
+        const bp_end = readyOf(editBelt(bp_stored, 11, { lane_2: { lane_end: "dead_end" } }));
+        expect(findLineStated(bp_end, 11, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "infinite" } });
+    });
+});
+
+describe("named repair 1: stated values that take a belt drill out count as used and name the cause", () => {
+    it.each<[string, (b: StoredBuild) => StoredBuild, { entity_number: number; field: string; lane?: 1 | 2 }, string, RegExp]>([
+        ["drill speed_bonus", b => editEntity(b, 7, { speed_bonus: 1 }), { entity_number: 7, field: "speed_bonus" }, "drill:belt-bonus", /stated speed bonus/i],
+        ["drill productivity", b => editEntity(b, 7, { productivity: 10 }), { entity_number: 7, field: "productivity" }, "drill:belt-bonus", /stated productivity/i],
+        ["drill enable_control AUTO", b => editEntity(b, 7, { enable_control: { mode: "AUTO" } }), { entity_number: 7, field: "enable_control" }, "drill:onto-belt", /stated enable control/i],
+        ["drill enable_control CLOCKED", b => editEntity(b, 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] } }), { entity_number: 7, field: "enable_control" }, "drill:onto-belt", /stated enable control/i],
+        ["drill ore (non-stone when ore is asked)", b => editEntity({ ...b, setpoint: { ...b.setpoint, item: null } }, 7, { ore: COPPER_ORE }), { entity_number: 7, field: "ore" }, "drill:belt-ore", /stated ore/i],
+        ["lane 2 stack_size", b => editBelt(b, 1, { lane_2: { stack_size: 3 } }), { entity_number: 1, field: "stack_size", lane: 2 }, "drill:belt-stack", /stated stack size/i],
+        ["lane 2 supply_rate", b => editBelt(b, 1, { lane_2: { supply_rate: 10 } }), { entity_number: 1, field: "supply_rate", lane: 2 }, "drill:belt-other-supply", /stated supply rate/i],
+        ["belt flow_direction", b => editBelt(b, 1, { flow_direction: 8 }), { entity_number: 1, field: "flow_direction" }, "drill:onto-belt", /stated flow direction/i],
+        ["lane 2 lane_end", b => editBelt(b, 1, { lane_2: { lane_end: "infinite" } }), { entity_number: 1, field: "lane_end", lane: 2 }, "drill:onto-belt", /stated lane end/i],
+        ["lane 2 export_rate", b => editBelt(b, 1, { lane_2: { export_rate: 5 } }), { entity_number: 1, field: "export_rate", lane: 2 }, "drill:onto-belt", /stated secondary setpoint/i],
+    ])("marks %s as used (not unused) and names it in the drill note", (_label, apply, target, expected_code, reason_pattern) => {
+        const stored = drillOntoBeltLayout();
+        const read = readOf(apply(stored));
+        expect(read.build.drills).toEqual([]);
+        const entry = findStated(read, target.entity_number, target.field, target.lane);
+        expect(entry?.state).toBe("used");
+        expect(read.unused).not.toContainEqual(expect.objectContaining(target));
+        const note = read.build.notes.find(n => n.entity_number === 7 && n.code === expected_code);
+        expect(note).toBeDefined();
+        expect(note?.reason).toMatch(reason_pattern);
+    });
+
+    it("marks both causes as used when two stated values take the same drill out, and clearing the first names the second", () => {
+        const stored = drillOntoBeltLayout();
+
+        // Pair 1: enable_control + speed_bonus (enable_control checked first)
+        const both_a = editEntity(stored, 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] }, speed_bonus: 1 });
+        const read_a = readOf(both_a);
+        expect(findStated(read_a, 7, "enable_control")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(findStated(read_a, 7, "speed_bonus")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 0 } });
+        expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "enable_control" });
+        expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "speed_bonus" });
+        expect(read_a.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated enable control/i);
+
+        const after_clear_a = readOf(editEntity(both_a, 7, { enable_control: undefined }));
+        expect(findStated(after_clear_a, 7, "speed_bonus")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 0 } });
+        expect(after_clear_a.build.notes.find(n => n.entity_number === 7)?.code).toBe("drill:belt-bonus");
+        expect(after_clear_a.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated speed bonus/i);
+
+        // Pair 2: speed_bonus + lane 2 stack_size (speed_bonus checked before stack_size)
+        const both_b = editSteps(stored, [
+            setEntityAdditions([7], { speed_bonus: 1 }),
+            setBeltAdditions(1, { lane_2: { stack_size: 3 } }),
+        ]);
+        const read_b = readOf(both_b);
+        expect(findStated(read_b, 7, "speed_bonus")?.state).toBe("used");
+        expect(findStated(read_b, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
+        expect(read_b.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated speed bonus/i);
+
+        const after_clear_b = readOf(editEntity(both_b, 7, { speed_bonus: undefined }));
+        expect(findStated(after_clear_b, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
+        expect(after_clear_b.build.notes.find(n => n.entity_number === 7)?.code).toBe("drill:belt-stack");
+        expect(after_clear_b.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated stack size/i);
+    });
+});
+
+describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations and retries", () => {
+    it("reports calculated sharing: null for a belt row not in arm_lines under 2 copies (Gap 1)", () => {
+        const geometry = {
+            lines: [{
+                first: 31, pieces: [31],
+                belt_type: { value: "turbo-transport-belt", basis: "game" },
+                flow_direction: { value: 4, basis: "game" },
+                pickups: [{ piece: 31, lane_ends: [{ value: "dead_end", basis: "game" }, { value: "dead_end", basis: "game" }] }],
+                sharing: [{ value: "shared", basis: "default" }, { value: "shared", basis: "default" }],
+            }],
+            copy_offset: { value: null, basis: "default" },
+        } as unknown as BuildGeometry;
+        const belt_id: BeltId = { id: 1, lines: [31], first_line: 31, items: [IRON], lanes: [{ ingredient: IRON }, { ingredient: null }], lane_lines: [1, 2] };
+        const lane_values: NonNullable<ImportInputs["lane_values"]> = { "31:1": { sharing: "per_copy" } };
+        const makeRow = beltRowOf({
+            geometry, paths: new Map(), copies: 2, answers: {}, lane_values, belt_overrides: undefined,
+            sharing_answer: new Map(), cut_lanes: [], supplied_lanes: new Set(), asksRate: () => false, rates: new Map(), by_products: new Set(),
+        });
+        const row = withExports(makeRow(belt_id), belt_id, new Map(), new Set(), lane_values);
+        const marks = collectAssemblyMarks({
+            ids: { machines: [], drills: [], inserters: [], belts: [belt_id], chests: [], lines: [], differences: [], problems: [], left_out_inserters: [], left_out_drills: [], final: true },
+            kept_inserters: [], kept_chests: [], held_inserters: new Set(), waiting_drills: new Set(), held_belt_ids: [],
+            listed: { machines: [], drills: [], belts: [row], chests: [] },
+            held_back: { belts: [], inserters: [], drills: [] },
+            researched_machine_prod: new Map(), researched_drill_prod: new Map(), researched_silo_prod: new Map(),
+            auto_remove_cargo: new Map(), front_end_marks: new Map(), speed_of: new Map(), entity_of: new Map(), ends_of: new Map(),
+            drill_belts: new Map(),
+            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set() },
+            geometry, paths: new Map(), copies: 2, arm_lines: [], asks_sharing_lines: new Set(), asksRate: () => false,
+            by_products: new Set(), singleItemFeeders: () => null, walked_stacks: new Set(), walked_items: new Set(),
+            unpaired_entrances: [], notes: [], cut_lane_lines: new Set(),
+            inputs: { research: ALL_RESEARCH, answers: {}, lane_values },
+            data: DATA,
+        });
+        const fake_build = { whole: null, removed_entities: [] } as unknown as ImportBuild;
+        const stated = statedValuesOf(
+            { build: fake_build, chosen_marks: marks, whole_marks: marks, used_circuit_recipes: new Set() },
+            { entities: [], agreed_belts: [{ addition: { on: "lane", at: 31, lane: 1, field: "sharing", value: "per_copy" }, tiles: [31] }], conflicts: [], astray_belts: [], unused_loader_filters: [] },
+        );
+        expect(stated).toEqual([{
+            entity_number: 31, line: 31, lane: 1, field: "sharing", value: "per_copy",
+            state: "used", calculated: { kind: "calculated", value: null },
+        }]);
+    });
+
+    it("asks no lane-sharing question and marks sharing unused on a splitter line (lane_lines === null) with 2 copies (Gap 2)", () => {
+        const splitter_build: RawEntity[] = [
+            at(1, "assembling-machine-3", 0.5, -1.5, { recipe: "iron-gear-wheel" }),
+            at(2, "stack-inserter", 0.5, 0.5, { direction: 0 }),
+            at(8, "steel-chest", -0.5, 1.5),
+            at(9, "turbo-transport-belt", 0.5, 1.5, { direction: 4 }),
+            at(10, "turbo-splitter", 1.5, 2, { direction: 4, input_priority: "left", output_priority: "left" }),
+            at(12, "fast-inserter", 1.5, 3.5, { direction: 0 }),
+            at(13, "steel-chest", 1.5, 4.5),
+        ];
+        const stored = savedBlueprinted(splitter_build, { setpoint: { item: GEAR, items_per_second: 1, copies: 2 } });
+        const base = readOf(stored);
+        const splitter_line = base.build.layout.lines.find(l => l.first === 10)!;
+        expect(splitter_line.lane_lines).toBeNull();
+        expect(base.questions.some(q => q.key === "lane-sharing:10")).toBe(false);
+
+        const edited = readOf(editBelt(stored, 10, { lane_1: { sharing: "per_copy" }, lane_2: { sharing: "shared" } }));
+        expect(edited.questions.some(q => q.key === "lane-sharing:10")).toBe(false);
+        expect(beltByLine(edited, 10).lanes.every(l => l.sharing === undefined)).toBe(true);
+        expect(findLineStated(edited, 10, "sharing", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(findLineStated(edited, 10, "sharing", 2)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(edited.unused).toEqual(expect.arrayContaining([
+            { entity_number: 10, field: "sharing", lane: 1 },
+            { entity_number: 10, field: "sharing", lane: 2 },
+        ]));
+    });
+
+    it("lets the chosen section win when an entity in both whole and chosen has different states", () => {
+        // Unit 1 (assembler 1: iron-gear-wheel) and Unit 2 (assembler 60: small-electric-pole) both take from belt 31..39.
+        // External supply inserter 53 drops wood from infinity-chest 54 onto belt 31 (needed by Unit 2, unused by Unit 1).
+        // Because inserter 53 is an external supply outside both units, it stays in the cut (not in removed_entities):
+        // in whole it is kept (enable_control -> used); in chosen (selection: [1]) it is left out as unused-supply -> chosen wins (unused).
+        const entities: RawEntity[] = [
+            ...GEARS,
+            at(35, "turbo-transport-belt", 3.5, -1.5, { direction: 4 }),
+            at(36, "turbo-transport-belt", 4.5, -1.5, { direction: 4 }),
+            at(37, "turbo-transport-belt", 5.5, -1.5, { direction: 4 }),
+            at(38, "turbo-transport-belt", 6.5, -1.5, { direction: 4 }),
+            at(54, "infinity-chest", 0.5, -3.5, { infinity_settings: { filters: [{ index: 1, name: "wood", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(53, 0.5, -2.5),
+            at(60, "assembling-machine-3", 6.5, 1.5, { recipe: "small-electric-pole" }),
+            arm(61, 6.5, -0.5),
+            arm(62, 6.5, 3.5),
+            ...belts(65, 3, 5.5, 4.5),
+        ];
+        const base = editBelt(savedBlueprinted(entities, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }), 31, {
+            lane_1: { item: PLATE },
+        });
+        const whole_read = readOf(editEntity(base, 53, { enable_control: { mode: "ALWAYS" } }));
+        expect(whole_read.build.entities.find(e => e.entity_number === 53)?.row?.list).toBe("inserters");
+        expect(findStated(whole_read, 53, "enable_control")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+
+        const cut_read = readOf({ ...editEntity(base, 53, { enable_control: { mode: "ALWAYS" } }), section: { entities: [1] } });
+        expect(cut_read.build.whole?.entities.find(e => e.entity_number === 53)?.row?.list).toBe("inserters");
+        expect(cut_read.build.entities.find(e => e.entity_number === 53)?.row).toBeUndefined();
+        expect(cut_read.build.removed_entities).not.toContain(53);
+        expect(cut_read.build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:unused-supply", entity_number: 53 }));
+        // Chosen section wins: inserter 53 is left out in chosen, so enable_control is unused!
+        expect(findStated(cut_read, 53, "enable_control")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(cut_read.unused).toContainEqual({ entity_number: 53, field: "enable_control" });
+    });
+
+    it("handles agreeing values, multi-tile agreed values, beaten values, and cut-out entities", () => {
+        const base = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const base_read = readyOf(base);
+        const calc_speed = base_read.build.machines[0].crafting_speed;
+
+        // Agreeing value still counts as used with its calculated value
+        const agreeing = readyOf(editEntity(base, 1, { crafting_speed: calc_speed }));
+        expect(findStated(agreeing, 1, "crafting_speed")).toEqual({
+            entity_number: 1, field: "crafting_speed", value: calc_speed,
+            state: "used", calculated: { kind: "calculated", value: calc_speed },
+        });
+        expect(agreeing.unused).toEqual([]);
+
+        // Same field stated on two tiles of one line -> both tiles appear in stated as used
+        const two_tiles: StoredBuild = {
+            ...base,
+            entities: base.entities.map(e =>
+                (e.entity_number === 31 || e.entity_number === 32) && e.kind === "belt"
+                    ? { ...e, flow_direction: 4 as const }
+                    : e,
+            ),
+        };
+        const two_read = readyOf(two_tiles);
+        expect(findStated(two_read, 31, "flow_direction")).toMatchObject({ line: 31, state: "used", calculated: { kind: "calculated", value: 4 } });
+        expect(findStated(two_read, 32, "flow_direction")).toMatchObject({ line: 31, state: "used", calculated: { kind: "calculated", value: 4 } });
+
+        // export_rate beats lane_end on the same lane -> export_rate used, lane_end unused
+        const beaten = readyOf(editBelt(base, 31, { lane_1: { export_rate: 5, lane_end: "infinite" } }));
+        expect(findLineStated(beaten, 31, "export_rate", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        expect(findLineStated(beaten, 31, "lane_end", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+
+        // Entity cut out of chosen section keeps its state from whole
+        const two_units: RawEntity[] = [
+            ...GEARS,
+            at(30, "assembling-machine-3", 20.5, 1.5, { recipe: "iron-stick" }),
+            ...belts(35, 3, 19.5, -1.5),
+            arm(38, 20.5, -0.5),
+        ];
+        const cut_u2 = savedBlueprinted(two_units, { selection: [30], setpoint: { item: itemRef("iron-stick"), items_per_second: 1, copies: 1 } });
+        const cut_edited = readyOf(editEntity(cut_u2, 1, { crafting_speed: 10 }));
+        expect(cut_edited.build.removed_entities).toContain(1);
+        expect(findStated(cut_edited, 1, "crafting_speed")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: calc_speed } });
+        expect(cut_edited.unused).toEqual([]);
+    });
+
+    it("discards speculative marks from rejected flow solves and section retries", () => {
+        // Rejected flow solve: unknown-feed wagon drops stated contents on retry -> contents ends up unused
+        const wagon_build = savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 5, -2, { recipe: "iron-plate" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const wagon_read = readyOf(editEntity(wagon_build, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
+        expect(findStated(wagon_read, 50, "contents")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(wagon_read.unused).toContainEqual({ entity_number: 50, field: "contents" });
+
+        // Section retry with a single-product sectionProduct (assemble.ts retries without sectionProduct)
+        const sec_build = savedBlueprinted([
+            ...GEARS,
+            at(30, "assembling-machine-3", 20.5, 1.5, { recipe: "iron-stick" }),
+            ...belts(35, 3, 19.5, -1.5),
+            arm(38, 20.5, -0.5),
+        ], { selection: [1], section_product: GEAR, setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const sec_read = readyOf(editEntity(sec_build, 1, { crafting_speed: 6 }));
+        expect(findStated(sec_read, 1, "crafting_speed")).toMatchObject({ state: "used" });
+        expect(sec_read.unused).toEqual([]);
+    });
+});
+
+describe("sample stack-size, speed and productivity overrides on the new result, stated and cleared", () => {
+    const SAMPLES = [
+        ["rocket-fuel-60", "gleba/rocket-fuel/rocket-fuel-60-build.blueprint", "gleba/rocket-fuel/rocket-fuel-60-build.answers", "rocket-fuel"],
+        ["logistic-240", "science/logistic/logistic-240-build.blueprint", "science/logistic/logistic-240-build.answers", "logistic-science-pack"],
+        ["accumulator-320", "intermediates/accumulator/accumulator-320-build.blueprint", "intermediates/accumulator/accumulator-320-build.answers", "accumulator"],
+    ] as const;
+
+    function outputLanesOf(read: LayoutBuildRead, product_name: string): { line: number; lane: 1 | 2 }[] {
+        const out: { line: number; lane: 1 | 2 }[] = [];
+        for (const l of read.build.layout.lines) {
+            if (l.belt === null || l.lane_lines === null) continue;
+            const belt = read.build.belts.find(b => b.id === l.belt);
+            if (!belt) continue;
+            belt.lanes.forEach((lane, idx) => {
+                if (lane.ingredient?.name === product_name) out.push({ line: l.first, lane: l.lane_lines![idx] });
+            });
+        }
+        return out;
+    }
+
+    function setOutputLaneStacks(stored: StoredBuild, lanes: readonly { line: number; lane: 1 | 2 }[], value: number | undefined): StoredBuild {
+        return editSteps(stored, lanes.map(({ line, lane }) => setBeltAdditions(line, lane === 1 ? { lane_1: { stack_size: value } } : { lane_2: { stack_size: value } })));
+    }
+
+    it.each([SAMPLES[0], SAMPLES[2]])("matches research-3 control when %s output lanes state stack_size 3 and restores on clear", (_name, bp, answers, product) => {
+        const stored = savedSample(bp, answers);
+        const base = readyOf(stored);
+        const out_lanes = outputLanesOf(base, product);
+        expect(out_lanes.length).toBeGreaterThan(0);
+
+        // Control: same build under belt_stack_size_bonus = 2 (stack size 3)
+        const r3_stored: StoredBuild = {
+            ...stored,
+            research: { ...stored.research, bonuses: { ...stored.research.bonuses, belt_stack_size_bonus: 2 } },
+        };
+        const r3_control = readyOf(r3_stored);
+
+        const stated_build = setOutputLaneStacks(stored, out_lanes, 3);
+        const stated_read = readyOf(stated_build);
+        expect(stated_read.unused).toEqual([]);
+        for (const { line, lane } of out_lanes) {
+            expect(findLineStated(stated_read, line, "stack_size", lane)).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: 4 },
+            });
+            const b = beltByLine(stated_read, line);
+            const idx = stated_read.build.layout.lines.find(l => l.first === line)!.lane_lines!.indexOf(lane);
+            expect(b.lanes[idx].stack_size).toBe(3);
+        }
+        expect(stated_read.build.suggested_target).toEqual(r3_control.build.suggested_target);
+
+        const cleared = readyOf(setOutputLaneStacks(stated_build, out_lanes, undefined));
+        expect(cleared.config).toEqual(base.config);
+        expect(cleared.build.suggested_target).toEqual(base.build.suggested_target);
+    });
+
+    it("matches research-4 control when rocket-fuel-60 under research-3 states output lanes stack_size 4 and restores on clear", () => {
+        const [, bp, answers, product] = SAMPLES[0];
+        const r4_stored = savedSample(bp, answers);
+        const r4_control = readyOf(r4_stored);
+        const r3_stored: StoredBuild = {
+            ...r4_stored,
+            research: { ...r4_stored.research, bonuses: { ...r4_stored.research.bonuses, belt_stack_size_bonus: 2 } },
+        };
+        const r3_base = readyOf(r3_stored);
+        const out_lanes = outputLanesOf(r3_base, product);
+
+        const stated_build = setOutputLaneStacks(r3_stored, out_lanes, 4);
+        const stated_read = readyOf(stated_build);
+        expect(stated_read.unused).toEqual([]);
+        for (const { line, lane } of out_lanes) {
+            expect(findLineStated(stated_read, line, "stack_size", lane)).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: 3 },
+            });
+        }
+        expect(stated_read.build.suggested_target).toEqual(r4_control.build.suggested_target);
+
+        const cleared = readyOf(setOutputLaneStacks(stated_build, out_lanes, undefined));
+        expect(cleared.config).toEqual(r3_base.config);
+    });
+
+    it.each(SAMPLES)("reports used + calculated speed and productivity on %s (tenth speed, prod 0, both) and restores on clear", (_name, bp, answers) => {
+        const stored = savedSample(bp, answers);
+        const base = readyOf(stored);
+        const machines = base.build.entities
+            .filter(e => e.row?.list === "machines")
+            .map(e => ({ entity_number: e.entity_number, row: base.build.machines.find(m => m.id === e.row!.id)! }));
+
+        const editAll = (b: StoredBuild, patchOf: (m: (typeof machines)[number]["row"]) => Parameters<typeof setEntityAdditions>[1]) =>
+            editSteps(b, machines.map(({ entity_number, row }) => setEntityAdditions([entity_number], patchOf(row))));
+
+        // 1. Speed at a tenth
+        const speed_build = editAll(stored, m => ({ crafting_speed: m.crafting_speed * 0.1 }));
+        const speed_read = readyOf(speed_build);
+        expect(speed_read.unused).toEqual([]);
+        for (const { entity_number, row } of machines) {
+            expect(findStated(speed_read, entity_number, "crafting_speed")).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: row.crafting_speed },
+            });
+        }
+        expect(readyOf(editAll(speed_build, () => ({ crafting_speed: undefined }))).config).toEqual(base.config);
+
+        // 2. Productivity 0 alone
+        const prod_build = editAll(stored, () => ({ productivity: 0 }));
+        const prod_read = readyOf(prod_build);
+        expect(prod_read.unused).toEqual([]);
+        for (const { entity_number, row } of machines) {
+            expect(findStated(prod_read, entity_number, "productivity")).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: row.productivity },
+            });
+        }
+        expect(readyOf(editAll(prod_build, () => ({ productivity: undefined }))).config).toEqual(base.config);
+
+        // 3. Both speed and productivity
+        const both_build = editAll(stored, m => ({ crafting_speed: m.crafting_speed * 0.1, productivity: 0 }));
+        const both_read = readyOf(both_build);
+        expect(both_read.unused).toEqual([]);
+        for (const { entity_number, row } of machines) {
+            expect(findStated(both_read, entity_number, "crafting_speed")).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: row.crafting_speed },
+            });
+            expect(findStated(both_read, entity_number, "productivity")).toMatchObject({
+                state: "used",
+                calculated: { kind: "calculated", value: row.productivity },
+            });
+        }
+        expect(readyOf(editAll(both_build, () => ({ crafting_speed: undefined, productivity: undefined }))).config).toEqual(base.config);
+    });
+});

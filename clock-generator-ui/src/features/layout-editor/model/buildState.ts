@@ -61,7 +61,7 @@ export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>
     const questions = read.questions.filter(question => question.kind === 'belt-addition' || isBlockingQuestion(question));
     if (questions.length > 0) found.push({ text: `The build has ${countOf(questions.length, 'open question', 'open questions')}.`, target: { kind: 'layout-issues', entity_number: questions[0].subject.entity_number } });
     const hint = wholeCopiesHint(setpoint.copies);
-    const known = read.config === null || !layoutTakesSetpoint(setpoint) ? problems.filter(problem => destOf(problem)?.kind.startsWith('target-')) : problems;
+    const known = read.status !== 'ready' || !layoutTakesSetpoint(setpoint) ? problems.filter(problem => destOf(problem)?.kind.startsWith('target-')) : problems;
     // without a recipe there is no item to choose
     found.push(...(hint === null ? [] : [{ text: hint, target: { kind: 'target-copies' as const } }]),
         ...known.filter(problem => {
@@ -69,7 +69,7 @@ export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>
             return !(hint !== null && dest?.kind === 'target-copies') && !(found.length > 0 && dest?.kind === 'target-item' && read.build.machines.length === 0);
         }));
     if (found.length > 0) return { kind: 'problems', problems: found };
-    return read.config === null ? { kind: 'problems', problems: [{ text: 'The build is not complete: the clock generator cannot use it as it is.', target: { kind: 'layout-issues' } }] } : { kind: 'ready' };
+    return read.status !== 'ready' ? { kind: 'problems', problems: [{ text: 'The build is not complete: the clock generator cannot use it as it is.', target: { kind: 'layout-issues' } }] } : { kind: 'ready' };
 }
 
 /** The words of the state in the app bar; null where there is nothing to say */

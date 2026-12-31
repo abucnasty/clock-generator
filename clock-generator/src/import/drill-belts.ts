@@ -8,13 +8,13 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
-import { drillBeltStatementReason } from "./belt-overrides";
+import { drillBeltStatementFailures, type DrillStatedCause } from "./belt-overrides";
 import { endTypeOf, type BuildEntity } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs } from "./outcome";
-import { laneStackAt, type SingleItemFeeders } from "./single-item-lanes";
+import { laneStackAt, statedStackAt, type SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedResult } from "./speeds";
 import { isCombinator } from "./stored-blueprint";
 import { tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./world";
@@ -22,7 +22,9 @@ import { tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./wo
 /** Where a drill with the shape drops: the belt piece and its lane, the line of the piece, and the one inserter that takes from it */
 export type DrillBeltTarget = { piece: number; lane: 1 | 2; line: number; inserter: number };
 
-export type DrillBelt = { target: DrillBeltTarget; reason?: undefined } | { target?: undefined; reason: LeftOutReason };
+export type DrillBelt =
+    | { target: DrillBeltTarget; reason?: undefined; note_reason?: undefined; stated_causes?: undefined }
+    | { target?: undefined; reason: LeftOutReason; note_reason?: string; stated_causes?: readonly DrillStatedCause[] };
 
 /** By the drill's entity number */
 export type DrillBelts = ReadonlyMap<number, DrillBelt>;
@@ -104,13 +106,17 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
 
     const speed_of = new Map(speeds.rows.map(row => [row.entity_number, row]));
     const unread_speeds = new Set(speeds.problems.map(problem => problem.entity_number));
-    const hasNoBonus = (drill: PlacedEntity): boolean => {
+    const bonusCheck = (drill: PlacedEntity): { ok: boolean; stated_speed: boolean; stated_prod: boolean } => {
         const row = speed_of.get(drill.entity_number);
-        if (row === undefined || unread_speeds.has(drill.entity_number)) return false;
+        if (row === undefined || unread_speeds.has(drill.entity_number)) return { ok: false, stated_speed: false, stated_prod: false };
         const stated = inputs.drill_overrides?.[drill.entity_number];
         const speed_bonus = stated?.speed_bonus ?? row.speed_bonus?.toDecimal();
         const productivity = stated?.productivity ?? (row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus);
-        return speed_bonus === 0 && productivity === 0;
+        return {
+            ok: speed_bonus === 0 && productivity === 0,
+            stated_speed: stated?.speed_bonus !== undefined && stated.speed_bonus !== 0,
+            stated_prod: stated?.productivity !== undefined && stated.productivity !== 0,
+        };
     };
     /** Where the drill drops, or null where Check does not accept the shape of the drill, its belt and the belt's inserter */
     const shapeOf = (drill: PlacedEntity, { piece, lanes, line }: DirectFeed & { line: BeltLine }): DrillBeltTarget | null => {
@@ -149,18 +155,63 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
         if (!result.drill) continue;
         const { line } = result;
         const drill = world.entity(number)!;
+        if ((makers_on.get(line) ?? 0) > 1) {
+            found.set(number, { reason: "belt-several-drills" });
+            continue;
+        }
+        if (supplied.has(line)) {
+            found.set(number, { reason: "belt-other-supply" });
+            continue;
+        }
         const target = shapeOf(drill, result);
+        if (target === null) {
+            found.set(number, { reason: "onto-belt" });
+            continue;
+        }
+        // Check all stated and build-level conditions so every stated value that would leave the drill out counts as used,
+        // while the note names the first condition the check meets.
         const enable_control = inputs.drill_overrides?.[number]?.enable_control;
         const control_ok = enable_control === undefined || enable_control.mode === "ALWAYS";
-        const statement_reason = target === null ? null : drillBeltStatementReason(line.first, inputs.lane_values, inputs.belt_overrides);
-        found.set(number, (makers_on.get(line) ?? 0) > 1 ? { reason: "belt-several-drills" }
-            : supplied.has(line) ? { reason: "belt-other-supply" }
-                : target === null || !control_ok ? { reason: "onto-belt" }
-                    : statement_reason !== null ? { reason: statement_reason }
-                        : !hasNoBonus(drill) ? { reason: "belt-bonus" }
-                            : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values) !== FULL_STACK ? { reason: "belt-stack" }
-                                : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
-                                    : { target });
+        const belt_failures = drillBeltStatementFailures(line.first, inputs.lane_values, inputs.belt_overrides);
+        const bonus = bonusCheck(drill);
+        const effective_stack = laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values);
+        const stated_stack = statedStackAt(inputs.lane_values, line.first, DROP.lane);
+        const stack_ok = effective_stack === FULL_STACK;
+        const copies_ok = (inputs.setpoint?.copies ?? 1) === 1;
+
+        const stated_causes: DrillStatedCause[] = [];
+        if (!control_ok) stated_causes.push({ on: "entity", at: number, field: "enable_control" });
+        for (const failure of belt_failures) stated_causes.push(failure.cause);
+        if (bonus.stated_speed) stated_causes.push({ on: "entity", at: number, field: "speed_bonus" });
+        if (bonus.stated_prod) stated_causes.push({ on: "entity", at: number, field: "productivity" });
+        if (!stack_ok && stated_stack !== undefined) stated_causes.push({ on: "lane", at: line.first, lane: DROP.lane, field: "stack_size" });
+
+        const causes = stated_causes.length > 0 ? { stated_causes } : {};
+        if (!control_ok) {
+            found.set(number, {
+                reason: "onto-belt",
+                note_reason: `left out: it drops onto a belt and has a stated enable control (${enable_control.mode}). The site takes such a drill only when always on.`,
+                ...causes,
+            });
+        } else if (belt_failures.length > 0) {
+            found.set(number, { reason: belt_failures[0].reason, note_reason: belt_failures[0].note_reason, ...causes });
+        } else if (!bonus.ok) {
+            const note_reason = bonus.stated_speed
+                ? "left out: it drops onto a belt and has a stated speed bonus. The site takes such a drill only without speed or productivity bonuses."
+                : bonus.stated_prod
+                    ? "left out: it drops onto a belt and has a stated productivity. The site takes such a drill only without speed or productivity bonuses."
+                    : undefined;
+            found.set(number, { reason: "belt-bonus", ...(note_reason && { note_reason }), ...causes });
+        } else if (!stack_ok) {
+            const note_reason = stated_stack !== undefined
+                ? `left out: it drops onto a belt whose lane 2 has a stated stack size of ${stated_stack}. The site takes such a drill only with belt stacks of 4.`
+                : undefined;
+            found.set(number, { reason: "belt-stack", ...(note_reason && { note_reason }), ...causes });
+        } else if (!copies_ok) {
+            found.set(number, { reason: "belt-copies", ...causes });
+        } else {
+            found.set(number, { target });
+        }
     }
     return found;
 }

@@ -82,12 +82,12 @@ A paste and a saved build take one way, in `src/resolve/`:
 2. `toEntity` makes each of them a `BuildEntity`: an entity by its kind, with only what the import reads. What circuits set comes from
    `control_behavior` and the wires in a paste, and from `circuit_set` in a record.
 3. `contextOf` in `resolve.ts` puts in the recipes that the user chose where a circuit sets one, and places the entities.
-4. `resolve` calculates the rows with what the user stated, and cuts the section.
+4. `resolve` calculates the rows with what the user stated, cuts the section, and keeps the marks that each step recorded for the stated values in `src/import/stated-marks.ts`.
+5. `statedValuesOf` and `missingOf` in `src/resolve/result.ts` turn those marks into one `stated` list and into either a ready result (`status: "ready"`, with `config`) or a partial result (`status: "partial"`, with `missing` and no `config`).
 
-`importBlueprint` and `readStoredBuild` both calculate their rows with these two. The build of the engine fails where a step of the
+`importBlueprint` and `readStoredBuild` both calculate their rows with these steps. The build of the engine fails where a step of the
 import calls `src/resolve/`, or where that folder knows the reader of saved builds or the entry of the import (`checkResolve` in
-`scripts/engine-boundaries.js`). It does not stop the reader of saved builds from calling a step directly: do not do that for rows. `src/layout-build/read.ts` gives `resolve` what the records state, and puts
-on the rows what the import does not take as an input. The rules are in [Builds of the Layout view](layout-build.md).
+`scripts/engine-boundaries.js`). It does not stop the reader of saved builds from calling a step directly: do not do that for rows. `src/layout-build/read.ts` gives `resolve` what the records state and returns the ready or partial read. `storedBuildOfPaste` uses `isPasteAnswerUsed` on the same marks so only answers that count go into the records. The rules are in [Builds of the Layout view](layout-build.md).
 
 A saved build gives what its paste gave, but for these:
 

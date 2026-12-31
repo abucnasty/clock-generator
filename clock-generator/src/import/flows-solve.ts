@@ -684,12 +684,14 @@ export function solveFlows(
     const left_out: LeftOutDrill[] = [];
     for (const d of drill_rules) {
         if (d.target === null) {
-            left_out.push({ entity_number: d.entity_number, name: d.name, reason: d.left_out! });
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: d.left_out!, ...(d.note_reason && { note_reason: d.note_reason }) });
             continue;
         }
         const ore = ore_of.get(d.entity_number) ?? null;
         if (d.target.kind === "belt" && ore && !sameItem(ore.item, itemRef("stone"))) {
-            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target });
+            const stated_ore = ore.steps.includes("answered");
+            const note_reason = stated_ore ? "left out: it drops onto a belt and has a stated ore. The site takes such a drill only from a drill that mines stone." : undefined;
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target, ...(stated_ore && { stated_ore: true, note_reason }) });
             continue;
         }
         drills.push({ entity_number: d.entity_number, name: d.name, target: d.target, candidates: sortedOf(d.candidates), ore });

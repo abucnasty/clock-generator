@@ -33,6 +33,12 @@ function readOf(build: StoredBuild): LayoutBuildRead {
     return outcome;
 }
 
+function readyOf(build: StoredBuild) {
+    const read = readOf(build);
+    if (read.status !== "ready") throw new Error("expected ready build");
+    return read;
+}
+
 function savedSample(rel: string, answers_rel: string): StoredBuild {
     const text = textOf(`resources/config-samples/${rel}`);
     const saved_answers = json<ImportInputs & { setpoint: { item: ReturnType<typeof itemRef> | null; copies: number; items_per_second: number } }>(`resources/config-samples/${answers_rel}`);
@@ -135,23 +141,23 @@ describe("stated machine speed and productivity count before ranking and limits"
         const game = 63.00781250000001;
         const edited = setEntityAdditions([1], { crafting_speed: typed })(stored, EDIT_DATA);
         if (edited.kind !== "edited") throw new Error(edited.reason);
-        const read = readOf(edited.build);
+        const read = readyOf(edited.build);
         expect(read.unused).toEqual([]);
         expect(read.build.machines[0].crafting_speed).toBe(typed);
-        expect(read.config!.machines[0].crafting_speed).toBe(typed);
+        expect(read.config.machines[0].crafting_speed).toBe(typed);
 
         const exact_edit = setEntityAdditions([1], { crafting_speed: game })(stored, EDIT_DATA);
         if (exact_edit.kind !== "edited") throw new Error(exact_edit.reason);
         const exact_read = readOf(exact_edit.build);
         expect(read.build.suggested_target!.target.items_per_second).toBe(exact_read.build.suggested_target!.target.items_per_second);
 
-        const registry = createEntityRegistryFromConfig(read.config!);
+        const registry = createEntityRegistryFromConfig(read.config);
         const machine = registry.getEntityByIdOrThrow(EntityId.forMachine(1));
         if (!Entity.isMachine(machine)) throw new Error("expected machine");
         expect(machine.metadata.crafting_speed).toBe(game);
-        expect((buildTraits(read.config!)[EntityId.forMachine(1).id] as MachineTraits).production.speed).toBe(game);
-        expect(configForSimulator(read.config!).machines[0].crafting_speed).toBe(game);
-        expect(computeMachineFacts(read.config!.machines[0]).crafting_speed).toBe(game);
+        expect((buildTraits(read.config)[EntityId.forMachine(1).id] as MachineTraits).production.speed).toBe(game);
+        expect(configForSimulator(read.config).machines[0].crafting_speed).toBe(game);
+        expect(computeMachineFacts(read.config.machines[0]).crafting_speed).toBe(game);
 
         const cleared = setEntityAdditions([1], { crafting_speed: undefined })(edited.build, EDIT_DATA);
         if (cleared.kind !== "edited") throw new Error(cleared.reason);
@@ -168,14 +174,13 @@ describe("stated machine speed and productivity count before ranking and limits"
         const base_burner = readOf(burner_stored);
         const raised_edit = setEntityAdditions([1], { energy_consumption_bonus: 5000 })(burner_stored, EDIT_DATA);
         if (raised_edit.kind !== "edited") throw new Error(raised_edit.reason);
-        const raised = readOf(raised_edit.build);
+        const raised = readyOf(raised_edit.build);
         expect(raised.unused).toEqual([]);
-        expect(raised.config).not.toBeNull();
         expect(raised.build.machines[0].energy_consumption_bonus).toBe(5000);
         // Game formula (FuelConsumption.fromCraftingSpeed / core build/mod.rs): 90 kW * (1 + 5000/100) / 1 / 2000 kJ = 2.295 wood/s
         const expected_rate = (90 * 51) / 2000;
         const expected_limit = Math.max(5, Math.ceil((expected_rate / 60) * (16 / 15) * 180 - 1e-9));
-        const raised_machine = createEntityRegistryFromConfig(raised.config!).getEntityByIdOrThrow(EntityId.forMachine(1));
+        const raised_machine = createEntityRegistryFromConfig(raised.config).getEntityByIdOrThrow(EntityId.forMachine(1));
         if (!Entity.isMachine(raised_machine)) throw new Error("expected machine");
         expect(raised_machine.fuel_consumption!.rate_per_second).toBeCloseTo(expected_rate, 12);
         expect(raised_machine.fuel_slot!.automated_insertion_limit).toBe(expected_limit);
@@ -199,7 +204,7 @@ describe("stated machine speed and productivity count before ranking and limits"
         const electric_edit = setEntityAdditions([1], { energy_consumption_bonus: 50 })(electric_stored, EDIT_DATA);
         if (electric_edit.kind !== "edited") throw new Error(electric_edit.reason);
         const electric_read = readOf(electric_edit.build);
-        expect(electric_read.config).not.toBeNull();
+        expect(electric_read.status).toBe("ready");
         expect(electric_read.build.machines[0]).not.toHaveProperty("energy_consumption_bonus");
         expect(electric_read.unused).toEqual([{ entity_number: 1, field: "energy_consumption_bonus" }]);
     });
@@ -216,7 +221,7 @@ describe("stated machine speed and productivity count before ranking and limits"
         if (edited.kind !== "edited") throw new Error(edited.reason);
         const read = readOf(edited.build);
         expect(read.build.stated_contradictions).toBeUndefined();
-        expect(read.config).not.toBeNull();
+        expect(read.status).toBe("ready");
         expect(read.unused).toEqual([
             { entity_number: 99, field: "crafting_speed" },
             { entity_number: 99, field: "productivity" },
@@ -236,10 +241,10 @@ describe("stated machine speed and productivity count before ranking and limits"
         ], { setpoint: { item: itemRef("sulfur"), items_per_second: 1, copies: 1 }, section: { entities: [70] } });
         const edited = setEntityAdditions([70], { crafting_speed: 50, productivity: 25 })(two_products, EDIT_DATA);
         if (edited.kind !== "edited") throw new Error(edited.reason);
-        const read = readOf(edited.build);
+        const read = readyOf(edited.build);
         expect(read.unused).toEqual([]);
         expect(read.build.selection?.units).toEqual([70]);
-        expect(read.config!.fluid_topology!.machines).toMatchObject([{ crafting_speed: 50, productivity: 25 }]);
+        expect(read.config.fluid_topology!.machines).toMatchObject([{ crafting_speed: 50, productivity: 25 }]);
         expect(read.build.whole!.fluid_topology!.machines).toMatchObject([{ crafting_speed: 50, productivity: 25 }]);
     });
 });

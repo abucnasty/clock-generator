@@ -272,7 +272,10 @@ export function flowsOf(
                 const { piece, lane, line } = at_belt.target;
                 drill_lines.add(line);
                 drill_rules.push({ ...base, candidates, ...settleAtBelt(e.name, at_belt.target), target: { kind: "belt", entity_number: piece, lane }, left_out: null });
-            } else drill_rules.push({ ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target" });
+            } else drill_rules.push({
+                ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target",
+                ...(belt && at_belt?.note_reason !== undefined && { note_reason: at_belt.note_reason }),
+            });
             continue;
         }
         const settled = settle(e.name, sinks[0]);

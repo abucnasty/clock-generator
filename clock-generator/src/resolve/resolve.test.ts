@@ -52,13 +52,13 @@ describe("what the user states in a saved build", () => {
         expect(with_more.build.belts.find(({ id }) => id === with_more.numbers.belts[51])!.lanes[0]).toMatchObject({ supply_rate: 12 });
         expect(with_more.unused).toEqual([]);
         expect(readJson(stated(LANES))).toStrictEqual(before);
-        expect(before.config).not.toBeNull();
+        expect(before.status).toBe("ready");
     });
 
     it("is asked where two pieces of one belt disagree, and there is no configuration meanwhile", () => {
-        const { questions, config } = readJson(stated({ ...LANES, 54: { lanes: { 1: { item: GEAR } } } }));
-        expect(questions).toMatchObject([{ kind: "belt-addition", field: "item", values: [{ value: IRON, tiles: [51] }, { value: GEAR, tiles: [54] }] }]);
-        expect(config).toBeNull();
+        const read = readJson(stated({ ...LANES, 54: { lanes: { 1: { item: GEAR } } } }));
+        expect(read.questions).toMatchObject([{ kind: "belt-addition", field: "item", values: [{ value: IRON, tiles: [51] }, { value: GEAR, tiles: [54] }] }]);
+        expect(read.status).toBe("partial");
     });
 });
 

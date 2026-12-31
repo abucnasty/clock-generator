@@ -13,13 +13,15 @@ import { geometryOf } from "../import/geometry";
 import type { ImportBuild, ImportInputs, ImportOutcome } from "../import/outcome";
 import { isCombinator } from "../import/stored-blueprint";
 import { admitWorldEntities, worldOf } from "../import/world";
+import type { AssemblyMarks } from "../import/stated-marks";
 import { statedContradictionsOf } from "./physical";
 
 type CircuitRecipes = ImportInputs["circuit_recipes"];
 
 /** The entities with each recipe that a prototype fixes or that the user chose where a circuit sets it, and what the user can choose */
-function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitRecipes, data: FactorioData): Pick<BuildContext, "entities" | "recipe_choices"> {
+function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitRecipes, data: FactorioData): Pick<BuildContext, "entities" | "recipe_choices" | "used_circuit_recipes"> {
     const recipe_choices: BuildContext["recipe_choices"] = [];
+    const used_circuit_recipes = new Set<number>();
     const options_by_machine = new Map<string, string[]>();
     const entities = admitted.map((entity_read): BuildEntity => {
         const machine_entity = ofKind(entity_read, "machine");
@@ -43,6 +45,7 @@ function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitR
         const chosen = circuit_recipes?.[entity.entity_number];
         if (!isRecipeRef(chosen) || !options.includes(chosen.name)
             || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;
+        used_circuit_recipes.add(entity.entity_number);
         const { recipe: _removed, ...rest_circuit } = entity.circuit_set;
         const { circuit_set: _old, ...without_circuit } = entity;
         return {
@@ -52,33 +55,35 @@ function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitR
             ...(Object.keys(rest_circuit).length > 0 && { circuit_set: rest_circuit }),
         };
     });
-    return { entities, recipe_choices };
+    return { entities, recipe_choices, used_circuit_recipes };
 }
 
 /** The entities of a build where they stand, each with its recipe. The geometry compares copies by their recipes, so it needs those that the user chose. */
 export function contextOf(source: BuildSource, circuit_recipes: CircuitRecipes, data: FactorioData): BuildContext {
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(source.entities);
-    const { entities, recipe_choices } = withRecipes(admitted, circuit_recipes, data);
+    const { entities, recipe_choices, used_circuit_recipes } = withRecipes(admitted, circuit_recipes, data);
     const world = worldOf(entities, worldDataOf(data));
     const notes = new Notes();
     for (const entry of invalid) notes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) notes.add("world:duplicate-number", number, { duplicate });
     if (source.circuit_wires || source.entities.some(({ prototype }) => isCombinator({ name: prototype }))) notes.add("circuit:removed", 0);
-    return { source, entities, recipe_choices, world, geometry: geometryOf(world, entities, geometryDataOf(data)), paste_notes: notes.list() };
+    return { source, entities, recipe_choices, used_circuit_recipes, world, geometry: geometryOf(world, entities, geometryDataOf(data)), paste_notes: notes.list() };
 }
 
-/** The whole build, and `chosen`: the section or the product that the inputs choose, or the whole build again */
-export interface ResolvedBuild { whole: AssembledWhole; chosen: ImportBuild }
+/** The whole build, `chosen` (the section or product that the inputs choose, or the whole build again), and the chosen run's marks */
+export interface ResolvedBuild { whole: AssembledWhole; chosen: ImportBuild; chosen_marks: AssemblyMarks }
 
 /** The rows, questions and notes of a build, or why there are none. Pure: it reads only its arguments. */
 export function resolve(context: BuildContext, inputs: ImportInputs, data: FactorioData): ResolvedBuild | Extract<ImportOutcome, { kind: "problem" }> {
     const whole = assembleWhole(context, inputs, data);
     if ("kind" in whole) return whole;
-    const chosen = chosenPartOf(whole, inputs, data);
-    if (chosen.kind === "problem") return chosen;
+    const chosen_part = chosenPartOf(whole, inputs, data);
+    if ("kind" in chosen_part) return chosen_part;
+    const { build: chosen, marks: chosen_marks, walked_stacks, walked_items } = chosen_part;
     const stated_contradictions = statedContradictionsOf(chosen, {
         world: whole.world, geometry: whole.geometry, singleItemFeeders: whole.singleItemFeeders,
         proven_lane_feeds: whole.flows.proven_lane_feeds, offered_lane_answers: whole.flows.offered_lane_answers,
+        walked_stacks, walked_items,
     }, inputs, data);
-    return { whole, chosen: stated_contradictions.length === 0 ? chosen : { ...chosen, stated_contradictions } };
+    return { whole, chosen: stated_contradictions.length === 0 ? chosen : { ...chosen, stated_contradictions }, chosen_marks };
 }

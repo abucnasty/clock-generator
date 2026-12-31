@@ -63,7 +63,7 @@ const outputStacks = stack_size => ({ edits, read }) => {
 };
 /** The crafting speed of every machine as a part of the one it has, or the calculated one again */
 const speeds = part => ({ edits, read }) => edits.editInOneStep(read.build.entities.filter(({ row }) => row?.list === "machines").map(({ entity_number, row }) =>
-    edits.setEntityAdditions([entity_number], { crafting_speed: part === undefined ? undefined : read.config.machines.find(({ id }) => id === row.id).crafting_speed * part })));
+    edits.setEntityAdditions([entity_number], { crafting_speed: part === undefined ? undefined : read.build.machines.find(({ id }) => id === row.id).crafting_speed * part })));
 const stacksOfResearch = size => beside(({ research }) => ({ research: { ...research, profile: "Mine", template: null, bonuses: { ...research.bonuses, belt_stack_size_bonus: size - 1 } } }));
 /** By what is stated: the paste, the edit made of the edits, the first entity with a row in a list, and the last read, and the edits after it, each on the build opened again */
 const EDITS = {
@@ -175,7 +175,7 @@ async function recordOf({ kind, name, clocks: with_clocks }) {
         else {
             const read = kind === "edits" ? editedAgain(name) : openedAgain(path.join(FOLDER, name));
             row = { read };
-            if (read.config === null) return { ...row, no_clocks: "the build gives no configuration" };
+            if (read.status !== "ready") return { ...row, no_clocks: "the build gives no configuration" };
             const { parseConfig } = dist("config/loader.js");
             const { withConfigFormat } = dist("config/format.js");
             config = await parseConfig(JSON.stringify(withConfigFormat(read.config)));
