@@ -168,7 +168,7 @@ const Preview = memo(function Preview({
                 span: period,
                 width: plot_width,
                 device_pixel_ratio: scale,
-                min_width: MIN_MARK_WIDTH,
+                min_width: fixed_width !== undefined ? MIN_MARK_WIDTH : MIN_MARK_WIDTH * (total_width / FALLBACK_WIDTH),
                 paintOf: bar => timingColor(bar.styles[0].color),
             });
             for (const mark of marks) {

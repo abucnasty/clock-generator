@@ -426,6 +426,45 @@ it('keeps the same number of page elements on a clock card and its larger previe
     expect(elementCount(2000)).toEqual(elementCount(2));
 });
 
+it('scales the minimum visible width with a responsive card width and keeps the fixed preview at 1.5', () => {
+    const original_dpr = window.devicePixelRatio;
+    const resize_callbacks = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal('ResizeObserver', class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+        observe(target: Element) { resize_callbacks.set(target, this.callback); }
+        disconnect() {}
+    });
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    try {
+        const clock = clockOf({
+            simulationDurationTicks: 12000,
+            cycleTicks: 12000,
+            clockWindows: { 'inserter:1': [{ start: 0, end: 1 }, { start: 50, end: 51 }] },
+        });
+        show(page([clock]));
+        const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
+        const card_canvas = card.querySelector('canvas')!;
+        act(() => {
+            resize_callbacks.get(card_canvas)?.([{ contentRect: { width: 600 } } as ResizeObserverEntry], {} as ResizeObserver);
+        });
+        const card_bars = barRects(card_canvas);
+        expect(card_canvas.width).toBe(1200);
+        expect(card_bars).toHaveLength(1);
+        expect(card_bars[0].x).toBeCloseTo(0, 5);
+        expect(card_bars[0].w).toBeCloseTo(5.5, 5);
+
+        fireEvent.pointerMove(card, { pointerType: 'mouse' });
+        const preview_canvas = document.querySelector<HTMLCanvasElement>('[data-rail-preview] canvas')!;
+        const preview_bars = barRects(preview_canvas);
+        expect(preview_bars).toHaveLength(1);
+        expect(preview_bars[0].x).toBeCloseTo(26, 5);
+        expect(preview_bars[0].w).toBeCloseTo(50 / 12000 * 344 + 1.5, 5);
+    } finally {
+        Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
+    }
+});
+
 it('draws always-on hatch, inserter numbers, theme colors, width, and device resolution on clock previews', () => {
     const original_dpr = window.devicePixelRatio;
     const listeners = new Set<() => void>();

@@ -10,6 +10,21 @@ describe('marksOf', () => {
         expect(marks_2x.length).toBeLessThanOrEqual(600);
     });
 
+    it('merges disjoint spans only when they share a device pixel', () => {
+        const bars = [{ start: 0.1, end: 0.3, color: 'a' }, { start: 0.6, end: 0.8, color: 'a' }];
+        const at_1x = marksOf({ bars, domain: { start: 0, end: 10 }, width: 10, device_pixel_ratio: 1, min_width: 0, paintOf: bar => bar.color });
+        const at_2x = marksOf({ bars, domain: { start: 0, end: 10 }, width: 10, device_pixel_ratio: 2, min_width: 0, paintOf: bar => bar.color });
+        expect(at_1x).toHaveLength(1);
+        expect(at_1x[0].x).toBeCloseTo(0.1, 10);
+        expect(at_1x[0].width).toBeCloseTo(0.7, 10);
+        expect(at_1x[0].paint).toBe('a');
+        expect(at_2x).toHaveLength(2);
+        expect(at_2x[0].x).toBeCloseTo(0.1, 10);
+        expect(at_2x[0].width).toBeCloseTo(0.2, 10);
+        expect(at_2x[1].x).toBeCloseTo(0.6, 10);
+        expect(at_2x[1].width).toBeCloseTo(0.2, 10);
+    });
+
     it('keeps the minimum visible width and clips to domain using a fractional span', () => {
         const marks = marksOf({
             bars: [{ start: 350, end: 361, color: 'a' }, { start: 0, end: 0.1, color: 'b' }],
