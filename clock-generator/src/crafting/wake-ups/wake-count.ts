@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Config } from "../../config";
 import type { ItemRef } from "../../data/item-ref";
-import { countersOfTallies, wakeUpsAndCountersOfStock, type CountedInserter, type InserterCounters, type InserterTally } from "./inserter-counters";
+import { countersOfStock, countersOfTallies, wakeUpsAndCountersOfStock, withPartHandWaitTicks, type CountedInserter, type InserterCounters, type InserterTally } from "./inserter-counters";
 import type { StockRecording } from "./machine-stock";
 import { wakeUpsOfCounts, type WokenInserter } from "./wake-ups";
 import type { BeltLineTakers, WakeUps } from "./wake-ups-types";
@@ -79,9 +79,15 @@ export function wakeCountOver(made: WakeCount | undefined, { stock, from_tick, t
 
 /** The wake-ups and counters of a long run over a span of it: by the core's count where it is of this span, else counted from the stock */
 export function longRunCounts(span: CountedSpan, config: Config,
-    made: { count: WakeCount; counted: readonly CountedInserter[] } | undefined): { wake_ups: WakeUps; counters: InserterCounters } {
+    made: { count: WakeCount; counted: readonly CountedInserter[] } | undefined,
+    counted?: readonly CountedInserter[]): { wake_ups: WakeUps; counters: InserterCounters } {
     const core = made && wakeCountOver(made.count, span);
-    if (made === undefined || core === undefined) return wakeUpsAndCountersOfStock(span.stock, config, span.from_tick, span.to_tick);
+    if (made === undefined || core === undefined) {
+        return counted === undefined
+            ? wakeUpsAndCountersOfStock(span.stock, config, span.from_tick, span.to_tick)
+            : countersOfStock(span.stock, counted, span.from_tick, { copies: config.setpoint.copies ?? 1 }, span.to_tick);
+    }
     const wake_ups = wakeUpsOfCounts(Math.max(0, core.to_tick - Math.max(1, core.from_tick)), core.inserters, []);
-    return { wake_ups, counters: countersOfTallies(made.counted, core.inserters, wake_ups, config.setpoint.copies ?? 1) };
+    const tallies = withPartHandWaitTicks(core.inserters, span.stock, span.from_tick, span.to_tick);
+    return { wake_ups, counters: countersOfTallies(made.counted, tallies, wake_ups, config.setpoint.copies ?? 1) };
 }

@@ -555,6 +555,8 @@ export function clockDescriptionLines(args: {
     drills: boolean;
     /** The config's inserters and drills that no combinator switches on */
     not_clocked: { inserters: number[]; drills: number[] };
+    /** Reasons for unclocked machine drills (full-duty-cycle or fallback), included when they fit in Factorio's description limit */
+    drill_reasons?: string[];
 }): string[] {
     const item = args.fluid ? `[fluid=${args.item_name.name}]` : itemIcons([args.item_name]);
     const { items_per_second, copies } = args;
@@ -571,7 +573,10 @@ export function clockDescriptionLines(args: {
         `Wire every other combinator's output to the ${args.drills ? "inserters and drills" : "inserters"} it names${args.copies > 1 ? ", in every copy" : ""}; set them Enable if Anything > 0${args.drills ? ", drills with Read resources off" : ""}`,
     ];
     const not_clocked = idsText(args.not_clocked.inserters, args.not_clocked.drills);
+    const reasons = args.drill_reasons ?? [];
     const with_not_clocked = not_clocked === "" ? lines : [...lines, `Not on the clock, so not wired: ${not_clocked}`];
+    const with_reasons = [...with_not_clocked, ...reasons];
+    if (reasons.length > 0 && fitsDescriptionBytes([...with_reasons, generatorLine()])) return [...with_reasons, generatorLine()];
     return fitsDescriptionBytes([...with_not_clocked, generatorLine()]) ? [...with_not_clocked, generatorLine()] : [...lines, generatorLine()];
 }
 

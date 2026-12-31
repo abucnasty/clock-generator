@@ -1,52 +1,19 @@
 import type { Config } from 'clock-generator/browser';
 import { followChange, rowsOf, withLongerRun } from 'clock-generator/light';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
-import { generationCore } from '@/worker/coreClient';
-import { createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
+import { withNewWorker } from '@/worker/newWorker';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
-import type { WorkerRequest, WorkerResponse } from '@/worker/types';
 import { listClocks, type OutputWait } from './clockOrder';
-
-/** Sends a request and waits for the first response that `read` gives a value for */
-type Ask = <T>(request: WorkerRequest, read: (response: WorkerResponse) => T | undefined) => Promise<T>;
 
 // the worker has this one run
 const RUN_ID = 1;
 
-/** Gives `work` a new worker that has loaded the game data. The worker ends with it, also when `signal` aborts. */
-async function withNewWorker<T>(signal: AbortSignal, work: (ask: Ask) => Promise<T>): Promise<T> {
-    signal.throwIfAborted();
-    const worker = createSimulationWorker();
-    let fail!: (reason: unknown) => void;
-    const failure = new Promise<never>((_, reject) => { fail = reject; });
-    const stop = () => fail(signal.reason);
-    signal.addEventListener('abort', stop, { once: true });
-    worker.onerror = event => {
+const worker_options = {
+    onCrash: (event: ErrorEvent) => {
         console.error('Simulation worker stopped:', event.message);
-        fail(new Error(CHECK_TEXT.generationCrashed));
-    };
-    const ask: Ask = <T>(request: WorkerRequest, read: (response: WorkerResponse) => T | undefined) => Promise.race([failure, new Promise<T>((resolve, reject) => {
-        worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
-            if (signal.aborted) return;
-            try {
-                if (data.type === 'error') throw new Error(data.message);
-                const value = read(data);
-                if (value !== undefined) resolve(value);
-            } catch (error) {
-                reject(error);
-            }
-        };
-        worker.postMessage(request);
-    })]);
-    try {
-        const [factorio_data, core] = await Promise.race([failure, Promise.all([loadFactorioData(), generationCore()])]);
-        await ask({ type: 'initialize', factorioData: factorio_data, core }, response => response.type === 'initialized' || undefined);
-        return await work(ask);
-    } finally {
-        signal.removeEventListener('abort', stop);
-        worker.terminate();
-    }
-}
+        return new Error(CHECK_TEXT.generationCrashed);
+    },
+};
 
 /** The page's check of the build: why it refuses the build, or null */
 export function checkBuild(config: Config, signal: AbortSignal): Promise<string | null> {
@@ -59,7 +26,7 @@ export function checkBuild(config: Config, signal: AbortSignal): Promise<string 
             return { refusal: response.message };
         });
         return refusal;
-    });
+    }, worker_options);
 }
 
 export interface BackwardSchedulingRun {
@@ -98,5 +65,5 @@ export function runBackwardScheduling({ config, signal, wait, onStart, onClocks 
                 (clock, longer_run) => ({ ...withLongerRun(clock, longer_run), finished: undefined })).runs.filter(run => run !== null);
             show();
         }
-    });
+    }, worker_options);
 }

@@ -15,7 +15,9 @@ workflow does not release or deploy.
 Each push to `master` starts Test and Release. Test checks the pushed commit. Release waits for this Test run, and uploads the
 preview when the run passed. If the run did not pass, Release runs the tests itself first.
 
-The `preview` job of `release.yml` uploads `master` as a version of the Worker that is not
+The `preview-build` job of `release.yml` builds `master` without secrets. It restores the shipping WebAssembly module and
+`node_modules` read-only from the exact cache entries of `master`, and rebuilds cleanly when an entry is missing or invalid.
+The `preview` job has the secrets of the `cloudflare` environment and uploads the built files as a version of the Worker that is not
 deployed, with `wrangler versions upload --preview-alias master`. Its address is
 `master-clock-generator.<account subdomain>.workers.dev`, and each push moves it to the new commit. The summary of the
 workflow run shows it, and also an address for that commit only, which does not move. A preview does not change the
@@ -23,7 +25,7 @@ site of the users. The UAT of a release uses the address for the commit. Cloudfl
 older ones for 30 days.
 
 The page of the preview has a thin bar at the top: `preview <hash>`. The hash is the first seven characters of the
-commit that the preview was built from. The build of the `preview` job sets the variable `PREVIEW_COMMIT` for this. The
+commit that the preview was built from. The build of the `preview-build` job sets the variable `PREVIEW_COMMIT` for this. The
 build of the `production` job does not set it, so the site of the users has no bar.
 
 The same variable adds `Compare with Backward Scheduling` to the ⋮ menu of a preview. It is off on every visit. The browser check
@@ -38,7 +40,9 @@ Start it by hand on `master`, with the branch as its input. Its address is
 `feature-<slug>-clock-generator.<account subdomain>.workers.dev` for a feature branch. It changes only when you start the workflow again for
 that branch.
 
-The `build` job builds the branch and has no secrets. The `upload` job has the secrets. It uploads the files that the
+The `build` job builds the branch and has no secrets. It restores the shipping WebAssembly module and `node_modules`
+read-only from the exact cache entries of `master` when the branch matches `master`, never writes to the cache, and
+rebuilds cleanly on a miss or an invalid file. The `upload` job has the secrets. It uploads the files that the
 `build` job made, with `wrangler.jsonc` from `master`, and runs no code of the branch.
 
 ## Tests that already passed
@@ -78,10 +82,10 @@ The `production` job needs the `release` job, and the two run on `prod` only. `p
 was cancelled. Its `if` line has a status function (`!cancelled()`) for this reason. Without one, GitHub adds
 `success()`, and a `tests` job that did not start would stop this job. The test
 `clock-generator/tests/scripts/release-workflow.test.ts` checks that each job of `release.yml` that needs another job has
-a status function. It also checks that `PREVIEW_COMMIT` is set on the build line of the `preview` job and nowhere else in `release.yml`.
+a status function. It also checks that `PREVIEW_COMMIT` is set on the build line of the `preview-build` job and nowhere else in `release.yml`.
 
-A manual Release run always runs its tests. Each job that deploys compiles the Rust core itself with `npm run build`, from the
-commit that it deploys. It uses no cache.
+A manual Release run always runs its tests. The `production` job compiles the Rust core itself with `npm run build`, from the
+commit that it deploys, and uses no cache.
 
 ## Which merges release
 

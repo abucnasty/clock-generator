@@ -67,7 +67,7 @@ type ClockFault = "output" | "stop" | "transfer_group";
 
 /** Why no clock was made */
 export type ProposalRefusal =
-    /** No period gives whole hands: the inserter whose own setting prevents it, where it is one, and what was thrown */
+    /** No period gives whole hands: the inserter whose own setting prevents it, where it is one, and the error */
     | { readonly code: "no_whole_hand_period"; readonly inserter: string | null; readonly error: unknown }
     /** No planning run can be made on the period or on a repeat of it, so none on the window cycle of any clock */
     | { readonly code: "no_planning_run"; readonly period_ticks: number }
@@ -80,29 +80,23 @@ type Offered = Candidate & Pick<ProposedClock, "refused_for">;
 export type Proposal = { readonly work: WalkCount } & ({ readonly clocks: ProposedClock[] } | { readonly refusal: ProposalRefusal });
 
 /** An inserter whose own enable control does not fit a clock of whole hands */
-class OwnControlError extends Error {
-    readonly inserter: string;
-
-    constructor(inserter: string, message: string) {
-        super(message);
-        this.inserter = inserter;
-    }
-}
+type OwnControlRefusal = { readonly inserter: string; readonly error: Error };
+type BuildPlan = PeriodPlan & { readonly exact_ticks: Ratio };
 
 /** The windows that the config gives an inserter, repeated over the period, and none for one that is always enabled */
-function ownWindowsOf(id: string, control: EnableControl, period_ticks: number): TickRange[] {
+function ownWindowsOf(id: string, control: EnableControl, period_ticks: number): TickRange[] | OwnControlRefusal {
     if (control.mode === EnableControlMode.ALWAYS) return [];
-    if (control.mode !== EnableControlMode.CLOCKED) throw new OwnControlError(id, `${id} is ${control.mode}`);
+    if (control.mode !== EnableControlMode.CLOCKED) return { inserter: id, error: new Error(`${id} is ${control.mode}`) };
     const { ranges, window_cycle_ticks: own_ticks } = control;
     if (!own_ticks || period_ticks % own_ticks) {
-        throw new OwnControlError(id, `${id} is CLOCKED on ${own_ticks ?? "no stated"} ticks, which does not divide ${period_ticks}`);
+        return { inserter: id, error: new Error(`${id} is CLOCKED on ${own_ticks ?? "no stated"} ticks, which does not divide ${period_ticks}`) };
     }
     return merged(Array.from({ length: period_ticks / own_ticks }, (_, cycle) =>
         ranges.map((range): TickRange => [range.start + cycle * own_ticks, range.end + cycle * own_ticks])).flat());
 }
 
 /** The plan of a build on the shortest period of whole ticks, and the shortest period with whole hands, which can have parts of a tick */
-function planOf(config: Config): PeriodPlan & { readonly exact_ticks: Ratio } {
+function planOf(config: Config): BuildPlan | OwnControlRefusal {
     const model = modelOf(config), flows = flowsOf(config);
     balance(model, flows.hands);
     // as many times the output cycles as it takes to have whole ticks
@@ -118,6 +112,7 @@ function planOf(config: Config): PeriodPlan & { readonly exact_ticks: Ratio } {
         const id = `inserter:${inserter.id ?? index + 1}`, control = inserter.overrides?.enable_control;
         if (!control || control.mode === EnableControlMode.AUTO || !hands.has(id)) continue;
         const own = ownWindowsOf(id, control, period_ticks);
+        if ("error" in own) return own;
         if (control.mode === EnableControlMode.CLOCKED) own_windows[id] = own;
         hands.delete(id);
     }
@@ -377,7 +372,7 @@ function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }
  * Gives a clock over p whole ticks on the period p/q where it is the same clock there, null elsewhere. A build that destroys its target
  * keeps whole ticks, since room for results that come by chance was not tested on parts of a tick, and so does one with windows of its own.
  */
-function fractionalClocksOf(config: Config, { exact_ticks, period_ticks, own_windows }: ReturnType<typeof planOf>, plansPeriod: (cycle: WindowCycle) => boolean) {
+function fractionalClocksOf(config: Config, { exact_ticks, period_ticks, own_windows }: BuildPlan, plansPeriod: (cycle: WindowCycle) => boolean) {
     const fractional = fractionalPeriodOf(exact_ticks), is_out = fractional === null || config.setpoint.counts === "destroyed" || Object.keys(own_windows).length > 0;
     return ({ windows, window_cycle_ticks, is_proven, refused_for }: Offered): ProposedClock | null => {
         if (is_out || window_cycle_ticks !== period_ticks) return null;
@@ -396,13 +391,13 @@ function fractionalClocksOf(config: Config, { exact_ticks, period_ticks, own_win
  * clock fits it. No walk begins once all of them have made `limit` ticks.
  */
 export function proposeClocks(config: Config, plansPeriod: (cycle: WindowCycle) => boolean, limit: number = DEFAULT_TICK_LIMIT): Proposal {
-    let plan: ReturnType<typeof planOf>;
+    let plan: BuildPlan | OwnControlRefusal;
     try {
         plan = planOf(config);
     } catch (error) {
-        const inserter = error instanceof OwnControlError ? error.inserter : null;
-        return { refusal: { code: "no_whole_hand_period", inserter, error }, work: { walks: 0, ticks: 0 } };
+        return { refusal: { code: "no_whole_hand_period", inserter: null, error }, work: { walks: 0, ticks: 0 } };
     }
+    if ("error" in plan) return { refusal: { code: "no_whole_hand_period", ...plan }, work: { walks: 0, ticks: 0 } };
     // without a planned hand there is nothing that a check could count
     if (plan.judged.length === 0) return { refusal: { code: "no_clock_proven", clocks_tried: 0 }, work: { walks: 0, ticks: 0 } };
     const { period_ticks } = plan, times = REPEATS.find(it => plansPeriod(period_ticks * it));

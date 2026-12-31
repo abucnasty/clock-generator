@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ComparisonOperator, EnableControlMode, RuleOperator, ValueReferenceType } from "../../common/enable-control-types";
+import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
+import { withoutOutsideSupply } from "../../config/outside-supply";
 import { generateClockAlternatives } from "./alternatives";
+import { backwardSchedulingDefinition } from "./alternatives-definitions";
 import { planClockAlternatives, runAlternative, runClockAlternativeTask } from "./alternatives-plan";
 import type { AlternativeDefinition, ClockAlternative } from "./alternatives-types";
 import { backwardSchedulingClocks } from "../candidates/backward-scheduling";
@@ -103,6 +107,30 @@ describe("Backward Scheduling", () => {
             message: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
             reason: expect.objectContaining({ code: "walk_limit", limit_ticks: 1 }),
         }));
+    });
+
+    it("logs the refusal code, cause and inserter where no period gives whole hands", async () => {
+        const base = withoutOutsideSupply(await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST));
+        const sentence = "Backward Scheduling made no clock: no period gives whole hands for this build.";
+        type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overrides"]>["enable_control"]>;
+        const withFirst = (enable_control: EnableControl): Config => ({
+            ...base,
+            inserters: base.inserters.map((inserter, index) => index > 0 ? inserter : { ...inserter, overrides: { ...inserter.overrides, enable_control } }),
+        });
+        const cases: [Config, "own_control" | "calculation", string | null][] = [
+            [withFirst({ mode: EnableControlMode.CONDITIONAL, rule_set: { operator: RuleOperator.AND, rules: [{ left: { type: ValueReferenceType.CONSTANT, value: 1 }, operator: ComparisonOperator.EQUAL, right: { type: ValueReferenceType.CONSTANT, value: 1 } }] } }), "own_control", "inserter:1"],
+            [withFirst({ mode: EnableControlMode.CLOCKED, ranges: [{ start: 0, end: 0 }], window_cycle_ticks: 7 }), "own_control", "inserter:1"],
+            [{ ...base, machines: [] }, "calculation", null],
+        ];
+        for (const [config, cause, inserter] of cases) {
+            const not_made: { id: string; reason: string }[] = [], events: MakerLogEvent[] = [];
+            const { run: made } = withMakerLog(event => events.push(event), () =>
+                runAlternative(backwardSchedulingDefinition(config, options), config, quiet, undefined, undefined, undefined,
+                    ({ id, reason }) => { not_made.push({ id, reason }); }, false));
+            expect(made).toBeNull();
+            expect(not_made).toEqual([{ id: "backward-scheduling", reason: sentence }]);
+            expect(events).toContainEqual({ event: "not_made", id: "backward-scheduling", reason: { code: "no_whole_hand_period", cause, inserter } });
+        }
     });
 
     it("gives a reason of its own where no planning run can be made on the period of its clocks", async () => {

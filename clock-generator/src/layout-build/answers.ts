@@ -41,13 +41,23 @@ function answerOf(addition: Addition): ImportInputs["answers"][string] | undefin
     }
 }
 
-/** What the additions state for a lane before the import calculates with it: each lane its own sharing, item and stack size */
+/** What the additions state for a lane before the import calculates with it */
 export function laneValuesOf(additions: readonly Addition[]): NonNullable<ImportInputs["lane_values"]> {
     const values: Record<string, NonNullable<ImportInputs["lane_values"]>[string]> = {};
     for (const addition of additions) {
-        if (addition.on !== "lane" || (addition.field !== "item" && addition.field !== "sharing" && addition.field !== "stack_size")) continue;
+        if (addition.on !== "lane") continue;
         const key = `${addition.at}:${addition.lane}`;
         values[key] = { ...values[key], [addition.field]: addition.value };
+    }
+    return values;
+}
+
+/** What the additions state for a belt line before the import calculates with it */
+export function beltOverridesOf(additions: readonly Addition[]): NonNullable<ImportInputs["belt_overrides"]> {
+    const values: Record<number, NonNullable<ImportInputs["belt_overrides"]>[number]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "belt" || addition.field !== "flow_direction") continue;
+        values[addition.at] = { ...values[addition.at], flow_direction: addition.value as 0 | 4 | 8 | 12 };
     }
     return values;
 }

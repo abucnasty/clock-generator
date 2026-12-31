@@ -23,7 +23,7 @@ import { drillBeltsOf, drillTargetRow, type DrillBelts } from './drill-belts';
 import { flowsOf } from './flows';
 import { isFilledByBuild } from './front-end-supply';
 import { knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
-import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
+import { laneAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -39,8 +39,9 @@ import { throttlesOf } from './throttles';
 import { withSlotsBehindRedBarBlocked } from './wagon-red-bar';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
+import { addBeltNotes, calculatedBeltsOf } from './belt-overrides';
 import { machineSpeedFields, withStatedMachineProductivity } from './machine-overrides';
 import { chestContentsField, chestsForSuggestion, frontEndSupplyOf, siloCraftingSpeedField, withInserterEnableControl, withSiloOverrides } from './entity-overrides';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
@@ -208,7 +209,7 @@ export function assemble(
     const { paths, folded_ties } = (inputs.setpoint?.copies ?? 1) > 1 ? { paths: new Map<number, PlaceOnPath>(), folded_ties: new Set<number>() }
         : pickupPlacesOf(world, geometry, ids.belts);
     const beltRow = beltRowOf({
-        geometry, paths, copies, answers, lane_values: inputs.lane_values, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates: rate_of, by_products: by_product_lanes,
+        geometry, paths, copies, answers, lane_values: inputs.lane_values, belt_overrides: inputs.belt_overrides, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates: rate_of, by_products: by_product_lanes,
     });
     const belts: BeltConfig[] = ids.belts.map(beltRow);
 
@@ -415,31 +416,10 @@ export function assemble(
     }
 
     // ------------------------------------------------ the bases of the belts' values (i)
-    for (const b of ids.belts) {
-        for (const n of b.lines) {
-            const line = line_of.get(n);
-            if (!line) continue;
-            notes.based(line.belt_type.basis, "belt-type", n);
-            if (line.flow_direction) notes.based(line.flow_direction.basis, "flow-direction", n);
-            for (const p of line.pickups) {
-                // a lane that a throttle empties has no end to note: it is asked its rate or, for a by-product, has an infinite end
-                for (const lane of [1, 2] as const) {
-                    if (asksRate(n, lane)) continue;
-                    const place = paths.get(p.piece), end = laneEndsAtHeadOf(p, place)[lane - 1];
-                    if (end === null) continue;
-                    const { basis, value } = end;
-                    const cut_end = cut !== undefined && value === "dead_end" && basis === "game"
-                        && hasRemovedDownstreamActorOnEdgeEnd(world, world.piece(p.piece)!, place?.lanes[lane - 1] ?? lane, cut.removed_belt_pieces);
-                    notes.based(cut_end ? "default" : basis, "lane-end", n, lane);
-                }
-            }
-            ([1, 2] as const).forEach((lane) => {
-                const { basis } = line.sharing[lane - 1];
-                // A path in the paste cannot show how externally repeated copies will connect.
-                if ((basis === "unread" || (copies > 1 && basis !== "default")) && !sharing_answer.has(n) && inputs.lane_values?.[`${n}:${lane}`]?.sharing === undefined) notes.based("unread", "sharing", n, lane);
-            });
-        }
-    }
+    addBeltNotes({
+        belt_ids: ids.belts, belts, line_of, paths, world, copies, cut, asksRate, sharing_answer,
+        lane_values: inputs.lane_values, belt_overrides: inputs.belt_overrides, notes,
+    });
     if (geometry.copy_offset.value !== null) notes.based(geometry.copy_offset.basis, "copy-offset", 0);
 
     // ------------------------------------------------ the steps' own notes (i)
@@ -528,9 +508,9 @@ export function assemble(
     const export_target = cut_target ?? (needs_product || (products.length === 0 && fluid_products.length === 0) ? null
         : terminal?.item ?? O.toNullable(inferSuggestedTarget(listed.machines, flows.internal_items, undefined, fluid_products))?.item ?? null);
     const isByProduct = byProductLanesOf(listed, numbered, flows, i => inserterRow(i, new Notes()), export_target);
-    questions.push(...askExportRates(throttle_lanes, { flows, answers, belt_places, isByProduct }, rate_of, by_product_lanes));
+    questions.push(...askExportRates(throttle_lanes, { flows, answers, lane_values: inputs.lane_values, belt_places, isByProduct }, rate_of, by_product_lanes));
     questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
-    listed.belts = withSharedLaneTiles(listed.belts.map((belt, index) => withExports(belt, ids.belts[index], rate_of, by_product_lanes)), {
+    listed.belts = withSharedLaneTiles(listed.belts.map((belt, index) => withExports(belt, ids.belts[index], rate_of, by_product_lanes, inputs.lane_values)), {
         world, geometry, flows, entities: build_entities, data, filters: inserter_filters, paths, copies,
         belt_ids: ids.belts, inserters: listed.inserters, inserter_ids: kept_inserters, chests: listed.chests ?? [], machine_fuels: inputs.machine_fuels,
     });
@@ -676,11 +656,20 @@ export function assemble(
     const left_out_drills = leftOutDrillsOf(world, flows, ids, waiting_drills);
     for (const { entity_number, code } of left_out_drills) notes.add(code, entity_number);
     const unlisted = new Notes();
+    const held_belt_ids = numbered.held.belts.map(b => ({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] as (1 | 2)[] }));
     const held_back = {
-        belts: numbered.held.belts.map((b) => beltRow({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
+        belts: held_belt_ids.map(beltRow),
         inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted)),
         drills: numbered.held.drills.map(drill => drillDraft(drill, true)),
     };
+    const calculated_belts = calculatedBeltsOf({
+        entries: [
+            ...ids.belts.map((belt_id, index) => ({ belt_id, row: listed.belts[index] })),
+            ...held_belt_ids.map((belt_id, index) => ({ belt_id, row: held_back.belts[index] })),
+        ],
+        geometry, paths, copies, asksRate, by_products: by_product_lanes,
+        lane_values: inputs.lane_values, belt_overrides: inputs.belt_overrides,
+    });
 
     // ------------------------------------------------ each entity by its number, and the row of the lists it is
     const row_of = new Map<number, { list: ImportList; id: number }>();
@@ -764,6 +753,7 @@ export function assemble(
             unpaired_output_entrances: lines.unpaired_entrances,
             ...(walked_stacks.size > 0 && { walked_stack_lanes: [...walked_stacks].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
             ...(walked_items.size > 0 && { walked_item_lanes: [...walked_items].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
+            ...(calculated_belts !== undefined && { calculated_belts }),
         },
         ...(single_item_lanes.length > 0 && { single_item_lanes }),
         entities: import_entities,
