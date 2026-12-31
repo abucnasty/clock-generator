@@ -1,11 +1,12 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
+import { buildFileName, buildTitles, classifyStorageEvent, copyName, DELETED_ELSEWHERE_MESSAGE, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, touchBuild, upsertBuild, type BuildMeta, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
-import type { FormatProblem } from '@/utils/formatProblem';
+import { downloadText } from '@/utils/downloadText';
+import { formatSentenceOfText, type FormatProblem } from '@/utils/formatProblem';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import type { BuildLibrary, RefusedBuild } from '../library/libraryTypes';
@@ -38,6 +39,9 @@ async function readSavedLayout(build: LayoutBuild): Promise<Exclude<CheckedSaved
 
 /** Prepares and asks the worker to validate saved build text for open/delete/cross-tab loads. */
 async function checkSavedText(text: string, invalid_problem: string, failed_problem: string): Promise<CheckedSavedText> {
+    // nothing is read from a text that this version refuses
+    const format = savedFormatProblem(text), sentence = formatSentenceOfText(text);
+    if (format !== null && format !== 'retired' && sentence !== null) return { kind: 'refused', refused: format, problem: sentence };
     const layout = layoutBuildOfText(text);
     try {
         if (layout !== null) return await readSavedLayout(layout);
@@ -463,7 +467,11 @@ export function useOpenBuild(storage: BuildStorage) {
         if (!isCurrentLoad(load) || (now !== episode && now.status !== 'none')) { finishLoad(load); return false; }
         if (checked.kind !== 'ok') {
             setConflict((state) => nextConflict(state, { kind: 'closed' }));
-            notify({ severity: 'error', text: otherTabProblemMessage(checked.problem) });
+            // the build is open here, so the list does not offer the refused text, and the next edit saves over it
+            const file_name = buildFileName(buildTitles(index_ref.current.builds).get(id) ?? UNTITLED_BUILD);
+            notify({ severity: 'error', text: otherTabProblemMessage(checked.problem), ...(checked.kind === 'refused' && {
+                action: { label: REFUSED_BUILD_DOWNLOAD, onClick: () => downloadText(episode.text, file_name) },
+            }) });
             finishLoad(load);
             return false;
         }

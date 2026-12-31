@@ -10,7 +10,7 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { cableLayout } from '@/test/layoutBuild';
 import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { backupKey, buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { backupKey, buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { refusedConfigOf, type EngineQuery, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 
@@ -179,6 +179,21 @@ it.each([
     // a configuration still opens
     await openFile(gears_text.replace('iron-gear-wheel', 'iron-plate'));
     await waitFor(() => expect(page.form!.config.setpoint.item?.name).toBe('iron-plate'), SLOW);
+});
+
+it.each([['a draft', draft_text, DRAFT], ['a newer build', newer_text, NEWER]])('does not load %s that another tab saved over the open build, and offers its text', async (_name, text, sentence) => {
+    saveBuilds(['gears', gears_text]);
+    await openPage();
+    const form = page.form!.config, key = buildKey('gears');
+    localStorage.setItem(key, text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: text })); });
+    await click(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL }));
+    await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toContain(`The other tab's version could not be loaded, so nothing changed: ${sentence}`), SLOW);
+    expect(page.form!.config).toBe(form);
+    expect(localStorage.getItem(key)).toBe(text);
+    await click(screen.getByRole('button', { name: 'Download' }));
+    expect(new Uint8Array(await blobs[0].arrayBuffer())).toEqual(new TextEncoder().encode(text));
+    expect(localStorage.getItem(key)).toBe(text);
 });
 
 it('refuses a draft in the worker with the same sentence', async () => {

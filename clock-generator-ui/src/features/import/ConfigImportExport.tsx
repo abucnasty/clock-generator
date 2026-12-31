@@ -16,6 +16,7 @@ import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildFileName, cleanName } from '@/utils/buildLibrary';
+import { downloadText } from '@/utils/downloadText';
 import { formatProblemOf, formatSentence } from '@/utils/formatProblem';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
@@ -116,16 +117,7 @@ export function ConfigImportExport({
 
     const handleExport = useCallback(() => {
         if (!config) return;
-        const json_string = configurationFileText(config, layout_build);
-        const blob = new Blob([json_string], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName(build_title);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadText(configurationFileText(config, layout_build), buildFileName(build_title));
         notify({ severity: 'success', text: SAVED_MESSAGE });
     }, [config, layout_build, build_title, notify]);
 

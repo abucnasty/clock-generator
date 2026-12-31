@@ -251,6 +251,8 @@ and the requests to the worker are in `clock-generator-ui/src/worker/layoutTypes
 - **Another tab**: the page writes a build once for each change by the user. On its own, after a load, a read or a fallback to the
   defaults, it writes only when the browser still holds the text that this tab last loaded or saved. This is the same for a
   build of format 2. The browser has no lock between tabs, so two saves in the same moment can still replace each other.
+  A text that another tab saved and that this version refuses is not loaded. The page says why and offers the text as a download,
+  because the next edit saves over it.
 - **Setpoint that is half typed**: the build keeps its last valid setpoint. A reload, a copy and a file have that one.
 - **File**: a file is not opened over an edit or a new name that the user gave while the page read the file. The page says so.
 - **Name**: the list of builds holds it, and the saved build does not. A saved file has it in `name`. When a file with a name is
