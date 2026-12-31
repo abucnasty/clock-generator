@@ -118,9 +118,9 @@ describe("a paste with what the user added", () => {
     const laneWith = (values: Raw, gone: string[] = []) => (row: Raw): Raw => ({ lanes: (row.lanes as Raw[]).map((lane, index) => index === 0 ? { ...Object.fromEntries(Object.entries(lane).filter(([key]) => !gone.includes(key))), ...values } : lane) });
 
     it.each<[string, number, Raw, (row: Raw) => Raw]>([
-        ["the speed, productivity and energy of a machine", 1, { overrides: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 } },
-            () => ({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 })],
-        ["the fuel of a burner machine", 130, { fuel: itemRef("coal") }, () => ({ fuel: itemRef("coal") })],
+        ["the speed and productivity of a machine", 1, { overrides: { crafting_speed: 5, productivity: 40 } },
+            () => ({ crafting_speed: 5, productivity: 40 })],
+        ["the fuel and energy of a burner machine", 130, { fuel: itemRef("coal"), overrides: { energy_consumption_bonus: 80 } }, () => ({ fuel: itemRef("coal"), energy_consumption_bonus: 80 })],
         ["the control of an inserter", 12, { overrides: { enable_control: { mode: "ALWAYS" } } }, () => ({ overrides: { enable_control: { mode: "ALWAYS" } } })],
         ["the supply at the front of a belt", 125, { front_end_supply: "moving" }, ({ source }) => ({ source: { ...source as Raw, front_end_supply: "moving" } })],
         ["the speed, productivity and control of a drill", 20, { ore: ORE, overrides: { speed_bonus: 1.5, productivity: 30, enable_control: { mode: "ALWAYS" } } },
