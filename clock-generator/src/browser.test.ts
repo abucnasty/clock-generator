@@ -75,6 +75,15 @@ describe("the browser entry", () => {
     });
 });
 
+it("the edits of a build of records reach no package and no game data, since the page's main thread is to load them", () => {
+    const folder = path.join(__dirname, "build", "edits");
+    const edits = fs.readdirSync(folder).filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+    expect(edits).toContain("values.ts");
+    const reached = edits.flatMap(file => importsReachedFrom(path.join(folder, file)));
+    expect(reached.filter(({ specifier }) => !specifier.startsWith(".") && specifier !== "fp-ts/Option" || specifier.endsWith(".json"))).toEqual([]);
+    expect(reached.filter(({ specifier }) => /\/record$|\/schema/.test(specifier))).toEqual([]);
+});
+
 describe("the light entry", () => {
     it("reaches only a few small modules and no package but fp-ts/Option", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>

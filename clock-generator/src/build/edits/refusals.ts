@@ -10,6 +10,7 @@ const REASONS: Record<EditRefusalCode, string> = {
     "no-entity": "The blueprint does not have this entity any more.",
     "other-kind": "This is of another kind than what stands there.",
     "not-a-setting": "This entity does not have this setting.",
+    "wrong-value": "This setting cannot have this value. Choose another one.",
     "circuit-sets-it": "A circuit sets this, so the blueprint does not hold it.",
     "no-module-room": "The entity does not have enough module slots.",
     "module-not-allowed": "The entity does not take this module.",

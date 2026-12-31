@@ -32,7 +32,7 @@
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
     // The records of a saved build (docs/maintainer/entity-records.md): only tests read them until the page saves in this
-    // format. The patterns take in the file of each new kind. Remove the eight lines then.
+    // format. The patterns take in the file of each new kind. Remove these lines then.
     "src/blueprint-io/*.ts": ["files"],
     "src/stored-build/*.ts": ["files"],
     // CIRCUIT_FLAGS: src/stored-build/ reads it
@@ -40,6 +40,8 @@
     "src/build/build.ts": ["files"],
     "src/build/head.ts": ["files"],
     "src/build/read-record.ts": ["files"],
+    // the edits on records. The edits of today use the other files of this folder.
+    "src/build/edits/*.ts": ["files"],
     "src/entities/*/record.ts": ["files"],
     "src/entities/record/*.ts": ["files", "exports", "types"],
     // buildEntityOf: only its test reads it until the steps of the import take an entity by its kind
