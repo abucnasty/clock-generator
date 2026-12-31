@@ -3,7 +3,7 @@ import path from "path";
 import ts from "typescript";
 import * as E from "fp-ts/Either";
 import { afterEach, expect, it, vi } from "vitest";
-import { sample } from "../../../../tests/configs/kepler-chest";
+import { sample } from "../../../../tests/configs/circuit-two-chests";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { Entity } from "../../../entities";
 import { onWindowCycles } from "./coordinated-sources";
@@ -11,8 +11,6 @@ import * as groups from "../../candidates/coordinated-sources-groups";
 import { windowCycleClocksOf, type CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import { alternativeIdOf, strategyOf } from "../../clock/clock-strategy";
 import { alwaysOnReasonsOf, classifyEntities, entityRoutesOf } from "../../clock/enable-control-router";
-import { keplerDefinition } from "../../kepler/isolated";
-import { proposeChest } from "../../kepler/propose";
 import * as rank from "../rank";
 import * as eligibility from "../verification/eligibility";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
@@ -45,8 +43,7 @@ it("keeps preference code out of the construction and routing runtime imports", 
             if (!direct_only) visit(target);
         }
     }
-    for (const entry of ["kepler/propose", "kepler/timing", "kepler/resolve", "clock/enable-control-router",
-        "clock/clock-strategy", "clock/strategy-catalog"]) visit(path.join(root, entry + ".ts"));
+    for (const entry of ["clock/enable-control-router", "clock/clock-strategy", "clock/strategy-catalog"]) visit(path.join(root, entry + ".ts"));
     visit(path.join(root, "candidates/coordinated-sources-groups.ts"), true);
 });
 
@@ -57,26 +54,6 @@ function forbidRanking() {
     vi.spyOn(eligibility, "rankingOf").mockImplementation(unexpected);
     vi.spyOn(rank, "combineClockAlternativeRuns").mockImplementation(unexpected);
 }
-
-it("routes the explicit chest comparison with its own catalog row even without a ranker", () => {
-    const build = config();
-    const registry = createEntityRegistryFromConfig(build);
-    const before = proposeChest(build);
-    forbidRanking();
-    const proposal = proposeChest(build);
-    expect(proposal).toStrictEqual(before);
-    if (proposal.kind !== "proposal") throw Error(proposal.reason);
-    const definition = keplerDefinition(() => { throw Error("Unexpected dispatch"); });
-    const strategy = strategyOf(definition.strategy, result, findings);
-    const row = strategyRowOf(strategy);
-    expect([proposal.rule, definition.id, strategy.id]).toEqual(["kepler_chest_v1", "kepler_chest_v1", "kepler_chest_v1"]);
-    expect(row).toMatchObject({ name: "Kepler", selection: "one_version", tuning_method: "calculated",
-        line: "A separate comparison for direct chest service." });
-    expect([definition.label, definition.description]).toEqual([row.name, row.definition]);
-    const routes = entityRoutesOf(registry, { clock_windows: proposal.windows }, new Set(), strategy);
-    expect([...routes]).toStrictEqual(["inserter:1", "inserter:3", "inserter:4"].map(id =>
-        [id, E.right({ kind: "catalog", id: "kepler_chest_v1", tuning_method: "calculated" })]));
-});
 
 it("keeps overrides across Direct and Coordinated Sources while naming each remaining window by its actual maker", () => {
     const registry = createEntityRegistryFromConfig(config());

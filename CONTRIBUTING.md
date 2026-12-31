@@ -236,7 +236,6 @@ folder of the code that it checks. The build fails when a file lies directly in 
 | `explain` | Why a clock is as it is, such as the reason why it is not stable |
 | `installation` | Enable windows as combinators, and the blueprint |
 | `names` | How inserters, machines and builds are named |
-| `kepler` | A second way to calculate a clock, only for comparison |
 | `builds` | Tests that make or load whole builds |
 | `fixtures` | Data that the tests read |
 

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildForPage } from 'clock-generator/page-build'
-import { defineConfig, loadEnv, normalizePath, searchForWorkspaceRoot, type Plugin } from 'vite'
+import { defineConfig, normalizePath, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { aliasesOf } from './scripts/aliases.ts'
 import { durationSequencer } from './scripts/duration-sequencer.ts'
@@ -22,15 +22,14 @@ const changelog = repositoryText('CHANGELOG.md')
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
 const shipped_wasm = fileURLToPath(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url))
 
-// Bind comparison workers to the generator and planning code used by this build.
-function revision(path: string, enabled: boolean, wasm_file: string, engine: string) {
-  if (!enabled) return 'disabled'
-  const root = pathToFileURL(resolve(engine, path) + '/')
+// Names the generator code and the core that this build uses.
+function revision(wasm_file: string, engine: string) {
+  const root = pathToFileURL(engine + '/')
   const hash = createHash('sha256')
   for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
     if (file.endsWith('.js')) hash.update(JSON.stringify([file, createHash('sha256').update(readFileSync(new URL(file, root))).digest('hex')]))
   }
-  if (!path) hash.update(readFileSync(wasm_file))
+  hash.update(readFileSync(wasm_file))
   return hash.digest('hex')
 }
 
@@ -89,8 +88,7 @@ const muiImports = (): Plugin => {
 const sequence = process.env.VITEST ? { sequencer: durationSequencer((await import('vitest/node')).BaseSequencer) } : undefined
 
 // https://vite.dev/config/
-export default defineConfig(({ command, mode }) => {
-  const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
+export default defineConfig(({ command }) => {
   const local_wasm_env = process.env.CLOCK_CORE_WASM
   if (local_wasm_env && command === 'build') {
     throw new Error('CLOCK_CORE_WASM cannot be used with a production build. Unset it and run npm run build:core.')
@@ -109,9 +107,7 @@ export default defineConfig(({ command, mode }) => {
   resolve: { alias: [...aliases, ...engine_aliases] },
   ...(local_wasm_env ? { server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), dirname(wasm_file)] } } } : {}),
   define: {
-    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true, wasm_file, engine)),
-    KEPLER_ENGINE: JSON.stringify(revision('', enabled, wasm_file, engine)),
-    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled, wasm_file, engine)),
+    ORDINARY_ENGINE_REVISION: JSON.stringify(revision(wasm_file, engine)),
     APP_VERSION: JSON.stringify(package_json.version),
     CHANGELOG_TEXT: JSON.stringify(changelog),
     PREVIEW_COMMIT: JSON.stringify(preview_commit),
