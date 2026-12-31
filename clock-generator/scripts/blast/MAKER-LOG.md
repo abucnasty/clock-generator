@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-21`
+## Format `maker-log-22`
+
+`maker-log-22` adds the reason code `forced_swing_count` of Backward Scheduling. The other events of `maker-log-21` are as they were.
 
 `maker-log-21` adds one key of `seconds.makers`, `copies-layer`, and one slot of `staged_manifest`, `copies-layer`. The other events of `maker-log-20` are as they were.
 
@@ -71,7 +73,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-21","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-22","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -468,6 +470,7 @@ The list is `MAKER_REASON_CODES` in `src/crafting/run-log/maker-log.ts`. A test 
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |
 | `metered_plan_override` | `terminal_swing_count` (null for AUTO), `lcm` | `not_made`: an explicit planning setting lies outside the metered maker’s supported count or LCM |
 | `no_count_holds` | `swings_max` (the most output swings tried), `whole_counts` (the counts on which every taker moves whole hands and crafts), `as_built_refusals`, `margin_refusals` (the counts whose windows failed the as-built check, or the margin of a tick) | `not_made`: Round-Robin Polling with metered takers found no output swing count whose windows hold |
+| `forced_swing_count` | `terminal_swing_count` (the forced number of swings in a row) | `not_made`: Backward Scheduling keeps no forced number of output swings in a row above 1, and no forced number of input swings in a row |
 | `no_whole_hand_period` | `cause` (`own_control`: the windows or the setting that the user gives an inserter do not fit; `calculation`: the plan cannot be calculated), `inserter` (the one with that setting, else null) | `not_made`: Backward Scheduling found no clock in which every inserter moves whole hands. The log text of the generation has the error |
 | `no_planning_run` | `period_ticks` (the shortest period in which every inserter makes whole hands, or the period of the clock that cannot be planned) | `not_made`: no planning run of the build can be made on the period of the clocks of Backward Scheduling. When no repeat of the period can be planned, the build is refused before any walk |
 | `no_clock_proven` | `clocks_tried`, `walks`, `ticks` (of all walks through the build) | `not_made`: the calculation of Backward Scheduling accepted no clock |

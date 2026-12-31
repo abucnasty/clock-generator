@@ -191,6 +191,8 @@ later. If a clock that holds with these moves is found, it comes first. The othe
 If the setpoint is an item to destroy, the first three clocks also get a version with room for results that come by chance. These
 versions come first.
 
+The strategy does not plan the fuel. As in every other clock, the fuel inserters follow the measured burn ([burner fuel](burner-fuel.md)).
+
 This calculation proves nothing about the game. Only the simulator decides whether a clock is stable, and it can refuse a clock that the
 calculation accepted.
 
@@ -258,7 +260,11 @@ then. If there are none, it gives the reason `walk_limit`.
 ### What it does not clock
 
 - **A fluid setpoint.** The strategy makes no clock. Its own calculation has no fluids: it does not see a fluid that comes or goes too slowly.
-- **Mining drills and recyclers.** The strategy gives them no enable windows. Mining drills are always enabled.
+- **Mining drills and recyclers.** The strategy plans no enable windows for them. A mining drill that fills a machine is always enabled, without a
+  decider. One that fills a container gets the same windows as in every other clock ([drills](drills.md)). A drill that is set to Always on
+  or Clocked keeps that.
 - **Inserters with an override.** An inserter that is set to Always on stays enabled. One with its own windows keeps them, if its period divides the
   whole-hand period. If it does not, or if the inserter has a condition, the strategy makes no clock.
+- **A forced number of swings in a row.** The strategy plans one output swing at a time. If Force Output Swings is set to more than 1, it makes no clock.
+  It chooses the input swings in a row itself. If Force Input Swings is set, it makes no clock.
 - **A build with no possible planning run** on the whole-hand period or on 2, 3, 4, 5, 6 or 8 of them.

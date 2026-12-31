@@ -47,9 +47,7 @@ function spareWindow({ items: [{ cycle, pickup }] }: ModelInserter, start: numbe
 function withOneSpareWindow(plan: SparePlan, windows: Windows, periods: number): Windows {
     const { model, period_ticks, own_windows } = plan, cycle_ticks = periods * period_ticks;
     return Object.fromEntries(Object.entries(windows).map(([id, ranges]) => {
-        const inserter = model.inserters.find(it => it.id === id);
-        // a drill is always on
-        if (!inserter) return [id, [[0, cycle_ticks - 1]]];
+        const inserter = model.inserters.find(it => it.id === id)!;
         const all = Array.from({ length: periods }, (_, period) =>
             ranges.map(([first, last]): TickRange => [first + period * period_ticks, last + period * period_ticks])).flat();
         const gaps = gapsOf(ranges, period_ticks), longest = Math.max(...gaps);

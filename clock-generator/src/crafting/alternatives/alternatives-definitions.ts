@@ -9,7 +9,7 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { default_logger } from '../../common/logger';
 import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { type DisturbanceTrialVerdict } from '../trial/disturbance-trial';
-import { chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/chest-drill-windows';
+import { CHEST_DRILL_FALLBACKS, chestDrillFallbackConfig, hasPlannedChestDrill } from '../generate/chest-drill-windows';
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
 import { catalogRowOf } from '../clock/strategy-catalog';
 import { isExplored } from './explore';
@@ -222,10 +222,12 @@ const BACKWARD_SCHEDULING_ID = "backward-scheduling";
 export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions, tick_limit?: number): AlternativeDefinition {
     const label = nameOf("backward_scheduling");
     const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
-    const clocks = () => backwardSchedulingClocks(config, options, tick_limit).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => ({
-        id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description, strategy: "backward_scheduling",
-        clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run,
-    }));
+    const clocks = () => backwardSchedulingClocks(config, options, tick_limit).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => {
+        const clock: AlternativeDefinition = { id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description,
+            strategy: "backward_scheduling", clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run: () => run() };
+        return !hasPlannedChestDrill(config) ? clock : { ...clock, chest_drill_fallbacks: CHEST_DRILL_FALLBACKS.map(drills => () =>
+            ({ ...clock, planned_on: chestDrillFallbackConfig(planned_on ?? config, drills), run: () => run(drills) })) };
+    });
     return { id: BACKWARD_SCHEDULING_ID, label, description, strategy: "backward_scheduling", runs_last: true, clocks, run: () => clocks()[0].run() };
 }
 
@@ -266,7 +268,7 @@ export function withChestDrillFallbacks(
     if (!wanted || !hasPlannedChestDrill(config)) {
         return definitions;
     }
-    const fallbacks = (["one tick longer", "always enabled"] as const).map(fallback => {
+    const fallbacks = CHEST_DRILL_FALLBACKS.map(fallback => {
         let made: AlternativeDefinition[] | undefined;
         const fallback_config = chestDrillFallbackConfig(config, fallback);
         return (id: string) => () => {

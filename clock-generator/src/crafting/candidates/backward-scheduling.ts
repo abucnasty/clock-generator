@@ -6,7 +6,9 @@ import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-
 import { fraction } from "../../data-types/fraction";
 import { DistinctClocks } from "../backward-scheduling/clock-parts";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
-import { withInternalTerminalSwingCount } from "../generate/output-swing-pass";
+import { chestDrillFallbackConfig, type ChestDrillFallback } from "../generate/chest-drill-windows";
+import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "../generate/output-swing-pass";
+import { EntityId } from "../../entities";
 import { TargetProductionRate } from "../generate/target-production-rate";
 import { windowMap, windowRecords } from "../installation";
 import { ignoredLcmItemsOf } from "../plan/allocation";
@@ -45,7 +47,8 @@ export interface BackwardSchedulingClock {
     readonly is_proven: boolean;
     /** The config that its planning run was made on, where that is not the build's own */
     readonly planned_on?: Config;
-    readonly run: () => BlueprintGenerationResult;
+    /** With `drills` the drills into containers get longer enable windows or none, for a clock that is not stable with their fewest */
+    readonly run: (drills?: ChestDrillFallback) => BlueprintGenerationResult;
 }
 
 interface PlannedPeriod {
@@ -79,8 +82,26 @@ function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work
     return new CodedError(REFUSAL_SENTENCES[refusal.code], reason(), refusal.code === "no_whole_hand_period" ? { cause: refusal.error } : undefined);
 }
 
+/** The count of swings in a row that the user forces, undefined where the user leaves it to the generator */
+const forcedSwingsOf = (config: Config): number | undefined => userForcedTerminalSwingCount(config) ? config.overrides?.terminal_swing_count : undefined;
+
+/**
+ * Throws for a forced count that the windows would not keep. The strategy places the output swings of a machine one at a time, so it keeps
+ * a count of 1 only. It places the input swings of an item to destroy where the machine has room, in rows of any length, so it keeps no count.
+ */
+function refuseForcedSwings(config: Config): void {
+    const forced = forcedSwingsOf(config), is_input = config.setpoint.counts === "destroyed";
+    if (forced === undefined || (forced === 1 && !is_input)) return;
+    throw new CodedError(is_input ? `Backward Scheduling made no clock: it chooses the input swings in a row itself, and Force Input Swings is set to ${forced}.`
+        : `Backward Scheduling made no clock: it plans one output swing at a time, and Force Output Swings is set to ${forced}.`,
+    reasonOf("forced_swing_count", { terminal_swing_count: forced }));
+}
+
+/** The counts that a planning run is tried with: only the one that the config forces, where it forces one */
 function swingCountsOf(config: Config): SwingCount[] {
-    return Array.from({ length: MAX_SWINGS }, (_, index) => swingCountOf(config, index + 1) ?? []).flat();
+    const forced = forcedSwingsOf(config);
+    const counts = forced === undefined ? Array.from({ length: MAX_SWINGS }, (_, index) => index + 1) : [forced];
+    return counts.flatMap(swings => swingCountOf(config, swings) ?? []);
 }
 
 /** The output cycle of a count of output swings, and how many of them give whole hands; undefined where the build does not allow the count */
@@ -182,10 +203,15 @@ function withRoomForChance(clocks: readonly ProposedClock[], periods: PlannedPer
     return [...with_room, ...clocks].filter(it => distinct.add(it)).slice(0, MAX_CLOCKS);
 }
 
-/** The clock of the windows, checked in the simulator. An inserter without windows is always enabled. */
-function madeClock(config: Config, { plan }: PlannedPeriod, windows: WindowRecords, logger: Logger): BlueprintGenerationResult {
+/**
+ * The clock of the windows, checked in the simulator. An inserter without windows is always enabled. The strategy plans no windows for a drill:
+ * one into a machine is always enabled, and one into a container gets those of every other clock (`chestDrillWindows`). The config can set both.
+ */
+function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, options: GenerateClockOptions, logger: Logger): BlueprintGenerationResult {
     const { entity_registry, output_cycle_plan, duration } = plan.run, { ticks, exact_ticks } = duration, map = windowMap(windows);
-    const left_open = new Map(config.inserters.map((it, index) => `inserter:${it.id ?? index + 1}`).filter(id => !windows[id])
+    const drill_ids = (config.drills?.configs ?? []).filter(it => it.target.type === "machine").map(it => EntityId.forDrill(it.id).id);
+    const left_open = new Map([...config.inserters.map((it, index) => `inserter:${it.id ?? index + 1}`), ...drill_ids]
+        .filter(id => !windows[id] && !plan.run.always_enabled_by_config.has(id))
         .map(id => [id, { kind: "full-duty-cycle" as const, window_cycle_ticks: ticks }]));
     const clockedOf = (inserters: ReturnType<typeof loopInserters>) => inserters.map(it => it.entity_id.id).filter(id => windows[id]);
     const in_loop_ids = clockedOf(loopInserters(entity_registry));
@@ -193,8 +219,8 @@ function madeClock(config: Config, { plan }: PlannedPeriod, windows: WindowRecor
     // a loop that runs low shows it late, so windows on its inserters get the longer check
     const loop_run = loop_ids.length === 0 ? null : verifiedCheck("loop", plan.config, map, exact_ticks ?? ticks, logger, AS_BUILT_START_PHASES,
         undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "wake-ups", fractionalSwingsOf(output_cycle_plan, exact_ticks), "starts");
-    const made = finishedClock(plan, map, [], { logger, loop_windows: false, fuel_consumption_view: false, modulo_blueprint: false }, left_open, undefined,
-        { ...(loop_run?.check.holds && { verified: { windows: map, run: loop_run } }) });
+    const made = finishedClock(plan, map, [], { logger, loop_windows: false, fuel_consumption_view: options.fuel_consumption_view, modulo_blueprint: options.modulo_blueprint },
+        left_open, undefined, { ...(loop_run?.check.holds && { verified: { windows: map, run: loop_run } }) });
     if (loop_run === null) return made;
     return {
         ...made,
@@ -208,6 +234,7 @@ function madeClock(config: Config, { plan }: PlannedPeriod, windows: WindowRecor
  * the most ticks that the walks make, the calculation's own limit where it is left out.
  */
 export function backwardSchedulingClocks(config: Config, options: GenerateClockOptions, tick_limit?: number): BackwardSchedulingClock[] {
+    refuseForcedSwings(config);
     const logger = options.logger ?? default_logger, periods = new PlannedPeriods(config, logger);
     const proposal = proposeClocks(config, cycle => periods.planOn(cycle) !== null, tick_limit);
     if ("refusal" in proposal) throw refusalError(proposal.refusal, proposal.work);
@@ -219,6 +246,9 @@ export function backwardSchedulingClocks(config: Config, options: GenerateClockO
             throw refusalError({ code: "no_planning_run", period_ticks: window_cycle_ticks }, proposal.work);
         }
         return { window_cycle_ticks, is_proven, ...(period.planned_on && { planned_on: period.planned_on }),
-            run: () => madeClock(config, period, recordsOf(clock), logger) };
+            run: drills => {
+                const { plan } = period, on = drills === undefined ? plan : { ...plan, config: chestDrillFallbackConfig(plan.config, drills) };
+                return madeClock(config, on, recordsOf(clock), options, logger);
+            } };
     });
 }
