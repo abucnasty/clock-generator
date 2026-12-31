@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { arm, at, belts, blueprintOf, encode, importOf } from "../../tests/import/layout-builds";
+import { outputAt } from "../../tests/import/made-builds";
+import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+import { drillBeltProblems } from "../config/drill-belt";
 import { editDataOf } from "../stored-build/edit-data";
 import { editInOneStep } from "../build/edits/one-step";
 import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
@@ -120,6 +123,53 @@ describe("stated stack sizes and drill overrides count for drills on a belt", ()
         const researched = withBrick(researchWith({ mining_drill_productivity_bonus: 10, belt_stack_size_bonus: 3 }));
         expect(leftOut(readOf(researched))).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
         expect(leftOut(readOf(edit(researched, setEntityAdditions([7], { productivity: 0 }))))).toEqual([]);
+    });
+
+    it("refuses invalid drill enable control even when an output-end question is at its default", () => {
+        const text = textOf("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold");
+        const decoded = decodeBlueprintFileBrowser(text) as unknown as { blueprint: { entities: { entity_number: number; name: string }[] } };
+        const with_defaulted_output = encode(blueprintOf([
+            ...decoded.blueprint.entities.filter(entity => entity.entity_number !== 10 && entity.entity_number !== 11),
+            ...outputAt(1, 8),
+        ]));
+        const research = researchWith({ mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 });
+        const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("stone-brick"), copies: 1 } };
+        const paste = importOf(with_defaulted_output, inputs);
+        const stored = storedBuildOfPaste(with_defaulted_output, inputs, paste, DATA, { items_per_second: 0.5 });
+        if ("kind" in stored) throw new Error(stored.problem);
+
+        expect(readOf(stored).build.questions.some(q => q.kind === "output-end")).toBe(true);
+        for (const enable_control of [
+            { mode: "CLOCKED" as const, ranges: [{ start: 1, end: 10 }] },
+            { mode: "AUTO" as const },
+        ]) {
+            const read = readOf(edit(stored, setEntityAdditions([7], { enable_control })));
+            expect(leftOut(read)).toEqual([{ entity_number: 7, code: "drill:onto-belt" }]);
+            expect(read.build.drills).toEqual([]);
+            if (read.config !== null) expect(drillBeltProblems(read.config)).toEqual([]);
+        }
+        const always = readOf(edit(stored, setEntityAdditions([7], { enable_control: { mode: "ALWAYS" } })));
+        expect(always.build.questions.some(q => q.kind === "output-end")).toBe(true);
+        expect(leftOut(always)).toEqual([]);
+        expect(always.build.drills).toHaveLength(1);
+        expect(always.config).not.toBeNull();
+        expect(drillBeltProblems(always.config!)).toEqual([]);
+    });
+
+    it("does not let stated zero bonuses bypass unread speed problems", () => {
+        const text = textOf("resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold");
+        const decoded = decodeBlueprintFileBrowser(text) as unknown as { blueprint: { entities: { entity_number: number; name: string }[] } };
+        const unknown_quality = encode(blueprintOf(decoded.blueprint.entities.map(entity =>
+            entity.entity_number === 7 ? { ...entity, quality: "mythic" } : entity)));
+        const research = researchWith({ mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 });
+        const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("stone-brick"), copies: 1 } };
+        const paste = importOf(unknown_quality, inputs);
+        const stored = storedBuildOfPaste(unknown_quality, inputs, paste, DATA, { items_per_second: 0.5 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        const read = readOf(edit(stored, setEntityAdditions([7], { speed_bonus: 0, productivity: 0 })));
+        expect(read.build.notes.some(note => note.code === "speeds-problem:unknown-quality" && note.entity_number === 7)).toBe(true);
+        expect(leftOut(read)).toEqual([{ entity_number: 7, code: "drill:belt-bonus" }]);
+        expect(read.build.drills).toEqual([]);
     });
 
     it("uses stated drill productivity as the total, leaving the research base unresearched", () => {
