@@ -148,7 +148,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
             const done = load.done();
             const outcome = carried === null ? null : editor().edit(carried.edit);
             if (outcome?.kind !== 'edited') return;
-            if (carried?.tells !== undefined) tellOf(outcome, { words: [carried.tells] });
+            if (carried?.tells !== undefined) tellOf(outcome, [carried.tells]);
             if (load.stays || (load.again && shift)) {
                 // the picture has the new build only after this event
                 queueMicrotask(() => { if (!ended) picture.redraw(); });

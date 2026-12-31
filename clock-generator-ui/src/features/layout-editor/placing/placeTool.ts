@@ -2,7 +2,7 @@ import { editInOneStep, placeEntities } from 'clock-generator/light';
 import { entityKey, sceneItemOf, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { queryRouteScene, type TileRect } from '@/utils/layoutRouteScene';
 import { entityKindOf, facesFreely, tileSizeOf, type EntityKind } from '@/utils/layoutSizes';
-import { nextUnderground } from '../drawing/beltPlan';
+import { nextUnderground, wayAround } from '../drawing/beltPlan';
 import { turned, type Way } from '../drawing/dragWay';
 import { takePlace } from '../drawing/takePlace';
 import type { Editor, EditorTool } from '../editorPart';
@@ -44,6 +44,15 @@ const END_WORDS = {
 /** What the end of an underground belt lacks while its other end is not there */
 const loneEnd = ({ edit_data }: Editor, name: string, is_exit: boolean) => `, with no ${is_exit ? 'entrance' : 'exit'} in reach yet. It can be ${edit_data?.[name]?.max_distance ?? 0} tiles away at most.`;
 
+/** What a new end does to the underground belt between whose ends it comes, as the game joins an entrance with the first end on its line */
+function partedBy({ scene, edit_data }: Editor, { name, position, direction = 0 }: PlacedEntity, is_exit: boolean): string | null {
+    const tile = { x: Math.floor(position.x), y: Math.floor(position.y) };
+    const way = wayAround(scene, tile, tile, direction as Way, { name, reach: edit_data?.[name]?.max_distance ?? 0 });
+    if (way === null) return null;
+    const left = way !== direction ? 'its two ends are not joined any more' : is_exit ? 'its exit is left without an entrance' : 'its entrance is left without an exit';
+    return `This parts another underground belt: ${left}.`;
+}
+
 /** The settings that another piece of a belt like this one gets */
 const settingsOf = ({ quality, placed: { input_priority, output_priority } }: EditorEntity) => ({
     ...(quality !== undefined && { quality }), ...(input_priority !== undefined && { input_priority }), ...(output_priority !== undefined && { output_priority }),
@@ -78,12 +87,15 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
                 const item = sceneItemOf({ entity_number, ...entity });
                 const over = is_piece ? beltsUnder(editor(), item.rect) : [];
                 const { edits, restated } = takePlace(editor(), [{ entity, over }]);
+                const parted = kind === 'underground' ? partedBy(editor(), faced, is_exit) : null;
+                // a splitter is a belt of its own, whatever it joins
+                const tells = restated && kind === 'splitter' ? 'What was stated for the belt here is now stated for the splitter alone.' : parted;
+                const lone = kind === 'underground' && !otherEndOf(editor(), faced, is_exit ? 'behind' : 'ahead') ? loneEnd(editor(), name, is_exit) : '';
                 return {
                     items: [item], by: { x: 0, y: 0 }, target: JSON.stringify(entity), over: over.map(entityKey),
                     edit: over.length === 0 ? placeEntities([entity]) : editInOneStep(edits),
-                    // a splitter is a belt of its own, whatever it joins
-                    ...(restated && kind === 'splitter' && { tells: 'What was stated for the belt here is now stated for the splitter alone.' }),
-                    ...(has_ends && { words: `${END_WORDS[kind][is_exit ? 'output' : 'input']}${kind === 'underground' && !otherEndOf(editor(), faced, is_exit ? 'behind' : 'ahead') ? loneEnd(editor(), name, is_exit) : ''}` }),
+                    ...(tells !== null && { tells }),
+                    ...(has_ends && { words: `${END_WORDS[kind][is_exit ? 'output' : 'input']}${lone}${parted === null ? '' : `${lone === '' ? '.' : ''} ${parted}`}` }),
                 };
             };
             return {

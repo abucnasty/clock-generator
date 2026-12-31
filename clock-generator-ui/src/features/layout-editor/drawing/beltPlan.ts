@@ -43,11 +43,14 @@ export function nextUnderground(scene: RouteScene, from: Tile, way: Way, { name,
     return null;
 }
 
-/** Whether two ends between these tiles would come between the ends of another underground belt */
-function parts(scene: RouteScene, entrance: Tile, exit: Tile, way: Way, underground: Underground): boolean {
-    const [before, after] = [nextUnderground(scene, entrance, turned(way, 2), underground), nextUnderground(scene, exit, way, underground)];
-    if (before === null || after === null || before.piece.direction !== after.piece.direction || before.piece.end === after.piece.end) return false;
-    return before.far + after.far + Math.abs(exit.x - entrance.x) + Math.abs(exit.y - entrance.y) <= underground.reach;
+/** The way of the underground belt that has these tiles, the ends of a new one or a single end, between its own two ends; null where none has */
+export function wayAround(scene: RouteScene, from: Tile, to: Tile, way: Way, underground: Underground): Way | null {
+    const [before, after] = [nextUnderground(scene, from, turned(way, 2), underground), nextUnderground(scene, to, way, underground)];
+    if (before === null || after === null || before.piece.direction !== after.piece.direction) return null;
+    const [entrance, exit] = before.piece.direction === way ? [before, after] : [after, before];
+    if (entrance.piece.end !== 'input' || exit.piece.end !== 'output') return null;
+    const far = before.far + after.far + Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+    return far <= underground.reach ? before.piece.direction as Way : null;
 }
 
 const IN_THE_WAY = 'Something stands in the way. Drag on past it, and the belt goes below it.';
@@ -126,7 +129,7 @@ export function planBelt(steps: readonly DragStep[], scene: RouteScene, undergro
         }
         const [from, end] = [steps[entrance].tile, steps[exit].tile];
         const next = nextUnderground(scene, from, way, underground);
-        if ((next !== null && next.far < exit - entrance) || parts(scene, from, end, way, underground)) return stop(OTHER_UNDERGROUND);
+        if ((next !== null && next.far < exit - entrance) || wayAround(scene, from, end, way, underground) !== null) return stop(OTHER_UNDERGROUND);
         pieces.pop();
         place('input', entrance, before.over);
         place('output', exit, roomAt(exit)!);

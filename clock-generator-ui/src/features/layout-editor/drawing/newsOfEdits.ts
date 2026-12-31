@@ -5,24 +5,24 @@ import type { Editor } from '../editorPart';
 interface News {
     notices: readonly BeltNotice[];
     words: readonly string[];
-    /** The tiles that it placed, where it drew a belt */
-    drawn: readonly number[];
+    /** What it placed, by entity number */
+    placed: readonly number[];
 }
 
 /** By the build that an edit gives. Most of them are only tried, so each goes with its build. */
 const news = new WeakMap<object, News>();
-const NONE: News = { notices: [], words: [], drawn: [] };
+const NONE: News = { notices: [], words: [], placed: [] };
 
-/** The step of every edit that keeps what the edit tells about the belts */
+/** The step of every edit that keeps what the edit does to the belts */
 export const withBeltNews = (edit: LayoutEdit, { edit_data }: Pick<Editor, 'edit_data'>): LayoutEdit => edit_data === null ? edit : (build, data, placed) => {
     const outcome = edit(build, data, placed);
-    if (outcome.kind === 'edited' && outcome.belt_notices.length > 0) news.set(outcome.build, { ...NONE, notices: outcome.belt_notices });
+    if (outcome.kind === 'edited') news.set(outcome.build, { ...NONE, notices: outcome.belt_notices, placed: outcome.placed });
     return outcome;
 };
 
-/** Adds to what is told of an edit that was just made */
-export function tellOf(outcome: EditOutcome & { kind: 'edited' }, more: Partial<Pick<News, 'words' | 'drawn'>>) {
-    news.set(outcome.build, { ...NONE, ...news.get(outcome.build), ...more });
+/** Adds words to what is told of an edit that was just made */
+export function tellOf(outcome: EditOutcome & { kind: 'edited' }, words: readonly string[]) {
+    news.set(outcome.build, { ...NONE, ...news.get(outcome.build), words });
 }
 
 /** What is to be told of the open build. It is given once, so that Undo and Redo do not tell it again. */

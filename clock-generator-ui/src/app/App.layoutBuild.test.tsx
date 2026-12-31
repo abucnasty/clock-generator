@@ -1305,6 +1305,31 @@ it('keeps what is stated of a lane with its tile while belts are drawn beside it
     expect(message()).toMatch(/The supply rate of lane 1 is now stated for .* too\. Check whether/);
 });
 
+it('keeps two rates that a drag joins, and tells of an end that a turned belt joins and of an underground belt that is parted', async () => {
+    const now = await openBuild(pasteOf([...BESIDE, ...[-5.5, -2.5].map(x => ({ name: BELT, position: { x, y: 7.5 }, direction: 4 })), { name: 'steel-chest', position: { x: -4.5, y: 7.5 } },
+        { name: BELT, position: { x: -5.5, y: 9.5 } }, { name: BELT, position: { x: -4.5, y: 9.5 }, direction: 4 },
+        { name: UNDERGROUND, position: { x: -5.5, y: 11.5 }, direction: 4, type: 'input' }, { name: UNDERGROUND, position: { x: -1.5, y: 11.5 }, direction: 4, type: 'output' }]));
+    const numberAt = (x: number, y: number) => now().entities.find(({ placed: { position } }) => position.x === x && position.y === y)!.entity_number;
+    await act(async () => { now().edit(setBeltAdditions(numberAt(-5.5, 7.5), { lane_1: { ...plates, supply_rate: 7 } })); });
+    await act(async () => { now().edit(setBeltAdditions(numberAt(-2.5, 7.5), { lane_1: { ...plates, supply_rate: 3 } })); });
+    await act(async () => { now().edit(setBeltAdditions(numberAt(-4.5, 9.5), { lane_1: { lane_end: 'dead_end' } })); });
+    await isRead();
+    const statedAt = (x: number, y: number) => now().facts.beltOf(now().entityOf(numberAt(x, y))!)!.lanes[0].stated;
+    await act(async () => { now().takeTool(`place:${BELT}`); });
+    await clickPicture(now(), [-5.5, 7.5], [-3.5, 7.5]);
+    await waitFor(() => expect(statedAt(-2.5, 7.5).supply_rate?.map(({ value }) => value).sort()).toEqual([3, 7]), SLOW);
+    expect(now().facts.questions.filter(({ kind }) => kind === 'belt-conflict')).not.toEqual([]);
+    expect(message()).toBe('');
+    // a click turns the belt before the stated one, and places nothing new
+    await clickPicture(now(), [-5.5, 9.5]);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    expect(statedAt(-5.5, 9.5).lane_end).toMatchObject([{ value: 'dead_end' }]);
+    await act(async () => { now().takeTool(`place:${UNDERGROUND}`); });
+    for (let turn = 0; turn < 5; turn++) await pressKey('r');
+    await clickPicture(now(), [-3.5, 11.5]);
+    expect(message()).toContain('its entrance is left without an exit');
+});
+
 it('takes a belt with Q to draw another one like it, turns it both ways, and reverses and removes a whole belt', async () => {
     const now = await openBuild(pasteOf([...BESIDE, ...DRAWN]));
     await act(async () => { now().edit(setValues([12], { quality: 'rare' })); });

@@ -111,7 +111,7 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                             const edit = pieces.length === 0 ? null : editOf(pieces, hand, underground, now);
                             const outcome = edit === null ? null : now.edit(edit);
                             if (outcome?.kind === 'edited') {
-                                tellOf(outcome, { words: trouble === null ? [] : [trouble.reason], drawn: outcome.placed });
+                                if (trouble !== null) tellOf(outcome, [trouble.reason]);
                                 picture.say(`${countOf(pieces.length, 'belt', 'belts')} drawn`);
                             } else if (trouble !== null && outcome === null) {
                                 // nothing to make: the editor tells the user why

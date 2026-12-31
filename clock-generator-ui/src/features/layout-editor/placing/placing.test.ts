@@ -356,3 +356,66 @@ it.each(['splitter', 'underground-belt', 'loader'])('puts a %s in the place of t
         expect(takeNews(build())?.words ?? []).toEqual(name === 'splitter' && tiles.length === 1 ? ['What was stated for the belt here is now stated for the splitter alone.'] : []);
     }
 });
+
+/** Belts that each state a rate of iron for lane 1, by the tile that states it */
+const rated = (...belts: [NewEntity, number][]) => {
+    const made = drawing(...belts.map(([entity]) => entity));
+    const numbers = made.editor.entities.map(({ entity_number }) => entity_number);
+    for (const [index, [, supply_rate]] of belts.entries()) made.editor.edit(stateBeltEdit(numbers[index], { lanes: { 1: { item: IRON, supply_rate } } }));
+    /** The rates of the belt that a tile is of */
+    const ratesAt = (x: number, y = 0) => made.editor.entities.flatMap(entity => entity.placed.position.x === x + 0.5 && entity.placed.position.y === y + 0.5
+        ? made.editor.facts.beltOf(entity)!.lanes[0].stated.supply_rate?.map(({ value }) => value) : []);
+    return { ...made, ratesAt };
+};
+
+it('keeps both values where an underground belt in the place of a stated belt joins another stated one', () => {
+    const drawn = rated([belt(0, 0), 7], [belt(3, 0), 3]);
+    drawn.editor.edit(placeEntities([chest(1)]));
+    drawn.draw([0, 0], [2, 0]);
+    expect(drawn.pieces()).toEqual(['3,0>', '0,0>(', '2,0>)']);
+    expect(drawn.ratesAt(3)!.sort()).toEqual([3, 7]);
+    const placed = rated([belt(0, 0), 7], [belt(3, 0), 3]);
+    placed.editor.edit(placeEntities([end('output', 2)]));
+    const hand = placed.take(tool('underground-belt'));
+    hand.turn();
+    hand.click(0.5, 0.5);
+    expect(placed.pieces()).toEqual(['3,0>', '2,0>)', '0,0>(']);
+    expect(placed.ratesAt(3)!.sort()).toEqual([3, 7]);
+});
+
+it.each([
+    ['splitter', [belt(0, 0), belt(0, 1)], [0.5, 1]],
+    ['loader', [belt(0, 0, 12), belt(1, 0)], [1, 0.5]],
+] as const)('puts no %s in the place of two belts with different values, and says why', (name, belts, [x, y]) => {
+    for (const second of [3, 7]) {
+        const { take, build, refused, editor } = rated([belts[0], 7], [belts[1], second]);
+        const before = build();
+        const hand = take(tool(name));
+        hand.turn();
+        hand.click(x, y);
+        expect(build() === before).toBe(second === 3);
+        expect(refused).toEqual(second === 3 ? ['The belts here have different values stated, and what you place can keep only one of them. Give them the same values first, or remove one of them.'] : []);
+        if (second === 7) expect(editor.facts.beltOf(editor.entities[0])!.lanes[0].stated).toMatchObject(STATED);
+    }
+});
+
+it.each([
+    ['an exit', 1, 'This parts another underground belt: its exit is left without an entrance.'],
+    ['an entrance', 5, 'This parts another underground belt: its entrance is left without an exit.'],
+    ['one that faces back', 3, 'This parts another underground belt: its two ends are not joined any more.'],
+])('says what is left of an underground belt that %s parts', (_, turns, told) => {
+    const { take, build } = drawing(end('input', 0), end('output', 4));
+    const hand = take(tool('underground-belt'));
+    for (let turn = 0; turn < turns; turn++) hand.turn();
+    hand.pointer('hover', 2.5, 0.5);
+    hand.shown();
+    expect(hand.words().join()).toContain(told);
+    hand.click(2.5, 0.5);
+    expect(takeNews(build())?.words).toEqual([told]);
+});
+
+it('goes below what stands between the exit of one underground belt and the entrance of another', () => {
+    const { draw, pieces } = drawing(end('input', -2), end('output', 0), chest(2), end('input', 4), end('output', 6));
+    draw([1, 0], [3, 0]);
+    expect(pieces().slice(4)).toEqual(['1,0>(', '3,0>)']);
+});
