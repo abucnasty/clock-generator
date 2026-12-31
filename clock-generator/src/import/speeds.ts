@@ -21,9 +21,9 @@
  * All other arithmetic is exact, on numbers read from their shortest decimal string. The numbers that leave this module are fractions.
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
-import { MiningDrillType } from "../common/entity-types";
+import { beaconAreaRect, beaconDistributionEfficiency, beaconModuleSlots, beaconReceiverKind, beaconSupplyDistance, entitiesInBeaconArea } from "../common/beacon-area";
 import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
-import type { BuildWorld, PlacedEntity, Tile } from "./world";
+import type { BuildWorld, PlacedEntity } from "./world";
 
 // ---------------------------------------------------------------- the game data this step reads
 
@@ -241,9 +241,6 @@ const isDropped = (effect: SpeedEffect, value: number, allowed: readonly SpeedEf
 /** Whether an entity with these allowed effects takes a module with this effect */
 export const takesModule = (effect: EffectRow, allowed: readonly SpeedEffect[]): boolean => !EFFECTS.some(name => isDropped(name, effect[name] ?? 0, allowed));
 
-/** The drills that the configuration knows */
-const DRILL_NAMES: readonly string[] = Object.values(MiningDrillType);
-
 // ---------------------------------------------------------------- exact numbers
 
 type Ratio = { n: bigint; d: bigint };
@@ -329,7 +326,7 @@ type BeaconInfo = {
     drops_an_effect: boolean;
     /** The effects of this beacon's modules that it lets through, each at the beacon's efficiency */
     passed: Effects;
-    area: Tile[];
+    reaches: number[];
     counter: string;
     /** The module slots of the beacon at its quality */
     slots: number;
@@ -411,18 +408,16 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
             problem(entity.entity_number, "not-placed");
             continue;
         }
-        const xs = new Set(entity.tiles.map(tile => tile.x));
-        const ys = new Set(entity.tiles.map(tile => tile.y));
-        if (xs.size !== ys.size) {
+        if (beaconAreaRect(entity.tiles, 0) === null) {
             problem(entity.entity_number, "beacon-not-square");
             continue;
         }
         const read = reads.get(entity.entity_number);
         const quality = qualityOf(entity.entity_number, read ? read.quality : "normal");
-        const slots = row.module_slots + (row.quality_affects_module_slots ? (quality.row?.beacon_module_slots_bonus ?? quality.level) : 0);
+        const slots = beaconModuleSlots(row, { level: quality.level, beacon_module_slots_bonus: quality.row?.beacon_module_slots_bonus });
         const modules = modulesOf(read, slots, MODULE_INVENTORY.beacon);
         const allowed = allowedEffectsOf(row, "beacon");
-        const efficiency = row.distribution_effectivity + (row.distribution_effectivity_bonus_per_quality_level ?? 0) * quality.level;
+        const efficiency = beaconDistributionEfficiency(row, quality.level);
         const exact_efficiency = toFraction(add(decimal(row.distribution_effectivity), multiply(decimal(row.distribution_effectivity_bonus_per_quality_level ?? 0), ratio(BigInt(quality.level)))));
         const passed = zeroEffects();
         let drops_an_effect = false;
@@ -447,13 +442,11 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
         }
         const module_groups = [...module_group_map.values()].sort((a, b) => a.item.localeCompare(b.item) || a.quality.localeCompare(b.quality));
         for (const effect of EFFECTS) passed[effect] = beaconEffect(passed[effect], efficiency);
-        const distance = row.supply_area_distance + (row.quality_affects_supply_area_distance ? (quality.row?.beacon_supply_area_distance_bonus ?? Math.min(64, Math.max(0, quality.level))) : 0);
-        const left = Math.min(...entity.tiles.map(tile => tile.x));
-        const top = Math.min(...entity.tiles.map(tile => tile.y));
-        const size = xs.size;
-        const area: Tile[] = [];
-        for (let x = left - distance; x < left + size + distance; x += 1) {
-            for (let y = top - distance; y < top + size + distance; y += 1) area.push({ x, y });
+        const distance = beaconSupplyDistance(row, { level: quality.level, beacon_supply_area_distance_bonus: quality.row?.beacon_supply_area_distance_bonus });
+        const area = entitiesInBeaconArea(entity.tiles, distance, entity.entity_number, world.entityAt);
+        if (area === null) {
+            problem(entity.entity_number, "beacon-not-square");
+            continue;
         }
         const categories = modules.items.map(held => rowOf(data.module, held.item)?.category);
         const efficiency_only = categories.length > 0 && categories.every(category => category === "efficiency");
@@ -461,23 +454,19 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
             ? modules.items.find((_, index) => categories[index] === "speed")
             : undefined;
         const has_speed = modules.items.some(held => (rowOf(data.module, held.item)?.effect.speed ?? 0) !== 0);
-        beacons.push({ entity, row, quality, efficiency: exact_efficiency, modules, module_groups, speed_module_of_pair, drops_an_effect, passed, area, counter: row.beacon_counter ?? "total", slots, efficiency_only, has_speed });
+        beacons.push({ entity, row, quality, efficiency: exact_efficiency, modules, module_groups, speed_module_of_pair, drops_an_effect, passed, reaches: area.reaches, counter: row.beacon_counter ?? "total", slots, efficiency_only, has_speed });
     }
 
     // the machines, silos and drills each beacon reaches
     const reached_by = new Map<number, BeaconInfo[]>();
     const beacon_reach: BeaconReach[] = [];
     for (const beacon of beacons) {
-        const seen = new Set<number>();
-        for (const tile of beacon.area) {
-            const found = world.entityAt(tile);
-            if (!found || found.entity_number === beacon.entity.entity_number || seen.has(found.entity_number)) continue;
-            seen.add(found.entity_number);
-            const list = reached_by.get(found.entity_number) ?? [];
+        for (const number of beacon.reaches) {
+            const list = reached_by.get(number) ?? [];
             list.push(beacon);
-            reached_by.set(found.entity_number, list);
+            reached_by.set(number, list);
         }
-        if (seen.size > 0) beacon_reach.push({ entity_number: beacon.entity.entity_number, reaches: [...seen].sort((a, b) => a - b) });
+        if (beacon.reaches.length > 0) beacon_reach.push({ entity_number: beacon.entity.entity_number, reaches: beacon.reaches });
     }
 
     // ------------------------------------------------------------ the rows
@@ -712,10 +701,7 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
 
 /** What kind of receiver a placed entity is: a crafting machine, a rocket silo, a mining drill that the configuration knows, or none */
 function receiverKind(entity: PlacedEntity): "machine" | "silo" | "drill" | undefined {
-    if (entity.prototype === "assembling-machine" || entity.prototype === "furnace") return "machine";
-    if (entity.prototype === "rocket-silo") return "silo";
-    if (entity.prototype === "mining-drill" && DRILL_NAMES.includes(entity.name)) return "drill";
-    return undefined;
+    return beaconReceiverKind(entity.prototype ?? undefined, entity.name);
 }
 
 const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];

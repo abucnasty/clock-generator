@@ -1,7 +1,7 @@
 import type { EntityOf } from '../model/entities';
+import { ModuleSlotsEditor } from '../modules/ModuleSlotsEditor';
 
-/** Placeholder inside machine Effects settings for editing installed modules. */
-export function ModuleSettingsSlot({ entity: _entity }: { entity: EntityOf<'machine'> }) {
-    void _entity;
-    return null;
+/** Module slot editor rendered inside machine Effects settings ("In this machine"). */
+export function ModuleSettingsSlot({ entity }: { entity: EntityOf<'machine'> }) {
+    return <ModuleSlotsEditor entity={entity} heading="Edit modules" />;
 }

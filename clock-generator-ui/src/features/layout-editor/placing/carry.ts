@@ -1,9 +1,11 @@
-import { inserterEndsIn, type InserterEndsInBuild, type LayoutEdit } from 'clock-generator/light';
+import { beaconReachIn, inserterEndsIn, type BeaconReachInBuild, type InserterEndsInBuild, type LayoutEdit } from 'clock-generator/light';
 import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureSurface, ToolPointer, ToolSession } from '@/utils/layoutTools';
+import { countOf } from '@/utils/undoSnapshot';
 import { tellOf } from '../drawing/newsOfEdits';
 import type { Editor } from '../editorPart';
+import { paintBeaconReach } from '../modules/beaconReachPaint';
 import { placeOf, pointerOn } from './pointerPlace';
 import { prototypeLabel } from './prototypeLabel';
 
@@ -63,6 +65,15 @@ function endsOf({ items, by }: Carried, { build, edit_data, entities }: Editor, 
     return inserterEndsIn(build, edit_data, { name, position: { x: x + by.x, y: y + by.y }, direction }, without);
 }
 
+/** What a single beacon in hand or being moved would cover and reach, by the engine's own rule; null for anything else */
+function beaconReachOf({ items, by }: Carried, { build, edit_data, entities }: Editor, leaves: ReadonlySet<string> | undefined): BeaconReachInBuild | null {
+    const [item] = items;
+    if (items.length !== 1 || item.kind !== 'box' || item.box.kind !== 'beacon' || edit_data === null) return null;
+    const { name, x, y, quality } = item.box;
+    const without = new Set(leaves && entities.filter(({ key }) => leaves.has(key)).map(({ entity_number }) => entity_number));
+    return beaconReachIn(build, edit_data, { name, position: { x: x + by.x, y: y + by.y }, quality }, without);
+}
+
 /** The entities at one end in words. The import cannot tell which it is where there are more. */
 const namesOf = (numbers: readonly number[], { entityOf }: Editor): string => numbers.length === 0 ? 'the ground'
     : numbers.flatMap(number => entityOf(number) ?? []).map(({ label, prototype }) => label ?? prototypeLabel(prototype)).join(' or ');
@@ -118,7 +129,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
     let last: Pick<ToolPointer, 'by' | 'x' | 'y'> | null = null;
     /** Where it is in hand now. What is taken by a key is seen at once, before the pointer moves. */
     const pointNow = () => last === null ? pointerOn(picture) ?? null : placeOf(picture, last);
-    let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null } | null = null;
+    let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null; beacon_reach: BeaconReachInBuild | null } | null = null;
     let ended = false;
     const see = () => {
         const now = editor();
@@ -127,12 +138,25 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
         if (carried === null) return null;
         if (tried?.build === now.build && tried.data === now.edit_data && tried.carried.target === carried.target) return tried;
         const outcome = now.tryEdit(carried.edit);
-        tried = { build: now.build, data: now.edit_data, carried, known: outcome !== null, ends: endsOf(carried, now, load.leaves), reason: outcome?.kind === 'refused' ? outcome.reason : null, ...(outcome?.kind === 'refused' && outcome.tile && { tile: outcome.tile }) };
+        tried = {
+            build: now.build,
+            data: now.edit_data,
+            carried,
+            known: outcome !== null,
+            ends: endsOf(carried, now, load.leaves),
+            beacon_reach: beaconReachOf(carried, now, load.leaves),
+            reason: outcome?.kind === 'refused' ? outcome.reason : null,
+            ...(outcome?.kind === 'refused' && outcome.tile && { tile: outcome.tile }),
+        };
         return tried;
     };
-    const wordsOf = ({ carried, reason, known, ends }: NonNullable<typeof tried>) => {
+    const wordsOf = ({ carried, reason, known, ends, beacon_reach }: NonNullable<typeof tried>) => {
         if (!known) return 'The game data is still loading.';
-        return reason ?? carried.words ?? (ends === null ? null : `From ${namesOf(ends.from, editor())} to ${namesOf(ends.to, editor())}`);
+        if (reason !== null) return reason;
+        if (carried.words !== undefined) return carried.words;
+        if (ends !== null) return `From ${namesOf(ends.from, editor())} to ${namesOf(ends.to, editor())}`;
+        if (beacon_reach !== null) return beacon_reach.reaches.length === 0 ? 'Reaches no machine' : `Reaches ${countOf(beacon_reach.reaches.length, 'machine', 'machines')}`;
+        return null;
     };
     return {
         pointer({ phase, x, y, shift, by }) {
@@ -168,9 +192,13 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
             coverItems(surface, load.leaves ?? []);
             const seen = see();
             if (seen === null) return;
-            const { carried, reason, tile, known, ends } = seen;
+            const { carried, reason, tile, known, ends, beacon_reach } = seen;
             const { items, by, over = [] } = carried;
             coverItems(surface, over);
+            if (beacon_reach !== null) {
+                const reached_rects = beacon_reach.reaches.flatMap(number => scene.by_key.get(entityKey(number))?.rect ?? []);
+                paintBeaconReach(surface, beacon_reach.rect, reached_rects);
+            }
             ctx.globalAlpha = 0.75;
             surface.drawItems(items, by, true);
             ctx.globalAlpha = 1;

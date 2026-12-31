@@ -4,6 +4,24 @@
  */
 import type { PrototypeRow, PrototypeVector, Tile } from "../../import/world";
 
+/** Effective beacon stats at one quality level. */
+export interface EditBeaconQuality {
+    level: number;
+    module_slots: number;
+    supply_area_distance: number;
+    distribution_effectivity: number;
+}
+
+/** Beacon scaling metadata from game data, only on beacon prototypes. */
+export interface EditBeaconData {
+    supply_area_distance: number;
+    distribution_effectivity: number;
+    distribution_effectivity_bonus_per_quality_level?: number;
+    quality_affects_supply_area_distance?: boolean;
+    quality_affects_module_slots?: boolean;
+    by_quality: Readonly<Record<string, EditBeaconQuality>>;
+}
+
 /** What the edits need of one prototype. `belt_speed` is that of a belt, an underground belt, a splitter or a loader, in tiles a tick. */
 export type EditPrototype = PrototypeRow & {
     belt_speed?: number;
@@ -18,6 +36,8 @@ export type EditPrototype = PrototypeRow & {
     module_inventory?: number;
     /** The names of the modules that may stand in it */
     modules?: string[];
+    /** Supply area, distribution efficiency, and quality scaling for beacons */
+    beacon?: EditBeaconData;
     /** Inventory slots of a chest or vehicle at normal quality */
     inventory_size?: number;
     /** Inventory slots by quality where quality scales inventory size (cargo wagon) */

@@ -1,7 +1,7 @@
 import type { EntityOf } from '../model/entities';
+import { ModuleSlotsEditor } from '../modules/ModuleSlotsEditor';
 
-/** Placeholder inside mining drill settings for editing installed modules. */
-export function DrillModuleSettingsSlot({ entity: _entity }: { entity: EntityOf<'drill'> }) {
-    void _entity;
-    return null;
+/** Module slot editor rendered inside mining drill settings. */
+export function DrillModuleSettingsSlot({ entity }: { entity: EntityOf<'drill'> }) {
+    return <ModuleSlotsEditor entity={entity} />;
 }

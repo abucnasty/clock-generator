@@ -1,7 +1,7 @@
 import type { EntityOf } from '../model/entities';
+import { ModuleSlotsEditor } from '../modules/ModuleSlotsEditor';
 
-/** Placeholder inside rocket silo settings for editing installed modules. */
-export function SiloModuleSettingsSlot({ entity: _entity }: { entity: EntityOf<'chest'> }) {
-    void _entity;
-    return null;
+/** Module slot editor rendered inside rocket silo settings. */
+export function SiloModuleSettingsSlot({ entity }: { entity: EntityOf<'chest'> }) {
+    return <ModuleSlotsEditor entity={entity} />;
 }
