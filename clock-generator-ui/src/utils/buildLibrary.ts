@@ -113,9 +113,8 @@ function itemOfSavedText(text: string | null): ItemRef | null {
     if (text === null) return null;
     try {
         const parsed: unknown = JSON.parse(text);
-        const problem = formatProblemOf(parsed);
-        // a draft names its item where a build does, so the list can name it while it is refused
-        if ((problem !== null && problem !== 'draft') || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
+        // nothing is read from a build that this version refuses
+        if (formatProblemOf(parsed) !== null || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
         const setpoint = parsed.setpoint;
         return setpoint && typeof setpoint === 'object' && 'item' in setpoint && isItemRef(setpoint.item) ? setpoint.item : null;
     } catch {

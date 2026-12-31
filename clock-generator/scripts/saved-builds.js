@@ -4,7 +4,8 @@
 // the saved build. `record` writes to one file:
 //   builds   every .blueprint and .scaffold under resources/config-samples: all that the read of its saved build gives, rows in their
 //            order included, and the clocks of its configuration
-//   edits    the same for a few pastes after an edit that states something: each kind of statement once, by the edits that the page makes
+//   edits    the same for a few pastes after an edit that states something: each kind of statement once, by the edits that the page makes,
+//            and the values that other values follow from, stated and then cleared in the build that was opened again
 //   samples  the clocks of every sample configuration
 // Each clock has its verdict, wakeups a minute, rate, combinators (deciders of the inserters) and period. What gives no build, no
 // configuration or no clock has the reason in place of it. A paste gets the answers of its <sample>-build.answers. One without such a file has
@@ -53,7 +54,18 @@ const values = (list, patch) => ({ edits, first }) => edits.setValues([first(lis
 const lane = patch => ({ edits, first }) => edits.setBeltAdditions(first("belts"), { lane_1: patch });
 /** What the page itself writes beside the entities */
 const beside = change => () => build => ({ kind: "edited", build: { ...build, ...change(build) }, placed: [], belt_notices: [] });
-/** By what is stated: the paste, and the edit made of the edits, the first entity with a row in a list, and the first read */
+const ROCKET = "gleba/rocket-fuel/rocket-fuel-60-build.blueprint", ACCUMULATOR = "intermediates/accumulator/accumulator-320-build.blueprint";
+/** The stack size of both lanes of each belt of the output lines, or what the research gives again */
+const outputStacks = stack_size => ({ edits, read }) => {
+    const pieces = new Set(read.build.layout.output_lines.flatMap(line => line.pieces));
+    const belts = read.build.layout.lines.filter(({ first, belt }) => belt !== null && pieces.has(first));
+    return edits.editInOneStep(belts.map(({ first }) => edits.setBeltAdditions(first, { lane_1: { stack_size }, lane_2: { stack_size } })));
+};
+/** The crafting speed of every machine as a part of the one it has, or the calculated one again */
+const speeds = part => ({ edits, read }) => edits.editInOneStep(read.build.entities.filter(({ row }) => row?.list === "machines").map(({ entity_number, row }) =>
+    edits.setEntityAdditions([entity_number], { crafting_speed: part === undefined ? undefined : read.config.machines.find(({ id }) => id === row.id).crafting_speed * part })));
+const stacksOfResearch = size => beside(({ research }) => ({ research: { ...research, profile: "Mine", template: null, bonuses: { ...research.bonuses, belt_stack_size_bonus: size - 1 } } }));
+/** By what is stated: the paste, the edit made of the edits, the first entity with a row in a list, and the last read, and the edits after it, each on the build opened again */
 const EDITS = {
     "crafting speed": [CABLE, entity("machines", { crafting_speed: 1.5 })],
     "productivity of a machine": [CABLE, entity("machines", { productivity: 40 })],
@@ -89,6 +101,17 @@ const EDITS = {
     "research": [CABLE, beside(({ research }) => ({ research: { ...research, profile: "Mine", template: null, bonuses: { ...research.bonuses, inserter_stack_size_bonus: 1, bulk_inserter_capacity_bonus: 5 } } }))],
     "advanced settings": [CABLE, ({ edits }) => edits.setAdvanced({ terminal_swing_count: 3, search_for_fewer_wake_ups: true, judged_start: "cold" })],
     "section": [WAGON, ({ read }) => beside(() => ({ section: { entities: read.build.units.filter(({ key }) => read.build.parts[0].units.includes(key)).flatMap(({ machines, inserters }) => [...machines, ...inserters]) } }))()],
+    ...Object.fromEntries(Object.entries({ "rocket-fuel-60": ROCKET, "accumulator-320": ACCUMULATOR }).flatMap(([sample, file]) => [
+        [`output stacks of 3 of ${sample}`, [file, outputStacks(3)]],
+        [`output stacks of 3 of ${sample}, cleared`, [file, outputStacks(3), outputStacks(undefined)]],
+    ])),
+    "research of stacks of 3": [ROCKET, stacksOfResearch(3)],
+    "output stacks of 4 with research of 3": [ROCKET, stacksOfResearch(3), outputStacks(4)],
+    "output stacks of 4 with research of 3, cleared": [ROCKET, stacksOfResearch(3), outputStacks(4), outputStacks(undefined)],
+    ...Object.fromEntries(Object.entries({ "rocket-fuel-60": ROCKET, "logistic-240": LOGISTIC, "accumulator-320": ACCUMULATOR }).flatMap(([sample, file]) => [
+        [`a tenth of the speed of ${sample}`, [file, speeds(0.1)]],
+        [`a tenth of the speed of ${sample}, cleared`, [file, speeds(0.1), speeds(undefined)]],
+    ])),
     "a copy beside all statements": [CABLE, ({ edits, first, all }) => edits.editInOneStep([
         edits.setEntityAdditions([first("machines")], { crafting_speed: 1.5, productivity: 10 }), edits.setBeltAdditions(first("belts"), { lane_1: { stack_size: 2, supply_rate: 8 } }),
         edits.copyEntities(all, { by: { x: 40, y: 0 }, quarter_turns: 1 }),
@@ -102,16 +125,21 @@ function readAgain(engine, saved, data) {
     return read;
 }
 
-/** The read of an edited build that was saved and opened again */
+/** The read of a build that was saved and opened again after each of its edits */
 function editedAgain(name) {
-    const [file, editOf] = EDITS[name];
+    const [file, ...edits_of] = EDITS[name];
     const { engine, data, saved } = pasted(path.join(FOLDER, file));
-    const read = readAgain(engine, saved, data);
-    const first = list => read.build.entities.find(({ row, name: prototype }) => list === "silo" ? prototype === "rocket-silo" : row?.list === list).entity_number;
-    const edit = editOf({ edits: dist("light/index.js"), first, read, all: read.build.entities.map(({ entity_number }) => entity_number) });
-    const outcome = edit(saved, engine.editDataOf(data));
-    if (outcome.kind === "refused") throw new Error(outcome.reason);
-    return readAgain(engine, outcome.build, data);
+    const edits = dist("light/index.js");
+    let build = saved, read = readAgain(engine, saved, data);
+    for (const editOf of edits_of) {
+        const { entities } = read.build;
+        const first = list => entities.find(({ row, name: prototype }) => list === "silo" ? prototype === "rocket-silo" : row?.list === list).entity_number;
+        const outcome = editOf({ edits, first, read, all: entities.map(({ entity_number }) => entity_number) })(build, engine.editDataOf(data));
+        if (outcome.kind === "refused") throw new Error(outcome.reason);
+        build = outcome.build;
+        read = readAgain(engine, build, data);
+    }
+    return read;
 }
 
 /** The paste as the page saves it */
