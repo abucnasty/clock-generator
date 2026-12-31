@@ -32,7 +32,7 @@ statement, and [Model of the Layout view](layout-view-model.md) says what a part
 | --- | --- | --- |
 | `src/resolve/` | Import what reads a saved build, the entry of the import, or the browser and light entries | `checkResolve` |
 | A step in `src/import/`, which is each file but `index.ts` | Import `src/resolve/` | `checkResolve` |
-| All other code of the engine | Run a step that calculates rows: `assemble*`, `flows`, `flows-lanes`, `flows-solve` and `geometry` in `src/import/`. It may name their types | `checkRowSteps` |
+| All other code of the engine | Run a step that calculates rows: `assemble`, `assemble-belts`, `assemble-build`, `assemble-output-lines`, `flows`, `flows-lanes`, `flows-solve` and `geometry` in `src/import/`. It may name their types | `checkRowSteps` |
 | The records, `src/blueprint-io/` and `src/build/` | Import a layer above them | `checkRecords` |
 | The Layout view outside its `model/` folder | Read a field of a saved build or of a read | The ESLint rule `standard/layout-model` |
 
