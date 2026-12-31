@@ -50,8 +50,9 @@ export function siloBlockersOf(rows: ListedRows, chests: readonly SiloId[],
  * The chests with the cargo taken out continuously (`remove_cargo`) of each rocket silo at the end of a line: inserters alone
  * fill it, none of them from a belt or with an ingredient of rocket parts, and nothing takes from it
  */
-export function withEndSiloCargoRemoved(rows: ListedRows, chests: readonly SiloId[], data: FactorioData, flows_data: FlowsData): ListedRows["chests"] {
-    const { carriedBy } = cargoOf(rows, chests, data, flows_data);
+export function withEndSiloCargoRemoved(rows: ListedRows, chests: readonly SiloId[], data: FactorioData, flows_data: FlowsData,
+    unknown_feed_chests?: ReadonlySet<number>): ListedRows["chests"] {
+    const { carriedBy } = cargoOf(rows, chests, data, flows_data, unknown_feed_chests);
     return rows.chests.map(chest => {
         if (chest.type !== "rocket-silo") return chest;
         const isAt = (end: { type: string; id: number } | undefined) => end?.type === "chest" && end.id === chest.id;
@@ -75,9 +76,13 @@ function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData
             : source.type === "machine" ? rows.machines.filter(machine => machine.id === source.id).flatMap(machine => recipeItems(flows_data, machine.recipe, "results"))
             : [...(offer?.items ?? [])];
         const matched = given.filter(item => !filtersExclude(inserter, item));
-        if (source.type !== "belt" && inserter.filter_mode !== "blacklist"
-            && ((given.length === 0 && !offer?.has_stated_contents) || (offer?.has_unknown_feed === true && matched.length === 0))) {
-            return filters?.length ? { items: filters, unknown: false } : { items: [], unknown: source.type === "chest" };
+        if (source.type !== "belt" && inserter.filter_mode !== "blacklist") {
+            if (given.length === 0 && !offer?.has_stated_contents) {
+                return filters?.length ? { items: filters, unknown: false } : { items: [], unknown: source.type === "chest" };
+            }
+            if (offer?.has_unknown_feed === true && filters?.length) {
+                return { items: [...new ItemSet([...matched, ...filters])], unknown: false };
+            }
         }
         return { items: matched, unknown: source.type === "chest" && (offer?.items === null || (offer?.has_unknown_feed === true && matched.length === 0)) };
     };

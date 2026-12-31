@@ -492,7 +492,7 @@ export function assemble(
     const listed = withStatedPhysical(researched.build, ids, inputs);
     listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
     const suggestion_chests = chestsForSuggestion(listed.chests ?? [], kept_chests, inputs.chest_overrides);
-    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
+    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data, flows.unknown_feed_chests);
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),

@@ -942,4 +942,74 @@ describe("second-read repairs for suggestion limits, loop infinity chests, unkno
         expect(unstated.build.suggested_target).toEqual(kept.build.suggested_target);
         expect(unstated.build.suggested_target?.target.items_per_second).toBeGreaterThan(removed.build.suggested_target!.target.items_per_second);
     });
+
+    it("does not turn a waiting stated container into permanent whitelist stock, and handles partial unknown-feed matches and end silos", () => {
+        // Blocker 1: stock(iron-ore) -> arm 6 -> car 50 ([]) -> arm 8 -> car 55 ([]) -> arm 10 (whitelist iron-plate) -> furnace 1.
+        const wait_direct = savedBlueprinted([
+            stock(60, -6.5, 1.5, "iron-ore"),
+            at(6, "stack-inserter", -5.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -3.5, 1.5, { orientation: 0 }),
+            at(8, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(55, "car", -0.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary", ...whitelist("iron-plate") }),
+            at(1, "stone-furnace", 2, 1),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const wait_direct_read = readOf(edit(edit(wait_direct, 50, { contents: [] }), 55, { contents: [] }));
+        expect(wait_direct_read.build.machines).toEqual([]);
+        expect(wait_direct_read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+
+        // Same through a belt between car 50 and car 55.
+        const wait_belt = savedBlueprinted([
+            stock(60, -9.5, 1.5, "iron-ore"),
+            at(6, "stack-inserter", -8.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -6.5, 1.5, { orientation: 0 }),
+            at(8, "stack-inserter", -5.5, 1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, -4.5, 1.5),
+            at(9, "stack-inserter", -1.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(55, "car", -0.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary", ...whitelist("iron-plate") }),
+            at(1, "stone-furnace", 2, 1),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const wait_belt_read = readOf(edit(edit(wait_belt, 50, { contents: [] }), 55, { contents: [] }));
+        expect(wait_belt_read.build.machines).toEqual([]);
+        expect(wait_belt_read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+
+        // Blocker 2a: partial match (rocket-fuel starting) behind unknown feed must not hide iron-plate blocker on auto-request silo.
+        const multiWhitelist = (names: string[]) => ({
+            use_filters: true, filter_mode: "whitelist",
+            filters: names.map((name, index) => ({ index: index + 1, name, quality: "normal", comparator: "=" })),
+        });
+        const partial_silo = savedBlueprinted([
+            at(60, "steel-chest", 0.5, -8.5),
+            arm(61, 0.5, -7.5),
+            at(50, "cargo-wagon", 0.5, -6.5, { orientation: 0.25 }),
+            arm(11, 0.5, -4.5, multiWhitelist(["iron-plate", "rocket-fuel"])),
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part", use_transitional_requests: true }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(edit(partial_silo, 50, { contents: [{ slot: 1, item: ROCKET_FUEL, count: 5 }] })).build.silo_blockers)
+            .toMatchObject([{ entity_number: 1, inserters: [1], drills: [] }]);
+
+        // Blocker 2b: partial match (iron-ore starting) behind unknown feed must leave stone furnace ambiguous.
+        const partial_furnace = savedBlueprinted([
+            at(60, "steel-chest", 0.5, -8.5),
+            arm(61, 0.5, -7.5),
+            at(50, "cargo-wagon", 0.5, -6.5, { orientation: 0.25 }),
+            arm(11, 0.5, -4.5, multiWhitelist(["iron-ore", "iron-plate"])),
+            at(1, "stone-furnace", 0, -3),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const partial_furnace_read = readOf(edit(partial_furnace, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
+        expect(partial_furnace_read.build.machines).toEqual([]);
+        expect(partial_furnace_read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+
+        // Blocker 3: end silo (automatic requests off) behind unknown feed + wagon contents: [] + rocket-fuel whitelist must not turn on remove_cargo.
+        const end_unknown = savedBlueprinted([
+            at(60, "steel-chest", 0.5, -8.5),
+            arm(61, 0.5, -7.5),
+            at(50, "cargo-wagon", 0.5, -6.5, { orientation: 0.25 }),
+            arm(11, 0.5, -4.5, whitelist("rocket-fuel")),
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(siloOf(readOf(end_unknown))).not.toHaveProperty("remove_cargo");
+        expect(siloOf(readOf(edit(end_unknown, 50, { contents: [] })))).not.toHaveProperty("remove_cargo");
+    });
 });

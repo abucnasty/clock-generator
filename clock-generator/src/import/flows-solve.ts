@@ -75,23 +75,11 @@ export function solveFlows(
             }
         }
     };
-    const chestSet = (n: number) => {
-        let set = chest.get(n);
-        if (!set) chest.set(n, (set = new ItemSet()));
-        return set;
-    };
-    const laneSet = (key: string) => {
-        let set = lane.get(key);
-        if (!set) lane.set(key, (set = new ItemSet()));
-        return set;
-    };
+    const chestSet = (n: number) => chest.get(n) ?? (chest.set(n, new ItemSet()), chest.get(n)!);
+    const laneSet = (key: string) => lane.get(key) ?? (lane.set(key, new ItemSet()), lane.get(key)!);
     const tag = (key: string, value: Tag) => {
-        let set = tags.get(key);
-        if (!set) tags.set(key, (set = new Set()));
-        if (!set.has(value)) {
-            set.add(value);
-            changes += 1;
-        }
+        const set = tags.get(key) ?? (tags.set(key, new Set()), tags.get(key)!);
+        if (!set.has(value)) { set.add(value); changes += 1; }
     };
 
     for (const [n, r] of blueprint_recipes) recipe.set(n, r);
@@ -165,17 +153,21 @@ export function solveFlows(
         for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
         return set.size > 0 ? set : null;
     };
+    let unknown_feed_cache = new Map<number, boolean>();
     const hasUnknownFeed = (n: number, seen: Set<number> = new Set()): boolean => {
+        if (seen.size === 0 && unknown_feed_cache.has(n)) return unknown_feed_cache.get(n)!;
         if (seen.has(n)) return false;
         seen.add(n);
-        const found = inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n
+        const found = inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && !waitsOnChest(ins)
             && (wired_arms.has(ins.n) || (ins.source?.target === "chest" && hasUnknownFeed(ins.source.entity_number, seen)) || handItems(ins, seen) === null));
         seen.delete(n);
+        if (seen.size === 0) unknown_feed_cache.set(n, found);
         return found;
     };
+    const isSettledUnknownFeed = (n: number, seen?: Set<number>): boolean =>
+        hasStatedContents(n) && (!stated_chests.has(n) || settled_stated.has(n)) && hasUnknownFeed(n, seen);
     const chestOfferOf = (n: number, seen?: Set<number>) => chestOffer(
-        slotFilters(n), chest.get(n), hasStatedContents(n) ? statedContents(n) : undefined,
-        hasStatedContents(n) && hasUnknownFeed(n, seen),
+        slotFilters(n), chest.get(n), hasStatedContents(n) ? statedContents(n) : undefined, isSettledUnknownFeed(n, seen),
     );
     const sourceItems = (ins: Inserter, seen?: Set<number>): ItemSet | null => {
         const src = ins.source;
@@ -373,6 +365,7 @@ export function solveFlows(
 
     for (;;) {
         const before = changes;
+        unknown_feed_cache = new Map();
         // drops onto belts: an inserter puts its hand items on the drop lane only when they are one item
         for (const ins of inserters) {
             if (!ins.sink || ins.sink.target !== "belt") continue;
@@ -406,7 +399,7 @@ export function solveFlows(
             if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                 let give = sourceItems(ins);
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
-                if (wl) give = give === null ? wl : intersect(give, wl);
+                if (wl) give = give === null ? wl : (source?.target === "chest" && isSettledUnknownFeed(source.entity_number)) ? new ItemSet([...give, ...wl]) : intersect(give, wl);
                 if (give !== null) {
                     const fuels = hasStatedFuel(sink.entity_number) ? listOf(own(data.crafting_machines, sink.name)?.burner_fuels) : [];
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();
@@ -418,7 +411,7 @@ export function solveFlows(
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
             }
-            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && (!hasStatedContents(source.entity_number) || hasUnknownFeed(source.entity_number))) {
+            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && (!hasStatedContents(source.entity_number) || isSettledUnknownFeed(source.entity_number))) {
                 const wl = whitelist(ins.n);
                 const accepts = sinkAccepts(ins);
                 if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);
