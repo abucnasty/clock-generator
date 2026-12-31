@@ -12,7 +12,7 @@ import type { FactorioData } from '../data/factorio-data-types';
 import { beltSpeedOf, laneItemsPerSecond } from '../entities/belt/belt-speed';
 import { runsWithoutBendLimits } from '../entities/inserter/metadata/inserter-spec';
 import { applyResearch } from './apply-research';
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from './build-entity';
 import type { DecodeOutcome } from './decode';
 import { askExportRates, byProductLanesOf, withExports } from './export-lanes';
 import { fluidTopologyOf } from './fluid-topology';
@@ -44,11 +44,13 @@ import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
 export function assemble(
-    entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
+    entities: readonly EntityInput[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut, refused_belt_drills: readonly number[] = [],
 ): { build: ImportBuild; geometry: BuildGeometry; flows: ReturnType<typeof flowsOf>; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts }
     | Extract<ImportOutcome, { kind: "problem" }> {
+    const entity_of = buildEntitiesOf(world, entities);
+    const build_entities = [...entity_of.values()];
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
     const flows_data: FlowsData = flowsDataOf(data);
@@ -56,9 +58,8 @@ export function assemble(
     const ids_data: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const geometry: BuildGeometry = geometryOf(world, entities, geometry_data, cut?.whole_landings);
-    const speeds: SpeedResult = speedsOf(entities, world, speed_data);
-    const entity_of = new Map(entities.map((e) => [e.entity_number, e]));
+    const geometry: BuildGeometry = geometryOf(world, build_entities, geometry_data, cut?.whole_landings);
+    const speeds: SpeedResult = speedsOf(build_entities, world, speed_data);
     const singleItemFeeders = cut?.singleItemFeeders ?? singleItemFeedersOf(world, geometry, entity_of, data);
     const drill_belts: DrillBelts = new Map([
         ...cut?.drill_belts ?? drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFeeders, inputs, data }),
@@ -67,19 +68,19 @@ export function assemble(
         ...(cut && { supply_items: cut.supply_items, requester_blockers: cut.requester_blockers, outside_feed_keys: cut.outside_feed_keys,
             settled_lanes: cut.settled.lanes, settled_outlets: cut.settled.outlets, feed_conflicts: cut.feed_conflicts, find_section_supplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
-    const flows = flowsOf(world, geometry, entities, flows_inputs, flows_data, inserter_filters);
+    const flows = flowsOf(world, geometry, build_entities, flows_inputs, flows_data, inserter_filters);
     if (cut === undefined && flows.silo_filter_mismatch !== undefined) {
         return { kind: "problem", problem: "silo-belt-filter-quality-mismatch", entity_number: flows.silo_filter_mismatch };
     }
-    const ids: BuildIds = withRowNumbers(idsOf(world, entities, geometry, flows, ids_data), inputs.numbers);
+    const ids: BuildIds = withRowNumbers(idsOf(world, build_entities, geometry, flows, ids_data), inputs.numbers);
     // The drop still describes the pasted lane. It does not become a config row or an export of the cut.
     const omitted_supplies = new Set([...(flows.section_supplies?.unused ?? []), ...(flows.section_supplies?.unlinked ?? [])]);
     const selected_inserters = new Set([...(cut?.selected_inserters ?? [])].filter(inserter => !omitted_supplies.has(inserter)));
-    const cut_lanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, entities, data, selected_inserters, inserter_filters);
+    const cut_lanes = cut === undefined ? [] : cutLaneRoles(geometry, flows, build_entities, data, selected_inserters, inserter_filters);
     const supplied_lanes = cut === undefined ? new Set<string>()
-        : suppliedCutLanes(geometry, flows, entities, data, selected_inserters, inserter_filters);
+        : suppliedCutLanes(geometry, flows, build_entities, data, selected_inserters, inserter_filters);
     // the inserters that empty a lane into a voiding chest: left out, and the lane they empty is asked the rate it exports at (a line whose item is still asked may give either lane)
-    const throttles = throttlesOf(world, geometry, entities, (first) => {
+    const throttles = throttlesOf(world, geometry, build_entities, (first) => {
         const line = ids.lines.find((l) => l.line === first);
         return line?.why === "open" ? [1, 2] : (ids.belts.find((b) => b.id === line?.belt)?.lane_lines ?? []);
     });
@@ -96,21 +97,21 @@ export function assemble(
     const furnace_recipe = new Map(flows.machines.map(m => [m.entity_number, m]));
     const recipeOfMachine = (n: number): string => {
         const placed = world.entity(n);
-        return (placed?.prototype === "furnace" ? furnace_recipe.get(n)?.recipe : entity_of.get(n)?.recipe) ?? "";
+        return (placed?.prototype === "furnace" ? furnace_recipe.get(n)?.recipe : ofKind(entity_of.get(n), "machine")?.recipe) ?? "";
     };
     const percent = (value: { toDecimal(): number } | undefined): number => (value === undefined ? 0 : value.toDecimal());
     const machines: MachineConfiguration[] = ids.machines.map((m) => {
         const e = entity_of.get(m.entity_number)!;
         const row = speed_of.get(m.entity_number);
-        const recipe_quality = furnace_recipe.get(m.entity_number)?.quality ?? e.recipe_quality ?? "normal";
-        const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.name)?.crafting_speed ?? 1;
+        const recipe_quality = furnace_recipe.get(m.entity_number)?.quality ?? ofKind(e, "machine")?.recipe_quality ?? "normal";
+        const crafting_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.prototype)?.crafting_speed ?? 1;
         return {
             id: m.id,
             recipe: recipeRef(recipeOfMachine(m.entity_number), recipe_quality as ItemQuality),
             productivity: percent(row?.productivity),
             crafting_speed,
             ...(row?.energy_consumption_bonus !== undefined && { energy_consumption_bonus: row.energy_consumption_bonus.toDecimal() }),
-            prototype: e.name,
+            prototype: e.prototype,
             quality: e.quality as MachineConfiguration["quality"],
             position: position(e),
             ...(m.result_target !== null && { result_target: m.result_target }),
@@ -182,7 +183,7 @@ export function assemble(
         const item = drill_flow.get(d.entity_number)?.ore?.item ?? null;
         return {
             id: d.id,
-            type: e.name as MiningDrillConfig["type"],
+            type: e.prototype as MiningDrillConfig["type"],
             mined_item_name: item,
             speed_bonus: row?.speed_bonus?.toDecimal() ?? 0,
             productivity: percent(row?.productivity),
@@ -206,7 +207,8 @@ export function assemble(
     const belts: BeltConfig[] = ids.belts.map(beltRow);
 
     // ------------------------------------------------ a buffer chest whose limit leaves it no slot: left out, with the inserters at it
-    const storageOf = (e: BlueprintEntityRead): number => e.bar ?? e.inventory?.bar ?? (own(data.chest, e.name) as { inventory_size?: number } | undefined)?.inventory_size ?? 0;
+    const storageOf = (e: BuildEntity): number => ofKind(e, "chest")?.bar ?? ofKind(e, "vehicle")?.inventory?.bar
+        ?? (own(data.chest, e.prototype) as { inventory_size?: number } | undefined)?.inventory_size ?? 0;
     const no_slots = new Set(ids.chests.filter((c) => c.chest_type === "buffer-chest" && storageOf(entity_of.get(c.entity_number)!) <= 0).map((c) => c.id));
     for (const c of ids.chests) if (no_slots.has(c.id)) notes.add("chest:no-slots", c.entity_number);
     const atNoSlots = (end: { type: string; id: number }) => end.type === "chest" && no_slots.has(end.id);
@@ -279,7 +281,7 @@ export function assemble(
             const physical_lines = source_belt?.lane_lines ?? null;
             const at_bend = isBendPickup(layout ?? undefined);
             // where the lanes are not known, the pickup without the limits of a bend takes lane 1 as the bend's line 1
-            const bend_lines = !at_bend ? null : physical_lines ?? (runsWithoutBendLimits({ prototype: e.name, quality: e.quality, layout: layout!, mirrored: e.mirror })
+            const bend_lines = !at_bend ? null : physical_lines ?? (runsWithoutBendLimits({ prototype: e.prototype, quality: e.quality, layout: layout!, mirrored: e.mirror })
                 ? ([1, 2] as const).slice(0, source_belt?.lanes.length) : null);
             if (at_bend && bend_lines === null) {
                 refusal ??= "bend";
@@ -329,14 +331,15 @@ export function assemble(
         const filter = inserter_filters.get(i.entity_number);
         if (filter?.missing_item) notes.add("filter-no-item:filters", i.entity_number);
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
-        if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
-        if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
+        const spoil_priority = ofKind(e, "inserter")?.spoil_priority;
+        if (spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
+        if (spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
         const requester_items = flows.requester_arms?.get(i.entity_number);
         return {
             id: i.id,
             source,
             sink,
-            prototype: e.name,
+            prototype: e.prototype,
             quality: e.quality,
             ...(requester_items ? { filters: requester_items } : filter?.items.length ? { filters: filter.items } : {}),
             ...(!requester_items && filter?.blacklist && { filter_mode: "blacklist" }),
@@ -347,7 +350,7 @@ export function assemble(
     const inserters: InserterConfig[] = kept_inserters.map((i) => inserterRow(i, notes));
 
     // ------------------------------------------------ chests (b)
-    const slotFiltersOf = (e: BlueprintEntityRead) => itemsOfFilters(e.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
+    const slotFiltersOf = (e: BuildEntity) => itemsOfFilters(ofKind(e, "vehicle")?.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
         .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
             if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
             const key = (row.comparator ?? "=") === "=" ? decodedItemRef(row.item!, row.quality) : undefined;
@@ -367,17 +370,18 @@ export function assemble(
                     position: position(e),
                 };
             }
-            const filters = (e.infinity?.filters ?? []).flatMap(f => {
+            const infinity = ofKind(e, "chest")?.infinity;
+            const filters = (infinity?.filters ?? []).flatMap(f => {
                 const key = decodedItemRef(f.item, f.quality);
                 return key === undefined ? [] : [{ item_name: key, request_count: f.count ?? 0 }];
             }).sort((a, b) => compareItems(a.item_name, b.item_name));
-            return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
+            return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
         if (c.chest_type === "rocket-silo") {
             const row = speed_of.get(c.entity_number);
             return {
                 type: "rocket-silo", id: c.id,
-                recipe_quality: (e.recipe_quality ?? "normal") as "normal",
+                recipe_quality: (ofKind(e, "rocket-silo")?.recipe_quality ?? "normal") as "normal",
                 ...(row?.crafting_speed !== undefined && { crafting_speed: row.crafting_speed.toDecimal() }),
                 productivity: percent(row?.productivity),
                 position: position(e),
@@ -393,14 +397,15 @@ export function assemble(
                 position: position(e),
             } as ChestConfig;
         }
-        return { type: "buffer-chest", id: c.id, storage_size: storageOf(e), item_filter: c.items[0], prototype: e.name, position: position(e) };
+        return { type: "buffer-chest", id: c.id, storage_size: storageOf(e), item_filter: c.items[0], prototype: e.prototype, position: position(e) };
     });
 
     // ------------------------------------------------ the filters that are not written: a splitter's or loader's with no item
-    for (const e of entities) {
+    for (const e of build_entities) {
         const type = world.entity(e.entity_number)?.prototype ?? null;
-        if (type === "splitter" && e.filter !== undefined && (e.filter.item === undefined || e.filter.item === "")) notes.add("filter-no-item:splitter", e.entity_number);
-        if ((type === "loader" || type === "loader-1x1") && e.filters.some((f) => f.item === undefined || f.item === "")) notes.add("filter-no-item:filters", e.entity_number);
+        const splitter_filter = ofKind(e, "splitter")?.filter;
+        if (type === "splitter" && splitter_filter !== undefined && (splitter_filter.item === undefined || splitter_filter.item === "")) notes.add("filter-no-item:splitter", e.entity_number);
+        if ((type === "loader" || type === "loader-1x1") && ofKind(e, "loader")?.filters?.some((f) => f.item === undefined || f.item === "")) notes.add("filter-no-item:filters", e.entity_number);
     }
 
     // ------------------------------------------------ the bases of the belts' values (i)
@@ -446,9 +451,9 @@ export function assemble(
     for (const l of ids.lines) if (l.why === "no-value" || l.why === "no-item") notes.add(BELT_LEFT_OUT_NOTES[l.why], l.line);
 
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
-    const not_clocked = notClockedOf(world, entities, flows, ids);
+    const not_clocked = notClockedOf(world, build_entities, flows, ids);
     const missing_circuit_recipes = cut === undefined
-        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && !entity_of.get(m.entity_number)?.recipe).map(m => m.entity_number)
+        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && !ofKind(entity_of.get(m.entity_number), "machine")?.recipe).map(m => m.entity_number)
         : [];
     for (const { entity_number, code } of not_clocked) {
         for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);
@@ -462,11 +467,11 @@ export function assemble(
         silos: chests.flatMap((c) => {
             if (c.type !== "rocket-silo") return [];
             const e = entity_of.get(kept_chests.find((x) => x.id === c.id)!.entity_number)!;
-            const recipe = e.recipe ?? own(data.rocket_silo, e.name)?.fixed_recipe ?? "";
+            const recipe = ofKind(e, "rocket-silo")?.recipe ?? own(data.rocket_silo, e.prototype)?.fixed_recipe ?? "";
             return [{ id: c.id, recipe, productivity: c.productivity ?? 0 }];
         }),
         inserters: kept_inserters.map((i) => {
-            const override = entity_of.get(i.entity_number)?.override_stack_size;
+            const override = ofKind(entity_of.get(i.entity_number), "inserter")?.override_stack_size;
             return { id: i.id, ...(override !== undefined && override > 0 && { stack_size: override }) };
         }),
         belts: beltBaseOf(ids.belts, singleItemFeeders),
@@ -482,10 +487,10 @@ export function assemble(
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),
-        world, geometry, flows, entities, new Set(kept_inserters.map(arm => arm.entity_number)), data, inserter_filters,
+        world, geometry, flows, build_entities, new Set(kept_inserters.map(arm => arm.entity_number)), data, inserter_filters,
     );
     const machine_config = new Map(listed.machines.map(config => [config.id, config]));
-    const fluid_topology = fluidTopologyOf({ world, entities, data, version: blueprint.version, tiles: blueprint.tiles,
+    const fluid_topology = fluidTopologyOf({ world, entities: build_entities, data, version: blueprint.version, tiles: blueprint.tiles,
         machines: ids.machines.flatMap(({ id, entity_number }) => {
             const config = machine_config.get(id);
             return config === undefined ? [] : [{ entity_number, config }];
@@ -517,7 +522,7 @@ export function assemble(
     questions.push(...askExportRates(throttle_lanes, { flows, answers, belt_places, isByProduct }, rate_of, by_product_lanes));
     questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
     listed.belts = withSharedLaneTiles(listed.belts.map((belt, index) => withExports(belt, ids.belts[index], rate_of, by_product_lanes)), {
-        world, geometry, flows, entities, data, filters: inserter_filters, paths, copies,
+        world, geometry, flows, entities: build_entities, data, filters: inserter_filters, paths, copies,
         belt_ids: ids.belts, inserters: listed.inserters, inserter_ids: kept_inserters, chests: listed.chests ?? [],
     });
     const outputs = {
@@ -668,18 +673,18 @@ export function assemble(
     // the speeds also have entities that get no row, which their own notes tell of
     for (const n of speeds.quality_module_owners ?? []) if (row_of.has(n)) notes.add("speeds:quality-modules", n);
     const ground_inserters: GroundInserter[] = [...ground_ends].sort(([a], [b]) => a - b).map(([entity_number, ground]) => {
-        const { name, quality, position } = entity_of.get(entity_number)!;
+        const { prototype: name, quality, position } = entity_of.get(entity_number)!;
         const { pickup, drop } = ends_of.get(entity_number)!;
         const connected = ground.connected_number === undefined ? undefined : row_of.get(ground.connected_number);
         const chained = (ground.drop !== undefined && ground_pickups.has(ground.drop))
             || (ground.pickup !== undefined && ground_drops.has(ground.pickup));
         return { entity_number, name, quality, position, pickup, drop, end: ground.end, chained, ...(connected && { connected }) };
     });
-    const import_entities: ImportEntity[] = [...entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
+    const import_entities: ImportEntity[] = [...build_entities].sort((a, b) => a.entity_number - b.entity_number).map((e) => {
         const row = row_of.get(e.entity_number);
-        const editable = ends_of.has(e.entity_number) && e.control_behavior?.circuit_set_filters === true;
-        const inserter = own(data.inserter, e.name) !== undefined;
-        return { entity_number: e.entity_number, name: e.name, ...(inserter && { quality: e.quality }), ...(row !== undefined && { row }),
+        const editable = ends_of.has(e.entity_number) && e.circuit_set?.filters !== undefined;
+        const inserter = own(data.inserter, e.prototype) !== undefined;
+        return { entity_number: e.entity_number, name: e.prototype, ...(inserter && { quality: e.quality }), ...(row !== undefined && { row }),
             ...(editable && { circuit_filters: inserter_filters.get(e.entity_number)!.items }) };
     });
 
@@ -706,7 +711,7 @@ export function assemble(
         kind: "build",
         paste_causes: cut === undefined ? [
             ...unknownRecipeCauses(unknownRecipesOf(listed.machines, machine_number, data), world, geometry, flows, flows_data, fluid_topology, paste_notes),
-            ...entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
+            ...build_entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
                 ? inserter_filters.get(e.entity_number)?.causes ?? [] : []),
             ...flows.mixed_lanes,
         ] : [],

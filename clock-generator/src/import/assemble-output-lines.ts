@@ -9,7 +9,7 @@ import type { FactorioData } from '../data/factorio-data-types';
 import type { ItemRef } from '../data/item-ref';
 import { outputLineDropKey, outputLineOf } from '../entities/belt/join/output-line';
 import { BELT_TYPES, SPEED_LISTS, own, readKindOf } from './assemble-data';
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { byKind, isBuildEntity, ofKind, type BuildEntity, type EntityInput } from './build-entity';
 import type { BuildFlows } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId, BuildIds } from './ids';
@@ -244,7 +244,7 @@ export function readEntityCounts(
 export function buildImportSpeeds(
     ids: BuildIds,
     kept_chests: readonly BuildIds["chests"][number][],
-    entity_of: ReadonlyMap<number, BlueprintEntityRead>,
+    entity_of: ReadonlyMap<number, EntityInput>,
     speed_of: ReadonlyMap<number, SpeedResult["rows"][number]>,
     data: FactorioData,
     bonuses: ImportInputs["research"]["bonuses"],
@@ -252,23 +252,28 @@ export function buildImportSpeeds(
     recipeOfMachine: (entity_number: number) => string,
     percent: (value: { toDecimal(): number } | undefined) => number,
 ): ImportSpeed[] {
-    const modulesIn = (e: BlueprintEntityRead) => e.requests.filter((r) => own(data.module, r.item) !== undefined)
+    const entityOf = (n: number): BuildEntity => {
+        const entity = entity_of.get(n)!;
+        return byKind(entity, own(data.entity_footprint, isBuildEntity(entity) ? entity.prototype : entity.name)?.type);
+    };
+    const modulesIn = (e: BuildEntity) => (ofKind(e, "machine", "drill", "rocket-silo")?.requests ?? [])
+        .filter((r) => own(data.module, r.item) !== undefined)
         .reduce((sum, r) => sum + (Number.isInteger(r.count) && (r.count as number) > 0 ? (r.count as number) : 1), 0);
     const baseEffect = (row: { effect_receiver?: { base_effect?: { productivity?: number } } } | undefined) => 100 * (row?.effect_receiver?.base_effect?.productivity ?? 0);
     const capOf = (recipe: string) => 100 * (own(data.recipe, recipe)?.maximum_productivity ?? 3);
     const speedRow = (list: ImportSpeed["list"], id: number, n: number, base: number, research: number, cap: number | null): ImportSpeed => {
         const total = percent(speed_of.get(n)?.productivity);
-        return { list, id, beacons: speed_of.get(n)?.beacons.length ?? 0, modules: modulesIn(entity_of.get(n)!), productivity: { base, modules: total - base, research, cap } };
+        return { list, id, beacons: speed_of.get(n)?.beacons.length ?? 0, modules: modulesIn(entityOf(n)), productivity: { base, modules: total - base, research, cap } };
     };
     return [
         ...ids.machines.map((m) => {
             const recipe = recipeOfMachine(m.entity_number);
-            return speedRow("machines", m.id, m.entity_number, baseEffect(own(data.crafting_machine, entity_of.get(m.entity_number)!.name)), own(bonuses.recipes, recipe)?.productivity_bonus ?? 0, capOf(recipe));
+            return speedRow("machines", m.id, m.entity_number, baseEffect(own(data.crafting_machine, entityOf(m.entity_number).prototype)), own(bonuses.recipes, recipe)?.productivity_bonus ?? 0, capOf(recipe));
         }),
-        ...ids.drills.map((d) => speedRow("drills", d.id, d.entity_number, baseEffect(own(data["mining-drill"], entity_of.get(d.entity_number)!.name)), bonuses.mining_drill_productivity_bonus, null)),
+        ...ids.drills.map((d) => speedRow("drills", d.id, d.entity_number, baseEffect(own(data["mining-drill"], entityOf(d.entity_number).prototype)), bonuses.mining_drill_productivity_bonus, null)),
         ...kept_chests.filter((c) => c.chest_type === "rocket-silo").map((c) => {
             const recipe = silos.find((s) => s.id === c.id)?.recipe ?? "";
-            return speedRow("chests", c.id, c.entity_number, baseEffect(own(data.rocket_silo, entity_of.get(c.entity_number)!.name)), own(bonuses.recipes, recipe)?.productivity_bonus ?? 0, capOf(recipe));
+            return speedRow("chests", c.id, c.entity_number, baseEffect(own(data.rocket_silo, entityOf(c.entity_number).prototype)), own(bonuses.recipes, recipe)?.productivity_bonus ?? 0, capOf(recipe));
         }),
     ].sort((a, b) => SPEED_LISTS.indexOf(a.list) - SPEED_LISTS.indexOf(b.list) || a.id - b.id);
 }

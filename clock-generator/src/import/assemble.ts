@@ -11,6 +11,7 @@
 import { machineCanMake } from "../entities/machine/machine-rule";
 import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
+import { byKind, isBuildEntity, ofKind, type BuildEntity, type EntityInput } from './build-entity';
 import { decodeBlueprint, type DecodedBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportNote, ImportOutcome, ImportUnit } from './outcome';
@@ -45,38 +46,50 @@ function assembleDecoded(decoded: DecodedBlueprint, inputs: ImportInputs, data: 
     return "kind" in whole ? whole : chosenPartOf(whole, inputs, data);
 }
 
+type DecodedEntities = Omit<DecodedBlueprint, "entities"> & { entities: readonly EntityInput[] };
+
 /** The build of the whole blueprint, with what a cut and the lanes of a saved build read of it */
 export type AssembledWhole = Exclude<ReturnType<typeof assemble>, { kind: "problem" }> & {
-    decoded: DecodedBlueprint; entities: DecodedBlueprint["entities"]; world: BuildWorld; paste_notes: ImportNote[]; inserter_filters: ReturnType<typeof resolveInserterFilters>;
+    decoded: DecodedEntities; entities: readonly BuildEntity[]; world: BuildWorld; paste_notes: ImportNote[]; inserter_filters: ReturnType<typeof resolveInserterFilters>;
 };
 
 /** The import of all that is in the blueprint, before a section is cut from it */
-export function assembleWhole(decoded: DecodedBlueprint, inputs: ImportInputs, data: FactorioData): AssembledWhole | Extract<ImportOutcome, { kind: "problem" }> {
+export function assembleWhole(decoded: DecodedEntities, inputs: ImportInputs, data: FactorioData): AssembledWhole | Extract<ImportOutcome, { kind: "problem" }> {
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
     const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
     const options_by_machine = new Map<string, string[]>();
-    const entities = admitted.map(read => {
+    const entities: BuildEntity[] = admitted.map(input => {
+        const name = isBuildEntity(input) ? input.prototype : input.name;
+        const typed = byKind(input, own(data.entity_footprint, name)?.type);
+        const machine_entity = ofKind(typed, "machine");
+        if (machine_entity === undefined) return typed;
         // A machine whose recipe the game fixes makes it, also where the blueprint names none.
-        const fixed_recipe = read.recipe ? undefined : own(data.crafting_machine, read.name)?.fixed_recipe;
-        const entity = fixed_recipe === undefined ? read : { ...read, recipe: fixed_recipe };
+        const fixed_recipe = machine_entity.recipe ? undefined : own(data.crafting_machine, machine_entity.prototype)?.fixed_recipe;
+        const entity = fixed_recipe === undefined ? machine_entity : { ...machine_entity, recipe: fixed_recipe };
         // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
-        if (!entity.wired || entity.control_behavior?.set_recipe !== true || entity.recipe) return entity;
-        const machine = data.crafting_machine[entity.name];
+        if (!entity.circuit_set?.recipe?.wired || entity.recipe) return entity;
+        const machine = data.crafting_machine[entity.prototype];
         if (machine?.type !== "assembling-machine") return entity;
-        let options = options_by_machine.get(entity.name);
+        let options = options_by_machine.get(entity.prototype);
         if (!options) {
             options = Object.values(data.recipe)
                 .filter(recipe => !recipe.hidden && (!machine.fixed_recipe || machine.fixed_recipe === recipe.name)
                     && Array.isArray(recipe.categories) && machineCanMake(machine, recipe.categories))
                 .map(recipe => recipe.name);
-            options_by_machine.set(entity.name, options);
+            options_by_machine.set(entity.prototype, options);
         }
         recipe_choices.push({ entity_number: entity.entity_number, options });
         const chosen = inputs.circuit_recipes?.[entity.entity_number];
         if (!isRecipeRef(chosen) || !options.includes(chosen.name)
             || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;
-        return { ...entity, recipe: chosen.name, recipe_quality: chosen.quality,
-            control_behavior: { ...entity.control_behavior, set_recipe: false } };
+        const { recipe: _removed, ...rest_circuit } = entity.circuit_set;
+        const { circuit_set: _old, ...without_circuit } = entity;
+        return {
+            ...without_circuit,
+            recipe: chosen.name,
+            recipe_quality: chosen.quality,
+            ...(Object.keys(rest_circuit).length > 0 && { circuit_set: rest_circuit }),
+        };
     });
     const world = worldOf(entities, worldDataOf(data));
     // the whole paste, before any cut: a selection cannot avoid the refusal
@@ -84,7 +97,7 @@ export function assembleWhole(decoded: DecodedBlueprint, inputs: ImportInputs, d
     const input_notes = new Notes();
     for (const entry of invalid) input_notes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) input_notes.add("world:duplicate-number", number, { duplicate });
-    if (decoded.circuit_wires || decoded.entities.some(isCombinator)) input_notes.add("circuit:removed", 0);
+    if (decoded.circuit_wires || decoded.entities.some(e => isCombinator({ name: isBuildEntity(e) ? e.prototype : e.name }))) input_notes.add("circuit:removed", 0);
     const paste_notes = input_notes.list();
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assembleForCheck(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
