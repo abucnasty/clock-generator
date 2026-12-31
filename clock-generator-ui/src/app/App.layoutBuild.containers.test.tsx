@@ -358,18 +358,23 @@ it('edits rocket silo recipe quality, blocked automatic requests, remove_cargo, 
     await chooseSelectOption(inSettings(), 'Recipe quality', /Rare/);
     expect(chestOf(now(), 1).stated.recipe_quality).toBe('rare');
 
-    // remove_cargo 3 states: Auto -> Keep in silo (false) -> Remove continuously (true)
+    // remove_cargo 3 states: Auto -> Keep in silo (false) -> check Reset shows calculated speed with remove_cargo: false -> Remove continuously (true)
     await click(inSettings().getByRole('button', { name: 'Keep in silo' }));
     expect(chestOf(now(), 1).stated.remove_cargo).toBe(false);
-    await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
-    expect(chestOf(now(), 1).stated.remove_cargo).toBe(true);
 
-    // Overrides under Used for the clock: Productivity & Crafting speed
+    // Overrides under Used for the clock: Productivity & Crafting speed (with remove_cargo: false still active)
     const prod_input = inSettings().getByRole('spinbutton', { name: 'Productivity (%)' });
     const speed_input = inSettings().getByRole('spinbutton', { name: 'Crafting speed' });
     await act(async () => { fireEvent.change(prod_input, { target: { value: '25' } }); });
     await act(async () => { fireEvent.change(speed_input, { target: { value: '2.5' } }); });
-    expect(chestOf(now(), 1).stated).toMatchObject({ productivity: 25, crafting_speed: 2.5 });
+    expect(chestOf(now(), 1).stated).toMatchObject({ remove_cargo: false, productivity: 25, crafting_speed: 2.5 });
+
+    // With remove_cargo: false and stated crafting_speed, Reset names the calculated speed (1×)
+    await waitFor(() => expect(within(document.getElementById('layout-override-crafting_speed')!).getByRole('button', { name: 'Reset to 1×' })).toBeTruthy(), SLOW);
+
+    // Switch remove_cargo to Remove continuously (true)
+    await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
+    expect(chestOf(now(), 1).stated.remove_cargo).toBe(true);
 
     // Head shows "2 overrides" and clicking Crafting speed jumps focus to the input
     const override_chip = inSettings().getByRole('button', { name: '2 overrides' });
@@ -525,4 +530,35 @@ it('keeps settings and Connections outside a chosen section, handles rapid edits
     expect(inSettings().getByText(/no inserter takes from it/i)).toBeTruthy();
     await click(inSettings().getByRole('tab', { name: 'Connections' }));
     expect(inSettings().getByText(/Left out of the clock/)).toBeTruthy();
+});
+
+it('flags wagon stated contents as unused when fed from a chest with unknown contents, and counts them once that inserter is filtered', async () => {
+    const build = makeBuild([
+        at('steel-chest', -3.5, -1.5), // 1: unknown contents
+        at('stack-inserter', -2.5, -1.5, { direction: 12 }), // 2: feeds wagon from chest 1
+        at('cargo-wagon', 0.5, -1.5, { orientation: 0.25 }), // 3: wagon with stated contents
+        at('stack-inserter', 3.5, -1.5, { direction: 12 }), // 4: feeds furnace from wagon 3
+        at('electric-furnace', 5.5, -1.5), // 5
+    ], setEntityAdditions([3], { contents: [{ slot: 1, item: itemRef('iron-ore'), count: 5 }] }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 3);
+
+    // Unknown incoming feed from steel chest 1 marks wagon's stated contents as not used
+    await waitFor(() => expect(document.querySelector('[data-unused-field="contents"]')).not.toBeNull(), SLOW);
+    expect(inSettings().getByText(/Starting contents: Not used by this build\./)).toBeTruthy();
+
+    // Closing the unknown feed by filtering inserter 2 makes the wagon's stated contents count
+    await act(async () => {
+        now().edit(setValues([2], {
+            use_filters: true,
+            filters: [{ index: 1, name: 'iron-ore', quality: 'normal', comparator: '=' }],
+        }));
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(document.querySelector('[data-unused-field="contents"]')).toBeNull(), SLOW);
+    expect(chestOf(now(), 3).row).toMatchObject({
+        type: 'cargo-wagon',
+        contents: [{ slot: 1, item: itemRef('iron-ore'), count: 5 }],
+    });
 });
