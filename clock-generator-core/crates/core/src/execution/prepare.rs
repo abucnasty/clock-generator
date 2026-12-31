@@ -2,6 +2,7 @@
 
 use crate::belts::Stock;
 use crate::config::{self, Config, Labels, RadiusTable};
+use crate::fraction::gcd_ticks;
 use crate::keys;
 use crate::plan;
 use crate::world::{
@@ -145,10 +146,6 @@ pub fn prepared(input: &RunInput) -> Res<Prepared> {
 /// `BACKPRESSURE_FILL_MAX_TICKS` (backpressure-fill-step.ts 30)
 const FILL_MAX_TICKS: u64 = 100_000;
 
-fn gcd(a: i64, b: i64) -> i64 {
-    if b == 0 { a } else { gcd(b, a % b) }
-}
-
 /// `heldOffByTheClock` (unclocked-run.ts 1060-1073), by the World's inserter: the inserters of a loop of machines
 /// (`loopInserters`), and an inserter of the config on a CLOCKED override but one on a clock of its own (`own_clock`, of
 /// `unplannedInserterClocks` with no crafting shares: `own`, its ids).
@@ -213,8 +210,8 @@ pub(crate) fn lane_phase_ticks(world: &World) -> i64 {
         let Pickup::Belt { stocks, .. } = &ins.pickup else { continue };
         for &s in stocks {
             if let Stock::Moving { speed, .. } = world.belts.stocks[s] {
-                let phase = 64 / gcd(64, speed as i64);
-                ticks = ticks / gcd(ticks, phase) * phase;
+                let phase = 64 / gcd_ticks(64, speed as i64);
+                ticks = ticks / gcd_ticks(ticks, phase) * phase;
             }
         }
     }
@@ -270,7 +267,7 @@ pub(crate) fn fill(world: &mut World, labels: &Labels, held: &[bool], aligned_to
         }
     };
     let lanes = lane_phase_ticks(world);
-    let every = lanes / gcd(lanes, aligned_to) * aligned_to;
+    let every = lanes / gcd_ticks(lanes, aligned_to) * aligned_to;
     let mut phase_ticks = 0;
     while world.tick % every != 0 {
         crate::step(world)?;
