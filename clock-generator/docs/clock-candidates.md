@@ -182,9 +182,8 @@ the selected clock. It is the last step of the generation: `runs_last` in its de
 
 On the site, the other clocks are complete while this step runs, with their merged windows. **Cancel** keeps them, but if the results of a
 complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
-that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
-calculates them again only if another strategy now has one of them, or no longer has one that was left out, or if there was no stable
-clock before and there is one now (or the opposite).
+that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again until the page is reloaded. It calculates them again only if another strategy now has
+one of them, or no longer has one that was left out, or if there was no stable clock before and there is one now (or the opposite).
 
 A preview of the site can compare the strategy with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs
 the generator without this step first, and then this strategy alone. The site of the users does not have this item.
@@ -221,6 +220,13 @@ If the setpoint is an item to destroy, the first three clocks also get a version
 versions come first.
 
 The strategy does not plan the fuel. As in every other clock, the fuel inserters follow the measured burn ([burner fuel](burner-fuel.md)).
+
+A mining drill that fills a machine receives evenly spaced enable windows sized from the machine's direct-insert stop and the drill's rate: at least
+two ticks, and one tick beyond the mining ticks when delivering from an empty hold. If the clock is not stable with those windows (including
+start dependence, shared-lane copy checks, or a thrown error during an attempt), the strategy tries them a tick longer and then leaves the drill
+always enabled without a decider. A drill that fills a container receives the same
+windows as in every other clock ([drills](drills.md)). A drill set to Always on stays enabled without a decider; a drill set to Clocked keeps
+its windows unless they cover the whole period.
 
 This calculation proves nothing about the game. Only the simulator decides whether a clock is stable, and it can refuse a clock that the
 calculation accepted.
@@ -289,9 +295,11 @@ then. If there are none, it gives the reason `walk_limit`.
 ### What it does not clock
 
 - **A fluid setpoint.** The strategy makes no clock. Its own calculation has no fluids: it does not see a fluid that comes or goes too slowly.
-- **Mining drills and recyclers.** The strategy plans no enable windows for them. A mining drill that fills a machine is always enabled, without a
-  decider. One that fills a container gets the same windows as in every other clock ([drills](drills.md)). A drill that is set to Always on
-  or Clocked keeps that.
+- **Recyclers and some drills.** Recyclers get no enable windows. A drill with its own condition into a machine is skipped by this strategy's
+  drill window planning (the native simulator does not currently accept a `CONDITIONAL` drill's `rule_set`, so such a build fails earlier before
+  window planning runs). A drill whose enable windows would cover the whole period, or whose clock is not stable with them (nor with them a tick
+  longer, including start dependence, shared-lane copy checks, or a thrown error during an attempt), stays always enabled without a decider, and
+  the clock's text says why.
 - **Inserters with an override.** An inserter that is set to Always on stays enabled. One with its own windows keeps them, if its period divides the
   whole-hand period. If it does not, or if the inserter has a condition, the strategy makes no clock.
 - **A forced number of swings in a row.** The strategy plans one output swing at a time. If Force Output Swings is set to more than 1, it makes no clock.

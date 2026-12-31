@@ -69,6 +69,19 @@ describe("candidate verification identity", () => {
         expect(signature(config, {...result, stability_check: {...result.stability_check, as_built: {...check, output_reason: reason}}})).toBe(without);
     });
 
+    it("keeps Prism-only part-hand wait counts off serialized as_built counters and clockVerificationSignature", () => {
+        const primary = planClockAlternatives(config, { logger: quiet }).primary!;
+        const verified = primary.alternatives[0].result;
+        const counters = verified.stability_check.as_built?.counters;
+        expect(counters).toBeDefined();
+        expect(counters!.inserters.length).toBeGreaterThan(0);
+        for (const inserter of counters!.inserters) {
+            expect(Object.keys(inserter)).not.toContain("part_hand_wait_ticks_per_minute");
+        }
+        expect(primary.signature).not.toContain("part_hand_wait_ticks_per_minute");
+        expect(signature(config, verified)).not.toContain("part_hand_wait_ticks_per_minute");
+    });
+
     it("does not equate fractional AUTO fuel controls with whole-swing controls", async () => {
         const fuel = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const built = generateClockForConfig(fuel, options);

@@ -45,9 +45,9 @@ export function signalsPerMinuteOf(
 }
 
 /** The windows of a clock's drills: those on its window cycle, and the user's on a counter of their own, which are not among them */
-type DrillWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
+export type DrillWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
 
-function drillOpeningsPerMinute(drill_id: string, { clock_windows, unplanned_inserter_clocks }: DrillWindows, clock_window_cycle: WindowCycle): number {
+export function drillOpeningsPerMinute(drill_id: string, { clock_windows, unplanned_inserter_clocks }: DrillWindows, clock_window_cycle: WindowCycle): number {
     const own = unplanned_inserter_clocks?.[drill_id];
     return own?.own_clock ? openingsPerMinute(own.windows ?? [own.window], own.modulus) : openingsPerMinute(clock_windows[drill_id] ?? [], clock_window_cycle);
 }
@@ -61,6 +61,7 @@ function openingsPerMinute(ranges: readonly WindowRange[], window_cycle: WindowC
     const cycle_ticks = windowCycleTicks(window_cycle), exact = typeof window_cycle === "number" ? undefined : window_cycle;
     const { window_cycle_ticks: positions, scale } = subtickClockForWindowCycle(cycle_ticks, exact)
         ?? { window_cycle_ticks: roundedDownWindowCycleTicks(cycle_ticks, exact), scale: 1 };
+    if (positions <= 0) return 0;
     const open = new Uint8Array(positions);
     for (const { start, end } of ranges) {
         open.fill(1, Math.ceil(start * scale - 1e-6), Math.floor(end * scale + 1e-6) + 1);
