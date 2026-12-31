@@ -5,6 +5,7 @@ import { arm, at, blueprintOf, buildOf, DATA, encode, importOf, inPasteNumbers, 
 import type { ImportInputs } from "../../import";
 import type { LayoutBuildRead } from "../../layout-build/read";
 import { editDataOf } from "../../stored-build/edit-data";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const EDIT_DATA = editDataOf(DATA);
 const GEAR = { name: "iron-gear-wheel", quality: "normal" as const };
@@ -65,7 +66,7 @@ it.each([
 
     const build = madeByHand(edits);
     const read = readStored(build);
-    expect([read.questions, read.unused, read.status]).toEqual([[], [], "ready"]);
+    expect([read.questions, unusedOf(read), read.status]).toEqual([[], [], "ready"]);
     // each entity under the number that the paste gives the one at its place
     const pasted_number = new Map(entitiesOf(build).map(({ entity_number, position }) => [entity_number, numberAt(pasted, position as { x: number; y: number })]));
     const { taken } = inPasteNumbers({ ...read.build, entities: read.build.entities.map(entity => ({ ...entity, entity_number: pasted_number.get(entity.entity_number)! })) }, paste.build);

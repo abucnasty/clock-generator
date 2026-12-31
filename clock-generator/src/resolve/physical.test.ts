@@ -17,6 +17,7 @@ import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
 import type { LayoutBuildRead } from "../layout-build/read";
 import type { ImportInputs } from "../import/outcome";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -71,7 +72,7 @@ describe("stated lane stack sizes count for output lines", () => {
         const control = savedSample(blueprint, answers, researchWith({ belt_stack_size_bonus: 2 }));
         const stated = readOf(setOutputStacks(base.stored, base.read, 3));
         expect(stated.build.output_lines).toEqual(control.read.build.output_lines);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         const cleared = readOf(setOutputStacks(setOutputStacks(base.stored, base.read, 3), stated, undefined));
         expect(cleared.build.output_lines).toEqual(base.read.build.output_lines);
     });
@@ -81,7 +82,7 @@ describe("stated lane stack sizes count for output lines", () => {
         const control = savedSample("gleba/rocket-fuel/rocket-fuel-60-build.blueprint", "gleba/rocket-fuel/rocket-fuel-60-build.answers", researchWith({ belt_stack_size_bonus: 3 }));
         const stated = readOf(setOutputStacks(base.stored, base.read, 4));
         expect(stated.build.output_lines).toEqual(control.read.build.output_lines);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         const cleared = readOf(setOutputStacks(setOutputStacks(base.stored, base.read, 4), stated, undefined));
         expect(cleared.build.output_lines).toEqual(base.read.build.output_lines);
     });
@@ -178,7 +179,7 @@ describe("stated stack sizes and drill overrides count for drills on a belt", ()
         const read = readOf(edit(stored, setEntityAdditions([drill_number], { productivity: 100 })));
         expect(read.build.drills[0].productivity).toBe(100);
         expect(read.build.research.base.drills[0].productivity).toBe(0);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
     });
 });
 
@@ -224,7 +225,7 @@ describe("proven stack size contradictions stop the clock with a reason", () => 
         const { stored } = cable();
         const read = readOf(edit(stored, setBeltAdditions(18, { lane_2: { stack_size: 4 } })));
         expect(read.status).toBe("partial");
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.build.belts.find(belt => belt.id === read.numbers.belts[18])!.lanes[1].stack_size).toBe(4);
         expect(read.build.stated_contradictions).toEqual([{
             entity_number: 18,
@@ -290,7 +291,7 @@ describe("proven stack size contradictions stop the clock with a reason", () => 
         expect(read.build.layout.held_back.belts).toHaveLength(1);
         expect(read.build.layout.held_back.belts[0].lanes[1].stack_size).toBe(4);
         expect(read.build.stated_contradictions).toEqual([expect.objectContaining({ entity_number: line.first, lane: 2, field: "stack_size", value: 4 })]);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
     });
 
     it("refuses stack sizes above 4 in edits and stops the clock without raising section capacity in saved builds", () => {
@@ -325,7 +326,7 @@ describe("proven stack size contradictions stop the clock with a reason", () => 
         };
         const read = readOf(saved_eight);
         expect(read.status).toBe("partial");
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.build.belts[0].lanes[target_lane.lane - 1].stack_size).toBe(8);
         expect(read.build.selection!.lanes.find(entry => entry.line === target_lane.line && entry.lane === target_lane.lane)!.capacity).toBe(120);
         expect(read.build.stated_contradictions).toEqual([{
@@ -367,13 +368,13 @@ describe("stated stack sizes on splitters agree across walk, row and unused", ()
         const stated = readOf(outcome.build);
         expect(stated.build.output_lines).toMatchObject({ drops: expect.any(Array), splitters: expect.any(Array) });
         expect(stated.build.belts.every(belt => belt.lanes.every(lane => lane.stack_size === 4))).toBe(true);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
 
         // Stating empty on lane 1 and iron-ore on lane 2 of walked priority splitter 20 (both receive gears) stops the clock.
         const contradicted_build = edit(stored, setBeltAdditions(20, { lane_1: { item: null }, lane_2: { item: itemRef("iron-ore") } }));
         const contradicted = readOf(contradicted_build);
         expect(contradicted.status).toBe("partial");
-        expect(contradicted.unused).toEqual([]);
+        expect(unusedOf(contradicted)).toEqual([]);
         expect(contradicted.build.stated_contradictions).toEqual([
             {
                 entity_number: 20,
@@ -425,7 +426,7 @@ describe("stated stack sizes on splitters agree across walk, row and unused", ()
         expect(splitter_belt.lanes.every(lane => lane.stack_size === 4)).toBe(true);
         expect(read.status).toBe("ready");
         expect(read.build.stated_contradictions).toBeUndefined();
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
 
         // Saving stack_size 8 on splitter 10 keeps 8 visible on the row and stops the clock with a contradiction.
         const saved_eight: StoredBuild = {
@@ -436,7 +437,7 @@ describe("stated stack sizes on splitters agree across walk, row and unused", ()
         };
         const eight_read = readOf(saved_eight);
         expect(eight_read.status).toBe("partial");
-        expect(eight_read.unused).toEqual([]);
+        expect(unusedOf(eight_read)).toEqual([]);
         expect(eight_read.build.belts.find(belt => belt.id === splitter_line.belt)!.lanes.every(lane => lane.stack_size === 8)).toBe(true);
         expect(eight_read.build.stated_contradictions).toEqual([
             {
@@ -458,7 +459,7 @@ describe("stated stack sizes on splitters agree across walk, row and unused", ()
         // Fast-inserter feeder: stating 4 on splitter 10 keeps 4 visible on the row and blocks with single-item contradiction.
         const fast_read = readOf(edit(buildWith("fast-inserter"), setBeltAdditions(10, { lane_1: { stack_size: 4 }, lane_2: { stack_size: 4 } })));
         expect(fast_read.status).toBe("partial");
-        expect(fast_read.unused).toEqual([]);
+        expect(unusedOf(fast_read)).toEqual([]);
         expect(fast_read.build.stated_contradictions).toEqual(expect.arrayContaining([
             expect.objectContaining({ entity_number: 10, lane: 2, field: "stack_size", value: 4 }),
         ]));

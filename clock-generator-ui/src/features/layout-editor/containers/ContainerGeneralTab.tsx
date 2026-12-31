@@ -35,9 +35,9 @@ import {
 } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { UsedForTheClock } from '../OverrideField';
-import { useCalculatedRow } from '../useCalculatedRow';
 import { useTypedStep } from '../useTypedStep';
 import {
     blockingRequestDetails,
@@ -317,11 +317,11 @@ function SiloOverrideNumberField({
 
 function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEntity; unknown_recipe_quality: string | null }) {
     const { edit, facts, view } = useBuildEditor();
-    const calculated_row = useCalculatedRow(entity);
     const disabled = view === 'diagram';
     const row = chestRowOf(entity, facts);
     const silo_row = row !== null && isRocketSilo(row) ? row : null;
-    const calc_silo = calculated_row !== null && isRocketSilo(calculated_row) ? calculated_row : null;
+    const calc_productivity = calculatedValueOf(resolvedFieldOf(entity, facts, 'productivity'));
+    const calc_speed = calculatedValueOf(resolvedFieldOf(entity, facts, 'crafting_speed'));
     const unused = unusedChestFieldsOf(entity, facts);
     const blocker = facts.blockers.silo_blockers.find(entry => entry.entity_number === entity.entity_number);
 
@@ -396,9 +396,9 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
         <StartingContentsSection entity={entity} by_slot={false} max_slots={null} unused={unused.contents} />
 
         {show_clock_values && <UsedForTheClock>
-            <SiloOverrideNumberField entity={entity} name="productivity" calculated={calc_silo?.productivity ?? null}
+            <SiloOverrideNumberField entity={entity} name="productivity" calculated={calc_productivity}
                 textOf={value => `${formatNumberText(value)}%`} strict_min={false} />
-            <SiloOverrideNumberField entity={entity} name="crafting_speed" calculated={calc_silo?.crafting_speed ?? null}
+            <SiloOverrideNumberField entity={entity} name="crafting_speed" calculated={calc_speed}
                 textOf={value => `${formatNumberText(value)}×`} strict_min />
         </UsedForTheClock>}
         {unused.crafting_speed && <UnusedCard field="crafting_speed" label={`Crafting speed: ${formatNumberText(entity.stated.crafting_speed!)}×`} disabled={disabled}

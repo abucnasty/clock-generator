@@ -13,11 +13,11 @@ import type { Refusal } from "../entities/record/refusal";
 import { byNumber, DRILL_TYPES } from "../import/assemble-data";
 import type { ImportBuild, ImportInputs, ImportProblem, ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
+import { inserterResearchedHandOf } from "../import/stated-marks";
 import { contextOf, resolve } from "../resolve/resolve";
 import {
     missingOf,
     statedValuesOf,
-    unusedOfStated,
     type BeltAdditionQuestion,
     type PartialResult,
     type ReadyResult,
@@ -43,6 +43,8 @@ interface LayoutReadExtras {
     loader_fed_chests?: number[];
     /** Requester chests taken from by a routed inserter with no active request, no incoming feed, and no requester blocker */
     unsupplied_requesters?: number[];
+    /** Researched hand size of each inserter prototype present in the build (same calculation as `applyResearch`). */
+    inserter_hands?: Record<string, number>;
     /** The records of the entities that the game data did not have when the build was saved and has now, each as its kind. The build is to store them, as `numbers`. */
     lifted?: EntityRecord[];
 }
@@ -137,6 +139,10 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
         entity_number: record.entity_number,
         value: (record.kind === "loader" ? record.circuit_set?.filters : undefined) ?? [],
     }));
+    const inserter_hands = records.flatMap(record =>
+        record.kind === "inserter" && record.override_stack_size !== undefined
+            ? [{ entity_number: record.entity_number, value: record.override_stack_size }]
+            : []);
     const stated = statedValuesOf(
         { build, chosen_marks, whole_marks: whole.marks, used_circuit_recipes: context.used_circuit_recipes },
         {
@@ -145,9 +151,9 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             conflicts,
             astray_belts: belts.astray as readonly Exclude<StatedInput, { on: "entity" }>[],
             unused_loader_filters,
+            inserter_hands,
         },
     );
-    const unused = unusedOfStated(stated);
     const missing = missingOf(build, questions, setpoint.item);
     const loader_fed_chests = [...new Set(
         world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
@@ -173,6 +179,12 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             && record.circuit_set?.requests !== true
             && !hasCountedRequest(record))
         .map(record => record.entity_number);
+    const inserter_hands_by_type: Record<string, number> = {};
+    for (const record of records) {
+        if (record.kind !== "inserter" || Object.hasOwn(inserter_hands_by_type, record.prototype)) continue;
+        const hand = inserterResearchedHandOf(record.prototype, build_of_records.research.bonuses, data);
+        if (hand !== undefined) inserter_hands_by_type[record.prototype] = hand;
+    }
     const common = {
         kind: "read" as const,
         build,
@@ -181,11 +193,11 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         ...(loader_fed_chests.length > 0 && { loader_fed_chests }),
         ...(unsupplied_requesters.length > 0 && { unsupplied_requesters }),
+        ...(Object.keys(inserter_hands_by_type).length > 0 && { inserter_hands: inserter_hands_by_type }),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
         stated,
-        unused,
     };
     return missing.length === 0
         ? { ...common, status: "ready", config: configOf(build, build_of_records) }

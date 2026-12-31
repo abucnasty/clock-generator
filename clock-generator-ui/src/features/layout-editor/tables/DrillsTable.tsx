@@ -5,9 +5,10 @@ import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { speedBonusPercent } from '@/utils/drillsSection';
+import { MIN_DRILL_SPEED_BONUS } from '../drills/drillState';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
-import { useCalculatedRows } from '../useCalculatedRow';
+import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, ItemWith } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
@@ -51,18 +52,29 @@ function DrillLead({ drill }: { drill: Drill }) {
 const lead = { header: 'Drill', cell: (drill: Drill) => <DrillLead drill={drill} /> };
 
 export function DrillsTable() {
-    const { entities } = useBuildEditor();
+    const { entities, facts } = useBuildEditor();
     const drills = useMemo(() => listedOf(entities, ['drill']) as Drill[], [entities]);
-    const calculatedOf = useCalculatedRows(drills);
     const columns = useMemo((): EntityColumn<Drill>[] => [
         { key: 'mines', header: 'Mines', cell: ({ row }) => row?.mined_item_name ? <ItemWith item={row.mined_item_name}><span aria-hidden><GameName id={row.mined_item_name} with_quality_pip /></span></ItemWith> : 'Not selected' },
         { key: 'into', header: 'Drops into', cell: ({ row }) => row === null ? '—' : <><EndOf end={row.target} /><DrillRouteNote id={row.id} /></> },
-        { key: 'speed', header: 'Speed bonus', align: 'right', cell: drill => drill.row === null ? '—'
-            : <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(drill.row.speed_bonus)} calculated={textOr(calculatedOf(drill)?.speed_bonus, bonusText)} /> },
-        { key: 'productivity', header: 'Productivity', align: 'right', cell: drill => drill.row === null ? '—'
-            : <OverrideValue entity={drill} name="productivity" label="Productivity" value={percentText(drill.row.productivity)} calculated={textOr(calculatedOf(drill)?.productivity, percentText)} /> },
-        { key: 'enabled', header: 'Enabled', cell: drill => drill.row === null ? '—'
-            : <OverrideValue entity={drill} name="enable_control" label="Enabled" value={enabledText(drill.row)} calculated={textOr(calculatedOf(drill) ?? undefined, enabledText)} /> },
-    ], [calculatedOf]);
+        { key: 'speed', header: 'Speed bonus', align: 'right', cell: drill => {
+            if (drill.row === null) return '—';
+            const resolved = resolvedFieldOf(drill, facts, 'speed_bonus');
+            return <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(Math.max(MIN_DRILL_SPEED_BONUS, drill.row.speed_bonus))} calculated={textOr(calculatedValueOf(resolved) ?? undefined, bonusText)} />;
+        } },
+        { key: 'productivity', header: 'Productivity', align: 'right', cell: drill => {
+            if (drill.row === null) return '—';
+            const resolved = resolvedFieldOf(drill, facts, 'productivity');
+            return <OverrideValue entity={drill} name="productivity" label="Productivity" value={percentText(drill.row.productivity)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, percentText)} />;
+        } },
+        { key: 'enabled', header: 'Enabled', cell: drill => {
+            if (drill.row === null) return '—';
+            const resolved_enable = resolvedFieldOf(drill, facts, 'enable_control');
+            const calc_enable = resolved_enable.calculated.kind === 'calculated'
+                ? enabledText({ overrides: calculatedValueOr(resolved_enable, undefined) ? { enable_control: calculatedValueOr(resolved_enable, undefined)! } : undefined })
+                : null;
+            return <OverrideValue entity={drill} name="enable_control" label="Enabled" value={enabledText(drill.row)} calculated={calc_enable} />;
+        } },
+    ], [facts]);
     return <EntityTable label="Drills" entities={drills} lead={lead} columns={columns} details={DrillDetails} min_width={620} />;
 }

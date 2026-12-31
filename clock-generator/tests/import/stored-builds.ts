@@ -63,7 +63,7 @@ export function expectPasteAgain(blueprint: Blueprint, change: Partial<ImportInp
     differs?.(paste);
     const json = storedJson(text, inputs, build), read = readJson(json);
     expect({ ...read.build, questions: read.questions }).toStrictEqual(withoutCircuits(paste, blueprint, gone));
-    expect(read.unused).toEqual([]);
+    expect(read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size")).toEqual([]);
     // the file that is read is written again as it was
     const opened = readBuild(json, typesIn(DATA));
     expect(opened.kind === "build" && opened.build).toStrictEqual(json);

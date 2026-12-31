@@ -20,11 +20,10 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | What an entity is, and where it stands | `kind`, `prototype`, `quality`, `placed` of an entity in `entities` |
 | The values that count, by the last read | `row` of the entity, `null` where the clock leaves it out |
 | What the blueprint or the user states | `stated` of the entity |
-| The calculated value behind a stated one | `useCalculatedRow` |
+| The value that counts, calculated value, stated flag, and read state of an entity or lane field | `resolvedFieldOf` in `model/resolved.ts` (reads `read.stated` and `row` / held-back / whole-build fallback) |
 | What a speed, speed bonus, productivity and energy use are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
 | The entities that a beacon reaches, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
 | A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
-| Calculated values behind stated belt and lane overrides | `facts.calculatedBeltOf(entity)` |
 | Unpaired underground entrances ending walked output lines | `facts.unpaired_output_entrances` |
 | Questions, notes, and what stops a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes`, `facts.circuit_filters`, `facts.circuit_requests`, `facts.ground_inserters`, `facts.unsupplied_chests`, `facts.loader_fed_chests`, `facts.whole_rows` |
 | Shared and single-item lane warnings, research bonuses | `facts.shared_lanes`, `facts.single_item_lanes`, `facts.research_bonuses` |
@@ -32,8 +31,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Statements that change nothing | `facts.unused` |
 | Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
-`entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
-`facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) and inserter filter rows (`inserterFilterRowsOf`) also read from the open build.
+`entities` and `stated` are of the build as it is now. `row` and `facts` are of the last complete read, never edited: List, tables, picture, and everything else that shows a read result show that read whole and unchanged until the next read arrives, and then all change together. Only settings show live statements from the open build at once, with the calculated value of the last read beside them (`resolvedFieldOf`). Between an edit and its read, and after a failed read, settings may be ahead of List and picture; that is intended. List and picture take the hand size of every inserter, with a row or without one, from `readHandOf` in `model/resolved.ts`. An entity whose type changed since the last read takes nothing from it, and shows only what its own record says. In `facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) and inserter filter rows (`inserterFilterRowsOf`) also read from the open build.
 
 `editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
 

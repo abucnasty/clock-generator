@@ -1,4 +1,3 @@
-import { EnableControlMode } from 'clock-generator/light';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { DrillFormData, EnableControlOverride } from '@/utils/configForm/formData';
 import { speedBonusOfPercent } from '@/utils/drillsSection';
@@ -6,15 +5,20 @@ import { editableRule } from '@/utils/enableControlDraft';
 import { decimalInputToken } from '@/utils/numberText';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { isAutoEnableRule } from '../model/overrides';
+import { entityRowOf, resolvedFieldOf } from '../model/resolved';
 
 export type DrillEntity = EntityOf<'drill'>;
 
 /** Lowest mining speed bonus the game counts (-80%, i.e. -0.8). */
 export const MIN_DRILL_SPEED_BONUS = -0.8;
 
-/** Active row in the chosen section, falling back to whole-build rows when excluded by a chosen section. */
-export function drillRowOf(entity: DrillEntity, facts: Pick<BuildFacts, 'whole_rows'>): DrillFormData | null {
+/** Active row in the chosen section, falling back to held-back or whole-build rows (O(1) indexed lookup). */
+export function drillRowOf(entity: DrillEntity, facts: Pick<BuildFacts, 'whole_rows' | 'whole_row_index' | 'held_back_rows'>): DrillFormData | null {
     if (entity.row !== null) return entity.row;
+    if (facts.whole_row_index !== undefined || facts.held_back_rows !== undefined) {
+        return entityRowOf(entity, facts);
+    }
     if (entity.id === null || facts.whole_rows === null) return null;
     return facts.whole_rows.drills.find(row => row.id === entity.id) ?? null;
 }
@@ -22,7 +26,7 @@ export function drillRowOf(entity: DrillEntity, facts: Pick<BuildFacts, 'whole_r
 /** Active enable rule override on a drill; `undefined` when unset or stored as `AUTO`. */
 export function effectiveDrillRuleOf(entity: DrillEntity): EnableControlOverride | undefined {
     const rule = entity.stated.enable_control;
-    return rule === undefined || rule.mode === EnableControlMode.AUTO ? undefined : rule;
+    return rule === undefined || isAutoEnableRule(rule) ? undefined : rule;
 }
 
 /** True when the drill has a non-Auto enable rule override. */
@@ -77,11 +81,10 @@ export function unusedDrillFieldsOf(entity: DrillEntity, facts: BuildFacts): {
     productivity: boolean;
     enable_control: boolean;
 } {
-    const flagged = new Set(facts.unused.filter(entry => entry.entity_number === entity.entity_number).map(entry => entry.field));
     return {
-        ore: entity.stated.ore !== undefined && flagged.has('ore'),
-        speed_bonus: entity.stated.speed_bonus !== undefined && flagged.has('speed_bonus'),
-        productivity: entity.stated.productivity !== undefined && flagged.has('productivity'),
-        enable_control: hasDrillRuleOverride(entity) && flagged.has('enable_control'),
+        ore: entity.stated.ore !== undefined && resolvedFieldOf(entity, facts, 'ore').state === 'unused',
+        speed_bonus: entity.stated.speed_bonus !== undefined && resolvedFieldOf(entity, facts, 'speed_bonus').state === 'unused',
+        productivity: entity.stated.productivity !== undefined && resolvedFieldOf(entity, facts, 'productivity').state === 'unused',
+        enable_control: hasDrillRuleOverride(entity) && resolvedFieldOf(entity, facts, 'enable_control').state === 'unused',
     };
 }

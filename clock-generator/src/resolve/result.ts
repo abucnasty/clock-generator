@@ -19,7 +19,7 @@ import { NO_CALCULATED, type AssemblyMarks, type CalculatedValue, type StatedMar
 
 export type StatedEntityField = keyof StatedOfEntity;
 export type StatedLaneField = keyof StatedOfLane;
-export type StatedField = StatedEntityField | StatedLaneField | "flow_direction";
+export type StatedField = StatedEntityField | "override_stack_size" | StatedLaneField | "flow_direction";
 export type BeltField = StatedLaneField | "flow_direction";
 export type BeltValue = StatedOfLane[StatedLaneField] | StatedOfBelt["flow_direction"];
 
@@ -60,6 +60,13 @@ export type StatedValue =
     } }[StatedEntityField]
     | {
         entity_number: number;
+        field: "override_stack_size";
+        value: number;
+        state: StatedValueState;
+        calculated: CalculatedValue<number>;
+    }
+    | {
+        entity_number: number;
         line?: number;
         field: "flow_direction";
         value: StatedOfBelt["flow_direction"];
@@ -75,13 +82,6 @@ export type StatedValue =
         state: StatedValueState;
         calculated: CalculatedValue<StatedOfLane[Field]>;
     } }[StatedLaneField];
-
-/** An addition that has no effect, derived from `stated` (`state === "unused"`). */
-export interface UnusedAddition {
-    entity_number: number;
-    field: StatedField;
-    lane?: 1 | 2;
-}
 
 /** One item keeping a partial resolved build from producing a configuration for the planner. */
 export type ReadMissing =
@@ -101,8 +101,6 @@ export interface ResolvedResultCommon {
     numbers: ImportNumbers;
     /** Every stated value of the build once, with its state and (for an override) its calculated value. */
     stated: StatedValue[];
-    /** Derived from `stated` (`state === "unused"`), kept for callers until they read `stated` directly. */
-    unused: UnusedAddition[];
 }
 
 /** A complete build with a configuration ready for the planner. */
@@ -129,6 +127,7 @@ export interface StatedInputsForResult {
     conflicts: readonly BeltAdditionQuestion[];
     astray_belts: readonly Exclude<StatedInput, { on: "entity" }>[];
     unused_loader_filters: readonly { entity_number: number; value: StatedOfEntity["filters"] }[];
+    inserter_hands?: readonly { entity_number: number; value: number }[];
 }
 
 export interface MergeMarksContext {
@@ -148,25 +147,26 @@ const FIELD_ORDER: Readonly<Record<StatedField, number>> = {
     enable_control: 4,
     recipe: 5,
     filters: 6,
-    fuel: 7,
-    ore: 8,
-    front_end_supply: 9,
-    contents: 10,
-    remove_cargo: 11,
-    output_end: 12,
-    flow_direction: 13,
-    item: 14,
-    supply_rate: 15,
-    lane_end: 16,
-    sharing: 17,
-    stack_size: 18,
-    export_rate: 19,
+    override_stack_size: 7,
+    fuel: 8,
+    ore: 9,
+    front_end_supply: 10,
+    contents: 11,
+    remove_cargo: 12,
+    output_end: 13,
+    flow_direction: 14,
+    item: 15,
+    supply_rate: 16,
+    lane_end: 17,
+    sharing: 18,
+    stack_size: 19,
+    export_rate: 20,
 };
 
 function entityMarkOf(
     { build, chosen_marks, whole_marks, used_circuit_recipes }: MergeMarksContext,
     at: number,
-    field: StatedEntityField,
+    field: StatedEntityField | "override_stack_size",
     has_section: boolean,
     removed: ReadonlySet<number>,
 ): StatedMark {
@@ -232,6 +232,17 @@ export function statedValuesOf(ctx: MergeMarksContext, inputs: StatedInputsForRe
             value,
             state: "unused",
             calculated: NO_CALCULATED,
+        });
+    }
+
+    for (const { entity_number, value } of inputs.inserter_hands ?? []) {
+        const mark = entityMarkOf(ctx, entity_number, "override_stack_size", has_section, removed);
+        entries.push({
+            entity_number,
+            field: "override_stack_size",
+            value,
+            state: mark.state,
+            calculated: mark.calculated as CalculatedValue<number>,
         });
     }
 
@@ -318,17 +329,6 @@ export function statedValuesOf(ctx: MergeMarksContext, inputs: StatedInputsForRe
         byNumber(a.entity_number, b.entity_number)
         || (("lane" in a ? a.lane : 0) - ("lane" in b ? b.lane : 0))
         || (FIELD_ORDER[a.field] - FIELD_ORDER[b.field]));
-}
-
-/** Derives the legacy `unused` list directly from `stated`. */
-export function unusedOfStated(stated: readonly StatedValue[]): UnusedAddition[] {
-    return stated
-        .filter(entry => entry.state === "unused")
-        .map(entry => ({
-            entity_number: entry.entity_number,
-            field: entry.field,
-            ...("lane" in entry && { lane: entry.lane }),
-        }));
 }
 
 /** Everything that keeps a resolved build partial; empty if and only if the build is ready for the planner. */

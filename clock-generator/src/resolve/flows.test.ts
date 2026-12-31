@@ -14,6 +14,7 @@ import type { LayoutBuildRead } from "../layout-build/read";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -88,7 +89,7 @@ describe("stated lane items count in the flows", () => {
         // Stating iron-ore on unasked belt 31 gives furnace 20 recipe iron-plate, puts iron-plate on belt 51, and closes belt 51's questions.
         const stated_build = edit(base, setBeltAdditions(31, { lane_1: { item: ORE }, lane_2: { item: ORE } }));
         const stated = readOf(stated_build);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         expect(stated.questions).toEqual([]);
         expect(stated.build.stated_contradictions).toBeUndefined();
         expect(stated.build.machines.find(m => m.prototype === "electric-furnace")?.recipe).toEqual(control.build.machines.find(m => m.prototype === "electric-furnace")?.recipe);
@@ -145,7 +146,7 @@ describe("stated lane items count in the flows", () => {
         ], { setpoint: { item: GEAR, copies: 1 } });
         const splitter_empty = readOf(edit(chest_control_build, setBeltAdditions(60, { lane_2: { item: null } })));
         expect(splitter_empty.status).toBe("partial");
-        expect(splitter_empty.unused).toEqual([]);
+        expect(unusedOf(splitter_empty)).toEqual([]);
         expect(splitter_empty.build.stated_contradictions).toEqual([{
             entity_number: 60,
             lane: 2,
@@ -174,7 +175,7 @@ describe("stated lane items count in the flows", () => {
         const split_base = storedOf(filtered_and_under, { setpoint: { item: IRON, copies: 1 } });
         const split_stated = readOf(edit(split_base, setBeltAdditions(10, { lane_1: { item: ORE }, lane_2: { item: COPPER_ORE } })));
         expect(split_stated.questions).toEqual([]);
-        expect(split_stated.unused).toEqual([]);
+        expect(unusedOf(split_stated)).toEqual([]);
         const recipes = Object.fromEntries(split_stated.build.machines.map(m => [
             split_stated.build.entities.find(e => e.row?.list === "machines" && e.row.id === m.id)!.entity_number,
             m.recipe.name,
@@ -196,7 +197,7 @@ describe("stated lane items count in the flows", () => {
         const stated = edit(chest_build, setBeltAdditions(10, { lane_1: { item: IRON } }));
         const read = readOf(stated);
         expect(read.questions).toEqual([]);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.build.chests.find(c => c.id === read.numbers.chests[25])).toMatchObject({ type: "buffer-chest", item_filter: IRON });
         expect(read.build.chests.find(c => c.id === read.numbers.chests[23])).toMatchObject({ type: "infinity-chest" });
         const cleared = readOf(edit(stated, setBeltAdditions(10, { lane_1: { item: undefined } })));
@@ -226,14 +227,14 @@ describe("lanes stated as empty count in the flows", () => {
         // Stating lane 1 as iron-plate on a 1-taker belt keeps lane 2 as iron-plate.
         const confirm_one = readOf(edit(base, setBeltAdditions(31, { lane_1: { item: IRON } })));
         expect(confirm_one.build.belts[0].lanes.map(l => l.ingredient)).toEqual([IRON, IRON]);
-        expect(confirm_one.unused).toEqual([]);
+        expect(unusedOf(confirm_one)).toEqual([]);
 
         // Stating lane 1 as empty leaves lane 2 carrying iron-plate and paints lane 1 empty in belt_tiles.
         const one_empty_build = edit(base, setBeltAdditions(31, { lane_1: { item: null } }));
         const one_empty = readOf(one_empty_build);
         expect(one_empty.build.belts[0].lanes.map(l => l.ingredient)).toEqual([null, IRON]);
         expect(one_empty.belt_tiles.find(t => t.entity_number === 31)?.lanes).toEqual([{ items: [] }, { items: [IRON] }]);
-        expect(one_empty.unused).toEqual([]);
+        expect(unusedOf(one_empty)).toEqual([]);
         expect(one_empty.build.stated_contradictions).toBeUndefined();
 
         // Stating both lanes empty leaves the input belt without a row (belt-left-out:no-item), with neither addition unused.
@@ -241,7 +242,7 @@ describe("lanes stated as empty count in the flows", () => {
         const both_empty = readOf(both_empty_build);
         expect(both_empty.build.belts.find(b => b.id === both_empty.numbers.belts[31])).toBeUndefined();
         expect(both_empty.build.notes).toContainEqual(expect.objectContaining({ code: "belt-left-out:no-item", entity_number: 31 }));
-        expect(both_empty.unused).toEqual([]);
+        expect(unusedOf(both_empty)).toEqual([]);
 
         // Clearing both restores the original build.
         const cleared = readOf(edit(both_empty_build, setBeltAdditions(31, { lane_1: { item: undefined }, lane_2: { item: undefined } })));
@@ -294,7 +295,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(coal_q.candidates).toEqual([COAL, ORE]);
         expect(coal_read.status).toBe("partial");
         expect(coal_read.build.machines.find(m => m.prototype === "stone-furnace")?.fuel).toEqual(COAL);
-        expect(coal_read.unused).toEqual([]);
+        expect(unusedOf(coal_read)).toEqual([]);
 
         // When the furnace gets its ingredient from elsewhere and a separate belt carries another item on lane 2,
         // stating fuel: coal makes coal the sole fuel and produces suggested_fuel: coal while still asking the lane.
@@ -368,7 +369,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(configOf(read)).toEqual(configOf(base_read));
         expect(read.build.machines).toEqual(base_read.build.machines);
         expect(read.build.stated_contradictions).toBeUndefined();
-        expect(read.unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+        expect(unusedOf(read)).toEqual([{ entity_number: 1, field: "fuel" }]);
 
         // Changing an electric furnace with stated fuel to a stone-furnace makes valid coal count again and blocks impossible nutrients.
         const furnace_base = storedOf([
@@ -379,22 +380,22 @@ describe("stated burner fuels count in the flows without proving supply", () => 
             ...belts(30, 3, 4.5, 5.5),
         ], { setpoint: { item: IRON, copies: 1 } });
         const electric_coal = edit(edit(furnace_base, setBeltAdditions(10, { lane_1: { item: COAL }, lane_2: { item: ORE } })), setEntityAdditions([1], { fuel: COAL }));
-        expect(readOf(electric_coal).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+        expect(unusedOf(readOf(electric_coal))).toEqual([{ entity_number: 1, field: "fuel" }]);
         const asBurner = (build: StoredBuild): StoredBuild => ({
             ...build,
             entities: build.entities.map(entity => entity.entity_number === 1 ? { ...entity, prototype: "stone-furnace" } : entity),
         });
         const burner_coal = readOf(asBurner(electric_coal));
         expect(burner_coal.status).toBe("ready");
-        expect(burner_coal.unused).toEqual([]);
+        expect(unusedOf(burner_coal)).toEqual([]);
         expect(burner_coal.build.machines[0].fuel).toEqual(COAL);
         expect(burner_coal.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
 
         const electric_nutrients = edit(electric_coal, setEntityAdditions([1], { fuel: NUTRIENTS }));
-        expect(readOf(electric_nutrients).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+        expect(unusedOf(readOf(electric_nutrients))).toEqual([{ entity_number: 1, field: "fuel" }]);
         const burner_nutrients = readOf(asBurner(electric_nutrients));
         expect(burner_nutrients.status).toBe("partial");
-        expect(burner_nutrients.unused).toEqual([]);
+        expect(unusedOf(burner_nutrients)).toEqual([]);
         expect(burner_nutrients.build.machines[0].fuel).toEqual(NUTRIENTS);
         expect(burner_nutrients.build.stated_contradictions).toEqual([{
             entity_number: 1,
@@ -407,7 +408,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         for (const wanted of [itemRef("wood"), LEGENDARY_COAL]) {
             const read_wanted = readOf(asBurner(edit(electric_coal, setEntityAdditions([1], { fuel: wanted }))));
             expect(read_wanted.status).toBe("ready");
-            expect(read_wanted.unused).toEqual([]);
+            expect(unusedOf(read_wanted)).toEqual([]);
             expect(read_wanted.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
             expect(read_wanted.build.machines[0].fuel).toEqual(wanted);
             expect(validateInserterCoverage(configOf(read_wanted)).filter(issue => issue.is_fuel))
@@ -435,7 +436,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         // Changing lane 1 from empty to coal keeps iron-plate, leaves both output lanes settled, and uses fuel: coal.
         const with_coal_lane1 = readOf(edit(with_empty_lane1, setBeltAdditions(10, { lane_1: { item: COAL } })));
         expect(with_coal_lane1.questions).toEqual([]);
-        expect(with_coal_lane1.unused).toEqual([]);
+        expect(unusedOf(with_coal_lane1)).toEqual([]);
         expect(with_coal_lane1.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
         expect(with_coal_lane1.build.machines[0].fuel).toEqual(COAL);
         expect(with_coal_lane1.build.belts.find(b => b.id === with_coal_lane1.numbers.belts[30])?.lanes[1].ingredient).toEqual(IRON);
@@ -473,7 +474,7 @@ describe("contradictions proven by the flows stop the clock while keeping the st
         const wrong_item_build = edit(base, setBeltAdditions(41, { lane_2: { item: IRON } }));
         const wrong_item = readOf(wrong_item_build);
         expect(wrong_item.status).toBe("partial");
-        expect(wrong_item.unused).toEqual([]);
+        expect(unusedOf(wrong_item)).toEqual([]);
         expect(wrong_item.build.belts.find(b => b.id === wrong_item.numbers.belts[41])?.lanes[1].ingredient).toEqual(IRON);
         expect(wrong_item.build.stated_contradictions).toEqual([{
             entity_number: 41,
@@ -486,7 +487,7 @@ describe("contradictions proven by the flows stop the clock while keeping the st
         const wrong_empty_build = edit(base, setBeltAdditions(41, { lane_2: { item: null } }));
         const wrong_empty = readOf(wrong_empty_build);
         expect(wrong_empty.status).toBe("partial");
-        expect(wrong_empty.unused).toEqual([]);
+        expect(unusedOf(wrong_empty)).toEqual([]);
         expect(wrong_empty.build.stated_contradictions).toEqual([{
             entity_number: 41,
             lane: 2,
@@ -515,7 +516,7 @@ describe("contradictions proven by the flows stop the clock while keeping the st
         const bad_fuel = edit(base, setEntityAdditions([1], { fuel: ORE }));
         const read = readOf(bad_fuel);
         expect(read.status).toBe("partial");
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.build.machines.find(m => m.prototype === "stone-furnace")?.fuel).toEqual(ORE);
         expect(read.build.stated_contradictions).toEqual([{
             entity_number: 1,

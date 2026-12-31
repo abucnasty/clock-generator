@@ -7,6 +7,7 @@ import { editLayout, editLayoutSetpoint, emptyLayoutForm, layoutForm } from '@/u
 import { stateBeltEdit } from '../model/belts';
 import { editorEntitiesOf, type EntityOf } from '../model/entities';
 import { chooseSectionEdit, factsOf } from '../model/facts';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import {
     beltConnectionsOf,
@@ -281,12 +282,11 @@ describe('beltState', () => {
             const s_over = seen(with_override);
             const ent_over = s_over.beltOf(c.tile);
             const belt_over = s_over.facts.beltOf(ent_over)!;
-            const calc = s_over.facts.calculatedBeltOf(ent_over);
             const reset_names = c.field === 'flow_direction'
-                ? calc?.flow_direction ?? null
+                ? calculatedValueOf(resolvedFieldOf(ent_over, s_over.facts, 'flow_direction'))
                 : c.lane === null
                     ? null
-                    : calc?.[c.field]?.[c.lane] ?? null;
+                    : calculatedValueOf(resolvedFieldOf(ent_over, s_over.facts, c.field, c.lane));
 
             const after_reset = apply(with_override, beltFieldEdit(c.tile, c.field, c.lane, undefined));
             const s_reset = seen(after_reset);
@@ -320,7 +320,7 @@ describe('beltState', () => {
             beltFieldEdit(6, 'secondary_setpoint', 1, 5),
         );
         const s_both = seen(with_both);
-        expect(s_both.facts.calculatedBeltOf(s_both.beltOf(6))?.lane_end?.[1]).toBeUndefined();
+        expect(resolvedFieldOf(s_both.beltOf(6), s_both.facts, 'lane_end', 1).calculated).toEqual({ kind: 'none' });
     });
 
     it('collects belt connections including whole_rows fallback outside a section', () => {

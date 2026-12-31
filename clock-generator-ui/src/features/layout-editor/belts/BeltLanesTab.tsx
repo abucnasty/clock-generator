@@ -11,8 +11,9 @@ import type { BeltFormData } from '@/utils/configForm/formData';
 import { LANE_FACT_COPY, type FormLaneFact } from '@/utils/laneFacts';
 import { useBuildEditor } from '../editorPart';
 import { useFieldDraftState } from '../inserters/inserterDrafts';
-import type { CalculatedBelt, LaneNumber, StatedBelt, StatedLane } from '../model/belts';
+import type { LaneNumber, StatedBelt, StatedLane } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { revealQuestion } from '../questions/revealBus';
 import { useTypedStep } from '../useTypedStep';
 import {
@@ -276,7 +277,6 @@ function BeltLaneSection({
     belt,
     stated_lane,
     row,
-    calculated_belt,
     lane_fact,
     unused,
     item_names,
@@ -286,7 +286,6 @@ function BeltLaneSection({
     belt: StatedBelt;
     stated_lane: StatedLane;
     row: BeltFormData | null;
-    calculated_belt: CalculatedBelt | null;
     lane_fact: FormLaneFact | undefined;
     unused: LaneUnusedFlags;
     item_names: readonly string[];
@@ -316,19 +315,17 @@ function BeltLaneSection({
         question.kind === 'lane-item' && question.subject.entity_number === belt.line && question.subject.lane === lane);
     const item_conflict = beltConflictFor(facts, belt, 'item', lane);
 
-    // 2. Stack size (stated takes calculated from read.stated; unstated shows the row of the read)
+    // 2. Stack size (stated and just-cleared take calculated from read.stated via resolvedFieldOf; row already carries open edits)
     const stack_values = stated.stack_size ?? [];
     const stack_is_set = stack_values.length === 1;
-    const calc_stack = stack_is_set
-        ? calculated_belt?.stack_size?.[lane] ?? null
-        : row_lane?.stack_size ?? null;
+    const calc_stack = calculatedValueOf(resolvedFieldOf(entity, facts, 'stack_size', lane)) ?? (stack_is_set ? null : row_lane?.stack_size ?? null);
 
-    // 3. Supply rate (stated takes calculated from read.stated; unstated shows capacity on non-empty lanes)
+    // 3. Supply rate (stated takes calculated from read.stated via resolvedFieldOf; unstated shows capacity on non-empty lanes)
     const supply_values = stated.supply_rate ?? [];
     const supply_is_set = supply_values.length === 1;
     const show_supply_rate = !is_empty_lane || supply_values.length > 0 || unused.supply_rate;
     const calc_supply = supply_is_set
-        ? calculated_belt?.supply_rate?.[lane] ?? null
+        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'supply_rate', lane))
         : is_empty_lane ? null : lane_fact?.capacity ?? null;
 
     // 4. Secondary setpoint
@@ -343,7 +340,7 @@ function BeltLaneSection({
     const end_is_set = end_values.length === 1;
     const end_stated = end_is_set ? end_values[0].value as LaneEnd['kind'] : undefined;
     const calc_end = end_is_set
-        ? calculated_belt?.lane_end?.[lane] ?? undefined
+        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'lane_end', lane)) ?? undefined
         : lane_fact?.end ?? row_lane?.lane_end?.kind;
     const end_conflict = beltConflictFor(facts, belt, 'lane_end', lane);
 
@@ -352,7 +349,7 @@ function BeltLaneSection({
     const sharing_is_set = sharing_values.length === 1;
     const sharing_stated = sharing_is_set ? sharing_values[0].value as LaneSharing : undefined;
     const calc_sharing = sharing_is_set
-        ? calculated_belt?.sharing?.[lane] ?? undefined
+        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'sharing', lane)) ?? undefined
         : copies > 1 ? (lane_fact?.sharing ?? row_lane?.sharing) : undefined;
     const sharing_conflict = beltConflictFor(facts, belt, 'sharing', lane);
     const sharing_question = facts.questions.find(question =>
@@ -608,7 +605,6 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     const { item_names_composite, config } = useConfigurationState();
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
-    const calculated_belt = facts.calculatedBeltOf(entity);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const active_lane_facts = useBeltLaneFacts(entity, row);
     const row_status = beltNoRowReason(entity, belt, row, facts);
@@ -639,7 +635,6 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
                     belt={belt}
                     stated_lane={stated_lane}
                     row={row}
-                    calculated_belt={calculated_belt}
                     lane_fact={fact}
                     unused={unused.lanes[stated_lane.lane]}
                     item_names={item_names_composite}

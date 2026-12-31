@@ -4,6 +4,7 @@ import Add from '@mui/icons-material/Add';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { listedOf } from './model/entities';
+import { ReadStatusNotice } from './EditorPicture';
 import { AddEntityTray } from './placing/AddEntityTray';
 
 const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, textTransform: 'none', whiteSpace: 'nowrap' } as const;
@@ -39,6 +40,7 @@ export const ListTables = memo(function ListTables({ chosen, onChoose, register 
             <Button size="small" color="inherit" onClick={redo} disabled={!can_redo} sx={{ textTransform: 'none' }}>Redo</Button>
         </Box>
         {open && adding && <AddEntityTray tools={added} />}
+        <ReadStatusNotice />
         {Table ? <Box data-list-table={open.key} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><Table /></Box> : register}
     </>;
 });

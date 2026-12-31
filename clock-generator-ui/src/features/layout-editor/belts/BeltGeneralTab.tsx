@@ -12,6 +12,7 @@ import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
 import { flipLoaderTypeEdit } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { Facts } from '../tables/cells';
 import {
@@ -66,7 +67,6 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
 
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
-    const calculated = facts.calculatedBeltOf(entity);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const piece_kind = beltPieceKindOf(entity.prototype);
     const row_status = beltNoRowReason(entity, belt, row, facts);
@@ -103,10 +103,12 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const flow_conflict = beltConflictFor(facts, belt, 'flow_direction');
     const flow_is_set = flow_values.length === 1;
     const flow_value = flow_is_set ? flow_values[0].value as FlowDirectionValue : undefined;
+    const flow_resolved = resolvedFieldOf(entity, facts, 'flow_direction');
     const flow_calc = flow_is_set
-        ? calculated?.flow_direction ?? null
+        ? calculatedValueOf(flow_resolved)
         : row?.flow_direction ?? null;
     const flow_calc_label = flowLabelOf(flow_calc);
+    const output_end_calc = calculatedValueOf(resolvedFieldOf(entity, facts, 'output_end'));
 
     const is_unpaired_entrance = piece_kind === 'underground' && facts.unpaired_output_entrances.has(entity.entity_number);
     const output_end_stated = entity.stated.output_end;
@@ -278,7 +280,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
                         {output_end_stated !== undefined && (
                             <BeltOverrideFooter
                                 status_id={output_status_id}
-                                calc_text={calculated?.output_end == null ? null : OUTPUT_END_LABELS[calculated.output_end]}
+                                calc_text={output_end_calc == null ? null : OUTPUT_END_LABELS[output_end_calc]}
                                 onReset={() => edit(stateEdit([entity.entity_number], { output_end: undefined }))}
                             />
                         )}

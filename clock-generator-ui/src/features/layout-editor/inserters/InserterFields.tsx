@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { EnableControlMode, decodedItemRef, type ItemRef } from 'clock-generator/light';
+import { countsInserterHandOverride, decodedItemRef, EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { EnableControlModal } from '@/components/fields/EnableControlModal';
 import { InserterKindFields } from '@/components/fields/InserterKindFields';
@@ -31,14 +31,13 @@ import {
     type InserterFilterView,
 } from '../model/inserterFilters';
 import { overrideFieldId } from '../model/overrides';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
-import { useCalculatedRows } from '../useCalculatedRow';
 import { useEntityWords } from '../useEntityWords';
 import { useTypedStep } from '../useTypedStep';
 import { useFieldDraft } from './inserterDrafts';
 import {
     activeFilterModeOf,
-    calculatedHandSizeOf,
     comparableRuleOf,
     effectiveMovedItemsOf,
     type effectiveRuleOf,
@@ -402,7 +401,6 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
 /** Hand size override field (under Used for the clock) for one or many selected inserters, reusing InserterStackSizeControl. */
 export function InserterHandSizeField({ entities }: { entities: readonly InserterEntity[] }) {
     const { edit, facts } = useBuildEditor();
-    const calculatedOf = useCalculatedRows(entities);
     const { joins, endStep } = useTypedStep('override_stack_size');
     const status_id = useId();
     const is_single = entities.length === 1;
@@ -424,19 +422,23 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
 
     const overridden = entities.filter(hasHandOverride);
     const is_set = overridden.length > 0;
-    const calculated_values = entities.map(entity => calculatedHandSizeOf(entity, calculatedOf(entity), facts.research_bonuses));
+    const resolved_hands = entities.map(entity => resolvedFieldOf(entity, facts, 'override_stack_size'));
+    const calculated_values = resolved_hands.map(resolved => calculatedValueOf(resolved));
     const shared_calc = sharedValue(entities, (_, index) => calculated_values[index]);
     const calculated = shared_calc.kind === 'same' ? shared_calc.value : null;
 
-    const shown_values = entities.map((entity, index) => entity.stated.override_stack_size ?? calculated_values[index]);
+    const shown_values = entities.map((entity, index) => {
+        const stated = entity.stated.override_stack_size;
+        return countsInserterHandOverride(stated) ? stated : resolved_hands[index].value;
+    });
     const shared_shown = sharedValue(entities, (_, index) => shown_values[index]);
     const common_shown = shared_shown.kind === 'same' ? shared_shown.value : null;
     const is_mixed = shared_shown.kind === 'mixed';
 
-    const capped = entities.flatMap(entity => {
+    const capped = entities.flatMap((entity, index) => {
         const stated = entity.stated.override_stack_size;
-        const actual = inserterRowOf(entity, facts)?.stack_size;
-        return stated !== undefined && actual !== undefined && actual < stated ? [actual] : [];
+        const actual = resolved_hands[index].value;
+        return countsInserterHandOverride(stated) && actual !== null && actual < stated ? [actual] : [];
     });
     const capped_values = [...new Set(capped)].sort((a, b) => a - b);
 
@@ -593,6 +595,10 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
     const shared_rule = sharedValue(entities, comparableRuleOf);
     const overridden = entities.filter(hasRuleOverride);
     const is_set = overridden.length > 0;
+    const all_calculated_auto = is_set && overridden.every(entity => resolvedFieldOf(entity, facts, 'enable_control').calculated.kind === 'calculated');
+    const reset_label = all_calculated_auto
+        ? 'Reset to Auto'
+        : is_single ? 'Reset' : `Reset ${countOf(overridden.length, 'override', 'overrides')}`;
     const is_mixed = shared_rule.kind === 'mixed';
     const display_text = is_mixed ? DIFFERENT_VALUES : describeEnableRule(shared_rule.value).summary;
     const unused_rule_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).enable_control);
@@ -630,10 +636,10 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
         {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
-                <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>
+                {all_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
             </Typography>
             <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
-                Reset to Auto
+                {reset_label}
             </Link>
         </Box>}
         {unused_rule_entities.length > 0 && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
