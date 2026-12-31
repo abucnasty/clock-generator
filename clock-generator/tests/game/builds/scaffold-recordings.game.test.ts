@@ -177,12 +177,6 @@ interface ScaffoldBuild {
      */
     wake_ups_open?: string;
     /**
-     * Inserters the simulator moves another amount through than the game does, and why that is left: a known
-     * difference that changes no verdict and no selection (GOALS.md, "Working Rules"), with its line in the samples
-     * README. What the build moves in every window cycle is held all the same, and so is every other inserter and machine.
-     */
-    moved_open?: { inserter_ids: number[]; why: string };
-    /**
      * Machines whose crafts a window cycle the simulator counts otherwise than the game, and why that is left: a known difference
      * with its issue and its line in the samples README. What the build moves in every window cycle is held all the same, and so is
      * every inserter and every other machine.
@@ -961,9 +955,8 @@ describe("the selected clock holds the target rate in Factorio", { concurrent: f
             }
 
             // the simulator against the game, entity by entity (compared above)
-            const known = [...(build.moved_open?.inserter_ids ?? []).map(id => `Inserter ${id} (`),
-                ...(build.crafts_open?.machine_ids ?? []).map(id => `Machine ${id} (`)];
-            // an issue names its inserter at its start or, for one about how the config describes the build, after a sentence
+            const known = (build.crafts_open?.machine_ids ?? []).map(id => `Machine ${id} (`);
+            // an issue names its machine at its start or, for one about how the config describes the build, after a sentence
             const issues = compared!.issues.filter(issue => !known.some(name => issue.startsWith(name) || issue.includes(`. ${name}`)));
             expect(issues, "the simulator moves what the game moved, through every inserter and machine").toEqual(build.staged_start?.open_issues ?? []);
         }, TEST_TIMEOUT_MS);
