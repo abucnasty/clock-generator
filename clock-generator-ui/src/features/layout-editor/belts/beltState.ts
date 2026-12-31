@@ -372,9 +372,6 @@ export function beltConnectionsOf(
 
 export const formatBeltRate = (rate: number): string => `${formatNumberText(rate, { max_decimals: 2 })}/s`;
 
-/** Keeps a click on Reset/Clear/Remove from blurring an active field input into a separate Undo step. */
-export const preventBlur = (event: { preventDefault: () => void }) => { event.preventDefault(); };
-
 /** Plain-English reason why a belt's stated field is unused, using engine context where available. */
 export function unusedLaneReason(field: LaneField, stated_item: readonly Stated<ItemRef | null>[] | undefined, has_secondary: boolean): string {
     if (field === 'lane_end' && has_secondary) {

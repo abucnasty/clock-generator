@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type MouseEvent } from 'react';
 import { Box, Button, Link, Typography } from '@mui/material';
 import { useGameNames } from '@/hooks/useGameNames';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -8,7 +8,9 @@ import type { BeltConflict } from '../model/facts';
 import { conflictValueText } from '../questions/formatConflict';
 import { revealQuestion } from '../questions/revealBus';
 import { selectShowAndFocusSettings } from '../questions/selectAndShow';
-import { preventBlur } from './beltState';
+
+// Private to this module: only a field's own Reset, Clear, or Remove may suppress blur so its click drops the draft in one Undo step.
+const preventBlur = (event: MouseEvent<HTMLElement>) => { event.preventDefault(); };
 
 /** Button that selects and focuses a specific belt tile holding a statement. */
 function TileLink({ tile }: { tile: number }) {

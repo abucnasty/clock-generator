@@ -24,7 +24,6 @@ import {
     calculatedStackSizeOf,
     formatBeltRate,
     parseBeltStackSize,
-    preventBlur,
     rawItemDisplay,
     unusedBeltFlagsOf,
     unusedLaneReason,
@@ -432,14 +431,12 @@ function BeltLaneSection({
                             <Button size="small" color="inherit" variant="outlined" disabled={disabled}
                                 aria-label={`Mark as empty, ${owner_name}`}
                                 sx={{ textTransform: 'none' }}
-                                onMouseDown={preventBlur}
                                 onClick={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, null))}>
                                 Mark as empty
                             </Button>
                         )}
                         {item_is_set && (
                             <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
-                                onMouseDown={preventBlur}
                                 onClick={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, undefined))}>
                                 Use automatic item
                             </Link>
