@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EnableControlMode } from "../../common/enable-control-types";
 import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -37,15 +38,56 @@ describe("the clocks of Backward Scheduling", () => {
         expect(Object.values(made.unplanned_inserter_clocks!).map(it => it.modulus)).toEqual([192, 224, 192, 32]);
     }, 120_000);
 
-    it("have no decider for a drill that is always enabled, and say so", async () => {
+    it("clock a drill into a machine and a container without an always-on decider", async () => {
         const into_machine = clocksOf(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT))[0].run();
-        expect(drillDecidersOf(into_machine)).toEqual([]);
-        expect(textOf(into_machine)).toMatch(/not wired:.*drill 1/i);
+        expect(drillDecidersOf(into_machine)).not.toEqual([]);
+        const machine_open = into_machine.clock_windows["drill:1"].reduce((sum, { start, end }) => sum + end - start + 1, 0);
+        expect(machine_open).toBeGreaterThan(0);
+        expect(machine_open).toBeLessThan(into_machine.simulation_duration.ticks);
+        expect(into_machine.always_on_reasons?.["drill:1"]).toBeUndefined();
+        expect(textOf(into_machine)).toMatch(/Mines 64 in 1 enable window per 72-tick period/);
+
+        const prod = clocksOf(await loadConfigFromFile(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS))[0].run();
+        expect(drillDecidersOf(prod)).not.toEqual([]);
+        const prod_open = prod.clock_windows["drill:1"].reduce((sum, { start, end }) => sum + end - start + 1, 0);
+        expect(prod_open).toBeGreaterThan(0);
+        expect(prod_open).toBeLessThan(prod.simulation_duration.ticks);
+        expect(prod.always_on_reasons?.["drill:1"]).toBeUndefined();
 
         const into_car = clocksOf(await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST))[0].run();
         expect(drillDecidersOf(into_car)).not.toEqual([]);
         const open_ticks = into_car.clock_windows["drill:1"].reduce((sum, { start, end }) => sum + end - start + 1, 0);
         expect(open_ticks).toBeLessThan(into_car.simulation_duration.ticks);
+    }, 120_000);
+
+    it("keep Always on and Clocked settings on a drill into a machine", async () => {
+        const base = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const withDrillControl = (enable_control: NonNullable<NonNullable<Config["drills"]>["configs"][number]["overrides"]>["enable_control"]): Config => ({
+            ...base,
+            drills: { configs: base.drills!.configs.map(it => ({ ...it, overrides: { ...it.overrides, enable_control } })) },
+        });
+
+        const always = clocksOf(withDrillControl({ mode: EnableControlMode.ALWAYS }))[0].run();
+        expect(drillDecidersOf(always)).toEqual([]);
+        expect(always.always_on_reasons?.["drill:1"]).toEqual({ kind: "override" });
+        expect(textOf(always)).toMatch(/not wired:.*drill 1/i);
+
+        const clocked = clocksOf(withDrillControl({ mode: EnableControlMode.CLOCKED, window_cycle_ticks: 72, ranges: [{ start: 10, end: 14 }] }))[0].run();
+        expect(drillDecidersOf(clocked)).not.toEqual([]);
+        expect(clocked.clock_windows["drill:1"]).toEqual([{ start: 10, end: 14 }]);
+        expect(clocked.always_on_reasons?.["drill:1"]).toBeUndefined();
+    }, 120_000);
+
+    it("leave a drill without a decider when its enable windows would cover the whole period", async () => {
+        const base = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const slow: Config = {
+            ...base,
+            drills: { configs: base.drills!.configs.map(it => ({ ...it, speed_bonus: 0, productivity: 10_700 })) },
+        };
+        const made = clocksOf(slow)[0].run();
+        expect(drillDecidersOf(made)).toEqual([]);
+        expect(made.always_on_reasons?.["drill:1"]).toEqual({ kind: "full-duty-cycle", window_cycle_ticks: made.simulation_duration.ticks });
+        expect(textOf(made)).toMatch(/not wired:.*drill 1/i);
     }, 120_000);
 
     it("keep a forced single output swing, also in a clock of several whole-hand periods", async () => {

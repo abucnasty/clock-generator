@@ -35,13 +35,15 @@ export interface FullDutyCycleReason { kind: "full-duty-cycle"; window_cycle_tic
 export interface NoSwingReason { kind: "no-swing" }
 /** A drill into a chest that nothing can time (see `ChestDrillWhy`) */
 export interface ChestDrillReason { kind: "chest-drill"; why: Exclude<ChestDrillWhy, { kind: "config" }> }
+/** A drill into a machine left always enabled when the clock did not hold with its enable windows */
+export interface MachineDrillReason { kind: "machine-drill"; why: "fallback" }
 
 /**
  * Why a clock leaves an inserter or a drill on all the time, with no enable window: a sealed union, one variant per reason,
  * each with its own data. A new reason is a new variant; every switch over the reasons ends in `absurd`, so it is a compile
  * error wherever it must be handled.
  */
-export type AlwaysOnReason = OverrideReason | LoopReason | FromLoopReason | FullDutyCycleReason | NoSwingReason | ChestDrillReason | { kind: "output-witness" };
+export type AlwaysOnReason = OverrideReason | LoopReason | FromLoopReason | FullDutyCycleReason | NoSwingReason | ChestDrillReason | MachineDrillReason | { kind: "output-witness" };
 
 /** The reason each inserter and drill is always on, by entity id ("inserter:3", "drill:1"); none for one that has windows */
 export type AlwaysOnReasons = Record<string, AlwaysOnReason>;

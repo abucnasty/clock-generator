@@ -260,9 +260,11 @@ then. If there are none, it gives the reason `walk_limit`.
 ### What it does not clock
 
 - **A fluid setpoint.** The strategy makes no clock. Its own calculation has no fluids: it does not see a fluid that comes or goes too slowly.
-- **Mining drills and recyclers.** The strategy plans no enable windows for them. A mining drill that fills a machine is always enabled, without a
-  decider. One that fills a container gets the same windows as in every other clock ([drills](drills.md)). A drill that is set to Always on
-  or Clocked keeps that.
+- **Mining drills and recyclers.** A mining drill that fills a machine gets evenly spaced enable windows sized from the machine's direct-insert stop
+  and the drill's rate (at least two ticks, plus one tick to drop what an empty hold mines). If the clock does not hold or recover with those
+  windows, the strategy tries them a tick longer and then leaves the drill always enabled, without a decider. Windows that would cover the whole
+  period are left out without a decider. A drill that fills a container gets the same windows as in every other clock ([drills](drills.md)). A drill
+  that is set to Always on or Clocked keeps its setting. A drill with its own condition into a machine is ignored. Recyclers get no enable windows.
 - **Inserters with an override.** An inserter that is set to Always on stays enabled. One with its own windows keeps them, if its period divides the
   whole-hand period. If it does not, or if the inserter has a condition, the strategy makes no clock.
 - **A forced number of swings in a row.** The strategy plans one output swing at a time. If Force Output Swings is set to more than 1, it makes no clock.
