@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../../common/connected-components";
 import { sameItem } from "../../data/item-ref";
 /**
  * The copied regions of a build: parts of one planner group that are copies of one another about one machine they share.
@@ -183,22 +184,12 @@ function initialColours(g: CutGraph): Map<string, number> {
 
 /** The connected parts of the group's nodes without the anchor, joined by an edge with both ends in them */
 function partsOf(graph: PlannerGraph, members: ReadonlySet<string>, anchor: string): string[][] {
-    const parent = new Map<string, string>();
-    const find = (node: string): string => { let root = node; while (parent.get(root) !== root) root = parent.get(root)!; return root; };
-    const join = (a: string, b: string) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(y, x); };
-    const nodes = [...members].filter(node => node !== anchor);
-    nodes.forEach(node => parent.set(node, node));
+    const connected = new ConnectedComponents([...members].filter(node => node !== anchor));
     for (const edge of graph.edges) {
-        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => parent.has(node));
-        for (const end of ends.slice(1)) join(ends[0], end);
+        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => connected.has(node));
+        for (const end of ends.slice(1)) connected.join(ends[0], end);
     }
-    const parts = new Map<string, string[]>();
-    for (const node of nodes) {
-        const root = find(node);
-        if (!parts.has(root)) parts.set(root, []);
-        parts.get(root)!.push(node);
-    }
-    return [...parts.values()];
+    return connected.groups();
 }
 
 /** The takers of a machine that hands one item to two or more machines that make the target, in the maker's turn order */
@@ -423,33 +414,24 @@ export interface JoinedRegions {
  */
 function partsWithoutDropLanes(graph: PlannerGraph, members: ReadonlySet<string>, anchor: string, kinds: ReadonlyMap<string, string>):
     { parts: string[][]; joining: string[] } {
-    const parent = new Map<string, string>();
-    const find = (node: string): string => { let root = node; while (parent.get(root) !== root) root = parent.get(root)!; return root; };
-    const join = (a: string, b: string) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(y, x); };
     const nodes = [...members].filter(node => node !== anchor);
-    nodes.forEach(node => parent.set(node, node));
+    const connected = new ConnectedComponents(nodes);
     const drops = (lane: string) => graph.edges.filter(edge => edge.via === "inserter" && nodeOf(edge.to) === lane);
     const left_out = new Set(nodes.filter(node => kinds.get(node) === "lane" && drops(node).length > 0
         && !graph.edges.some(edge => edge.via === "inserter" && [nodeOf(edge.from), ...edge.from_ports.map(nodeOf)].includes(node) && members.has(nodeOf(edge.to)))));
     for (const edge of graph.edges) {
-        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => parent.has(node) && !left_out.has(node));
-        for (const end of ends.slice(1)) join(ends[0], end);
+        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => connected.has(node) && !left_out.has(node));
+        for (const end of ends.slice(1)) connected.join(ends[0], end);
     }
-    const joining: string[] = [];
+    // each stays joined to nothing, so it is alone in a group, which is not one of the parts
+    const joining = new Set<string>();
     for (const lane of left_out) {
         const sources = new Set(drops(lane).flatMap(edge => [nodeOf(edge.from), ...edge.from_ports.map(nodeOf)])
-            .filter(node => parent.has(node) && !left_out.has(node)).map(find));
-        if (sources.size >= 2) { joining.push(lane); parent.delete(lane); continue; }
-        if (sources.size === 1) join([...sources][0], lane);
+            .filter(node => connected.has(node) && !left_out.has(node)).map(node => connected.find(node)));
+        if (sources.size >= 2) joining.add(lane);
+        else if (sources.size === 1) connected.join([...sources][0], lane);
     }
-    const parts = new Map<string, string[]>();
-    for (const node of nodes) {
-        if (!parent.has(node)) continue;
-        const root = find(node);
-        if (!parts.has(root)) parts.set(root, []);
-        parts.get(root)!.push(node);
-    }
-    return { parts: [...parts.values()], joining };
+    return { parts: connected.groups().filter(([first]) => !joining.has(first)), joining: [...joining] };
 }
 
 /**

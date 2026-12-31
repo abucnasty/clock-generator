@@ -6,6 +6,7 @@
  "src/blueprints/serde-browser.test.ts",
  "src/cli-arguments.test.ts",
  "src/common/compare-by.test.ts",
+ "src/common/connected-components.test.ts",
  "src/config/belt-buffer.test.ts",
  "src/config/blocked-slot.test.ts",
  "src/config/by-product-lanes.test.ts",

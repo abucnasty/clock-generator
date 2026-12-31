@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../../common/connected-components";
 import type { Config } from "../../config/schema";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
@@ -187,12 +188,11 @@ export function handPlanOf(config: Config, facts: PlannerFacts, balanced: Transf
 
 const wholeHands = (hands: Fraction, output_cycles: number) => hands.multiply(output_cycles).ceil();
 
-/** For each station the one that stands for all that inserters connect it with */
-function connectedStations(stations: readonly Station[], groups: readonly HandGroup[]): (key: string) => string {
-    const parent = new Map(stations.map(it => [it.key, it.key]));
-    const rootOf = (key: string): string => parent.get(key) === key ? key : rootOf(parent.get(key)!);
-    for (const { from, to } of groups) if (from && to) parent.set(rootOf(from), rootOf(to));
-    return rootOf;
+/** The stations, joined where inserters connect them */
+function connectedStations(stations: readonly Station[], groups: readonly HandGroup[]): ConnectedComponents<string> {
+    const connected = new ConnectedComponents(stations.map(it => it.key));
+    for (const { from, to } of groups) if (from && to) connected.join(from, to);
+    return connected;
 }
 
 /**
@@ -254,10 +254,10 @@ function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, mac
 /** Places the hands that leave the build, evenly over the period. Groups that take the target from connected stations take turns. */
 function placeOutputs(period: Period): void {
     const { ticks, stations, groups, takes_a_hand } = period;
-    const rootOf = connectedStations(stations, groups);
+    const connected = connectedStations(stations, groups);
     const outputs = groups.filter(it => it.to === null && it.from !== null);
     for (const group of outputs) {
-        const from = group.from!, peers = outputs.filter(it => it.takes_target && rootOf(it.from!) === rootOf(from));
+        const from = group.from!, peers = outputs.filter(it => it.takes_target && connected.find(it.from!) === connected.find(from));
         const takes = takes_a_hand.get(from)!, turn = Math.max(0, peers.indexOf(group));
         const all_takes = group.count * takes, phase = fraction(turn * ticks, Math.max(1, all_takes * peers.length));
         const as_made = groups.filter(it => it.from === from).length === 1 ? takesAsMade(period, stations.find(it => it.key === from)!, group) : null;
