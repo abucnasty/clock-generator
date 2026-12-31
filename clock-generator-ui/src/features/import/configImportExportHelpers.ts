@@ -27,6 +27,25 @@ export interface LayoutBuildFile {
     name: string | null;
 }
 
+const KEPT_LAYOUT_OVERRIDES = new Set(['terminal_swing_count', 'search_for_fewer_wake_ups', 'judged_start']);
+const LEFT_OUT_OVERRIDE_LABELS: Readonly<Record<string, string>> = {
+    check_start_dependence: 'Other-start checks',
+    kick_start_items: 'Kick start',
+    disturbance_trials_on_copies: 'Disturbance trials on copies',
+    derive_clock_windows: 'Derive clock windows',
+};
+
+/** Tells the user which overrides of the open configuration the Layout view format does not hold; undefined when none were left out */
+export function leftOutOverridesNotice(overrides: Config['overrides'] | undefined): string | undefined {
+    if (overrides === undefined) return undefined;
+    const dropped = Object.entries(overrides)
+        .filter(([key, value]) => value !== undefined && !KEPT_LAYOUT_OVERRIDES.has(key))
+        .map(([key]) => LEFT_OUT_OVERRIDE_LABELS[key] ?? key.replaceAll('_', ' '));
+    if (dropped.length === 0) return undefined;
+    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(dropped);
+    return `Left out ${names}, which the Layout view does not hold.`;
+}
+
 /** The configuration text shared by Save configuration file and Copy configuration. */
 export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
     if (layout) {
@@ -92,7 +111,7 @@ export interface ConfigImportExportProps {
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
     /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
-    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string) => void;
+    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string, notice?: string) => void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
