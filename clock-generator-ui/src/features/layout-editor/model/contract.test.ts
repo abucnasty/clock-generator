@@ -114,6 +114,7 @@ it('takes the choice of what a circuit sets, also that it is nothing', () => {
     const { entities } = seen(cableBuild());
     const number = entities.find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!.entity_number;
     const build = withCircuits(cableBuild(), number, ['filters']);
+    expect(seen(build).facts.circuit_filters.has(number)).toBe(true);
     const filtersIn = (of: LayoutBuild) => { const { stated, row } = seen(of).entityOf(number, 'inserter'); return [stated.filters, row?.filters]; };
     const before = filtersIn(build);
     const chosen = made(build, stateEdit([number], { filters: [itemRef('copper-cable')] }));
@@ -272,6 +273,19 @@ it('says of an entity what the open build says, before a read of it is in', () =
     expect(entities[0]).toMatchObject({ stated: { crafting_speed: 3 }, row: null });
     const { questions, notes, sections, chosen, beltOf } = factsOf(build, null);
     expect([questions, notes, sections, chosen, beltOf(entities[2])]).toEqual([[], [], [], null, null]);
+});
+
+it('exposes ground-pickup and ground-drop inserters with their connected entity from the read', () => {
+    const build = made(empty(), placeEntities([
+        at('assembling-machine-3', 1.5, 1.5), // 1
+        at('stack-inserter', 1.5, 3.5, { direction: 0 }), // 2: picks north from machine (1.5, 2.5), drops south on ground (1.5, 4.5)
+        at('stack-inserter', 3.5, 1.5, { direction: 4 }), // 3: picks east from ground (4.5, 1.5), drops west into machine (2.5, 1.5)
+        at('stack-inserter', 10.5, 1.5, { direction: 8 }), // 4: ground at both ends
+    ]), stateEdit([1], { recipe: recipeRef('iron-gear-wheel') }));
+    const { facts } = seen(build);
+    expect(facts.ground_inserters.get(2)).toEqual({ end: 'drop', connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(3)).toEqual({ end: 'pickup', connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(4)).toEqual({ end: 'both' });
 });
 
 it('keeps the same object for an entity that an edit did not change', () => {

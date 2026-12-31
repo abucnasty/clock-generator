@@ -3,7 +3,7 @@ import type { ResearchBonuses } from 'clock-generator/browser';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editableRule } from '@/utils/enableControlDraft';
-import { INSERTER_KINDS, effectiveInserterStackSize } from '@/utils/inserterMetadata';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { decimalInputToken } from '@/utils/numberText';
 import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
@@ -16,17 +16,6 @@ export type FrontEndSupply = NonNullable<InserterEntity['stated']['front_end_sup
 
 /** All supported inserter prototypes have 5 filter slots. */
 export const MAX_INSERTER_FILTERS = 5;
-
-const KNOWN_KINDS = new Set<string>(INSERTER_KINDS);
-
-/** Prototypes shown in the Type picker: any non-standard prototype currently on a selected inserter, then the supported kinds. */
-export function inserterTypesFor(prototypes: readonly string[]): string[] {
-    const extra: string[] = [];
-    for (const prototype of prototypes) {
-        if (!KNOWN_KINDS.has(prototype) && !extra.includes(prototype)) extra.push(prototype);
-    }
-    return [...extra, ...INSERTER_KINDS];
-}
 
 /** The active enable rule override on an inserter; `undefined` when unset or stored as `AUTO`. */
 export function effectiveRuleOf(entity: InserterEntity): EnableControlOverride | undefined {
@@ -110,12 +99,16 @@ export function ruleCopySourcesOf(all_entities: readonly EditorEntity[], exclude
     return sources;
 }
 
-/** Normalized filter list for comparison across inserters. */
-export const explicitFiltersOf = (entity: InserterEntity): readonly ItemRef[] => entity.stated.filters ?? [];
+/** Stated filter list for comparison across inserters, keeping `undefined` (unset) distinct from `[]` (no filter). */
+export const statedFiltersOf = (entity: InserterEntity): readonly ItemRef[] | undefined => entity.stated.filters;
 
-/** Normalized filter mode for comparison across inserters (only meaningful when filters are explicit). */
+/** True when an inserter explicitly states no filters (`[]`), distinct from unset (`undefined`). */
+export const isStatedNoFilters = (entity: InserterEntity): boolean =>
+    entity.stated.filters !== undefined && entity.stated.filters.length === 0;
+
+/** Normalized filter mode for comparison across inserters (only meaningful when explicit filter items exist). */
 export const activeFilterModeOf = (entity: InserterEntity): 'whitelist' | 'blacklist' | null =>
-    explicitFiltersOf(entity).length === 0 ? null : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
+    (entity.stated.filters?.length ?? 0) === 0 ? null : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
 
 /** Editable rule comparison key across inserters (`undefined` for Auto). */
 export const comparableRuleOf = (entity: InserterEntity): EnableControlOverride | undefined => editableRule(effectiveRuleOf(entity));

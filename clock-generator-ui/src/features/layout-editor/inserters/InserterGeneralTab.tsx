@@ -3,7 +3,7 @@ import { countOf } from '@/utils/undoSnapshot';
 import { useEditor } from '../editorPart';
 import type { EditorEntity } from '../model/entities';
 import { UsedForTheClock } from '../OverrideField';
-import { InserterEnabledField, InserterFiltersField, InserterHandSizeField, InserterQualityField, InserterTypeField } from './InserterFields';
+import { InserterEnabledField, InserterFiltersField, InserterHandSizeField, InserterKindSection } from './InserterFields';
 import type { InserterEntity } from './inserterState';
 
 const isInserter = (entity: EditorEntity): entity is InserterEntity => entity.kind === 'inserter';
@@ -16,10 +16,7 @@ function InserterGeneralBody({ entities }: { entities: readonly InserterEntity[]
         {is_many && <Typography variant="body2" color="textSecondary">
             Changes apply to all {countOf(entities.length, 'selected inserter', 'selected inserters')}.
         </Typography>}
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, alignItems: 'start' }}>
-            <InserterTypeField entities={entities} />
-            <InserterQualityField entities={entities} />
-        </Box>
+        <InserterKindSection entities={entities} />
         <InserterFiltersField entities={entities} />
         <UsedForTheClock>
             <InserterHandSizeField entities={entities} />

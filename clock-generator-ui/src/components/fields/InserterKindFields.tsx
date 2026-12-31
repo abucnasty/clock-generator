@@ -13,37 +13,77 @@ const PROTOTYPE_PREFIX = 'prototype:';
 const prototypeChoice = (prototype: string) => `${PROTOTYPE_PREFIX}${prototype}`;
 const kindOf = (choice: string) => choice === AUTOMATIC ? undefined : choice.slice(PROTOTYPE_PREFIX.length);
 const withPicture = (picture: React.ReactNode, name: string) =>
-    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>{picture}{name}</Box>;
+    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+        {picture}
+        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
+    </Box>;
 
-/** An inserter's Type and Quality: Automatic leaves the field out, and a pick sends that field alone, never the hand */
-export function InserterKindFields({ value, label, compact, onChange }: {
-    value: Pick<InserterFormData, 'prototype' | 'quality' | 'position' | 'source' | 'sink'>;
+/** An inserter's Type and Quality: Automatic leaves the field out in the form; layout_mode edits concrete entity values */
+export function InserterKindFields({
+    value,
+    label,
+    compact,
+    onChange,
+    layout_mode = false,
+    extra_prototypes = [],
+    mixed_prototype = false,
+    mixed_quality = false,
+    mixed_placeholder = 'Different values',
+    type_aria_label,
+    quality_aria_label,
+}: {
+    value: Pick<InserterFormData, 'prototype' | 'quality'> & Partial<Pick<InserterFormData, 'position' | 'source' | 'sink'>>;
     label: string;
     compact: boolean;
     onChange: (updates: Partial<InserterFormData>) => void;
+    layout_mode?: boolean;
+    extra_prototypes?: readonly string[];
+    mixed_prototype?: boolean;
+    mixed_quality?: boolean;
+    mixed_placeholder?: string;
+    type_aria_label?: string;
+    quality_aria_label?: string;
 }) {
     const { itemLabel } = useGameNames();
-    // a loaded kind outside the five stays the current value until another is chosen
-    const kinds = [AUTOMATIC,
-        ...(value.prototype !== undefined && !KNOWN_KINDS.has(value.prototype) ? [prototypeChoice(value.prototype)] : []),
-        ...INSERTER_KINDS.map(prototypeChoice)];
-    const current = value.prototype === undefined ? AUTOMATIC : prototypeChoice(value.prototype);
-    const blocked = (choice: string) => choice !== current && reachChangeBlocked(value, kindOf(choice));
+    const extra: string[] = [];
+    for (const prototype of [value.prototype, ...extra_prototypes]) {
+        if (prototype !== undefined && !KNOWN_KINDS.has(prototype) && !extra.includes(prototype)) extra.push(prototype);
+    }
+    const kinds = layout_mode
+        ? [...extra.map(prototypeChoice), ...INSERTER_KINDS.map(prototypeChoice)]
+        : [AUTOMATIC, ...extra.map(prototypeChoice), ...INSERTER_KINDS.map(prototypeChoice)];
+    const current = layout_mode
+        ? (mixed_prototype || value.prototype === undefined ? undefined : prototypeChoice(value.prototype))
+        : (value.prototype === undefined ? AUTOMATIC : prototypeChoice(value.prototype));
+    const blocked = (choice: string) =>
+        !layout_mode
+        && value.position !== undefined && value.source !== undefined && value.sink !== undefined
+        && choice !== current
+        && reachChangeBlocked({ prototype: value.prototype, position: value.position, source: value.source, sink: value.sink }, kindOf(choice));
     const kindName = (choice: string) => {
         const prototype = kindOf(choice);
         return prototype === undefined ? 'Automatic' : withPicture(<FactorioIcon name={prototype} size={16} alt="" />, itemLabel(prototype));
     };
-    const field_sx = compact ? { width: 220, maxWidth: '100%' } : { flex: '1 1 200px', minWidth: 0 };
-    return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, ...(!compact && { width: '100%' }) }}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, minWidth: 0 }}>
-            <SelectField label="Type" shrink input_aria_label={`Type, ${label}`} options={kinds} value={current} sx={field_sx}
+    const field_sx = layout_mode ? undefined : (compact ? { width: 220, maxWidth: '100%' } : { flex: '1 1 200px', minWidth: 0 });
+    return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, ...(!compact && !layout_mode && { width: '100%' }) }}>
+        <Box sx={layout_mode
+            ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, alignItems: 'start' }
+            : { display: 'flex', flexWrap: 'wrap', gap: 1.5, minWidth: 0 }}>
+            <SelectField label="Type" shrink fullWidth={layout_mode} input_aria_label={type_aria_label ?? `Type, ${label}`}
+                options={kinds} value={current} placeholder={layout_mode && mixed_prototype ? mixed_placeholder : undefined} sx={field_sx}
                 render={kindName} disabled={blocked}
                 renderOption={choice => blocked(choice) ? <OptionWithNote label={kindName(choice)} note={REACH_FIXED_NOTE} /> : kindName(choice)}
                 onChange={choice => { if (choice !== current) onChange({ prototype: kindOf(choice) }); }} />
-            <QualityField automatic input_aria_label={`Quality, ${label}`} value={value.quality} sx={field_sx}
-                onChange={quality => { if (quality !== value.quality) onChange({ quality }); }} />
+            {layout_mode
+                ? <QualityField input_aria_label={quality_aria_label ?? `Quality, ${label}`}
+                    value={mixed_quality ? undefined : value.quality}
+                    placeholder={mixed_quality ? mixed_placeholder : undefined}
+                    sx={{ width: '100%' }}
+                    onChange={quality => { if (mixed_quality || quality !== value.quality) onChange({ quality }); }} />
+                : <QualityField automatic input_aria_label={quality_aria_label ?? `Quality, ${label}`} value={value.quality} sx={field_sx}
+                    onChange={quality => { if (quality !== value.quality) onChange({ quality }); }} />}
         </Box>
-        {(value.prototype === undefined || value.quality === undefined) &&
+        {!layout_mode && (value.prototype === undefined || value.quality === undefined) &&
             <Typography variant="caption" color="textSecondary">{INSERTER_TIMING_ASSUMPTION}</Typography>}
     </Box>;
 }

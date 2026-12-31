@@ -8,11 +8,12 @@ import {
     effectiveMovedItemsOf,
     effectiveRuleOf,
     frontPickupEntitiesOf,
-    inserterTypesFor,
+    isStatedNoFilters,
     parseHandSizeText,
     ruleCopySourcesOf,
     selectionInserterSummary,
     sharedValue,
+    statedFiltersOf,
     unusedInserterFieldsOf,
     type InserterEntity,
 } from './inserterState';
@@ -44,6 +45,8 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     read_error: null,
     blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
     circuit_recipes: new Map(),
+    circuit_filters: new Set(),
+    ground_inserters: new Map(),
     unused: [],
     groups: [],
     sections: [],
@@ -86,11 +89,18 @@ describe('inserterState', () => {
         expect(parseHandSizeText('abc')).toMatchObject({ kind: 'invalid' });
     });
 
-    it('keeps unknown prototypes in the Type options ahead of the five supported kinds', () => {
-        expect(inserterTypesFor(['stack-inserter'])).toEqual([
-            'inserter', 'long-handed-inserter', 'fast-inserter', 'bulk-inserter', 'stack-inserter',
-        ]);
-        expect(inserterTypesFor(['burner-inserter', 'stack-inserter', 'burner-inserter'])[0]).toBe('burner-inserter');
+    it('keeps unset filters, stated empty filters, and stated items distinct across inserters', () => {
+        const iron = itemRef('iron-plate');
+        const unset = inserter(1);
+        const empty = inserter(2, { stated: { filters: [] } });
+        const explicit = inserter(3, { stated: { filters: [iron] } });
+        expect(isStatedNoFilters(unset)).toBe(false);
+        expect(isStatedNoFilters(empty)).toBe(true);
+        expect(isStatedNoFilters(explicit)).toBe(false);
+        expect(sharedValue([unset, inserter(4)], statedFiltersOf)).toEqual({ kind: 'same', value: undefined });
+        expect(sharedValue([empty, inserter(5, { stated: { filters: [] } })], statedFiltersOf)).toEqual({ kind: 'same', value: [] });
+        expect(sharedValue([unset, empty], statedFiltersOf)).toEqual({ kind: 'mixed' });
+        expect(sharedValue([empty, explicit], statedFiltersOf)).toEqual({ kind: 'mixed' });
     });
 
     it('calculates researched hand sizes when no row is available and returns null for burner inserter', () => {

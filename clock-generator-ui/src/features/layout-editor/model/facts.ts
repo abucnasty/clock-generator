@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { isBlockingQuestion, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
+import { isBlockingQuestion, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
 import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { editedTo } from '@/utils/configForm/layoutForm';
@@ -7,6 +7,12 @@ import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { stateEdit } from './statements';
+
+/** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
+export interface GroundInserterEnds {
+    end: 'pickup' | 'drop' | 'both';
+    connected?: { type: LabelKind; id: number };
+}
 
 /** The tiles of one belt state different values for a field, as after two belts were joined. The user has to choose one. */
 export interface BeltConflict {
@@ -75,6 +81,10 @@ export interface BuildFacts {
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
+    /** Entity numbers of inserters whose filters a circuit sets */
+    circuit_filters: ReadonlySet<number>;
+    /** Ground-pickup or ground-drop inserters left out of the clock, with their connected end when one exists */
+    ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -97,6 +107,9 @@ export interface BuildFacts {
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
+const KIND_OF_LIST: Readonly<Record<ImportList, LabelKind>> = {
+    machines: 'machine', drills: 'drill', belts: 'belt', chests: 'chest', inserters: 'inserter',
+};
 
 function questionOf(question: LayoutBuildRead['questions'][number]): BuildQuestion {
     if (question.kind !== 'belt-addition') return { ...question, blocks: isBlockingQuestion(question) };
@@ -116,7 +129,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
-        stated_contradictions = [],
+        stated_contradictions = [], entities: read_entities = [], ground_inserters: read_ground_inserters = [],
     }: Partial<ImportBuild> = read?.build ?? {};
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
@@ -151,6 +164,11 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
+        circuit_filters: new Set(read_entities.filter(entity => entity.circuit_filters !== undefined).map(entity => entity.entity_number)),
+        ground_inserters: new Map(read_ground_inserters.map(({ entity_number, end, connected }) => [
+            entity_number,
+            { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
+        ])),
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({

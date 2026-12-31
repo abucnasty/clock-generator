@@ -28,9 +28,18 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
         return inferInserterItems(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
     }, [row, read_rows, getRecipeInfo, crafting_machines]);
 
+    const ground = facts.ground_inserters.get(entity.entity_number);
     if (row === null) {
         return <Box sx={{ display: 'grid', gap: 1.5 }}>
             {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
+            {ground !== undefined && <Facts facts={[
+                ground.end === 'pickup' || ground.end === 'both'
+                    ? ['Takes from', 'Ground']
+                    : ground.connected !== undefined && ['Takes from', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />],
+                ground.end === 'drop' || ground.end === 'both'
+                    ? ['Drops into', 'Ground']
+                    : ground.connected !== undefined && ['Drops into', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />],
+            ]} />}
             <Typography variant="body2" color="textSecondary">
                 Left out of the clock. What an inserter takes from and drops into follows from where it stands in the layout.
             </Typography>
