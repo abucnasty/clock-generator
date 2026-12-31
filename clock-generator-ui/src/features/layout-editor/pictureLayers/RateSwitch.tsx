@@ -1,9 +1,9 @@
 import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { useEditor, type RateView } from '../editorPart';
+import { useBuildEditor, type RateView } from '../editorPart';
 
 /** Whether the picture and the register print what the machines can make, or what they have to make at the setpoint */
 export function RateSwitch() {
-    const { rate_view, setRateView } = useEditor();
+    const { rate_view, setRateView } = useBuildEditor();
     return <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13.5, color: 'text.secondary' }}>
         <span>Rates</span>
         <ToggleButtonGroup exclusive size="small" value={rate_view} aria-label="Rates" onChange={(_, view: RateView | null) => { if (view !== null) setRateView(view); }}

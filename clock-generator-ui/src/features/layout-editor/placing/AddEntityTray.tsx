@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, ToggleButton } from '@mui/material';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { useEditor, type EditorTool } from '../editorPart';
+import { useBuildEditor, type EditorTool } from '../editorPart';
 
 const ROW = { display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1.25, py: 0.5, borderBottom: '1px solid var(--studio-frame)' } as const;
 const GROUP_BUTTON = { border: 0, flexDirection: 'column', px: 1.25, py: 0.5, fontSize: 12, lineHeight: 1.3 } as const;
@@ -9,7 +9,7 @@ const ENTRY_BUTTON = { border: 0, gap: 0.75, px: 1, py: 0.25, minHeight: 32, fon
 
 /** What Add entity offers: the groups in a row, and under it the entries of the open one. An entry without a group stands in the row itself. */
 export function AddEntityTray({ tools }: { tools: readonly EditorTool[] }) {
-    const { tool, takeTool } = useEditor();
+    const { tool, takeTool } = useBuildEditor();
     const [open, setOpen] = useState<string | null>(null);
     const take = (key: string) => takeTool(tool === key ? null : key);
     const groups = new Map<string, { icon: string; entries: EditorTool[] }>();

@@ -204,7 +204,7 @@ const selectionOf = (row: string | undefined): EntitySelection | null => {
 /** Selects one entity at a time, by click or key, and tells which one is under the pointer */
 export function pinTool({ rows }: BuildPicture, onPoint: (entity: EntitySelection | null) => void): PictureTool {
     const selecting = selectTool();
-    return { ...selecting, key: 'pin', guide: 'One entity is selected at a time, so Shift and Ctrl add none.', start(picture) {
+    return { ...selecting, key: 'pin', selects_one: true, start(picture) {
         const session = selecting.start(picture);
         let pointed: string | undefined;
         const point = (row: string | undefined) => {

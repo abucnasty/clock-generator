@@ -46,7 +46,13 @@ export interface SettingsTab {
     content: ComponentType<{ entity: EditorEntity }>;
 }
 
-export interface EditorTable { key: string; label: string; content: ComponentType }
+export interface EditorTable {
+    key: string;
+    label: string;
+    /** The kinds of entity that it lists, whose number its label has: selecting one of them opens it */
+    kinds?: readonly SettingsKind[];
+    content: ComponentType;
+}
 
 export interface RegisterFilter {
     key: string;

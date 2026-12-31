@@ -81,6 +81,27 @@ export function firstOfEach(entities: readonly EditorEntity[]): EditorEntity[] {
 export const listedOf = (entities: readonly EditorEntity[], kinds: readonly SettingsKind[]): EditorEntity[] =>
     firstOfEach(entities.filter(({ kind }) => kinds.includes(kind))).sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity));
 
+/** The entity as a list has it, by entity number: a belt with all its pieces */
+export const piecesOf = (entities: readonly EditorEntity[], { kind, id, entity_number }: EditorEntity): number[] =>
+    kind === 'belt' && id !== null ? entities.filter(it => it.kind === kind && it.id === id).map(it => it.entity_number) : [entity_number];
+
 /** What an inserter or a drill names at one of its ends */
 export interface RowRef { type: string; id: number }
 export const isRow = (entity: EditorEntity, { type, id }: RowRef): boolean => entity.kind === type && entity.id === id;
+
+/** What the last read says of the build: the rows of its entities by kind, each once */
+export function rowsOf(entities: readonly EditorEntity[]) {
+    const of = <Kind extends SettingsKind>(kind: Kind) => listedOf(entities, [kind]).flatMap(({ row }) => row === null ? [] : [row as NonNullable<EntityOf<Kind>['row']>]);
+    return { machines: of('machine'), drills: of('drill'), inserters: of('inserter'), belts: of('belt'), chests: of('chest') };
+}
+
+/** The number of inserters that take from or drop into each entity, by its kind and number */
+export function inserterCountsOf(entities: readonly EditorEntity[]): (entity: EditorEntity) => number {
+    const counts = new Map<string, number>();
+    for (const entity of entities) {
+        if (entity.kind !== 'inserter' || entity.row === null) continue;
+        const { source, sink } = entity.row;
+        for (const key of new Set([source, sink].map(({ type, id }) => `${type}:${id}`))) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return ({ kind, id }) => counts.get(`${kind}:${id}`) ?? 0;
+}

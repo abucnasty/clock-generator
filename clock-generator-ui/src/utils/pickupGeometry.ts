@@ -1,4 +1,4 @@
-import { isBendPickup, pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
+import { BELT_PICKUP_LAYOUT_LABELS, isBendPickup, pickupLengthForLayout, type BeltPickupLayout } from 'clock-generator/light';
 import type { InserterFormData } from './configForm/formData';
 
 type PickupType = BeltPickupLayout;
@@ -38,6 +38,15 @@ export function unsupportedPickupOf(source: { pickup_capture?: Capture }): OutOf
     const reason = capture.reason;
     return reason === 'splitter' || reason === 'side-loaded' ? reason : null;
 }
+
+/** What a control or a table calls a pickup */
+export function pickupTypeLabel(type: ReturnType<typeof pickupTypeOf>, out_of_scope: OutOfScopePickup | null): string {
+    if (type === 'underground') return 'Choose underground layout';
+    if (type === 'unverified') return out_of_scope ? `Not supported: ${OUT_OF_SCOPE_PICKUPS[out_of_scope].label}` : 'Unverified capture';
+    return BELT_PICKUP_LAYOUT_LABELS[type];
+}
+
+export const FRONT_END_SUPPLY_LABELS = { kept_fed: 'Full and kept fed', moving: 'Under-fed and moving', drained: 'Draining' } as const;
 
 export const isFrontPickup = (source: Source) => source.type === 'belt' && pickupTypeOf(source) === 'front-straight-end';
 
