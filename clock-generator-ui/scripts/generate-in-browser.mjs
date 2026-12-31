@@ -125,7 +125,7 @@ async function pickExample(page, example) {
 async function importBuildFile(page, name, value, target) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByRole('menuitem', { name: 'Open configuration file…' }).click();
+    await page.getByRole('menuitem', { name: 'Open build file…' }).click();
     await page.locator('input[type="file"]').setInputFiles({
         name,
         mimeType: 'application/json',
