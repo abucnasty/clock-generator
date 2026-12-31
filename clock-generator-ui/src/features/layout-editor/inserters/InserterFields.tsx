@@ -32,7 +32,6 @@ import {
     activeFilterModeOf,
     calculatedHandSizeOf,
     comparableRuleOf,
-    editInserterFilters,
     effectiveMovedItemsOf,
     type effectiveRuleOf,
     filterItemOccurrence,
@@ -106,11 +105,17 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
         () => new Map(entities.map(entity => [entity.entity_number, inserterFilterRowsOf(build, entity.entity_number)])),
         [build, entities],
     );
+    const isAnsweredCircuit = (entity: InserterEntity): boolean =>
+        facts.circuit_filters.get(entity.entity_number) === true;
     const hasAnyRow = (entity: InserterEntity): boolean => {
-        if (facts.circuit_filters.has(entity.entity_number)) return (entity.stated.filters?.length ?? 0) > 0;
+        if (isAnsweredCircuit(entity)) return (entity.stated.filters?.length ?? 0) > 0;
         const rows = filter_rows_by_number.get(entity.entity_number)!;
         return rows.counted.length > 0 || rows.blocking.length > 0 || rows.ignored.length > 0;
     };
+    const isClearable = (entity: InserterEntity): boolean =>
+        facts.circuit_filters.has(entity.entity_number)
+            ? (entity.stated.filters?.length ?? 0) > 0
+            : hasAnyRow(entity);
     const ordinary_entities = entities.filter(entity => !facts.circuit_filters.has(entity.entity_number));
     const single_is_circuit = is_single && facts.circuit_filters.has(single.entity_number);
     const single_circuit_answered = is_single && facts.circuit_filters.get(single.entity_number) === true;
@@ -130,7 +135,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const shared_filters = sharedFilters(entities);
     const shared_mode = sharedValue(entities, entity => activeFilterModeOf(entity, hasAnyRow(entity)));
     const all_have_mode = entities.every(hasAnyRow);
-    const any_clearable = entities.some(hasAnyRow);
+    const any_clearable = entities.some(isClearable);
     const items_mixed = shared_filters.kind === 'mixed';
     const modes_mixed = shared_mode.kind === 'mixed';
     const is_stated_empty = !items_mixed && entities.every(isStatedNoFilters);
@@ -172,12 +177,12 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const applyFilterOp = (op: InserterFilterOp) => {
         edit(editInserterFilterRows(targets, facts.circuit_filters, op));
     };
-    const applyFilterItems = (next: readonly ItemRef[] | undefined) => {
-        edit(editInserterFilters(entities, facts, next));
-    };
 
     const current_mode: 'whitelist' | 'blacklist' | null = shared_mode.kind === 'same' ? shared_mode.value : null;
-    const single_is_blacklist = is_single && !single_is_circuit && single.stated.filter_mode === 'blacklist' && single_rows.counted.length === 0;
+    const single_is_blacklist = is_single
+        && !single_circuit_answered
+        && single.stated.filter_mode === 'blacklist'
+        && single_rows.counted.length === 0;
     const displayed_inferred = items_mixed || is_stated_empty || single_is_blacklist ? [] : inferred;
     const only_ignored_single = is_single && !single_is_circuit && single_rows.counted.length === 0 && single_rows.blocking.length === 0 && single_rows.ignored.length > 0;
     const only_blocking_single = is_single && !single_is_circuit && single_rows.counted.length === 0 && single_rows.blocking.length > 0;
@@ -219,9 +224,9 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             hide_empty_hint
             onFilterChange={(slot, item) => {
                 if (single_is_circuit) {
-                    const base = is_stated_empty ? [] : shown_filters;
+                    const base = is_stated_empty || single_is_blacklist ? [] : shown_filters;
                     const result = setFilterSlot(base, displayed_inferred, slot, item);
-                    applyFilterItems(result.filters ?? []);
+                    applyFilterOp({ kind: 'replace_counted', items: result.filters ?? [] });
                     return;
                 }
                 if (items_mixed) {
@@ -252,9 +257,10 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             }}
             onRemoveFilter={slot => {
                 if (single_is_circuit) {
-                    const base = is_stated_empty ? [] : shown_filters;
+                    const base = is_stated_empty || single_is_blacklist ? [] : shown_filters;
                     const result = removeFilterSlot(base, displayed_inferred, slot);
-                    applyFilterItems(result.filters ?? []);
+                    if (!result.filters?.length && !single_circuit_answered && single_rows.counted.length === 0) return;
+                    applyFilterOp({ kind: 'replace_counted', items: result.filters ?? [] });
                     return;
                 }
                 if (items_mixed) return;

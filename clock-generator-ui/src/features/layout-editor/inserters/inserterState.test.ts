@@ -5,11 +5,11 @@ import { cableLayout, withCircuits } from '@/test/layoutBuild';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { editorEntitiesOf, type EditorEntity } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { editInserterFilterRows } from '../model/inserterFilters';
 import { stateEdit } from '../model/statements';
 import {
     activeFilterModeOf,
     calculatedHandSizeOf,
-    editInserterFilters,
     effectiveMovedItemsOf,
     effectiveRuleOf,
     frontPickupEntitiesOf,
@@ -202,10 +202,10 @@ describe('inserterState', () => {
         expect(effectiveMovedItemsOf([iron], 'blacklist', [iron, copper])).toEqual([copper]);
     });
 
-    it('applies editInserterFilters preserving filter_mode on item edits and wired clears while clearing ordinary inserters to automatic', () => {
+    it('applies editInserterFilterRows preserving filter_mode on item edits and wired clears while clearing ordinary inserters to automatic', () => {
         const { edit_data, inputs } = cableLayout(engine);
         let build = emptyLayoutForm(inputs.research)._layout!.build;
-        const apply = (edit: ReturnType<typeof editInserterFilters> | ReturnType<typeof placeEntities> | ReturnType<typeof stateEdit>) => {
+        const apply = (edit: ReturnType<typeof editInserterFilterRows> | ReturnType<typeof placeEntities> | ReturnType<typeof stateEdit>) => {
             const outcome = edit(build, edit_data);
             if (outcome.kind !== 'edited') throw new Error(outcome.reason);
             build = outcome.build;
@@ -216,9 +216,8 @@ describe('inserterState', () => {
         ]));
         apply(stateEdit([1, 2], { filters: [itemRef('stone')], filter_mode: 'blacklist' }));
         build = withCircuits(build, 2, ['filters']);
-        const ord = inserter(1, { stated: { filters: [itemRef('stone')], filter_mode: 'blacklist' } });
-        const wired = inserter(2, { stated: { filters: [itemRef('stone')], filter_mode: 'blacklist' } });
-        const facts = emptyFacts({ circuit_filters: new Map([[2, false]]) });
+        const targets = [{ entity_number: 1, label: 'Inserter 1' }, { entity_number: 2, label: 'Inserter 2' }];
+        const circuit = new Map([[2, false]]);
 
         const empty_rows = { machines: [], inserters: [], belts: [], chests: [] };
         const statedOf = (num: number) => {
@@ -228,12 +227,12 @@ describe('inserterState', () => {
         };
 
         // Non-empty item edit writes only filters, keeping blacklist on both ordinary and wired inserters
-        apply(editInserterFilters([ord, wired], facts, [itemRef('copper-plate')]));
+        apply(editInserterFilterRows(targets, circuit, { kind: 'replace_counted', items: [itemRef('copper-plate')] }));
         expect(statedOf(1)).toMatchObject({ filter_mode: 'blacklist', filters: [itemRef('copper-plate')] });
         expect(statedOf(2)).toMatchObject({ filter_mode: 'blacklist', filters: [itemRef('copper-plate')] });
 
         // Clearing both in one step clears ordinary to automatic (no filter_mode) while wired states [] and keeps blacklist
-        apply(editInserterFilters([ord, wired], facts, undefined));
+        apply(editInserterFilterRows(targets, circuit, { kind: 'clear_all' }));
         expect(statedOf(1)).not.toHaveProperty('filters');
         expect(statedOf(1)).not.toHaveProperty('filter_mode');
         expect(statedOf(2)).toMatchObject({ filter_mode: 'blacklist', filters: [] });

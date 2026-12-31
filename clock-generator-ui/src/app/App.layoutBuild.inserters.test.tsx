@@ -1545,3 +1545,77 @@ it('blocks Generate for a >= filter row until removed, keeps Block list mode and
     const hand_label = inSettings().getByText('Hand size', { selector: 'label' });
     expect(hand_label.getAttribute('data-shrink')).toBe('true');
 });
+
+it('keeps Block list mode without excluding inferred items on unanswered circuit inserters and refuses circuit answers over five slots', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Case A: electronic-circuit assembler fed by unanswered circuit-set blacklist inserter with only >= rare coal
+    // Case B: fusion-reactor-equipment assembler fed by unanswered circuit-set allow-list inserter with no saved rows and all 6 ingredients
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 0.5, 3.5),
+        at('infinity-chest', 8.5, 0.5),
+        at('stack-inserter', 8.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 8.5, 3.5),
+    ]));
+    apply(setValues([1], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'copper-cable', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([2], {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }],
+    }));
+    apply(setValues([3], { recipe: 'electronic-circuit' }));
+    apply(setValues([4], {
+        infinity_settings: {
+            filters: [
+                { index: 1, name: 'fission-reactor-equipment', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 2, name: 'fusion-power-cell', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 3, name: 'tungsten-plate', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 4, name: 'carbon-fiber', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 5, name: 'supercapacitor', quality: 'normal', count: 100, mode: 'at-least' },
+                { index: 6, name: 'quantum-processor', quality: 'normal', count: 100, mode: 'at-least' },
+            ],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([6], { recipe: 'fusion-reactor-equipment' }));
+    build = withCircuits(build, 2, ['filters']);
+    build = withCircuits(build, 5, ['filters']);
+
+    const now = await openBuild(build);
+
+    // Case A: Block list stays visible and pressed, filter_mode is NOT marked unused, and picking steel-plate writes ONLY steel-plate
+    await act(async () => { now().select([2]); });
+    expect(document.getElementById('layout-settings')?.querySelector('[data-unused-field="filter_mode"]')).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: [itemRef('steel-plate')] });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+
+    // Case B: replacing automatic slot 1 with 6 inferred ingredients is refused without dropping items or changing circuit_set.filters
+    await act(async () => { now().select([5]); });
+    const undo_before = now().can_undo;
+    const snap_5 = structuredClone(recordIn(savedBuild(), 5));
+    await click(inSettings().getByRole('button', { name: /Filter 1:.*\(auto\)/ }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(screen.getAllByText(/does not have enough free filter slots/i).length).toBeGreaterThan(0);
+    expect(recordIn(savedBuild(), 5)).toEqual(snap_5);
+    expect(recordIn(savedBuild(), 5).circuit_set).toEqual({ filters: null });
+    expect(now().can_undo).toBe(undo_before);
+});

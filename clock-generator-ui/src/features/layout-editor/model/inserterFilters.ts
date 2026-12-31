@@ -316,6 +316,10 @@ export function editInserterFilterRows(
                     ? record.circuit_set!.filters!
                     : inserterFilterRowsOf(build, target.entity_number).counted.map(row => row.item);
                 const next = applyCircuitItems(current, op);
+                if (next.length > MAX_INSERTER_FILTERS) {
+                    full_targets.push({ target, needed: next.length, available: MAX_INSERTER_FILTERS });
+                    continue;
+                }
                 if (has_answer && current.length === next.length && current.every((item, i) => sameItem(item, next[i]))) {
                     continue;
                 }

@@ -1,4 +1,4 @@
-import { EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
+import { EnableControlMode, sameItem, type ItemRef } from 'clock-generator/light';
 import type { ResearchBonuses } from 'clock-generator/browser';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
@@ -9,7 +9,7 @@ import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
-import { editInserterFilterRows, type IgnoredInserterFilterRow } from '../model/inserterFilters';
+import type { IgnoredInserterFilterRow } from '../model/inserterFilters';
 
 export type InserterEntity = EntityOf<'inserter'>;
 export type Quality = MachineFormData['quality'];
@@ -187,24 +187,4 @@ export function ignoredInserterFilterDetails(entry: IgnoredInserterFilterRow): {
             ? 'Unknown quality · stops the clock'
             : 'Comparator is not = · stops the clock';
     return { detail, reason };
-}
-
-/**
- * Single-step edit for replacing or clearing inserter filter items.
- * Non-empty item edits never write `filter_mode` (single or bulk, ordinary or circuit-controlled).
- * Clearing all items clears `filter_mode` and removes all blueprint rows (including non-counting rows)
- * on ordinary inserters while leaving each circuit-controlled inserter's blueprint rows and `filter_mode` intact.
- */
-export function editInserterFilters(
-    entities: readonly InserterEntity[],
-    facts: Pick<BuildFacts, 'circuit_filters'>,
-    next: readonly ItemRef[] | undefined,
-): LayoutEdit {
-    const targets = entities.map(entity => ({ entity_number: entity.entity_number, label: entity.label }));
-    const cleaned = next?.filter(Boolean);
-    return editInserterFilterRows(
-        targets,
-        facts.circuit_filters,
-        cleaned && cleaned.length > 0 ? { kind: 'replace_counted', items: cleaned } : { kind: 'clear_all' },
-    );
 }
