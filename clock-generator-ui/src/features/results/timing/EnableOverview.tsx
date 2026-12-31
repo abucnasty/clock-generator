@@ -52,22 +52,25 @@ function changeAtTick(changes: EnableChange[], tick: number): EnableChange | und
 export const EnableProfile = memo(function EnableProfile({ changes, start, end, drills = false }: { changes: EnableChange[]; start: number; end: number; drills?: boolean }) {
     const peak = useMemo(() => changes.reduce((max, change) => Math.max(max, change.on.length), 1), [changes]);
     const path_d = useMemo(() => enableProfilePath(changes, start, end, peak), [changes, start, end, peak]);
-    const [hover_title, setHoverTitle] = useState<string | undefined>(undefined);
+    const [pointer_fraction, setPointerFraction] = useState<number | null>(null);
     const span = end - start;
+    const hover_title = useMemo(() => {
+        if (pointer_fraction === null || changes.length === 0 || span <= 0) return undefined;
+        const change = changeAtTick(changes, start + pointer_fraction * span);
+        return change ? `Tick ${change.tick} · ${change.on.length ? enabledText(change.on) : 'None enabled'}` : undefined;
+    }, [pointer_fraction, changes, start, span]);
     const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
         if (changes.length === 0 || span <= 0) {
-            setHoverTitle(undefined);
+            setPointerFraction(null);
             return;
         }
         const rect = event.currentTarget.getBoundingClientRect();
         const width = Math.max(1, rect.width);
-        const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left) / width));
-        const change = changeAtTick(changes, start + fraction * span);
-        setHoverTitle(change ? `Tick ${change.tick} · ${change.on.length ? enabledText(change.on) : 'None enabled'}` : undefined);
+        setPointerFraction(Math.max(0, Math.min(1, (event.clientX - rect.left) / width)));
     };
     return <svg width="100%" height="14" viewBox={`0 0 ${span} ${peak}`} preserveAspectRatio="none"
         role="img" aria-label={`Number of enabled inserters${drills ? ' and drills' : ''} over time`}
-        onPointerMove={onPointerMove} onPointerLeave={() => setHoverTitle(undefined)}
+        onPointerMove={onPointerMove} onPointerLeave={() => setPointerFraction(null)}
         style={{ display: 'block' }}>
         <title>{hover_title ?? ''}</title>
         {path_d && <path d={path_d} fill="var(--studio-pulse)" stroke="var(--studio-ruler)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}

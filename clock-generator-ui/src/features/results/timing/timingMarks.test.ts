@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enableProfilePath, findBarAt, projectSpan, snapLaneBar } from './timingMarks';
+import { enableProfilePath, findBarAt, findBarAtSorted, projectSpan, snapLaneBar } from './timingMarks';
 
 describe('projectSpan', () => {
     it('clips to domain using a fractional span and preserves the minimum visible width', () => {
@@ -74,6 +74,21 @@ describe('findBarAt', () => {
         // Thin bar at x=50 with min_width=2 covers [50, 52)
         expect(findBarAt(bars, domain, 100, 100, 51.5, 2)?.label).toBe('thin');
         expect(findBarAt(bars, domain, 100, 100, 52, 2)).toBeNull();
+    });
+
+    it('matches right-edge minimum-width overhangs and agrees with findBarAtSorted', () => {
+        const bars = [
+            { start: 0, end: 20, label: 'a' },
+            { start: 10, end: 15, label: 'b' },
+            { start: 999, end: 1000, label: 'edge' },
+        ];
+        const prefix_max = [20, 20, 1000];
+        const domain = { start: 0, end: 1000 };
+        for (const px of [0, 12, 18, 50, 99.9, 100.5, 101.8, 102]) {
+            expect(findBarAtSorted(bars, prefix_max, domain, 1000, 100, px, 2)?.label ?? null)
+                .toBe(findBarAt(bars, domain, 1000, 100, px, 2)?.label ?? null);
+        }
+        expect(findBarAtSorted(bars, prefix_max, domain, 1000, 100, 101.5, 2)?.label).toBe('edge');
     });
 });
 

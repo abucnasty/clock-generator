@@ -77,7 +77,8 @@ export function snapLaneBar(
 
 /**
  * Find the topmost bar (last in draw order) whose projected CSS interval covers `pointer_x`.
- * Returns null outside the lane or between bars.
+ * Returns null before the lane start or between bars. Allows `pointer_x` past `width_css`
+ * so minimum-width bars that overhang the right edge remain hoverable.
  */
 export function findBarAt<T extends TickSpan>(
     bars: readonly T[],
@@ -87,9 +88,48 @@ export function findBarAt<T extends TickSpan>(
     pointer_x: number,
     min_width_css = 2,
 ): T | null {
-    if (bars.length === 0 || width_css <= 0 || span <= 0 || pointer_x < 0 || pointer_x > width_css) return null;
+    if (bars.length === 0 || width_css <= 0 || span <= 0 || pointer_x < 0 || pointer_x > width_css + min_width_css) return null;
     // Scan from the end so overlapping bars return the topmost (last drawn) bar.
     for (let i = bars.length - 1; i >= 0; i--) {
+        const projected = projectSpan(bars[i], domain, span, width_css, min_width_css);
+        if (!projected) continue;
+        if (pointer_x >= projected.x && pointer_x < projected.x + projected.width) return bars[i];
+    }
+    return null;
+}
+
+/**
+ * Binary-search helper for sorted bars: precomputes prefix maximum end ticks so
+ * hover lookup stays fast on dense lanes while respecting `min_width_css` overhangs.
+ */
+export function findBarAtSorted<T extends TickSpan>(
+    bars: readonly T[],
+    prefix_max_end: readonly number[],
+    domain: TickSpan,
+    span: number,
+    width_css: number,
+    pointer_x: number,
+    min_width_css = 2,
+): T | null {
+    if (bars.length === 0 || prefix_max_end.length !== bars.length || width_css <= 0 || span <= 0) return null;
+    if (pointer_x < 0 || pointer_x > width_css + min_width_css) return null;
+    const pointer_tick = domain.start + pointer_x / width_css * span;
+    const min_width_ticks = min_width_css / width_css * span;
+    // Find last bar whose clipped start tick can be at or left of pointer_tick.
+    let low = 0;
+    let high = bars.length - 1;
+    let start_hi = -1;
+    while (low <= high) {
+        const mid = (low + high) >> 1;
+        if (Math.max(domain.start, bars[mid].start) <= pointer_tick) {
+            start_hi = mid;
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    for (let i = start_hi; i >= 0; i--) {
+        if (prefix_max_end[i] + min_width_ticks <= pointer_tick) break;
         const projected = projectSpan(bars[i], domain, span, width_css, min_width_css);
         if (!projected) continue;
         if (pointer_x >= projected.x && pointer_x < projected.x + projected.width) return bars[i];

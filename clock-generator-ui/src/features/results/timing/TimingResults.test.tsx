@@ -217,9 +217,10 @@ describe('an inserter that the blueprint gives no combinator', () => {
         show(page([clock]));
         const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]')!;
         Object.defineProperty(lane, 'clientWidth', { value: 120, configurable: true });
+        Object.defineProperty(lane, 'clientLeft', { value: 1, configurable: true });
         vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 122, 24));
-        fireEvent.pointerMove(lane, { clientX: 5 });
-        expect(lane.querySelector('canvas')?.getAttribute('title')).toBe('Always on, ticks 0–119');
+        fireEvent.pointerMove(lane, { clientX: 6 });
+        expect(lane.getAttribute('title')).toBe('Always on, ticks 0–119');
         expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
         for (const tick of [5, 30]) expect(lineAt(tick)).toContain('Inserters 1');
     });
@@ -670,11 +671,17 @@ it('redraws a card image and its larger preview after contextlost and contextres
     const preview_canvas = document.querySelector<HTMLCanvasElement>('[data-rail-preview] canvas')!;
 
     for (const canvas of [card_canvas, preview_canvas]) {
+        const before_bars = barRects(canvas).length;
+        expect(before_bars).toBeGreaterThan(0);
         const before_count = canvasOps(canvas).transforms.length;
         const lost = new Event('contextlost', { cancelable: true });
         act(() => { canvas.dispatchEvent(lost); });
-        expect(lost.defaultPrevented).toBe(true);
-        act(() => { canvas.dispatchEvent(new Event('contextrestored')); });
+        // In 2D canvas, canceling contextlost suppresses restoration attempts.
+        expect(lost.defaultPrevented).toBe(false);
+        if (!lost.defaultPrevented) {
+            act(() => { canvas.dispatchEvent(new Event('contextrestored')); });
+        }
         expect(canvasOps(canvas).transforms.length).toBeGreaterThan(before_count);
+        expect(barRects(canvas)).toHaveLength(before_bars);
     }
 });

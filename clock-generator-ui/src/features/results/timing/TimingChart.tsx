@@ -2,7 +2,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ExpandMore from '@mui/icons-material/ExpandMore';
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { mixTimingColors, resolveTimingColor, timingColor, timingColorWithAlpha, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
@@ -15,9 +15,11 @@ import { InserterChipIcon } from '@/components/NoteLine';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
-import { findBarAt, snapLaneBar, type SnappedRect } from './timingMarks';
+import { findBarAt, findBarAtSorted, snapLaneBar, type SnappedRect } from './timingMarks';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
+
+const LANE_BLEED_CSS = 4;
 
 export const OTHER = 'var(--studio-other)';
 export const HOVER = 'var(--studio-accent)';
@@ -177,18 +179,24 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     const x = (value: number) => `${((value - domain.start) / span) * 100}%`;
     const unrecorded_from = row.recorded_end !== undefined && row.recorded_end < domain.end ? Math.max(row.recorded_end, domain.start) : null;
     const inset = mode === 'fill' ? 3 : 1;
+    // CSS `box-sizing: border-box` keeps a 2px dashed outline at least 4px wide/tall.
+    const min_width_css = mode === 'outline' ? 4 : 2;
     const scrub = useTickScrub(domain, onSeek);
     const down = useTheme().breakpoints.down('md');
-    const lane_ref = useRef<HTMLDivElement>(null);
-    const canvas_ref = useRef<HTMLCanvasElement>(null);
+    const lane_ref = useRef<HTMLDivElement | null>(null);
+    const canvas_ref = useRef<HTMLCanvasElement | null>(null);
+    const [lane_el, setLaneEl] = useState<HTMLDivElement | null>(null);
+    const [canvas_el, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
+    const bindLane = useCallback((node: HTMLDivElement | null) => { lane_ref.current = node; setLaneEl(node); }, []);
+    const bindCanvas = useCallback((node: HTMLCanvasElement | null) => { canvas_ref.current = node; setCanvasEl(node); }, []);
     const [in_view, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
     const [resize_count, setResizeCount] = useState(0);
     const [restore_count, setRestoreCount] = useState(0);
-    const [hovered_title, setHoveredTitle] = useState<string | undefined>(undefined);
+    const [pointer_x, setPointerX] = useState<number | null>(null);
+    const [pointer_width, setPointerWidth] = useState(0);
 
     useEffect(() => {
-        const element = lane_ref.current;
-        if (!element || typeof IntersectionObserver === 'undefined') return;
+        if (!lane_el || typeof IntersectionObserver === 'undefined') return;
         const observer = new IntersectionObserver(
             entries => {
                 const entry = entries[entries.length - 1];
@@ -196,17 +204,16 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             },
             { root: scroll_root, rootMargin: '100% 0px' },
         );
-        observer.observe(element);
+        observer.observe(lane_el);
         return () => observer.disconnect();
-    }, [scroll_root]);
+    }, [lane_el, scroll_root]);
 
     useEffect(() => {
-        const element = lane_ref.current;
-        if (!element || typeof ResizeObserver === 'undefined') return;
+        if (!lane_el || typeof ResizeObserver === 'undefined') return;
         const observer = new ResizeObserver(() => setResizeCount(count => count + 1));
-        observer.observe(element);
+        observer.observe(lane_el);
         return () => observer.disconnect();
-    }, []);
+    }, [lane_el]);
 
     useEffect(() => {
         const onWindowResize = () => setResizeCount(count => count + 1);
@@ -215,17 +222,13 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     }, []);
 
     useEffect(() => {
-        const canvas = canvas_ref.current;
-        if (!canvas) return;
-        const onLost = (event: Event) => { event.preventDefault(); };
+        if (!canvas_el) return;
         const onRestored = () => { setRestoreCount(count => count + 1); };
-        canvas.addEventListener('contextlost', onLost);
-        canvas.addEventListener('contextrestored', onRestored);
+        canvas_el.addEventListener('contextrestored', onRestored);
         return () => {
-            canvas.removeEventListener('contextlost', onLost);
-            canvas.removeEventListener('contextrestored', onRestored);
+            canvas_el.removeEventListener('contextrestored', onRestored);
         };
-    }, []);
+    }, [canvas_el]);
 
     useEffect(() => {
         const canvas = canvas_ref.current;
@@ -255,10 +258,13 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             return;
         }
 
+        const bleed = Math.round(LANE_BLEED_CSS * scale);
         const origin_css_x = Math.round(origin_x);
         const origin_css_y = Math.round(origin_y);
-        const canvas_w = Math.max(1, (Math.round(origin_x + inner_w) - origin_css_x) * scale);
-        const canvas_h = Math.max(1, (Math.round(origin_y + inner_h) - origin_css_y) * scale);
+        const inner_canvas_w = Math.max(1, (Math.round(origin_x + inner_w) - origin_css_x) * scale);
+        const inner_canvas_h = Math.max(1, (Math.round(origin_y + inner_h) - origin_css_y) * scale);
+        const canvas_w = inner_canvas_w + bleed * 2;
+        const canvas_h = inner_canvas_h + bleed * 2;
         canvas.width = canvas_w;
         canvas.height = canvas_h;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -283,13 +289,22 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
         for (let i = 0; i < row.bars.length; i++) {
             const bar = row.bars[i];
-            const snapped = snapLaneBar(bar, domain, span, inner_w, inner_h, inset, origin_x, origin_y, scale, 2);
-            if (!snapped) continue;
+            const raw_snapped = snapLaneBar(bar, domain, span, inner_w, inner_h, inset, origin_x, origin_y, scale, min_width_css);
+            if (!raw_snapped) continue;
+            const snapped: SnappedRect = {
+                left: raw_snapped.left + bleed,
+                top: raw_snapped.top + bleed,
+                width: raw_snapped.width,
+                height: raw_snapped.height,
+            };
             const radius = Math.min(1.5 * scale, snapped.width / 2, snapped.height / 2);
 
             if (mode === 'outline') {
+                const outline_h = Math.max(4 * scale, snapped.height);
+                const outline_rect: SnappedRect = { ...snapped, height: outline_h };
+                const outline_r = Math.min(1.5 * scale, outline_rect.width / 2, outline_rect.height / 2);
                 ctx.fillStyle = other_fill;
-                fillBarShape(ctx, snapped, radius);
+                fillBarShape(ctx, outline_rect, outline_r);
                 if (typeof ctx.stroke === 'function' && typeof ctx.beginPath === 'function') {
                     ctx.save?.();
                     ctx.setLineDash?.([4 * scale, 3 * scale]);
@@ -297,7 +312,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
                     ctx.lineWidth = 2 * scale;
                     const half = scale;
                     ctx.beginPath();
-                    traceRoundedRect(ctx, snapped.left + half, snapped.top + half, Math.max(0, snapped.width - 2 * half), Math.max(0, snapped.height - 2 * half), Math.max(0, radius - half));
+                    traceRoundedRect(ctx, outline_rect.left + half, outline_rect.top + half, Math.max(0, outline_rect.width - 2 * half), Math.max(0, outline_rect.height - 2 * half), Math.max(0, outline_r - half));
                     ctx.stroke();
                     ctx.restore?.();
                 }
@@ -347,26 +362,49 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
                 ctx.fill('evenodd');
             }
         }
-    }, [row, domain, span, height, mode, inset, missed, in_view, dpr, tokens, resize_count, restore_count, layout_key]);
+    }, [canvas_el, lane_el, row, domain, span, height, mode, inset, min_width_css, missed, in_view, dpr, tokens, resize_count, restore_count, layout_key]);
+
+    const bar_index = useMemo(() => {
+        let sorted = true;
+        let max_end = -Infinity;
+        const prefix_max_end: number[] = new Array(row.bars.length);
+        for (let i = 0; i < row.bars.length; i++) {
+            const bar = row.bars[i];
+            if (i > 0 && bar.start < row.bars[i - 1].start) sorted = false;
+            max_end = Math.max(max_end, bar.end);
+            prefix_max_end[i] = max_end;
+        }
+        return { sorted, prefix_max_end };
+    }, [row.bars]);
+
+    const hovered_title = useMemo(() => {
+        if (pointer_x === null || pointer_width <= 0 || row.bars.length === 0 || span <= 0) return undefined;
+        const bar = bar_index.sorted
+            ? findBarAtSorted(row.bars, bar_index.prefix_max_end, domain, span, pointer_width, pointer_x, min_width_css)
+            : findBarAt(row.bars, domain, span, pointer_width, pointer_x, min_width_css);
+        return bar ? barLabel(bar, bar.own) : undefined;
+    }, [pointer_x, pointer_width, bar_index, row.bars, domain, span, min_width_css]);
 
     const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
         scrub?.onPointerMove(event);
-        const element = lane_ref.current;
-        if (!element || row.bars.length === 0 || span <= 0) {
-            if (hovered_title !== undefined) setHoveredTitle(undefined);
+        if (!lane_el || row.bars.length === 0 || span <= 0) {
+            if (pointer_x !== null) setPointerX(null);
             return;
         }
-        const rect = element.getBoundingClientRect();
-        const width_css = rect.width > 0 ? Math.max(0, rect.width - element.clientLeft * 2) : element.clientWidth;
-        const pointer_x = event.clientX - (rect.left + element.clientLeft);
-        const bar = findBarAt(row.bars, domain, span, width_css, pointer_x, 2);
-        const next_title = bar ? barLabel(bar, bar.own) : undefined;
-        if (next_title !== hovered_title) setHoveredTitle(next_title);
+        const rect = lane_el.getBoundingClientRect();
+        const width_css = rect.width > 0 ? Math.max(0, rect.width - lane_el.clientLeft * 2) : lane_el.clientWidth;
+        const next_x = event.clientX - (rect.left + lane_el.clientLeft);
+        if (width_css !== pointer_width) setPointerWidth(width_css);
+        if (next_x !== pointer_x) setPointerX(next_x);
     };
 
-    const detail = [row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; '), title].filter(Boolean).join('; ');
-    const lane = <Box ref={lane_ref} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
-        {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setHoveredTitle(undefined)}
+    const detail = useMemo(
+        () => [row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; '), title].filter(Boolean).join('; '),
+        [row.note, row.bars, title],
+    );
+    const lane = <Box ref={bindLane} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
+        title={title ? undefined : hovered_title}
+        {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setPointerX(null)}
         sx={{
             position: 'relative',
             height,
@@ -386,14 +424,22 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             sx={{ position: 'absolute', top: 0, bottom: 0, left: x(unrecorded_from), right: 0, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)', display: 'flex', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none' }}>
             {height >= 14 && <Typography variant="caption" sx={{ px: 0.75, bgcolor: 'var(--studio-ruler)', color: 'var(--studio-quiet)', fontSize: 11, fontFamily: MONO, whiteSpace: 'nowrap', lineHeight: 1 }}>not recorded</Typography>}
         </Box>}
-        <canvas ref={canvas_ref} aria-hidden="true" data-lane-canvas="" title={hovered_title}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+        <canvas ref={bindCanvas} aria-hidden="true" data-lane-canvas=""
+            style={{
+                position: 'absolute',
+                left: -LANE_BLEED_CSS,
+                top: -LANE_BLEED_CSS,
+                width: `calc(100% + ${LANE_BLEED_CSS * 2}px)`,
+                height: `calc(100% + ${LANE_BLEED_CSS * 2}px)`,
+                display: 'block',
+                pointerEvents: 'none',
+            }} />
         <Box aria-hidden sx={{
             position: 'absolute', top: -2, bottom: -2, left: 'var(--playhead)',
             zIndex: 1, ...PLAYHEAD_KEYLINE_SX,
         }} />
     </Box>;
-    return title ? <Tooltip title={title} describeChild>{lane}</Tooltip> : lane;
+    return title ? <Tooltip title={hovered_title ?? title} describeChild>{lane}</Tooltip> : lane;
 }
 
 function EndIcon({ end }: { end: End }) {
@@ -611,13 +657,13 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                         <Box sx={{ position: 'relative' }}>
                                             <Lane row={row} domain={domain} height={row_height} mode="fill" missed={Boolean(miss)} hovered={is_hovered} step={step}
                                                 onSeek={props.onSeek} title={recording || undefined}
-                                                scroll_root={scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
+                                                scroll_root={stacked ? null : scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
                                                 label={item.rows.map(it => it.label).join(', ')} />
                                             {emptyNoteOf(row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{emptyNoteOf(row)}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {other_row && <Box sx={{ mt: '2px', position: 'relative' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
                                                 title={other_recording || undefined}
-                                                scroll_root={scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
+                                                scroll_root={stacked ? null : scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
                                                 label={`${tags?.b ?? 'Other clock'}, ${row.label}`} />
                                                 {emptyNoteOf(other_row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 0, bottom: 0, display: 'flex', alignItems: 'center', color: 'var(--studio-other-text)', pointerEvents: 'none', fontFamily: MONO, fontSize: 10, lineHeight: 1 }}>{emptyNoteOf(other_row)}</Typography>}
                                             </Box>}

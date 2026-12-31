@@ -88,12 +88,9 @@ const Preview = memo(function Preview({
     useEffect(() => {
         const canvas = canvas_ref.current;
         if (!canvas) return;
-        const onLost = (event: Event) => { event.preventDefault(); };
         const onRestored = () => { setRestoreCount(count => count + 1); };
-        canvas.addEventListener('contextlost', onLost);
         canvas.addEventListener('contextrestored', onRestored);
         return () => {
-            canvas.removeEventListener('contextlost', onLost);
             canvas.removeEventListener('contextrestored', onRestored);
         };
     }, []);
