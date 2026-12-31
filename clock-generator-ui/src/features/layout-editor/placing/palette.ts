@@ -1,3 +1,5 @@
+import { entityKindOf } from '@/utils/layoutSizes';
+import { beltTool } from '../drawing/beltTool';
 import { placeTool } from './placeTool';
 
 /**
@@ -21,7 +23,7 @@ const GROUPS: readonly { label: string; icon: string; names: readonly string[] }
     { label: 'Drills', icon: 'big-mining-drill', names: ['burner-mining-drill', 'electric-mining-drill', 'big-mining-drill', 'pumpjack'] },
 ];
 
-export const PALETTE = GROUPS.flatMap(({ names, ...group }) => names.map(name => placeTool(name, group)));
+export const PALETTE = GROUPS.flatMap(({ names, ...group }) => names.map(name => entityKindOf(name) === 'belt' ? beltTool(name, group) : placeTool(name, group)));
 
 /** The machines offered on an empty grid */
 export const FIRST_MACHINES = PALETTE.filter(({ icon }) => icon === 'assembling-machine-3' || icon === 'electric-furnace' || icon === 'foundry');

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
+import { itemRef, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -23,7 +23,7 @@ import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types'
 
 // The whole page mounts on the real worker, which reads each build; only the clocks of a run are made up.
 vi.setConfig({ testTimeout: 30_000 });
-const { build: cableBuild, edit_data, text: cable_text } = cableLayout(engine);
+const { build: cableBuild, edit_data, text: cable_text, inputs, factorio_data } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
@@ -1211,4 +1211,124 @@ it.each(['move', 'copy'])('puts %s away once Undo takes all that it holds, and k
         await click(button('Redo'));
         await waitFor(() => expect(now().entities).toHaveLength(before + 1), SLOW);
     }
+});
+
+/** Four tiles of a belt, a machine beside them with its inserters and chests, and two chests in the way of a belt that is still to be drawn */
+const BESIDE = [
+    { name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' }, { name: 'stack-inserter', position: { x: 1.5, y: -0.5 } }, { name: 'stack-inserter', position: { x: 1.5, y: 3.5 } },
+    { name: 'steel-chest', position: { x: 1.5, y: 4.5 } }, { name: 'steel-chest', position: { x: -2.5, y: -1.5 } }, { name: 'steel-chest', position: { x: -1.5, y: -1.5 } },
+];
+/** The same build as the game would copy it, with the belts by hand in the order in which they are drawn below */
+const [BELT, UNDERGROUND, SPLITTER] = ['turbo-transport-belt', 'turbo-underground-belt', 'turbo-splitter'];
+const DRAWN = [
+    { name: BELT, position: { x: -5.5, y: -3.5 }, direction: 8 }, { name: BELT, position: { x: -5.5, y: -2.5 }, direction: 8 }, { name: BELT, position: { x: -5.5, y: -1.5 }, direction: 4 }, { name: BELT, position: { x: -4.5, y: -1.5 }, direction: 4 },
+    { name: BELT, position: { x: 0.5, y: -1.5 }, direction: 4 }, { name: BELT, position: { x: 1.5, y: -1.5 }, direction: 4 }, { name: BELT, position: { x: 2.5, y: -1.5 }, direction: 4 }, { name: BELT, position: { x: 3.5, y: -1.5 } }, { name: BELT, position: { x: 3.5, y: -2.5 } },
+    { name: UNDERGROUND, position: { x: -3.5, y: -1.5 }, direction: 4, type: 'input' }, { name: UNDERGROUND, position: { x: -0.5, y: -1.5 }, direction: 4, type: 'output' },
+];
+const pasteOf = (entities: readonly object[]) => {
+    const text = engine.encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: entities.map((entity, index) => ({ entity_number: index + 1, ...entity })) } } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const paste_inputs = { ...inputs, setpoint: { item: itemRef('iron-gear-wheel'), copies: 1 } };
+    const pasted = engine.importBlueprint(text, paste_inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, paste_inputs, pasted, factorio_data, { items_per_second: 4 });
+    if ('kind' in build) throw new Error(build.problem);
+    return build;
+};
+async function openBuild(build: LayoutBuild) {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ bar_controls: [{ key: 'spy', content: Spy }] });
+    await openPage();
+    await openFile(JSON.stringify(build));
+    await isRead();
+    await waitFor(() => expect(now.edit_data).not.toBeNull(), SLOW);
+    return () => now;
+}
+const isRead = () => waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+const plates = { item: itemRef('iron-plate'), supply_rate: 20 };
+
+it('draws a belt with two corners, an underground belt and a splitter that has the rows of the same build pasted, with one Undo for the drag', async () => {
+    const now = await openBuild(pasteOf(BESIDE));
+    const before = saved();
+    await act(async () => { now().takeTool(`place:${BELT}`); });
+    await clickPicture(now(), [-5.5, -3.5], [-5.5, -1.5], [-3.5, -1.5], [3.5, -1.5], [3.5, -2.5], [3.5, -3.5], [3.5, -2.5]);
+    expect(now().entities.slice(BESIDE.length).map(({ placed: { name, position, direction, type } }) => ({ name, position, ...(direction !== undefined && { direction }), ...(type !== undefined && { type }) }))).toEqual(DRAWN);
+    expect(now().tool).toBe(`place:${BELT}`);
+    await click(button('Undo'));
+    await waitFor(() => expect(saved()).toEqual(before), SLOW);
+    await click(button('Redo'));
+    // the splitter takes the place of a belt of the line
+    await act(async () => { now().takeTool(`place:${SPLITTER}`); });
+    await pressKey('r');
+    await clickPicture(now(), [0.5, -2]);
+    await isRead();
+    await act(async () => { now().edit(setBeltAdditions(12, { lane_1: plates, lane_2: plates })); });
+    await isRead();
+
+    const made = [...BESIDE, ...DRAWN].flatMap((entity, index) => index === 10 ? [] : [{ entity_number: index + 1, ...entity }]);
+    const pasted = setBeltAdditions(12, { lane_1: plates, lane_2: plates })(pasteOf([...made, { entity_number: 18, name: SPLITTER, position: { x: 0.5, y: -2 }, direction: 4 }]), edit_data);
+    if (pasted.kind === 'refused') throw new Error(pasted.reason);
+    // a belt that a splitter cuts keeps its number on one side, so both are numbered from nothing
+    const rowsOf = (build: LayoutBuild) => {
+        const read = engine.readLayoutBuild({ ...build, entities: build.entities.map(entity => ({ ...entity, number: undefined })) }, factorio_data);
+        if (read.kind !== 'read') throw new Error('not read');
+        const { build: { machines, inserters, belts, chests }, questions, belt_tiles } = read;
+        return { machines, inserters, belts, chests, questions, belt_tiles };
+    };
+    const rows = rowsOf(page.layout!.build);
+    expect(rows).toEqual(rowsOf(pasted.build));
+    expect([rows.machines, rows.inserters, rows.belts, rows.questions].map(({ length }) => length)).toEqual([1, 2, 1, 0]);
+});
+
+it('keeps what is stated of a lane with its tile while belts are drawn beside it and onto it, and says what else an edit states', async () => {
+    const now = await openBuild(pasteOf([...BESIDE, ...DRAWN]));
+    await act(async () => { now().edit(setBeltAdditions(12, { lane_1: { ...plates, lane_end: 'dead_end' }, lane_2: { item: null } })); });
+    await isRead();
+    const statedAt = (number: number) => now().facts.beltOf(now().entityOf(number)!)?.lanes.map(({ stated }) => stated);
+    const stated = statedAt(12);
+    expect(stated).toMatchObject([{ supply_rate: [{ value: 20, tiles: [12] }], lane_end: [{ tiles: [12] }] }, { item: [{ value: null, tiles: [12] }] }]);
+    await act(async () => { now().takeTool(`place:${BELT}`); });
+    // beside it, and nothing is told
+    await clickPicture(now(), [-5.5, -5.5], [4.5, -5.5]);
+    await isRead();
+    expect(statedAt(12)).toEqual(stated);
+    expect(message()).toBe('');
+    // on from its end
+    await clickPicture(now(), [3.5, -2.5], [3.5, -4.5]);
+    await isRead();
+    expect(statedAt(now().entities.at(-1)!.entity_number)).toEqual(stated);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    // the bar removes the tile in the middle, which leaves two belts
+    await act(async () => { now().takeTool(null); });
+    await act(async () => { now().select([11]); });
+    await click(button('Remove'));
+    expect(message()).toMatch(/The supply rate of lane 1 is now stated for .* too\. Check whether/);
+});
+
+it('takes a belt with Q to draw another one like it, turns it both ways, and reverses and removes a whole belt', async () => {
+    const now = await openBuild(pasteOf([...BESIDE, ...DRAWN]));
+    await act(async () => { now().edit(setValues([12], { quality: 'rare' })); });
+    await isRead();
+    await pointAt(middleOf(now(), 12));
+    await pressKey('q');
+    expect(now().tool).toBe(`place:${BELT}`);
+    const [{ clientX, clientY }, tile] = [freeAt(now()), now().picture()!.camera().zoom * LAYOUT_TILE_PX];
+    const at = (x: number, y: number) => ({ clientX: clientX + x * tile, clientY: clientY + y * tile, button: 0, pointerId: 1 });
+    await act(async () => { fireEvent.pointerDown(surface(), at(0, 0)); fireEvent.pointerMove(surface(), at(2, 0)); });
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'R', shiftKey: true }); });
+    await act(async () => { fireEvent.pointerMove(surface(), at(2, -1)); fireEvent.pointerUp(surface(), at(2, -1)); });
+    expect(now().entities.slice(-4).map(({ quality, placed: { direction = 0 } }) => [quality, direction])).toEqual([['rare', 4], ['rare', 4], ['rare', 0], ['rare', 0]]);
+    await pressKey('Escape');
+    expect(now().tool).toBeNull();
+    // the four tiles are one belt
+    await isRead();
+    const drawn = now().entities.slice(-4).map(({ entity_number }) => entity_number);
+    await act(async () => { now().select([drawn[1]]); });
+    await click(button('Reverse belt'));
+    expect(drawn.map(number => now().entityOf(number)!.placed.direction ?? 0)).toEqual([12, 12, 12, 8]);
+    const count = now().entities.length;
+    await click(button('Remove belt'));
+    expect(now().entities).toHaveLength(count - 4);
+    await click(button('Undo'));
+    await waitFor(() => expect(now().entities).toHaveLength(count), SLOW);
 });

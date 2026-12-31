@@ -2,12 +2,14 @@ import { inserterEndsIn, type InserterEndsInBuild, type LayoutEdit } from 'clock
 import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureSurface, ToolPointer, ToolSession } from '@/utils/layoutTools';
+import { tellOf } from '../drawing/newsOfEdits';
 import type { Editor } from '../editorPart';
 import { placeOf, pointerOn } from './pointerPlace';
 import { prototypeLabel } from './prototypeLabel';
 
 /** The same in both themes, as the ground of the picture is */
-const CAN = '#37b26c', CANNOT = '#e5534b', NOT_KNOWN = '#b9b9c9', END = '#f6dbb0', INK = '#14181d', TEXT = '#f2f8fa';
+export const CAN = '#37b26c', CANNOT = '#e5534b', NOT_KNOWN = '#b9b9c9';
+const END = '#f6dbb0', INK = '#14181d', TEXT = '#f2f8fa';
 /** The distance between the words and what is in hand, and the edge of the view, in pixels */
 const GAP = 8;
 
@@ -24,8 +26,12 @@ export interface Carried {
     /** The edit that puts it down there. Two places on the same tiles have the same `target` */
     edit: LayoutEdit;
     target: string;
+    /** The keys of the entities that it takes the place of */
+    over?: readonly string[];
     /** What it is there, where that is not seen, as the entrance of an underground belt */
     words?: string;
+    /** What the user is told once it is put down */
+    tells?: string;
 }
 
 interface Load {
@@ -35,6 +41,8 @@ interface Load {
     leaves?: ReadonlySet<string>;
     /** Whether Shift and a click put it down and keep it in hand */
     again: boolean;
+    /** Whether it stays in hand after each click, as what is placed two by two */
+    stays?: boolean;
     /** What a screen reader hears once it is put down */
     done(): string;
 }
@@ -60,7 +68,7 @@ const namesOf = (numbers: readonly number[], { entityOf }: Editor): string => nu
     : numbers.flatMap(number => entityOf(number) ?? []).map(({ label, prototype }) => label ?? prototypeLabel(prototype)).join(' or ');
 
 /** Words on a plate under a box, or over it where the view ends */
-function paintWords({ ctx, width, height }: PictureSurface, words: string, box: { x: number; y: number; width: number; height: number }) {
+export function paintWords({ ctx, width, height }: PictureSurface, words: string, box: { x: number; y: number; width: number; height: number }) {
     ctx.font = '600 14px "Titillium Web", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
@@ -76,6 +84,30 @@ function paintWords({ ctx, width, height }: PictureSurface, words: string, box: 
     ctx.strokeRect(x + 0.5, y + 0.5, wide - 1, high - 1);
     ctx.fillStyle = TEXT;
     ctx.fillText(words, x + wide / 2, y + high / 2 + 1);
+}
+
+/** Darkens entities that go from their place */
+export function coverItems({ ctx, scene, boxOf }: PictureSurface, keys: Iterable<string>) {
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = INK;
+    for (const key of keys) {
+        const item = scene.by_key.get(key);
+        if (item === undefined) continue;
+        const { x, y, width, height } = boxOf(item.rect);
+        ctx.fillRect(x, y, width, height);
+    }
+    ctx.globalAlpha = 1;
+}
+
+export function outlineRects({ ctx, boxOf }: PictureSurface, rects: readonly TileRect[], colour: string, width: number) {
+    ctx.beginPath();
+    for (const rect of rects) {
+        const at = boxOf(rect);
+        ctx.rect(at.x, at.y, at.width, at.height);
+    }
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.stroke();
 }
 
 /**
@@ -116,7 +148,8 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
             const done = load.done();
             const outcome = carried === null ? null : editor().edit(carried.edit);
             if (outcome?.kind !== 'edited') return;
-            if (load.again && shift) {
+            if (carried?.tells !== undefined) tellOf(outcome, { words: [carried.tells] });
+            if (load.stays || (load.again && shift)) {
                 // the picture has the new build only after this event
                 queueMicrotask(() => { if (!ended) picture.redraw(); });
             } else {
@@ -132,36 +165,18 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
         },
         paint(surface) {
             const { ctx, scene, boxOf } = surface;
-            for (const key of load.leaves ?? []) {
-                const item = scene.by_key.get(key);
-                if (item !== undefined) {
-                    const { x, y, width, height } = boxOf(item.rect);
-                    ctx.globalAlpha = 0.6;
-                    ctx.fillStyle = INK;
-                    ctx.fillRect(x, y, width, height);
-                }
-            }
-            ctx.globalAlpha = 1;
+            coverItems(surface, load.leaves ?? []);
             const seen = see();
             if (seen === null) return;
             const { carried, reason, tile, known, ends } = seen;
-            const { items, by } = carried;
+            const { items, by, over = [] } = carried;
+            coverItems(surface, over);
             ctx.globalAlpha = 0.75;
             surface.drawItems(items, by, true);
             ctx.globalAlpha = 1;
-            const outline = (rects: readonly TileRect[], colour: string, width: number) => {
-                ctx.beginPath();
-                for (const rect of rects) {
-                    const at = boxOf(rect);
-                    ctx.rect(at.x, at.y, at.width, at.height);
-                }
-                ctx.strokeStyle = colour;
-                ctx.lineWidth = width;
-                ctx.stroke();
-            };
             const rects = items.map(({ rect }) => movedRect(rect, by));
-            outline((ends === null ? [] : [...ends.from, ...ends.to]).flatMap(number => scene.by_key.get(entityKey(number))?.rect ?? []), END, 2);
-            outline(rects, !known ? NOT_KNOWN : reason === null ? CAN : CANNOT, 3);
+            outlineRects(surface, (ends === null ? [] : [...ends.from, ...ends.to]).flatMap(number => scene.by_key.get(entityKey(number))?.rect ?? []), END, 2);
+            outlineRects(surface, rects, !known ? NOT_KNOWN : reason === null ? CAN : CANNOT, 3);
             if (tile !== undefined) {
                 const at = boxOf({ min_x: tile.x, min_y: tile.y, max_x: tile.x + 1, max_y: tile.y + 1 });
                 ctx.globalAlpha = 0.5;

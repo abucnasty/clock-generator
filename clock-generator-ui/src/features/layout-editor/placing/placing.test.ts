@@ -1,19 +1,22 @@
 import { expect, it } from 'vitest';
 import data from 'clock-generator/resources/data-filtered.json';
 import * as engine from 'clock-generator/browser';
-import { moveEntities, placeEntities, type LayoutEdit } from 'clock-generator/light';
+import { moveEntities, placeEntities, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { namesTheImportReads } from '@/test/importReads';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
 import { queryRouteScene, type SceneItem } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureSurface, ToolPointer } from '@/utils/layoutTools';
+import { takeNews } from '../drawing/newsOfEdits';
 import type { Editor, EditorTool } from '../editorPart';
+import { stateBeltEdit } from '../model/belts';
 import { editorEntitiesOf } from '../model/entities';
+import { factsOf } from '../model/facts';
 import { GROUP_TOOLS } from './groupTool';
 import { PALETTE } from './palette';
 
-const { build: cableBuild, inputs, edit_data } = cableLayout(engine);
+const { build: cableBuild, inputs, edit_data, factorio_data } = cableLayout(engine);
 const NAMES: Record<string, string> = data.names.item;
 
 /** The import reads these too, but the game has no item for them, so nobody can build them */
@@ -42,6 +45,10 @@ function bench(build = emptyLayoutForm(inputs.research)._layout!.build) {
         get scene() { return sceneNow(); },
         entityOf: (number: number) => editorEntitiesOf(build, rows).find(({ entity_number }) => entity_number === number) ?? null,
         edit_data,
+        get facts() {
+            const read = engine.readLayoutBuild(build, factorio_data);
+            return factsOf(build, read.kind === 'read' ? read : null);
+        },
         tryEdit: (edit: LayoutEdit) => edit(build, edit_data),
         edit(edit: LayoutEdit) { const outcome = edit(build, edit_data); if (outcome.kind === 'edited') { undone.push(build); build = outcome.build; } return outcome; },
         undo() { redone.push(build); build = undone.pop()!; },
@@ -55,9 +62,11 @@ function bench(build = emptyLayoutForm(inputs.research)._layout!.build) {
         select: (keys: Iterable<string>) => { selection = new Set(keys); },
         itemAt: ({ x, y }: { x: number; y: number }) => itemsIn({ min_x: x, min_y: y, max_x: x, max_y: y }).at(-1) ?? null,
     } as unknown as PictureHandle;
-    const context = new Proxy({}, { get: (_, key) => key === 'measureText' ? () => ({ width: 0 }) : () => {}, set: () => true });
+    const written: string[] = [];
+    const context = new Proxy({}, { get: (_, key) => key === 'measureText' ? () => ({ width: 0 }) : key === 'fillText' ? (text: string) => written.push(text) : () => {}, set: () => true });
     return {
         editor, said, drawn,
+        build: () => build,
         select: (numbers: number[]) => editor.select(numbers),
         placed: () => editorEntitiesOf(build, rows).map(({ placed }) => placed),
         take(tool: EditorTool) {
@@ -65,11 +74,14 @@ function bench(build = emptyLayoutForm(inputs.research)._layout!.build) {
             const session = held.tool.start(picture);
             const pointer = (phase: ToolPointer['phase'], x: number, y: number, more: Partial<ToolPointer> = {}) => session.pointer!({ phase, x, y, px: { x: x * 32, y: y * 32 }, shift: false, ctrl: false, by: 'pointer', ...more });
             return {
-                turn: () => held.turn?.(), turns: held.turn !== undefined, pointer,
+                turn: () => held.turn?.(), cancel: () => session.cancel?.(), turns: held.turn !== undefined, pointer,
                 click(x: number, y: number, more?: Partial<ToolPointer>) { pointer('down', x, y, more); pointer('up', x, y, more); },
+                /** What the picture wrote with it, when it was shown last */
+                words: () => written,
                 /** What is in hand, where it would stand */
                 shown() {
                     drawn.length = 0;
+                    written.length = 0;
                     session.paint!({ ctx: context, scene: sceneNow(), width: 800, height: 600, boxOf: () => ({ x: 0, y: 0, width: 1, height: 1 }), drawItems: (items: Iterable<SceneItem>, by = { x: 0, y: 0 }) => { drawn.push({ items: [...items], by }); } } as unknown as PictureSurface);
                     return drawn.flatMap(({ items, by }) => items.map(({ rect }) => [rect.min_x + by.x, rect.min_y + by.y, rect.max_x + by.x, rect.max_y + by.y]));
                 },
@@ -84,13 +96,15 @@ const tool = (name: string) => [...PALETTE, ...GROUP_TOOLS].find(({ key }) => ke
 it('places each entry on whole tiles, turned as it was turned, where the picture showed it', () => {
     for (const entry of PALETTE) for (const turns of [0, 1]) {
         const { take, placed, rects, selection } = bench();
-        const hand = take(entry);
+        const hand = take(entry), stays = entry.group!.label === 'Belts' || entry.group!.label === 'Undergrounds';
         for (let turn = 0; turn < turns; turn++) hand.turn();
         hand.pointer('hover', 3.2, -1.7);
         const shown = hand.shown();
         hand.click(3.2, -1.7);
         expect(placed().map(({ name }) => name), entry.key).toEqual([entry.icon]);
-        expect(rects(selection()), entry.key).toEqual(shown);
+        expect(rects(placed().map(({ entity_number }) => entityKey(entity_number))), entry.key).toEqual(shown);
+        // what stays in hand is not selected
+        expect(selection().size, entry.key).toBe(stays ? 0 : 1);
     }
     const { take, placed } = bench();
     const hand = take(tool('stack-inserter'));
@@ -186,4 +200,159 @@ it('names at the ends of an inserter only what the import reads there, a car ove
     expect(at(0.5, 1.5)).toBe('0, 1: From the ground to the ground');
     expect(at(0.5, -0.5)).toBe('0, -1: From the ground to the ground');
     expect(at(10.5, 1.5)).toBe('10, 1: From Car to the ground');
+});
+
+const tileAt = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x: x + 0.5, y: y + 0.5 }, ...more });
+const chest = (x: number, y = 0) => tileAt('steel-chest', x, y);
+const belt = (x: number, y: number, direction = 4) => tileAt('transport-belt', x, y, { direction });
+const end = (type: 'input' | 'output', x: number) => tileAt('underground-belt', x, 0, { type, direction: 4 });
+
+/** A belt in hand over these entities */
+function drawing(...standing: NewEntity[]) {
+    const made = bench();
+    const { editor } = made;
+    if (standing.length > 0) editor.edit(placeEntities(standing));
+    const refused: string[] = [];
+    const { edit } = editor;
+    editor.edit = (...wanted) => {
+        const outcome = edit(...wanted);
+        if (outcome?.kind === 'refused') refused.push(outcome.reason);
+        return outcome;
+    };
+    const hand = made.take(tool('transport-belt'));
+    const move = (...tiles: [number, number][]) => { for (const [x, y] of tiles) hand.pointer('move', x + 0.5, y + 0.5); };
+    return {
+        ...made, hand, move, refused,
+        /** Each piece as its tile and an arrow, `(` for an entrance and `)` for an exit */
+        pieces: () => editor.entities.filter(({ kind }) => kind === 'belt').map(({ placed: { position: { x, y }, direction = 0, type } }) =>
+            `${x - 0.5},${y - 0.5}${'^>v<'[direction / 4]}${type === undefined ? '' : type === 'input' ? '(' : ')'}`),
+        /** Presses on the first tile, passes the others, and lets go on the last */
+        draw(...tiles: [number, number][]) {
+            hand.pointer('down', tiles[0][0] + 0.5, tiles[0][1] + 0.5);
+            move(...tiles);
+            hand.pointer('up', tiles.at(-1)![0] + 0.5, tiles.at(-1)![1] + 0.5);
+        },
+        shownTiles: () => hand.shown().map(([x, y]) => [x, y]),
+    };
+}
+
+it('keeps to its line, turns where the pointer leaves it by two tiles, and is straight again where the pointer comes back', () => {
+    const { hand, move, pieces, editor, draw, shownTiles } = drawing();
+    draw([0, 0], [1, 1], [3, -1], [3, 0]);
+    expect(pieces()).toEqual(['0,0>', '1,0>', '2,0>', '3,0>']);
+    editor.undo();
+    hand.pointer('down', 0.5, 0.5);
+    move([2, 0], [2, 2], [2, 3]);
+    expect(shownTiles()).toEqual([[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [2, 3]]);
+    move([2, 0]);
+    expect(shownTiles()).toEqual([[0, 0], [1, 0], [2, 0]]);
+    move([1, 0]);
+    hand.pointer('up', 1.5, 0.5);
+    expect(pieces()).toEqual(['0,0>', '1,0>']);
+});
+
+it('turns at its end with R, and takes the way on to the next belt', () => {
+    const { hand, move, pieces } = drawing();
+    hand.pointer('down', 0.5, 0.5);
+    move([2, 0]);
+    hand.turn();
+    // one tile beside is enough after R
+    move([2, 1]);
+    hand.turn();
+    move([1, 1]);
+    hand.pointer('up', 1.5, 1.5);
+    expect(pieces()).toEqual(['0,0>', '1,0>', '2,0v', '2,1<', '1,1<']);
+    hand.click(9.5, 9.5);
+    expect(pieces().at(-1)).toBe('9,9<');
+});
+
+it('gives up the drag with Escape and keeps the belt in hand', () => {
+    const { hand, move, pieces } = drawing();
+    hand.pointer('down', 0.5, 0.5);
+    move([4, 0]);
+    expect(hand.cancel()).toBe(true);
+    hand.pointer('up', 4.5, 0.5);
+    expect(pieces()).toEqual([]);
+    hand.click(0.5, 0.5);
+    expect(pieces()).toEqual(['0,0^']);
+});
+
+it.each([
+    ['as far as its reach', [2, 3, 4, 5], 8, ['0,0>', '7,0>', '8,0>', '1,0>(', '6,0>)'], null],
+    ['in one go where the thing after it is too close', [2, 4], 6, ['0,0>', '6,0>', '1,0>(', '5,0>)'], null],
+    ['up to there where no exit is in reach', [2, 3, 4, 5, 6], 9, ['0,0>', '1,0>'], 'No exit in reach. The other end of this underground belt can be 5 tiles away at most.'],
+    ['up to there where the drag ends on it', [2], 2, ['0,0>', '1,0>'], 'Something stands in the way. Drag on past it, and the belt goes below it.'],
+])('goes below what is in its way, %s', (_, chests, to, drawn, reason) => {
+    const { build, draw, pieces, editor, hand, move } = drawing(...chests.map(x => chest(x)));
+    const before = build();
+    draw([0, 0], [to, 0]);
+    expect(pieces()).toEqual(drawn);
+    editor.undo();
+    expect(build()).toBe(before);
+    // the reason is with what is drawn, as an edit that was made tells it
+    hand.pointer('down', 0.5, 0.5);
+    move([to, 0]);
+    expect(hand.shown()).toHaveLength(drawn.length);
+    expect(hand.words()).toEqual(reason === null ? [] : [reason]);
+});
+
+it('goes below nothing between the ends of another underground belt, and not on its corner', () => {
+    const inside = drawing(end('input', 0), chest(3), end('output', 5));
+    inside.draw([1, 0], [2, 0]);
+    expect(inside.pieces()).toEqual(['0,0>(', '5,0>)', '1,0>', '2,0>']);
+    inside.editor.undo();
+    inside.draw([1, 0], [4, 0]);
+    expect(inside.pieces()).toEqual(['0,0>(', '5,0>)', '1,0>', '2,0>']);
+    const corner = drawing(chest(2, 1));
+    corner.draw([0, 0], [2, 0], [2, 4]);
+    expect(corner.pieces()).toEqual(['0,0>', '1,0>', '2,0v']);
+    const nothing = drawing(chest(0));
+    nothing.draw([0, 0], [3, 0]);
+    expect(nothing.pieces()).toEqual([]);
+    expect(nothing.refused).toEqual(['Something else stands there.']);
+});
+
+it('joins a belt along its way, goes below one across it, and runs into the one that it ends on', () => {
+    const line = [-1, 0, 1].map(y => belt(3, y, 8)), stood = ['3,-1v', '3,0v', '3,1v'];
+    const across = drawing(...line);
+    across.draw([0, 0], [6, 0]);
+    expect(across.pieces()).toEqual([...stood, '0,0>', '1,0>', '5,0>', '6,0>', '2,0>(', '4,0>)']);
+    const into = drawing(...line);
+    into.draw([0, 0], [3, 0]);
+    expect(into.pieces()).toEqual([...stood, '0,0>', '1,0>', '2,0>']);
+    const along = drawing(belt(1, 0), belt(2, 0, 12));
+    along.draw([0, 0], [4, 0]);
+    expect(along.pieces()).toEqual(['1,0>', '2,0>', '0,0>', '3,0>', '4,0>']);
+    // from the end of a belt to the side
+    const on = drawing(belt(0, 0), belt(1, 0));
+    on.draw([1, 0], [1, 3]);
+    expect(on.pieces()).toEqual(['0,0>', '1,0v', '1,1v', '1,2v', '1,3v']);
+});
+
+it('makes no step of Undo where all of it stands there', () => {
+    const { draw, build } = drawing(belt(0, 0), belt(1, 0));
+    const before = build();
+    draw([0, 0], [1, 0]);
+    expect(build()).toBe(before);
+});
+
+const IRON = { name: 'iron-plate', quality: 'normal' as const };
+const STATED = { item: [{ value: IRON }], supply_rate: [{ value: 7 }] };
+
+it.each(['splitter', 'underground-belt', 'loader'])('puts a %s in the place of the belts under it, and keeps what is stated of them', name => {
+    for (const tiles of [[0, 1, 2, 3, 4], [2]]) {
+        const { editor, take, build } = bench();
+        editor.edit(placeEntities(tiles.map(x => belt(x, 0))));
+        const under = editor.entities.find(({ placed }) => placed.position.x === 2.5)!.entity_number;
+        editor.edit(stateBeltEdit(under, { lanes: { 1: { item: IRON, supply_rate: 7 } } }));
+        const hand = take(tool(name));
+        hand.turn();
+        hand.click(name === 'loader' ? 2.1 : 2.5, name === 'splitter' ? 1 : 0.5);
+        expect(editor.entities.filter(({ prototype }) => prototype === name)).toHaveLength(1);
+        expect(editor.entities.filter(({ placed: { name: other, position } }) => other === 'transport-belt' && position.x === 2.5)).toEqual([]);
+        // on what is left of the belt, or on what stands there now
+        const [first] = editor.entities;
+        expect(editor.facts.beltOf(first)!.lanes[0].stated, tiles.join()).toMatchObject(STATED);
+        expect(takeNews(build())?.words ?? []).toEqual(name === 'splitter' && tiles.length === 1 ? ['What was stated for the belt here is now stated for the splitter alone.'] : []);
+    }
 });
