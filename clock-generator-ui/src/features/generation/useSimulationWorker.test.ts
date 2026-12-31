@@ -2219,6 +2219,73 @@ describe('the check of the selected clock', () => {
         expect(axiom_proofs).toEqual([{ id: 'runner-up', clock_sha256: 'hash-runner-up' }]);
         expect(prism_proofs).toEqual(axiom_proofs);
     });
+
+    it('restores the engine-published Axiom display clock and Copy after Axiom -> Prism -> Axiom during a live output-swing pass without flipping on the next publication', async () => {
+        const countsFor = (priced_overrides: Partial<Record<PrismPartId, number>> = {}): PrismClockCounts => ({
+            priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
+            unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, 0])) as Record<PrismUnpricedItemId, number>,
+            borrowed: [],
+            start_count: 1,
+        });
+        const withPrism = (id: string, wake_ups: number, judged_output_wait: number, counts: PrismClockCounts): ClockAlternativeView => ({
+            ...selectionClock(id, wake_ups),
+            insights: [],
+            judged_output_wait,
+            blueprintString: `bp-${id}`,
+            prism_counts: counts,
+            prism_estimate: estimatePrismClock(counts),
+        });
+
+        await initialize();
+        // Seed a finished previous result with a single clock at index 0 so Cancel-to-previous also checks against stale live indices.
+        generate();
+        answerPlan([], { signature: 'prev', alternatives: [withPrism('previous-only', 15, 100, countsFor({ deciders: 2, counters: 1 }))] });
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
+
+        // Start a live output-swing pass (wait = 300) before any wait report arrives.
+        // fast-fail ranks first in the plain Axiom table (and under Prism), but fails wait 300; qualifying passes wait 300.
+        generate();
+        const fast_fail = withPrism('fast-fail', 10, 600, countsFor({ deciders: 1, counters: 1 }));
+        const qualifying = withPrism('qualifying', 20, 200, countsFor({ deciders: 6, counters: 1 }));
+        const run_id = answerPlan([task('one', 'One'), remaining],
+            { signature: 'primary', alternatives: [fast_fail, qualifying] },
+            { context: regionsAtWait(300) });
+
+        expect(latest().is_running).toBe(true);
+        expect(latest().output_wait).toBeUndefined();
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
+        expect(latest().blueprint_string).toBe('bp-qualifying');
+
+        // Without any new publication, Axiom -> Prism -> Axiom must restore qualifying and its Copy with zero worker messages.
+        const messageCount = () => workers.reduce((sum, worker) => sum + worker.messages.length, 0);
+        const before_switch = messageCount();
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        expect(messageCount()).toBe(before_switch);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('fast-fail');
+        expect(latest().blueprint_string).toBe('bp-fast-fail');
+
+        call(hook => hook.selectDisplayRankingModel('axiom-1-0'));
+        expect(messageCount()).toBe(before_switch);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
+        expect(latest().blueprint_string).toBe('bp-qualifying');
+
+        // A subsequent identical publication (task finishes with null) must not flip the displayed clock or Copy.
+        finishTask(run_id, 'one', null);
+        expect(latest().is_running).toBe(true);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('qualifying');
+        expect(latest().blueprint_string).toBe('bp-qualifying');
+
+        // Cancelling back to the previous 1-clock result must clear the live output-swing default index (no stale index 1).
+        call(hook => hook.cancel());
+        expect(latest().last_stop?.kept).toBe('previous');
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        call(hook => hook.selectDisplayRankingModel('axiom-1-0'));
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('previous-only');
+        expect(latest().blueprint_string).toBe('bp-previous-only');
+    });
 });
 
 describe('the selected clock tightening task', () => {

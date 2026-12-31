@@ -226,7 +226,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const { index: picked, pick } = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, default_index);
     user_selection_ref.current = pick;
     // pick_gone stays: a pick that the list lost during the run is named after it.
-    updateResults({ selected_alternative_index: picked });
+    updateResults({ selected_alternative_index: picked, axiom_default_index: axiom_recommended });
     keepShown({ results: keptResultsOf(generation, false), pick });
     // Preserve automatic priced-proof checks on Axiom's completion selection even while viewing Prism.
     const axiom_picked = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, axiom_recommended).index;

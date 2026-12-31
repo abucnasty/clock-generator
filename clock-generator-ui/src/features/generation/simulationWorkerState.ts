@@ -348,7 +348,10 @@ export function recordCrash(generation: Generation, worker: Worker, reason: stri
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
     'ranking_model' | 'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' | 'output_wait' |
-    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
+    'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'> & {
+    /** Engine-published Axiom default index for the current `alternatives` listing (e.g. live output-swing `display`). */
+    axiom_default_index: number | null;
+};
 
 
 /** The counts a worker posted for the request whose result it posts now, taken so that no later result reads them */
@@ -368,7 +371,7 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 export const emptyResults = (): ResultsView => ({
     ranking_model: null, recommendation: undefined, find_note: undefined, deferred_find: undefined,
-    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [], output_wait: undefined,
+    run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, axiom_default_index: null, pending_alternatives: [], output_wait: undefined,
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
 

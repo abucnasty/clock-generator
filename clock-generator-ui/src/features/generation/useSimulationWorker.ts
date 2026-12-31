@@ -38,6 +38,13 @@ function longerCheckOf(
     return { answer: 'unchecked' };
 }
 
+/** Reuse the engine-published Axiom default for the current listing, falling back safely if unset or out of range. */
+function axiomDefaultOf(view: ResultsView): number | null {
+    const index = view.axiom_default_index;
+    if (index !== null && index >= 0 && index < view.alternatives.length) return index;
+    return recommendedIndexOf(view.alternatives);
+}
+
 /** `without_last_step` leaves out the strategy that runs after all the others */
 export function useSimulationWorker(storage: ResultsStorage, find = false, without_last_step = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
@@ -209,6 +216,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             ranking_model: combined.ranking_model,
             recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
+            axiom_default_index: axiom_default,
             pending_alternatives: generation.tasks.filter(task => ![TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(task.id) && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
@@ -255,7 +263,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         resetDisplayModel();
         setFindPreviews([]);
         const { results } = shown;
-        const { index, pick_gone: lost } = selectionAfterRun(results.alternatives, shown.pick, recommendedIndexOf(results.alternatives));
+        const restored_default = recommendedIndexOf(results.alternatives);
+        const { index, pick_gone: lost } = selectionAfterRun(results.alternatives, shown.pick, restored_default);
         const pick = lost ? null : shown.pick;
         user_selection_ref.current = pick;
         setShown({ results, pick });
@@ -268,6 +277,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             ranking_model: isKnownRankingModel(results.ranking_model) ? results.ranking_model : null,
             recommendation: restoredRecommendation(results.alternatives),
             selected_alternative_index: index,
+            axiom_default_index: restored_default,
             pending_alternatives: [],
             skipped_searches: results.skippedSearches,
             not_made: results.notMade ?? [],
@@ -653,9 +663,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setDisplayRankingModel(model);
         // Without a deliberate choice follow the new model's first clock; otherwise keep the chosen clock and Copy intact.
         if (user_selection_ref.current === null) {
-            const offered = results_view_ref.current.alternatives;
-            const next_default = defaultSelectionIndexOf(offered, model, recommendedIndexOf(offered));
-            updateResults({ selected_alternative_index: selectionAfterRun(offered, null, next_default).index });
+            const view = results_view_ref.current;
+            const next_default = defaultSelectionIndexOf(view.alternatives, model, axiomDefaultOf(view));
+            updateResults({ selected_alternative_index: selectionAfterRun(view.alternatives, null, next_default).index });
         }
     }, [updateResults]);
 
@@ -667,9 +677,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const selectRecommended = useCallback(() => {
         keepPick(null);
         // from the latest list, not the rendered one: a clock that arrived just before the click can move the pick
-        const offered = results_view_ref.current.alternatives;
-        const next_default = defaultSelectionIndexOf(offered, display_model_ref.current, recommendedIndexOf(offered));
-        updateResults({ selected_alternative_index: selectionAfterRun(offered, null, next_default).index, pick_gone: null });
+        const view = results_view_ref.current;
+        const next_default = defaultSelectionIndexOf(view.alternatives, display_model_ref.current, axiomDefaultOf(view));
+        updateResults({ selected_alternative_index: selectionAfterRun(view.alternatives, null, next_default).index, pick_gone: null });
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {
