@@ -1,8 +1,9 @@
-import { sameItem, type EditData, type ItemRef } from 'clock-generator/light';
+import { capitalized, sameItem, type EditData, type ItemRef } from 'clock-generator/light';
 import type { ChestFormData, QualityName, SlotContainerFormData, SlotFilterFormData } from '@/utils/configForm/formData';
 import { isBlockMarker, shownSlotFilter } from '@/utils/containerSlotFilters';
 import { decimalInputToken } from '@/utils/numberText';
 import { entityKindOf } from '@/utils/layoutSizes';
+import type { BlockingRequestRow, CountedSlotFilterRow } from '../model/chestFilters';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
 
@@ -70,15 +71,73 @@ function toGridSlotFilters(filters: ChestEntity['stated']['slot_filters']): Slot
     );
 }
 
-/** Converts `ContainerFilterGrid` output back to model `slot_filters` (`[]` when cleared so untouched non-equality filters stay). */
-export function fromGridSlotFilters(filters: readonly SlotFilterFormData[]): { slot: number; item: ItemRef }[] {
-    return filters.map(filter => ({ slot: filter.slot, item: shownSlotFilter(filter) }));
+/** Computes the per-slot additions/replacements and removals between the current counted filters and the grid's next filters. */
+export function diffSlotFilters(
+    before: readonly CountedSlotFilterRow[],
+    after: readonly SlotFilterFormData[],
+): { set: { slot: number; item: ItemRef }[]; remove: number[] } {
+    const before_by_slot = new Map(before.map(row => [row.slot, row.item]));
+    const after_by_slot = new Map(after.map(row => [row.slot, shownSlotFilter(row)]));
+    const set: { slot: number; item: ItemRef }[] = [];
+    for (const [slot, item] of after_by_slot) {
+        const prev = before_by_slot.get(slot);
+        if (prev === undefined || !sameItem(prev, item)) set.push({ slot, item });
+    }
+    const remove: number[] = [];
+    for (const slot of before_by_slot.keys()) {
+        if (!after_by_slot.has(slot)) remove.push(slot);
+    }
+    return { set, remove };
 }
 
-/** Builds a minimal `SlotContainerFormData` wrapper for `ContainerFilterGrid` from an entity's stated values. */
-export function slotContainerForGrid(entity: ChestEntity): SlotContainerFormData {
+/** Plain-English detail and reason for one blocking logistic request row. */
+export function blockingRequestDetails(row: BlockingRequestRow): { detail: string; reason: string } {
+    if (row.reason === 'quality') {
+        return {
+            detail: capitalized(row.quality),
+            reason: 'Quality requests are not supported and stop the clock.',
+        };
+    }
+    if (row.comparator !== '=') {
+        return {
+            detail: `comparator ${row.comparator}`,
+            reason: `Inexact comparator (${row.comparator}) stops the clock.`,
+        };
+    }
+    if (row.quality === 'quality-unknown') {
+        return {
+            detail: 'unknown quality',
+            reason: 'Unknown quality stops the clock.',
+        };
+    }
+    if (row.type !== 'item') {
+        return {
+            detail: row.type,
+            reason: `Non-item requests (${row.type}) stop the clock.`,
+        };
+    }
+    if (row.item === null) {
+        return {
+            detail: 'no item',
+            reason: 'A request without an item stops the clock.',
+        };
+    }
+    return {
+        detail: 'unknown item',
+        reason: 'Unknown item stops the clock.',
+    };
+}
+
+/** Builds a minimal `SlotContainerFormData` wrapper for `ContainerFilterGrid` from counted slot filters. */
+export function slotContainerForGrid(entity: ChestEntity, counted?: readonly CountedSlotFilterRow[]): SlotContainerFormData {
     const type = entity.prototype === 'cargo-wagon' ? 'cargo-wagon' : entity.prototype === 'tank' ? 'tank' : 'car';
-    const slot_filters = toGridSlotFilters(entity.stated.slot_filters);
+    const slot_filters: SlotFilterFormData[] = counted !== undefined
+        ? counted.map(({ slot, item, blocked }) => (
+            blocked && isBlockMarker(item.name)
+                ? { slot, blocked: true, _marker: item.name }
+                : blocked ? { slot, blocked: true } : { slot, item }
+        ))
+        : toGridSlotFilters(entity.stated.slot_filters);
     if (type === 'cargo-wagon') {
         return {
             id: entity.id ?? 0,

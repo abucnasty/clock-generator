@@ -353,9 +353,8 @@ it('preserves inactive or zero-count requester requests and non-equality wagon s
     ]), stateEdit([3], { recipe: recipeRef('iron-gear-wheel') }), stateEdit([6], { recipe: recipeRef('iron-gear-wheel') }));
 
     const before = seen(build);
-    // Only the active positive-count request is exposed; inactive/zero-count rows are flagged via ignored_requests
+    // Only the active positive-count request is exposed; inactive/zero-count rows are ignored
     expect(before.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate')]);
-    expect(before.facts.ignored_requests.has(1)).toBe(true);
     // Non-equality wagon filter is not shown as an active equality filter
     expect(before.entityOf(4, 'chest').stated.slot_filters).toEqual([]);
 
@@ -363,7 +362,6 @@ it('preserves inactive or zero-count requester requests and non-equality wagon s
     const req_added = made(build, stateEdit([1], { requests: [itemRef('iron-plate'), itemRef('stone')] }));
     const req_seen = seen(req_added);
     expect(req_seen.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate'), itemRef('stone')]);
-    expect(req_seen.facts.ignored_requests.has(1)).toBe(true);
     const req_row = req_seen.entityOf(1, 'chest').row;
     expect(req_row?.type === 'infinity-chest' ? req_row.item_filter.map(f => f.item_name?.name) : []).toEqual(['iron-plate', 'stone']);
 

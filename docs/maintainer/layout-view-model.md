@@ -24,14 +24,14 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | What a speed, speed bonus, productivity and energy use are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
 | The entities that a beacon reaches, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
 | A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
-| Questions, notes, and what stops a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes`, `facts.circuit_filters`, `facts.circuit_requests`, `facts.ignored_requests`, `facts.ground_inserters`, `facts.unsupplied_chests`, `facts.whole_rows` |
+| Questions, notes, and what stops a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes`, `facts.circuit_filters`, `facts.circuit_requests`, `facts.ground_inserters`, `facts.unsupplied_chests`, `facts.whole_rows` |
 | Shared and single-item lane warnings, research bonuses | `facts.shared_lanes`, `facts.single_item_lanes`, `facts.research_bonuses` |
 | Whether the current build's read is in, running or failed | `facts.read_state`, `facts.read_error` |
 | Statements that change nothing | `facts.unused` |
 | Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
 `entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
-`facts`, the belt statements, `has_section`, `circuit_filters`, `circuit_requests`, and `ignored_requests` are of the build as it is now.
+`facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) also read from the open build.
 
 `editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
 
@@ -62,6 +62,9 @@ Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
 | Edit | What it does |
 | --- | --- |
 | `stateEdit(numbers, patch)` | States fields of entities, their prototype and their quality |
+| `editRequestRow(number, op)` | Adds, replaces, or removes one logistic request row by place, leaving all other rows and section metadata untouched |
+| `editInfinityRow(number, op)` | Adds, replaces, or removes one infinity chest filter row by place, or toggles removal, leaving all other rows untouched |
+| `editSlotFilters(number, patch)` | Sets or removes vehicle slot filters by slot number, leaving all untouched filters and non-`=` rows untouched |
 | `stateBeltEdit(tile, patch)` | States fields of a whole belt on one tile |
 | `answerEdit(question, answer)` | Answers a question with a statement |
 | `recipeEdit(number, recipe, makes)` | States a recipe in the blueprint, and the item of a setpoint that has none. Where a circuit sets the recipe, use `stateEdit` |

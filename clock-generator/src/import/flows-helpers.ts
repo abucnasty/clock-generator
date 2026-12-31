@@ -1,3 +1,4 @@
+import { isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
@@ -406,15 +407,14 @@ export function requestsOf(chest: Extract<BuildEntity, { kind: "chest" }>, item_
     if (chest.circuit_set?.requests?.wired) return { entity_number, reason: "circuit" };
     const items = new ItemSet();
     for (const section of chest.request_filters?.sections ?? []) {
-        if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
+        if (!isActiveRequestSection(section)) continue;
         for (const row of section.filters) {
-            if (row.count <= 0) continue;
-            if (!row.item || !item_names.has(row.item) || (row.type ?? "item") !== "item"
-                || (row.comparator ?? "=") !== "=" || row.quality === "quality-unknown") {
-                return { entity_number, reason: "inexact" };
-            }
-            if (row.quality !== "normal") return { entity_number, reason: "quality", item: row.item, quality: row.quality };
-            items.add(itemRef(row.item));
+            const standing = requestRowStanding(row, section, item_names);
+            if (standing.kind === "ignored") continue;
+            if (standing.kind === "blocks") return standing.reason === "quality"
+                ? { entity_number, reason: "quality", item: standing.item, quality: standing.quality }
+                : { entity_number, reason: "inexact" };
+            items.add(standing.item);
         }
     }
     return items;

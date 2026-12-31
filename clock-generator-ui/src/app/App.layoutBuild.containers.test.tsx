@@ -614,41 +614,124 @@ it('flags wagon stated contents as unused when fed from a chest with unknown con
     });
 });
 
-it('keeps requester slot limit when only inactive requests exist and preserves inactive/zero-count requests and inexact wagon filters across edits', async () => {
+it('preserves untouched requester sections, trash_not_requested, blocking requests with per-row Remove, and wagon >=/quality-unknown filters across Undo and reload', async () => {
     const build = makeBuild([
+        // 1: requester with two active sections (iron 5, copper 50), trash_not_requested, and a blocking >= calcite row
         at('requester-chest', 1.5, -0.5, {
             request_filters: {
+                trash_not_requested: true,
                 sections: [
-                    { index: 1, active: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                    { index: 1, group: 'first', filters: [
+                        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 5 },
+                        { index: 2, name: 'calcite', quality: 'normal', comparator: '>=', count: 10 },
+                    ] },
+                    { index: 2, group: 'second', filters: [
+                        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+                    ] },
                 ],
             },
-        }), // 1: requester with only inactive section -> finite buffer
-        at('stack-inserter', 1.5, -1.5, { direction: 0 }), // 2: feeds 1 from infinity 3
-        at('infinity-chest', 1.5, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } }), // 3
-        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 4: takes from 1 into machine 5
-        at('assembling-machine-3', 1.5, 2.5), // 5
-    ], setValues([5], { recipe: 'iron-gear-wheel' }));
+        }),
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 1.5, 2.5), // 3
+        // 4: cargo wagon with bar=10, slot 1 rare iron-ore >=, slot 2 quality-unknown, slot 12 exact copper-ore (behind limit)
+        at('cargo-wagon', 12.5, 3.5, {
+            orientation: 0,
+            inventory: {
+                bar: 10,
+                filters: [
+                    { index: 1, name: 'iron-ore', quality: 'rare', comparator: '>=' },
+                    { index: 2, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+                    { index: 12, name: 'copper-ore', quality: 'normal', comparator: '=' },
+                ],
+            },
+        }),
+        at('stack-inserter', 14.5, 3.5, { direction: 12 }), // 5
+        at('assembling-machine-3', 16.5, 3.5), // 6
+    ], setValues([3], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'iron-gear-wheel' }));
 
     const now = await openBuild(build);
-    await selectEntity(now, 1);
 
-    // Inactive copper request is not shown as supplied, note is shown, and Slot limit remains editable
-    expect(chestOf(now(), 1).stated.requests).toEqual([]);
-    expect(document.querySelector('[data-ignored-requests]')).not.toBeNull();
+    // --- Case A: Requester blocking >= calcite row is shown with its own Remove (NOT hidden under ignored-requests),
+    // and removing iron-plate preserves copper-plate's section 2 (count 50, group 'second') and trash_not_requested ---
+    await selectEntity(now, 1);
+    expect(document.querySelector('[data-ignored-requests]')).toBeNull();
+    const blocking_box = document.querySelector('[data-blocking-requests]') as HTMLElement;
+    expect(blocking_box).not.toBeNull();
+    expect(blocking_box.textContent).toMatch(/Calcite/);
+    expect(blocking_box.textContent).toMatch(/comparator >=/);
+    expect(blocking_box.textContent).toMatch(/stops the clock/);
+
+    // Remove the blocking >= calcite row
+    await click(within(blocking_box).getByRole('button', { name: 'Remove' }));
+    expect(document.querySelector('[data-blocking-requests]')).toBeNull();
+
+    // Remove iron-plate (filter 1) via ChestFilterSlotSelector -> copper-plate stays in section 2 with count 50
+    await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
+    const iron_dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+    await click(within(iron_dialog).getByRole('button', { name: 'Clear slot' }));
+
+    type StoredReq = { request_filters?: { trash_not_requested?: boolean; sections?: { index?: number; group?: string; filters?: { name?: string; count?: number; comparator?: string }[] }[] } };
+    const after_rm_iron = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_rm_iron.request_filters?.trash_not_requested).toBe(true);
+    expect(after_rm_iron.request_filters?.sections?.[1]).toEqual({
+        index: 2,
+        group: 'second',
+        filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }],
+    });
+
+    // Remove copper-plate (last active request) -> keeps trash_not_requested and empty filters list, and shows Slot limit
+    await click(inSettings().getByRole('button', { name: /Filter 1: Copper plate/i }));
+    const copper_dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+    await click(within(copper_dialog).getByRole('button', { name: 'Clear slot' }));
+    const after_rm_last = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_rm_last.request_filters?.trash_not_requested).toBe(true);
+    expect(after_rm_last.request_filters?.sections?.[1]?.filters).toEqual([]);
     expect(inSettings().getByRole('spinbutton', { name: 'Slot limit' })).toBeTruthy();
 
-    // Adding an active request (stone) keeps the inactive copper section untouched in storage
-    await click(inSettings().getByRole('button', { name: 'Configure filter 1' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
-    const search = within(dialog).getByRole('textbox', { name: /Search/i });
-    await act(async () => { fireEvent.change(search, { target: { value: 'stone' } }); });
-    await click(within(dialog).getByRole('button', { name: /^Stone$/i }));
-    await click(within(dialog).getByRole('button', { name: 'Apply' }));
+    // Undo restores copper-plate with its count 50 in section 2
+    await act(async () => { now().undo(); });
+    const after_undo = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_undo.request_filters?.sections?.[1]?.filters).toEqual([
+        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+    ]);
 
-    expect(chestOf(now(), 1).stated.requests).toEqual([itemRef('stone')]);
-    expect(now().facts.ignored_requests.has(1)).toBe(true);
-    const stored_req = savedBuild().entities.find(entity => entity.entity_number === 1) as {
-        request_filters?: { sections?: { active?: boolean; filters?: { name?: string }[] }[] };
-    };
-    expect(stored_req.request_filters?.sections?.find(section => section.active === false)?.filters?.[0]?.name).toBe('copper-plate');
+    // --- Case B: Wagon behind-limit Remove preserves slot 1 (>=) and slot 2 (quality-unknown),
+    // and quality-unknown in slot 2 is not enforced against starting contents ---
+    await selectEntity(now, 4);
+    expect(document.querySelector('[data-inexact-slot-filters]')).not.toBeNull();
+    const behind_box = document.querySelector('[data-behind-limit-filters]') as HTMLElement;
+    expect(behind_box).not.toBeNull();
+    await click(within(behind_box).getByRole('button', { name: 'Remove' }));
+    expect(document.querySelector('[data-behind-limit-filters]')).toBeNull();
+
+    type StoredWagon = { inventory?: { bar?: number; filters?: { index?: number; name?: string; quality?: string; comparator?: string }[] } };
+    const after_rm_12 = savedBuild().entities.find(entity => entity.entity_number === 4) as StoredWagon;
+    expect(after_rm_12.inventory).toEqual({
+        bar: 10,
+        filters: [
+            { index: 1, name: 'iron-ore', quality: 'rare', comparator: '>=' },
+            { index: 2, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+        ],
+    });
+
+    // Adding iron-plate starting contents to slot 2 succeeds because quality-unknown filter is ignored by the engine
+    await click(inSettings().getByRole('button', { name: 'Add item' }));
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents slot' }), { target: { value: '2' } }); });
+    await pickItemField(inSettings(), 'New contents item', 'iron plate', /Iron plate/i);
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents count' }), { target: { value: '10' } }); });
+    await click(inSettings().getByRole('button', { name: 'Save item' }));
+    expect(document.querySelector('[data-contents-add-error]')).toBeNull();
+    expect(chestOf(now(), 4).stated.contents).toEqual([{ slot: 2, item: itemRef('iron-plate'), count: 10 }]);
+
+    // Reload preserves all saved edits and untouched filters byte for byte
+    const reloaded = await reloadPage();
+    const reloaded_wagon = savedBuild().entities.find(entity => entity.entity_number === 4) as StoredWagon;
+    expect(reloaded_wagon.inventory).toEqual({
+        bar: 10,
+        filters: [
+            { index: 1, name: 'iron-ore', quality: 'rare', comparator: '>=' },
+            { index: 2, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+        ],
+    });
+    expect(chestOf(reloaded(), 4).stated.contents).toEqual([{ slot: 2, item: itemRef('iron-plate'), count: 10 }]);
 });

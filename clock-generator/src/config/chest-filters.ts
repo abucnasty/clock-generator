@@ -1,0 +1,73 @@
+/**
+ * One rule for what counts in a logistic request row and a vehicle slot filter row.
+ * Shared by the blueprint import (`flows-helpers.ts`, `assemble-build.ts`) and the layout editor via `clock-generator/light`.
+ */
+import { isItemQuality, itemRef, type ItemRef } from "../data/item-ref";
+import { BLOCKED_SLOT_MARKERS } from "./slot-markers";
+
+export interface RequestSectionMeta {
+    active?: boolean;
+    multiplier?: number;
+}
+
+export interface RequestRowInput {
+    item?: string | null;
+    type?: string;
+    quality?: string;
+    comparator?: string;
+    count?: number;
+}
+
+export type RequestRowStanding =
+    | { kind: "counts"; item: ItemRef }
+    | { kind: "blocks"; reason: "inexact" }
+    | { kind: "blocks"; reason: "quality"; item: string; quality: string }
+    | { kind: "ignored" };
+
+/** Whether a logistic request section is active and counts for supply. */
+export const isActiveRequestSection = (section: RequestSectionMeta): boolean =>
+    section.active !== false && (section.multiplier ?? 1) > 0;
+
+/**
+ * Classifies one request row inside a logistic chest section: counts (normal-quality exact item),
+ * blocks (`inexact` comparator/type/unknown item/unknown quality, or non-normal `quality`), or ignored
+ * (inactive section, non-positive multiplier, or non-positive count).
+ */
+export function requestRowStanding(
+    row: RequestRowInput,
+    section: RequestSectionMeta,
+    item_names?: ReadonlySet<string>,
+): RequestRowStanding {
+    if (!isActiveRequestSection(section) || (row.count ?? 0) <= 0) return { kind: "ignored" };
+    const quality = row.quality ?? "normal";
+    if (!row.item || (item_names !== undefined && !item_names.has(row.item))
+        || (row.type ?? "item") !== "item" || (row.comparator ?? "=") !== "="
+        || quality === "quality-unknown") {
+        return { kind: "blocks", reason: "inexact" };
+    }
+    if (quality !== "normal") return { kind: "blocks", reason: "quality", item: row.item, quality };
+    return { kind: "counts", item: itemRef(row.item) };
+}
+
+export interface SlotFilterRowInput {
+    item?: string | null;
+    quality?: string;
+    comparator?: string;
+}
+
+export type SlotFilterRowStanding =
+    | { kind: "counts"; item: ItemRef }
+    | { kind: "blocks" }
+    | { kind: "ignored" };
+
+/**
+ * Classifies one vehicle inventory slot filter row: counts (exact item with known quality),
+ * blocks the slot (blocked slot marker), or ignored (non-`=` comparator, unknown quality, or invalid item).
+ */
+export function slotFilterRowStanding(row: SlotFilterRowInput): SlotFilterRowStanding {
+    if (!row.item) return { kind: "ignored" };
+    if ((BLOCKED_SLOT_MARKERS as readonly string[]).includes(row.item)) return { kind: "blocks" };
+    const quality = row.quality ?? "normal";
+    if ((row.comparator ?? "=") !== "=" || !isItemQuality(quality) || row.item.includes("/")) return { kind: "ignored" };
+    return { kind: "counts", item: itemRef(row.item, quality) };
+}

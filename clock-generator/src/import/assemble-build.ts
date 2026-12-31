@@ -3,6 +3,7 @@ import * as O from 'fp-ts/Option';
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from '../config';
 import type { OutputLines } from '../config/output-lines';
 import type { ResearchBase } from '../config/research-block';
+import { slotFilterRowStanding } from '../config/chest-filters';
 import { laneStack, MAX_BELT_STACK_SIZE } from '../config/research-values';
 import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
 import { terminalFluidProducts, unsupportedFluidRefusalOf } from '../config/setpoint-check';
@@ -38,7 +39,7 @@ import { throttlesOf } from './throttles';
 import { withSlotsBehindRedBarBlocked } from './wagon-red-bar';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { machineSpeedFields, withStatedMachineProductivity } from './machine-overrides';
 import { chestContentsField, chestsForSuggestion, frontEndSupplyOf, siloCraftingSpeedField, withInserterEnableControl, withSiloOverrides } from './entity-overrides';
@@ -356,10 +357,9 @@ export function assemble(
     // ------------------------------------------------ chests (b)
     const slotFiltersOf = (e: BuildEntity) => itemsOfFilters(ofKind(e, "vehicle")?.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
         .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
-            if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
-            const key = (row.comparator ?? "=") === "=" ? decodedItemRef(row.item!, row.quality) : undefined;
-            if (key === undefined) notes.add("filter-inexact-quality:inventory", e.entity_number);
-            return key === undefined ? [] : [{ slot: row.index, item: key }];
+            const standing = slotFilterRowStanding(row);
+            if (standing.kind === "ignored") { notes.add("filter-inexact-quality:inventory", e.entity_number); return []; }
+            return [standing.kind === "blocks" ? { slot: row.index, blocked: true } : { slot: row.index, item: standing.item }];
         });
     const chests: ChestConfig[] = kept_chests.map((c): ChestConfig => {
         const e = entity_of.get(c.entity_number)!;

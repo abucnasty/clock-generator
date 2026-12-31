@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FocusEvent } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { ChestType, type ItemRef } from 'clock-generator/light';
+import { ChestType, isItemQuality, itemRef } from 'clock-generator/light';
 import { ChestFilterSlotSelector } from '@/components/fields/ChestFilterSlotSelector';
 import { ContainerFilterGrid } from '@/components/fields/ContainerFilterGrid';
 import { EntityTypeField } from '@/components/fields/EntityFields';
@@ -10,7 +10,7 @@ import { GameName } from '@/controls/GameName';
 import { NumberField } from '@/controls/NumberField';
 import { QualityField } from '@/controls/QualityBadge';
 import { useConfigurationState } from '@/features/configuration';
-import { useGameNames } from '@/hooks/useGameNames';
+import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { sharedDrillSlotsRows, sharedItemSlotsRows } from '@/utils/advisory';
 import {
     isBufferChest,
@@ -25,6 +25,14 @@ import { useBuildEditor } from '../editorPart';
 import { EntityIcon } from '../EntityIcon';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { RowEntityLink } from '../machines/MachineEntityLink';
+import {
+    chestInfinityRowsOf,
+    chestRequestRowsOf,
+    chestSlotFilterRowsOf,
+    editInfinityRow,
+    editRequestRow,
+    editSlotFilters,
+} from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { stateEdit } from '../model/statements';
@@ -32,10 +40,11 @@ import { UsedForTheClock } from '../OverrideField';
 import { useCalculatedRow } from '../useCalculatedRow';
 import { useTypedStep } from '../useTypedStep';
 import {
+    blockingRequestDetails,
     canSwitchToRequester,
     chestRowOf,
     containerCategoryOf,
-    fromGridSlotFilters,
+    diffSlotFilters,
     isSlotVehicleCategory,
     nonCountedSlotFiltersOf,
     parseDecimalNumber,
@@ -402,8 +411,9 @@ export function ContainerGeneralTab({ entity }: { entity: EditorEntity }) {
 }
 
 function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
-    const { edit, edit_data, facts, view } = useBuildEditor();
+    const { build, edit, edit_data, facts, view } = useBuildEditor();
     const { item_names_composite } = useConfigurationState();
+    const stack_sizes = useItemStackSizes();
     const disabled = view === 'diagram';
     const category = containerCategoryOf(entity.prototype);
     const row = chestRowOf(entity, facts);
@@ -411,13 +421,29 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
     const is_circuit_requests = facts.circuit_requests.has(entity.entity_number);
-    const has_ignored_requests = facts.ignored_requests.has(entity.entity_number);
-    const has_inexact_slot_filters = facts.notes.some(
-        note => note.code === 'filter-inexact-quality:inventory' && note.entity_number === entity.entity_number,
+    const known_items = useMemo(() => {
+        const names = Object.keys(stack_sizes);
+        return names.length > 0 ? new Set(names) : undefined;
+    }, [stack_sizes]);
+
+    const request_rows = useMemo(
+        () => category === 'requester' ? chestRequestRowsOf(build, entity.entity_number, known_items) : null,
+        [category, build, entity.entity_number, known_items],
+    );
+    const infinity_rows = useMemo(
+        () => category === 'infinity' ? chestInfinityRowsOf(build, entity.entity_number) : null,
+        [category, build, entity.entity_number],
+    );
+    const slot_filter_rows = useMemo(
+        () => isSlotVehicleCategory(category) ? chestSlotFilterRowsOf(build, entity.entity_number) : null,
+        [category, build, entity.entity_number],
     );
 
     const inferred_buffer_item = row !== null && isBufferChest(row) ? row.item_filter : null;
-    const grid_chest = useMemo(() => isSlotVehicleCategory(category) ? slotContainerForGrid(entity) : null, [category, entity]);
+    const grid_chest = useMemo(
+        () => slot_filter_rows !== null ? slotContainerForGrid(entity, slot_filter_rows.counted) : null,
+        [entity, slot_filter_rows],
+    );
     const non_counted_filters = useMemo(
         () => isSlotVehicleCategory(category) ? nonCountedSlotFiltersOf(entity, max_slots) : { outside: [], behind_limit: [] },
         [category, entity, max_slots],
@@ -427,19 +453,11 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
         id: entity.id ?? 0,
         _uuid: entity.key,
         type: ChestType.INFINITY_CHEST,
-        item_filter: (entity.stated.infinity?.stock ?? []).map(({ item, count }) => ({ item_name: item, request_count: count })),
-        remove_unfiltered_items: entity.stated.infinity?.remove_unfiltered_items === true,
-    }), [entity.id, entity.key, entity.stated.infinity]);
-
-    const updateInfinity = (stock: readonly { item: ItemRef; count: number }[], remove_unfiltered_items: boolean) => {
-        const next = stock.length === 0 && !remove_unfiltered_items ? undefined : { stock, remove_unfiltered_items };
-        edit(stateEdit([entity.entity_number], { infinity: next }));
-    };
+        item_filter: (infinity_rows?.rows ?? []).map(({ item, count }) => ({ item_name: item, request_count: count })),
+        remove_unfiltered_items: infinity_rows?.remove_unfiltered_items === true,
+    }), [entity.id, entity.key, infinity_rows]);
 
     const requests = entity.stated.requests ?? [];
-    const updateRequests = (next: readonly ItemRef[]) => {
-        edit(stateEdit([entity.entity_number], { requests: next.length === 0 && !has_ignored_requests ? undefined : next }));
-    };
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
@@ -477,7 +495,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             </Box>
         </>}
 
-        {category === 'requester' && <>
+        {category === 'requester' && request_rows !== null && <>
             <Box sx={{ display: 'grid', gap: 0.75 }}>
                 <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Requested items</Typography>
                 {is_circuit_requests ? (
@@ -487,53 +505,88 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                 ) : <>
                     <ChestFilterSlotSelector
                         group_aria_label="Requested items"
-                        filters={requests.map(item => ({ item_name: item, quantity: 1 }))}
+                        filters={request_rows.counted.map(({ item }) => ({ item_name: item, quantity: 1 }))}
                         item_names={item_names_composite}
                         max_slots={20}
                         can_add_more
                         show_quantity={false}
                         onFilterChange={(slot, filter) => {
                             if (filter.item_name === null) return;
-                            const next = [...requests];
-                            next[slot] = filter.item_name;
-                            updateRequests(next);
+                            const existing = request_rows.counted[slot];
+                            edit(editRequestRow(
+                                entity.entity_number,
+                                existing !== undefined
+                                    ? { kind: 'replace', place: existing.place, item: filter.item_name }
+                                    : { kind: 'add', item: filter.item_name },
+                            ));
                         }}
-                        onRemoveFilter={slot => updateRequests(requests.filter((_, at) => at !== slot))}
+                        onRemoveFilter={slot => {
+                            const existing = request_rows.counted[slot];
+                            if (existing !== undefined) edit(editRequestRow(entity.entity_number, { kind: 'remove', place: existing.place }));
+                        }}
                     />
                     <Typography variant="caption" color="textSecondary">
-                        {requests.length === 0
+                        {request_rows.counted.length === 0 && request_rows.blocking.length === 0
                             ? 'No active requested items. With incoming inserters, this chest acts as a finite buffer.'
                             : 'Active requested items are treated as always available.'}
                     </Typography>
-                    {has_ignored_requests && <Typography data-ignored-requests="" variant="caption" color="textSecondary">
+                    {request_rows.blocking.length > 0 && <Box data-blocking-requests="" sx={{ ...CARD_SX, borderColor: 'error.main', display: 'grid', gap: 0.75 }}>
+                        <Typography variant="caption" sx={{ color: 'error.light', fontWeight: 600 }}>
+                            Blocking requests stop the clock:
+                        </Typography>
+                        {request_rows.blocking.map(entry => {
+                            const { detail, reason } = blockingRequestDetails(entry);
+                            const key = `${entry.place.section}:${entry.place.row}`;
+                            return <Box key={key} data-blocking-request={key} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                        {entry.item !== null
+                                            ? <GameName id={itemRef(entry.item, isItemQuality(entry.quality) ? entry.quality : 'normal')} icon_size={16} with_quality_pip />
+                                            : 'Empty filter'}{' '}
+                                        ({detail})
+                                    </Typography>
+                                    <Typography variant="caption" color="textSecondary">{reason}</Typography>
+                                </Box>
+                                <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none', flexShrink: 0 }}
+                                    onClick={() => edit(editRequestRow(entity.entity_number, { kind: 'remove', place: entry.place }))}>
+                                    Remove
+                                </Button>
+                            </Box>;
+                        })}
+                    </Box>}
+                    {request_rows.has_ignored && <Typography data-ignored-requests="" variant="caption" color="textSecondary">
                         Inactive sections or zero-count requests from the blueprint are not counted and stay untouched.
                     </Typography>}
                 </>}
             </Box>
-            {requests.length === 0 && !unused.slot_limit && <SlotLimitField entity={entity} max_slots={max_slots} />}
+            {request_rows.counted.length === 0 && request_rows.blocking.length === 0 && !unused.slot_limit && <SlotLimitField entity={entity} max_slots={max_slots} />}
         </>}
 
-        {category === 'infinity' && <Box sx={{ display: 'grid', gap: 0.75 }}>
+        {category === 'infinity' && infinity_rows !== null && <Box sx={{ display: 'grid', gap: 0.75 }}>
             <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Infinity filters</Typography>
             <InfinityChestSettings
                 chest={infinity_form_chest}
-                onChange={enabled => updateInfinity(entity.stated.infinity?.stock ?? [], enabled)}>
+                onChange={enabled => edit(editInfinityRow(entity.entity_number, { kind: 'set_remove_unfiltered', value: enabled }))}>
                 <ChestFilterSlotSelector
                     group_aria_label="Infinity chest filters"
-                    filters={(entity.stated.infinity?.stock ?? []).map(({ item, count }) => ({ item_name: item, quantity: count }))}
+                    filters={infinity_rows.rows.map(({ item, count }) => ({ item_name: item, quantity: count }))}
                     item_names={item_names_composite}
                     max_slots={10}
                     quantity_label="Stock to maintain"
                     can_add_more
                     onFilterChange={(slot, filter) => {
                         if (filter.item_name === null) return;
-                        const stock = [...(entity.stated.infinity?.stock ?? [])];
-                        stock[slot] = { item: filter.item_name, count: filter.quantity };
-                        updateInfinity(stock, entity.stated.infinity?.remove_unfiltered_items === true);
+                        const existing = infinity_rows.rows[slot];
+                        edit(editInfinityRow(
+                            entity.entity_number,
+                            existing !== undefined
+                                ? { kind: 'replace', row: existing.row, item: filter.item_name, count: filter.quantity }
+                                : { kind: 'add', item: filter.item_name, count: filter.quantity },
+                        ));
                     }}
                     onRemoveFilter={slot => {
-                        const stock = (entity.stated.infinity?.stock ?? []).filter((_, at) => at !== slot);
-                        updateInfinity(stock, entity.stated.infinity?.remove_unfiltered_items === true);
+                        const existing = infinity_rows.rows[slot];
+                        if (existing !== undefined) edit(editInfinityRow(entity.entity_number, { kind: 'remove', row: existing.row }));
                     }}
                 />
             </InfinityChestSettings>
@@ -542,7 +595,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             </Typography>
         </Box>}
 
-        {isSlotVehicleCategory(category) && grid_chest !== null && <>
+        {isSlotVehicleCategory(category) && grid_chest !== null && slot_filter_rows !== null && <>
             {category === 'cargo-wagon' && <SlotLimitField entity={entity} max_slots={max_slots} label="Slot limit (red bar)" />}
             <SharedSlotsWarning entity={entity} />
             <ContainerFilterGrid
@@ -550,10 +603,13 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                 item_names={item_names_composite}
                 slot_count={max_slots ?? undefined}
                 slot_limit={category === 'cargo-wagon' ? entity.stated.slot_limit : undefined}
-                onChange={next => edit(stateEdit([entity.entity_number], { slot_filters: fromGridSlotFilters(next) }))}
+                onChange={next => {
+                    const patch = diffSlotFilters(slot_filter_rows.counted, next);
+                    if (patch.set.length > 0 || patch.remove.length > 0) edit(editSlotFilters(entity.entity_number, patch));
+                }}
             />
-            {has_inexact_slot_filters && <Typography data-inexact-slot-filters="" variant="caption" color="textSecondary">
-                Slots with inexact quality filters from the blueprint are not counted and stay untouched.
+            {slot_filter_rows.has_ignored && <Typography data-inexact-slot-filters="" variant="caption" color="textSecondary">
+                Slots with non-equality or unknown-quality filters from the blueprint are not counted and stay untouched.
             </Typography>}
             {non_counted_filters.behind_limit.length > 0 && <Box data-behind-limit-filters="" sx={{ ...CARD_SX, display: 'grid', gap: 0.5 }}>
                 <Typography variant="caption" color="textSecondary">
@@ -565,10 +621,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                             Slot {filter.slot}: <GameName id={shownSlotFilter({ slot: filter.slot, item: filter.item })} icon_size={16} />
                         </Typography>
                         <Button size="small" color="inherit" disabled={disabled} sx={{ textTransform: 'none', py: 0 }}
-                            onClick={() => {
-                                const kept = (entity.stated.slot_filters ?? []).filter(entry => entry.slot !== filter.slot);
-                                edit(stateEdit([entity.entity_number], { slot_filters: kept.length === 0 ? undefined : kept }));
-                            }}>
+                            onClick={() => edit(editSlotFilters(entity.entity_number, { remove: [filter.slot] }))}>
                             Remove
                         </Button>
                     </Box>

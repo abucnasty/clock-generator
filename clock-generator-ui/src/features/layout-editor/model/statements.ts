@@ -1,4 +1,4 @@
-import { BLOCKED_SLOT_MARKERS, editInOneStep, setEntityAdditions, setModules, setValues, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import { editInOneStep, isActiveRequestSection, itemRef, requestRowStanding, setEntityAdditions, setModules, setValues, slotFilterRowStanding, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import type { EnableControlOverrideConfig, LayoutBuild } from 'clock-generator/browser';
 import { modulesOf, type PicturedRecord } from '@/utils/layoutEntityDetails';
 import { entityKindOf } from '@/utils/layoutSizes';
@@ -118,25 +118,11 @@ const inBlueprint = <Name extends 'filter_mode' | 'override_stack_size'>(name: N
     write: (value: unknown): Change => ({ values: { [name]: value } }),
 });
 
-/** Whether a logistic request section is active and counts for supply (mirrors `requestsOf` in the engine). */
-const isActiveRequestSection = (section: RequestSection): boolean =>
-    section.active !== false && (section.multiplier ?? 1) > 0;
+const isCountedRequestRow = (row: ItemRow, section: RequestSection): boolean =>
+    requestRowStanding({ item: row.name, type: row.type, quality: row.quality, comparator: row.comparator, count: row.count }, section).kind === 'counts';
 
-/** Whether a single request row counts as an active item request (mirrors `requestsOf` in the engine). */
-const isCountedRequestRow = (row: ItemRow): boolean =>
-    typeof row.name === 'string' && (row.count ?? 0) > 0 && (row.type ?? 'item') === 'item' && (row.comparator ?? '=') === '=';
-
-/** Whether a vehicle inventory filter row counts as an equality filter or slot block (mirrors `assemble-build.ts`). */
 const isCountedSlotFilter = (row: ItemRow): boolean =>
-    typeof row.name === 'string' && ((BLOCKED_SLOT_MARKERS as readonly string[]).includes(row.name) || (row.comparator ?? '=') === '=');
-
-/** True when a record holds inactive sections or zero-count/non-equality request rows that are preserved untouched. */
-export function hasIgnoredRequests(record: StatedRecord): boolean {
-    const sections = record.request_filters?.sections ?? [];
-    return sections.some(section =>
-        !isActiveRequestSection(section) || (section.filters ?? []).some(row => !isCountedRequestRow(row)),
-    );
-}
+    slotFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator }).kind !== 'ignored';
 
 /** Updates only active counted request rows while keeping inactive sections, zero-count rows, and untouched metadata intact. */
 function writeRequestFilters(value: readonly ItemRef[] | undefined, record: StatedRecord): Change {
@@ -149,7 +135,7 @@ function writeRequestFilters(value: readonly ItemRef[] | undefined, record: Stat
         if (first_active_at === -1) first_active_at = section_index;
         const next_filters: ItemRow[] = [];
         for (const row of section.filters ?? []) {
-            if (!isCountedRequestRow(row)) {
+            if (!isCountedRequestRow(row, section)) {
                 next_filters.push(row);
                 continue;
             }
@@ -242,7 +228,12 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
             if (key === null) return undefined;
             const filters = record[key]?.filters;
             if (filters === undefined) return undefined;
-            return filters.filter(isCountedSlotFilter).flatMap(row => itemOf(row).map(item => ({ slot: row.index ?? 0, item })));
+            return filters.flatMap(row => {
+                const standing = slotFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
+                if (standing.kind === 'ignored') return [];
+                const item = standing.kind === 'blocks' ? itemRef(row.name!) : standing.item;
+                return [{ slot: row.index ?? 0, item }];
+            });
         },
         write: writeSlotFilters,
     },
@@ -257,7 +248,14 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     },
     requests: {
         read: ({ request_filters }) => request_filters === undefined ? undefined
-            : (request_filters.sections ?? []).filter(isActiveRequestSection).flatMap(({ filters }) => (filters ?? []).filter(isCountedRequestRow)).flatMap(itemOf),
+            : (request_filters.sections ?? []).flatMap(section =>
+                (section.filters ?? []).flatMap(row => {
+                    const standing = requestRowStanding({ item: row.name, type: row.type, quality: row.quality, comparator: row.comparator, count: row.count }, section);
+                    if (standing.kind === 'counts') return [standing.item];
+                    if (standing.kind === 'blocks' && standing.reason === 'quality') return [itemRef(standing.item, standing.quality as ItemQuality)];
+                    return [];
+                }),
+            ),
         write: writeRequestFilters,
     },
     contents: beside('contents'),
