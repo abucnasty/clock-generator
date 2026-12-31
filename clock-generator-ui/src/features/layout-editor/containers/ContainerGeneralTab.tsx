@@ -41,6 +41,7 @@ import { useCalculatedRow } from '../useCalculatedRow';
 import { useTypedStep } from '../useTypedStep';
 import {
     blockingRequestDetails,
+    canSwitchToInfinity,
     canSwitchToRequester,
     chestRowOf,
     containerCategoryOf,
@@ -51,7 +52,7 @@ import {
     parseWholeNumber,
     prototypeSlotCountOf,
     slotContainerForGrid,
-    SWITCHABLE_CHEST_PROTOTYPES,
+    switchableChestTypesOf,
     SWITCHABLE_VEHICLE_PROTOTYPES,
     unusedChestFieldsOf,
     type ChestEntity,
@@ -73,9 +74,9 @@ function UnusedCard({ field, label, onRemove, disabled }: { field: string; label
     </Box>;
 }
 
-/** Prototype (editable for chests and cars/tanks, read-only for cargo wagon and rocket silo) + Quality. */
+/** Prototype (editable for same-parity chests and cars/tanks, read-only for cargo wagon, rocket silo, and fixed-size chests) + Quality. */
 function ContainerIdentity({ entity, unknown_quality }: { entity: ChestEntity; unknown_quality: string | null }) {
-    const { edit } = useBuildEditor();
+    const { edit, edit_data } = useBuildEditor();
     const { iconLabel } = useGameNames();
     const category = containerCategoryOf(entity.prototype);
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
@@ -87,35 +88,39 @@ function ContainerIdentity({ entity, unknown_quality }: { entity: ChestEntity; u
             return SWITCHABLE_VEHICLE_PROTOTYPES.map(value => ({ value }));
         }
         if (category === 'cargo-wagon' || category === 'rocket-silo') return null;
-        const list = SWITCHABLE_CHEST_PROTOTYPES.includes(entity.prototype)
-            ? SWITCHABLE_CHEST_PROTOTYPES
-            : [entity.prototype, ...SWITCHABLE_CHEST_PROTOTYPES];
-        return list.map(value => ({ value }));
-    }, [category, entity.prototype]);
+        const list = switchableChestTypesOf(entity.prototype, edit_data);
+        return list === null ? null : list.map(value => ({ value }));
+    }, [category, entity.prototype, edit_data]);
+    const fixed_chest_size = type_options === null && category !== 'cargo-wagon' && category !== 'rocket-silo';
 
-    return <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.45fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
-        {type_options !== null ? (
-            <EntityTypeField
-                label="Type"
-                value={entity.prototype}
-                options={type_options}
-                nameOf={iconLabel}
-                input_aria_label="Type"
-                onChange={next => edit(stateEdit([entity.entity_number], { prototype: next }))}
+    return <Box sx={{ display: 'grid', gap: 0.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.45fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
+            {type_options !== null ? (
+                <EntityTypeField
+                    label="Type"
+                    value={entity.prototype}
+                    options={type_options}
+                    nameOf={iconLabel}
+                    input_aria_label="Type"
+                    onChange={next => edit(stateEdit([entity.entity_number], { prototype: next }))}
+                />
+            ) : (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, fontSize: 14, minHeight: 40 }}>
+                    <EntityIcon entity={entity} size={28} itself />
+                    <span>{iconLabel(entity.prototype)}</span>
+                </Box>
+            )}
+            <QualityField
+                label="Quality"
+                value={quality}
+                placeholder={unknown_quality ?? undefined}
+                input_aria_label="Quality"
+                onChange={next => edit(stateEdit([entity.entity_number], { quality: next }))}
             />
-        ) : (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, fontSize: 14, minHeight: 40 }}>
-                <EntityIcon entity={entity} size={28} itself />
-                <span>{iconLabel(entity.prototype)}</span>
-            </Box>
-        )}
-        <QualityField
-            label="Quality"
-            value={quality}
-            placeholder={unknown_quality ?? undefined}
-            input_aria_label="Quality"
-            onChange={next => edit(stateEdit([entity.entity_number], { quality: next }))}
-        />
+        </Box>
+        {fixed_chest_size && <Typography data-fixed-chest-type="" variant="caption" color="textSecondary">
+            To use a chest of another size, delete this one and place a new one.
+        </Typography>}
     </Box>;
 }
 
@@ -470,15 +475,19 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
 
     const requests = entity.stated.requests ?? [];
     const non_normal_inferred = inferred_buffer_item !== null && inferred_buffer_item.quality !== 'normal';
+    const can_requester = canSwitchToRequester(entity.prototype, edit_data);
+    const can_infinity = canSwitchToInfinity(entity.prototype, edit_data);
     const unsupplied_text = is_loader_fed
-        ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+        ? (can_infinity
+            ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+            : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')
         : category === 'requester'
             ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
             : category === 'infinity'
                 ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
-                : canSwitchToRequester(entity.prototype) && !non_normal_inferred
+                : can_requester && !non_normal_inferred
                     ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
-                    : canSwitchToRequester(entity.prototype) && non_normal_inferred
+                    : can_requester && non_normal_inferred
                         ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
                         : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
 

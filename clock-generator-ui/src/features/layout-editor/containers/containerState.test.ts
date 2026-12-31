@@ -4,13 +4,18 @@ import type { FactorioData } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import type { BuildFacts } from '../model/facts';
+import { hasSameFootprintParity } from '../model/prototypeParity';
 import {
+    canSwitchToInfinity,
+    canSwitchToRequester,
     containerCategoryOf,
     nextAvailableVehicleSlot,
     nonCountedSlotFiltersOf,
     parseDecimalNumber,
     parseWholeNumber,
     prototypeSlotCountOf,
+    switchableChestTypesOf,
+    SWITCHABLE_CHEST_PROTOTYPES,
     unusedChestFieldsOf,
     vehicleContentProblem,
     type ChestEntity,
@@ -174,5 +179,34 @@ describe('unusedChestFieldsOf and number parsers', () => {
         expect(parseDecimalNumber('0', 0, true)).toMatchObject({ kind: 'invalid' });
         expect(parseDecimalNumber('0', 0, false)).toEqual({ kind: 'valid', value: 0 });
         expect(parseDecimalNumber('1.5', 0, true)).toEqual({ kind: 'valid', value: 1.5 });
+    });
+});
+
+describe('hasSameFootprintParity and switchableChestTypesOf', () => {
+    it('matches only prototypes whose tile width and height share odd/even parity in edit_data', () => {
+        expect(hasSameFootprintParity('electric-mining-drill', 'big-mining-drill', edit_data)).toBe(true);
+        expect(hasSameFootprintParity('big-mining-drill', 'electric-mining-drill', edit_data)).toBe(true);
+        expect(hasSameFootprintParity('burner-mining-drill', 'electric-mining-drill', edit_data)).toBe(false);
+        expect(hasSameFootprintParity('burner-mining-drill', 'big-mining-drill', edit_data)).toBe(false);
+        expect(hasSameFootprintParity('electric-mining-drill', 'burner-mining-drill', edit_data)).toBe(false);
+        expect(hasSameFootprintParity('burner-mining-drill', 'burner-mining-drill', edit_data)).toBe(true);
+        expect(hasSameFootprintParity('electric-mining-drill', 'big-mining-drill', null)).toBe(false);
+        expect(hasSameFootprintParity('mod-drill', 'electric-mining-drill', edit_data)).toBe(false);
+    });
+
+    it('offers all 1x1 chests for 1x1/3x3 chests and none for even-sized or mixed-parity chests', () => {
+        expect(switchableChestTypesOf('steel-chest', edit_data)).toEqual(SWITCHABLE_CHEST_PROTOTYPES);
+        expect(switchableChestTypesOf('crash-site-spaceship-wreck-big-2', edit_data)).toEqual([
+            'crash-site-spaceship-wreck-big-2',
+            ...SWITCHABLE_CHEST_PROTOTYPES,
+        ]);
+        expect(switchableChestTypesOf('crash-site-spaceship', edit_data)).toBeNull();
+        expect(switchableChestTypesOf('crash-site-spaceship-wreck-big-1', edit_data)).toBeNull();
+        expect(switchableChestTypesOf('mod-chest', edit_data)).toBeNull();
+        expect(canSwitchToRequester('steel-chest', edit_data)).toBe(true);
+        expect(canSwitchToRequester('crash-site-spaceship', edit_data)).toBe(false);
+        expect(canSwitchToInfinity('steel-chest', edit_data)).toBe(true);
+        expect(canSwitchToInfinity('cargo-wagon', edit_data)).toBe(false);
+        expect(canSwitchToInfinity('crash-site-spaceship', edit_data)).toBe(false);
     });
 });

@@ -17,10 +17,12 @@ import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
+import { EntityIcon } from '../EntityIcon';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
+import { hasSameFootprintParity } from '../model/prototypeParity';
 import { stateEdit } from '../model/statements';
 import { UsedForTheClock } from '../OverrideField';
 import { useCalculatedRow } from '../useCalculatedRow';
@@ -296,7 +298,7 @@ export function DrillGeneralTab({ entity }: { entity: EditorEntity }) {
 }
 
 function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
-    const { build, edit, facts, view } = useBuildEditor();
+    const { build, edit, edit_data, facts, view } = useBuildEditor();
     const { mined_item_names } = useConfigurationState();
     const { itemLabel } = useGameNames();
     const calculated = useCalculatedRow(entity);
@@ -305,12 +307,13 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const unused = unusedDrillFieldsOf(entity, facts);
     const raw_display = useMemo(() => rawRecordDisplayOf(build, entity.entity_number), [build, entity.entity_number]);
 
-    const drill_options = useMemo(
-        () => DRILL_TYPES.some(option => option.value === entity.prototype)
-            ? DRILL_TYPES
-            : [{ value: entity.prototype, label: entityTypeLabel(entity.prototype, itemLabel) }, ...DRILL_TYPES],
-        [entity.prototype, itemLabel],
-    );
+    const drill_options = useMemo(() => {
+        const matching = DRILL_TYPES.filter(option => hasSameFootprintParity(entity.prototype, option.value, edit_data));
+        return matching.some(option => option.value === entity.prototype)
+            ? matching
+            : [{ value: entity.prototype, label: entityTypeLabel(entity.prototype, itemLabel) }, ...matching];
+    }, [entity.prototype, edit_data, itemLabel]);
+    const can_change_type = drill_options.length > 1;
 
     const shown_ore = entity.stated.ore ?? row?.mined_item_name ?? null;
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
@@ -321,22 +324,34 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
-            <EntityTypeField
-                label="Drill type"
-                value={entity.prototype}
-                options={drill_options}
-                nameOf={value => entityTypeLabel(value, itemLabel)}
-                input_aria_label="Drill type"
-                onChange={next => edit(stateEdit([entity.entity_number], { prototype: next }))}
-            />
-            <QualityField
-                label="Quality"
-                value={quality}
-                placeholder={raw_display.unknown_quality ?? undefined}
-                input_aria_label="Quality"
-                onChange={next => edit(stateEdit([entity.entity_number], { quality: next }))}
-            />
+        <Box sx={{ display: 'grid', gap: 0.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
+                {can_change_type ? (
+                    <EntityTypeField
+                        label="Drill type"
+                        value={entity.prototype}
+                        options={drill_options}
+                        nameOf={value => entityTypeLabel(value, itemLabel)}
+                        input_aria_label="Drill type"
+                        onChange={next => edit(stateEdit([entity.entity_number], { prototype: next }))}
+                    />
+                ) : (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, fontSize: 14, minHeight: 40 }}>
+                        <EntityIcon entity={entity} size={28} itself />
+                        <span>{entityTypeLabel(entity.prototype, itemLabel)}</span>
+                    </Box>
+                )}
+                <QualityField
+                    label="Quality"
+                    value={quality}
+                    placeholder={raw_display.unknown_quality ?? undefined}
+                    input_aria_label="Quality"
+                    onChange={next => edit(stateEdit([entity.entity_number], { quality: next }))}
+                />
+            </Box>
+            {!can_change_type && <Typography data-fixed-drill-type="" variant="caption" color="textSecondary">
+                To use a drill of another size, delete this one and place a new one.
+            </Typography>}
         </Box>
 
         <Box sx={{ display: 'grid', gap: 0.5 }}>

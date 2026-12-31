@@ -6,6 +6,7 @@ import { entityKindOf } from '@/utils/layoutSizes';
 import type { BlockingRequestRow, CountedSlotFilterRow } from '../model/chestFilters';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { hasSameFootprintParity } from '../model/prototypeParity';
 
 export type ChestEntity = EntityOf<'chest'>;
 export type VehicleContentRow = { slot: number; item: ItemRef; count: number };
@@ -335,6 +336,22 @@ export function chestConnectionsOf(
     return { incoming_inserters, incoming_drills, incoming_machines, outgoing_inserters };
 }
 
-/** True when a chest prototype is a plain/logistic container that can be switched to `requester-chest`. */
-export const canSwitchToRequester = (prototype: string): boolean =>
-    entityKindOf(prototype) === 'chest' && prototype !== 'requester-chest' && prototype !== 'infinity-chest';
+/** Chest prototypes that share tile width and height parity with `prototype` in `edit_data`, or `null` if only one exists. */
+export function switchableChestTypesOf(prototype: string, edit_data: EditData | null): readonly string[] | null {
+    const matching = SWITCHABLE_CHEST_PROTOTYPES.filter(option => hasSameFootprintParity(prototype, option, edit_data));
+    const list = matching.includes(prototype) ? matching : [prototype, ...matching];
+    return list.length > 1 ? list : null;
+}
+
+/** True when a chest prototype can be switched to `requester-chest` while staying grid-aligned. */
+export const canSwitchToRequester = (prototype: string, edit_data: EditData | null): boolean =>
+    entityKindOf(prototype) === 'chest'
+    && prototype !== 'requester-chest'
+    && prototype !== 'infinity-chest'
+    && hasSameFootprintParity(prototype, 'requester-chest', edit_data);
+
+/** True when a chest prototype can be switched to `infinity-chest` while staying grid-aligned. */
+export const canSwitchToInfinity = (prototype: string, edit_data: EditData | null): boolean =>
+    entityKindOf(prototype) === 'chest'
+    && prototype !== 'infinity-chest'
+    && hasSameFootprintParity(prototype, 'infinity-chest', edit_data);

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, setEntityAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { isBlockingQuestion, itemRef, placeEntities, setEntityAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -72,6 +72,11 @@ const inSettings = () => within(document.getElementById('layout-settings')!);
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
 const clickView = (label: 'Layout' | 'List' | 'Diagram') => click(within(screen.getByRole('group', { name: 'How the build is shown' })).getByRole('button', { name: label }));
 const savedBuild = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
+const savedEntity = (entity_number: number) => {
+    const found = savedBuild().entities.find(entity => entity.entity_number === entity_number);
+    if (found === undefined) throw new Error(`missing saved entity ${entity_number}`);
+    return found as Record<string, unknown>;
+};
 
 function chestOf(editor: Editor, number: number) {
     const entity = editor.entityOf(number);
@@ -134,6 +139,15 @@ async function chooseSelectOption(scope: ReturnType<typeof within>, label: strin
     await act(async () => { fireEvent.mouseDown(combobox); });
     const listbox = await screen.findByRole('listbox');
     await click(within(listbox).getByRole('option', { name: option_text }));
+}
+
+async function selectOptionNames(scope: ReturnType<typeof within>, label: string): Promise<string[]> {
+    const combobox = scope.getByRole('combobox', { name: label });
+    await act(async () => { fireEvent.mouseDown(combobox); });
+    const listbox = await screen.findByRole('listbox');
+    const names = within(listbox).getAllByRole('option').map(option => option.textContent?.trim() ?? '');
+    await act(async () => { fireEvent.keyDown(listbox, { key: 'Escape' }); });
+    return names;
 }
 
 async function pickItemField(scope: ReturnType<typeof within>, label: string | RegExp, query: string, button_name: RegExp) {
@@ -1091,14 +1105,22 @@ function readSnapshot(): ReadSnapshot {
         + (build.silo_blockers?.length ?? 0)
         + (build.paste_causes?.length ?? 0)
         + (build.stated_contradictions?.length ?? 0)
-        + questions.filter(q => q.kind === 'belt-addition' || ('blocks' in q && Boolean(q.blocks))).length;
+        + questions.filter(q => q.kind === 'belt-addition' || isBlockingQuestion(q)).length;
     const silo_contents_refusal = (config?.chests ?? []).some(c => c.type === 'rocket-silo' && 'contents' in c && c.contents !== undefined);
     return { blockers, config_null: config === null, silo_contents_refusal };
 }
 
+type CheckEdit = (
+    label: string,
+    verify: (record: Record<string, unknown>) => void,
+    expected_notice?: RegExp,
+    notice_scope?: 'settings' | 'document',
+) => Promise<void>;
+
 /**
- * Whole-panel edit table: runs every edit each container or drill panel permits through the real read and checks that
- * no edit introduces an unannounced blocker or config refusal (any new blocker/refusal must be named at that entity).
+ * Whole-panel edit table: runs every edit each container or drill panel permits through the real read, verifies the
+ * saved record actually changed as expected (or stayed unchanged with a reason when refused), and checks that no edit
+ * introduces an unannounced blocker or config refusal.
  */
 it.each([
     {
@@ -1115,37 +1137,54 @@ it.each([
             ], setValues([5], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 3 };
         },
-        steps: async (now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             const slot_input = inSettings().getByRole('spinbutton', { name: 'Slot limit' });
             await act(async () => { fireEvent.change(slot_input, { target: { value: '12' } }); });
-            await check('slot_limit -> 12');
+            await check('slot_limit -> 12', r => expect(r.bar).toBe(12));
             await act(async () => { fireEvent.change(slot_input, { target: { value: '0' } }); });
-            await check('slot_limit -> 0', /0 slots open/);
+            await check('slot_limit -> 0', r => expect(r.bar).toBe(0), /0 slots open/);
             await click(inSettings().getByRole('button', { name: /Use all 48 slots/i }));
-            await check('slot_limit -> unset');
-            await chooseSelectOption(inSettings(), 'Type', /Iron chest/);
-            await check('type -> iron-chest');
-            await chooseSelectOption(inSettings(), 'Type', /Buffer chest/);
-            await check('type -> buffer-chest');
-            await chooseSelectOption(inSettings(), 'Type', /Requester chest/);
-            await check('type -> requester-chest (0 requests, incoming feed acts as buffer)');
+            await check('slot_limit -> unset', r => expect(r.bar).toBeUndefined());
+            // Every offered chest Type in SWITCHABLE_CHEST_PROTOTYPES succeeds in clear space
+            for (const [label, prototype] of [
+                [/Wooden chest/, 'wooden-chest'],
+                [/Iron chest/, 'iron-chest'],
+                [/Passive provider chest/, 'passive-provider-chest'],
+                [/Active provider chest/, 'active-provider-chest'],
+                [/Storage chest/, 'storage-chest'],
+                [/Buffer chest/, 'buffer-chest'],
+                [/Requester chest/, 'requester-chest'],
+            ] as const) {
+                await chooseSelectOption(inSettings(), 'Type', label);
+                await check(`type -> ${prototype}`, r => expect(r.prototype).toBe(prototype));
+            }
             // Adding a request on a requester chest that has an incoming feed blocks the clock, named right on the entity
             await click(inSettings().getByRole('button', { name: 'Configure filter 1' }));
             const req_d = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
             await act(async () => { fireEvent.change(within(req_d).getByRole('textbox', { name: 'Search items' }), { target: { value: 'iron plate' } }); });
             await click(within(req_d).getByRole('button', { name: /^Iron plate$/i }));
             await click(within(req_d).getByRole('button', { name: 'Apply' }));
-            await check('add request with incoming feed', /items also go into this chest/i);
+            await check('add request with incoming feed', r => {
+                const sections = (r.request_filters as { sections?: { filters?: { name?: string }[] }[] } | undefined)?.sections;
+                expect(sections?.[0]?.filters?.[0]?.name).toBe('iron-plate');
+            }, /items also go into this chest/i);
             await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('clear request on incoming-fed requester');
-            await chooseSelectOption(inSettings(), 'Type', /Linked chest/);
-            await check('type -> linked-chest');
-            await chooseSelectOption(inSettings(), 'Type', /Infinity chest/);
-            await check('type -> infinity-chest');
-            void now;
+            await check('clear request on incoming-fed requester', r => {
+                const sections = (r.request_filters as { sections?: { filters?: unknown[] }[] } | undefined)?.sections;
+                expect(sections?.[0]?.filters).toEqual([]);
+            });
+            for (const [label, prototype] of [
+                [/Linked chest/, 'linked-chest'],
+                [/Bottomless chest/, 'bottomless-chest'],
+                [/Infinity chest/, 'infinity-chest'],
+                [/Steel chest/, 'steel-chest'],
+            ] as const) {
+                await chooseSelectOption(inSettings(), 'Type', label);
+                await check(`type -> ${prototype}`, r => expect(r.prototype).toBe(prototype));
+            }
         },
     },
     {
@@ -1160,30 +1199,32 @@ it.each([
             ], setValues([3], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 1 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            const filtersOf = (r: Record<string, unknown>) =>
+                ((r.request_filters as { sections?: { filters?: { name?: string }[] }[] } | undefined)?.sections?.[0]?.filters ?? []).map(f => f.name);
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             // Add second request (normal only)
             await click(inSettings().getByRole('button', { name: 'Configure filter 2' }));
             const d1 = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
             await act(async () => { fireEvent.change(within(d1).getByRole('textbox', { name: 'Search items' }), { target: { value: 'copper plate' } }); });
             await click(within(d1).getByRole('button', { name: /^Copper plate$/i }));
             await click(within(d1).getByRole('button', { name: 'Apply' }));
-            await check('add request copper-plate');
+            await check('add request copper-plate', r => expect(filtersOf(r)).toEqual(['iron-plate', 'copper-plate']));
             // Replace second request
             await click(inSettings().getByRole('button', { name: /Filter 2: Copper plate/i }));
             const d2 = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
             await act(async () => { fireEvent.change(within(d2).getByRole('textbox', { name: 'Search items' }), { target: { value: 'stone' } }); });
             await click(within(d2).getByRole('button', { name: /^Stone$/i }));
             await click(within(d2).getByRole('button', { name: 'Apply' }));
-            await check('replace request stone');
+            await check('replace request stone', r => expect(filtersOf(r)).toEqual(['iron-plate', 'stone']));
             // Remove both requests -> last remove warns unsupplied
             await click(inSettings().getByRole('button', { name: /Filter 2: Stone/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove second request');
+            await check('remove second request', r => expect(filtersOf(r)).toEqual(['iron-plate']));
             await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove last request', /no active requested item/i);
+            await check('remove last request', r => expect(filtersOf(r)).toEqual([]), /no active requested item/i);
         },
     },
     {
@@ -1200,13 +1241,13 @@ it.each([
             ], setValues([5], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 3 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
             await chooseSelectOption(inSettings(), 'Quality', /Epic/);
-            await check('quality -> epic');
+            await check('quality -> epic', r => expect(r.quality).toBe('epic'));
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Slot limit' }), { target: { value: '8' } }); });
-            await check('slot_limit -> 8');
+            await check('slot_limit -> 8', r => expect(r.bar).toBe(8));
             await chooseSelectOption(inSettings(), 'Type', /Steel chest/);
-            await check('type -> steel-chest');
+            await check('type -> steel-chest', r => expect(r.prototype).toBe('steel-chest'));
         },
     },
     {
@@ -1221,23 +1262,24 @@ it.each([
             ], setValues([3], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 1 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            const infOf = (r: Record<string, unknown>) => r.infinity_settings as { remove_unfiltered_items?: boolean; filters?: { name?: string }[] } | undefined;
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             await click(inSettings().getByRole('checkbox', { name: /Also remove unfiltered items/i }));
-            await check('toggle remove_unfiltered_items -> true');
+            await check('toggle remove_unfiltered_items -> true', r => expect(infOf(r)?.remove_unfiltered_items).toBe(true));
             await click(inSettings().getByRole('button', { name: 'Configure filter 2' }));
             const d1 = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
             await act(async () => { fireEvent.change(within(d1).getByRole('textbox', { name: 'Search items' }), { target: { value: 'copper plate' } }); });
             await click(within(d1).getByRole('button', { name: /^Copper plate$/i }));
             await click(within(d1).getByRole('button', { name: 'Apply' }));
-            await check('add infinity filter copper-plate');
+            await check('add infinity filter copper-plate', r => expect(infOf(r)?.filters?.map(f => f.name)).toEqual(['iron-plate', 'copper-plate']));
             await click(inSettings().getByRole('button', { name: /Filter 2: Copper plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove second infinity filter');
+            await check('remove second infinity filter', r => expect(infOf(r)?.filters?.map(f => f.name)).toEqual(['iron-plate']));
             await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove last infinity filter', /no filter maintains stock above 0/i);
+            await check('remove last infinity filter', r => expect(infOf(r)?.filters).toEqual([]), /no filter maintains stock above 0/i);
         },
     },
     {
@@ -1254,24 +1296,27 @@ it.each([
             ], setValues([5], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 3 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            expect(await selectOptionNames(inSettings(), 'Type')).toEqual(['Car', 'Tank']);
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             await pickItemField(inSettings(), /Filter item,/i, 'iron plate', /^Iron plate$/i);
             await click(inSettings().getByRole('button', { name: /^Slot 1:/i }));
-            await check('set slot 1 filter');
+            await check('set slot 1 filter', r => expect((r.trunk_inventory as { filters?: { index?: number; name?: string }[] } | undefined)?.filters).toMatchObject([{ index: 1, name: 'iron-plate' }]));
             await click(inSettings().getByRole('button', { name: 'Clear filters' }));
-            await check('clear slot filters');
+            await check('clear slot filters', r => expect((r.trunk_inventory as { filters?: unknown[] } | undefined)?.filters).toEqual([]));
             await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
-            await check('contents -> empty');
+            await check('contents -> empty', r => expect(r.contents).toEqual([]));
             await click(inSettings().getByRole('button', { name: 'Add item' }));
             await pickItemField(inSettings(), 'New contents item', 'iron plate', /^Iron plate$/i);
             await click(inSettings().getByRole('button', { name: 'Save item' }));
-            await check('contents -> add item');
+            await check('contents -> add item', r => expect(r.contents).toEqual([{ slot: 1, item: itemRef('iron-plate'), count: 1 }]));
             await click(inSettings().getByRole('button', { name: 'Clear statement' }));
-            await check('contents -> clear');
+            await check('contents -> clear', r => expect(r.contents).toBeUndefined());
             await chooseSelectOption(inSettings(), 'Type', /Tank/);
-            await check('type -> tank');
+            await check('type -> tank', r => expect(r.prototype).toBe('tank'));
+            await chooseSelectOption(inSettings(), 'Type', /Car/);
+            await check('type -> car', r => expect(r.prototype).toBe('car'));
         },
     },
     {
@@ -1288,16 +1333,16 @@ it.each([
             ], setValues([5], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 3 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
             await chooseSelectOption(inSettings(), 'Quality', /Epic/);
-            await check('quality -> epic');
+            await check('quality -> epic', r => expect(r.quality).toBe('epic'));
             await pickItemField(inSettings(), /Filter item,/i, 'iron plate', /^Iron plate$/i);
             await click(inSettings().getByRole('button', { name: /^Slot 1:/i }));
-            await check('set slot 1 filter');
+            await check('set slot 1 filter', r => expect((r.trunk_inventory as { filters?: { index?: number; name?: string }[] } | undefined)?.filters).toMatchObject([{ index: 1, name: 'iron-plate' }]));
             await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
-            await check('contents -> empty');
+            await check('contents -> empty', r => expect(r.contents).toEqual([]));
             await chooseSelectOption(inSettings(), 'Type', /Car/);
-            await check('type -> car');
+            await check('type -> car', r => expect(r.prototype).toBe('car'));
         },
     },
     {
@@ -1314,27 +1359,28 @@ it.each([
             ], setValues([5], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 3 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            const invOf = (r: Record<string, unknown>) => r.inventory as { bar?: number; filters?: { index?: number; name?: string }[] } | undefined;
             await chooseSelectOption(inSettings(), 'Quality', /Legendary/);
-            await check('quality -> legendary');
+            await check('quality -> legendary', r => expect(r.quality).toBe('legendary'));
             const bar_input = inSettings().getByRole('spinbutton', { name: 'Slot limit (red bar)' });
             await act(async () => { fireEvent.change(bar_input, { target: { value: '10' } }); });
-            await check('red bar -> 10');
+            await check('red bar -> 10', r => expect(invOf(r)?.bar).toBe(10));
             await act(async () => { fireEvent.change(bar_input, { target: { value: '0' } }); });
-            await check('red bar -> 0', /behind the slot limit/i);
+            await check('red bar -> 0', r => expect(invOf(r)?.bar).toBe(0), /behind the slot limit/i);
             await click(inSettings().getByRole('button', { name: /Use all 100 slots/i }));
-            await check('red bar -> unset');
+            await check('red bar -> unset', r => expect(invOf(r)?.bar).toBeUndefined());
             await pickItemField(inSettings(), /Filter item,/i, 'iron plate', /^Iron plate$/i);
             await click(inSettings().getByRole('button', { name: /^Slot 1:/i }));
-            await check('set slot 1 filter');
+            await check('set slot 1 filter', r => expect(invOf(r)?.filters).toMatchObject([{ index: 1, name: 'iron-plate' }]));
             await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
-            await check('contents -> empty');
+            await check('contents -> empty', r => expect(r.contents).toEqual([]));
             await click(inSettings().getByRole('button', { name: 'Add item' }));
             await pickItemField(inSettings(), 'New contents item', 'iron plate', /^Iron plate$/i);
             await click(inSettings().getByRole('button', { name: 'Save item' }));
-            await check('contents -> add item');
+            await check('contents -> add item', r => expect(r.contents).toEqual([{ slot: 1, item: itemRef('iron-plate'), count: 1 }]));
             await click(inSettings().getByRole('button', { name: 'Clear statement' }));
-            await check('contents -> clear');
+            await check('contents -> clear', r => expect(r.contents).toBeUndefined());
         },
     },
     {
@@ -1349,38 +1395,39 @@ it.each([
             ], setValues([3], { recipe: 'iron-gear-wheel' }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 5 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            const ovOf = (r: Record<string, unknown>) => r.overrides as { productivity?: number; crafting_speed?: number } | undefined;
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             await chooseSelectOption(inSettings(), 'Recipe quality', /Rare/);
-            await check('recipe_quality -> rare');
+            await check('recipe_quality -> rare', r => expect(r.recipe_quality).toBe('rare'));
             const auto_cb = inSettings().getByRole('checkbox', { name: 'Automatic requests from space platforms' });
             await click(auto_cb);
-            await check('automatic requests -> on', /Uncheck "Automatic requests from space platforms"/);
+            await check('automatic requests -> on', r => expect(r.use_transitional_requests).toBe(true), /Uncheck "Automatic requests from space platforms"/);
             await click(auto_cb);
-            await check('automatic requests -> off');
+            await check('automatic requests -> off', r => expect(r.use_transitional_requests).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Keep in silo' }));
-            await check('remove_cargo -> false');
+            await check('remove_cargo -> false', r => expect(r.remove_cargo).toBe(false));
             await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
-            await check('remove_cargo -> true');
+            await check('remove_cargo -> true', r => expect(r.remove_cargo).toBe(true));
             await click(inSettings().getByRole('button', { name: 'Auto' }));
-            await check('remove_cargo -> auto');
+            await check('remove_cargo -> auto', r => expect(r.remove_cargo).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
-            await check('contents -> empty');
+            await check('contents -> empty', r => expect(r.contents).toEqual([]));
             await click(inSettings().getByRole('button', { name: 'Add item' }));
             await pickItemField(inSettings(), 'New contents item', 'iron gear', /Iron gear wheel/i);
             await click(inSettings().getByRole('button', { name: 'Save item' }));
-            await check('contents -> with items', /No clock can be made from a rocket silo with starting contents/);
+            await check('contents -> with items', r => expect(r.contents).toEqual([{ item: itemRef('iron-gear-wheel'), count: 1 }]), /No clock can be made from a rocket silo with starting contents/);
             await click(inSettings().getByRole('button', { name: 'Clear statement' }));
-            await check('contents -> clear');
+            await check('contents -> clear', r => expect(r.contents).toBeUndefined());
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }), { target: { value: '20' } }); });
-            await check('productivity -> 20');
+            await check('productivity -> 20', r => expect(ovOf(r)?.productivity).toBe(20));
             await click(within(document.getElementById('layout-override-productivity')!).getByRole('button', { name: /Reset/ }));
-            await check('productivity -> reset');
+            await check('productivity -> reset', r => expect(ovOf(r)?.productivity).toBeUndefined());
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Crafting speed' }), { target: { value: '2' } }); });
-            await check('crafting_speed -> 2');
+            await check('crafting_speed -> 2', r => expect(ovOf(r)?.crafting_speed).toBe(2));
             await click(within(document.getElementById('layout-override-crafting_speed')!).getByRole('button', { name: /Reset/ }));
-            await check('crafting_speed -> reset');
+            await check('crafting_speed -> reset', r => expect(ovOf(r)?.crafting_speed).toBeUndefined());
         },
     },
     {
@@ -1396,50 +1443,121 @@ it.each([
             ], setEntityAdditions([1], { ore: itemRef('iron-ore') }));
             return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-plate'), items_per_second: 1, copies: 1 } }, target: 1 };
         },
-        steps: async (_now: () => Editor, check: (label: string, expected_notice?: RegExp) => Promise<void>) => {
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            const ovOf = (r: Record<string, unknown>) => r.overrides as { speed_bonus?: number; productivity?: number; enable_control?: { mode?: string } } | undefined;
+            // Only odd×odd drills (electric and big) are offered; burner (2×2) is excluded
+            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Big mining drill']);
+            // With the chest directly in front of the 3×3 drill, switching to 5×5 big-mining-drill is refused as occupied
+            await chooseSelectOption(inSettings(), 'Drill type', /Big mining drill/);
+            await check('type -> big-mining-drill refused when chest blocks 5x5 footprint', r => expect(r.prototype).toBe('electric-mining-drill'), /Something else stands there\./, 'document');
             await chooseSelectOption(inSettings(), 'Quality', /Rare/);
-            await check('quality -> rare');
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
             await pickItemField(inSettings(), 'Mined resource', 'copper ore', /^Copper ore$/i);
-            await check('ore -> copper-ore');
+            await check('ore -> copper-ore', r => expect(r.ore).toEqual(itemRef('copper-ore')));
             await pickItemField(inSettings(), 'Mined resource', 'iron ore', /^Iron ore$/i);
-            await check('ore -> iron-ore');
+            await check('ore -> iron-ore', r => expect(r.ore).toEqual(itemRef('iron-ore')));
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' }), { target: { value: '50' } }); });
-            await check('speed_bonus -> 50%');
+            await check('speed_bonus -> 50%', r => expect(ovOf(r)?.speed_bonus).toBe(0.5));
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' }), { target: { value: '-90' } }); });
-            await check('speed_bonus -> -90% refused', /Enter -80 or more\./);
+            await check('speed_bonus -> -90% refused', r => expect(ovOf(r)?.speed_bonus).toBe(0.5), /Enter -80 or more\./);
             await click(within(document.getElementById('layout-override-speed_bonus')!).getByRole('button', { name: /Reset/ }));
-            await check('speed_bonus -> reset');
+            await check('speed_bonus -> reset', r => expect(ovOf(r)?.speed_bonus).toBeUndefined());
             await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }), { target: { value: '30' } }); });
-            await check('productivity -> 30%');
+            await check('productivity -> 30%', r => expect(ovOf(r)?.productivity).toBe(30));
             await click(within(document.getElementById('layout-override-productivity')!).getByRole('button', { name: /Reset/ }));
-            await check('productivity -> reset');
+            await check('productivity -> reset', r => expect(ovOf(r)?.productivity).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Enabled: Auto' }));
             const modal = await screen.findByRole('dialog');
             await click(within(modal).getByRole('radio', { name: /Always on/i }));
             await click(within(modal).getByRole('button', { name: 'Save' }));
-            await check('enable_control -> Always on');
+            await check('enable_control -> Always on', r => expect(ovOf(r)?.enable_control).toMatchObject({ mode: 'ALWAYS' }));
             await click(inSettings().getByRole('button', { name: 'Reset to Auto' }));
-            await check('enable_control -> Auto');
+            await check('enable_control -> Auto', r => expect(ovOf(r)?.enable_control).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Use automatic ore' }));
-            await check('ore -> automatic (unanswered asks drill-ore question)', /Open question:.*mines/i);
+            await check('ore -> automatic (unanswered asks drill-ore question)', r => expect(r.ore).toBeUndefined(), /Open question:.*mines/i);
         },
     },
-])('whole-panel edit check ($kind): every permitted edit gives no unannounced blocker or config refusal', async ({ make, steps }) => {
+    {
+        kind: 'big-mining-drill',
+        make: () => {
+            const b = makeBuild([
+                at('big-mining-drill', 1.5, 1.5, { direction: 8 }), // 1: 5x5 clear around it, drops into chest at (1.5, 4.5)
+                at('steel-chest', 1.5, 4.5),
+                at('stack-inserter', 1.5, 5.5, { direction: 0 }),
+                at('electric-furnace', 1.5, 7.5),
+                at('stack-inserter', 1.5, 9.5, { direction: 0 }),
+                at('infinity-chest', 1.5, 10.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+            ], setEntityAdditions([1], { ore: itemRef('iron-ore') }));
+            return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-plate'), items_per_second: 1, copies: 1 } }, target: 1 };
+        },
+        steps: async (now: () => Editor, check: CheckEdit) => {
+            expect(await selectOptionNames(inSettings(), 'Drill type')).toEqual(['Electric mining drill', 'Big mining drill']);
+            await chooseSelectOption(inSettings(), 'Drill type', /Electric mining drill/);
+            await check('type -> electric-mining-drill in clear space', r => {
+                expect(r.prototype).toBe('electric-mining-drill');
+                expect(r.position).toEqual({ x: 1.5, y: 1.5 });
+            });
+            await chooseSelectOption(inSettings(), 'Drill type', /Big mining drill/);
+            await check('type -> big-mining-drill in clear space', r => {
+                expect(r.prototype).toBe('big-mining-drill');
+                expect(r.position).toEqual({ x: 1.5, y: 1.5 });
+            });
+            // Undo restores electric-mining-drill cleanly, and reload persists it
+            await act(async () => { now().undo(); });
+            await check('undo restores electric-mining-drill', r => {
+                expect(r.prototype).toBe('electric-mining-drill');
+                expect(r.position).toEqual({ x: 1.5, y: 1.5 });
+            });
+            const reloaded = await reloadPage();
+            await selectEntity(reloaded, 1);
+            expect(savedEntity(1).prototype).toBe('electric-mining-drill');
+            expect(inSettings().getByRole('combobox', { name: 'Drill type' }).textContent).toMatch(/Electric mining drill/);
+        },
+    },
+    {
+        kind: 'burner-mining-drill',
+        make: () => {
+            const b = makeBuild([
+                at('burner-mining-drill', 2, 2, { direction: 8 }), // 1: 2x2 even-sized, drops south onto (1.5, 3.5)
+                at('steel-chest', 1.5, 3.5),
+                at('stack-inserter', 1.5, 4.5, { direction: 0 }),
+                at('electric-furnace', 1.5, 6.5),
+                at('stack-inserter', 1.5, 8.5, { direction: 0 }),
+                at('infinity-chest', 1.5, 9.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+            ], setEntityAdditions([1], { ore: itemRef('iron-ore') }));
+            return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-plate'), items_per_second: 1, copies: 1 } }, target: 1 };
+        },
+        steps: async (_now: () => Editor, check: CheckEdit) => {
+            // Burner mining drill (2x2) has no other same-parity drill type: shown as text with size guidance
+            expect(inSettings().queryByRole('combobox', { name: 'Drill type' })).toBeNull();
+            expect(inSettings().getAllByText('Burner mining drill').length).toBeGreaterThanOrEqual(2);
+            expect(inSettings().getByText(/To use a drill of another size, delete this one and place a new one/i)).toBeTruthy();
+            await chooseSelectOption(inSettings(), 'Quality', /Rare/);
+            await check('quality -> rare', r => expect(r.quality).toBe('rare'));
+            await pickItemField(inSettings(), 'Mined resource', 'copper ore', /^Copper ore$/i);
+            await check('ore -> copper-ore', r => expect(r.ore).toEqual(itemRef('copper-ore')));
+        },
+    },
+])('whole-panel edit check ($kind): every permitted edit updates the saved record with no unannounced blocker or config refusal', async ({ make, steps }) => {
     const { build, target } = make();
     const now = await openBuild(build);
     await selectEntity(now, target);
     const baseline = readSnapshot();
     expect(baseline).toEqual({ blockers: 0, config_null: false, silo_contents_refusal: false });
 
-    const check = async (label: string, expected_notice?: RegExp) => {
+    const check: CheckEdit = async (label, verify, expected_notice, notice_scope = 'settings') => {
         await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        verify(savedEntity(target));
         const after = readSnapshot();
+        const text = notice_scope === 'document'
+            ? (document.body.textContent ?? '')
+            : (document.getElementById('layout-settings')?.textContent ?? '');
         const has_new_problem = after.blockers > baseline.blockers || after.config_null || after.silo_contents_refusal;
         if (has_new_problem) {
             expect(expected_notice, `${label} introduced unexpected blocker/refusal: ${JSON.stringify(after)}`).toBeDefined();
-            expect(document.getElementById('layout-settings')?.textContent ?? '', `${label} must name the problem in the panel`).toMatch(expected_notice!);
+            expect(text, `${label} must name the problem in the panel`).toMatch(expected_notice!);
         } else if (expected_notice !== undefined) {
-            expect(document.getElementById('layout-settings')?.textContent ?? '', `${label} should display its notice`).toMatch(expected_notice);
+            expect(text, `${label} should display its notice`).toMatch(expected_notice);
         }
     };
 
