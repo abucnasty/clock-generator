@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ComparisonOperator, EnableControlMode, RuleOperator, ValueReferenceType } from "../../common/enable-control-types";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config";
@@ -49,6 +50,21 @@ describe("Backward Scheduling alone", () => {
         expect(runAlone(config)).toMatchObject({ clocks: [],
             reason: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop." });
     }, 120_000);
+
+    it("returns the refusal sentence where an inserter's own control does not fit", async () => {
+        const base = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const sentence = "Backward Scheduling made no clock: no period gives whole hands for this build.";
+        type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overrides"]>["enable_control"]>;
+        const withFirst = (enable_control: EnableControl): Config => ({
+            ...base,
+            inserters: base.inserters.map((inserter, index) => index > 0 ? inserter : { ...inserter, overrides: { ...inserter.overrides, enable_control } }),
+        });
+        expect(runAlone(withFirst({
+            mode: EnableControlMode.CONDITIONAL,
+            rule_set: { operator: RuleOperator.AND, rules: [{ left: { type: ValueReferenceType.CONSTANT, value: 1 }, operator: ComparisonOperator.EQUAL, right: { type: ValueReferenceType.CONSTANT, value: 1 } }] },
+        }))).toEqual({ clocks: [], reason: sentence });
+        expect(runAlone(withFirst({ mode: EnableControlMode.CLOCKED, ranges: [{ start: 0, end: 0 }], window_cycle_ticks: 7 }))).toEqual({ clocks: [], reason: sentence });
+    });
 
     it("throws an error that is no refusal, from the calculation and from the making of a clock", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);

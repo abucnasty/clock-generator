@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { EnableControlMode } from "../../common/enable-control-types";
+import { ComparisonOperator, EnableControlMode, RuleOperator, ValueReferenceType } from "../../common/enable-control-types";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
@@ -40,14 +40,36 @@ beforeAll(async () => {
     two_steps = await loadBuild(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED);
 });
 
-/** The config with windows of its own for its first inserter */
-const withOwnWindow = (config: Config, window_cycle_ticks: number): Config => ({
+type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overrides"]>["enable_control"]>;
+
+const CONDITIONAL_CONTROL: EnableControl = {
+    mode: EnableControlMode.CONDITIONAL,
+    rule_set: {
+        operator: RuleOperator.AND,
+        rules: [{
+            left: { type: ValueReferenceType.CONSTANT, value: 1 },
+            operator: ComparisonOperator.EQUAL,
+            right: { type: ValueReferenceType.CONSTANT, value: 1 },
+        }],
+    },
+};
+
+/** The config with an own enable control for its first inserter */
+const withFirstControl = (config: Config, enable_control: EnableControl): Config => ({
     ...config,
     inserters: config.inserters.map((inserter, index) => index > 0 ? inserter : {
         ...inserter,
-        overrides: { ...inserter.overrides, enable_control: { mode: EnableControlMode.CLOCKED, ranges: [{ start: 0, end: 0 }], window_cycle_ticks } },
+        overrides: { ...inserter.overrides, enable_control },
     }),
 });
+
+/** The config with windows of its own for its first inserter */
+const withOwnWindow = (config: Config, window_cycle_ticks?: number): Config =>
+    withFirstControl(config, {
+        mode: EnableControlMode.CLOCKED,
+        ranges: [{ start: 0, end: 0 }],
+        ...(window_cycle_ticks !== undefined && { window_cycle_ticks }),
+    });
 
 /** The config with its output inserters always enabled */
 const withOutputAlwaysOn = (config: Config, ...outputs: number[]): Config => ({
@@ -382,8 +404,20 @@ describe("the limit", () => {
 });
 
 describe("a build is refused", () => {
-    it("where no period gives whole hands", () => {
-        expect(refusalOf(withOwnWindow(from_chest, 7))).toMatchObject({ code: "no_whole_hand_period", inserter: "inserter:1", walks: 0 });
+    it("where no period gives whole hands, for each own-control reason and for a calculation fault", () => {
+        const check = (config: Config, inserter: string | null, message: string) => {
+            const proposal = proposeClocks(config, always);
+            expect(proposal.work).toEqual({ walks: 0, ticks: 0 });
+            expect("refusal" in proposal).toBe(true);
+            if (!("refusal" in proposal)) return;
+            expect(proposal.refusal).toMatchObject({ code: "no_whole_hand_period", inserter });
+            expect(proposal.refusal.code === "no_whole_hand_period" && proposal.refusal.error).toBeInstanceOf(Error);
+            expect((proposal.refusal.code === "no_whole_hand_period" ? proposal.refusal.error as Error : null)?.message).toBe(message);
+        };
+        check(withFirstControl(from_chest, CONDITIONAL_CONTROL), "inserter:1", "inserter:1 is CONDITIONAL");
+        check(withOwnWindow(from_chest, 7), "inserter:1", "inserter:1 is CLOCKED on 7 ticks, which does not divide 72");
+        check(withOwnWindow(from_chest), "inserter:1", "inserter:1 is CLOCKED on no stated ticks, which does not divide 72");
+        check({ ...from_chest, machines: [] }, null, "Entity with ID machine:1 does not exist");
     });
 
     it("before any walk, where no planning run can be made on the period or on a repeat of it", () => {
