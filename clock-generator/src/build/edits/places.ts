@@ -44,3 +44,20 @@ export const PLACES: Readonly<Record<keyof StatedOfEntity, readonly [string, str
 
 /** The one field of a lane that a record has another name for */
 export const SECONDARY_SETPOINT = { stated: "export_rate", record: "secondary_setpoint" } as const;
+
+/** What the user can state for one lane of a belt, by the names that the page has for it */
+export interface StatedOfLane {
+    item: ItemRef | null;
+    supply_rate: number;
+    lane_end: "dead_end" | "infinite" | "unknown";
+    sharing: "shared" | "per_copy";
+    stack_size: number;
+    export_rate: number;
+}
+
+/** What the user can state for a belt: its flow direction and the fields of each lane */
+export interface StatedOfBelt {
+    flow_direction: 0 | 4 | 8 | 12;
+    lane_1: { [Key in keyof StatedOfLane]?: StatedOfLane[Key] | undefined };
+    lane_2: { [Key in keyof StatedOfLane]?: StatedOfLane[Key] | undefined };
+}

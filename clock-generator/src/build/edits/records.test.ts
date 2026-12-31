@@ -4,11 +4,14 @@ import { expectSound, recordsOf } from "../../../tests/import/edited-builds";
 import { at, belts, blueprintOf, buildOf, DATA, type RawEntity } from "../../../tests/import/layout-builds";
 import { editDataOf } from "../../stored-build/edit-data";
 import type { StoredBuild } from "../build";
-import { setEntityAdditions } from "./additions";
+import { setBeltAdditions, setEntityAdditions } from "./additions";
+import { setBeltLine } from "./belt-line";
+import { drawBelt } from "./draw-belt";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { setAdvanced } from "./head";
 import { inserterEndsIn } from "./inserter-ends";
 import { setModules } from "./modules";
+import { editInOneStep } from "./one-step";
 import type { Edited, LayoutEdit } from "./records";
 import { setValues } from "./values";
 
@@ -169,5 +172,54 @@ describe("a blueprint with numbers that the game does not write", () => {
 
     it("is not moved to where no number reaches", () => {
         expect(moveEntities([1], { by: { x: 1.7e308, y: 0 } })(recordsOf(buildOf([at(1, "steel-chest", 1.7e308, 0.5)])), EDIT_DATA)).toMatchObject({ kind: "refused", code: "off-grid" });
+    });
+});
+
+describe("belt edits on records", () => {
+    it.each<[string, RawEntity, LayoutEdit, RawEntity]>([
+        ["clears a wrong direction when reversing a belt", at(1, "transport-belt", 0.5, 0.5, { direction: 99 }), setBeltLine(1, { reverse: true }), at(1, "transport-belt", 0.5, 0.5, { direction: 8 })],
+        ["clears a wrong type and direction when reversing an underground belt", at(1, "underground-belt", 0.5, 0.5, { type: "sideways", direction: 99 }), setBeltLine(1, { reverse: true }), at(1, "underground-belt", 0.5, 0.5, { type: "output", direction: 8 })],
+        ["keeps blueprint_rest when only renaming a belt", at(1, "transport-belt", 0.5, 0.5, { direction: 99, tags: { from: "a mod" } }), setBeltLine(1, { name: "fast-transport-belt" }), at(1, "fast-transport-belt", 0.5, 0.5, { direction: 99, tags: { from: "a mod" } })],
+        ["clears wrong quality and direction when redrawing a belt", at(1, "transport-belt", 0.5, 0.5, { quality: 5, direction: 99 }), drawBelt("fast-transport-belt", [{ x: 0, y: 0 }], { quality: "rare", direction: 4 }), at(1, "fast-transport-belt", 0.5, 0.5, { quality: "rare", direction: 4 })],
+        ["removes quality when redrawing without one", at(1, "transport-belt", 0.5, 0.5, { quality: "legendary", direction: 4 }), drawBelt("fast-transport-belt", [{ x: 0, y: 0 }], { direction: 4 }), at(1, "fast-transport-belt", 0.5, 0.5, { direction: 4 })],
+    ])("%s", (_what, entity, apply, expected) => {
+        expect(recordsAfter([entity], apply)).toStrictEqual(paste(expected));
+    });
+
+    it("draws over an existing belt even at the highest safe entity number", () => {
+        const at_max = recordsOf(buildOf([at(Number.MAX_SAFE_INTEGER, "transport-belt", 0.5, 0.5, { direction: 4 })]));
+        expect(edit(at_max, drawBelt("fast-transport-belt", [{ x: 0, y: 0 }], { direction: 8 })).placed).toEqual([]);
+        expect(drawBelt("fast-transport-belt", [{ x: 0, y: 0 }, { x: 1, y: 0 }])(at_max, EDIT_DATA)).toMatchObject({ kind: "refused", code: "no-number-left" });
+    });
+
+    it("refuses a non-string quality when drawing a belt", () => {
+        expect(drawBelt("transport-belt", [{ x: 0, y: 0 }], { quality: 5 as never })(recordsOf(buildOf([])), EDIT_DATA)).toMatchObject({ kind: "refused", code: "wrong-value" });
+    });
+
+    it.each<[string, RawEntity]>([
+        ["belt", at(1, "transport-belt", 0.5, 0.5, { direction: 4 })],
+        ["underground belt", at(1, "underground-belt", 0.5, 0.5, { direction: 4, type: "input" })],
+        ["splitter", at(1, "splitter", 0.5, 1, { direction: 4 })],
+        ["loader", at(1, "loader", 0.5, 1, { direction: 4, type: "output" })],
+    ])("states and clears belt additions on a %s", (_what, entity) => {
+        const given = recordsOf(buildOf([entity]));
+        const stated = edit(given, setBeltAdditions(1, { flow_direction: 4, lane_1: { item: IRON, supply_rate: 10 }, lane_2: { export_rate: 5 } })).build;
+        expect(stated.entities[0]).toMatchObject({ flow_direction: 4, lanes: { 1: { item: IRON, supply_rate: 10 }, 2: { secondary_setpoint: 5 } } });
+        expect(edit(stated, setBeltAdditions(1, { flow_direction: undefined, lane_1: undefined, lane_2: { export_rate: undefined } })).build).toStrictEqual(given);
+    });
+
+    it("changes nothing when clearing unstated belt fields or a lane, and refuses unknown keys or non-object lanes", () => {
+        const given = recordsOf(buildOf([at(1, "transport-belt", 0.5, 0.5, { direction: 4 })]));
+        expect(edit(given, setBeltAdditions(1, { flow_direction: undefined, lane_1: undefined, lane_2: { supply_rate: undefined } })).build).toStrictEqual(given);
+        expect(setBeltAdditions(1, { colour: 1 } as never)(given, EDIT_DATA)).toMatchObject({ kind: "refused", code: "not-a-setting" });
+        expect(setBeltAdditions(1, { lane_1: { colour: 1 } } as never)(given, EDIT_DATA)).toMatchObject({ kind: "refused", code: "not-a-setting" });
+        expect(setBeltAdditions(1, { lane_1: null } as never)(given, EDIT_DATA)).toMatchObject({ kind: "refused", code: "wrong-value" });
+    });
+
+    it("leaves no step marks in the records after editInOneStep", () => {
+        const given = recordsOf(buildOf(belts(1, 4, 0.5, 0.5), { additions: { belts: { 1: { lane_1: { supply_rate: 5, lane_end: "infinite" } } } } }));
+        const outcome = edit(given, editInOneStep([removeEntities([2]), setBeltAdditions(4, { lane_1: { supply_rate: 10 } })]));
+        expect(outcome.build.entities.flatMap(record => "lanes" in record ? Object.keys(record.lanes?.[1] ?? {}) : [])).toEqual(["supply_rate", "lane_end", "supply_rate"]);
+        expect(outcome.belt_notices).toEqual([{ kind: "calculated", entity_number: 1, lane: 1, field: "lane_end" }]);
     });
 });

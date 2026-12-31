@@ -3,25 +3,9 @@
  * from the tables, so a new field of an addition needs no change here.
  */
 import type { BeltAddition, LayoutBuild } from "../schema";
-import type { Statement } from "../../build/edits/belt-statements";
-import { isRecord } from "./blueprint";
+import { fieldsOf, LANE_KEYS, type Statement } from "../../build/edits/belt-statements";
 
 export type BeltTable = NonNullable<NonNullable<LayoutBuild["additions"]>["belts"]>;
-
-const LANE_KEYS = { 1: "lane_1", 2: "lane_2" } as const;
-const laneOf = (key: string): 0 | 1 | 2 => key === LANE_KEYS[1] ? 1 : key === LANE_KEYS[2] ? 2 : 0;
-
-/** Each field of an addition or of a change of one. A lane that is `undefined` gives none. */
-export function fieldsOf(addition: object): Omit<Statement, "at">[] {
-    return Object.entries(addition).flatMap(([key, value]): Omit<Statement, "at">[] => {
-        const lane = laneOf(key);
-        if (lane === 0) return [{ lane, field: key, value }];
-        return isRecord(value) ? Object.entries(value).map(([field, one]) => ({ lane, field, value: one })) : [];
-    });
-}
-
-/** The lanes that a change removes as a whole */
-export const removedLanes = (patch: object): (0 | 1 | 2)[] => Object.entries(patch).filter(([key, value]) => laneOf(key) !== 0 && value === undefined).map(([key]) => laneOf(key));
 
 export function statementsOf(belts: BeltTable | undefined): Statement[] {
     return Object.entries(belts ?? {}).flatMap(([at, addition]) => fieldsOf(addition).filter(({ value }) => value !== undefined).map(field => ({ at: Number(at), ...field })));

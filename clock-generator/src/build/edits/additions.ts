@@ -1,22 +1,25 @@
-/** What the user states for an entity and the blueprint cannot hold */
+/** What the user states for an entity or a belt and the blueprint cannot hold */
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import type { EntityRecord } from "../../entities/record/all";
 import { handValueOf } from "../../entities/record/hand-value";
 import type { KindName } from "../../entities/record/kinds";
-import { PLACES, type StatedOfEntity } from "./places";
-import { fieldOf, isEmpty, recordsByNumber, unchanged, withRecords, type LayoutEdit } from "./records";
+import { isRecord } from "../../entities/record/refusal";
+import { lineOfPiece } from "./belt-changes";
+import { appliedBeltStatements } from "./belt-statements";
+import { PLACES, type StatedOfBelt, type StatedOfEntity, type StatedOfLane } from "./places";
+import { fieldOf, isEmpty, recordsByNumber, standingOf, statementsIn, unchanged, withRecords, withStatements, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
 import { withFields } from "./standing";
-import { aboveZero, atLeast, contentsWithoutSlots, contentsBySlot, enableControl, anyItem, listOf, anyNumber, oneOf, yesOrNo, type Taker } from "./takers";
+import { aboveZero, atLeast, contentsWithoutSlots, contentsBySlot, enableControl, anyItem, flowDirection, listOf, anyNumber, oneOf, orNull, wholeFrom, yesOrNo, type Taker } from "./takers";
 import type { EditRefusal } from "./types";
 
 /** A change of what is stated for an entity: `undefined` removes a field, any other value states it */
 export type EntityAdditionPatch = { [Key in keyof StatedOfEntity]?: StatedOfEntity[Key] | undefined };
 
-type Field = keyof StatedOfEntity;
+/** A change of what is stated for a belt: a lane's fields one by one, and `undefined` to remove a field or all of a lane */
+export type BeltAdditionPatch = { [Key in keyof StatedOfBelt]?: StatedOfBelt[Key] | undefined };
 
-/** What the user answers for a circuit, or `null` for no answer */
-const answer = (taker: Taker): Taker => value => value === null ? null : taker(value);
+type Field = keyof StatedOfEntity;
 
 /** The kinds of entities that have each field, with what it takes there */
 const TAKERS: Readonly<Record<Field, Readonly<Partial<Record<KindName, Taker>>>>> = {
@@ -25,8 +28,8 @@ const TAKERS: Readonly<Record<Field, Readonly<Partial<Record<KindName, Taker>>>>
     energy_consumption_bonus: { machine: atLeast(-80) },
     speed_bonus: { drill: anyNumber },
     enable_control: { inserter: enableControl, drill: enableControl },
-    recipe: { machine: answer(anyItem) },
-    filters: { inserter: answer(listOf(anyItem)), loader: answer(listOf(anyItem)) },
+    recipe: { machine: orNull(anyItem) },
+    filters: { inserter: orNull(listOf(anyItem)), loader: orNull(listOf(anyItem)) },
     fuel: { machine: anyItem },
     ore: { drill: anyItem },
     front_end_supply: { inserter: oneOf("kept_fed", "moving", "drained") },
@@ -91,5 +94,71 @@ export function setEntityAdditions(numbers: readonly number[], patch: EntityAddi
             return record;
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
+    };
+}
+
+type LaneField = keyof StatedOfLane;
+
+const LANE_TAKERS: Readonly<Record<LaneField, Taker>> = {
+    item: orNull(anyItem),
+    supply_rate: aboveZero,
+    lane_end: oneOf("dead_end", "infinite", "unknown"),
+    sharing: oneOf("shared", "per_copy"),
+    stack_size: wholeFrom(1),
+    export_rate: aboveZero,
+};
+
+const LANE_ADVICE: Readonly<Partial<Record<LaneField, string>>> = {
+    supply_rate: "Enter a supply rate above zero.",
+    export_rate: "Enter a secondary setpoint above zero.",
+    stack_size: "Enter a whole number above zero.",
+};
+
+/** Validates a belt addition patch and returns the checked patch with normalized values, or a refusal */
+function checkedBeltPatch(piece: number, patch: BeltAdditionPatch): BeltAdditionPatch | EditRefusal {
+    const checked: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch)) {
+        if (key === "flow_direction") {
+            if (value === undefined) {
+                checked[key] = undefined;
+                continue;
+            }
+            const taken = flowDirection(value);
+            if (taken === undefined) return refused("wrong-value", [piece], { reason: "Choose north, east, south or west." });
+            checked[key] = taken;
+        } else if (key === "lane_1" || key === "lane_2") {
+            if (value === undefined) {
+                checked[key] = undefined;
+                continue;
+            }
+            if (!isRecord(value)) return refused("wrong-value", [piece]);
+            const lane: Record<string, unknown> = {};
+            for (const [field, one] of Object.entries(value)) {
+                if (!Object.hasOwn(LANE_TAKERS, field)) return refused("not-a-setting", [piece]);
+                if (one === undefined) {
+                    lane[field] = undefined;
+                    continue;
+                }
+                const taken = LANE_TAKERS[field as LaneField](one);
+                if (taken === undefined) return refused("wrong-value", [piece], LANE_ADVICE[field as LaneField] === undefined ? {} : { reason: LANE_ADVICE[field as LaneField] });
+                lane[field] = taken;
+            }
+            checked[key] = lane;
+        } else {
+            return refused("not-a-setting", [piece]);
+        }
+    }
+    return checked as BeltAdditionPatch;
+}
+
+/** States what is for a belt on one piece and nowhere else on the belt, or removes it from the whole belt */
+export function setBeltAdditions(piece: number, patch: BeltAdditionPatch): LayoutEdit {
+    return (build, data) => {
+        const found = lineOfPiece(recordsByNumber(build), build.entities.map(standingOf), data, piece);
+        if ("kind" in found) return found;
+        const checked = checkedBeltPatch(piece, patch);
+        if ("kind" in checked) return checked;
+        const statements = appliedBeltStatements(statementsIn(build.entities), new Set(found.line), piece, checked);
+        return { ...unchanged(build), build: { ...build, entities: withStatements(build.entities, statements) } };
     };
 }
