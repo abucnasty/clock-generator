@@ -6,6 +6,7 @@ import { itemRef as fixtureItem, reasonString, recipeRef, sameItem } from 'clock
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import cultivation from 'clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
+import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import App from './App';
 import { proof } from '@/test/proofFixture';
 import { MessageProvider } from '@/components/Messages';
@@ -54,7 +55,7 @@ vi.mock('@/utils/previewBuild', () => preview_build);
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
-        if (answerQuery && ['config-file', 'lookups', 'machine-facts'].includes(query.kind)) return answerQuery(query);
+        if (answerQuery && ['config-file', 'lookups', 'machine-facts', 'target-rate-max'].includes(query.kind)) return answerQuery(query);
         if (query.kind === 'config-file') {
             const read = parseFormConfig(ConfigSchema, query.config);
             if (!read.success) throw read.error;
@@ -1151,6 +1152,52 @@ if (part === 'edits') describe('Undo of the highest rounded setpoint', () => {
         await act(async () => { fireEvent.change(field, { target: { value: '12' } }); });
         await undo();
         expect(field.value).toBe('121');
+    });
+});
+
+if (part === 'edits') describe('when a machine\'s facts could not be worked out', () => {
+    it('shows no maximum line, keeps Generate and Check only enabled, and lets Check name the machine', async () => {
+        const raw = JSON.parse(grenadeSample) as Config;
+        const broken = {
+            ...raw,
+            machines: raw.machines.map(m => m.id === 4 ? { ...m, crafting_speed: 0 } : m),
+        };
+        const facts_answers: unknown[] = [];
+        let rate_max_answer: unknown = 'pending';
+        validate = validateBuild;
+        answerQuery = async query => {
+            if (!['lookups', 'config-file', 'machine-facts', 'target-rate-max'].includes(query.kind)) {
+                return new Promise(() => {});
+            }
+            const result = await queryWorker(query);
+            if (query.kind === 'machine-facts') facts_answers.push(result);
+            if (query.kind === 'target-rate-max') rate_max_answer = result;
+            return result;
+        };
+        await mountApp();
+        await importFile(broken, 'grenade.json');
+
+        // Machines 1/2/5 share one facts key, machine 3 has another, and machine 4 (crafting_speed 0) has a third.
+        await waitFor(() => {
+            expect(facts_answers).toHaveLength(3);
+            expect(rate_max_answer).toBeNull();
+        }, { timeout: 5000 });
+        expect(facts_answers.filter(answer => answer === null)).toHaveLength(1);
+        expect(facts_answers.filter(answer => answer !== null)).toHaveLength(2);
+        await act(async () => {});
+
+        expect(document.getElementById('target-items-per-second-problem')).toBeNull();
+        expect(screen.queryByText(/At most/)).toBeNull();
+        const check_only = header().getByText<HTMLButtonElement>('Check only', { selector: 'button' });
+        const generate_button = header().getByText<HTMLButtonElement>('Generate', { selector: 'button' });
+        expect(check_only.disabled).toBe(false);
+        expect(generate_button.disabled).toBe(false);
+
+        await click(check_only);
+        await waitFor(() => {
+            const panel_text = document.getElementById('build-validation')?.textContent ?? '';
+            expect(panel_text).toContain('Machine 4 crafting speed');
+        }, { timeout: 5000 });
     });
 });
 
