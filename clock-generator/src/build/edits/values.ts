@@ -2,7 +2,7 @@
 import type { EntityRecord } from "../../entities/record/all";
 import { kindOf } from "../../entities/record/kinds";
 import { editedBuild } from "./edited-build";
-import { heldModulesProblem } from "./modules";
+import { heldModulesProblem, moduleSlotsOfPrototype } from "./modules";
 import { fieldOf, recordsByNumber, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
 import { prototypeOf } from "./standing";
@@ -112,12 +112,18 @@ export function withValues(record: EntityRecord, values: Readonly<Record<string,
 /** The types of which one entity can take the place of another. They are of one kind, so the record stays right. */
 const LIKE_TYPES: readonly (readonly string[])[] = [CHESTS, ["assembling-machine", "furnace"]];
 
-function nameProblem(record: EntityRecord, name: string | undefined, data: EditData): EditRefusal | undefined {
+function nameProblem(record: EntityRecord, name: string | undefined, data: EditData, quality: string | undefined): EditRefusal | undefined {
     const [from, to] = [record.prototype, name ?? ""].map(one => prototypeOf(data, one)?.type);
     if (to === undefined) return refused("unknown-entity", [record.entity_number]);
     if (from !== to && !LIKE_TYPES.some(types => from !== undefined && types.includes(from) && types.includes(to))) return refused("other-kind", [record.entity_number]);
-    const problem = heldModulesProblem(record, data, name!);
+    const problem = heldModulesProblem(record, data, name!, quality);
     return problem && refused(problem, [record.entity_number]);
+}
+
+function qualityShrinksModuleRoom(record: EntityRecord, data: EditData, next_quality: string | undefined): boolean {
+    const row = prototypeOf(data, record.prototype);
+    if (row === undefined) return false;
+    return moduleSlotsOfPrototype(row, next_quality) < moduleSlotsOfPrototype(row, record.quality);
 }
 
 /** Changes settings of entities that the blueprint holds */
@@ -129,8 +135,18 @@ export function setValues(numbers: readonly number[], values: EntityValues): Lay
         if (missing !== undefined) return missing;
         const { name, ...settings } = values;
         const isRenamed = (record: EntityRecord) => "name" in values && name !== record.prototype;
-        const changed = withRecords(build, numbers, record => (isRenamed(record) ? nameProblem(record, name, data) : undefined)
-            ?? withValues(isRenamed(record) ? { ...record, prototype: name! } : record, { ...settings }, data));
+        const changed = withRecords(build, numbers, record => {
+            const next_quality = "quality" in settings ? (settings.quality as string | undefined) : record.quality;
+            const problem = isRenamed(record)
+                ? nameProblem(record, name, data, next_quality)
+                : ("quality" in settings && (next_quality === undefined || typeof next_quality === "string") && next_quality !== record.quality && qualityShrinksModuleRoom(record, data, next_quality)
+                    ? (() => {
+                        const code = heldModulesProblem(record, data, record.prototype, next_quality, false);
+                        return code && refused(code, [record.entity_number]);
+                    })()
+                    : undefined);
+            return problem ?? withValues(isRenamed(record) ? { ...record, prototype: name! } : record, { ...settings }, data);
+        });
         if ("kind" in changed) return changed;
         return editedBuild(build, data, { entities: changed.entities, checked: numbers.filter(number => isRenamed(present.get(number)!)) });
     };

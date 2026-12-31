@@ -17,7 +17,7 @@ import { tables } from './slots/tables';
 /** The parts of the Layout view, in the order in which their entries are shown. A new part fills one of these files. */
 export const EDITOR_PARTS: readonly EditorPart[] = [
     frame_part,
-    machine_settings, modules_and_beacons, inserter_settings, belt_settings, container_settings,
-    place_and_move, belt_tools, sections,
+    machine_settings, inserter_settings, belt_settings, container_settings,
+    place_and_move, belt_tools, modules_and_beacons, sections,
     questions, setpoint_limits, tables, picture_layers, keyboard,
 ];

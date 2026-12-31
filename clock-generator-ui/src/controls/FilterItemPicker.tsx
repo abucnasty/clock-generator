@@ -24,6 +24,8 @@ import machinePickerGroups from '@/data/machinePickerGroups.json';
 interface FilterItemPickerProps {
     anchor: HTMLElement;
     label: string;
+    /** Visible heading in place of the default "Choose an item" / "Set the filter". */
+    title?: string;
     /** The entry chosen when the picker opens; an item with its quality */
     initial_item?: ItemRef | null;
     initial_quantity?: number;
@@ -38,6 +40,8 @@ interface FilterItemPickerProps {
     onApply: (item: ItemRef, quantity: number) => void;
     onClear?: () => void;
     clear_label?: string;
+    /** Hides the clear button when `onClear` is absent instead of showing a disabled button. */
+    hide_clear?: boolean;
     kind?: 'item' | 'recipe' | 'recipe-name' | 'machine';
     search_only_ids?: readonly string[];
     allow_custom?: boolean;
@@ -63,7 +67,7 @@ const WORDS = {
     machine: { title: 'Choose a machine', cancel: 'Cancel machine selection', search: 'Search machines', categories: 'Machine categories', none: 'No matching machines.', above: 'Choose a machine above' },
 } as const;
 
-export function FilterItemPicker({ anchor, label, initial_item, initial_quantity = 1, quantity_label, min_quantity = 1, item_names, priority, onClose: close, onApply, onClear, clear_label = 'Clear slot', kind = 'item', search_only_ids = [], allow_custom = false, detailOf, allow_fluids = false, locked_names = [], no_quality }: FilterItemPickerProps) {
+export function FilterItemPicker({ anchor, label, title, initial_item, initial_quantity = 1, quantity_label, min_quantity = 1, item_names, priority, onClose: close, onApply, onClear, clear_label = 'Clear slot', hide_clear = false, kind = 'item', search_only_ids = [], allow_custom = false, detailOf, allow_fluids = false, locked_names = [], no_quality }: FilterItemPickerProps) {
     const { itemLabel, plainItemLabel, recipeLabel } = useGameNames();
     const items = kind === 'item';
     const recipe = kind === 'recipe' || kind === 'recipe-name';
@@ -148,7 +152,7 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
             } } }}>
             <Box sx={{ p: 1.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{items && clear_label !== 'Clear item' ? 'Set the filter' : words.title}</Typography>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title ?? (items && clear_label !== 'Clear item' ? 'Set the filter' : words.title)}</Typography>
                     <IconButton size="small" aria-label={words.cancel} onClick={close}><Close fontSize="small" /></IconButton>
                 </Box>
                 <TextField inputRef={search_ref} autoFocus fullWidth size="small" label={words.search} value={query} onChange={event => setQuery(event.target.value)}
@@ -209,7 +213,7 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
                         onEnter={apply} />}
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
-                    {kind === 'machine' && !onClear ? <span /> : <Button color="inherit" startIcon={<DeleteOutline />} disabled={!onClear}
+                    {(kind === 'machine' || hide_clear) && !onClear ? <span /> : <Button color="inherit" startIcon={<DeleteOutline />} disabled={!onClear}
                         onClick={onClear}>{clear_label}</Button>}
                     <Button variant="contained" color="secondary" startIcon={<Check />} onClick={apply} disabled={!chosen || !valid_quantity}>Apply</Button>
                 </Box>
