@@ -1,3 +1,4 @@
+import { pushTo } from '../../common/group-by';
 import type { OpenRange } from '../../data-types';
 import { checkedClock, clockBeltOf, clockOfPlan } from '../plan/unclocked-run';
 import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from '../plan/unclocked-run-types';
@@ -49,7 +50,7 @@ export function marginFailureOf(plan: UnclockedRun, windows: Map<string, OpenRan
     const groups = new Map<string, string[]>();
     for (const [id, ranges] of windows) {
         const key = ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(",");
-        groups.set(key, [...(groups.get(key) ?? []), id]);
+        pushTo(groups, key, id);
     }
     for (const [key, ids] of groups) {
         for (const ticks of [-MARGIN_SHIFT_TICKS, MARGIN_SHIFT_TICKS]) {

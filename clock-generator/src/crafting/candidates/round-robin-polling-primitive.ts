@@ -4,6 +4,7 @@ import { type ItemRef } from "../../data/item-ref";
 import { compareRateToCapacity, composedPeriod, isAboveCapacity, rateText } from "../../config/setpoint-rate";
 import { ratioOf } from "../../entities/traits/ratio";
 import assert from "../../common/assert";
+import { pushTo } from "../../common/group-by";
 import type { Config } from "../../config/schema";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { assertMachineResultTargetsSupported, assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
@@ -99,7 +100,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
         if (!Entity.isMachine(sink)) throw new RoundRobinPollingNotApplicable("primitive grouped construction does not support direct placement into a container");
         // The shared generation guard above proves exactly one accepted item; no demand is added here.
         const source = machine.entity_id.id, target = sink.entity_id.id;
-        direct_sources.set(target, [...(direct_sources.get(target) ?? []), source]);
+        pushTo(direct_sources, target, source);
         direct_dependencies.push({ source, target });
     }
     const route_facts = { output_paths, direct_sources, retained_clocks: new Map() } satisfies RoundRobinPollingComposition;

@@ -1,5 +1,6 @@
 import { verifiedCheck, type AsBuiltRun } from "./trial-as-built";
 import type { ItemRef } from '../../data/item-ref';
+import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import { OpenRange } from '../../data-types';
@@ -227,7 +228,7 @@ function marginOfLoopWindows(
             continue;
         }
         const key = ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(",");
-        groups.set(key, [...(groups.get(key) ?? []), id]);
+        pushTo(groups, key, id);
     }
     // the first move that does not hold ends the margin: the moves made are at most two a set of identical windows
     const most_moves = 2 * groups.size;

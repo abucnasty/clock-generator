@@ -1,3 +1,4 @@
+import { pushTo } from '../../common/group-by';
 import { itemLabel } from '../../data/item-ref';
 import { ItemMap, sameItem, sameRecipe, type RecipeRef } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
@@ -643,7 +644,7 @@ export function roundRobinPollingPlan(
             const starts = new Map<number, number[]>();
             for (const output of outputs) {
                 const start = Math.round(dealt.get(output.source.entity_id.id)! * window_cycle_ticks / groups);
-                starts.set(output.entity_id.number, [...(starts.get(output.entity_id.number) ?? []), start]);
+                pushTo(starts, output.entity_id.number, start);
             }
             return drop_tie_break.collisions(starts);
         };

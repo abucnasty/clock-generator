@@ -1,3 +1,4 @@
+import { groupBy } from "../../common/group-by";
 import { OpenRange } from "../../data-types";
 import { mod } from "../../data-types/fraction";
 import { FactorioInserterState } from "../../state/factorio-state-names";
@@ -53,10 +54,7 @@ export function windowsWithoutGhostWakeUps(
     const series = new Map(stock.inserters.map(it => [it.inserter_id, it]));
     const result = new Map(Array.from(windows, ([id, ranges]) => [id, ranges.slice()] as const));
     const shaped: GhostWindow[] = [];
-    const by_inserter = new Map<string, GhostWakeUp[]>();
-    for (const ghost of ghosts) {
-        by_inserter.set(ghost.inserter_id, [...by_inserter.get(ghost.inserter_id) ?? [], ghost]);
-    }
+    const by_inserter = groupBy(ghosts, ghost => ghost.inserter_id);
     for (const [id, own] of by_inserter) {
         const ranges = windows.get(id);
         const recorded = series.get(id);

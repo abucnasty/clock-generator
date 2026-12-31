@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { OpenRange } from "../../data-types";
 import { mod } from "../../data-types/fraction";
 import type { ReadableEntityRegistry } from "../../entities";
@@ -314,7 +315,7 @@ export class ClockChecks {
         for (const id in windows) {
             if (own_windows[id]) continue;
             const key = JSON.stringify(windows[id]);
-            groups.set(key, [...groups.get(key) ?? [], id]);
+            pushTo(groups, key, id);
         }
         const share = spare.kind === "one_in" && spare.periods > 1 ? MARGIN_SHARE : 1, cycles = Math.max(6, Math.floor(this.size.check_cycles / share));
         return [...groups.values()].every(ids => [1, -1].every(ticks => {

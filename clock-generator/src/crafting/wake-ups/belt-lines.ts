@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { sameItem, type ItemRef } from "../../data/item-ref";
 import { BeltSpeed, Entity, Inserter, ReadableEntityRegistry } from "../../entities";
 import { isDeadEnd } from "../../entities/traits/lane-facts";
@@ -19,7 +20,7 @@ export function beltLinesOf(registry: ReadableEntityRegistry): Map<string, BeltL
         if (!Entity.isBelt(source)) continue;
         for (const lane of takenLanesOf(inserter, source.lanes.map(it => it.ingredient_name))) {
             const key = `${source.entity_id.id}:${lane}`;
-            takers.set(key, [...takers.get(key) ?? [], inserter.entity_id.id]);
+            pushTo(takers, key, inserter.entity_id.id);
         }
     }
     for (const inserter of inserters) {
