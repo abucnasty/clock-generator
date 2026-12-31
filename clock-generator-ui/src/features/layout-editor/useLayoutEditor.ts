@@ -110,14 +110,27 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     // what a tool in hand, the keys and the buttons call long after the render that gave it to them
     const current = useRef<Editor>(null!);
     const { focusSelection, following, setFollowing, showWhole } = usePictureCamera(current, selection, setCamera);
-    const keepFocus = useCallback(() => {
-        queueMicrotask(() => {
-            const active = document.activeElement;
-            if (active === null || active === document.body || !active.isConnected) {
-                document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
-            }
-        });
+    const pending_focus = useRef<'issues' | 'settings' | 'picture' | null>(null);
+    const keepFocus = useCallback((preferred?: 'issues' | 'settings') => {
+        pending_focus.current = preferred ?? 'picture';
     }, []);
+    useLayoutEffect(() => {
+        const preferred = pending_focus.current;
+        if (preferred === null) return;
+        pending_focus.current = null;
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected) {
+            const target = (preferred === 'issues' ? document.getElementById('layout-issues') : preferred === 'settings' ? document.getElementById('layout-settings') : null)
+                ?? document.querySelector<HTMLElement>('[data-route-diagram]');
+            target?.focus({ preventScroll: true });
+        }
+    });
+    const focusArea = () => {
+        const active = document.activeElement;
+        if (active?.closest('[data-layout-issues]') !== null && active?.closest('[data-layout-issues]') !== undefined) return 'issues' as const;
+        if (active?.closest('#layout-settings') !== null && active?.closest('#layout-settings') !== undefined) return 'settings' as const;
+        return undefined;
+    };
     const [held, setHeld] = useState<{ key: string; tool: HeldTool } | null>(null);
     const tools = useMemo(() => entriesOf(parts, part => part.tools), [parts]);
     const takeTool = useCallback((key: string | null) => {
@@ -136,8 +149,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
         // the Diagram only looks and selects, whatever stands beside it
         if (edit_data === null || view === 'diagram') return null;
-        return change(open => wanted(open, edit_data), joins);
-    }, [edit_data, change, view]);
+        const area = focusArea();
+        const outcome = change(open => wanted(open, edit_data), joins);
+        if (outcome?.kind === 'edited') keepFocus(area);
+        return outcome;
+    }, [edit_data, change, view, keepFocus]);
     /** The edit as the parts change it before it is made */
     const throughParts = useCallback((wanted: LayoutEdit) => parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted), [parts]);
     const tryEdit = useCallback((wanted: LayoutEdit) => edit_data === null ? null : throughParts(wanted)(current.current.build, edit_data), [edit_data, throughParts]);
@@ -154,11 +170,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         } });
         return () => passEditsThrough(null);
     }, [edit_data, throughParts, passEditsThrough, notify]);
-    const turn = useCallback(() => {
-        if (held !== null) held.tool.turn?.();
+    const turn = useCallback((quarters: 1 | -1 = 1) => {
+        if (held !== null) held.tool.turn?.(quarters);
         else if (current.current.selection.size > 0) {
             const count = current.current.selection.size;
-            const outcome = edit(turnEntities([...current.current.selection], 1));
+            const outcome = edit(turnEntities([...current.current.selection], quarters));
             if (outcome?.kind === 'edited') picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} turned`);
         }
     }, [held, edit]);

@@ -6,6 +6,7 @@ import { useBuildEditor } from '../editorPart';
 import { piecesOf, type EditorEntity } from '../model/entities';
 import { beltConflictHeading } from './formatConflict';
 import { allQuestionsOf, groundPickupNotesOf, questionEntityNumber } from './questionState';
+import { revealQuestion } from './revealBus';
 
 const MARK_BADGE = {
     display: 'inline-grid', placeItems: 'center', width: 18, height: 18, borderRadius: '50%',
@@ -52,10 +53,8 @@ export function EntityOpenQuestions({ entity }: { entity: EditorEntity }) {
     const own_questions = allQuestionsOf(facts, entityOf).filter(question => piece_set.has(questionEntityNumber(question)));
     if (own_questions.length === 0) return null;
     const goToQuestion = (key: string) => {
+        revealQuestion(key);
         goToTarget({ kind: 'layout-issues', entity_number: entity.entity_number });
-        queueMicrotask(() => {
-            [...document.querySelectorAll('[data-layout-question]')].find(el => el.getAttribute('data-layout-question') === key)?.scrollIntoView({ block: 'center' });
-        });
     };
     return <Box role="region" aria-label="Open questions" sx={{ display: 'grid', gap: 0.75, pt: 1.5 }}>
         {own_questions.map(question => {

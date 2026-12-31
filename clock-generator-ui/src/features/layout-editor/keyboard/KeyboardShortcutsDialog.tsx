@@ -3,7 +3,7 @@ import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
 import { AppDialog } from '@/controls/AppDialog';
 import { SHORTCUT_GROUPS } from './keyList';
-import { subscribeKeyboardShortcuts } from './shortcutsBus';
+import { subscribeKeyboardShortcuts, toggleKeyboardShortcuts } from './shortcutsBus';
 
 const KBD = {
     display: 'inline-block',
@@ -18,40 +18,43 @@ const KBD = {
     border: '1px solid var(--studio-control)',
 } as const;
 
-/** Compact toolbar button opening the list of keyboard shortcuts (also toggled by `?` in the picture) */
-export function KeyboardShortcutsButton() {
+/** Mounted as an overlay in every view (Layout, List, Diagram) so `?` always opens the list */
+export function KeyboardShortcutsHost() {
     const [open, setOpen] = useState(false);
 
     useEffect(() => subscribeKeyboardShortcuts(() => setOpen(current => !current)), []);
 
-    return <>
-        <Tooltip title="Keyboard shortcuts (?)">
-            <IconButton size="small" color="inherit" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded={open}
-                onClick={() => setOpen(true)} sx={{ width: 32, height: 32 }}>
-                <KeyboardOutlined fontSize="small" />
-            </IconButton>
-        </Tooltip>
-        {open && <AppDialog onClose={() => setOpen(false)} title="Keyboard shortcuts"
-            description="No shortcut runs while a text field, a picker or a dialog has focus. Browser shortcuts with Ctrl or Cmd stay with the browser."
-            cancel="Close" close_button max_width="md" dividers>
-            <Box sx={{ display: 'grid', gap: 1.75 }}>
-                {SHORTCUT_GROUPS.map(group => <Box key={group.title} component="section" aria-label={group.title}>
-                    <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700, pb: 0.25, mb: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                        {group.title}
-                    </Typography>
-                    <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'auto minmax(0, 1fr)' }, columnGap: 2, rowGap: 0.5, alignItems: 'baseline' }}>
-                        {group.entries.map(entry => <Box key={entry.keys} sx={{ display: 'contents' }}>
-                            <Box component="dt" sx={{ m: 0 }}>
-                                <Box component="kbd" sx={KBD}>{entry.keys}</Box>
-                            </Box>
-                            <Box component="dd" sx={{ m: 0, fontSize: 14 }}>
-                                {entry.does}
-                                {entry.where && <Box component="span" sx={{ color: 'text.secondary', ml: 0.75, fontSize: 12.5 }}>({entry.where})</Box>}
-                            </Box>
-                        </Box>)}
-                    </Box>
-                </Box>)}
-            </Box>
-        </AppDialog>}
-    </>;
+    if (!open) return null;
+    return <AppDialog onClose={() => setOpen(false)} title="Keyboard shortcuts"
+        description="No shortcut runs while a text field, a picker or a dialog has focus. Browser shortcuts with Ctrl or Cmd stay with the browser."
+        cancel="Close" close_button max_width="md" dividers>
+        <Box sx={{ display: 'grid', gap: 1.75 }}>
+            {SHORTCUT_GROUPS.map(group => <Box key={group.title} component="section" aria-label={group.title}>
+                <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700, pb: 0.25, mb: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+                    {group.title}
+                </Typography>
+                <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'auto minmax(0, 1fr)' }, columnGap: 2, rowGap: 0.5, alignItems: 'baseline' }}>
+                    {group.entries.map(entry => <Box key={entry.keys} sx={{ display: 'contents' }}>
+                        <Box component="dt" sx={{ m: 0 }}>
+                            <Box component="kbd" sx={KBD}>{entry.keys}</Box>
+                        </Box>
+                        <Box component="dd" sx={{ m: 0, fontSize: 14 }}>
+                            {entry.does}
+                            {entry.where && <Box component="span" sx={{ color: 'text.secondary', ml: 0.75, fontSize: 12.5 }}>({entry.where})</Box>}
+                        </Box>
+                    </Box>)}
+                </Box>
+            </Box>)}
+        </Box>
+    </AppDialog>;
+}
+
+/** Compact toolbar button opening the list of keyboard shortcuts (also toggled by `?` in the picture) */
+export function KeyboardShortcutsButton() {
+    return <Tooltip title="Keyboard shortcuts (?)">
+        <IconButton size="small" color="inherit" aria-label="Keyboard shortcuts" aria-haspopup="dialog"
+            onClick={() => toggleKeyboardShortcuts()} sx={{ width: 32, height: 32 }}>
+            <KeyboardOutlined fontSize="small" />
+        </IconButton>
+    </Tooltip>;
 }

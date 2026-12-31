@@ -72,7 +72,7 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                 announceTurn?.(`Facing ${WAY_NAME[drag?.way ?? way]}`);
             };
             return {
-                turn: () => turn(1),
+                turn: (by = 1) => turn(by),
                 tool: {
                     key, cursor: 'crosshair', guide: `${label} is in hand. ${HINT} Escape gives up the drag, then puts it away.`,
                     start(picture: PictureHandle): ToolSession {

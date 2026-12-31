@@ -1,7 +1,7 @@
 import { turnEntities } from 'clock-generator/light';
-import { turnBeltBack } from '../drawing/beltTool';
+import { countOf } from '@/utils/undoSnapshot';
 import type { Editor, EditorKey, EditorPart } from '../editorPart';
-import { KeyboardShortcutsButton } from '../keyboard/KeyboardShortcutsDialog';
+import { KeyboardShortcutsButton, KeyboardShortcutsHost } from '../keyboard/KeyboardShortcutsDialog';
 import { toggleKeyboardShortcuts } from '../keyboard/shortcutsBus';
 
 /** Whether the keyboard focus is currently inside the picture surface */
@@ -25,10 +25,15 @@ const remove = (editor: Editor) => {
 };
 
 const turnBack = (editor: Editor) => {
-    if (turnBeltBack()) return true;
-    if (editor.view === 'diagram' || editor.picture() === null || editor.tool !== null || editor.selection.size === 0) return false;
-    editor.edit(turnEntities([...editor.selection], -1));
-    editor.picture()?.say(`${editor.selection.size === 1 ? '1 entity' : `${editor.selection.size} entities`} turned`);
+    if (editor.picture() === null) return false;
+    if (editor.tool !== null) {
+        editor.turn(-1);
+        return true;
+    }
+    if (editor.view === 'diagram' || editor.selection.size === 0) return false;
+    const count = editor.selection.size;
+    const outcome = editor.edit(turnEntities([...editor.selection], -1));
+    if (outcome?.kind === 'edited') editor.picture()?.say(`${countOf(count, 'entity', 'entities')} turned`);
 };
 
 const focusOrFit = (editor: Editor) => {
@@ -43,9 +48,10 @@ const focusSettings = (editor: Editor) => {
     queueMicrotask(() => document.getElementById('layout-settings')?.focus({ preventScroll: true }));
 };
 
-/** Keys of the Layout view beyond those of the picture and its tools, and the shortcut help button */
+/** Keys of the Layout view beyond those of the picture and its tools, and the shortcut help button and dialog host */
 export const keyboard: EditorPart = {
     bar_controls: [{ key: 'keyboard-shortcuts', content: KeyboardShortcutsButton }],
+    overlays: [{ key: 'keyboard-shortcuts-dialog', content: KeyboardShortcutsHost }],
     keys: [
         inPicture('m', takeOrPutAway('move')),
         inPicture('c', takeOrPutAway('copy')),
@@ -55,7 +61,10 @@ export const keyboard: EditorPart = {
         inPicture('e', focusSettings, { read_only: true }),
         inPicture('?', () => toggleKeyboardShortcuts(), { shift: true, read_only: true }),
         inPicture('?', () => toggleKeyboardShortcuts(), { shift: false, read_only: true }),
-        // preserves page-wide Shift+R for turning a belt in hand; falls back to turning the selection
+        // preserves page-wide Shift+R for turning whatever is in hand or the selection counter-clockwise
         { key: 'r', shift: true, run: turnBack },
+        { key: 'z', ctrl: true, run: editor => editor.view !== 'diagram' && editor.can_undo ? (editor.undo(), true) : false },
+        { key: 'z', ctrl: true, shift: true, run: editor => editor.view !== 'diagram' && editor.can_redo ? (editor.redo(), true) : false },
+        { key: 'y', ctrl: true, run: editor => editor.view !== 'diagram' && editor.can_redo ? (editor.redo(), true) : false },
     ],
 };

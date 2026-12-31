@@ -171,9 +171,15 @@ it('scopes new and editing keys to the picture while leaving text fields, picker
     await press(picture(), 'R', { shiftKey: true });
     await waitFor(() => expect(editor().entityOf(inserter.entity_number)?.placed.direction ?? 0).toBe(((before_dir - 4) % 16 + 16) % 16), SLOW);
 
-    // In the picture, E focuses settings for the selected entity
+    // In the picture, E focuses settings for the selected entity with a visible focus rule
     await press(picture(), 'e');
     await waitFor(() => expect(document.activeElement?.id).toBe('layout-settings'), SLOW);
+    const rules = [...document.styleSheets].flatMap(sheet => {
+        try { return [...sheet.cssRules].map(rule => rule.cssText); } catch { return []; }
+    }).join('\n');
+    const settings_class = [...document.getElementById('layout-settings')!.classList].find(name => rules.includes(`.${name}:focus`));
+    expect(settings_class).toBeDefined();
+    expect(rules).toMatch(new RegExp(`\\.${settings_class}:focus\\s*\\{[^}]*(?:outline:\\s*2px solid|outline-width:\\s*2px)`));
 });
 
 it('draws a belt with a corner using keyboard alone as one Undo step, cancels with Escape, and avoids per-tile spam', async () => {
@@ -280,4 +286,62 @@ it('keeps focus alive after removing an entity from the picture and reaches ever
     await act(async () => { editor().undo(); });
     await waitFor(() => expect(editor().entities).toHaveLength(before_count), SLOW);
     expect(document.activeElement).toBe(picture());
+});
+
+it('undoes and redoes layout edits with Ctrl/Cmd+Z and Ctrl+Shift+Z / Ctrl+Y, turns held inserters and groups with R/Shift+R, suppresses turn announcement on refusal, and opens shortcuts with ? in List', async () => {
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 2.5, y: 0.5 } },
+        // Rotating [1, 2] around (1.5, 0.5) moves them to (1.5, -0.5) and (1.5, 1.5); chest 3 blocks the rotated footprint
+        { entity_number: 3, name: 'steel-chest', position: { x: 1.5, y: -0.5 } },
+    ]);
+    const editor = await openBuild(build);
+    await act(async () => { picture().focus(); });
+
+    // Refused Shift+R on two chests must NOT announce "2 entities turned"
+    await act(async () => { editor().select([1, 2]); });
+    await press(picture(), 'R', { shiftKey: true });
+    await waitFor(() => expect(spoken()).not.toContain('entities turned'), SLOW);
+    expect(editor().entityOf(1)?.placed.position).toEqual({ x: 0.5, y: 0.5 });
+
+    // Delete chest 3, then Ctrl+Z restores it, Ctrl+Shift+Z redoes, Cmd+Z restores, Ctrl+Y redoes
+    await act(async () => { editor().select([3]); });
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+    await press(picture(), 'z', { ctrlKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(3), SLOW);
+    await press(picture(), 'z', { ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+    await press(picture(), 'z', { metaKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(3), SLOW);
+    await press(picture(), 'y', { ctrlKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+
+    // Held Move group turns CW/CCW with R / Shift+R and announces
+    await act(async () => { editor().select([1, 2]); });
+    await press(picture(), 'm');
+    await waitFor(() => expect(editor().tool).toBe('move'), SLOW);
+    await press(picture(), 'r');
+    expect(spoken()).toBe('Turned clockwise');
+    await press(picture(), 'R', { shiftKey: true });
+    expect(spoken()).toBe('Turned counter-clockwise');
+    await press(picture(), 'Escape');
+
+    // Held inserter turns CW/CCW with R / Shift+R and announces facing
+    await click(screen.getByRole('button', { name: 'Add entity' }));
+    await click(screen.getByRole('button', { name: 'Inserters' }));
+    await click(screen.getByRole('button', { name: 'Stack inserter' }));
+    await waitFor(() => expect(editor().tool).toBe('place:stack-inserter'), SLOW);
+    await press(picture(), 'r');
+    expect(spoken()).toBe('Facing east');
+    await press(picture(), 'R', { shiftKey: true });
+    expect(spoken()).toBe('Facing north');
+    await press(picture(), 'Escape');
+
+    // ? opens keyboard shortcuts dialog in List view too
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await act(async () => { picture().focus(); });
+    await press(picture(), '?', { shiftKey: true });
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy(), SLOW);
 });

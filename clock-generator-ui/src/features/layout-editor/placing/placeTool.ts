@@ -36,6 +36,7 @@ function beltsUnder({ scene }: Editor, { min_x, min_y, max_x, max_y }: TileRect)
     return belts.length === there.length ? belts : [];
 }
 
+const WAY_NAMES = ['north', 'east', 'south', 'west'] as const;
 const END_WORDS = {
     underground: { input: 'Entrance', output: 'Exit' },
     loader: { input: 'From the belt to the chest', output: 'From the chest to the belt' },
@@ -78,6 +79,7 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
             const works_out = kind === 'loader' && like?.placed.type === 'output';
             let quarters = Math.floor((like?.placed.direction ?? 0) / 4) + (works_out ? 4 : 0);
             let redraw = () => {};
+            let announceTurn: ((text: string) => void) | null = null;
             const at = (point: { x: number; y: number }): Carried => {
                 const direction = quarters % 4 * 4;
                 const faced: PlacedEntity = { entity_number: 0, name, position: placeNear(point, name, direction), ...(direction !== 0 && (facesFreely(name) ? { orientation: direction / 16 } : { direction })) };
@@ -99,12 +101,20 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
                 };
             };
             return {
-                ...(turns && { turn: () => { quarters = (quarters + 1) % (has_ends ? 8 : 4); redraw(); } }),
+                ...(turns && { turn: (by = 1) => {
+                    const cycle = has_ends ? 8 : 4;
+                    quarters = ((quarters + by) % cycle + cycle) % cycle;
+                    redraw();
+                    const end = has_ends ? `, ${END_WORDS[kind][quarters >= 4 ? 'output' : 'input'].toLowerCase()}` : '';
+                    announceTurn?.(`Facing ${WAY_NAMES[quarters % 4]}${end}`);
+                } }),
                 tool: {
                     key, cursor: 'copy', guide: `${label} is in hand. ${hint} Escape puts it away.`,
                     start(picture) {
                         redraw = picture.redraw;
-                        return carry(editor, picture, { at, again: true, stays, done: () => `${label} placed` });
+                        announceTurn = text => picture.say(text);
+                        const session = carry(editor, picture, { at, again: true, stays, done: () => `${label} placed` });
+                        return { ...session, end() { announceTurn = null; session.end?.(); } };
                     },
                 },
             };

@@ -34,7 +34,7 @@ function pluralPrefixOf(label: string): string | null {
 }
 
 /** The first mention of each named entity in a finished sentence, in the order of the text */
-export function mentionsIn(text: string, names: readonly NamedEntity[]): Mention[] {
+export function mentionsIn(text: string, names: readonly NamedEntity[], extra?: NamedEntity): Mention[] {
     const lower = text.toLowerCase();
     const lists_by_plural = new Map<string, RegExpExecArray[]>();
     const listsOf = (plural: string) => {
@@ -46,8 +46,9 @@ export function mentionsIn(text: string, names: readonly NamedEntity[]): Mention
         }
         return cached;
     };
-    const found = names.flatMap(({ name, entity, listed, aliases = [] }): Mention[] => {
-        const labels = [name, ...aliases];
+    const found: Mention[] = [];
+    const check = ({ name, entity, listed, aliases = [] }: NamedEntity) => {
+        const labels = aliases.length === 0 ? [name] : [name, ...aliases];
         const mentions: Mention[] = [];
         for (const label of labels) {
             const at = wholeIndexOf(lower, label.toLowerCase());
@@ -60,8 +61,13 @@ export function mentionsIn(text: string, names: readonly NamedEntity[]): Mention
                 }
             }
         }
-        return mentions.sort((a, b) => a.from - b.from || (b.to - b.from) - (a.to - a.from)).slice(0, 1);
-    });
+        if (mentions.length > 0) {
+            mentions.sort((a, b) => a.from - b.from || (b.to - b.from) - (a.to - a.from));
+            found.push(mentions[0]);
+        }
+    };
+    if (extra !== undefined) check(extra);
+    for (const named of names) check(named);
     const ordered = found.sort((a, b) => a.from - b.from || (b.to - b.from) - (a.to - a.from));
     const kept: Mention[] = [];
     let end = 0;

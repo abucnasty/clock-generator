@@ -17,7 +17,7 @@ import { ListTables } from './ListTables';
 import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
-import { selectAndShowEntities } from './questions/selectAndShow';
+import { selectAndShowEntities, showEntities } from './questions/selectAndShow';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -107,6 +107,10 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
                 flushSync(() => {
                     if (view === 'list') setTable('issues');
                     else closeSettings();
+                    if (dest.entity_number !== undefined) {
+                        const named = editor.entityOf(dest.entity_number);
+                        if (named !== null) showEntities(editor, piecesOf(editor.entities, named));
+                    }
                 });
                 focusProblemTarget(dest);
                 return;

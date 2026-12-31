@@ -157,7 +157,7 @@ const belts = (start: number, count: number, x0: number, y: number, direction = 
 async function openBuild(build: LayoutBuild) {
     let now!: Editor;
     const Spy = () => { now = useEditor(); return null; };
-    withPart({ notices: [{ key: 'spy', content: Spy }] });
+    withPart({ overlays: [{ key: 'spy', content: Spy }] });
     await openPage();
     await openFile(JSON.stringify(build));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
@@ -804,4 +804,88 @@ it('shows open question words or a link to the question inside entity settings',
     const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt 1/ }), SLOW);
     expect(settings.textContent).toMatch(/open question/i);
     expect(within(settings).getAllByRole('button', { name: /Go to question/i }).length).toBeGreaterThan(0);
+});
+
+it('keeps focus visible and off body after answering Keep default on an output-end question', async () => {
+    const output_build = buildFromEntities([
+        at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(20, 4, 1.5, -2.5),
+        at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
+        at(3, 'stack-inserter', 5.5, 0.5, { direction: 12 }),
+        at(4, 'turbo-transport-belt', 6.5, 0.5, { direction: 8 }),
+        at(5, 'turbo-transport-belt', 5.5, 1.5, { direction: 4 }),
+        at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
+        at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
+    ], itemRef('iron-gear-wheel'));
+
+    await openBuild(output_build);
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    const issues = issuesBox()!;
+    const rules = [...document.styleSheets].flatMap(sheet => {
+        try { return [...sheet.cssRules].map(rule => rule.cssText); } catch { return []; }
+    }).join('\n');
+    const cls = [...issues.classList].find(name => rules.includes(`.${name}:focus`));
+    expect(cls).toBeDefined();
+    expect(rules).toMatch(new RegExp(`\\.${cls}:focus\\s*\\{[^}]*(?:outline:\\s*2px solid|outline-width:\\s*2px)`));
+
+    const keep_button = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { keep_button.focus(); });
+    await click(keep_button);
+    await waitFor(() => expect(questionEl('output-end:')).toBeNull(), SLOW);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body), SLOW);
+    expect(document.activeElement?.matches('#layout-issues, [data-route-diagram]')).toBe(true);
+});
+
+it('moves the camera to an offscreen machine when clicking a circuit-recipe problem in Layout and List', async () => {
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const wired = withRecord(withCircuits(cableBuild(), machine.entity_number, ['recipe']), machine.entity_number, { recipe: undefined });
+    const editor = await openBuild(wired);
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+
+    // Layout view: pan away, click circuit-recipe problem -> keeps #layout-issues focus AND moves camera
+    await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+
+    // List view: pan away, click circuit-recipe problem -> opens Issues, focuses #layout-issues AND moves camera
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+});
+
+it('expands the questions page so Go to question reaches question 6 or later', async () => {
+    // Three separated electronic-circuit machines with unfed belts -> 6+ lane-item questions (> QUESTIONS_PAGE = 5)
+    const entities: Record<string, unknown>[] = [];
+    for (let i = 0; i < 3; i++) {
+        const dx = i * 12;
+        const base = i * 100;
+        entities.push(
+            at(base + 1, 'assembling-machine-3', dx + 1.5, 1.5, { recipe: 'electronic-circuit' }),
+            ...belts(base + 10, 4, dx - 0.5, -1.5),
+            at(base + 20, 'bulk-inserter', dx + 1.5, -0.5, { direction: 0 }),
+            at(base + 21, 'bulk-inserter', dx + 1.5, 3.5, { direction: 0 }),
+            ...belts(base + 30, 4, dx - 0.5, 4.5),
+        );
+    }
+    const build = buildFromEntities(entities, itemRef('electronic-circuit'));
+    const editor = await openBuild(build);
+    await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBe(5), SLOW);
+
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    // Select the last machine's unfed input belt (its question is beyond index 4)
+    await act(async () => { editor().select([210]); });
+    const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt/ }), SLOW);
+    const links = within(settings).getAllByRole('button', { name: /Go to question/i });
+    await click(links.at(-1)!);
+    await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBeGreaterThan(5), SLOW);
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled(), SLOW);
 });
