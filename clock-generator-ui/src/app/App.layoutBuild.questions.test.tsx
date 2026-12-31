@@ -996,13 +996,98 @@ it('expands the questions page so Go to question reaches a question beyond the f
     const editor = await openBuild(build);
     await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBe(5), SLOW);
 
-    const scrollSpy = vi.fn();
-    Element.prototype.scrollIntoView = scrollSpy;
+    const scroll_calls: Element[] = [];
+    Element.prototype.scrollIntoView = function () { scroll_calls.push(this); };
     // Select the last machine's unfed input belt (its question is beyond index 4)
     await act(async () => { editor().select([210]); });
     const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt/ }), SLOW);
     const links = within(settings).getAllByRole('button', { name: /Go to question/i });
     await click(links.at(-1)!);
     await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBeGreaterThan(5), SLOW);
-    await waitFor(() => expect(scrollSpy).toHaveBeenCalled(), SLOW);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-layout-question')).toBe(true), SLOW);
+    expect(scroll_calls.at(-1)).toBe(document.activeElement);
+});
+
+it('keeps entity settings open and focused when clicking bar problems for a missing inserter, a chest, and an inserter refusal in Layout and List', async () => {
+    // 1. Missing inserter (coverage) on Machine 1
+    const missing_inserter = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(2, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(3, 'steel-chest', 1.5, 4.5),
+    ], itemRef('iron-gear-wheel'));
+    await openBuild(missing_inserter);
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    // Layout: clicking missing-input-inserter bar problem keeps Machine 1 settings open and focused
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /has no source of iron plate/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // List: same
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /has no source of iron plate/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // 2. Output chest issue (chest) on an infinity chest with remove_unfiltered_items: false
+    const chest_build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(2, 'requester-chest', 1.5, -1.5, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+        at(3, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+        at(4, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { remove_unfiltered_items: false, filters: [] } }),
+    ], itemRef('iron-gear-wheel'));
+    cleanup();
+    await openBuild(chest_build);
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Chest|infinity|removal|remove/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Chest/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Chest|infinity|removal|remove/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Chest/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // 3. Inserter refusal (validation-issue naming an inserter)
+    const origValidate = worker;
+    worker = async request => {
+        if (request.type === 'validate') {
+            return {
+                type: 'validation-failed',
+                requestId: request.requestId,
+                message: 'Inserter refusal.',
+                diagnostics: [{ kind: 'inserters', ids: [1], message: 'Inserter 1 cannot hold this rate.' }],
+            };
+        }
+        return origValidate(request);
+    };
+    try {
+        cleanup();
+        await openBuild(cableBuild());
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        await click(generateButton());
+        await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /Inserter 1 cannot hold/i }), SLOW));
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Inserter 1/ })).toBeTruthy(), SLOW);
+        expect(document.activeElement?.id).toBe('layout-settings');
+
+        await click(header().getByRole('button', { name: 'List' }));
+        await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /Inserter 1 cannot hold/i }), SLOW));
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Inserter 1/ })).toBeTruthy(), SLOW);
+        expect(document.activeElement?.id).toBe('layout-settings');
+    } finally {
+        worker = origValidate;
+    }
 });

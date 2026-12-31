@@ -345,3 +345,119 @@ it('undoes and redoes layout edits with Ctrl/Cmd+Z and Ctrl+Shift+Z / Ctrl+Y, tu
     await press(picture(), '?', { shiftKey: true });
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy(), SLOW);
 });
+
+it('moves the ring to the nearest entity on Delete, speaks one combined message, returns to restored entity on Undo, and says empty when none remain', async () => {
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 20.5, y: 0.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 22.5, y: 0.5 } },
+    ]);
+    const editor = await openBuild(build);
+    await act(async () => { picture().focus(); });
+
+    // Walk to chest 2 (middle, at x=20.5), select and delete it
+    await press(picture(), 'ArrowRight'); // focuses chest 1 (x=0.5)
+    await press(picture(), 'ArrowRight'); // focuses chest 2 (x=20.5)
+    expect(spoken()).toContain('Chest 2');
+    await press(picture(), 'Enter');
+    const before_camera = editor().picture()!.camera();
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+
+    // One combined announcement naming the nearest remaining entity (Chest 3, Steel chest), nothing selected, no jump to top-left Chest 1
+    expect(editor().selection.size).toBe(0);
+    expect(spoken()).toBe('1 entity removed, Chest 3, Steel chest');
+    expect(editor().picture()!.camera()).toEqual(before_camera);
+
+    // Undo restores Chest 2 and puts the ring back on it
+    await press(picture(), 'z', { ctrlKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(3), SLOW);
+    await press(picture(), 'ArrowRight'); // from restored Chest 2 (20.5) -> Chest 3 (22.5)
+    expect(spoken()).toContain('Chest 3');
+
+    // Deleting the last remaining entity keeps focus on the picture and says the build is empty
+    await act(async () => { editor().select([1, 2, 3]); });
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(0), SLOW);
+    expect(document.activeElement).toBe(picture());
+    expect(spoken()).toBe('3 entities removed, the build is empty');
+});
+
+it('moves focus from disabled toolbar buttons (Remove, Undo, Redo) to the picture while keeping focus on buttons that stay enabled', async () => {
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 4.5, y: 0.5 } },
+    ]);
+    const editor = await openBuild(build);
+    const toolbar = within(screen.getByRole('toolbar', { name: 'Edit the layout' }));
+
+    // Select chest 1 -> click Remove via keyboard (focus on Remove, press Enter): Remove becomes disabled -> focus goes to picture
+    await act(async () => { editor().select([1]); });
+    const remove_btn = toolbar.getByRole<HTMLButtonElement>('button', { name: 'Remove' });
+    await act(async () => { remove_btn.focus(); });
+    await click(remove_btn);
+    await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+    expect(remove_btn.disabled).toBe(true);
+    expect(document.activeElement).toBe(picture());
+
+    // Only 1 edit on stack -> Undo becomes disabled -> focus goes to picture
+    const undo_btn = toolbar.getByRole<HTMLButtonElement>('button', { name: 'Undo' });
+    await act(async () => { undo_btn.focus(); });
+    await click(undo_btn);
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+    expect(undo_btn.disabled).toBe(true);
+    expect(document.activeElement).toBe(picture());
+
+    // Redo becomes disabled -> focus goes to picture
+    const redo_btn = toolbar.getByRole<HTMLButtonElement>('button', { name: 'Redo' });
+    await act(async () => { redo_btn.focus(); });
+    await click(redo_btn);
+    await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+    expect(redo_btn.disabled).toBe(true);
+    expect(document.activeElement).toBe(picture());
+
+    // With 2 edits on stack, Undo stays enabled -> focus stays on Undo
+    await act(async () => { editor().select([2]); });
+    await click(toolbar.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(editor().entities).toHaveLength(0), SLOW);
+    await act(async () => { undo_btn.focus(); });
+    await click(undo_btn);
+    await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+    expect(undo_btn.disabled).toBe(false);
+    expect(document.activeElement).toBe(undo_btn);
+});
+
+it('speaks the blocking reason when belt steps under 250 ms stop on an obstacle, and Clear after stepping off it', async () => {
+    // A 6-tile wall of chests at x=2..7 exceeds underground belt reach so dragging to x=7 or x=8 is blocked
+    const build = buildFromEntities([2, 3, 4, 5, 6, 7].map((x, index) => ({
+        entity_number: index + 1, name: 'steel-chest', position: { x: x + 0.5, y: 0.5 },
+    })));
+    const editor = await openBuild(build);
+    await click(screen.getByRole('button', { name: 'Add entity' }));
+    await click(screen.getByRole('button', { name: 'Belts' }));
+    await click(screen.getByRole('button', { name: 'Transport belt' }));
+    await waitFor(() => expect(editor().tool).toBe('place:transport-belt'), SLOW);
+    await waitFor(() => expect(document.activeElement).toBe(picture()), SLOW);
+
+    vi.useFakeTimers();
+    try {
+        // Cursor starts centered on wall (5, 0); step left to (0, 0) and start belt drag
+        for (let i = 0; i < 6; i++) await press(picture(), 'ArrowLeft');
+        await press(picture(), 'Enter');
+        // Rapid steps across the wall (<250 ms apart): second step cancels first timer while still blocked
+        for (let i = 0; i < 7; i++) {
+            await press(picture(), 'ArrowRight');
+            await act(async () => { vi.advanceTimersByTime(50); });
+        }
+        await press(picture(), 'ArrowRight');
+        await act(async () => { vi.advanceTimersByTime(300); });
+        expect(spoken()).toMatch(/No exit in reach|stands in the way/i);
+
+        // Step back off the wall to a clear tile (1, 0) and pause -> Clear is spoken
+        for (let i = 0; i < 7; i++) await press(picture(), 'ArrowLeft');
+        await act(async () => { vi.advanceTimersByTime(300); });
+        expect(spoken()).toBe('Clear');
+    } finally {
+        vi.useRealTimers();
+    }
+});

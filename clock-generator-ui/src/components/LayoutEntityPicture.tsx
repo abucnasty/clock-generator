@@ -10,7 +10,7 @@ import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
-import { cameraTo, firstSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
+import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, type RouteScene, type SceneItem, type TileRect } from '../utils/layoutRouteScene';
 import { selectTool } from '../utils/layoutSelectTool';
 import type { PictureHandle, PictureLayer, PictureSurface, PictureTool, ToolPointer, ToolSession } from '../utils/layoutTools';
@@ -40,6 +40,8 @@ interface LayoutEntityPictureProps {
     zoom_slot?: HTMLElement | null;
     /** The locator is a map that moves the view and shows the selection */
     map?: boolean;
+    /** Announced once after entities are removed, paired with the new focused entity (or that the build is empty) */
+    removal?: { count: number; seq: number } | null;
     ref?: Ref<PictureHandle>;
 }
 
@@ -102,7 +104,7 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, removal = null, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
     const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
@@ -134,10 +136,26 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const stops = useMemo(() => scene.items.map((item, order) => ({ key: item.key, order, ...centreOf(item.rect) })), [scene]);
     /** Every entity in reading order: some entity can have no arrow that leads to it, and these steps pass all of them */
     const reading_order = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
-    // keep focus on a live entity after a removal or Undo without needing an effect
-    const focus = (focus_key !== null ? scene.by_key.get(focus_key) : undefined)
+    // Track previous scene and focus centre so removals move the ring to the nearest entity and Undo returns it to what came back
+    const [prev_snapshot, setPrevSnapshot] = useState<{ scene: RouteScene; focus_centre: { x: number; y: number } | null }>({ scene, focus_centre: null });
+    let next_focus_key = focus_key;
+    if (scene !== prev_snapshot.scene) {
+        const restored = [...selection].find(key => !prev_snapshot.scene.by_key.has(key) && scene.by_key.has(key));
+        if (restored !== undefined) {
+            next_focus_key = restored;
+        } else if (focus_key !== null && !scene.by_key.has(focus_key)) {
+            const nearest = prev_snapshot.focus_centre !== null ? nearestSubjectOf(stops, prev_snapshot.focus_centre) : null;
+            next_focus_key = nearest?.key ?? null;
+        }
+        if (next_focus_key !== focus_key) setFocusKey(next_focus_key);
+    }
+    const focus = (next_focus_key !== null ? scene.by_key.get(next_focus_key) : undefined)
         ?? ([...selection].map(key => scene.by_key.get(key)).find(item => item !== undefined))
-        ?? (focus_key !== null && reading_order.length > 0 ? scene.by_key.get(reading_order[0].key) ?? null : null);
+        ?? null;
+    const focus_centre = focus !== null ? centreOf(focus.rect) : null;
+    if (scene !== prev_snapshot.scene || focus_centre?.x !== prev_snapshot.focus_centre?.x || focus_centre?.y !== prev_snapshot.focus_centre?.y) {
+        setPrevSnapshot({ scene, focus_centre });
+    }
     const ring = useMemo(() => !by_keys ? null : walks ? focus?.rect ?? null : cursor === null ? null : footprintOf({ ...cursor, width: 1, height: 1 }), [by_keys, walks, focus, cursor]);
     const cursor_say_timer = useRef<number | null>(null);
     const defer_say = useRef(false);
@@ -154,19 +172,30 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     // what the handle, the session and a repaint read: always the last picture on the page
     const shown = useRef({ scene, selection, camera, size, layers, ring, options, spoken });
     /** Has a screen reader read this. Words repeated immediately get a trailing space; during cursor hover they wait until movement stops. */
-    const sayNow = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
-    const say = useCallback((text: string) => {
+    const sayNow = useCallback((text: string, onSaid?: () => void) => {
+        setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text);
+        onSaid?.();
+    }, []);
+    const say = useCallback((text: string, onSaid?: () => void) => {
         if (!defer_say.current) {
             clearCursorSay();
-            sayNow(text);
+            sayNow(text, onSaid);
             return;
         }
         clearCursorSay();
         cursor_say_timer.current = window.setTimeout(() => {
             cursor_say_timer.current = null;
-            sayNow(text);
+            sayNow(text, onSaid);
         }, CURSOR_SAY_MS);
     }, [clearCursorSay, sayNow]);
+    const handled_removal = useRef(0);
+    useLayoutEffect(() => {
+        if (removal === null || removal.seq === handled_removal.current) return;
+        handled_removal.current = removal.seq;
+        const removed_text = `${removal.count} ${removal.count === 1 ? 'entity' : 'entities'} removed`;
+        clearCursorSay();
+        sayNow(focus === null ? `${removed_text}, the build is empty` : `${removed_text}, ${labelOf(focus)}`);
+    }, [removal, focus, labelOf, clearCursorSay, sayNow]);
     const session = useRef<ToolSession>({});
     /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
     const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);

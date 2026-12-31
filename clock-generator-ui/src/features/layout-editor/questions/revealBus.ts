@@ -17,6 +17,8 @@ export function revealQuestion(key: string): void {
 
 export const getPendingReveal = (): RevealRequest | null => pending;
 
+export const hasPendingReveal = (): boolean => pending !== null;
+
 export function clearPendingReveal(expected_seq: number): void {
     if (pending?.seq === expected_seq) pending = null;
 }

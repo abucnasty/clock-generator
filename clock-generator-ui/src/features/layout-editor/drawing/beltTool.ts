@@ -165,8 +165,7 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                                     if (shown !== null && key_dragging) {
                                         const next_trouble = see(shown).trouble?.reason ?? null;
                                         if (next_trouble !== last_trouble) {
-                                            last_trouble = next_trouble;
-                                            picture.say(next_trouble ?? 'Clear');
+                                            picture.say(next_trouble ?? 'Clear', () => { last_trouble = next_trouble; });
                                         }
                                     }
                                     return true;

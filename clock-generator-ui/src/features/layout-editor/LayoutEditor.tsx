@@ -18,6 +18,7 @@ import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { selectAndShowEntities, showEntities } from './questions/selectAndShow';
+import { hasPendingReveal } from './questions/revealBus';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -96,30 +97,44 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         show(target) {
             const entity = entityOfTarget(target, editor.entities, validation_issues);
             const issue = target.kind === 'validation-issue' ? validation_issues.find(({ id }) => id === target.id) : undefined;
-            const dest: FocusTarget = target.kind === 'layout-issues'
-                ? target
-                : entity !== null
-                    ? target
-                    : target.kind === 'validation-issue'
-                        ? issue?.field_target ?? { kind: 'layout-issues' }
-                        : target;
+            if (target.kind === 'layout-issues') {
+                const revealing = hasPendingReveal();
+                flushSync(() => {
+                    if (view === 'list') setTable('issues');
+                    else closeSettings();
+                    if (target.entity_number !== undefined) {
+                        const named = editor.entityOf(target.entity_number);
+                        if (named !== null) showEntities(editor, piecesOf(editor.entities, named));
+                    }
+                });
+                if (!revealing) focusProblemTarget(target);
+                return;
+            }
+            if (entity !== null) {
+                const entity_dest: FocusTarget = { kind: 'layout-entity', entity_number: entity.entity_number };
+                const field_dest = issue?.field_target ?? (target.kind !== 'validation-issue' ? target : undefined);
+                flushSync(() => {
+                    selectAndShowEntities(editor, piecesOf(editor.entities, entity));
+                });
+                if (field_dest === undefined || !focusProblemTarget(field_dest)) {
+                    focusProblemTarget(entity_dest);
+                }
+                return;
+            }
+            const dest: FocusTarget = target.kind === 'validation-issue'
+                ? issue?.field_target ?? { kind: 'layout-issues' }
+                : target;
             if (dest.kind === 'layout-issues') {
                 flushSync(() => {
                     if (view === 'list') setTable('issues');
                     else closeSettings();
-                    if (dest.entity_number !== undefined) {
-                        const named = editor.entityOf(dest.entity_number);
-                        if (named !== null) showEntities(editor, piecesOf(editor.entities, named));
-                    }
                 });
                 focusProblemTarget(dest);
                 return;
             }
-            // on the page before the focus moves: the setpoint stands where the settings were, or the settings of the entity
             flushSync(() => {
-                if (view === 'list' && entity === null && !dest.kind.startsWith('target-')) setTable('issues');
-                if (entity !== null) selectAndShowEntities(editor, piecesOf(editor.entities, entity));
-                else editor.select([]);
+                if (view === 'list' && !dest.kind.startsWith('target-')) setTable('issues');
+                editor.select([]);
             });
             if (!focusProblemTarget(dest)) {
                 flushSync(() => {

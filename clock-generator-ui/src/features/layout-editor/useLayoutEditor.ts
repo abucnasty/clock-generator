@@ -110,6 +110,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     // what a tool in hand, the keys and the buttons call long after the render that gave it to them
     const current = useRef<Editor>(null!);
     const { focusSelection, following, setFollowing, showWhole } = usePictureCamera(current, selection, setCamera);
+    const isLostFocus = (active: Element | null) =>
+        active === null
+        || active === document.body
+        || !active.isConnected
+        || ((active instanceof HTMLButtonElement || active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement) && active.disabled);
     const pending_focus = useRef<'issues' | 'settings' | 'picture' | null>(null);
     const keepFocus = useCallback((preferred?: 'issues' | 'settings') => {
         pending_focus.current = preferred ?? 'picture';
@@ -118,8 +123,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const preferred = pending_focus.current;
         if (preferred === null) return;
         pending_focus.current = null;
-        const active = document.activeElement;
-        if (active === null || active === document.body || !active.isConnected) {
+        if (isLostFocus(document.activeElement)) {
             const target = (preferred === 'issues' ? document.getElementById('layout-issues') : preferred === 'settings' ? document.getElementById('layout-settings') : null)
                 ?? document.querySelector<HTMLElement>('[data-route-diagram]');
             target?.focus({ preventScroll: true });
@@ -178,12 +182,14 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             if (outcome?.kind === 'edited') picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} turned`);
         }
     }, [held, edit]);
+    const removal_seq = useRef(0);
+    const [removal, setRemoval] = useState<{ count: number; seq: number } | null>(null);
     const remove = useCallback(() => {
         if (current.current.selection.size > 0) {
             const count = current.current.selection.size;
             const outcome = edit(removeEntities([...current.current.selection]));
             if (outcome?.kind === 'edited') {
-                picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} removed`);
+                setRemoval({ count, seq: ++removal_seq.current });
                 keepFocus();
             }
         }
@@ -212,7 +218,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
     const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
     return {
-        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted,
+        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal,
         settings: settings_closed ? null : selected,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
     };

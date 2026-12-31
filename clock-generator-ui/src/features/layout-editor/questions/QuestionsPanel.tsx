@@ -130,6 +130,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         const el = [...document.querySelectorAll<HTMLElement>('[data-layout-question]')].find(node => node.getAttribute('data-layout-question') === reveal.key);
         if (el !== undefined) {
             scrolled_seq.current = reveal.seq;
+            el.focus({ preventScroll: true });
             el.scrollIntoView({ block: 'center' });
             clearPendingReveal(reveal.seq);
         }
