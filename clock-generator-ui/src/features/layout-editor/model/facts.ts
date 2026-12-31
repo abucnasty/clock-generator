@@ -7,7 +7,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { editedTo } from '@/utils/configForm/layoutForm';
 import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
-import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
+import { beltStatementsIn, calculatedBeltsOf, calculatedOutputEndsOf, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type CalculatedBelt, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { recordsIn, stateEdit } from './statements';
 
@@ -102,6 +102,8 @@ export interface BuildFacts {
         belts: BeltFormData[];
         chests: ChestFormData[];
     } | null;
+    /** Belt rows held back by an open question, keyed by belt id (chosen view wins over whole). */
+    held_back_belts: ReadonlyMap<number, BeltFormData>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -121,6 +123,10 @@ export interface BuildFacts {
     speedPartsOf: (entity: EditorEntity) => Omit<ImportSpeed, 'list' | 'id'> | null;
     /** The whole belt that an entity is a tile of */
     beltOf: (entity: EditorEntity) => StatedBelt | null;
+    /** Calculated values behind stated belt/lane overrides for a belt line */
+    calculatedBeltOf: (entity: EditorEntity) => CalculatedBelt | null;
+    /** Entity numbers of unpaired underground entrances ending walked output lines */
+    unpaired_output_entrances: ReadonlySet<number>;
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
@@ -194,6 +200,28 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
                 chests: whole.chests,
             } as Config, 'blueprint'),
         );
+    const held_back_belts = new Map<number, BeltFormData>();
+    const addHeldBack = (
+        belts: readonly ImportBuild['belts'][number][] | undefined,
+        lines: readonly ImportBuild['layout']['lines'][number][] | undefined,
+    ) => {
+        if (!belts || belts.length === 0 || !lines || lines.length === 0) return;
+        const first_of_place = new Map(lines.map(line => [line.place, line.first]));
+        const converted = configToFormData({
+            setpoint: { item: { name: '', quality: 'normal' }, items_per_second: 1, copies: 1 },
+            machines: [],
+            drills: { configs: [] },
+            inserters: [],
+            belts: [...belts],
+            chests: [],
+        } as Config, 'blueprint').belts;
+        for (const belt of converted) {
+            const first = first_of_place.get(belt.id);
+            if (first !== undefined) held_back_belts.set(first, belt);
+        }
+    };
+    addHeldBack(whole?.layout.held_back.belts, whole?.layout.lines);
+    addHeldBack(read?.build.layout.held_back.belts, read?.build.layout.lines);
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
         belts: read.build.belts,
@@ -211,6 +239,10 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const groups_by_key = new Map(groups.map(group => [group.key, group]));
     const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => groups_by_key.get(key)?.entities ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
+    const calculated_belts = calculatedBeltsOf(read);
+    const calculated_output_ends = calculatedOutputEndsOf(read);
+    const line_of_tile = new Map((read?.belt_tiles ?? []).map(({ entity_number, line }) => [entity_number, line]));
+    const unpaired_output_entrances = new Set(read?.build.layout.unpaired_output_entrances ?? []);
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
@@ -234,6 +266,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         unsupplied_chests: unsuppliedChestsOf(read),
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
+        held_back_belts,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({
@@ -248,6 +281,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         reaches: new Map(beacons.map(({ entity_number, reaches }) => [entity_number, reaches])),
         reached_by,
         speedPartsOf: ({ kind, id }) => speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null,
+        calculatedBeltOf: ({ entity_number }) => {
+            const line = line_of_tile.get(entity_number);
+            const by_line = line === undefined ? undefined : calculated_belts.get(line);
+            const output_end = calculated_output_ends.get(entity_number);
+            if (by_line === undefined && output_end === undefined) return null;
+            return { ...by_line, ...(output_end !== undefined && { output_end }) };
+        },
+        unpaired_output_entrances,
     };
 }
 

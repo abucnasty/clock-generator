@@ -21,13 +21,27 @@ export function fieldsOf(addition: object): Omit<Statement, "at">[] {
 /** The lanes that a change removes as a whole */
 export const removedLanes = (patch: object): (0 | 1 | 2)[] => Object.entries(patch).filter(([key, value]) => laneOf(key) !== 0 && value === undefined).map(([key]) => laneOf(key));
 
-/** The statements of the belts with this change stated on `piece` and nowhere else on its line, or removed from the whole line */
-export function appliedBeltStatements(statements: readonly Statement[], line: ReadonlySet<number>, piece: number, patch: object): Statement[] {
+/** The statements of the belts with this change stated on `piece` (or kept on its single existing holder when `keep_holder` is true), or removed from the whole line */
+export function appliedBeltStatements(
+    statements: readonly Statement[],
+    line: ReadonlySet<number>,
+    piece: number,
+    patch: object,
+    options?: { keep_holder?: boolean },
+): Statement[] {
     const fields = fieldsOf(patch);
     const lanes = removedLanes(patch);
+    const targetFor = (lane: 0 | 1 | 2, field: string): number => {
+        if (!options?.keep_holder) return piece;
+        const matching = statements.filter(one => line.has(one.at) && one.lane === lane && one.field === field);
+        if (matching.length === 0) return piece;
+        const distinct = matching.filter((one, idx) => matching.findIndex(prev => sameValue(prev.value, one.value)) === idx);
+        if (distinct.length !== 1) return piece;
+        return matching.some(one => one.at === piece) ? piece : matching[0].at;
+    };
     const others = statements.filter(({ at, lane, field }) =>
         !line.has(at) || !(lanes.includes(lane) || fields.some(one => one.lane === lane && one.field === field)));
-    const stated = fields.filter(({ value }) => value !== undefined).map(field => ({ at: piece, ...field }));
+    const stated = fields.filter(({ value }) => value !== undefined).map(field => ({ at: targetFor(field.lane, field.field), ...field }));
     return [...others, ...stated];
 }
 
