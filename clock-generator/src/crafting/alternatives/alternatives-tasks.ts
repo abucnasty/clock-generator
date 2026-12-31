@@ -1,5 +1,5 @@
 import { openOrdinaryModel, clockCost, listWithModel, costKey, type PreferenceModel } from '../search';
-import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from '../assessment';
+import { copiesRecoveryCoverage, aggregateRecoveryCoverage, proofRequested } from '../assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from '../generate/output-swing-pass';
 import { rateDecimal, rateText } from '../../config/setpoint-rate';
 import { judgedStartOf } from '../../config/schema';
@@ -45,7 +45,7 @@ import { entityNamesInSentence } from '../names/build-names';
 import { beltBufferChestIdsOf } from '../../config/belt-buffer';
 import { modelLanesOf } from '../shared-lanes/shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from '../run-log/find-production-preview';
-import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
+import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, windowMergeCostOf } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { regressesAgainst } from './alternatives-plan';
@@ -80,7 +80,7 @@ export function runCoordinatedSourcesTask(
         const config = withoutOutsideSupply(given);
         return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () =>
             runCoordinatedSourcesOnBuild(openOrdinaryModel(), config, input, options, assessed_signatures, onEnd));
-    }), undefined, undefined, shouldRecordProof(given, options));
+    }), undefined, undefined, proofRequested(given, options));
 }
 
 /**
@@ -239,7 +239,7 @@ export function runTaktWitnessTask(
     return withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures, openOrdinaryModel()));
-    }), undefined, undefined, shouldRecordProof(configuration, options));
+    }), undefined, undefined, proofRequested(configuration, options));
 }
 
 
@@ -501,7 +501,7 @@ export function runPreTightenTask(configuration: Config, selected: TightenSelect
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? preTightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())
             : withOutputWaitEvidence(config, () => preTightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())));
-    }), undefined, undefined, shouldRecordProof(configuration, options)));
+    }), undefined, undefined, proofRequested(configuration, options)));
 }
 
 
@@ -517,7 +517,7 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? tightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())
             : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())));
-    }), undefined, undefined, shouldRecordProof(configuration, options)));
+    }), undefined, undefined, proofRequested(configuration, options)));
 }
 
 /** The start dependence of a build's clocks in a line: that it was not checked, or which clocks depend on the start */

@@ -46,7 +46,7 @@ import { fillsAreObserved } from '../generate/fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, withoutStagedCapture, type StagedCapture } from './staged-capture';
 import { neighbourClocksOnBuild } from './neighbour-clocks-task';
 import type { SourcesEnd } from '../candidates/sources-end';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withOwnSmallerTimeStudyAllowance, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, withOwnSmallerTimeStudyAllowance, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
@@ -99,7 +99,7 @@ export function runRegionLayerTask(
 ): ClockAlternativeRun | null {
     return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
         runRegionLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
-        undefined, undefined, shouldRecordProof(given, options)));
+        undefined, undefined, proofRequested(given, options)));
 }
 
 /**
@@ -149,7 +149,7 @@ export function runCopiesLayerTask(
 ): ClockAlternativeRun | null {
     return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
         runCopiesLayerOnBuild(openOrdinaryModel(), withoutOutsideSupply(given), input, options, assessed_signatures))),
-        undefined, undefined, shouldRecordProof(given, options)));
+        undefined, undefined, proofRequested(given, options)));
 }
 
 /** `runCopiesLayerTask` inside a generation of the build that is running (see `runRegionLayerOnBuild`) */
@@ -334,7 +334,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
             // Keep progress reads on the caller's options, including callbacks installed during generation.
             return generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => options.onClockArrival?.(run));
         }), config, options)));
-    }), undefined, undefined, shouldRecordProof(config, options))),
+    }), undefined, undefined, proofRequested(config, options))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
 }
 
@@ -403,7 +403,7 @@ export function generateStagedLayerTwoPass(config: Config, options: GenerateCloc
                 if (limit === undefined) throw new Error(`A pass at the output wait ${wait} needs the build's output swing limit, and it has none.`);
                 return { limit, result: withOutputSwingPass(build, { limit, wait }, generate) };
             }));
-        }), undefined, undefined, shouldRecordProof(config, options))));
+        }), undefined, undefined, proofRequested(config, options))));
     return withSmallerTimeStudyAllowance(config, () => verificationRequest(config, options, () => withLaneCheckObserver(options.onLaneCheck, options.logger, run)));
 }
 

@@ -5,9 +5,9 @@ import { totalTicks, type CoreTaskCounts } from './coreTally';
 import type { TaskCompletedResponse, TaskRequest } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
-export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds' | 'hasStableClock'>;
+type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds' | 'hasStableClock'>;
 
-/** The assessment sent to the worker and retained for replay. Find context belongs only to the live request. */
+/** The assessment sent to the worker. Find context belongs only to the live request. */
 export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>): TaskAssessment {
     const { listed_ids, confirmation_cut: cut, smaller_time_study_allowance } = input;
     return {
@@ -42,11 +42,11 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
 }
 
 export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
-    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState,
+    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], allowance?: SmallerTimeStudyAllowanceState,
     check?: TaskCompletedResponse['check'], { sourcesEnd, neighbours, prescreened }: Pick<TaskCompletedResponse, 'sourcesEnd' | 'neighbours' | 'prescreened'> = {}): boolean {
     const ticket = search.pending.find(item => item.id === id);
     if (!ticket) return false;
-    const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
+    const work = counts?.ticks === undefined ? null : totalTicks(counts.ticks);
     if (ticket.finished) return check !== undefined && advanceOrdinary(search, { kind: 'checked', ticket, work, check });
     return advanceOrdinary(search, { kind: 'reply', ticket, work,
         run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run),

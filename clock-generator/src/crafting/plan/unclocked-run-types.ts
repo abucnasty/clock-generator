@@ -381,8 +381,6 @@ export interface GenerateClockOptions extends Pick<RunOptions, "exact_output_han
     logger?: Logger;
     /** Check the final selected clock for a repeat when its proof is sampled. */
     prove_selected_clock?: boolean;
-    /** Record requests for a later priced proof without running that proof now. */
-    record_proof_replay?: true;
     /** Re-simulate with only the exported clock windows and require that to be stable too (default false) */
     verify_as_built?: boolean;
     /**

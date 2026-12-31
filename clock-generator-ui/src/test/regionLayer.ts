@@ -23,7 +23,7 @@ export async function selectedByPage(config: Config) {
         if (!clock) throw new Error('The selected clock was not checked');
         const answer = (await send({ type: 'check-selected', runId: 1, config, streamLogs: false, clock })).find(it => it.type === 'task-completed')?.check;
         expect(answer).toEqual({ answer: 'holds' });
-        expect(settleSlot(search, check.id, null, undefined, undefined, false, undefined, answer)).toBe(true);
+        expect(settleSlot(search, check.id, null, undefined, undefined, undefined, answer)).toBe(true);
         expect(search.request.stage).toBe('improve');
         expect(search.pending.map(it => it.id)).toEqual(['backward-scheduling']);
         expect(search.receipts[0]).toMatchObject({ kind: 'reply', ticket: { id: 'primary' } });

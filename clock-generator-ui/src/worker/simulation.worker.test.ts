@@ -18,7 +18,7 @@ import chestChainScaffold from 'clock-generator/resources/config-samples/interme
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
     type Config, type FactorioData, type ImportInputs, type NotMadeClock } from 'clock-generator/browser';
-import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
+import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { readSavedBuild } from '@/test/savedBuild';
@@ -137,7 +137,7 @@ if (part === 'main') it('scopes plan, streams, counts and completion to an unres
     const offset = posted.length;
     await withCoreSession(send, async () => {
         const response = await send({ type: 'plan', config, runId: 67, ticket, binding: { original: config, model: ORDINARY_MODEL_VERSION }, streamLogs: true,
-            streamFills: true, keepProofReplay: true, outputSwingWait: null });
+            streamFills: true, outputSwingWait: null });
         const messages = posted.slice(offset);
         expect(messages.map(message => message.type)).toEqual(expect.arrayContaining(['planned', 'core-counts', 'fill-report']));
         for (const message of messages) expect(message).toMatchObject({ runId: 67, ticket });
@@ -145,7 +145,7 @@ if (part === 'main') it('scopes plan, streams, counts and completion to an unres
         expect(receipts).toHaveLength(1);
         expect(receipts[0]).toMatchObject({ work: { unknown: true, calls: expect.any(Number), members: expect.any(Number) } });
         expect((receipts[0] as unknown as { work: { calls: number } }).work.calls).toBeGreaterThan(0);
-        expect(response).toMatchObject({ type: 'primary-completed', resumeEvidence: { saved: { wait: null } } });
+        expect(response).toMatchObject({ type: 'primary-completed' });
         const duplicate = { type: 'plan' as const, config, runId: 67, ticket, streamLogs: false };
         await expect(send(duplicate)).rejects.toThrow('No worker response for plan');
         await send({ type: 'core-end' });
@@ -545,86 +545,12 @@ if (part === 'main') it('replays a priced proof from a real deeper-search worker
     });
 }, 240_000);
 
-if (part === 'main') it('keeps unpriced proof recipes from a real default run for Search deeper', async () => {
-    const config = sampleConfig(steelChestSample);
-    const generateSlots = async (run_id: number, keep_proof_replay?: true) => {
-        const offset = posted.length;
-        const request = { runId: run_id, config, streamLogs: false, ...(keep_proof_replay && { keepProofReplay: keep_proof_replay }) };
-        return withCoreSession(send, async () => {
-            const primary = await send({ type: 'plan', ...request, ticket: ticketFor(run_id) });
-            if (primary.type !== 'primary-completed') throw new Error('The primary clock did not complete.');
-            const plan = posted.find((response): response is PlannedResponse => response.type === 'planned' && response.runId === run_id);
-            expect(plan?.tasks.map(task => task.id)).toContain('derived');
-            const completed = await send({ type: 'task', ...request, taskId: 'derived', context: plan!.context,
-                ticket: ticketFor(run_id, 'derived', 1) });
-            expect(completed).toMatchObject({ ticket: ticketFor(run_id, 'derived', 1) });
-            if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
-            const ticks = posted.slice(offset).flatMap(response => response.type === 'core-counts' ? [response.counts.ticks] : []);
-            expect(ticks).toHaveLength(2);
-            expect(ticks.every(tally => tally !== undefined && tally.judged > 0)).toBe(true);
-            return { primary, completed, ticks };
-        });
-    };
-
-    const ordinary = await generateSlots(1);
-    const captured = await generateSlots(2, true);
-    expect(ordinary.primary.proofReplays).toBeUndefined();
-    expect(ordinary.completed.proofReplays).toBeUndefined();
-    expect(captured.primary.primary).toEqual(ordinary.primary.primary);
-    expect(captured.completed.run).toEqual(ordinary.completed.run);
-    expect(captured.ticks).toEqual(ordinary.ticks);
-    expect(ordinary.primary).not.toHaveProperty('resumeEvidence');
-    const primary = captured.primary.resumeEvidence;
-    const { ORDINARY_MODEL_VERSION: current_model, RANKING_MODEL } = await import('clock-generator/light');
-    expect(primary?.saved.model).toBe(RANKING_MODEL.short_name);
-    expect(primary?.saved.model).toBe(current_model);
-    expect(primary?.saved.model).not.toBe('ordinary-v1');
-    expect(primary?.saved.rows[0]).toMatchObject({ required: true, priceable: false, proof: expect.any(String) });
-    expect(primary?.deeper).toStrictEqual(primary?.saved);
-    const evidence = captured.completed.resumeEvidence;
-    const all = [...proofClocksOf(captured.completed.run), ...proofClocksOf(captured.completed.smallerTimeStudy?.run ?? null)];
-    expect(evidence?.saved.rows).toHaveLength(all.length);
-    expect(structuredClone(evidence)?.deeper).toStrictEqual(evidence?.saved);
-    for (const [index, clock] of all.entries()) {
-        const row = evidence!.saved.rows[index];
-        expect(row.required).toBe(clock.assessment.proof_ledger !== undefined);
-        expect(row.priceable).toBe(captured.completed.proofReplays?.[index] !== undefined);
-        expect(row.lineage.length).toBeGreaterThan(0);
-        expect(row.controls.length).toBeGreaterThan(0);
-        expect(row.plan.length).toBeGreaterThan(0);
-    }
-    for (const clock of [...proofClocksOf(captured.primary.primary), ...proofClocksOf(captured.completed.run)]) {
-        expect(clock.proofIdentity).toBeUndefined();
-        expect(clock.assessment.priced_proof).toBeUndefined();
-    }
-    // The primary clock is already proved. Only the sampled Time Study clock needs replay recipes.
-    expect(captured.primary.proofReplays).toBeUndefined();
-    const clocks = proofClocksOf(captured.completed.run);
-    const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
-    const replay = captured.completed.proofReplays?.[slot];
-    const ledger = clocks[slot]?.assessment.proof_ledger;
-    // the digest: the recipes themselves are in proofReplays, and a clock with a long period has tens of megabytes of them
-    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.stringMatching(/^[a-f0-9]{64}$/) });
-    expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
-    expect(replay?.recipes).toHaveLength(ledger!.length);
-
-    const fresh = await startWorker([]);
-    await withCoreSession(fresh, async () => {
-        const { identity, recipes } = replay!;
-        const priced = await fresh({ type: 'priced-proof', runId: 3, identity, replay: structuredClone({ ledger: ledger!, recipes }) });
-        expect(priced).toMatchObject({ type: 'priced-proof-completed', runId: 3, identity });
-        if (priced.type !== 'priced-proof-completed') throw new Error('Pricing the saved proof did not complete.');
-        expect(priced.proof?.priced_proof.rerun_ticks).toBeGreaterThan(0);
-    });
-}, 60_000);
-
 const mergeable_clocks = new Map<boolean, Promise<[ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>, ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>]>>();
 
 if (part === 'tighten') it.each([
-    { searchDeeper: false, keepProofReplay: false },
-    { searchDeeper: false, keepProofReplay: true },
-    { searchDeeper: true, keepProofReplay: false },
-])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
+    { searchDeeper: false },
+    { searchDeeper: true },
+])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper)', async ({ searchDeeper }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, plan, generator, tightener, proof, checks } = engineSeams();
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
@@ -658,8 +584,7 @@ if (part === 'tighten') it.each([
     const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
     const named = vi.spyOn(await import('clock-generator/worker-engine'), 'clockHash');
     try {
-        const { primary: run, proofReplays } = await primaryOf(config, false, request =>
-            send(request.type === 'plan' && keepProofReplay ? { ...request, keepProofReplay: true } : request));
+        const { primary: run } = await primaryOf(config, false, request => send(request));
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
@@ -681,13 +606,7 @@ if (part === 'tighten') it.each([
             expect(named).toHaveReturnedWith(merged?.proofIdentity?.clock_sha256);
         } else {
             expect(merged?.proofIdentity).toBeUndefined();
-        }
-        if (keepProofReplay) {
-            const slot = proofClocksOf(run).indexOf(merged!);
-            expect(proofReplays?.[slot]).toEqual({ identity, recipes: expect.any(Array) });
-        } else {
-            expect(proofReplays).toBeUndefined();
-            if (!searchDeeper) expect(canPrice).not.toHaveBeenCalled();
+            expect(canPrice).not.toHaveBeenCalled();
         }
         const tighten = async (input: TightenSelectedInput) => {
             const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
@@ -706,42 +625,6 @@ if (part === 'tighten') it.each([
         expect(listed.windowMergeCost).toBeUndefined();
     } finally {
         for (const mock of [named, canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
-        await send({ type: 'core-end' });
-    }
-}, 15_000);
-
-if (part === 'tighten') it.each([false, true])('emits proofReplays for neighbour-clocks only when keepProofReplay is %s', async (keep_proof_replay) => {
-    const { proof } = engineSeams();
-    const worker_engine = await import('clock-generator/worker-engine');
-    const config = sampleConfig(steelChestSample);
-    const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-    const { primary } = await withCoreBackend(() => import('clock-generator/browser'), () =>
-        worker_engine.planClockAlternatives(config, { logger: quiet }));
-    const neighbour_run = { ...primary!, signature: 'neighbour-0' };
-    const runSpy = vi.spyOn(worker_engine, 'runNeighbourClocksTask').mockReturnValue([neighbour_run]);
-    const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
-    try {
-        const response = await send({
-            type: 'neighbour-clocks', runId: 91, config, streamLogs: false,
-            input: { end: {} as never, selected_wake_ups: 10_000, beside: {} },
-            ...(keep_proof_replay && { keepProofReplay: true }),
-        });
-        expect(response.type).toBe('task-completed');
-        const completed = response as TaskCompletedResponse;
-        expect(completed.neighbours).toHaveLength(1);
-        const clock = completed.neighbours![0].alternatives[0];
-        if (keep_proof_replay) {
-            expect(clock.proofIdentity).toBeUndefined();
-            expect(completed.proofReplays?.[0]).toEqual({
-                identity: { id: clock.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
-                recipes: expect.any(Array),
-            });
-        } else {
-            expect(completed.proofReplays).toBeUndefined();
-        }
-    } finally {
-        canPrice.mockRestore();
-        runSpy.mockRestore();
         await send({ type: 'core-end' });
     }
 }, 15_000);

@@ -3,7 +3,6 @@ import { advance, continuePass, listing, dispatchInput, open, ORDINARY_MODEL_VER
 import type { ClockAlternativeTask } from "../../alternatives/alternatives-types";
 import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
-import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";
 import { stagesFor, nextPass } from "./stages";
 
 const task = (id: string, flags: Partial<ClockAlternativeTask> = {}): ClockAlternativeTask => ({ id, label: id, only_when_needed: false, ...flags });
@@ -232,32 +231,6 @@ describe("ordinary decisions across hosts", () => {
             .report?.skipped).toEqual([1, 3]);
     });
 
-    it("checks the complete task even when no clock was made", () => {
-        const old: Binding = { run: "old", attempt: 1, stage: "find", slot: 1, task: task("a"), pass: 0,
-            config: { entities: [1, 2], copies: 2 }, data: "v", engine: "e", model: "ordinary",
-            plan: "112", wait: 4, listing: "listed", signatures: ["a", "b"], rows: [] };
-        const now: Binding = { ...old, stage: "improve", run: "new", config: { copies: 2, entities: [1, 2] } };
-        expect(rebind(old, now)).toEqual(now);
-        for (const diff of [{ config: { entities: [2, 1], copies: 2 } }, { data: "next" }, { engine: "new" },
-            { plan: "12" }, { model: "x" }, { signatures: ["b", "a"] }, { cut: true }, { slot: 2 },
-            { wait: null }, { listing: "different" }, { observed: true }, { task: task("a", { fallback: true }) },
-            { task: task("a", { wake_less_fallback: true }) }]) {
-            expect(rebind(old, { ...now, ...diff })).toBeUndefined();
-        }
-        const plain = { controls: "c", plan: "p", origin: "o", lineage: ["1"], ordinal: 0,
-            required: false, priceable: false, proof: null };
-        const proved = { ...plain, ordinal: 1, required: true, proof: "ledger" };
-        const saved = { ...old, rows: [plain, proved] };
-        const target = { ...now, rows: [plain, proved] };
-        expect(rebind(saved, target)).toEqual(target);
-        for (const change of [{ proof: null }, { proof: "wrong" }, { priceable: true }, { controls: "x" }, { plan: "12" },
-            { ordinal: 3 }, { lineage: ["other"] }]) {
-            expect(rebind(saved, { ...target, rows: [plain, { ...proved, ...change }] })).toBeUndefined();
-        }
-        expect(rebind(saved, now)).toBeUndefined();
-        const missing = { ...proved, proof: null };
-        expect(rebind({ ...old, rows: [missing] }, { ...now, rows: [missing] })).toBeUndefined();
-    });
     it("skips unneeded work and keeps a confirmed Find independent of later preferences", () => {
         const s = open({ ...request, tasks: [
             task("lower", { only_when_needed: true, deferred_lower_swings: true }),
@@ -538,73 +511,6 @@ describe("host transitions", () => {
         reply(s, ticket(s, "derived"));
         expect(s.omissions.filter(o => o.reason === "nested").map(o => o.id))
             .toEqual(["time_study_smaller", "copies", "region", "takt-witness", "tighten-selected"]);
-    });
-});
-
-describe("resume identity", () => {
-    it("requires the smaller study only for the Find parent and excludes non-replayable work at dispatch", () => {
-        expect(smallerStudyForReuse("find", "derived")).toBe("required");
-        expect(smallerStudyForReuse("default", "derived")).toBe("optional");
-        expect(smallerStudyForReuse("find", "other")).toBe("absent");
-        const cases: Partial<ClockAlternativeTask>[] = [{}, { fallback: true }, { coordinated_sources: true }, { copies_layer: true }, { region_layer: true }];
-        expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false, false]);
-    });
-    const evidence = { origin: "source", lineage: ["primary"], ordinal: 0, plan: "same",
-        controls: "windows", required: false, priceable: false, proof: null };
-    const saved: Binding = { run: "saved", stage: "default", attempt: 1, pass: 3, slot: 0, wait: 4,
-        task: task("primary"), listing: "a", config: { entities: [1] }, data: "d", engine: "e", model: "m",
-        plan: "p", signatures: [], rows: [evidence] };
-    const target: Binding = { ...saved, stage: "improve", run: "fresh", pass: 1 };
-
-    it("keys primary and promoted derived tasks by exact wait", () => {
-        expect(rebind(saved, target)).toEqual(target);
-        expect(rebind(saved, { ...target, wait: 5 })).toBeUndefined();
-        expect(rebind(saved, { ...target, pass: 3, listing: "b" })).toBeUndefined();
-        const from = { ...saved, task: task("derived", { only_when_needed: true }), slot: 1, listed_ids: [] };
-        const to = { ...target, task: task("derived"), slot: 1, listed_ids: [] };
-        expect(rebind(from, to, null)).toEqual(to);
-        expect(rebind(from, { ...to, task: task("other") })).toBeUndefined();
-    });
-
-    it("checks smaller study collisions when a primary arrives before the replay", () => {
-        const before = { ...saved, task: task("derived"), slot: 1, listed_ids: ["old"] };
-        const next = { ...target, task: task("derived"), slot: 1, listed_ids: ["old", "primary"] };
-        const child = { alternatives: [{ id: "child" }], also: [{ alternatives: [{ id: "shared" }] }] };
-        expect(rebind(before, next, child)).toEqual(next);
-        expect(rebind(before, next, null)).toEqual(next);
-        expect(rebind(before, next)).toBeUndefined();
-        for (const listed_ids of [["old", "child"], ["old", "shared"], ["primary"]]) {
-            expect(rebind(before, { ...next, listed_ids }, child)).toBeUndefined();
-        }
-        expect(rebind(before, { ...next, listed_ids: [] }, null)).toBeUndefined();
-        expect(rebind({ ...before, listed_ids: undefined }, next, child)).toBeUndefined();
-    });
-
-    it("requires explicit pricing eligibility independently of stored evidence", () => {
-        const bind = (priceable: boolean, proof: string | null) => {
-            const rows = [{ ...evidence, priceable, proof }];
-            return rebind({ ...saved, rows }, { ...target, rows });
-        };
-        expect(bind(false, null)).toBeDefined();
-        expect(bind(false, "complete")).toBeDefined();
-        expect(bind(true, "sample")).toBeDefined();
-        expect(bind(true, null)).toBeUndefined();
-        const missing = { ...evidence };
-        Reflect.deleteProperty(missing, "priceable");
-        expect(rebind({ ...saved, rows: [missing] }, { ...target, rows: [missing] })).toBeUndefined();
-    });
-
-    it("rejects equally malformed identities and missing evidence", () => {
-        for (const diff of [{ run: " " }, { attempt: 0 }, { attempt: 1.5 }, { pass: -1 }, { pass: NaN },
-            { config: {} }, { config: [] }, { config: { x: NaN } }, { config: { original: {}, effective: {} } }]) {
-            expect(rebind({ ...saved, ...diff }, { ...target, ...diff, attempt: 2 })).toBeUndefined();
-        }
-        for (const change of [{ origin: " " }, { lineage: [] }, { lineage: [""] }, { ordinal: -1 }, { ordinal: 0.5 }]) {
-            const rows = [{ ...evidence, ...change }];
-            expect(rebind({ ...saved, rows }, { ...target, rows })).toBeUndefined();
-        }
-        expect(rebind(saved, { ...target, rows: [] })).toBeUndefined();
-        expect(rebind(saved, { ...target, stage: "full" })).toBeUndefined();
     });
 });
 
