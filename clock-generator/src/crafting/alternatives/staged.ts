@@ -144,7 +144,7 @@ export interface StagedResult {
     find_ledger: StagedTickLedger;
     stage_ticks: { find: number; repeated_find: number; new_improve: number; tightening: number };
     /** The legacy selection and order, kept apart: in this piece they are the selection */
-    selection: { selected_index: number; order: number[] };
+    selection: { selected_index: number; order: number[]; ranking_model: string };
     manifest: StagedSlotRow[];
     pool: StagedPoolEntry[];
     ledger: StagedTickLedger;
@@ -386,7 +386,7 @@ function runStage(model: PreferenceModel, config: Config, options: StagedOptions
         recommendation: legacy.recommendation ?? null,
         find_note: legacy.find_note, find_manifest: finding ? manifest : [], find_ledger: ledger,
         stage_ticks: { find: finding ? ledger.total : 0, repeated_find: 0, new_improve: 0, tightening: 0 },
-        selection: { selected_index: legacy.selected_index, order: legacy.order },
+        selection: { selected_index: legacy.selected_index, order: legacy.order, ranking_model: legacy.ranking_model },
         manifest, pool, ledger,
         stage_results: [{ stage: stage_name, coverage, before: null, after: { alternatives: legacy.alternatives, selected_index: legacy.selected_index } }],
         last_verified_export: selected,

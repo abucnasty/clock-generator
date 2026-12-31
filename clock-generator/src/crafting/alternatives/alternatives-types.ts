@@ -95,6 +95,8 @@ export interface FindNote {
 }
 
 export interface ClockAlternativesResult {
+    /** Short name and semantic version of the ranking model that ordered the clocks and chose the recommendation. */
+    ranking_model: string;
     recommendation?: number | null;
     find_note?: FindNote | null;
     output_swing_skipped?: number[];

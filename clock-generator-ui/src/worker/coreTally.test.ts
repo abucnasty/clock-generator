@@ -12,6 +12,7 @@ describe("a generation's console line", () => {
         addCoreCounts(tally, task({ answered: 5, answered_by: { seam: 5 }, core_ms: 20, memory_bytes: 32 * 2 ** 20, task_ms: 700 }));
         expect(coreSummaryOf(tally, 3500, 'done')).toEqual({ outcome: 'done', seconds: 2.5, tasks: 2, answered: 15, answered_by: { seam: 13, ladder: 2 },
             core_seconds: 0.06, open_seconds: 0.009, peak_memory_mib: 64, panics: 0, ticks: 3210, task_seconds: 2.2 });
+        expect(coreSummaryOf(tally, 3500, 'done', 'model@1.0.0')).toMatchObject({ outcome: 'done', ranking_model: 'model@1.0.0' });
     });
 
     it('names the tasks whose simulator session failed', () => {

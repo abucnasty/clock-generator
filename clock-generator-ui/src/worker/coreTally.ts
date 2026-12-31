@@ -84,9 +84,10 @@ export function addCoreCounts(tally: CoreTally, counts: CoreTaskCounts): void {
 const seconds = (ms: number) => Math.round(ms) / 1000;
 
 /** Native calls across the workers and the elapsed time from Generate to the last result. */
-export function coreSummaryOf(tally: CoreTally, now_ms: number, outcome: 'done' | 'stopped' | 'failed') {
+export function coreSummaryOf(tally: CoreTally, now_ms: number, outcome: 'done' | 'stopped' | 'failed', ranking_model?: string) {
     return {
         outcome,
+        ...(ranking_model !== undefined && { ranking_model }),
         seconds: seconds(now_ms - tally.started_ms),
         tasks: tally.tasks,
         answered: tally.answered,

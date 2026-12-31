@@ -4,7 +4,7 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -122,7 +122,7 @@ function failing(id: string, wake_ups: number): ClockAlternativeView {
 type SavedEvidence = NonNullable<PrimaryCompletedResponse['resumeEvidence']>['saved'];
 /** Resume evidence of a primary, as the worker saves it, with these rows and other fields changed */
 const savedEvidence = (fields: Partial<SavedEvidence> & Pick<SavedEvidence, 'rows'>): SavedEvidence =>
-    ({ wait: null, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full', ...fields });
+    ({ wait: null, engine: ORDINARY_ENGINE_REVISION, model: ORDINARY_MODEL_VERSION, plan: 'full', ...fields });
 /** The worker completes the primary of its run with these fields, attaching this saved resume evidence and its Search deeper copy */
 function completePrimary(worker: WorkerTransport, run_id: number, primary: ClockAlternativeRunView | null, saved: SavedEvidence,
     deeper = structuredClone(saved), fields: Pick<PrimaryCompletedResponse, 'proofReplays'> = {}) {
@@ -307,7 +307,7 @@ describe('priced proof replies', () => {
             const absent = mode === 'missing evidence';
             const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : canonicalVerificationJson(ledger),
                 origin: clock.id, lineage: [clock.id], ordinal: 0 };
-            const saved = savedEvidence({ rows: [row], model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
+            const saved = savedEvidence({ rows: [row], model: mode === 'old model' ? 'ordinary-v1' : ORDINARY_MODEL_VERSION,
                 engine: mode === 'old engine' ? (ORDINARY_ENGINE_REVISION.startsWith('a') ? 'b' : 'a').repeat(64) : ORDINARY_ENGINE_REVISION });
             completePrimary(worker, runId, { signature: 'primary', alternatives: [clock] }, saved, undefined, {
                 ...(mode === 'missing pilot' && { proofReplays: { 0: { identity, recipes: [null, null] } } }),
@@ -2742,5 +2742,42 @@ describe('rejected reuse falls back once', () => {
         workers[1].send({ type: 'error', message: 'live pool failure' });
         expect(latest().is_running).toBe(false);
         expect(latest().error).toBeTruthy();
+    });
+
+    it('keeps the ranking model version with recommendations and refuses to restore results without a known model', async () => {
+        const store = createMemoryResultsStore();
+        const open = vi.spyOn(storage, 'open').mockResolvedValue(store);
+        cores(2);
+        await initialize();
+        generate();
+        const primary = { signature: 'p', alternatives: [selectionClock('p', 10)] };
+        answerPlan([], primary);
+        expect(latest().is_running).toBe(false);
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect((latest().alternatives[0] as { ordinary?: { ranking_model?: string } }).ordinary?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        await flush();
+        const key = latest().generated_for!.key;
+        expect(store.entries()[0].ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect((await store.get(key))?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
+
+        // A stored result predating model versioning or carrying an unknown model is never shown as chosen by the current model.
+        const stale_key = 'stale-key';
+        const stale_store = {
+            ...store,
+            entries: () => [{ format: 'ordinary/1' as const, key: stale_key, schema: 9, appVersion: APP_VERSION,
+                ranking_model: 'ordinary-v1', savedAt: 0, shownAt: 0, bytes: 1, stopped: false, pick: null }],
+            has: (k: string) => k === stale_key,
+            get: async (k: string) => k === stale_key ? {
+                ...(await store.get(key))!,
+                ranking_model: 'ordinary-v1',
+                generatedFor: { ...latest().generated_for!, key: stale_key },
+            } : null,
+        };
+        open.mockResolvedValue(stale_store);
+        vi.spyOn(storage, 'readShownMarker').mockReturnValue(stale_key);
+        await initialize();
+        expect(await call(hook => hook.restoreResultsFor(stale_key, 'load'))).toBe(false);
+        expect(latest().alternatives).toEqual([]);
+        expect(latest().ranking_model).toBeNull();
     });
 });

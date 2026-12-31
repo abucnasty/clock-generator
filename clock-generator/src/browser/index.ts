@@ -121,7 +121,7 @@ export { TAKT_WITNESS_MAKER } from '../crafting/alternatives/takt-witness-task';
 export { copiesLayerTaskOf } from '../crafting/alternatives/copies-layer-task';
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/alternatives/region-layer-task';
 export { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../crafting/candidates/coordinated-sources-parts';
-export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf } from '../crafting/search';
+export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf, RANKING_MODEL, isKnownRankingModel, type OrdinaryRankingModelId, type RankingModelId, type RankingModelIdentity } from '../crafting/search';
 export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock/clock';
 export { BlueprintGenerationResult, GenerationProgress, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport } from '../crafting/plan/unclocked-run-types';
 export { SearchReport, SearchCandidate, SearchRangeEdge } from '../crafting/candidates/search';

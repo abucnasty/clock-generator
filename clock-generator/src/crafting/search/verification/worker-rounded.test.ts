@@ -7,6 +7,7 @@ import { ordinaryPlan } from "./ordinary-plan";
 import { bindJudgment } from "./provenance";
 import { observeVerification, recordListing, recordStarts, verificationRequest, type VerificationEvent } from "./record";
 import { bindOutputControls } from "./worker-controls";
+import { ORDINARY_MODEL_VERSION } from "..";
 import { workerProtocolFor } from "./worker-protocol";
 
 test("rounded fallback retains the actual prefix without crediting the listed clock", () => {
@@ -34,9 +35,9 @@ test("rounded fallback retains the actual prefix without crediting the listed cl
         recordListing(clock, undefined, { copies_skipped: true, early_stop: false },
             () => [{ loss: "none" }, { loss: "none", copies_run: 1, reading: 0, layout_index: 0 }], check);
         expect(events[events.length - 1]).toMatchObject({ kind: "listing", comparison: undefined, facts: { starts: { trace: null } } });
-        const protocol = workerProtocolFor("b".repeat(64), "ordinary-v1")({
+        const protocol = workerProtocolFor("b".repeat(64), ORDINARY_MODEL_VERSION)({
             task: "primary", stage: "default", signatures: [], finding: false,
-            unrestricted: false, model: "ordinary-v1", deeper: false, config,
+            unrestricted: false, model: ORDINARY_MODEL_VERSION, deeper: false, config,
             context: { swings: 1, window_cycle_ticks: 24, primary_stable: false },
         })!;
         const row = protocol.listing(clock);
