@@ -25,6 +25,13 @@ it.each([["cargo-wagon", "inventory"], ["car", "trunk_inventory"], ["tank", "tru
     expect(throughRecord(VEHICLE, raw)).toStrictEqual(raw);
 });
 
+it("has what robots bring to a tank", () => {
+    const filters = [{ index: 1, count: 50, type: "item", name: "coal", quality: "rare", comparator: "=", max_count: 100 }];
+    expectOwned(VEHICLE, "tank", [{ request_filters: {} }, { request_filters: { sections: [{ index: 1, active: false, multiplier: 0.5, filters }], trash_not_requested: true } }]);
+    expectWrong(VEHICLE, "tank", [{ request_filters: [] }]);
+    expect(refusedAt(VEHICLE, "tank", { request_filters: { sections: [{ index: 1, filters: [{ index: 1 }] }] } })).toBe("missing request_filters.sections.0.filters.0.count");
+});
+
 it("has the items that are requested for it", () => {
     const raw = at(5, "car", 0.5, 0.5, { items: [{ id: { name: "coal" }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 5 }] } }] });
     expect(readEntity(VEHICLE, raw).record.item_requests).toStrictEqual([{ item: { name: "coal" }, inventory: 1, slot: 0, count: 5 }]);

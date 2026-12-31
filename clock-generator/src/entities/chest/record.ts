@@ -1,15 +1,10 @@
 import { z } from "zod";
 import { strictObject } from "../../config/zod-issues";
 import { object, rows, value } from "../record/fields";
-import { FILTER } from "../record/filter";
 import { recordKind, type RecordOfKind } from "../record/kind";
+import { REQUEST_FILTERS } from "../record/requests";
 
 const text = value(z.string()), number = value(z.number()), boolean = value(z.boolean());
-
-/** One item that robots bring. With no `type` it is an item. */
-const REQUESTS = rows({ index: number, count: number }, {
-    ...FILTER, type: text, import_from: text, request_from: text, max_count: number, minimum_delivery_count: number,
-});
 
 /** Each chest that does not move. Only some have requests, and only an infinity chest has `infinity_settings`. */
 export const CHEST = recordKind({
@@ -21,10 +16,7 @@ export const CHEST = recordKind({
             filters: rows({ name: text }, { index: number, quality: text, count: number, mode: text }),
             remove_unfiltered_items: boolean,
         }),
-        request_filters: object({}, {
-            sections: rows({ index: number }, { active: boolean, group: text, multiplier: number, filters: REQUESTS }),
-            trash_not_requested: boolean,
-        }),
+        request_filters: REQUEST_FILTERS,
     },
     items: {},
     circuit_set: {

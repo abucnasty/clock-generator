@@ -91,8 +91,17 @@ A saved build gives what its paste gave, but for these:
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 
-The steps of the import still take `BlueprintEntityRead`. `BuildEntity` in `src/import/build-entity.ts` is the type that they change to: an
-entity by its kind, with only what the import reads. `buildEntityOf` is the one way from the old type.
+`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. The steps of the import change to it from
+`BlueprintEntityRead`:
+
+- The world, the geometry, the flows and what belongs to them (`throttles`, `drill-belts`, `single-item-lanes`, `splitter-feeds`,
+  `silo-blockers`, `ee-loader`) take both types. Each calls `buildEntitiesOf` at its start and works with `BuildEntity` alone.
+- `world.ts` has no import, because the light entry loads it. It takes an entity with a `name` or with a `prototype`.
+- The other steps, such as `ids`, `speeds` and `assemble`, take only `BlueprintEntityRead`.
+
+A step reads a setting with `ofKind`, which names the kinds that have it. If the import has to read one more setting of a kind, add it to
+`OF_KIND` there and to the record of the kind. Else the step finds nothing, and no error says so. A key that the game does not write
+for a kind, such as `recipe` on a chest, is not read.
 
 ## Head
 
@@ -180,8 +189,8 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
    | `stated` | What only the user states, all optional. Use the schemas of the configuration, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
 
-   `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, and `ENABLED_BY_CIRCUIT` for an entity that a
-   circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
+   `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, `REQUEST_FILTERS` for what
+   robots bring, and `ENABLED_BY_CIRCUIT` for an entity that a circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
 
    Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
    strict. A kind has one `circuit_set` and cannot use the name of a common field.
