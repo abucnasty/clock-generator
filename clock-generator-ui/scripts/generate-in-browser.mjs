@@ -1148,6 +1148,8 @@ async function phoneResultsAt(browser, url, viewport) {
                 return out;
             });
             await check('A18', 'default', async () => {
+                // twice: the first change of a period has none before it when the period starts as the last one ended
+                await fingerTap(page, page.getByRole('button', { name: 'Next enable change' }));
                 await fingerTap(page, page.getByRole('button', { name: 'Next enable change' }));
                 const tick = Number(await page.locator('[data-tick-input]').inputValue());
                 const out = tick > 0 ? [] : [`the tick is ${tick} after Next enable change`];

@@ -4952,6 +4952,164 @@
           "clock_sha256": "ee529b2ac214b8ecd5b3ed5ea670ef02caa4d362355e5a3998d01306ccdab342"
         }
       }
+    ],
+    "chemical-science-240-shared-foundry": [
+      {
+        "recorded": {
+          "commit": "dde66446",
+          "frozen_head": "dde66446",
+          "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
+          "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 43.636364,
+          "period": 352,
+          "window": 3600,
+          "expected": 2618.181818,
+          "steady": 7120,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2624,
+            "expected": 2618.181818,
+            "min": 2608,
+            "max": 2624,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3520,
+              "items": 2560,
+              "expected": 2559.9999998222224,
+              "stock_start": 32,
+              "stock_end": 32,
+              "net": 2560
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut sulfur",
+              "start": 10720,
+              "drop": 10817,
+              "release": 10817,
+              "recovered": 15095
+            },
+            {
+              "kind": "block output",
+              "start": 15095,
+              "drop": 15570,
+              "release": 15570,
+              "recovered": 19671
+            },
+            {
+              "kind": "cut advanced-circuit",
+              "start": 19671,
+              "drop": 19827,
+              "release": 19827,
+              "recovered": 23895
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 80,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 23895
+        },
+        "generation": {
+          "period": 352,
+          "expected": 256,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 43.63636363636363,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd"
+        }
+      }
+    ],
+    "chemical-science-240-shared-foundry-backed-up": [
+      {
+        "recorded": {
+          "commit": "dde66446",
+          "frozen_head": "dde66446",
+          "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
+          "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 43.636364,
+          "period": 352,
+          "window": 3600,
+          "expected": 2618.181818,
+          "steady": 7120,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2624,
+            "expected": 2618.181818,
+            "min": 2608,
+            "max": 2624,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3520,
+              "items": 2560,
+              "expected": 2559.9999998222224,
+              "stock_start": 32,
+              "stock_end": 32,
+              "net": 2560
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut sulfur",
+              "start": 10720,
+              "drop": 10817,
+              "release": 10817,
+              "recovered": 15095
+            },
+            {
+              "kind": "block output",
+              "start": 15095,
+              "drop": 15570,
+              "release": 15570,
+              "recovered": 19671
+            },
+            {
+              "kind": "cut advanced-circuit",
+              "start": 19671,
+              "drop": 19827,
+              "release": 19827,
+              "recovered": 23895
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 80,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 23895
+        },
+        "generation": {
+          "period": 352,
+          "expected": 256,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 43.63636363636363,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd"
+        }
+      }
     ]
   }
 }

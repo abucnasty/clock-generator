@@ -642,10 +642,10 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
-    const { runId, input } = request;
+    const { runId, input, displaced } = request;
     return runStreaming(request, (options, config) => {
         const run = clock_generator.runTightenSelectedTask(config, input, options);
-        return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
+        return { type: 'task-completed', runId, taskId: displaced ? clock_generator.DISPLACED_CLOCK_MAKER : clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
     });
 }

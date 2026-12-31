@@ -13,6 +13,7 @@ import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
 import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
+import { DISPLACED_CLOCK_MAKER, displacedClockOf, type ClockPlace } from "./displaced-clock";
 import { NEIGHBOUR_CLOCKS_MAKER, neighbourClocksOf, neighbourInputOf, shippedOf, type NeighbourClocks, type NeighbourClocksInput, type NeighbourOutcome,
     type ShortenedClock } from "./neighbour-clocks";
 import type { SourcesEnd } from "../../candidates/sources-end";
@@ -74,6 +75,8 @@ export interface Ticket extends Scope {
     finished?: FinishedClock;
     /** What the step that tries the neighbours of Coordinated Sources' settings reads (neighbour-clocks.ts) */
     neighbours?: NeighbourClocksInput;
+    /** Where the clock stands that this ticket shortens, if it is the one that Coordinated Sources displaced (displaced-clock.ts) */
+    displaced?: ClockPlace;
 }
 export interface Occurrence extends Scope {
     slot: number;
@@ -119,9 +122,9 @@ export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "copies", "region",
-    "witness", "tighten", "check", "neighbours", "finish"] as const;
+    "witness", "tighten", "check", "displaced", "neighbours", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
-/** The tickets after the whole-build steps: the two tightenings have -2 and -1, the checks of the selected clock those below this one */
+/** The tickets after the whole-build steps: the two tightenings have -2 and -1, the displaced clock has this one too, the checks of the selected clock those below this one */
 const NEIGHBOURS_SLOT = -3;
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
@@ -169,6 +172,10 @@ export interface State {
     /** The settings the search of Coordinated Sources ended on in this pass */
     sources_end?: SourcesEnd;
     neighbours?: NeighbourClocks;
+    /** The clock that the first tightening of this pass was asked for, or would have been, is that of Coordinated Sources */
+    shortens_composition?: true;
+    /** The clock that Coordinated Sources displaced, shortened, while the planner decides about it: null where there is none to shorten */
+    displaced?: { place: ClockPlace; clocks: NeighbourClocks } | null;
     /** Slots made again for their full confirmation */
     confirmed_again: number[];
     /** The slot whose clock would end Find, once that clock has passed its check */
@@ -374,8 +381,8 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
     return "listed-anew";
 }
 
-/** The decision about the first clock of the step that is left; undefined while its longer run is made */
-function neighbourOutcome(s: State, run: Run, slot: number, { alternatives, display }: Listing): Omit<NeighbourOutcome, "index" | "wake_ups"> | undefined {
+/** The decision about a clock made after the check; undefined while its longer run is made. `place` puts its run into the runs it is listed with */
+function neighbourOutcome(s: State, run: Run, place: (run: Run) => State["runs"], { alternatives, display }: Listing): Omit<NeighbourOutcome, "index" | "wake_ups"> | undefined {
     const today = alternatives[display!];
     const clock = shippedOf(run);
     const wait = s.request.output?.wait;
@@ -384,10 +391,55 @@ function neighbourOutcome(s: State, run: Run, slot: number, { alternatives, disp
     // the ranking of the two alone, then of the list with the clock in it: it has to be the one selected in the end
     const pair = combineWithModel(modelOf(s), [today, clock].map((row, index) => ({ signature: String(index), alternatives: [row] })), ranking(s));
     if (pair.selected_index !== 1) return { outcome: "ranked_after", reason: pair.reasons[0] };
-    const placed = ranked(s, true, s.runs.map((it, index) => index === slot ? run : it));
+    const placed = ranked(s, true, place(run));
     if (placed.alternatives[placed.selected_index] !== clock) return { outcome: "ranked_after", reason: "listing" };
     const known = checkOf(s, clock.finished);
     return known && { outcome: known.answer === "holds" ? "taken" : known.answer === "none" ? "unanswered" : "falls_short" };
+}
+
+/** The steps after the check compare with a shortened clock, which some stages do not have. A pass that is made again selects nothing. */
+function triesOtherClocks(s: State, today: () => Listing): Listing | undefined {
+    const q = s.request;
+    if (q.exhaustive || q.nested || q.stage === "find" || q.stage === "improve") return;
+    const result = today();
+    return judge(s, result.alternatives) ? undefined : result;
+}
+
+function compositionSlot(s: State) {
+    return s.slots.find(it => it.group === "composition")?.slot;
+}
+
+/**
+ * Shortens the best stable clock from before Coordinated Sources too, where the clock of Coordinated Sources was the one to shorten:
+ * whether the search goes on. The two were ranked by their wakeups before the shortening, which say little about those after it. The
+ * shortened clock is selected as one of the neighbours is, and takes its own place in the list.
+ */
+function tryDisplaced(s: State): boolean {
+    if (!s.shortens_composition) return true;
+    const today = triesOtherClocks(s, () => listing(s));
+    if (!today) return true;
+    if (s.displaced === undefined) {
+        const before = s.runs.slice(0, compositionSlot(s));
+        const { alternatives, selected_index } = ranked(s, false, before);
+        const found = displacedClockOf(before, alternatives[selected_index], today, compositionSlot(s)!, s.request.output?.wait);
+        if (!found) s.displaced = null;
+        else s.pending.push({ ...job(s, DISPLACED_CLOCK_MAKER, NEIGHBOURS_SLOT), displaced: found.place, input: found.input });
+        return !found;
+    }
+    if (s.displaced === null) return true;
+    const { place, clocks: { runs: [run], left, outcomes } } = s.displaced;
+    if (!left.length) return true;
+    const change: CheckChange = { kind: "displaced", ...place };
+    const follow = () => followChange({ runs: s.runs, displaced: run }, change, row => row);
+    const outcome = neighbourOutcome(s, run, () => follow().runs, today);
+    if (outcome === undefined) return false;
+    left.shift();
+    outcomes.push({ index: 0, wake_ups: shippedOf(run).ranking.wake_ups_per_minute, ...outcome });
+    if (outcome.outcome === "taken") {
+        s.changes.push(change);
+        ({ runs: s.runs, untightened: s.untightened } = follow());
+    }
+    return true;
 }
 
 /**
@@ -395,21 +447,18 @@ function neighbourOutcome(s: State, run: Run, slot: number, { alternatives, disp
  * runs change only where one of them is taken. None is marked or listed where it falls short, since no list had it before.
  */
 function tryNeighbours(s: State): boolean {
-    const q = s.request;
-    // the stages that tighten nothing have no shortened clock to compare with, and a pass that is made again selects nothing
-    if (q.exhaustive || q.nested || q.stage === "find" || q.stage === "improve") return true;
-    const today = listing(s);
-    if (judge(s, today.alternatives)) return true;
-    const slot = s.slots.find(it => it.group === "composition")?.slot;
+    const today = triesOtherClocks(s, () => listing(s));
+    if (!today) return true;
+    const slot = compositionSlot(s);
     if (!s.neighbours) {
-        const input = neighbourInputOf(today, slot, { ...s, output: q.output });
+        const input = neighbourInputOf(today, slot, { ...s, output: s.request.output });
         if (input) s.pending.push({ ...job(s, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOURS_SLOT), neighbours: input });
         return input === null;
     }
     const { runs, left, outcomes } = s.neighbours;
     for (; left.length > 0; left.shift()) {
         const [index] = left;
-        const outcome = neighbourOutcome(s, runs[index], slot!, today);
+        const outcome = neighbourOutcome(s, runs[index], run => s.runs.map((it, i) => i === slot ? run : it), today);
         if (outcome === undefined) return false;
         outcomes.push({ index, wake_ups: shippedOf(runs[index]).ranking.wake_ups_per_minute, ...outcome });
         if (outcome.outcome !== "taken") continue;
@@ -447,8 +496,8 @@ function drive(s: State) {
             s.phase++;
             continue;
         }
-        if (phase === "neighbours") {
-            if (!tryNeighbours(s)) return;
+        if (phase === "displaced" || phase === "neighbours") {
+            if (!(phase === "displaced" ? tryDisplaced(s) : tryNeighbours(s))) return;
             s.phase++;
             continue;
         }
@@ -501,6 +550,8 @@ function drive(s: State) {
             const selected = shipped.alternatives[shipped.selected_index];
             const merged = selected && mergedWindowReplacementOf(s.runs, selected);
             const task = tightenSelectedTaskOf(selected, merged?.window_merge_cost);
+            const composition = compositionSlot(s);
+            if (composition !== undefined && !s.checks_steps && rowsOf(s.runs[composition]).includes(selected)) s.shortens_composition = true;
             if (!task) {
                 if (!s.checks_steps) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
                 continue;
@@ -630,6 +681,8 @@ export function advance(s: State, event: Event): boolean {
             const runs = event.run ? replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]) : s.runs;
             if (runs !== s.runs) s.untightened = s.runs;
             s.runs = runs;
+        } else if (t.displaced) {
+            s.displaced = event.run && { place: t.displaced, clocks: neighbourClocksOf([event.run]) };
         } else if (t.neighbours) {
             s.neighbours = neighbourClocksOf(event.neighbours!);
         } else {
