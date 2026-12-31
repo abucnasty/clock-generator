@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../data/item-ref";
-import { isActiveRequestSection, requestRowStanding, slotFilterRowStanding } from "./chest-filters";
+import { decodedItemRef, isActiveRequestSection, requestRowStanding, slotFilterRowStanding } from "./chest-filters";
 
 describe("chest-filters shared rules", () => {
     const items = new Set(["iron-plate", "copper-plate", "calcite", "iron-ore"]);
+
+    it("decodes stored item names and qualities into validated ItemRefs or undefined", () => {
+        expect(decodedItemRef("iron-plate")).toEqual(itemRef("iron-plate"));
+        expect(decodedItemRef("iron-plate", "rare")).toEqual(itemRef("iron-plate", "rare"));
+        expect(decodedItemRef("mod-item", "normal")).toEqual(itemRef("mod-item"));
+        expect(decodedItemRef("iron-plate", "quality-unknown")).toBeUndefined();
+        expect(decodedItemRef("iron-plate", "mod-quality")).toBeUndefined();
+        expect(decodedItemRef("", "normal")).toBeUndefined();
+        expect(decodedItemRef(null, "normal")).toBeUndefined();
+        expect(decodedItemRef(undefined, "normal")).toBeUndefined();
+        expect(decodedItemRef("bad/name", "normal")).toBeUndefined();
+    });
 
     it("classifies logistic request rows identically to the import", () => {
         expect(isActiveRequestSection({})).toBe(true);

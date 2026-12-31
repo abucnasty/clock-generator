@@ -1,6 +1,6 @@
-import { isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
+import { decodedItemRef, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
-import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
 import type { ImportInputs, LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
@@ -289,10 +289,6 @@ export type Tag = "infinity-loader" | "drop-lane-outside-pin";
 export type Found = { how: RecipeHow; recipe: string; via?: ItemRef; quality?: ItemQuality };
 
 
-export function decodedItemRef(item: string, quality: string): ItemRef | undefined {
-    const known = ITEM_QUALITIES.find(value => value === quality);
-    return known === undefined || item === "" || item.includes("/") ? undefined : itemRef(item, known);
-}
 
 
 export const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;

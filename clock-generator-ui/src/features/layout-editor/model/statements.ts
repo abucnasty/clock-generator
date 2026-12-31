@@ -1,4 +1,21 @@
-import { editInOneStep, isActiveRequestSection, itemRef, requestRowStanding, setEntityAdditions, setModules, setValues, slotFilterRowStanding, STATED_PLACES, type EntityAdditionPatch, type EntityValues, type ItemQuality, type ItemRef, type LayoutEdit, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import {
+    decodedItemRef,
+    editInOneStep,
+    isItemQuality,
+    requestRowStanding,
+    setEntityAdditions,
+    setModules,
+    setValues,
+    slotFilterRowStanding,
+    STATED_PLACES,
+    type EntityAdditionPatch,
+    type EntityValues,
+    type ItemQuality,
+    type ItemRef,
+    type LayoutEdit,
+    type RecipeRef,
+    type StatedOfEntity,
+} from 'clock-generator/light';
 import type { EnableControlOverrideConfig, LayoutBuild } from 'clock-generator/browser';
 import { modulesOf, type PicturedRecord } from '@/utils/layoutEntityDetails';
 import { entityKindOf } from '@/utils/layoutSizes';
@@ -53,6 +70,12 @@ interface EveryStatement {
 }
 type Field = keyof EveryStatement;
 
+/**
+ * Chest filter list fields edited row-by-row through `model/chestFilters.ts`.
+ * `stateEdit` accepts only `undefined` for these, to take the whole field back (for instance on an unused-field card).
+ */
+type ClearOnlyField = 'requests' | 'infinity' | 'slot_filters';
+
 /** What can be stated of each kind. A chest here is also a vehicle or a rocket silo, and has only what that one has. */
 const FIELDS = {
     machine: ['recipe', 'fuel', 'modules', 'crafting_speed', 'productivity', 'energy_consumption_bonus'],
@@ -66,8 +89,13 @@ const FIELDS = {
 
 export type StatedOf<Kind extends SettingsKind> = { readonly [Name in typeof FIELDS[Kind][number]]?: EveryStatement[Name] };
 
-/** A change of what is stated: `undefined` takes a statement back, and every other value states it */
-export type StatedPatch = { readonly [Name in Field]?: EveryStatement[Name] | undefined } & {
+/**
+ * A change of what is stated: `undefined` takes a statement back, and every other value states it.
+ * `requests`, `infinity`, and `slot_filters` accept only `undefined` here; row edits go through `model/chestFilters.ts`.
+ */
+export type StatedPatch = { readonly [Name in Exclude<Field, ClearOnlyField>]?: EveryStatement[Name] | undefined } & {
+    readonly [Name in ClearOnlyField]?: undefined;
+} & {
     readonly prototype?: string;
     /** `undefined` for a normal one */
     readonly quality?: ItemQuality | undefined;
@@ -90,10 +118,10 @@ export interface StatedRecord extends PicturedRecord {
 
 export const recordsIn = (build: LayoutBuild): readonly StatedRecord[] => build.entities;
 
-/** Enough for any hand; the clock takes a requester chest as always filled */
-const REQUEST_COUNT = 100;
-
-const itemOf = ({ name, quality = 'normal' }: ItemRow): ItemRef[] => typeof name === 'string' ? [{ name, quality: quality as ItemQuality }] : [];
+const itemOf = ({ name, quality }: ItemRow): ItemRef[] => {
+    const decoded = decodedItemRef(name, quality);
+    return decoded === undefined ? [] : [decoded];
+};
 /** As the game writes a quality: it leaves the normal one out */
 const qualityOf = (quality: ItemQuality | undefined) => quality === 'normal' ? undefined : quality;
 const rowOf = ({ name, quality }: ItemRef, index: number): ItemRow => ({ index, name, quality, comparator: '=' });
@@ -113,73 +141,21 @@ const beside = <Name extends Field & keyof StatedOfEntity>(name: Name) => ({
     },
     write: (value: unknown): Change => ({ additions: { [name]: value } }),
 });
+const besideItem = <Name extends 'fuel' | 'ore'>(name: Name): FieldRule<Name> => {
+    const base = beside(name);
+    return {
+        read: record => {
+            const raw = base.read(record) as { name?: string; quality?: string } | undefined;
+            return raw === undefined ? undefined : decodedItemRef(raw.name, raw.quality);
+        },
+        write: base.write,
+    };
+};
 const inBlueprint = <Name extends 'filter_mode' | 'override_stack_size'>(name: Name) => ({
     read: (record: StatedRecord) => record[name],
     write: (value: unknown): Change => ({ values: { [name]: value } }),
 });
 
-const isCountedRequestRow = (row: ItemRow, section: RequestSection): boolean =>
-    requestRowStanding({ item: row.name, type: row.type, quality: row.quality, comparator: row.comparator, count: row.count }, section).kind === 'counts';
-
-const isCountedSlotFilter = (row: ItemRow): boolean =>
-    slotFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator }).kind !== 'ignored';
-
-/** Updates only active counted request rows while keeping inactive sections, zero-count rows, and untouched metadata intact. */
-function writeRequestFilters(value: readonly ItemRef[] | undefined, record: StatedRecord): Change {
-    if (value === undefined) return { values: { request_filters: undefined } };
-    const prev_sections = record.request_filters?.sections ?? [];
-    let cursor = 0;
-    let first_active_at = -1;
-    const next_sections: RequestSection[] = prev_sections.map((section, section_index) => {
-        if (!isActiveRequestSection(section)) return section;
-        if (first_active_at === -1) first_active_at = section_index;
-        const next_filters: ItemRow[] = [];
-        for (const row of section.filters ?? []) {
-            if (!isCountedRequestRow(row, section)) {
-                next_filters.push(row);
-                continue;
-            }
-            if (cursor >= value.length) continue;
-            const target = value[cursor++];
-            const same = row.name === target.name && (row.quality ?? 'normal') === target.quality;
-            next_filters.push(same ? row : { ...row, name: target.name, quality: target.quality, comparator: '=' });
-        }
-        return { ...section, filters: next_filters };
-    });
-    const remaining = value.slice(cursor);
-    if (remaining.length > 0) {
-        if (first_active_at >= 0) {
-            const target_section = next_sections[first_active_at];
-            const existing = target_section.filters ?? [];
-            let next_index = existing.reduce((max, row) => Math.max(max, row.index ?? 0), 0) + 1;
-            const appended = remaining.map(item => ({ ...rowOf(item, next_index++), count: REQUEST_COUNT }));
-            next_sections[first_active_at] = { ...target_section, filters: [...existing, ...appended] };
-        } else {
-            const next_section_index = next_sections.reduce((max, section) => Math.max(max, section.index ?? 0), 0) + 1;
-            next_sections.push({
-                index: next_section_index,
-                filters: remaining.map((item, at) => ({ ...rowOf(item, at + 1), count: REQUEST_COUNT })),
-            });
-        }
-    }
-    const sections = next_sections.length === 0 ? [{ index: 1, filters: [] }] : next_sections;
-    return { values: { request_filters: { ...record.request_filters, sections } } };
-}
-
-/** Updates counted vehicle slot filters while preserving untouched non-equality blueprint filters. */
-function writeSlotFilters(value: readonly { slot: number; item: ItemRef }[] | undefined, record: StatedRecord): Change {
-    if (value === undefined) return withInventory(record, { filters: undefined });
-    const key = inventoryKeyOf(record) ?? 'inventory';
-    const existing = record[key]?.filters ?? [];
-    const replaced_slots = new Set(value.map(({ slot }) => slot));
-    const preserved_ignored = existing.filter(row => !isCountedSlotFilter(row) && !replaced_slots.has(row.index ?? 0));
-    const existing_counted = new Map(existing.filter(isCountedSlotFilter).map(row => [row.index ?? 0, row]));
-    const next_counted = value.map(({ slot, item }) => {
-        const prev = existing_counted.get(slot);
-        return prev !== undefined && prev.name === item.name && (prev.quality ?? 'normal') === item.quality ? prev : rowOf(item, slot);
-    });
-    return withInventory(record, { filters: [...preserved_ignored, ...next_counted] });
-}
 /** The inventory of a vehicle by its key; null for what is none */
 const inventoryKeyOf = ({ prototype }: StatedRecord): 'inventory' | 'trunk_inventory' | null =>
     entityKindOf(prototype) !== 'vehicle' ? null : prototype === 'cargo-wagon' ? 'inventory' : 'trunk_inventory';
@@ -191,12 +167,16 @@ function withInventory(record: StatedRecord, part: Partial<Inventory>): Change {
 
 const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     recipe: {
-        read: record => record.recipe === undefined ? beside('recipe').read(record) : { name: record.recipe, quality: (record.recipe_quality ?? 'normal') as ItemQuality },
+        read: record => {
+            if (record.recipe === undefined) return beside('recipe').read(record);
+            const quality = record.recipe_quality ?? 'normal';
+            return isItemQuality(quality) ? { name: record.recipe, quality } : undefined;
+        },
         // beside a recipe of the blueprint a circuit's cannot be chosen: the edit of the blueprint says so
         write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && (recipe === undefined || value === undefined) ? { additions: { recipe: value } }
             : { values: { recipe: value?.name, recipe_quality: qualityOf(value?.quality) } },
     },
-    fuel: beside('fuel'),
+    fuel: besideItem('fuel'),
     modules: {
         read: modulesOf,
         write: (value = []) => ({ modules: value }),
@@ -206,7 +186,7 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     energy_consumption_bonus: beside('energy_consumption_bonus'),
     speed_bonus: beside('speed_bonus'),
     enable_control: beside('enable_control'),
-    ore: beside('ore'),
+    ore: besideItem('ore'),
     filters: {
         read: ({ use_filters, filters = [], circuit_set }) => {
             const held = use_filters === true ? filters.flatMap(itemOf) : [];
@@ -231,20 +211,16 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
             return filters.flatMap(row => {
                 const standing = slotFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
                 if (standing.kind === 'ignored') return [];
-                const item = standing.kind === 'blocks' ? itemRef(row.name!) : standing.item;
-                return [{ slot: row.index ?? 0, item }];
+                const item = standing.kind === 'blocks' ? decodedItemRef(row.name) : standing.item;
+                return item === undefined ? [] : [{ slot: row.index ?? 0, item }];
             });
         },
-        write: writeSlotFilters,
+        write: (_value, record) => withInventory(record, { filters: undefined }),
     },
     infinity: {
         read: ({ infinity_settings: held }) => held === undefined ? undefined
             : { stock: (held.filters ?? []).flatMap(row => itemOf(row).map(item => ({ item, count: row.count ?? 0 }))), remove_unfiltered_items: held.remove_unfiltered_items === true },
-        write: (value, { infinity_settings: held }) => ({ values: { infinity_settings: value && {
-            ...held, remove_unfiltered_items: value.remove_unfiltered_items,
-            // how the chest keeps the number of an item is no part of the contract, and stays as it was
-            filters: value.stock.map(({ item, count }, at) => ({ mode: 'at-least', ...held?.filters?.find(row => row.name === item.name && (row.quality ?? 'normal') === item.quality), index: at + 1, name: item.name, quality: item.quality, count })),
-        } } }),
+        write: () => ({ values: { infinity_settings: undefined } }),
     },
     requests: {
         read: ({ request_filters }) => request_filters === undefined ? undefined
@@ -252,16 +228,29 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
                 (section.filters ?? []).flatMap(row => {
                     const standing = requestRowStanding({ item: row.name, type: row.type, quality: row.quality, comparator: row.comparator, count: row.count }, section);
                     if (standing.kind === 'counts') return [standing.item];
-                    if (standing.kind === 'blocks' && standing.reason === 'quality') return [itemRef(standing.item, standing.quality as ItemQuality)];
+                    if (standing.kind === 'blocks' && standing.reason === 'quality') {
+                        const decoded = decodedItemRef(standing.item, standing.quality);
+                        return decoded === undefined ? [] : [decoded];
+                    }
                     return [];
                 }),
             ),
-        write: writeRequestFilters,
+        write: () => ({ values: { request_filters: undefined } }),
     },
-    contents: beside('contents'),
+    contents: {
+        read: record => {
+            const raw = beside('contents').read(record);
+            if (raw === undefined) return undefined;
+            return raw.flatMap(entry => {
+                const item = decodedItemRef((entry as { item?: { name?: string; quality?: string } }).item?.name, (entry as { item?: { name?: string; quality?: string } }).item?.quality);
+                return item === undefined ? [] : [{ ...entry, item }];
+            }) as StatedOfEntity['contents'];
+        },
+        write: beside('contents').write,
+    },
     remove_cargo: beside('remove_cargo'),
     recipe_quality: {
-        read: ({ recipe_quality }) => recipe_quality as ItemQuality | undefined,
+        read: ({ recipe_quality }) => recipe_quality !== undefined && isItemQuality(recipe_quality) ? recipe_quality : undefined,
         write: value => ({ values: { recipe_quality: qualityOf(value) } }),
     },
     use_transitional_requests: {

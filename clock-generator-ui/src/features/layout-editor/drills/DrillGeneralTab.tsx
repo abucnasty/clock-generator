@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FocusEvent } from 'react';
 import { Box, Button, ButtonBase, Link, Typography } from '@mui/material';
-import { EnableControlMode } from 'clock-generator/light';
+import { EnableControlMode, isItemQuality } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { DrillSpeedField } from '@/components/fields/DrillSpeedField';
@@ -11,7 +11,6 @@ import { ItemPickerField } from '@/controls/ItemPickerField';
 import { QualityField } from '@/controls/QualityBadge';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
-import type { QualityName } from '@/utils/configForm/formData';
 import { speedBonusPercent } from '@/utils/drillsSection';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
@@ -19,6 +18,7 @@ import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
 import { useFieldDraft } from '../inserters/inserterDrafts';
+import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { stateEdit } from '../model/statements';
@@ -296,13 +296,14 @@ export function DrillGeneralTab({ entity }: { entity: EditorEntity }) {
 }
 
 function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
-    const { edit, facts, view } = useBuildEditor();
+    const { build, edit, facts, view } = useBuildEditor();
     const { mined_item_names } = useConfigurationState();
     const { itemLabel } = useGameNames();
     const calculated = useCalculatedRow(entity);
     const disabled = view === 'diagram';
     const row = drillRowOf(entity, facts);
     const unused = unusedDrillFieldsOf(entity, facts);
+    const raw_display = useMemo(() => rawRecordDisplayOf(build, entity.entity_number), [build, entity.entity_number]);
 
     const drill_options = useMemo(
         () => DRILL_TYPES.some(option => option.value === entity.prototype)
@@ -312,6 +313,9 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     );
 
     const shown_ore = entity.stated.ore ?? row?.mined_item_name ?? null;
+    const quality = entity.quality !== undefined && isItemQuality(entity.quality)
+        ? entity.quality
+        : raw_display.unknown_quality !== null ? undefined : 'normal';
     const show_clock_values = row !== null || overridesOf(entity).length > 0;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -328,7 +332,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
             />
             <QualityField
                 label="Quality"
-                value={(entity.quality ?? 'normal') as QualityName}
+                value={quality}
+                placeholder={raw_display.unknown_quality ?? undefined}
                 input_aria_label="Quality"
                 onChange={next => edit(stateEdit([entity.entity_number], { quality: next }))}
             />
@@ -339,12 +344,16 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
                 label="Mined resource"
                 input_aria_label="Mined resource"
                 value={shown_ore}
+                placeholder={raw_display.unknown_ore !== null ? `${raw_display.unknown_ore.name} (${raw_display.unknown_ore.quality})` : undefined}
                 options={mined_item_names}
                 no_quality={MINED_NO_QUALITY}
-                clearable={entity.stated.ore !== undefined}
+                clearable={entity.stated.ore !== undefined || raw_display.unknown_ore !== null}
                 onChange={next => edit(stateEdit([entity.entity_number], { ore: next ?? undefined }))}
             />
-            {entity.stated.ore === undefined ? (
+            {raw_display.unknown_ore !== null && <Typography data-unknown-ore="" variant="caption" color="textSecondary">
+                Stored resource ({raw_display.unknown_ore.name}, {raw_display.unknown_ore.quality}) is not recognized.
+            </Typography>}
+            {entity.stated.ore === undefined && raw_display.unknown_ore === null ? (
                 <Typography variant="caption" color="textSecondary">
                     {row?.mined_item_name ? 'Automatic · From what this drill feeds' : 'Not stated · Choose an ore or connect a target'}
                 </Typography>

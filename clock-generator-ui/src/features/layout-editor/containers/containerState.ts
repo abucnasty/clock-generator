@@ -1,5 +1,5 @@
-import { capitalized, sameItem, type EditData, type ItemRef } from 'clock-generator/light';
-import type { ChestFormData, QualityName, SlotContainerFormData, SlotFilterFormData } from '@/utils/configForm/formData';
+import { capitalized, isItemQuality, sameItem, type EditData, type ItemRef } from 'clock-generator/light';
+import type { ChestFormData, SlotContainerFormData, SlotFilterFormData } from '@/utils/configForm/formData';
 import { isBlockMarker, shownSlotFilter } from '@/utils/containerSlotFilters';
 import { decimalInputToken } from '@/utils/numberText';
 import { entityKindOf } from '@/utils/layoutSizes';
@@ -143,7 +143,7 @@ export function slotContainerForGrid(entity: ChestEntity, counted?: readonly Cou
             id: entity.id ?? 0,
             _uuid: entity.key,
             type: 'cargo-wagon',
-            quality: (entity.quality ?? 'normal') as QualityName,
+            quality: entity.quality !== undefined && isItemQuality(entity.quality) ? entity.quality : 'normal',
             slot_filters,
         };
     }

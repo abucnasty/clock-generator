@@ -1,9 +1,19 @@
 /**
- * One rule for what counts in a logistic request row and a vehicle slot filter row.
+ * One rule for decoding stored items and deciding what counts in a logistic request row or a vehicle slot filter row.
  * Shared by the blueprint import (`flows-helpers.ts`, `assemble-build.ts`) and the layout editor via `clock-generator/light`.
  */
 import { isItemQuality, itemRef, type ItemRef } from "../data/item-ref";
 import { BLOCKED_SLOT_MARKERS } from "./slot-markers";
+
+/**
+ * Converts a stored item name and quality from a blueprint or saved record into a validated `ItemRef`,
+ * or `undefined` when the name is empty/contains `/` or the quality is not a known game quality.
+ */
+export function decodedItemRef(item: string | null | undefined, quality: string = "normal"): ItemRef | undefined {
+    return typeof item !== "string" || item === "" || item.includes("/") || !isItemQuality(quality)
+        ? undefined
+        : itemRef(item, quality);
+}
 
 export interface RequestSectionMeta {
     active?: boolean;
@@ -46,7 +56,8 @@ export function requestRowStanding(
         return { kind: "blocks", reason: "inexact" };
     }
     if (quality !== "normal") return { kind: "blocks", reason: "quality", item: row.item, quality };
-    return { kind: "counts", item: itemRef(row.item) };
+    const decoded = decodedItemRef(row.item, quality);
+    return decoded === undefined ? { kind: "blocks", reason: "inexact" } : { kind: "counts", item: decoded };
 }
 
 export interface SlotFilterRowInput {
@@ -67,7 +78,7 @@ export type SlotFilterRowStanding =
 export function slotFilterRowStanding(row: SlotFilterRowInput): SlotFilterRowStanding {
     if (!row.item) return { kind: "ignored" };
     if ((BLOCKED_SLOT_MARKERS as readonly string[]).includes(row.item)) return { kind: "blocks" };
-    const quality = row.quality ?? "normal";
-    if ((row.comparator ?? "=") !== "=" || !isItemQuality(quality) || row.item.includes("/")) return { kind: "ignored" };
-    return { kind: "counts", item: itemRef(row.item, quality) };
+    if ((row.comparator ?? "=") !== "=") return { kind: "ignored" };
+    const decoded = decodedItemRef(row.item, row.quality ?? "normal");
+    return decoded === undefined ? { kind: "ignored" } : { kind: "counts", item: decoded };
 }

@@ -209,8 +209,6 @@ export const byNumber = (a: number, b: number) => a - b;
 
 export const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The game's filters that block a slot: no item may go into it */
-
 export const QUESTION_ORDER: readonly QuestionKind[] = ["drill-ore", "lane-item", "lane-export", "lane-sharing", "output-end"];
 
 export const SPEED_LISTS: readonly ImportSpeed["list"][] = ["machines", "drills", "chests"];

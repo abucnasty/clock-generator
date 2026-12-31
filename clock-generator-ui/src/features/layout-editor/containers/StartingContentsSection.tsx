@@ -9,6 +9,7 @@ import { useConfigurationState } from '@/features/configuration';
 import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { useBuildEditor } from '../editorPart';
 import { useFieldDraft } from '../inserters/inserterDrafts';
+import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { stateEdit } from '../model/statements';
 import {
@@ -254,11 +255,12 @@ export function StartingContentsSection({
     max_slots: number | null;
     unused: boolean;
 }) {
-    const { edit, view } = useBuildEditor();
+    const { build, edit, view } = useBuildEditor();
     const { item_names_composite } = useConfigurationState();
     const { itemLabel } = useGameNames();
     const stack_sizes = useItemStackSizes();
     const disabled = view === 'diagram';
+    const unknown_contents = useMemo(() => rawRecordDisplayOf(build, entity.entity_number).unknown_contents, [build, entity.entity_number]);
 
     const vehicle_rows = by_slot ? vehicleContentsOf(entity) : undefined;
     const silo_rows = by_slot ? undefined : siloContentsOf(entity);
@@ -331,13 +333,14 @@ export function StartingContentsSection({
         setAddError(null);
     };
 
-    const state_kind = !is_stated ? 'not-stated' : rows_count === 0 ? 'empty' : 'items';
+    const total_count = rows_count + unknown_contents.length;
+    const state_kind = !is_stated ? 'not-stated' : total_count === 0 ? 'empty' : 'items';
 
     return <Box component="section" aria-label="Starting contents" data-contents-state={state_kind} sx={{ display: 'grid', gap: 1, pt: 1.5, borderTop: '1px solid var(--studio-frame)' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
             <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Starting contents</Typography>
             <Typography variant="caption" color="textSecondary" data-contents-status="">
-                {state_kind === 'not-stated' ? 'Not stated' : state_kind === 'empty' ? 'Starts empty (stated)' : `${rows_count} ${rows_count === 1 ? 'entry' : 'entries'} stated`}
+                {state_kind === 'not-stated' ? 'Not stated' : state_kind === 'empty' ? 'Starts empty (stated)' : `${total_count} ${total_count === 1 ? 'entry' : 'entries'} stated`}
             </Typography>
         </Box>
         <Typography variant="caption" color="textSecondary">{CONTENTS_RULE_NOTE}</Typography>
@@ -391,6 +394,11 @@ export function StartingContentsSection({
                 }))}
             />
         ))}
+
+        {unknown_contents.length > 0 && <Typography data-unknown-contents="" variant="caption" color="textSecondary">
+            Unrecognized contents (not counted):{' '}
+            {unknown_contents.map(entry => `${entry.slot !== undefined ? `slot ${entry.slot}: ` : ''}${entry.name || 'Empty'} (${entry.quality}, ×${entry.count})`).join('; ')}.
+        </Typography>}
 
         {adding && <Box data-contents-add-form="" sx={{ display: 'grid', gap: 1, p: 1, border: '1px solid var(--studio-control)', borderRadius: 1, bgcolor: 'var(--studio-inset)' }}>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>

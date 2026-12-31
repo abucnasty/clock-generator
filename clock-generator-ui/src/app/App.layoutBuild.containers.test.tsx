@@ -14,7 +14,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -136,7 +136,7 @@ async function chooseSelectOption(scope: ReturnType<typeof within>, label: strin
     await click(within(listbox).getByRole('option', { name: option_text }));
 }
 
-async function pickItemField(scope: ReturnType<typeof within>, label: string, query: string, button_name: RegExp) {
+async function pickItemField(scope: ReturnType<typeof within>, label: string | RegExp, query: string, button_name: RegExp) {
     await click(scope.getByRole('button', { name: label }));
     const dialog = await screen.findByRole('dialog', { name: new RegExp(label) });
     const search = within(dialog).getByRole('textbox');
@@ -735,3 +735,210 @@ it('preserves untouched requester sections, trash_not_requested, blocking reques
     });
     expect(chestOf(reloaded(), 4).stated.contents).toEqual([{ slot: 2, item: itemRef('iron-plate'), count: 10 }]);
 });
+
+it('Switch to requester chest preserves leftover saved requests in one Undo step and across reload', async () => {
+    const build = makeBuild([
+        at('requester-chest', 1.5, -0.5, {
+            request_filters: {
+                trash_not_requested: true,
+                sections: [
+                    { index: 1, group: 'saved', filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                ],
+            },
+        }),
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 2.5),
+    ], setValues([1], { name: 'steel-chest' }), setValues([3], { recipe: 'iron-gear-wheel' }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    const unsupplied = document.querySelector('[data-unsupplied-chest]') as HTMLElement;
+    expect(unsupplied).not.toBeNull();
+    await click(within(unsupplied).getByRole('button', { name: 'Switch to requester chest' }));
+
+    type StoredReq = { prototype?: string; request_filters?: { trash_not_requested?: boolean; sections?: { index?: number; group?: string; filters?: { name?: string; count?: number; comparator?: string }[] }[] } };
+    const after_switch = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_switch.prototype).toBe('requester-chest');
+    expect(after_switch.request_filters).toEqual({
+        trash_not_requested: true,
+        sections: [{
+            index: 1,
+            group: 'saved',
+            filters: [
+                { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+                { index: 2, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 },
+            ],
+        }],
+    });
+
+    // Single Undo restores steel-chest and the exact original request_filters
+    await act(async () => { now().undo(); });
+    const after_undo = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_undo.prototype).toBe('steel-chest');
+    expect(after_undo.request_filters?.sections?.[0]?.filters).toEqual([
+        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+    ]);
+
+    // Redo and reload preserve both rows and section metadata
+    await act(async () => { now().redo(); });
+    await reloadPage();
+    const after_reload = savedBuild().entities.find(entity => entity.entity_number === 1) as StoredReq;
+    expect(after_reload.prototype).toBe('requester-chest');
+    expect(after_reload.request_filters?.sections?.[0]?.filters).toEqual([
+        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+        { index: 2, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 },
+    ]);
+});
+
+const STRANGE_VARIANTS = [
+    { label: 'unknown quality', item: 'iron-plate', quality: 'quality-unknown', is_bad_quality: true },
+    { label: 'mod quality', item: 'iron-plate', quality: 'mod-quality', is_bad_quality: true },
+    { label: 'unknown item', item: 'mod-item', quality: 'normal', is_bad_quality: false },
+] as const;
+
+it.each(STRANGE_VARIANTS)(
+    'opens all nine container and drill kinds cleanly with $label and keeps the strange row untouched when editing another row',
+    async ({ item, quality, is_bad_quality }) => {
+        const strange_module = { name: is_bad_quality ? 'speed-module-3' : item, quality };
+        const strange_req = { index: 1, name: item, quality, comparator: '=', count: 25 };
+        const strange_inf = { index: 1, name: item, quality, count: 25, mode: 'exactly' };
+        const strange_slot = { index: 1, name: item, quality, comparator: '=' };
+        const base = makeBuild([
+            at('steel-chest', 0.5, 0.5), // 1
+            at('requester-chest', 20.5, 0.5), // 2
+            at('buffer-chest', 40.5, 0.5), // 3
+            at('infinity-chest', 60.5, 0.5), // 4
+            at('car', 80.5, 0.5), // 5
+            at('tank', 100.5, 0.5), // 6
+            at('cargo-wagon', 120.5, 0.5, { orientation: 0 }), // 7
+            at('rocket-silo', 140.5, 4.5), // 8
+            at('electric-mining-drill', 160.5, 1.5, { direction: 8 }), // 9
+            at('steel-chest', 160.5, 3.5), // 10: drill target so drill 9 has a row
+            at('assembling-machine-3', 180.5, 1.5), // 11: machine with strange module
+            at('beacon', 180.5, 4.5), // 12: beacon reaching machine 11 with strange module
+        ], setValues([11], { recipe: 'iron-gear-wheel' }));
+        const patched = structuredClone(base) as unknown as { entities: Record<string, unknown>[] };
+        if (is_bad_quality) {
+            for (const ent of [...patched.entities.slice(0, 9), patched.entities[10], patched.entities[11]]) ent.quality = quality;
+            patched.entities[7].recipe_quality = quality;
+        }
+        patched.entities[0].request_filters = { sections: [{ index: 1, filters: [strange_req] }] };
+        patched.entities[1].request_filters = {
+            sections: [{
+                index: 1,
+                filters: [strange_req, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }],
+            }],
+        };
+        patched.entities[2].request_filters = { sections: [{ index: 1, filters: [strange_req] }] };
+        patched.entities[3].infinity_settings = {
+            remove_unfiltered_items: false,
+            filters: [strange_inf, { index: 2, name: 'copper-plate', quality: 'normal', count: 50, mode: 'at-least' }],
+        };
+        patched.entities[4].trunk_inventory = { filters: [strange_slot] };
+        patched.entities[5].trunk_inventory = { filters: [strange_slot] };
+        patched.entities[6].inventory = { filters: [strange_slot] };
+        patched.entities[7].modules = [strange_module]; // rocket-silo modules
+        patched.entities[8].modules = [strange_module]; // drill modules
+        patched.entities[10].modules = [strange_module]; // machine modules
+        patched.entities[11].modules = [strange_module]; // beacon modules
+        if (!is_bad_quality) {
+            // User-stated additions (`contents`, `ore`) accept unknown mod items at normal quality
+            patched.entities[4].contents = [{ slot: 1, item: { name: item, quality }, count: 5 }];
+            patched.entities[5].contents = [{ slot: 1, item: { name: item, quality }, count: 5 }];
+            patched.entities[6].contents = [{ slot: 1, item: { name: item, quality }, count: 5 }];
+            patched.entities[7].contents = [{ item: { name: item, quality }, count: 5 }];
+            patched.entities[8].ore = { name: item, quality };
+        } else {
+            patched.entities[8].ore = { name: 'iron-ore', quality: 'normal' };
+        }
+
+        const now = await openBuild(patched as unknown as LayoutBuild);
+        const stored = (n: number) => savedBuild().entities.find(entity => entity.entity_number === n) as Record<string, unknown>;
+
+        // Machine + beacon with unknown/mod quality modules calculate the exact same crafting speed as normal modules
+        const normal_ref_base = makeBuild([
+            at('assembling-machine-3', 180.5, 1.5),
+            at('beacon', 180.5, 4.5),
+        ], setValues([1], { recipe: 'iron-gear-wheel' }));
+        const normal_ref = structuredClone(normal_ref_base) as unknown as { entities: Record<string, unknown>[] };
+        if (is_bad_quality) {
+            normal_ref.entities[0].modules = [{ name: 'speed-module-3', quality: 'normal' }];
+            normal_ref.entities[1].modules = [{ name: 'speed-module-3', quality: 'normal' }];
+        }
+        const ref_read = engine.readLayoutBuild(normal_ref as unknown as LayoutBuild, cableLayout(engine).factorio_data);
+        if (ref_read.kind !== 'read') throw new Error(JSON.stringify(ref_read));
+        const ref_form = layoutForm(normal_ref as unknown as LayoutBuild, ref_read);
+        const machine_ent = now().entityOf(11);
+        expect(machine_ent?.kind === 'machine' ? machine_ent.row?.crafting_speed : null).toBe(ref_form.machines[0].crafting_speed);
+        // Selecting both the machine and the beacon opens cleanly without throwing, and editing machine productivity keeps strange modules/quality
+        await selectEntity(now, 12);
+        await selectEntity(now, 11);
+        await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Productivity (%)' }), { target: { value: '15' } }); });
+        expect((stored(11).overrides as { productivity?: number }).productivity).toBe(15);
+        if (is_bad_quality) expect(stored(11).quality).toBe(quality);
+        expect(stored(11).modules).toEqual([strange_module]);
+        expect(stored(12).modules).toEqual([strange_module]);
+
+        // 1. steel-chest: opens cleanly; editing slot_limit keeps quality and strange request_filters untouched
+        await selectEntity(now, 1);
+        await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Slot limit' }), { target: { value: '12' } }); });
+        expect(stored(1).bar).toBe(12);
+        if (is_bad_quality) expect(stored(1).quality).toBe(quality);
+        expect((stored(1).request_filters as { sections: { filters: unknown[] }[] }).sections[0].filters[0]).toEqual(strange_req);
+
+        // 2. requester-chest: opens cleanly with blocking request shown; replacing copper-plate keeps strange row untouched
+        await selectEntity(now, 2);
+        expect(document.querySelector('[data-blocking-requests]')).not.toBeNull();
+        await click(inSettings().getByRole('button', { name: /Filter 1: Copper plate/i }));
+        const req_dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+        await click(within(req_dialog).getByRole('button', { name: 'Clear slot' }));
+        expect((stored(2).request_filters as { sections: { filters: unknown[] }[] }).sections[0].filters).toEqual([strange_req]);
+
+        // 3. buffer-chest: opens cleanly; editing slot_limit keeps quality and strange request_filters untouched
+        await selectEntity(now, 3);
+        await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Slot limit' }), { target: { value: '8' } }); });
+        expect(stored(3).bar).toBe(8);
+        if (is_bad_quality) expect(stored(3).quality).toBe(quality);
+        expect((stored(3).request_filters as { sections: { filters: unknown[] }[] }).sections[0].filters[0]).toEqual(strange_req);
+
+        // 4. infinity-chest: opens cleanly; removing copper-plate stock keeps strange infinity row untouched
+        await selectEntity(now, 4);
+        if (is_bad_quality) expect(document.querySelector('[data-ignored-infinity]')?.textContent).toContain(quality);
+        await click(inSettings().getByRole('button', { name: /Filter \d+: Copper plate/i }));
+        const inf_dialog = await screen.findByRole('dialog', { name: 'Choose a chest filter' });
+        await click(within(inf_dialog).getByRole('button', { name: 'Clear slot' }));
+        expect((stored(4).infinity_settings as { filters: unknown[] }).filters).toEqual([strange_inf]);
+
+        // 5, 6, 7. car, tank, cargo-wagon: open cleanly; painting slot 2 keeps slot 1 strange filter and contents untouched
+        for (const [num, inv_key] of [[5, 'trunk_inventory'], [6, 'trunk_inventory'], [7, 'inventory']] as const) {
+            await selectEntity(now, num);
+            if (is_bad_quality) expect(document.querySelector('[data-inexact-slot-filters]')?.textContent).toContain(quality);
+            await pickItemField(inSettings(), /Filter item,/i, 'stone', /^Stone$/i);
+            await click(inSettings().getByRole('button', { name: /^Slot 2:/i }));
+            const inv = stored(num)[inv_key] as { filters: unknown[] };
+            expect(inv.filters[0]).toEqual(strange_slot);
+            expect(inv.filters[1]).toEqual({ index: 2, name: 'stone', quality: 'normal', comparator: '=' });
+            if (!is_bad_quality) expect(stored(num).contents).toEqual([{ slot: 1, item: { name: item, quality }, count: 5 }]);
+        }
+
+        // 8. rocket-silo: opens cleanly; toggling Remove continuously keeps quality, recipe_quality, modules, and contents untouched
+        await selectEntity(now, 8);
+        await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
+        expect(stored(8).remove_cargo).toBe(true);
+        if (is_bad_quality) {
+            expect(stored(8).quality).toBe(quality);
+            expect(stored(8).recipe_quality).toBe(quality);
+        }
+        expect(stored(8).modules).toEqual([strange_module]);
+        if (!is_bad_quality) expect(stored(8).contents).toEqual([{ item: { name: item, quality }, count: 5 }]);
+
+        // 9. electric-mining-drill: opens cleanly; editing speed_bonus keeps quality, modules, and ore untouched
+        await selectEntity(now, 9);
+        await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'Mining speed bonus (%)' }), { target: { value: '25' } }); });
+        expect((stored(9).overrides as { speed_bonus?: number }).speed_bonus).toBeCloseTo(0.25, 6);
+        if (is_bad_quality) expect(stored(9).quality).toBe(quality);
+        expect(stored(9).modules).toEqual([strange_module]);
+        if (!is_bad_quality) expect(stored(9).ore).toEqual({ name: item, quality });
+    },
+);

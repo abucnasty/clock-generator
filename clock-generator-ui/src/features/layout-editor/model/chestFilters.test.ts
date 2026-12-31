@@ -11,8 +11,10 @@ import {
     editInfinityRow,
     editRequestRow,
     editSlotFilters,
+    rawRecordDisplayOf,
+    switchToRequesterEdit,
 } from './chestFilters';
-import { recordsIn, type StatedRecord } from './statements';
+import { recordsIn, stateEdit, type StatedRecord } from './statements';
 
 const { edit_data, inputs } = cableLayout(engine);
 
@@ -206,6 +208,7 @@ describe('placed chest filter edits preserve untouched record data byte for byte
                 { row: 0, item: itemRef('iron-plate'), count: 50 },
                 { row: 1, item: itemRef('copper-plate', 'rare'), count: 10 },
             ],
+            ignored: [],
             remove_unfiltered_items: true,
         });
         const replaced = apply(build, editInfinityRow(1, { kind: 'replace', row: 0, item: itemRef('steel-plate'), count: 25 }));
@@ -258,7 +261,10 @@ describe('placed chest filter edits preserve untouched record data byte for byte
                 { slot: 4, item: itemRef('iron-plate'), blocked: false },
                 { slot: 12, item: itemRef('copper-ore'), blocked: false },
             ],
-            has_ignored: true,
+            ignored: [
+                { slot: 1, item: 'iron-ore', quality: 'rare', comparator: '>=' },
+                { slot: 2, item: 'coal', quality: 'quality-unknown', comparator: '=' },
+            ],
         });
 
         // Remove behind-limit slot 12 alone -> slots 1 (>=), 2 (quality-unknown), 3 (blocked), 4 (exact), bar=10 all stay byte for byte
@@ -308,5 +314,84 @@ describe('placed chest filter edits preserve untouched record data byte for byte
         }]);
         const after_last = apply(single, editSlotFilters(1, { remove: [12] }));
         expect(recordOf(after_last, 1).inventory).toEqual({ bar: 10, filters: [] });
+    });
+
+    it('switchToRequesterEdit preserves existing saved requests and adds only a missing inferred item in one step', () => {
+        const req_build = makeBuild([{
+            name: 'requester-chest',
+            position: { x: 1.5, y: 1.5 },
+            request_filters: {
+                trash_not_requested: true,
+                sections: [
+                    { index: 1, group: 'saved', filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                ],
+            },
+        }]);
+        const build = apply(req_build, stateEdit([1], { prototype: 'steel-chest' }));
+        const with_added = apply(build, switchToRequesterEdit(1, itemRef('iron-plate')));
+        expect(recordOf(with_added, 1)).toMatchObject({
+            prototype: 'requester-chest',
+            request_filters: {
+                trash_not_requested: true,
+                sections: [
+                    {
+                        index: 1,
+                        group: 'saved',
+                        filters: [
+                            { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
+                            { index: 2, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 },
+                        ],
+                    },
+                ],
+            },
+        });
+        // Switching when the inferred item is already present does not duplicate it
+        const no_dup = apply(build, switchToRequesterEdit(1, itemRef('copper-plate')));
+        expect(recordOf(no_dup, 1).request_filters).toEqual(recordOf(build, 1).request_filters);
+    });
+
+    it('separates undecodable infinity rows and exposes unknown stored texts without throwing', () => {
+        const build = makeBuild([{
+            name: 'infinity-chest',
+            position: { x: 1.5, y: 1.5 },
+            quality: 'mod-quality',
+            infinity_settings: {
+                remove_unfiltered_items: false,
+                filters: [
+                    { index: 1, name: 'iron-plate', quality: 'quality-unknown', count: 10, mode: 'at-least' },
+                    { index: 2, name: 'copper-plate', quality: 'normal', count: 50, mode: 'at-least' },
+                ],
+            },
+        }]);
+        expect(chestInfinityRowsOf(build, 1)).toEqual({
+            rows: [{ row: 1, item: itemRef('copper-plate'), count: 50 }],
+            ignored: [{ row: 0, item: 'iron-plate', quality: 'quality-unknown', count: 10 }],
+            remove_unfiltered_items: false,
+        });
+        expect(rawRecordDisplayOf(build, 1).unknown_quality).toBe('mod-quality');
+        // Editing the valid row leaves the undecodable row untouched byte for byte
+        const after = apply(build, editInfinityRow(1, { kind: 'replace', row: 1, item: itemRef('stone'), count: 20 }));
+        expect(recordOf(after, 1).infinity_settings?.filters).toEqual([
+            { index: 1, name: 'iron-plate', quality: 'quality-unknown', count: 10, mode: 'at-least' },
+            { index: 2, name: 'stone', quality: 'normal', count: 20, mode: 'at-least' },
+        ]);
+    });
+
+    it('rawRecordDisplayOf reports unknown recipe_quality, ore, and contents without throwing', () => {
+        const base = makeBuild([
+            { name: 'rocket-silo', position: { x: 4.5, y: 4.5 }, recipe_quality: 'mod-quality' },
+            { name: 'electric-mining-drill', position: { x: 14.5, y: 4.5 }, direction: 8 },
+            { name: 'cargo-wagon', position: { x: 24.5, y: 4.5 }, orientation: 0 },
+        ]);
+        const patched = structuredClone(base) as unknown as {
+            entities: Record<string, unknown>[];
+        };
+        patched.entities[1].ore = { name: 'iron-ore', quality: 'mod-quality' };
+        patched.entities[2].contents = [{ slot: 1, item: { name: 'iron-plate', quality: 'quality-unknown' }, count: 5 }];
+        const build = patched as unknown as LayoutBuild;
+
+        expect(rawRecordDisplayOf(build, 1).unknown_recipe_quality).toBe('mod-quality');
+        expect(rawRecordDisplayOf(build, 2).unknown_ore).toEqual({ name: 'iron-ore', quality: 'mod-quality' });
+        expect(rawRecordDisplayOf(build, 3).unknown_contents).toEqual([{ slot: 1, name: 'iron-plate', quality: 'quality-unknown', count: 5 }]);
     });
 });
