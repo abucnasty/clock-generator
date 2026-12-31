@@ -11,8 +11,10 @@ name: Release
 # ships (.github/scripts/tested-tree.sh). If so, the `tests` job is skipped. Else the tests run here. For a push to `prod` that is the
 # run of the pull request into `prod`: the `docs` job of test.yml records its tree as an artifact, which lasts 14 days. For a push to
 # master it is the Test run of that push, which starts at the same time and which the job waits for. A pull request into master
-# never counts: it may have tested a quickly compiled core, and what goes out is compiled the shipping way, by `npm run build` in the job
-# that deploys it. Then, on a push to `prod`:
+# never counts: it may have tested a quickly compiled core. `production` compiles what it deploys from the commit alone
+# without a cache. The master preview splits into `preview-build` (without secrets, restoring exact-key shipping WASM and
+# node_modules read-only from master's cache and rebuilding cleanly on miss or invalid artifact) and `preview` (with the
+# `cloudflare` environment, uploading the static files only). Then, on a push to `prod`:
 # - A generator version with no GitHub release gets a tag at the pushed commit and a release from CHANGELOG.md
 #   (.github/scripts/create-release.sh). The site users use is deployed from that tag, after the release exists.
 # - A push where the generator version is not new fails: a release that releases nothing is a mistake.
@@ -210,12 +212,80 @@ jobs:
           wrangler deploy
           echo "Deployed $TAG to production: https://clock.abucnasty.dev" >> "$GITHUB_STEP_SUMMARY"
 
-  preview:
-    # What is on master, released or not, at an address of its own
-    name: Deploy master as a preview
+  preview-build:
+    # Builds the preview of master without secrets, reusing exact-key shipping WASM and node_modules read-only from
+    # master's cache scope and rebuilding cleanly on miss or invalid artifact.
+    name: Build master preview
     needs: [lookup, tests]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.lookup.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # `npm ci` only prints what the audit finds, and it can take most of a minute
+      npm_config_audit: 'false'
+      # a cache download that stops is given up after 1 minute, not 10: the job then rebuilds cleanly
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # exact shipping WASM key from core-cache-key.sh; if computing the key fails, leave it empty and rebuild cleanly
+      - name: Shipping WASM cache key
+        id: wasm-key
+        continue-on-error: true
+        run: .github/scripts/preview-build.sh key
+
+      # read-only exact restore (no restore-keys, no save): only entries saved on master are visible in this cache scope
+      - name: Restore shipping WASM
+        id: wasm
+        if: steps.wasm-key.outputs.key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ steps.wasm-key.outputs.key }}
+
+      # read-only exact restore matching test.yml's node-modules-all key (no restore-keys, no save)
+      - name: Restore node_modules
+        id: modules
+        if: hashFiles('package-lock.json') != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            clock-generator/node_modules
+            clock-generator-ui/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+
+      # PREVIEW_COMMIT puts a banner with the commit on this build; the production job sets none
+      - name: Build
+        env:
+          WASM_CACHE_HIT: ${{ steps.wasm.outputs.cache-hit }}
+          MODULES_CACHE_HIT: ${{ steps.modules.outputs.cache-hit }}
+        run: PREVIEW_COMMIT="${GITHUB_SHA::7}" .github/scripts/preview-build.sh build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: clock-generator-ui/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  preview:
+    # What is on master, released or not, at an address of its own: uploads the static files built by `preview-build`
+    name: Deploy master as a preview
+    needs: preview-build
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.preview-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     environment: cloudflare
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -231,35 +301,39 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # master, for wrangler.jsonc
       - uses: actions/checkout@v7
         if: steps.cloudflare.outputs.ready == 'true'
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         if: steps.cloudflare.outputs.ready == 'true'
         with:
           node-version: 26
 
-      # the Rust core's module, which `npm run build` compiles from clock-generator-core: a failed compile fails the build,
-      # so no preview goes up without it. No cache, as in `production`: a job with secrets builds from the commit alone
-      - name: Rust 1.101.0
+      # outside the checkout, so that no built file takes the place of one in the repository
+      - uses: actions/download-artifact@v8
         if: steps.cloudflare.outputs.ready == 'true'
-        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.101.0
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+
+      - name: Install wrangler
+        if: steps.cloudflare.outputs.ready == 'true'
+        run: npm install --global "wrangler@$WRANGLER_VERSION"
 
       # A version of the Worker that is not deployed: production keeps serving its own. Its address is the alias
       # master-clock-generator.<account subdomain>.workers.dev, which each push to master moves to its own version.
-      - name: Build and upload
+      - name: Upload
         if: steps.cloudflare.outputs.ready == 'true'
         working-directory: clock-generator-ui
         env:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.json
         run: |
           set -o pipefail
-          npm ci
-          # PREVIEW_COMMIT puts a banner with the commit on this build; the production job sets none
-          PREVIEW_COMMIT="${GITHUB_SHA::7}" npm run build
-          npm install --global "wrangler@$WRANGLER_VERSION"
           # a version needs a Worker: before its first deployment (docs/maintainer/redeploy-the-site-by-hand.md) there is none
-          if ! wrangler versions upload --preview-alias master --message "master at ${GITHUB_SHA::7}" 2>&1 | tee "$RUNNER_TEMP/upload.log"; then
+          if ! wrangler versions upload --assets "$RUNNER_TEMP/site" --preview-alias master --message "master at ${GITHUB_SHA::7}" 2>&1 | tee "$RUNNER_TEMP/upload.log"; then
             if grep -q "does not yet exist" "$RUNNER_TEMP/upload.log"; then
               echo "::warning::No preview of master: the Worker clock-generator has never been deployed. Deploy it once (docs/maintainer/redeploy-the-site-by-hand.md)."
               exit 0
