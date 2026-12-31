@@ -8,7 +8,7 @@ import type { BlueprintEntityRead } from "../import/blueprint-entities";
 import { decodeBlueprintJson } from "../import/decode";
 import { geometryOf } from "../import/geometry";
 import { admitWorldEntities, worldOf } from "../import/world";
-import { editDataOf } from "./edits/edit-data";
+import { editDataOf } from "../stored-build/edit-data";
 import { inserterEndsIn } from "./inserter-ends";
 import type { LayoutBuild } from "./schema";
 

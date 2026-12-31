@@ -6,7 +6,7 @@ import type { LayoutBuildRead } from "../read";
 import type { LayoutBuild } from "../schema";
 import { setBeltAdditions, setEntityAdditions } from "./additions";
 import { drawBelt } from "./draw-belt";
-import { editDataOf } from "./edit-data";
+import { editDataOf } from "../../stored-build/edit-data";
 import { placeEntities } from "./entities";
 import type { LayoutEdit } from "./types";
 import { setValues } from "./values";

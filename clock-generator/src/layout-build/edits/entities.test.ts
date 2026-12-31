@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { arm, at, belts, blueprintOf, buildOf, DATA, readStored, type RawEntity } from "../../../tests/import/layout-builds";
 import type { LayoutBuild } from "../schema";
-import { editDataOf } from "./edit-data";
+import { editDataOf } from "../../stored-build/edit-data";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { withWholeSection } from "./of-read";
 import { editInOneStep } from "./one-step";

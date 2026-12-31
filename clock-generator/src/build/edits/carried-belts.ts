@@ -4,8 +4,7 @@
  */
 import { beltLinesOf } from "../../import/belt-lines";
 import type { BuildWorld } from "../../import/world";
-import { sameValue } from "../belt-additions";
-import { isEndField, statementsOf, tableOf, trueNotices, type BeltTable, type Statement } from "./belt-statements";
+import { isEndField, sameValue, trueNotices, type Statement } from "./belt-statements";
 import type { BeltNotice, EndField } from "./types";
 
 export interface BeltChange {
@@ -179,12 +178,12 @@ class Carrier {
     }
 }
 
-/** The belt additions after an edit, and what it has to tell about the ends of the belts */
-export function carriedBelts(belts: BeltTable | undefined, change: BeltChange): { belts: BeltTable | undefined; belt_notices: BeltNotice[] } {
-    if (belts === undefined || Object.keys(belts).length === 0) return { belts, belt_notices: [] };
+/** What is stated for the belts after an edit, and what it has to tell about the ends of the belts */
+export function carriedStatements(stated: readonly Statement[], change: BeltChange): { statements: Statement[]; belt_notices: BeltNotice[] } {
+    if (stated.length === 0) return { statements: [], belt_notices: [] };
     const { before, after, original_of } = change;
     const carrier = new Carrier(change);
-    const by_piece = groupedBy(statementsOf(belts), ({ at }) => at);
+    const by_piece = groupedBy(stated, ({ at }) => at);
     const copies_of = groupedBy(original_of, ([, original]) => original);
     const partsOf = (pieces: readonly number[]) => [...groupedBy(pieces, piece => carrier.lineOf(piece)).values()];
     const along: { parts: number[][]; fields: Statement[][]; end: number | undefined; isWhole: (part: readonly number[]) => boolean }[] = [];
@@ -209,7 +208,7 @@ export function carriedBelts(belts: BeltTable | undefined, change: BeltChange): 
         for (const at of [...(after.entity(piece) === undefined ? [] : [piece]), ...(copies_of.get(piece) ?? []).map(([copy]) => copy)]) carrier.put(at, statement);
     }
     for (const { parts, fields, end, isWhole } of along) for (const part of parts) for (const field of fields) carrier.takeAlong(part, field, end, isWhole(part));
-    return { belts: tableOf(carrier.statements), belt_notices: trueNotices(carrier.notices, carrier.statements, carrier.lineOf) };
+    return { statements: carrier.statements, belt_notices: trueNotices(carrier.notices, carrier.statements, carrier.lineOf) };
 }
 
 /**

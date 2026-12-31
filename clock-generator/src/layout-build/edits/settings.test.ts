@@ -5,11 +5,12 @@ import type { LayoutBuild } from "../schema";
 import { setEntityAdditions } from "./additions";
 import { setBeltLine } from "./belt-line";
 import { drawBelt } from "./draw-belt";
-import { editDataOf } from "./edit-data";
+import type { EditRefusal } from "../../build/edits/types";
+import { editDataOf } from "../../stored-build/edit-data";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { setModules } from "./modules";
 import { editInOneStep } from "./one-step";
-import type { EditRefusal, LayoutEdit } from "./types";
+import type { LayoutEdit } from "./types";
 import { setValues } from "./values";
 
 const EDIT_DATA = editDataOf(DATA);

@@ -1,12 +1,13 @@
 /** Whether each entity that an edit placed, moved, turned, copied or gave another name can stand where it is */
 import type { BuildWorld, Tile } from "../../import/world";
-import { CARDINAL, directionOf, prototypeOf, refused, type RawEntity } from "./blueprint";
+import { refused } from "./refusals";
+import { CARDINAL, directionOf, prototypeOf, type StandingEntity } from "./standing";
 import { hasDirection, isVehicle, tilesOf } from "./turn";
 import type { EditData, EditRefusal } from "./types";
 import { vehicleCollides } from "./vehicles";
 
 /** The entities by number and the world they stand in */
-export interface Standing { entities: ReadonlyMap<number, RawEntity>; world: BuildWorld }
+export interface Standing { entities: ReadonlyMap<number, StandingEntity>; world: BuildWorld }
 
 const keyOf = ({ x, y }: Tile) => `${x},${y}`;
 

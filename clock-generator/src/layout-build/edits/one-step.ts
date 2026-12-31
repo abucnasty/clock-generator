@@ -1,12 +1,15 @@
 /** Several edits as one: a page stores one build for one step of Undo */
+import { hasMarks, withMarks, withoutMarks, type Statement } from "../../build/edits/belt-statements";
+import { keptBeltNumbers, linesByPiece } from "../../build/edits/carried-belts";
+import { withFields } from "../../build/edits/standing";
+import type { BeltNotice, EditData } from "../../build/edits/types";
 import { worldOf } from "../../import/world";
 import type { LayoutBuild } from "../schema";
 import { withAdditionTable } from "./additions";
-import { hasMarks, statementsOf, tableOf, withMarks, withoutMarks, type Statement } from "./belt-statements";
-import { entitiesByNumber, entitiesOf, unchanged, withFields } from "./blueprint";
-import { keptBeltNumbers, linesByPiece } from "./carried-belts";
+import { statementsOf, tableOf } from "./belt-statements";
+import { entitiesByNumber, entitiesOf, unchanged } from "./blueprint";
 import { withBeltNumbers } from "./edited-build";
-import type { BeltNotice, EditData, Edited, LayoutEdit } from "./types";
+import type { Edited, LayoutEdit } from "./types";
 
 const worldIn = (build: LayoutBuild, data: EditData) => worldOf(entitiesOf(build), data);
 
