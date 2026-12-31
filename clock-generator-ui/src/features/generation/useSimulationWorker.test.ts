@@ -28,7 +28,7 @@ import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
 import { newCoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import { statusOf } from '@/utils/clockSummary';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
-import { rankOrderOf } from '../results/recommendedClock';
+import { rankOrderOf } from '@/features/results';
 import { leanResults, RESULTS_SCHEMA_VERSION } from '@/features/results/storage/keptResults';
 
 type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };

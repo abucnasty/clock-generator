@@ -6,9 +6,9 @@ import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } f
 import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { captureHeldClock, reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
-import type { HeldClock } from './heldClock';
+import { captureHeldClock, type HeldClock } from './heldClock';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export interface DispatchDeps {

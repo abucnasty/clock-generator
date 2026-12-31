@@ -1,6 +1,7 @@
 // Browser generation owns the active attempt and worker replies. The engine issues the ordinary search tickets.
 export { useSimulationWorker } from './useSimulationWorker';
 export type { ValidationState } from './simulationWorkerState';
+export type { LongerCheckRun } from './manualLongerCheck';
 export { useGenerationProgress, type GenerationProgressStore } from './progress/generationProgress';
 export { GenerationProvider } from './GenerationProvider';
 export { useGenerationState, useGenerationActions, type GenerationState } from './useGeneration';

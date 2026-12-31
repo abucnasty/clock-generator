@@ -9,6 +9,7 @@ import {
     estimateKeptBytes,
     evictionOrder,
     leanResults,
+    matchingTargetIndex,
     MAX_KEPT,
     ORDINARY_FORMAT,
     pickBytes,
@@ -22,10 +23,50 @@ import {
     type ResultsStore,
     type KeptEntry,
     type KeptResults,
+    type MatchingResultUpdate,
 } from '@/features/results/storage/keptResults';
 
 function evictions(entries: KeptEntry[], keep: string[]) {
     return evictionOrder(entries, { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP });
+}
+
+function prepareMatchingWrite(
+    entry: KeptEntry,
+    existing: KeptResults,
+    update: MatchingResultUpdate,
+    app_version: string,
+): { entry: KeptEntry; record: KeptResults } | null {
+    if (!usableEntry(entry, app_version)) return null;
+    if (existing.generatedFor.key !== update.key
+        || existing.generatedFor.generatedAt !== update.generatedAt
+        || existing.stopped !== update.stopped) return null;
+    if (matchingTargetIndex(existing.alternatives, update.target) === -1) return null;
+    const applied = update.apply(existing, entry.pick);
+    if (!applied || !storableResults(applied.results)) return null;
+    if (applied.results.generatedFor.key !== update.key
+        || applied.results.generatedFor.generatedAt !== update.generatedAt
+        || applied.results.stopped !== update.stopped) return null;
+    const extra = pickBytes(applied.pick);
+    if (!Number.isFinite(extra) || extra > RECORD_BYTES_CAP) return null;
+    let record = applied.results;
+    let bytes = estimateKeptBytes(record) + extra;
+    if (bytes > RECORD_BYTES_CAP) {
+        record = leanResults(record);
+        bytes = estimateKeptBytes(record) + extra;
+    }
+    if (!Number.isFinite(bytes) || bytes > RECORD_BYTES_CAP) return null;
+    return {
+        entry: {
+            ...entry,
+            ranking_model: record.ranking_model,
+            savedAt: Date.now(),
+            shownAt: update.shownAt,
+            bytes,
+            stopped: record.stopped,
+            pick: applied.pick,
+        },
+        record,
+    };
 }
 
 /** What a store keeps its data in */
@@ -34,6 +75,12 @@ interface StoreBackend {
     getRecord(key: string): Promise<KeptResults | undefined>;
     /** Commit the entry, optional generation and all evictions together. */
     write(entry: KeptEntry, record: KeptResults | undefined, evicted: string[]): Promise<void>;
+    /** Read, transform and commit a matching generation update in one atomic lock/transaction. */
+    updateMatching(
+        update: MatchingResultUpdate,
+        others: KeptEntry[],
+        app_version: string,
+    ): Promise<{ entry: KeptEntry; evicted: string[] } | null>;
 }
 
 const isQuotaError = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError';
@@ -125,6 +172,17 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 ranking_model: record.ranking_model, savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
         }),
+        updateMatching: (update) => new Promise<boolean>((resolve) => {
+            let written = false;
+            void serial(async () => {
+                const others = [...mirror.values()].filter(row => row.key !== update.key);
+                const done = await backend.updateMatching(update, others, app_version);
+                if (!done) return;
+                done.evicted.forEach(key => mirror.delete(key));
+                mirror.set(done.entry.key, done.entry);
+                written = true;
+            }).finally(() => resolve(written));
+        }),
         setPick: (key, pick) => updateEntry(key, { pick }),
         touch: (key, shown_at) => updateEntry(key, { shownAt: shown_at }),
     };
@@ -132,13 +190,27 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
 
 /** A store in memory: for a browser without IndexedDB, and for the tests. Nothing outlives the page */
 export function createMemoryResultsStore(app_version: string = APP_VERSION): ResultsStore {
+    const entries = new Map<string, KeptEntry>();
     const records = new Map<string, KeptResults>();
     return createStore({
         persistent: false,
         getRecord: async (key) => records.get(key),
         write: async (entry, record, evicted) => {
-            evicted.forEach(key => records.delete(key));
+            evicted.forEach(key => { entries.delete(key); records.delete(key); });
+            entries.set(entry.key, entry);
             if (record) records.set(entry.key, record);
+        },
+        updateMatching: async (update, others, version) => {
+            const entry = entries.get(update.key);
+            const existing = records.get(update.key);
+            if (!entry || !existing) return null;
+            const prepared = prepareMatchingWrite(entry, existing, update, version);
+            if (!prepared) return null;
+            const evicted = evictions([...others, prepared.entry], [prepared.entry.key]);
+            evicted.forEach(key => { entries.delete(key); records.delete(key); });
+            entries.set(prepared.entry.key, prepared.entry);
+            records.set(prepared.entry.key, prepared.record);
+            return { entry: prepared.entry, evicted };
         },
     }, [], app_version);
 }
@@ -247,6 +319,60 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
                 throw error;
             }
             return transactionDone(tx);
+        },
+        updateMatching: async (update, others, app_version) => {
+            const run = (extra_evicted: string[]): Promise<{ entry: KeptEntry; evicted: string[] } | null> => {
+                const tx = db.transaction([ENTRIES, RECORDS], 'readwrite');
+                const rows = tx.objectStore(ENTRIES);
+                const records = tx.objectStore(RECORDS);
+                let result: { entry: KeptEntry; evicted: string[] } | null = null;
+                let sync_error: unknown;
+                let has_sync_error = false;
+                const entry_req = rows.get(update.key);
+                const record_req = records.get(update.key);
+                let entry_done = false;
+                let record_done = false;
+                let entry_val: unknown;
+                let record_val: unknown;
+                const finish = () => {
+                    if (!entry_done || !record_done) return;
+                    if (!entry_val || !isResultsRecord(record_val, update.key)) return;
+                    const prepared = prepareMatchingWrite(entry_val as KeptEntry, record_val.results, update, app_version);
+                    if (!prepared) return;
+                    const evicted = [...new Set([
+                        ...evictions([...others, prepared.entry], [prepared.entry.key]),
+                        ...extra_evicted,
+                    ])];
+                    try {
+                        for (const key of evicted) {
+                            rows.delete(key);
+                            records.delete(key);
+                        }
+                        records.put({ key: prepared.entry.key, schema: prepared.entry.schema, format: ORDINARY_FORMAT, results: prepared.record });
+                        rows.put(prepared.entry);
+                        result = { entry: prepared.entry, evicted };
+                    } catch (error) {
+                        sync_error = error;
+                        has_sync_error = true;
+                        try { tx.abort(); } catch { /* inactive */ }
+                    }
+                };
+                entry_req.onsuccess = () => { entry_val = entry_req.result; entry_done = true; finish(); };
+                record_req.onsuccess = () => { record_val = record_req.result; record_done = true; finish(); };
+                return transactionDone(tx).then(() => result, (error) => { throw has_sync_error ? sync_error : error; });
+            };
+            const extra_evicted: string[] = [];
+            for (;;) {
+                try {
+                    return await run(extra_evicted);
+                } catch (error) {
+                    if (!isQuotaError(error)) throw error;
+                    const remaining = others.filter(row => !extra_evicted.includes(row.key));
+                    const [oldest] = evictionOrder(remaining, { keep: [], max_kept: remaining.length - 1, total_bytes: Infinity });
+                    if (oldest === undefined) throw error;
+                    extra_evicted.push(oldest);
+                }
+            }
         },
     };
 }

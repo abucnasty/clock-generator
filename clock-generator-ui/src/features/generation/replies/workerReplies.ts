@@ -7,9 +7,10 @@ import { settleSlot } from '@/worker/ordinaryTasks';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
-import type { ShownResults } from '@/features/results/storage/keptResults';
+import { matchingTargetIndex, type MatchingResultUpdate, type ShownResults } from '@/features/results/storage/keptResults';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
+import { applyManualLongerCheck, type LongerCheckRun, type PendingLongerCheck } from '../manualLongerCheck';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, rememberProofReplays, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
@@ -69,6 +70,10 @@ export interface ResponseDeps extends DispatchDeps {
     run_id_ref: MutableRefObject<number>;
     shown_ref: MutableRefObject<ShownResults | null>;
     pending_checks: PendingChecks<Worker>;
+    longer_check_ref: MutableRefObject<PendingLongerCheck | null>;
+    setLongerCheckRun: Dispatch<SetStateAction<LongerCheckRun | null>>;
+    setShown: (shown: ShownResults | null) => void;
+    persistLongerCheck: (update: MatchingResultUpdate) => void;
     setValidation: Dispatch<SetStateAction<ValidationState>>;
     setError: Dispatch<SetStateAction<string | null>>;
     setErrorRecovery: Dispatch<SetStateAction<RepeatedUnitsRecovery | null>>;
@@ -134,11 +139,68 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref, held_clock_ref,
-        setValidation, pending_checks, generation_ref, progress_store,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, setShown, user_selection_ref, held_clock_ref,
+        setValidation, pending_checks, longer_check_ref, setLongerCheckRun, persistLongerCheck, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
     } = deps;
+    if (response.type === 'longer-check-completed' || response.type === 'longer-check-failed') {
+        const active = longer_check_ref.current;
+        if (!active || active.worker !== worker || active.request_id !== response.requestId) return;
+        longer_check_ref.current = null;
+        if (response.type === 'longer-check-failed') {
+            setLongerCheckRun({
+                status: 'failed',
+                build_key: active.build_key,
+                clock_id: active.clock_id,
+                occurrence: active.occurrence,
+                output: active.output,
+                clock_label: active.clock_label,
+                message: response.message,
+            });
+            return;
+        }
+        setLongerCheckRun(null);
+        const view = results_view_ref.current;
+        if (generation_ref.current !== null || !view.generated_for
+            || view.generated_for.key !== active.build_key
+            || view.generated_for.generatedAt !== active.generated_at) return;
+        const applied = applyManualLongerCheck(view.alternatives, active, response.check, user_selection_ref.current);
+        if (!applied) return;
+        const finished = finished_proof_ref.current;
+        const before_clock = view.alternatives[applied.target_index];
+        if (finished && before_clock && sameProofIdentity(before_clock.proofIdentity, finished.identity)
+            && finished.occurrence === active.occurrence && finished.output === active.output) {
+            finished_proof_ref.current = { ...finished, output: outputIdentity(applied.alternatives[applied.target_index]) };
+        }
+        user_selection_ref.current = applied.pick;
+        updateResults({
+            alternatives: applied.alternatives,
+            ...(applied.recommendation !== undefined && { recommendation: applied.recommendation }),
+            ...(applied.axiom_default_index !== undefined && { axiom_default_index: applied.axiom_default_index }),
+        });
+        const shown = shown_ref.current;
+        if (shown && shown.results.generatedFor.key === active.build_key
+            && shown.results.generatedFor.generatedAt === active.generated_at
+            && shown.results.alternatives === view.alternatives) {
+            const next_results = { ...shown.results, alternatives: applied.alternatives };
+            setShown({ results: next_results, pick: applied.pick });
+            const target = { id: active.clock_id, occurrence: active.occurrence, output: active.output, match: 'manual-check' as const };
+            const check = response.check;
+            persistLongerCheck({
+                key: active.build_key,
+                generatedAt: active.generated_at,
+                stopped: shown.results.stopped,
+                target,
+                apply: (existing, current_pick) => {
+                    const merged = applyManualLongerCheck(existing.alternatives, active, check, current_pick);
+                    return merged ? { results: { ...existing, alternatives: merged.alternatives }, pick: merged.pick } : null;
+                },
+                shownAt: Date.now(),
+            });
+        }
+        return;
+    }
     if (response.type === 'priced-proof-completed') {
         const finished = finished_proof_ref.current;
         if (finished?.worker !== worker || finished.run_id !== response.runId || run_id_ref.current !== response.runId
@@ -151,7 +213,26 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         if (response.proof === undefined || index === -1) return;
         const clock = view.alternatives[index];
         const alternatives = [...view.alternatives];
-        alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
+        const updated_clock = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
+        alternatives[index] = updated_clock;
+        const next_output = outputIdentity(updated_clock);
+        const active_check = longer_check_ref.current;
+        if (active_check && view.generated_for?.key === active_check.build_key
+            && view.generated_for.generatedAt === active_check.generated_at
+            && active_check.clock_id === clock.id
+            && active_check.occurrence === finished.occurrence
+            && active_check.output === finished.output) {
+            longer_check_ref.current = { ...active_check, output: next_output };
+            setLongerCheckRun(previous => (
+                previous && previous.status === 'running'
+                && previous.build_key === active_check.build_key
+                && previous.clock_id === active_check.clock_id
+                && previous.occurrence === active_check.occurrence
+                && previous.output === active_check.output
+                    ? { ...previous, output: next_output }
+                    : previous
+            ));
+        }
         updateResults({ alternatives });
         const held = finished.held;
         const held_clock = held !== undefined && held === held_clock_ref.current ? held.view.alternatives[0] : undefined;
@@ -165,7 +246,38 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             const pick = prior && prior.occurrence === finished.occurrence && prior.output === finished.output
                 ? pickOf(alternatives[index], prior.label) : prior;
             user_selection_ref.current = pick;
-            keepShown({ pick, results: { ...shown.results, alternatives } });
+            const next_results = { ...shown.results, alternatives };
+            setShown({ pick, results: next_results });
+            const proof = response.proof;
+            const proof_target = {
+                id: clock.id,
+                occurrence: finished.occurrence,
+                output: finished.output,
+                match: 'priced-proof' as const,
+            };
+            persistLongerCheck({
+                key: shown.results.generatedFor.key,
+                generatedAt: shown.results.generatedFor.generatedAt,
+                stopped: shown.results.stopped,
+                target: proof_target,
+                apply: (existing, current_pick) => {
+                    const existing_index = matchingTargetIndex(existing.alternatives, proof_target);
+                    if (existing_index === -1) return null;
+                    const existing_clock = existing.alternatives[existing_index];
+                    if (!sameProofIdentity(existing_clock.proofIdentity, response.identity)) return null;
+                    const merged_clock = { ...existing_clock, assessment: { ...existing_clock.assessment, ...proof } };
+                    const merged_alternatives = existing.alternatives.map((item, i) => (i === existing_index ? merged_clock : item));
+                    const existing_output = outputIdentity(existing_clock);
+                    const merged_pick = current_pick
+                        && current_pick.id === existing_clock.id
+                        && current_pick.occurrence === occurrenceOf(existing_clock)
+                        && current_pick.output === existing_output
+                        ? pickOf(merged_clock, current_pick.label)
+                        : current_pick;
+                    return { results: { ...existing, alternatives: merged_alternatives }, pick: merged_pick };
+                },
+                shownAt: Date.now(),
+            });
         }
         return;
     }

@@ -23,6 +23,7 @@ export type WorkerRequest =
     | NeighbourClocksRequest
     | TaktWitnessRequest
     | BackwardSchedulingRequest
+    | LongerCheckRequest
     | PricedProofRequest
     | QueryRequest
     | CoreEndRequest;
@@ -160,6 +161,15 @@ export interface CheckSelectedRequest extends GenerationRequest {
 }
 
 
+/** Independent longer stability check for one finished clock after generation or reload. */
+export interface LongerCheckRequest {
+    type: 'longer-check';
+    requestId: number;
+    config: Config;
+    clock: FinishedClock;
+}
+
+
 /** The step after that check: the clocks next to the settings Coordinated Sources ended on, with their windows shortened */
 export interface NeighbourClocksRequest extends GenerationRequest {
     type: 'neighbour-clocks';
@@ -224,6 +234,8 @@ export type WorkerResponse =
     | PlannedResponse
     | PrimaryCompletedResponse
     | TaskCompletedResponse
+    | LongerCheckCompletedResponse
+    | LongerCheckFailedResponse
     | PricedProofCompletedResponse
     | BackwardSchedulingClocksResponse
     | BackwardSchedulingCompletedResponse
@@ -257,6 +269,20 @@ export interface PricedProofCompletedResponse {
     identity: ProofIdentity;
     proof?: NonNullable<ReturnType<typeof import('clock-generator/browser').priceClockLedger>>;
     elapsed_ms?: number;
+}
+
+
+export interface LongerCheckCompletedResponse {
+    type: 'longer-check-completed';
+    requestId: number;
+    check: SelectedClockCheck<RatedClockLoss>;
+}
+
+
+export interface LongerCheckFailedResponse {
+    type: 'longer-check-failed';
+    requestId: number;
+    message: string;
 }
 
 
