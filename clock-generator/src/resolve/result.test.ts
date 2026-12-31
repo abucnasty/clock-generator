@@ -1214,6 +1214,38 @@ describe("sample stack-size, speed and productivity overrides on the new result,
             },
         ];
 
+        const rowValueIfPresent = (read: LayoutBuildRead, at_n: number, field: string, lane?: 1 | 2): { found: true; value: unknown } | { found: false } => {
+            if (lane !== undefined || field === "flow_direction") {
+                const line = read.build.layout.lines.find(l => l.first === at_n);
+                if (!line) return { found: false };
+                const belt = line.belt !== null
+                    ? read.build.belts.find(b => b.id === line.belt)
+                    : read.build.layout.held_back.belts.find(b => b.id === line.place);
+                if (!belt) return { found: false };
+                if (field === "flow_direction") return { found: true, value: belt.flow_direction ?? null };
+                const idx = (line.lane_lines ?? [1, 2]).indexOf(lane!);
+                const l = belt.lanes[idx];
+                if (!l) return { found: false };
+                if (field === "stack_size") return { found: true, value: l.stack_size };
+                if (field === "supply_rate") return { found: true, value: l.supply_rate ?? null };
+                if (field === "lane_end") return { found: true, value: l.lane_end?.kind ?? null };
+                if (field === "sharing") return { found: true, value: l.sharing ?? null };
+                if (field === "export_rate") return { found: true, value: "consumption_per_second" in l ? l.consumption_per_second ?? null : null };
+            }
+            const drill_place = read.build.layout.drills.find(d => d.entity_number === at_n);
+            if (drill_place !== undefined) {
+                const drill = drill_place.drill !== null
+                    ? read.build.drills.find(d => d.id === drill_place.drill)
+                    : read.build.layout.held_back.drills.find(d => d.id === drill_place.place);
+                if (drill !== undefined) {
+                    if (field === "speed_bonus") return { found: true, value: drill.speed_bonus };
+                    if (field === "productivity") return { found: true, value: drill.productivity };
+                    if (field === "enable_control") return { found: true, value: drill.overrides?.enable_control ?? null };
+                }
+            }
+            return { found: false };
+        };
+
         const checkActive = (active: readonly Cond[], label: string, start: StoredBuild = base, universe: readonly Cond[] = conditions) => {
             let built = start;
             for (const c of active) built = c.apply(built);
@@ -1240,6 +1272,31 @@ describe("sample stack-size, speed and productivity overrides on the new result,
                         expect(read.unused, `${label} stage ${stage} unused ${c.id}`).not.toContainEqual(expect.objectContaining(c.stated));
                     }
                 }
+                // Check calculated values for every stated override in `remaining` against clearing only that one statement
+                // (with the one documented exception: `lane_end` beside stated `export_rate` on the same lane is always `{ kind: "none" }`).
+                for (const c of remaining) {
+                    if (!c.stated || c.stated.field === "item" || c.stated.field === "ore") continue;
+                    const entry = findStated(read, c.stated.entity_number, c.stated.field, c.stated.lane);
+                    expect(entry, `${label} stage ${stage} stated entry ${c.id}`).toBeDefined();
+                    if (c.stated.field === "lane_end") {
+                        const has_stated_export = read.stated.some(
+                            s => s.entity_number === c.stated!.entity_number && "lane" in s && s.lane === c.stated!.lane && s.field === "export_rate",
+                        );
+                        if (has_stated_export) {
+                            expect(entry?.calculated, `${label} stage ${stage} lane_end beside export_rate`).toEqual({ kind: "none" });
+                            continue;
+                        }
+                    }
+                    if (entry?.state === "unused") {
+                        expect(entry.calculated, `${label} stage ${stage} unused calc ${c.id}`).toEqual({ kind: "none" });
+                        continue;
+                    }
+                    const single_cleared = readOf(c.clear(built));
+                    const after = rowValueIfPresent(single_cleared, c.stated.entity_number, c.stated.field, c.stated.lane);
+                    if (after.found) {
+                        expect(entry?.calculated, `${label} stage ${stage} single-clear ${c.id}`).toEqual({ kind: "calculated", value: after.value });
+                    }
+                }
                 for (const c of stage_causes) built = c.clear(built);
                 remaining = remaining.filter(c => c.stage !== stage);
             }
@@ -1254,7 +1311,8 @@ describe("sample stack-size, speed and productivity overrides on the new result,
                 checkActive([conditions[i], conditions[j]], `${conditions[i].id}+${conditions[j].id}`);
             }
         }
-        // Carrying lane 1: secondary setpoint + lane end both named in stage 1, then lane 1 item in stage 3
+        // Carrying & held-back `lane_end` beside stated `export_rate` on lane 1 and lane 2 (drill belt & ordinary belt):
+        // always `{ kind: "none" }` until `export_rate` is cleared.
         const lane1_export: Cond = {
             id: "lane1_export_rate",
             stage: 1,
@@ -1265,7 +1323,29 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         };
         const lane1_lane_end = conditions.find(c => c.id === "lane1_lane_end")!;
         const lane1_item = conditions.find(c => c.id === "lane1_item")!;
-        checkActive([lane1_export, lane1_lane_end, lane1_item], "lane1_export+lane1_lane_end+lane1_item", base, [...conditions, lane1_export]);
+        const lane2_export = conditions.find(c => c.id === "lane2_export_rate")!;
+        const lane2_lane_end = conditions.find(c => c.id === "lane2_lane_end")!;
+        // Lane 1 carrying (with stated stone) + export_rate + lane_end
+        checkActive([lane1_export, lane1_lane_end, lane1_item], "lane1_carrying_export+lane_end", base, [...conditions, lane1_export]);
+        // Lane 1 held back (no item) + export_rate + lane_end -> lane_end still `{ kind: "none" }`
+        const l1_held_both = readOf(editBelt(base, 1, { lane_1: { export_rate: 5, lane_end: "infinite" } }));
+        expect(findLineStated(l1_held_both, 1, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        // Lane 2 carrying (with stated stone) + export_rate + lane_end -> both used, lane_end `{ kind: "none" }`
+        const l2_carrying_both = readOf(editBelt(base, 1, { lane_2: { item: STONE, export_rate: 5, lane_end: "infinite" } }));
+        expect(findLineStated(l2_carrying_both, 1, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(findLineStated(l2_carrying_both, 1, "export_rate", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        // Lane 2 held back (no item) + export_rate + lane_end (already checked by pair lane2_export_rate+lane2_lane_end too)
+        checkActive([lane2_export, lane2_lane_end], "lane2_held_export+lane_end");
+        // Non-drill belt: held-back open belt (`used`) and carrying listed belt (`unused`) both get `calculated: { kind: "none" }` for `lane_end` beside `export_rate`
+        const sticks_open = savedBlueprinted(
+            STICKS.map(e => e.entity_number === 120 ? { ...e, recipe: "electronic-circuit" } : e),
+            { setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1 } },
+        );
+        const sticks_held_both = readOf(editBelt(sticks_open, 121, { lane_1: { export_rate: 5, lane_end: "infinite" } }));
+        expect(sticks_held_both.build.layout.held_back.belts.length).toBe(1);
+        expect(findLineStated(sticks_held_both, 121, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        const gears_listed_both = readOf(editBelt(savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }), 31, { lane_1: { export_rate: 5, lane_end: "infinite" } }));
+        expect(findLineStated(gears_listed_both, 31, "lane_end", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
 
         // Triple: AUTO + stated productivity 20 + research productivity 10 -> names all three
         checkActive([conditions[0], conditions[8], conditions[9]], "AUTO+stated_prod+research_prod");

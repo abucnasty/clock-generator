@@ -413,8 +413,11 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
             { entity_number: 31, field: "supply_rate", lane: 1 },
             { entity_number: 31, field: "export_rate", lane: 1 },
         ]);
-        expect(statedOf(edited, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
+        // A stated lane_end beside a stated export_rate always has calculated: none until export_rate is cleared.
+        expect(statedOf(edited, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
         expect(statedOf(edited, 31, "sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
+        const without_export = readOf(editBelt(edited_build, 31, { lane_1: { export_rate: undefined } }));
+        expect(statedOf(without_export, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
 
         const cleared = readOf(editBelt(edited_build, 31, {
             lane_1: { supply_rate: undefined, export_rate: undefined, lane_end: undefined, sharing: undefined },

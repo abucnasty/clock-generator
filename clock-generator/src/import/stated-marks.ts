@@ -17,7 +17,7 @@ import { ofKind, type BuildEntity } from "./build-entity";
 import { burnerFuelsOf } from "./burner-fuels";
 import type { DrillBelts } from "./drill-belts";
 import { laneSettledEmpty, type BuildFlows } from "./flows-helpers";
-import type { BuildGeometry, PlaceOnPath } from "./geometry-paths";
+import type { BeltLine, BuildGeometry, PlaceOnPath } from "./geometry-paths";
 import type { BeltId, BuildIds, ChestId, InserterId } from "./ids";
 import { machineBurnsFuel } from "./machine-overrides";
 import { OUTPUT_END_DEFAULT, type ImportBuild, type ImportInputs } from "./outcome";
@@ -34,7 +34,10 @@ export type StatedValueState = "used" | "unused" | "waiting";
  *   import states nothing here (for example an omitted `enable_control`, `supply_rate`, `export_rate`, `sharing`,
  *   `flow_direction`, `front_end_supply` or `energy_consumption_bonus`).
  * - `{ kind: "none" }`: no calculated value is known (values that come from flows such as lane `item`, `ore` and
- *   `fuel`, container `contents`, circuit answers, answers to a blocking question, or unused statements).
+ *   `fuel`, container `contents`, circuit answers, answers to a blocking question, or unused statements). The one
+ *   exception to single-clear equality is a stated `lane_end` beside a stated `export_rate` (secondary setpoint) on
+ *   the same lane: it always has `{ kind: "none" }` (carrying or held back, used or unused), because a secondary
+ *   setpoint replaces the lane end on a carrying row; the calculated end shows again once `export_rate` is cleared.
  */
 export type CalculatedValue<T = unknown> = { kind: "calculated"; value: T | null } | { kind: "none" };
 
@@ -351,6 +354,19 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
 
     const has_copy_offset = geometry.copy_offset.value !== null;
 
+    // Single rule for `lane_end` calculated values across both belt rows and drill causes:
+    // whenever `export_rate` (secondary setpoint) is stated on the same lane, `calculated` is `{ kind: "none" }`.
+    const calculatedLaneEnd = (
+        first: number,
+        physical: 1 | 2,
+        pickups: BeltLine["pickups"] | undefined,
+        asked_rate: boolean,
+        is_by_product: boolean,
+    ): CalculatedValue =>
+        inputs.lane_values?.[`${first}:${physical}`]?.export_rate !== undefined
+            ? NO_CALCULATED
+            : calculatedOf(is_by_product ? "infinite" : pickups ? calculatedPickupLaneEndOf(pickups, paths, physical, asked_rate) : null);
+
     const belt_entries = [
         ...ids.belts.map((belt_id, index) => ({ belt_id, row: listed.belts[index], held: false })),
         ...held_belt_ids.map((belt_id, index) => ({ belt_id, row: held_back.belts[index], held: true })),
@@ -424,10 +440,9 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
                 setLane(first, physical, "export_rate", "waiting", NO_CALCULATED);
             }
 
-            // lane_end: beaten when carrying export_rate is stated on this lane
+            // lane_end: beaten into unused when carrying export_rate is stated on this lane
             if (!(carries && stated?.export_rate !== undefined)) {
-                const calc_end = is_by_product ? "infinite" : calculatedPickupLaneEndOf(pickups, paths, physical, asked_rate);
-                setLane(first, physical, "lane_end", "used", calculatedOf(calc_end));
+                setLane(first, physical, "lane_end", "used", calculatedLaneEnd(first, physical, pickups, asked_rate, is_by_product));
             }
 
             // sharing
@@ -488,8 +503,7 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
                     setLane(first, physical, field, "used", calculatedOf(calc_stack));
                 } else if (field === "lane_end") {
                     const line = line_of.get(first);
-                    const calc_end = line ? calculatedPickupLaneEndOf(line.pickups, paths, physical, asksRate(first, physical)) : null;
-                    setLane(first, physical, field, "used", calculatedOf(calc_end));
+                    setLane(first, physical, field, "used", calculatedLaneEnd(first, physical, line?.pickups, asksRate(first, physical), false));
                 } else {
                     setLane(first, physical, field, "used", calculatedOf(null));
                 }
