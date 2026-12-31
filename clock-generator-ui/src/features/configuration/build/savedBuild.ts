@@ -1,8 +1,9 @@
-import { canonicalRate, ChestType, configFormatProblem, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, ChestType, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
 import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
+import { formatProblemOf } from '@/utils/formatProblem';
 import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
@@ -40,8 +41,8 @@ function chestRow(value: unknown): unknown {
 
 
 /**
- * Why a saved build is not read (made before this format, or by a newer version of the site, or stating a setting this
- * version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
+ * Why a saved build is not read (made before this format, by a newer version of the site or by a preview, or stating a
+ * setting this version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
  * not a build). A build that is not read stays listed as it is, to download or remove.
  */
 export function savedFormatProblem(stored: string): SavedBuildProblem | null {
@@ -53,7 +54,7 @@ export function savedFormatProblem(stored: string): SavedBuildProblem | null {
         return null;
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    return configFormatProblem(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
+    return formatProblemOf(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
 }
 
 

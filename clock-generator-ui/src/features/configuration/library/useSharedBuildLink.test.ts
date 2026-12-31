@@ -33,7 +33,7 @@ describe('a share link', () => {
     it.each(['old', 'newer'] as const)('whose build the door refuses (%s) is handed to the page in place of the build, with no toast', async problem => {
         ask.mockRejectedValue(new Error(REFUSED_CONFIG_ERRORS[problem]));
         const { result } = await openWith(await encodeShareLink({ name: 'Gears', config: build as never }, 'https://example.test/'));
-        await waitFor(() => expect(result.current.refused).toBe(problem));
+        await waitFor(() => expect(result.current.refused).toMatchObject({ kind: problem }));
         expect(result.current.pending).toBeNull();
         expect(notify).not.toHaveBeenCalled();
         act(() => result.current.closeRefused());

@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
 import type { LayoutAnswers, LayoutQuery } from './layoutTypes';
+import type { FormatProblem } from '../utils/formatProblem';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
 
 /**
@@ -630,7 +631,7 @@ export interface EngineAnswers extends LayoutAnswers {
      * The saved form state, to load in its place, and why it cannot be loaded, or null when it can; `refused` when its
      * format is not read, and then nothing else is checked
      */
-    'saved-config': { problem: string | null; form: unknown; refused?: ConfigFormatProblem };
+    'saved-config': { problem: string | null; form: unknown; refused?: FormatProblem };
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
     'pasted-blueprint': { kind: 'problem'; problem: ImportProblem } | ({ kind: 'build' } & PastedBlueprint);
@@ -650,16 +651,18 @@ export interface QueryRequest {
 
 
 /** The message a `config-file` query fails with when the file's format is not read: the worker's errors carry a message only */
-export const REFUSED_CONFIG_ERRORS: Readonly<Record<ConfigFormatProblem, string>> = {
+export const REFUSED_CONFIG_ERRORS: Readonly<Record<FormatProblem, string>> = {
     old: 'The configuration has no format key: it was made before this format.',
     newer: 'The configuration has a format newer than this site reads.',
+    draft: 'The configuration is a draft from a preview.',
+    wrong: 'The configuration has a format that no version writes.',
 };
 
 
 /** Why a failed `config-file` query was refused for the file's format; null when it failed for another reason */
-export function refusedConfigOf(error: unknown): ConfigFormatProblem | null {
+export function refusedConfigOf(error: unknown): FormatProblem | null {
     const message = error instanceof Error ? error.message : null;
-    return (Object.keys(REFUSED_CONFIG_ERRORS) as ConfigFormatProblem[]).find(problem => REFUSED_CONFIG_ERRORS[problem] === message) ?? null;
+    return (Object.keys(REFUSED_CONFIG_ERRORS) as FormatProblem[]).find(problem => REFUSED_CONFIG_ERRORS[problem] === message) ?? null;
 }
 
 // Separate channel. These messages must never enter the ordinary task queue.

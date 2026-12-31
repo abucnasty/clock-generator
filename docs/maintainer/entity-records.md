@@ -91,6 +91,11 @@ of two whole numbers, and they are compared as numbers: `"3.10"` is newer than `
 | The number 2 | `configuration`, which has its own reader |
 | Anything else | refused as `old` |
 
+The page and its worker ask through `formatProblemOf` in `clock-generator-ui/src/utils/formatProblem.ts`, which also has the sentences
+for the user. The page still saves drafts, so `REFUSES_DRAFTS` in `refusesDrafts.ts` beside it is off, and the page decides as before.
+When it is on, the page refuses drafts and reads a build whose format is `open` as a build of the Layout view. A refused build stays in
+the list of builds with the text that was saved, to download or remove.
+
 A new optional field, value or kind raises the second number if a build without it means the same as before. Every other change raises
 the first number. If a new version starts to own a key, its reader must take the key out of the `blueprint_rest` of an older
 build before it checks the record.
