@@ -85,10 +85,12 @@ it("the edits of a build of records reach no package and no game data, since the
 });
 
 describe("the light entry", () => {
-    it("reaches only a few small modules and no package but fp-ts/Option", () => {
+    it("reaches only a few small modules and no package but fp-ts/Option and the hash", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
+            "@noble/hashes/sha2.js",
+            "@noble/hashes/utils.js",
             "blueprint-io/references.ts",
             "build/edits/additions.ts",
             "build/edits/belt-changes.ts",
@@ -120,6 +122,7 @@ describe("the light entry", () => {
             "common/entity-label.ts",
             "common/entity-types.ts",
             "common/rule-constants.ts",
+            "common/sha256.ts",
             "common/subtick-window-cycle.ts",
             "config/belt-buffer.ts",
             "config/copies-value.ts",

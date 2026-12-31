@@ -7,6 +7,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { eachRun } from "../search";
 import { generateClockAlternatives } from "./alternatives";
 import type { ClockAlternative } from "./alternatives-types";
+import { isOfAnotherStrategy } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { runBackwardSchedulingAlone } from "./backward-scheduling-alone";
 
 vi.mock("../candidates/backward-scheduling", async importOriginal => {
@@ -30,12 +31,12 @@ describe("Backward Scheduling alone", () => {
     it("makes the same clocks before and after a generation, those that the generation lists", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         const before = runAlone(config);
-        const { explored } = generateClockAlternatives(config, { ...options, explore_strategies: true });
+        const { alternatives } = generateClockAlternatives(config, options);
         const after = runAlone(config);
 
         expect(before.reason).toBeNull();
         expect(after.clocks.map(factsOf)).toEqual(before.clocks.map(factsOf));
-        expect(before.clocks.map(it => [it.id, it.verdict])).toEqual(explored!.alternatives.map(it => [it.id, it.verdict]));
+        expect(before.clocks.map(it => [it.id, it.verdict])).toEqual(alternatives.filter(it => !isOfAnotherStrategy(it)).map(it => [it.id, it.verdict]));
     }, 240_000);
 
     it("reads the output wait of its clocks", async () => {

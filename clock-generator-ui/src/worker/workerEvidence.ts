@@ -22,8 +22,7 @@ export function ticketOf({ ticket }: Pick<TaskRequest, 'ticket'>) {
 
 function runsOf(response: Completed) {
     if (response.type === 'primary-completed') return [response.primary];
-    return response.type === 'task-completed' && response.smallerTimeStudy
-        ? [response.run, response.smallerTimeStudy.run] : [response.run];
+    return [response.run, ...(response.smallerTimeStudy ? [response.smallerTimeStudy.run] : []), ...(response.neighbours ?? [])];
 }
 
 // The position of a merge is its original key, even if earlier merges were discarded.
@@ -148,8 +147,9 @@ export function completeProofs(engine: WorkerClockGenerator, response: Completed
             delete evidence.deeper;
             continue;
         }
-        // These are the recipes of the original live ledger in its exact slot order.
-        const proof = engine.canonicalVerificationJson({ identity, ledger, recipes });
+        // These are the recipes of the original live ledger in its exact slot order. The response has them too, and they can be tens of
+        // megabytes for a clock with a long period, so the evidence has only their digest.
+        const proof = engine.verificationDigest({ identity, ledger, recipes });
         row.proof = proof;
         target.proof = proof;
     }

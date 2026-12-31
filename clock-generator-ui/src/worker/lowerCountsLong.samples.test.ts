@@ -26,6 +26,10 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         'takt_batches_observed_swings_2',
         'takt_batches_observed_swings_1',
         'coordinated_sources',
+        'backward_scheduling',
+        'backward_scheduling_2',
+        'backward_scheduling_3',
+        'backward_scheduling_4',
     ];
 
     function notMadeIdsOf(generation: unknown[]): string[] {
@@ -41,18 +45,18 @@ describe('shortest lower swing counts first parity against Node on the same WebA
     it('matches Node on a long lower-count list (Stone brick half drill belt)', async () => {
         const config = ConfigSchema.parse(JSON.parse(stoneBrickSample));
         const tasks: string[] = [];
-        const { results, listed, selections: [selected] } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
+        const { results, listed, clocks, selections: [selected] } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
         const cli = await generateOnNode(() => import('clock-generator/browser'), config);
         const summary = results[0].at(-1) as { selected: string | null; order: string[] };
         const cli_selected = cli.alternatives[cli.selected_index];
         const worker_selected = selectedClockView(results[0], selected);
 
         expect(summary.selected).toBe(cli_selected.id);
-        expect(summary.selected).toBe('coordinated_sources');
         expect(worker_selected.clockWindows).toEqual(cli_selected.result.clock_windows);
         expect(worker_selected.assessment.wake_ups_per_minute).toBe(cli_selected.assessment.wake_ups_per_minute);
+        const composed = selectedClockView(results[0], clocks[0].find(it => it.id === 'coordinated_sources'));
         // half from the machine the ore inserter puts into, half from the belt it waits at
-        expect(worker_selected.assessment.wake_ups_per_minute).toBe(2.3076923076923075);
+        expect(composed.assessment.wake_ups_per_minute).toBe(2.3076923076923075);
 
         expect(listed[0]).toEqual(cli.alternatives.map(it => it.id));
         expect(listed[0]).toEqual(stone_expected_listed);

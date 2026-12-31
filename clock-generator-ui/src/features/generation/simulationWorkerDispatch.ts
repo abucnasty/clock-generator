@@ -1,13 +1,13 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
-import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
+import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
+import { captureHeldClock, reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import type { DeeperSearchSource, FinishedProof, Generation, HeldClock, ResultsView } from './simulationWorkerState';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export interface DispatchDeps {
@@ -15,6 +15,7 @@ export interface DispatchDeps {
     results_view_ref: MutableRefObject<ResultsView>;
     generation_ref: MutableRefObject<Generation | null>;
     deeper_source_ref: MutableRefObject<DeeperSearchSource | undefined>;
+    held_clock_ref: MutableRefObject<HeldClock | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
     workers_ref: MutableRefObject<Worker[]>;
@@ -49,7 +50,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
-        results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, generation_ref, deeper_source_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
@@ -71,8 +72,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const omitted = new Set(search.omissions.map(item => item.id));
     generation.skipped = search.omissions.flatMap(item => {
         const task = generation.tasks.find(candidate => candidate.id === item.id);
-        return task && item.id !== TIGHTEN_SELECTED_MAKER ? [task] : [];
+        return task && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER ? [task] : [];
     });
+    generation.composition_deferred = search.omissions.some(item => item.reason === 'zero-wakeups'
+        && search.slots.some(slot => slot.id === item.id && slot.group === 'composition'));
     generation.region_deferred = search.omissions.some(item => item.status === 'deferred'
         && search.slots.some(slot => slot.id === item.id && slot.group === 'region'));
     generation.waiting = generation.waiting.filter(task => !issued(task.id) && !queued.has(task.id) && !omitted.has(task.id));
@@ -108,6 +111,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.done.clear();
             generation.composition_parts = [];
             generation.skipped = [];
+            generation.composition_deferred = false;
             generation.region_deferred = false;
             withdrawFindPreviews(generation, 'replaced');
             setFindPreviews(visibleFindPreviews(generation));
@@ -144,7 +148,15 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tightening_target = combined.alternatives[combined.selected_index];
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }), true);
+            continue;
+        }
+        if (ticket.pre_tighten) {
+            const { slot, offset } = ticket.pre_tighten;
+            generation.tightening_target = rowsOf(generation.runs[slot])[offset];
+            const task = { id: PRE_TIGHTEN_MAKER, label: PRE_TIGHTEN_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }), true);
             continue;
         }
         if (ticket.displaced) {
@@ -152,7 +164,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tightening_target = rowsOf(generation.runs[slot])[offset];
             const task = { id: DISPLACED_CLOCK_MAKER, label: DISPLACED_CLOCK_LABEL, only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }), true);
             continue;
         }
         if (ticket.finished) {
@@ -166,7 +178,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: NEIGHBOUR_CLOCKS_MAKER, label: NEIGHBOUR_CLOCKS_LABEL, only_when_needed: false };
             generation.tasks.push(task);
             const input = ticket.neighbours;
-            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }));
+            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }), true);
             continue;
         }
         const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
@@ -197,7 +209,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
             ...(input.find_context && { findContext: input.find_context }),
-            ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
+            ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(taskRunsViewOf(generation).map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
@@ -213,36 +225,47 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     generation_ref.current = null;
     const deferred = generation.finding ? search.omissions
-        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
+        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
-    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
+    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 || generation.composition_deferred ? generation.capture : undefined;
+    const captured_held = !generation.searched_deeper && !generation.finding ? captureHeldClock(generation) : undefined;
+    if (!generation.searched_deeper && !generation.finding) held_clock_ref.current = captured_held;
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {
         generation.assumptions = { ...generation.assumptions, complete: true };
         updateResults({ generation_assumptions: generation.assumptions });
     }
-    // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
+    // A completed generation opens its new recommendation, also after a clock was inspected mid-run. A clock that was picked while only
+    // the strategy that runs last was left stays open: that step can take long, and the reader can be at work on it.
     publishAlternatives(generation, true);
     withdrawFindPreviews(generation, 'dropped');
     setFindPreviews([]);
     const made = results_view_ref.current.alternatives;
-    user_selection_ref.current = null;
     const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
-    const picked = selectionAfterRun(made, null, recommended).index;
+    const { index: picked, pick } = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, recommended);
+    user_selection_ref.current = pick;
     // pick_gone stays: a pick that the list lost during the run is named after it.
     updateResults({ selected_alternative_index: picked });
-    keepShown({ results: keptResultsOf(generation, false), pick: null });
+    keepShown({ results: keptResultsOf(generation, false), pick });
     const selected = made[picked];
     const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
-    const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
+    const recipes = owner !== undefined || identity === undefined ? undefined : generation.reused_proofs.get(identity);
     const ledger = selected?.assessment.proof_ledger;
     const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
     const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);
+    const held_for_proof = captured_held !== undefined && picked === search.result.display
+        ? captured_held
+        : generation.held !== undefined && search.held_slot !== undefined
+            && search.result.occurrences[picked]?.slot === search.held_slot
+            ? generation.held : undefined;
     endCore(generation, workers_ref.current, 'done', owner);
     if (identity !== undefined && proof_worker !== undefined) {
-        finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!, output: outputIdentity(selected) };
+        finished_proof_ref.current = {
+            worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!,
+            output: outputIdentity(selected), ...(held_for_proof !== undefined && { held: held_for_proof }),
+        };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
     }
 }

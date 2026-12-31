@@ -23,6 +23,10 @@ import { runNeighbourClocksTask } from "../alternatives/neighbour-clocks-task";
 import { type SourcesEnd } from "../candidates/sources-end";
 import { type BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { CircuitReplay } from "../clock/circuit-replay";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 /** The science outputs of the assemblers, which the output step clocks */
 const SCIENCE_OUTPUTS = [1, 4, 13];

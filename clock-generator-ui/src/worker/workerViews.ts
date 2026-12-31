@@ -255,7 +255,8 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         }));
     return { signature: run.signature, alternatives, ...(merged_windows === undefined ? {} : { merged_windows }),
         ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
-        ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
+        ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }),
+        ...(run.merged_signatures !== undefined && { merged_signatures: run.merged_signatures }) };
 }
 
 /** The refusals of a fluid build in words for the user; the engine's own error of shared lanes is in such words already */

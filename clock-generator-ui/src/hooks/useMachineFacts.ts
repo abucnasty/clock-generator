@@ -124,14 +124,16 @@ export function useFactsOfMachines(machines: readonly MachineSettings[]): Readon
 }
 
 /**
- * The most the machines making the target `recipe` can make together in one copy of the build (or, for a target that
+ * The most the machines making the target `item` can make together in one copy of the build (or, for a target that
  * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
- * makes it, or when a machine has no facts (still being worked out or could not be worked out).
+ * makes it, or when a machine has no facts (no recipe, still being worked out, or could not be worked out).
  */
 export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
     const facts = useFactsOfMachines(item !== null ? machines : []);
     // facts that are not known leave the sum unknown: no problem found, rather than one from a sum that is too low
-    const max = item === null ? null : machinesMaxOf(item, machines.filter(machine => machine.recipe !== null).map(machine => ({ id: machine.id, facts: facts.get(machine.id), comes_back: machine.comes_back })), counts);
+    const max = item === null ? null : machinesMaxOf(item, machines.map(machine => ({
+        id: machine.id, facts: machine.recipe === null ? null : facts.get(machine.id), comes_back: machine.comes_back,
+    })), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
     const ids = max?.machine_ids.join(',') ?? null;
     const per_copy = max?.per_copy ?? null;

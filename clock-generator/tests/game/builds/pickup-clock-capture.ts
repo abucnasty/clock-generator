@@ -17,6 +17,7 @@ import {judgeBaseline, judgeBaselineOfFinals, RunRecord} from "../helpers/run-ju
 import {matchCopies} from "../../../src/verification/entity-copies";
 import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
+import {selectedBeforeLastStep} from "../../crafting/backward-scheduling-test-helpers";
 
 /** One lane of a belt tile an inserter picks up from, as a probe read it: its stacks by item and the unique ids of the stacks with their places */
 export interface FeedLane {length: number; items: Record<string, number> | never[]; stacks: number; ids: string}
@@ -146,7 +147,7 @@ async function prepare(scenario: PickupClockScenario): Promise<Prepared> {
         return kept;
     }
     const alternatives = generateClockAlternatives(config, {logger: quiet});
-    const selected = scenario.alternative === undefined ? alternatives.alternatives[alternatives.selected_index]
+    const selected = scenario.alternative === undefined ? selectedBeforeLastStep(alternatives)
         : alternatives.alternatives.find(alternative => alternative.id === scenario.alternative);
     if (!selected) throw new Error(`No alternative ${scenario.alternative} for ${scenario.name}`);
     // A generation-only preflight checks the target. Native captures also retain below-target candidates:
@@ -197,8 +198,8 @@ function copyBaselines(run: RunReport, recording: Recording, config: Config, cop
 }
 
 /** One run of a clock under the protocol: steady state, the baseline, and each disturbance with its recovery */
-export async function capturePickupClockScenario(scenario: PickupClockScenario) {
-    const capture = speedCapture(scenario.name);
+export async function capturePickupClockScenario(scenario: PickupClockScenario, capture_dir?: string) {
+    const capture = speedCapture(scenario.name, capture_dir);
     try {
         const replay_directory = process.env.BELT_CLOCK_REPLAY_DIR ? path.resolve(process.env.BELT_CLOCK_REPLAY_DIR, scenario.name) : undefined;
         const generation_root = process.env.BELT_CLOCK_GENERATION_DIR;

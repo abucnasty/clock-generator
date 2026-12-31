@@ -586,7 +586,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, copiesLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
+    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, copiesLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts, hasStableClock } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
@@ -609,7 +609,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 : coordinatedSources !== undefined
                     ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions, end => { sources_end = end; }) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                    : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
+                    : clock_generator.runClockAlternativeTaskWithParts(given, { ...context, ...(hasStableClock && { has_stable_clock: hasStableClock }) }, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
@@ -642,17 +642,23 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
-    const { runId, input, displaced } = request;
+    const { runId, input, displaced, preTighten } = request;
     return runStreaming(request, (options, config) => {
+        if (preTighten) {
+            const { run, prescreened } = clock_generator.runPreTightenTask(config, input, options);
+            return { type: 'task-completed', runId, taskId: clock_generator.PRE_TIGHTEN_MAKER,
+                run: toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay),
+                ...(prescreened !== undefined && { prescreened }) };
+        }
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: displaced ? clock_generator.DISPLACED_CLOCK_MAKER : clock_generator.TIGHTEN_SELECTED_MAKER,
-            run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay) };
     });
 }
 
 function handleNeighbourClocks({ input, ...request }: Extract<WorkerRequest, { type: 'neighbour-clocks' }>): Promise<void> {
     return runStreaming(request, (options, config) => ({ type: 'task-completed', runId: request.runId, taskId: clock_generator.NEIGHBOUR_CLOCKS_MAKER, run: null,
-        neighbours: clock_generator.runNeighbourClocksTask(config, input, options).map(run => toRunView(run, clock_generator.withoutOutsideSupply(config))!) }));
+        neighbours: clock_generator.runNeighbourClocksTask(config, input, options).map(run => toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay)!) }));
 }
 
 function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-selected' }>): Promise<void> {

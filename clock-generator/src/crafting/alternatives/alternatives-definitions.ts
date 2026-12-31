@@ -13,7 +13,7 @@ import { CHEST_DRILL_FALLBACKS, chestDrillFallbackConfig, hasPlannedChestDrill }
 import { delayedHandRoomTicks, fuelRoomTicks } from '../clock/clock';
 import { catalogRowOf } from '../clock/strategy-catalog';
 import { isExplored } from './explore';
-import { backwardSchedulingClocks } from '../candidates/backward-scheduling';
+import { backwardSchedulingClocks, TICK_LIMIT_BESIDE_STABLE_CLOCK } from '../candidates/backward-scheduling';
 import { timeDivisionWindowsClock } from '../candidates/time-division-windows';
 import { pitchPickupsClock } from '../candidates/pitch-pickups';
 import { canRoundRobinPollingShorten } from '../candidates/round-robin-polling';
@@ -44,6 +44,7 @@ import { confirmationCutNote } from '../trial/confirmation-cut';
 import { evenOutputSwings } from '../sequence/cycle/target-ends';
 import { buildToNameOf } from '../names/build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from '../names/entity-name';
+import { currentRegionScope } from '../candidates/region-lift';
 import type { CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
 import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, outputCountLabel, quiet_fractional_generator } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, QuietAlternativeOptions } from './alternatives-types';
@@ -207,25 +208,27 @@ export function alternativeDefinitions(
         return without_in_loop.find(it => it.id === definition.id);
     } }));
     // its windows are calculated as a whole, so no variant above applies to it
-    const is_offered = quiet.explore_strategies === true || !isExplored("backward_scheduling");
-    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet)] : shipped;
+    // it calculates every copy and every group of the whole build, so the generation of one of them alone does not make it again
+    const is_whole_build = currentRegionScope() === undefined && context.regions?.is_one_copy !== true;
+    const is_offered = is_whole_build && (quiet.explore_strategies === true || !isExplored("backward_scheduling"));
+    return with_chest_drill_fallbacks && is_offered ? [...shipped, backwardSchedulingDefinition(config, quiet, context.has_stable_clock && TICK_LIMIT_BESIDE_STABLE_CLOCK)] : shipped;
 }
 
 
 
 const BACKWARD_SCHEDULING_ID = "backward-scheduling";
 
-/** Backward Scheduling, whose calculation makes several clocks. The clocks are calculated when it is run. */
-export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions): AlternativeDefinition {
+/** Backward Scheduling, whose calculation makes several clocks. They are calculated when it is run, in at most `tick_limit` ticks of its walks. */
+export function backwardSchedulingDefinition(config: Config, options: GenerateClockOptions, tick_limit?: number): AlternativeDefinition {
     const label = nameOf("backward_scheduling");
     const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
-    const clocks = () => backwardSchedulingClocks(config, options).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => {
+    const clocks = () => backwardSchedulingClocks(config, options, tick_limit).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => {
         const clock: AlternativeDefinition = { id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description,
             strategy: "backward_scheduling", clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run: () => run() };
         return !hasPlannedChestDrill(config) ? clock : { ...clock, chest_drill_fallbacks: CHEST_DRILL_FALLBACKS.map(drills => () =>
             ({ ...clock, planned_on: chestDrillFallbackConfig(planned_on ?? config, drills), run: () => run(drills) })) };
     });
-    return { id: BACKWARD_SCHEDULING_ID, label, description, strategy: "backward_scheduling", clocks, run: () => clocks()[0].run() };
+    return { id: BACKWARD_SCHEDULING_ID, label, description, strategy: "backward_scheduling", runs_last: true, clocks, run: () => clocks()[0].run() };
 }
 
 

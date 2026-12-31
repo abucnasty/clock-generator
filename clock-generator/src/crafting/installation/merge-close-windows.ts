@@ -112,12 +112,23 @@ function checkedMerge(result: BlueprintGenerationResult, clock_windows: Serializ
 }
 
 /**
- * Whether two window deciders of the clock are close enough for `mergeCloseWindows` to try them. The merged clock may have fewer
- * wakeups. It asks for less than the merge does, so it can be true where no merge is tried, never false where one is.
+ * Candidate clocks formed by intersecting one pair of close window deciders (within `MAX_EDGE_GAP` ticks on every edge).
+ * Empty where `mergeCloseWindows` cannot merge any pair. Used to check whether a close-window merge can still lower wake-ups.
  */
-export function hasCloseWindows(clock_windows: SerializableClockWindows, wired: readonly number[]): boolean {
-    const deciders = deciderGroupsOf(clock_windows, wired).map(([id]) => [...clock_windows[id]].sort((a, b) => a.start - b.start || a.end - b.end));
-    return deciders.some((first, i) => deciders.slice(i + 1).some(second => commonWindows(first, second) !== null));
+export function closeWindowMerges(clock_windows: SerializableClockWindows, wired: readonly number[]): SerializableClockWindows[] {
+    const deciders = deciderGroupsOf(clock_windows, wired).map(ids => ({
+        ids, ranges: [...clock_windows[ids[0]]].sort((a, b) => a.start - b.start || a.end - b.end),
+    }));
+    const merges: SerializableClockWindows[] = [];
+    for (const [i, first] of deciders.entries()) {
+        for (let j = i + 1; j < deciders.length; j++) {
+            const second = deciders[j];
+            const common = commonWindows(first.ranges, second.ranges);
+            if (common === null) continue;
+            merges.push({ ...clock_windows, ...Object.fromEntries([...first.ids, ...second.ids].map(id => [id, common])) });
+        }
+    }
+    return merges;
 }
 
 /** Try independent pairs in the original decider order, keeping each only after the normal listing checks accept it. */

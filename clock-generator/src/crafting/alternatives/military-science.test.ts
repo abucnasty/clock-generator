@@ -10,7 +10,7 @@ import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { OutputBeltSchema, outputBeltProblems } from "../../config/output-belt";
 import { withTickLedger, type TickLedgerRow } from "../run-log/tick-ledger";
 import { judgeSharedLanes } from "../shared-lanes/shared-lane-verdict";
-import { recordedClockOf } from "../../../tests/configs/recorded-clock";
+import { clockOfAnotherStrategyOf, recordedClockOf } from "../../../tests/configs/recorded-clock";
 
 // abucnasty's military science build: five copies 9 tiles apart, each a mirrored pair (a military science assembler and a
 // grenade assembler above a foundry, and the same below it) that makes 48 a second, 240 in all.
@@ -69,7 +69,7 @@ describe("the military science sample", () => {
 
     it("keeps the recorded selected clock stable on its lanes", slow, () => {
         const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
-        expect([selected.id, selected.window_cycle_ticks]).toEqual(["coordinated_sources", 80]);
+        expect([selected.id, selected.window_cycle_ticks]).toEqual(["backward_scheduling", 160]);
         const judged = judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet);
         expect(judged.losses).toEqual([]);
         expect(judged.simulated).toBe(true);
@@ -83,11 +83,11 @@ describe("the military science sample", () => {
             expect(outputBeltProblems(config.output_belt!, config.setpoint.copy_offset, 2)).toEqual([]);
         });
 
-        // Recorded in the game: the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
+        // Recorded in the game: Coordinated Sources makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
         // both lines. Time-Study Windows (480 ticks) makes 384 a copy in each of 22 window cycles on copies 1 to 4, and 352 (13
         // window cycles) or 368 (9) on copy 5: its output inserter on the lower line makes 160 or 176 of its 192.
         it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", slow, () => {
-            const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
+            const selected = clockOfAnotherStrategyOf("config-MILITARY_SCIENCE_240");
             expect(judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet).losses).toEqual([]);
             const { derived_clock: short } = derivedRun();
             expect(short.verdict).toBe("unstable");

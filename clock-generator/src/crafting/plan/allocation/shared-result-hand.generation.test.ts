@@ -5,6 +5,10 @@ import { itemRef } from "../../../data/item-ref";
 import { generateQuietClockAlternatives } from "../../alternatives/alternatives";
 import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { generateClockForConfig } from "../../generate/generate-clock";
+import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 /**
  * A recycler destroys circuits and places copper cable and iron plate into a car, and one inserter that does not wait

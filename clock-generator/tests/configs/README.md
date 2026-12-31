@@ -82,7 +82,8 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   (`src/crafting/generate/tighten-verified-clock.generation.test.ts`, `src/crafting/builds/tighten-worker-parity.generation.test.ts`,
   `src/crafting/trial/start-dependence.generation.test.ts`). The hands and rates are chosen for that, not taken from a build in the game.
 - `recorded-clock.ts` (`recordedClockOf`): the selected clock of a job of the record, for a test that checks a given clock and
-  generates none.
+  generates none. `clockOfAnotherStrategyOf` gives the one that is selected without Backward Scheduling, whose windows
+  `clocks-of-other-strategies.json` keeps.
 - `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line
   of its own that side-loads a main line to one loader, so the core reports an output swing limit and the generation runs
   its output wait passes. `src/crafting/builds/output-swing-limit.generation.test.ts` checks the limit and its pruning, and

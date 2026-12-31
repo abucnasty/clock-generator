@@ -11,6 +11,7 @@ import { runHolds } from "./clock-controls";
 import { EM480, em480Fixture } from "./electromagnetic-science-480-clock-fixtures";
 import { writeEm480Replay } from "./electromagnetic-science-480-output-belt-replay";
 import { runSummary } from "./pickup-clock-capture";
+import { selectedBeforeLastStep } from "../../crafting/backward-scheduling-test-helpers";
 
 const probe = path.join(__dirname, "electromagnetic-science-480-clock-probe.lua");
 const values = <T>(value: T[] | Record<string, T> | undefined): T[] => Object.values(value ?? {});
@@ -39,7 +40,7 @@ test("electromagnetic science 480 scaffold and output belts", async context => {
     const {config, scaffold, mapping, graph} = await em480Fixture();
     const scheduled = mapping.inserters.filter(arm => arm.role !== "feeder").map(arm => arm.id);
     const generated = unclocked ? undefined : generateClockAlternatives(config, {logger: quiet});
-    const selected = generated?.alternatives[generated.selected_index];
+    const selected = generated && selectedBeforeLastStep(generated);
     const native = selected?.result;
     const exported = native?.subtick ?? native;
     if (!unclocked && (!native || !exported)) throw new Error("The generator selected no clock");

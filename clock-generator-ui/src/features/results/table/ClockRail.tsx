@@ -60,11 +60,13 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, find_previews, compact = false, table, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
+export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, no_clock_reason, find_previews, compact = false, table, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
     table: ClockTable;
     search: ReactNode;
     pending: string[];
     generation_stats?: string | null;
+    /** Why the strategy that runs last has no clock on the list */
+    no_clock_reason?: string | null;
     find_previews?: FindPreviewEntry[];
     compact?: boolean;
     selected_index: number;
@@ -229,6 +231,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 </Box>)}
                 {pending.map((name, index) => <Box key={`${index}:${name}`} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
             </Box>
+            {no_clock_reason && <Typography variant="caption" component="p" data-no-clock-reason=""
+                sx={{ m: 0, px: 1.25, pt: 0.75, color: 'var(--studio-label)' }}>
+                {no_clock_reason}
+            </Typography>}
             {generation_stats && <Typography variant="caption" component="p" data-generation-stats=""
                 sx={{ m: 0, px: 1.25, py: 0.75, color: 'var(--studio-label)', fontVariantNumeric: 'tabular-nums' }}>
                 Generation · {generation_stats}

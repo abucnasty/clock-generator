@@ -28,13 +28,13 @@ const engine_file = process.getBuiltinModule('node:module').createRequire(import
 const ENGINE_THREAD = `
     const { parentPort, workerData: { engine_file, config } } = require('node:worker_threads');
     const logger = { log() {}, warn() {}, error() {}, debug() {} };
-    const { alternatives, selected_index } = require(engine_file).generateClockAlternatives(config, { logger });
-    parentPort.postMessage(alternatives[selected_index]);
+    const { alternatives, order } = require(engine_file).generateClockAlternatives(config, { logger });
+    parentPort.postMessage(order.map(index => alternatives[index]).find(({ id }) => !id.startsWith('backward_scheduling')));
 `;
 
 const utilityConfig = async () => withDeeperSearch(withoutOutsideSupply(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS)));
 let engine_clock: Promise<EngineClock> | undefined;
-/** The clock the engine's own deeper generation of utility science 320 selects: made once for two tests, each given a copy of its own */
+/** The clock the engine's own deeper generation of utility science 320 selects before Backward Scheduling: made once for two tests, each given a copy of its own */
 async function selectedByEngine(): Promise<EngineClock> {
     if (engine_clock === undefined) {
         engine_clock = utilityConfig().then(config => new Promise((resolve, reject) => {

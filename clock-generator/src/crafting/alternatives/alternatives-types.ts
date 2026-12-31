@@ -172,6 +172,8 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
      * that clock's own check held. The confirmation cut's redo reads it (`madeUnderConfirmationCut`).
      */
     merged_away?: { holds: boolean };
+    /** Of a strategy that makes several clocks: the signatures of those that another run assesses, so that they are not listed here. Absent, never empty */
+    merged_signatures?: string[];
 }
 
 
@@ -186,6 +188,8 @@ export interface ClockAlternativeContext {
     /** The output swings each output cycle the plan started with: more than `swings` when it backed off to a lower count */
     planned_swings?: number;
     primary_stable: boolean;
+    /** Set for the step that runs last: another strategy has a stable clock on the list. Absent, never false */
+    has_stable_clock?: true;
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
@@ -208,6 +212,8 @@ export interface ClockAlternativeContext {
 export interface ClockAlternativeTask {
     id: string;
     label: string;
+    /** Made after every other step of the search, the tightening and the checks of the selected clock included (`runs_last` of the definition) */
+    runs_last?: true;
     /**
      * True for a search the config does not ask for on every build: it waits for the tasks without this, and only
      * runs when `nothingQualifies` says so of their runs and the primary one. Also true for a fallback.
@@ -328,10 +334,14 @@ export interface AlternativeDefinition {
      * own `run` is not used. Throws where the strategy makes no clock.
      */
     clocks?: () => AlternativeDefinition[];
+    /** It is made after every other clock is made, tightened and checked, so it changes none of them; its clock is ranked with them and can be selected */
+    runs_last?: true;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "strategy"> & Partial<Pick<TightenSelectedInput, "description">>;
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
     keep_merge_cost?: true;
+    /** Preliminary acceptance check before full start-phase confirmation: skips close-window merging and proof recording. */
+    skip_merge?: true;
     /** Refuses a merge of close windows that passed every other check */
     refusesMerge?: (windows: BlueprintGenerationResult["clock_windows"]) => boolean;
     run: () => BlueprintGenerationResult;

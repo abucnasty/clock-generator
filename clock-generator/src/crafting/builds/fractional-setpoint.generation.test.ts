@@ -15,6 +15,10 @@ import { generateClockForConfig } from "../generate/generate-clock";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { sharedLaneRunsOf } from "../shared-lanes/shared-lane-layout";
 import { copyLaneTakes } from "../shared-lanes/shared-lane-verdict-types";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 it("generates one output hand per 105/4 ticks at the entered gear setpoint", () => {
     const result = generateClockAlternatives(gearSetpoint(), { logger: quiet });

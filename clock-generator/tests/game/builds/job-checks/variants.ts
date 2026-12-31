@@ -23,6 +23,7 @@ import { verificationPlanningConfigOf } from '../../../../src/crafting/candidate
 import { currentRunBackend, requestOf } from '../../../../src/crafting/plan/run-backend';
 import { lossOutcomeOf, membersAsked } from '../../../../src/crafting/plan/core-result-stock';
 import { OpenRange } from '../../../../src/data-types/open-range';
+import { ofOtherStrategies, selectedBeforeLastStep } from '../../../crafting/backward-scheduling-test-helpers';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -120,9 +121,9 @@ const automation: JobCheck[] = [
     {
         // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane.
         // There the build's own feeders bring the items back after a supply loss, and no clock of the build recovers on every copy
-        name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; on the copies that share a lane the recommended clock does not recover, and no clock is stable',
+        name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; on the copies that share a lane the clock selected before Backward Scheduling does not recover, and none of the other strategies is stable',
         run: ({ config, generated }) => {
-            const selected = selectedOf(generated);
+            const selected = selectedBeforeLastStep(generated);
             const report = reportOf(config, selected);
             expect(report.undisturbed.trials).toHaveLength(1);
             expect(report.undisturbed.recovers).toBe(true);
@@ -131,7 +132,7 @@ const automation: JobCheck[] = [
             expect([selected.id, selected.verdict]).toEqual(['euclidean_swings', 'no recovery']);
             expect(selected.assessment.disturbance_trial?.on_copies?.survives).toBe(false);
             expect(selected.assessment.disturbance_trial?.broken_by.every(loss => loss.endsWith('on the copies that share a lane'))).toBe(true);
-            expect(generated.alternatives.filter(it => it.verdict === 'stable')).toEqual([]);
+            expect(ofOtherStrategies(generated).alternatives.filter(it => it.verdict === 'stable')).toEqual([]);
         },
     },
     {
@@ -210,8 +211,8 @@ const automation: JobCheck[] = [
         name: 'runs the searches by default, where no clock made without a search is stable',
         run: ({ generated }) => {
             expect(generated.skipped_searches).toEqual([]);
-            // the per-branch clock is made after the searches and does not count toward the gate
-            expect(generated.alternatives.filter(a => !SEARCH_MAKERS.includes(a.maker) && a.maker !== COORDINATED_SOURCES_MAKER).some(a => selectableAsStable(a.ranking))).toBe(false);
+            // the per-branch clock and those of Backward Scheduling are made after the searches and do not count toward the gate
+            expect(ofOtherStrategies(generated).alternatives.filter(a => !SEARCH_MAKERS.includes(a.maker) && a.maker !== COORDINATED_SOURCES_MAKER).some(a => selectableAsStable(a.ranking))).toBe(false);
         },
     },
     {
@@ -289,7 +290,7 @@ const part_copy_longer_run: JobCheck[] = [{
     // judges it as a full copy; each stable clock's verdict of the copies is master 7fb26ae04's, with the takers' map positions
     name: 'the partial copy holds every output inserter, so each stable clock judges it as a full copy and leaves no copy unjudged',
     run: ({ generated }) => {
-        expect(Object.fromEntries(generated.alternatives.filter(alternative => alternative.verdict === 'stable')
+        expect(Object.fromEntries(ofOtherStrategies(generated).alternatives.filter(alternative => alternative.verdict === 'stable')
             .map(alternative => [alternative.id, alternative.assessment.disturbance_trial?.on_copies]))).toEqual(PART_COPY_220_ON_COPIES);
     },
 }];
@@ -305,11 +306,11 @@ export const PART_COPY_220_ON_COPIES: Record<string, object> = {
 };
 
 // The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS): the selected clock
-// is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
+// of the strategies before Backward Scheduling is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
 const super_capacitor_witness: JobCheck[] = [{
-    name: 'the takt output witness is selected, gates the 20 inside inserters through its feed gates and holds',
+    name: 'the takt output witness is selected before Backward Scheduling, gates the 20 inside inserters through its feed gates and holds',
     run: ({ generated }) => {
-        const selected = selectedOf(generated);
+        const selected = selectedBeforeLastStep(generated);
         expect(selected).toMatchObject({ id: 'takt_batches_observed_witness', maker: 'takt-witness', verdict: 'stable',
             assessment: { holds: true, disturbance_trial: { survives: true } } });
         expect(selected.result.output_witness?.feed_gates).toBeDefined();
@@ -319,9 +320,9 @@ const super_capacitor_witness: JobCheck[] = [{
 }, {
     name: 'the witness puts out 15,488 items in each of 12 settled bins and from 12 starts, and recovers from all 242 losses',
     run: ({ config, generated }) => {
-        const selected = selectedOf(generated);
+        const selected = selectedBeforeLastStep(generated);
         const { result, assessment } = selected;
-        expect(generated.alternatives.filter(clock => clock.maker !== 'takt-witness')).toHaveLength(4);
+        expect(ofOtherStrategies(generated).alternatives.filter(clock => clock.maker !== 'takt-witness')).toHaveLength(4);
         expect(result.simulation_duration.ticks).toBe(10648);
         expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
             as_built: { holds: true, start_phases_checked: 12 } });
@@ -345,7 +346,7 @@ const super_capacitor_witness: JobCheck[] = [{
     // the saved masks were witnessed apart from the generator (src/crafting/fixtures/witness-feed-gates.json.zst)
     name: 'the exported clock switches all 20 inserters with the independently witnessed masks',
     run: ({ generated }) => {
-        const selected = selectedOf(generated);
+        const selected = selectedBeforeLastStep(generated);
         const { result } = selected;
         expect(Object.values(result.always_on_reasons ?? {}).filter(reason => reason.kind === 'output-witness')).toEqual([]);
         expect(result.schedule?.counted_ticks).toBe(oracle.period);

@@ -11,6 +11,10 @@ import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // The built engine calls this module through the CommonJS exports that Node caches.
 const proposals = createRequire(__filename)("../../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("../generate/tighten-verified-clock-proposals");

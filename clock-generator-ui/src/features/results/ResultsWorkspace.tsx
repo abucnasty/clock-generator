@@ -15,6 +15,7 @@ import { AdvisoryLine } from '@/components/AdvisoryLine';
 import { InserterAssumptions } from '@/components/InserterAssumptions';
 import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
+import { backwardSchedulingRefusal } from './backwardSchedulingRefusal';
 import { ClockRail } from './table/ClockRail';
 import { clockTableOf } from './table/clockTable';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -47,6 +48,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
     const search = notice_kind !== 'none' && <DeeperSearchNotice kind={notice_kind} />;
     const diagnostics_attention = Boolean(props.fuel_view || (props.swing_backoff_report?.triggered && props.swing_backoff_report.stable_terminal_swing_count === null));
     const generation_stats = generationStatsLine(props.run_stats);
+    const no_clock_reason = backwardSchedulingRefusal(props.not_made, props.alternatives);
     const has_previews = (props.find_previews?.length ?? 0) > 0;
     const list_shown = has_results || generation_stats !== null || has_previews || notice_kind === 'searching';
     // below md (phones and tablets in portrait) Results is one column that scrolls with the page
@@ -80,7 +82,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
 
             {has_results && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults active={props.active} alternatives={props.alternatives} selected_index={props.selected_alternative_index} onSelect={selectClock} recommended_index={props.recommended_index}
-                    search={search} pending={props.pending_alternatives} generation_stats={generation_stats} find_previews={props.find_previews} diagnostics_attention={diagnostics_attention}
+                    search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews} diagnostics_attention={diagnostics_attention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
@@ -92,7 +94,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                     config={saved} build_picture={props.build_picture} running={props.is_running} onInstall={props.blueprint_string ? props.onInstall : undefined} />
             </Box>}
             {list_shown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
-                <ClockRail search={search} pending={props.pending_alternatives} generation_stats={generation_stats} find_previews={props.find_previews}
+                <ClockRail search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews}
                     table={clockTableOf(props.alternatives)}
                     selected_index={-1} compare_index={null} recommended_index={null} onSelect={selectClock}
                     config={saved} styles={new ItemMap()} itemLabel={itemLabel} />

@@ -4,7 +4,7 @@
   "group": "config",
   "name": "STONE_BRICK_120_DRILL_DIRECT_INSERT",
   "config_sha256": "edebebaa2f06559f5cd7c63d7c7195591c393f4d29484462ab1c64fadbef08f9",
-  "job_results_sha256": "fc5dd74f1807d32659c31dac7e6111970bac12ee43ab583cbb0231d1660f1486",
+  "job_results_sha256": "e1c28d51fae86c67ccb255fe1bf82536b6085318b3eab4b213bd473ce5680538",
   "selected": "takt_batches_observed",
   "selected_windows": {
     "drill:1": "1-2,133-135",
@@ -15,6 +15,8 @@
     {"id": "euclidean_swings", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "3735e740bb28de9ae72a8d4348d76fc56d357a339ab5eb2f81b1f5ecaec38b8c", "windows_sha256": "1db3a66ebc08e748c057d768d39a649018664a20ede882103f1b5888b6733811", "results_sha256": "c599189b6cd124223fa1bd0f33cd1bc5ef4b0176595b121ba74dc9effd2087a7"},
     {"id": "takt_batches_observed_swings_4", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 288, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "8e7469e0b6043c82bcfdf7610a212e1aa3886a1c7647072d51e306adcea6a666", "windows_sha256": "c237d0281f63fbe2299c1cea3e74b49ff87691b4f0a3477537e3a7397b25f391", "results_sha256": "5322ca95f893263362250d31c691be0fad5b1a05d60081a248db335135f34294"},
     {"id": "takt_batches_observed_swings_2", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "023a613be9996f412b3edb5d9c14fd6680d28c315088f625935ae7f3705ab4b8", "windows_sha256": "a80d56dfb88fb6b738788717ff908a46a0ba05a5f467beafb8a1c94b21c4d05d", "results_sha256": "4c8e5683df06bc64cfbd36654ac33c8d9f0e5907e12ea996f361bd210dc0d4f8"},
-    {"id": "takt_batches_observed_swings_1", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "ada73193e614661d0f06b8c3512e8a8c129f15f5795112564cef4f68cc502a2c", "windows_sha256": "808a8adaf72179868f71d929a2159709daa5a29a52b50d28d33957ea0d5bee35", "results_sha256": "b7527d42452983f9f36330966e09716ab5fc16a13ba32c8695966244bacf13b9"}
+    {"id": "takt_batches_observed_swings_1", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "ada73193e614661d0f06b8c3512e8a8c129f15f5795112564cef4f68cc502a2c", "windows_sha256": "808a8adaf72179868f71d929a2159709daa5a29a52b50d28d33957ea0d5bee35", "results_sha256": "b7527d42452983f9f36330966e09716ab5fc16a13ba32c8695966244bacf13b9"},
+    {"id": "backward_scheduling", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "ff1079a77608c55d63c72579ede014a01f6de7fcef6e080ea8047125ea7dfaeb", "windows_sha256": "2a2a109702cd4b850d79cce2f3f9b59c9026d45eaefee7f8cd496ef8d2283e4e", "results_sha256": "8796ee3a6396b3815707e6c7b890b7fc3012a6badebc24bd50b591c86848eef4"},
+    {"id": "backward_scheduling_2", "verdict": "stable", "holds": true, "rate": 120, "supply": null, "window_cycle_ticks": 72, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "29ab4fdfde1710daecba0bf5018d3eff12e907e26ba4b8526ad8b280d613361a", "windows_sha256": "ecefd727fd6345e808ddcd4072fcf387253195f4fc4aa21ddd4caf3a1f75f069", "results_sha256": "0761c62ab86d2543d37b816cec4f12c02f06be649dfc82a1f54dc495a6f0f8d4"}
   ]
 }

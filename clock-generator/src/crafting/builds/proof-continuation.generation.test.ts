@@ -13,6 +13,10 @@ import { currentRunBackend, runBackendCounts } from "../plan/run-backend";
 import { withRunMemo } from "../plan/run-memo";
 import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "../assessment";
 import type { TickLedgerRow } from "../run-log/tick-ledger";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const budget = 64 * 1024 * 1024;
 
