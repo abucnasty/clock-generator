@@ -88,6 +88,7 @@ describe("the light entry", () => {
             "common/enable-control-types.ts",
             "common/entity-label.ts",
             "common/entity-types.ts",
+            "common/exact-sum.ts",
             "common/rule-constants.ts",
             "common/sha256.ts",
             "common/subtick-window-cycle.ts",

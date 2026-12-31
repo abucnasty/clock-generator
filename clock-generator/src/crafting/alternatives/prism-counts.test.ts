@@ -4,7 +4,8 @@ import type { BlueprintWire } from "../../blueprints/components";
 import { ConfigSchema } from "../../config";
 import { itemRef } from "../../data/item-ref";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import type { InserterCount, InserterCounters } from "../wake-ups/inserter-counters";
+import { rememberPartHandWaitTicks, type InserterCount, type InserterCounters } from "../wake-ups/inserter-counters";
+import { estimatePrismClock, rankFinishedList } from "../search";
 import { prismCountsOf } from "./prism-counts";
 
 const plate = itemRef("iron-plate");
@@ -20,7 +21,6 @@ function inserterCount(id: string, patch: Partial<InserterCount> = {}): Inserter
         working_ticks_per_minute: 100,
         waiting_for_items: { end: "source", kind: "machine", ticks_per_minute: 0 },
         waiting_for_space: { end: "sink", kind: "belt", ticks_per_minute: 0 },
-        part_hand_wait_ticks_per_minute: 0,
         grabs_per_minute: 100,
         swings_per_minute: 100,
         part_hand_swings_per_minute: 0,
@@ -77,7 +77,6 @@ describe("prismCountsOf", () => {
                     grabs_per_minute: 300,
                     extra_grabs_per_minute: 99,
                     waiting_for_items: { end: "source", kind: "belt", ticks_per_minute: 240 },
-                    part_hand_wait_ticks_per_minute: 30,
                     part_hand_swings_per_minute: 45,
                     switch_ons_per_minute: 60,
                     switch_offs_per_minute: 60,
@@ -106,6 +105,7 @@ describe("prismCountsOf", () => {
                 }),
             ],
         };
+        rememberPartHandWaitTicks(counters, new Map([["inserter:1", 30], ["inserter:2", 0], ["inserter:3", 0]]));
         const blueprint = makeBlueprint([
             { name: "decider-combinator", tags: { clock_generator: { generator: { version: "1" } } } },
             { name: "constant-combinator" },
@@ -171,11 +171,19 @@ describe("prismCountsOf", () => {
             feed_gates: false,
         })).toBeNull();
 
-        // Unknown part-hand wait count (NaN) yields null rather than coercing to zero.
-        const missing_part_hand = {
-            ...counters,
-            inserters: counters.inserters.map((it, i) => i === 0 ? { ...it, part_hand_wait_ticks_per_minute: Number.NaN } : it),
-        };
+        // Unknown part-hand wait count (missing attachment or NaN) yields null rather than coercing to zero.
+        const unattached: InserterCounters = { ...counters };
+        expect(prismCountsOf({
+            entity_registry,
+            counters: unattached,
+            blueprint,
+            clock_window_cycle: 120,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        })).toBeNull();
+        const missing_part_hand: InserterCounters = { ...counters };
+        rememberPartHandWaitTicks(missing_part_hand, new Map([["inserter:1", Number.NaN], ["inserter:2", 0], ["inserter:3", 0]]));
         expect(prismCountsOf({
             entity_registry,
             counters: missing_part_hand,
@@ -185,6 +193,29 @@ describe("prismCountsOf", () => {
             start_count: 1,
             feed_gates: false,
         })).toBeNull();
+
+        // Missing nested wait objects (items or space) return null without throwing or assuming zero.
+        for (const omitted of ["waiting_for_items", "waiting_for_space"] as const) {
+            const partial: InserterCounters = {
+                ...counters,
+                inserters: counters.inserters.map((it, i) => {
+                    if (i !== 0) return it;
+                    const copy = { ...it } as Record<string, unknown>;
+                    delete copy[omitted];
+                    return copy as unknown as InserterCount;
+                }),
+            };
+            rememberPartHandWaitTicks(partial, new Map([["inserter:1", 30], ["inserter:2", 0], ["inserter:3", 0]]));
+            expect(prismCountsOf({
+                entity_registry,
+                counters: partial,
+                blueprint,
+                clock_window_cycle: 120,
+                windows: { clock_windows: {} },
+                start_count: 1,
+                feed_gates: false,
+            })).toBeNull();
+        }
     });
 
     it("counts independent self-wired fuel counters as counters while keeping lock filters as deciders", () => {
@@ -203,6 +234,7 @@ describe("prismCountsOf", () => {
             deciders: 1,
             inserters: [inserterCount("inserter:1", { pickup_kind: "belt", drop_kind: "machine" })],
         };
+        rememberPartHandWaitTicks(counters, new Map([["inserter:1", 0]]));
         const blueprint = makeBlueprint([
             { entity_number: 1, name: "decider-combinator", tags: { clock_generator: { generator: { version: "1" } } } },
             { entity_number: 2, name: "constant-combinator" },
@@ -228,5 +260,84 @@ describe("prismCountsOf", () => {
         })!;
         expect(counts.priced.counters).toBe(3); // main counter + 2 separate fuel counters
         expect(counts.priced.deciders).toBe(3); // main filter + window decider + fuel filter
+    });
+
+    it("aggregates per-inserter rates independently of order so equal sums tie and fall back to Axiom", () => {
+        const config = ConfigSchema.parse({
+            setpoint: { item: gear, items_per_second: 1, copies: 1 },
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ id: 1, ingredient: plate, stack_size: 4 }, { id: 2, ingredient: gear, stack_size: 4 }] }],
+            machines: [{ id: 1, recipe: gear, prototype: "assembling-machine-3", quality: "normal", crafting_speed: 1, productivity: 0 }],
+            inserters: [
+                { source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters: [plate] },
+                { source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters: [plate] },
+                { source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters: [plate] },
+            ],
+        });
+        const entity_registry = createEntityRegistryFromConfig(config);
+        const blueprint = makeBlueprint([
+            { entity_number: 1, name: "decider-combinator", tags: { clock_generator: { generator: { version: "1" } } } },
+            { entity_number: 2, name: "decider-combinator", tags: { clock_generator: { inserters: [1, 2, 3] } } },
+        ], [[1, 2, 1, 4]]);
+        const rates = (wakes: number[]): InserterCounters => {
+            const counters: InserterCounters = {
+                ticks: 660,
+                wired_inserters: 3,
+                unwired_inserters: 0,
+                copies: 1,
+                deciders: 1,
+                inserters: wakes.map((n, index) => inserterCount(`inserter:${index + 1}`, {
+                    pickup_kind: "belt",
+                    drop_kind: "machine",
+                    input_wake_ups_per_minute: n * 3600 / 660,
+                    grabs_per_minute: 0,
+                    switch_ons_per_minute: 0,
+                    switch_offs_per_minute: 0,
+                    switch_ons_at_rest_per_minute: 0,
+                })),
+            };
+            rememberPartHandWaitTicks(counters, new Map(wakes.map((_, index) => [`inserter:${index + 1}`, 0])));
+            return counters;
+        };
+        const fwd_counts = prismCountsOf({
+            entity_registry,
+            counters: rates([3, 5, 8]),
+            blueprint,
+            clock_window_cycle: 660,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        })!;
+        const rev_counts = prismCountsOf({
+            entity_registry,
+            counters: rates([8, 5, 3]),
+            blueprint,
+            clock_window_cycle: 660,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        })!;
+        const fwd_estimate = estimatePrismClock(fwd_counts)!;
+        const rev_estimate = estimatePrismClock(rev_counts)!;
+        expect(fwd_counts.priced.input_wake_ups).toBe(rev_counts.priced.input_wake_ups);
+        expect(fwd_estimate.ns_per_tick).toBe(rev_estimate.ns_per_tick);
+
+        const base_ranking = {
+            holds: true,
+            holds_expected_output: true,
+            meets_target_rate: true,
+            rate_off_target: 0,
+            has_enable_windows: true,
+            distance_from_setpoint: 0,
+            wake_ups_per_minute: 16 * 3600 / 660,
+            disturbance_recovery: "survives" as const,
+            window_cycle_ticks: 660,
+            window_count: 3,
+        };
+        const ranked = rankFinishedList([
+            { ranking: { ...base_ranking, signals_per_minute: 10 }, prism_estimate: fwd_estimate },
+            { ranking: { ...base_ranking, signals_per_minute: 20 }, prism_estimate: rev_estimate },
+        ], "prism-1-0");
+        expect(ranked.order).toEqual([0, 1]);
+        expect(ranked.reasons).toEqual(["signals"]);
     });
 });

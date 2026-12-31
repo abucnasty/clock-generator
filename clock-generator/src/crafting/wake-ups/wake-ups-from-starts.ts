@@ -1,6 +1,7 @@
 import { Entity, ReadableEntityRegistry } from "../../entities";
 import { loopInserters } from "../sequence/unplanned-inserter-clock";
-import type { InserterCount, InserterCounters } from "./inserter-counters";
+import { exactSum } from "../../common/exact-sum";
+import { partHandWaitTicksOf, rememberPartHandWaitTicks, type InserterCount, type InserterCounters } from "./inserter-counters";
 
 /**
  * Wake-ups from more than one start (GOALS.md, goal 2; docs/wake-ups.md, "Wake-ups from more than one start").
@@ -94,6 +95,9 @@ export function meanInserterCounters(runs: readonly InserterCounters[]): Inserte
     if (by_run.some(map => map.size !== first.inserters.length)) return null;
     const n = runs.length;
     const inserters: InserterCount[] = [];
+    const part_hand_maps = runs.map(partHandWaitTicksOf);
+    const has_all_part_hand = part_hand_maps.every(map => map !== undefined);
+    const mean_part_hand = new Map<string, number>();
     for (const template of first.inserters) {
         const samples: InserterCount[] = [];
         for (const map of by_run) {
@@ -103,8 +107,17 @@ export function meanInserterCounters(runs: readonly InserterCounters[]): Inserte
             }
             samples.push(sample);
         }
-        const mean = (read: (it: InserterCount) => number) => samples.reduce((sum, it) => sum + read(it), 0) / n;
+        const mean = (read: (it: InserterCount) => number) => exactSum(samples.map(read)) / n;
         const has_merged = samples.every(it => it.merged_crafts_per_minute !== undefined);
+        if (has_all_part_hand) {
+            const wait_samples = part_hand_maps.map(map => map!.get(template.inserter_id));
+            mean_part_hand.set(
+                template.inserter_id,
+                wait_samples.every((value): value is number => typeof value === "number" && Number.isFinite(value))
+                    ? exactSum(wait_samples) / n
+                    : Number.NaN,
+            );
+        }
         inserters.push({
             ...template,
             input_wake_ups_per_minute: mean(it => it.input_wake_ups_per_minute),
@@ -112,7 +125,6 @@ export function meanInserterCounters(runs: readonly InserterCounters[]): Inserte
             working_ticks_per_minute: mean(it => it.working_ticks_per_minute),
             waiting_for_items: { ...template.waiting_for_items, ticks_per_minute: mean(it => it.waiting_for_items.ticks_per_minute) },
             waiting_for_space: { ...template.waiting_for_space, ticks_per_minute: mean(it => it.waiting_for_space.ticks_per_minute) },
-            part_hand_wait_ticks_per_minute: mean(it => it.part_hand_wait_ticks_per_minute),
             grabs_per_minute: mean(it => it.grabs_per_minute),
             swings_per_minute: mean(it => it.swings_per_minute),
             part_hand_swings_per_minute: mean(it => it.part_hand_swings_per_minute),
@@ -124,9 +136,11 @@ export function meanInserterCounters(runs: readonly InserterCounters[]): Inserte
             ...(has_merged && { merged_crafts_per_minute: mean(it => it.merged_crafts_per_minute!) }),
         });
     }
-    return {
+    const result: InserterCounters = {
         ...first,
-        ticks: Math.round(runs.reduce((sum, run) => sum + run.ticks, 0) / n),
+        ticks: Math.round(exactSum(runs.map(run => run.ticks)) / n),
         inserters,
     };
+    if (has_all_part_hand) rememberPartHandWaitTicks(result, mean_part_hand);
+    return result;
 }

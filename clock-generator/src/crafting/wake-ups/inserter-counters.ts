@@ -57,8 +57,6 @@ export interface InserterCount {
     waiting_for_items: WaitAtEnd;
     /** Ticks a minute it was enabled and waiting for space in its destination, at its sink */
     waiting_for_space: WaitAtEnd;
-    /** Ticks a minute it was enabled and waiting at its source while holding at least one item in hand */
-    part_hand_wait_ticks_per_minute: number;
 
     /**
      * Ticks a minute in which its hand grew. A hand already held at the first counted tick, which the range begins in the
@@ -350,18 +348,34 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
     return { wake_ups, counters: countersOfTallies(counted, tallies, wake_ups, build.copies) };
 }
 
+// Keep Prism-only part-hand wait counts off plain InserterCount objects so verification signatures and worker views stay unchanged.
+const part_hand_wait_ticks_by_counters = new WeakMap<InserterCounters, ReadonlyMap<string, number>>();
+
+export function rememberPartHandWaitTicks(counters: InserterCounters, by_inserter: ReadonlyMap<string, number>): void {
+    part_hand_wait_ticks_by_counters.set(counters, by_inserter);
+}
+
+export function partHandWaitTicksOf(counters: InserterCounters): ReadonlyMap<string, number> | undefined {
+    return part_hand_wait_ticks_by_counters.get(counters);
+}
+
 /** The counters a minute of inserters counted with their wake-ups */
 export function countersOfTallies(counted: readonly CountedInserter[], tallies: readonly InserterTally[], wake_ups: WakeUps, copies: number): InserterCounters {
     const woken = new Map(wake_ups.inserters.map(it => [it.inserter_id, it]));
     const tallied = new Map(tallies.map(it => [it.inserter_id, it]));
     const ticks = wake_ups.ticks;
     const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const part_hand_waits = new Map<string, number>();
     const inserters: InserterCount[] = counted.flatMap(inserter => {
         const tally = tallied.get(inserter.inserter_id);
         const wakes = woken.get(inserter.inserter_id);
         if (tally === undefined || wakes === undefined) {
             return [];
         }
+        part_hand_waits.set(
+            inserter.inserter_id,
+            tally.part_hand_wait_ticks === undefined ? Number.NaN : perMinute(tally.part_hand_wait_ticks),
+        );
         return [{
             inserter_id: inserter.inserter_id,
             pickup_kind: inserter.pickup_kind,
@@ -372,7 +386,6 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
             working_ticks_per_minute: perMinute(tally.working),
             waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(tally.waiting_for_items) },
             waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(tally.waiting_for_space) },
-            part_hand_wait_ticks_per_minute: tally.part_hand_wait_ticks === undefined ? Number.NaN : perMinute(tally.part_hand_wait_ticks),
             grabs_per_minute: perMinute(tally.grabs),
             swings_per_minute: perMinute(tally.swings),
             part_hand_swings_per_minute: perMinute(tally.part_hand_swings),
@@ -386,7 +399,9 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
         }];
     });
     const wired = inserters.filter(it => it.network_width === null).length;
-    return { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
+    const result: InserterCounters = { ticks, wired_inserters: wired, unwired_inserters: inserters.length - wired, copies, deciders: null, inserters };
+    rememberPartHandWaitTicks(result, part_hand_waits);
+    return result;
 }
 
 /**
@@ -436,9 +451,12 @@ export function withNetwork(counters: InserterCounters, blueprint: FactorioBluep
             widest.set(id, Math.max(widest.get(id) ?? 0, named.inserters!.length));
         }
     }
-    return {
+    const filled: InserterCounters = {
         ...counters,
         deciders,
         inserters: counters.inserters.map(it => it.network_width === null ? { ...it, network_width: (widest.get(it.inserter_id) ?? 0) * counters.copies } : it),
     };
+    const waits = partHandWaitTicksOf(counters);
+    if (waits !== undefined) rememberPartHandWaitTicks(filled, waits);
+    return filled;
 }

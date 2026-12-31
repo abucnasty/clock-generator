@@ -1,4 +1,5 @@
 import { compareBy } from "../../../common/compare-by";
+import { exactSum } from "../../../common/exact-sum";
 import type { ClockRanking } from "../verification/eligibility";
 import {
     compareListed,
@@ -251,13 +252,11 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
             });
         }
     }
-    let total_ns = 0;
     const parts: PrismEstimatePart[] = PRISM_1_0_PRICES.map(rule => {
         const count = counts.priced[rule.id];
         const ns_per_tick = nsPerTickOf(count, rule.price_ns, rule.unit);
         const alternative_ns_per_tick = rule.alternative_price_ns === null
             ? null : nsPerTickOf(count, rule.alternative_price_ns, rule.unit);
-        total_ns += ns_per_tick;
         return {
             id: rule.id,
             label: rule.label,
@@ -270,6 +269,7 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
             borrowed: rule.borrowed || (rule.id === "output_wake_ups_assembling_machine" && borrowed_assembling_machine),
         };
     });
+    const total_ns = exactSum(parts.map(part => part.ns_per_tick));
     const unpriced: PrismUnpricedItem[] = PRISM_1_0_UNPRICED_ITEMS.map(rule => ({
         id: rule.id,
         label: rule.label,
@@ -321,15 +321,14 @@ function reversalAgainstRival(
 ): PrismPriceReversal | null {
     const lead_ns = rival.prism_estimate.ns_per_tick - pick.prism_estimate.ns_per_tick;
     const shifts: { readonly id: PrismDisputedPartId; readonly shift_ns: number }[] = [];
-    let total_shift = 0;
     for (const rule of DISPUTED_RULES) {
         const diff = partCountOf(pick.prism_estimate, rule.id) - partCountOf(rival.prism_estimate, rule.id);
         const shift_ns = nsPerTickOf(diff, rule.alternative_price_ns - rule.price_ns, rule.unit);
         if (shift_ns > PRICE_EPSILON) {
             shifts.push({ id: rule.id, shift_ns });
-            total_shift += shift_ns;
         }
     }
+    const total_shift = exactSum(shifts.map(entry => entry.shift_ns));
     const worst_case_lead_ns = lead_ns - total_shift;
     const tie_order = ordinary.compare(rival.ranking, pick.ranking).order;
     const rival_wins_tie = tie_order < 0 || (tie_order === 0 && rival.index < pick.index);
@@ -342,16 +341,22 @@ function reversalAgainstRival(
     const full_masks = 1 << count;
     const minimal_parts = new Set<PrismDisputedPartId>();
     for (let mask = 1; mask < full_masks; mask++) {
-        let sum = 0;
+        const subset: number[] = [];
         for (let bit = 0; bit < count; bit++) {
-            if ((mask & (1 << bit)) !== 0) sum += shifts[bit].shift_ns;
+            if ((mask & (1 << bit)) !== 0) subset.push(shifts[bit].shift_ns);
         }
-        if (!turns(sum)) continue;
+        if (!turns(exactSum(subset))) continue;
         let minimal = true;
         for (let bit = 0; bit < count; bit++) {
-            if ((mask & (1 << bit)) !== 0 && turns(sum - shifts[bit].shift_ns)) {
-                minimal = false;
-                break;
+            if ((mask & (1 << bit)) !== 0) {
+                const without: number[] = [];
+                for (let other = 0; other < count; other++) {
+                    if (other !== bit && (mask & (1 << other)) !== 0) without.push(shifts[other].shift_ns);
+                }
+                if (turns(exactSum(without))) {
+                    minimal = false;
+                    break;
+                }
             }
         }
         if (minimal) {
