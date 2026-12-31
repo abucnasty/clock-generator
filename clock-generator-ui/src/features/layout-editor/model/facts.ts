@@ -120,6 +120,10 @@ export interface BuildFacts {
     stated_map: ReadonlyMap<string, StatedValue>;
     /** Belt line `first` piece entity number for each belt tile entity number. */
     belt_line_of: ReadonlyMap<number, number>;
+    /** Researched hand size of each inserter prototype present in the last read. */
+    inserter_hands: ReadonlyMap<string, number>;
+    /** Prototype name read for each entity number in the last read, used to ignore stale rows/stated values when a number is reused or type changes. */
+    read_entity_type_of: ReadonlyMap<number, string>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -242,6 +246,13 @@ function formRowsOf(part: {
     };
 }
 
+/** Map from entity number to prototype name in the last read (whole build when a section is chosen). */
+export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<number, string> {
+    if (read === null) return new Map();
+    const entities = read.build.whole?.entities ?? read.build.entities;
+    return new Map(entities.map(({ entity_number, name }) => [entity_number, name]));
+}
+
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
@@ -278,6 +289,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     })();
     const stated_map = buildStatedMap(read?.stated ?? []);
     const belt_line_of = new Map((read?.belt_tiles ?? []).map(({ entity_number, line }) => [entity_number, line]));
+    const inserter_hands = new Map(Object.entries(read?.inserter_hands ?? {}));
+    const read_entity_type_of = readEntityTypeMapOf(read);
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
         belts: read.build.belts,
@@ -322,6 +335,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         held_back_rows,
         stated_map,
         belt_line_of,
+        inserter_hands,
+        read_entity_type_of,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({
@@ -335,7 +350,11 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             : { sections: selection.parts, entities: entitiesOfUnits(selection.units), lanes: selection.lanes, ...(selection.product !== undefined && { product: selection.product }) },
         reaches: new Map(beacons.map(({ entity_number, reaches }) => [entity_number, reaches])),
         reached_by,
-        speedPartsOf: ({ kind, id }) => speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null,
+        speedPartsOf: ({ entity_number, prototype, kind, id }) => {
+            const prev = read_entity_type_of.get(entity_number);
+            if (prev !== undefined && prev !== prototype) return null;
+            return speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null;
+        },
     };
 }
 

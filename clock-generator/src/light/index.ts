@@ -10,7 +10,7 @@
  */
 
 export { RESEARCH_TEMPLATES, researchTemplateOf, type ResearchTemplateId } from "../import/research-templates";
-export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, laneStack, researchedHand } from "../config/research-values";
+export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, countsInserterHandOverride, laneStack, researchedHand } from "../config/research-values";
 export { sharedRoomOf } from "../config/shared-room";
 export { ChestType, chestName } from "../common/entity-types";
 export { entityLabel, type LabelKind } from "../common/entity-label";

@@ -1,9 +1,10 @@
 import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type InserterFormData, type MachineFormData } from '@/utils/configForm/formData';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
-import type { ItemRef, RecipeRef, StatedOfEntity } from 'clock-generator/light';
+import { countsInserterHandOverride, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import { contractFieldOf, type LaneField, type LaneNumber } from './belts';
 import type { EditorEntity } from './entities';
 import type { BuildFacts } from './facts';
+import { isAutoEnableRule } from './overrides';
 
 /** Whether a stated value was used, ignored as unused, waiting on an open question/conflict, or not yet read. */
 export type FieldState = 'used' | 'unused' | 'waiting' | null;
@@ -13,7 +14,7 @@ export type ResolvedCalculated<Value> = { kind: 'calculated'; value: Value | nul
 
 /** Resolved state of one field on an entity or belt lane, combining live statements with the last read. */
 export interface ResolvedFieldValue<Value> {
-    /** Effective value that counts: stated value when stated, else row value (chosen, held back, or whole build). */
+    /** Effective value that counts: stated value when stated, else row value (chosen, held back, or whole build). For `override_stack_size`, positive stated values are capped by researched capacity and values <= 0 yield the calculated hand, while the original statement remains on `entity.stated.override_stack_size`. */
     value: Value | null;
     /** Calculated value from `read.stated` (when present in the last read) or from the row (otherwise). */
     calculated: ResolvedCalculated<Value>;
@@ -67,8 +68,14 @@ export type ResolvedBeltField = 'flow_direction';
 export type ResolvedLaneField = LaneField;
 export type ResolvedField = ResolvedEntityField | ResolvedBeltField | ResolvedLaneField;
 
-type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'>;
-type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'>;
+type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial<Pick<BuildFacts, 'read_entity_type_of' | 'inserter_hands'>>;
+type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'read_entity_type_of' | 'inserter_hands'>>;
+
+/** True when the last read had a different entity prototype at this entity number (reused highest number or type change). */
+const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
+    const prev = facts.read_entity_type_of?.get(entity.entity_number);
+    return prev !== undefined && prev !== entity.prototype;
+};
 
 /** O(1) lookup of an entity's whole-build row when a chosen section omits it from `entity.row`. */
 function wholeRowOf<Entity extends EditorEntity>(entity: Entity, whole_row_index: BuildFacts['whole_row_index']): Entity['row'] {
@@ -94,8 +101,9 @@ function heldBackRowOf<Entity extends EditorEntity>(entity: Entity, held_back_ro
     }
 }
 
-/** O(1) row lookup: chosen section row, then held-back row, then whole-build row. */
+/** O(1) row lookup: chosen section row, then held-back row, then whole-build row. Returns null if the last read had a different type at this number. */
 export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts): Entity['row'] {
+    if (hasStaleReadType(entity, facts)) return null;
     if (entity.row !== null) return entity.row;
     return (heldBackRowOf(entity, facts.held_back_rows) ?? wholeRowOf(entity, facts.whole_row_index)) as Entity['row'];
 }
@@ -112,8 +120,15 @@ const NONE_CALCULATED: ResolvedCalculated<never> = { kind: 'none' };
 type RowLookupResult<Value> = { found: false } | { found: true; value: Value | null };
 
 function entityRowValueOf(entity: EditorEntity, facts: RowFacts, field: ResolvedEntityField): RowLookupResult<unknown> {
+    if (hasStaleReadType(entity, facts)) return { found: false };
     const row = entityRowOf(entity, facts);
-    if (row === null) return { found: false };
+    if (row === null) {
+        if (entity.kind === 'inserter' && field === 'override_stack_size') {
+            const hand = facts.inserter_hands?.get(entity.prototype);
+            return hand !== undefined ? { found: true, value: hand } : { found: false };
+        }
+        return { found: false };
+    }
     switch (entity.kind) {
         case 'machine': {
             const machine = row as MachineFormData;
@@ -198,8 +213,13 @@ function combine<Value>(
     const row_value = row_result.found ? row_result.value as Value | null : null;
     const effectiveOf = (stated: Value | undefined, calculated: ResolvedCalculated<Value>): Value | null => {
         if (stated === undefined) return null;
-        if (cap_with_calculated && typeof stated === 'number' && calculated.kind === 'calculated' && typeof calculated.value === 'number') {
-            return Math.min(stated, calculated.value) as Value;
+        if (cap_with_calculated && typeof stated === 'number') {
+            if (!countsInserterHandOverride(stated)) {
+                return calculated.kind === 'calculated' ? calculated.value : row_value;
+            }
+            if (calculated.kind === 'calculated' && typeof calculated.value === 'number') {
+                return Math.min(stated, calculated.value) as Value;
+            }
         }
         return stated;
     };
@@ -222,7 +242,7 @@ function combine<Value>(
 
 function statedEntityValueOf(entity: EditorEntity, field: ResolvedEntityField): unknown {
     const raw = (entity.stated as Partial<Record<string, unknown>>)[field];
-    if (field === 'enable_control' && raw !== undefined && (raw as EnableControlOverrideConfig).mode === 'AUTO') {
+    if (field === 'enable_control' && raw !== undefined && isAutoEnableRule(raw)) {
         return undefined;
     }
     return raw;
@@ -276,9 +296,14 @@ export function resolvedFieldOf(
     const entity_field = field as ResolvedEntityField;
     const stated_value = statedEntityValueOf(entity, entity_field);
     const is_stated = stated_value !== undefined;
-    const entry = facts.stated_map.get(entityStatedKey(entity.entity_number, entity_field));
-    const row_result = entityRowValueOf(entity, facts, entity_field);
-    return combine(is_stated, stated_value, entry, row_result, entity_field === 'override_stack_size');
+    const stale_type = hasStaleReadType(entity, facts);
+    const entry = stale_type ? undefined : facts.stated_map.get(entityStatedKey(entity.entity_number, entity_field));
+    const row_result = stale_type ? { found: false as const } : entityRowValueOf(entity, facts, entity_field);
+    // Ground inserters have `calculated: none` in `read.stated` while `read.inserter_hands` still knows their researched hand by type.
+    const effective_entry = entity_field === 'override_stack_size' && entry !== undefined && entry.calculated.kind === 'none' && row_result.found
+        ? { ...entry, calculated: { kind: 'calculated' as const, value: row_result.value } }
+        : entry;
+    return combine(is_stated, stated_value, effective_entry, row_result, entity_field === 'override_stack_size');
 }
 
 /** Convenience helper extracting a nullable calculated value (returning `null` for `kind: 'none'`). */

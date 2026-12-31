@@ -20,18 +20,13 @@ import { useWarnings } from './useWarnings';
 
 const CHIP = { px: 1, minHeight: 26, borderRadius: 1, bgcolor: 'var(--studio-panel)', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 } as const;
 
-/** Active overrides for an entity, excluding a stored `AUTO` enable rule which is equivalent to unset. */
-const activeOverridesOf = (entity: EditorEntity, crafting_machines: Parameters<typeof overridesOf>[1]) =>
-    overridesOf(entity, crafting_machines).filter(({ name }) =>
-        !(name === 'enable_control' && (entity.kind === 'inserter' || entity.kind === 'drill') && entity.stated.enable_control?.mode === 'AUTO'));
-
 /** The number of values set in place of calculated ones, with the way to the field of each */
 function OverrideCount({ entity }: { entity: EditorEntity }) {
     const { openTab } = useEditor();
     const crafting_machines = useCraftingMachines();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [wanted, setWanted] = useState<string | null>(null);
-    const overrides = activeOverridesOf(entity, crafting_machines);
+    const overrides = overridesOf(entity, crafting_machines);
     if (overrides.length === 0) return null;
     return <>
         <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
@@ -95,7 +90,7 @@ function MultiOverrideCount({ entities }: { entities: readonly EditorEntity[] })
     const by_name = new Map<string, { name: ReturnType<typeof overridesOf>[number]['name']; label: string; tab: string; count: number }>();
     let total = 0;
     for (const entity of entities) {
-        for (const info of activeOverridesOf(entity, crafting_machines)) {
+        for (const info of overridesOf(entity, crafting_machines)) {
             total += 1;
             const prev = by_name.get(info.name);
             by_name.set(info.name, { ...info, count: (prev?.count ?? 0) + 1 });

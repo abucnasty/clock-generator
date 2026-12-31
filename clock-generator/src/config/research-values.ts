@@ -11,6 +11,10 @@ export function researchedHand(base: number, bulk: boolean, bonuses: InserterRes
     return 1 + base + (bulk ? bonuses.bulk_inserter_capacity_bonus : bonuses.inserter_stack_size_bonus);
 }
 
+/** True when a stored inserter `override_stack_size` counts in the engine (values <= 0 are ignored). */
+export const countsInserterHandOverride = (value: number | undefined): value is number =>
+    value !== undefined && value > 0;
+
 /** The largest belt stack the game supports */
 export const MAX_BELT_STACK_SIZE = 4;
 

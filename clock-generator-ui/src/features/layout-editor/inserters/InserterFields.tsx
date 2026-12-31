@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { EnableControlMode, type ItemRef } from 'clock-generator/light';
+import { countsInserterHandOverride, EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { EnableControlModal } from '@/components/fields/EnableControlModal';
 import { InserterKindFields } from '@/components/fields/InserterKindFields';
@@ -253,7 +253,10 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
     const shared_calc = sharedValue(entities, (_, index) => calculated_values[index]);
     const calculated = shared_calc.kind === 'same' ? shared_calc.value : null;
 
-    const shown_values = entities.map((entity, index) => entity.stated.override_stack_size ?? calculated_values[index]);
+    const shown_values = entities.map((entity, index) => {
+        const stated = entity.stated.override_stack_size;
+        return countsInserterHandOverride(stated) ? stated : resolved_hands[index].value;
+    });
     const shared_shown = sharedValue(entities, (_, index) => shown_values[index]);
     const common_shown = shared_shown.kind === 'same' ? shared_shown.value : null;
     const is_mixed = shared_shown.kind === 'mixed';
@@ -261,7 +264,7 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
     const capped = entities.flatMap((entity, index) => {
         const stated = entity.stated.override_stack_size;
         const actual = resolved_hands[index].value;
-        return stated !== undefined && actual !== null && actual < stated ? [actual] : [];
+        return countsInserterHandOverride(stated) && actual !== null && actual < stated ? [actual] : [];
     });
     const capped_values = [...new Set(capped)].sort((a, b) => a - b);
 

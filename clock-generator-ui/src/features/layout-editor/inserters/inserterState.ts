@@ -1,4 +1,4 @@
-import { editInOneStep, EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
+import { editInOneStep, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editableRule } from '@/utils/enableControlDraft';
@@ -7,6 +7,7 @@ import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { isAutoEnableRule } from '../model/overrides';
 import { entityRowOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 
@@ -20,7 +21,7 @@ export const MAX_INSERTER_FILTERS = 5;
 /** The active enable rule override on an inserter; `undefined` when unset or stored as `AUTO`. */
 export function effectiveRuleOf(entity: InserterEntity): EnableControlOverride | undefined {
     const rule = entity.stated.enable_control;
-    return rule === undefined || rule.mode === EnableControlMode.AUTO ? undefined : rule;
+    return rule === undefined || isAutoEnableRule(rule) ? undefined : rule;
 }
 
 /** True when the inserter has a non-Auto enable rule override. */

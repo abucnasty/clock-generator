@@ -47,8 +47,8 @@ type Rows = Pick<ConfigFormData, 'machines' | 'inserters' | 'belts' | 'chests' |
 /** The last entity made of each record. An edit and a read leave most records as they were, and their entities stay the same object. */
 const made = new WeakMap<StatedRecord, EditorEntity>();
 
-/** Every entity of the build, in its order, with its number and its row */
-export function editorEntitiesOf(build: LayoutBuild, rows: Rows): EditorEntity[] {
+/** Every entity of the build, in its order, with its number and its row (omitting stale rows when a number is reused or prototype changed). */
+export function editorEntitiesOf(build: LayoutBuild, rows: Rows, read_entity_type_of?: ReadonlyMap<number, string>): EditorEntity[] {
     const tables = { machines: rows.machines, drills: rows.drills?.configs ?? [], inserters: rows.inserters, belts: rows.belts, chests: rows.chests };
     const by_id = new Map(Object.entries(tables).map(([list, entries]) => [list, new Map<number, unknown>(entries.map(row => [row.id, row]))]));
     return recordsIn(build).map(record => {
@@ -57,7 +57,9 @@ export function editorEntitiesOf(build: LayoutBuild, rows: Rows): EditorEntity[]
         const kind = settingsKindOf(prototype);
         const list = LIST_OF[kind];
         const id = list === undefined ? null : number ?? null;
-        const row = id === null ? null : by_id.get(list!)?.get(id) ?? null;
+        const prev_type = read_entity_type_of?.get(entity_number);
+        const stale_type = prev_type !== undefined && prev_type !== prototype;
+        const row = id === null || stale_type ? null : by_id.get(list!)?.get(id) ?? null;
         if (before !== undefined && before.row === row) return before;
         const entity = {
             entity_number, key: entityKey(entity_number), kind, prototype, ...(quality !== undefined && { quality }), placed: placedOf(record), id, row,

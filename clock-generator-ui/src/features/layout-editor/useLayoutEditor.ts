@@ -15,7 +15,7 @@ import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
-import { useBuildFacts } from './model/facts';
+import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
 import { entityRowOf, resolvedFieldOf } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
@@ -67,7 +67,8 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const edit_data = useEditData();
     const read = useLastRead(layout.read);
     const { machines, inserters, belts, chests, drills } = rows;
-    const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
+    const read_entity_type_of = useMemo(() => readEntityTypeMapOf(read), [read]);
+    const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
     const facts = useBuildFacts(build, read, layout.read);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
@@ -78,7 +79,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const input = entitySceneInputOf({ build, read, rates, crafting_machines });
         // Overlay register numbers, resolved values, and active override marks from the single model function (O(1) per entity).
         const details = new Map(entities.map(entity => {
-            const base = input.details.get(entity.entity_number);
+            const { speed: _base_speed, productivity: _base_prod, hand: _base_hand, ...base } = input.details.get(entity.entity_number) ?? {};
+            void _base_speed;
+            void _base_prod;
+            void _base_hand;
             const active = overridesOf(entity, crafting_machines);
             const overridden = active.map(({ name }) =>
                 name === 'crafting_speed' ? 'speed' as const
@@ -102,7 +106,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
                 ...(speed_val !== undefined && { speed: speed_val }),
                 ...(prod_val !== undefined && { productivity: prod_val }),
                 ...(hand_val !== undefined && { hand: hand_val }),
-                ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base?.overridden !== undefined ? { overridden: undefined } : {}),
+                ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base.overridden !== undefined ? { overridden: undefined } : {}),
             }];
         }));
         return entitySceneOf({ ...input, details });

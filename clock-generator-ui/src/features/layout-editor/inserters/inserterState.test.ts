@@ -60,6 +60,8 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     held_back_rows: null,
     stated_map: new Map(),
     belt_line_of: new Map(),
+    inserter_hands: new Map(),
+    read_entity_type_of: new Map(),
     unused: [],
     groups: [],
     sections: [],

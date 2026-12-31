@@ -1102,8 +1102,14 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     expect(sceneItemOf(machine.entity_number)?.speed).toBe(calc_speed);
     expect((inSettings().getByLabelText(/^Crafting speed/) as HTMLInputElement).value).toBe(String(calc_speed));
     await clickView('List');
-    const machineRowText = () => document.querySelector(`[data-register-row], table tbody tr`)?.textContent ?? '';
-    expect(machineRowText()).toContain(`${calc_speed}`);
+    const machineSpeedCell = () => {
+        const table = screen.getByRole('table', { name: 'Machines' });
+        const headers = [...table.querySelectorAll('thead th')].map(th => th.textContent?.trim() ?? '');
+        const speed_index = headers.indexOf('Speed');
+        expect(speed_index).toBeGreaterThanOrEqual(0);
+        return table.querySelectorAll('tbody tr')[0].querySelectorAll('th, td')[speed_index]!;
+    };
+    expect(machineSpeedCell().textContent).toContain(`${calc_speed}`);
     await clickView('Layout');
 
     // 2. With machine override: picture, List, settings agree
@@ -1114,7 +1120,7 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     expect(sceneItemOf(machine.entity_number)?.overridden).toContain('speed');
     expect((inSettings().getByLabelText(/^Crafting speed/) as HTMLInputElement).value).toBe('9.5');
     await clickView('List');
-    expect(document.querySelector('[data-override-value]')?.getAttribute('aria-label')).toContain('Override 9.5×');
+    expect(within(machineSpeedCell() as HTMLElement).getByLabelText(/^Crafting speed · Calculated .* · Override 9\.5×$/)).toBeTruthy();
     await clickView('Layout');
 
     // 3. Hand size: capped override (20) shows effective cap on picture & List and "Counts as <cap>" in settings;
@@ -1180,4 +1186,137 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     expect(within(ground_enable).getByRole('button', { name: 'Reset' })).toBeTruthy();
     expect(ground_enable.textContent).not.toContain('Reset to Auto');
     expect(ground_enable.textContent).not.toContain('calculated Auto');
+});
+
+it('shows calculated hand for stored override_stack_size 0, keeps ground bulk inserter hand, ignores AUTO enable rules, and drops stale data on reused numbers or failed reads', async () => {
+    const build = cableBuild();
+    const now = await openBuild(build);
+    const sceneItemOf = (entity_number: number) => {
+        const item = now().scene.items.find(it => it.key === `entity:${entity_number}`);
+        if (item === undefined) return undefined;
+        return {
+            speed: item.kind === 'box' ? item.box.speed : undefined,
+            productivity: item.kind === 'box' ? item.box.productivity : undefined,
+            hand: item.kind === 'inserter' ? item.inserter.hand : undefined,
+            overridden: item.overridden,
+        };
+    };
+
+    // (1) Stored override_stack_size: 0 on a stack inserter (capacity 16) shows 16 everywhere, not capped, and is removable
+    await act(async () => {
+        now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 35.5, y: 35.5 }, direction: 0 }]));
+    });
+    const stack_num = Math.max(...now().entities.map(e => e.entity_number));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().edit(setValues([stack_num], { override_stack_size: 0 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([stack_num]); });
+    expect(sceneItemOf(stack_num)?.hand).toBe(16);
+    expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('16');
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(/^Hand size · Calculated 16 · Override 16$/)).toBeTruthy();
+    await clickView('Layout');
+    await act(async () => { now().select([stack_num]); });
+    await click(within(document.getElementById('layout-override-override_stack_size')!).getByRole('button', { name: 'Reset to 16' }));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(inserterOf(now(), stack_num).stated.override_stack_size).toBeUndefined();
+
+    // (2) Ground bulk inserter (capacity 12) keeps 12 and Reset to 12; selected with a routed bulk inserter shows 12 (not Different values)
+    const routed_bulk = now().entities.find(e => e.kind === 'inserter' && e.row !== null && e.prototype === 'bulk-inserter');
+    await act(async () => {
+        now().edit(placeEntities([{ name: 'bulk-inserter', position: { x: 42.5, y: 42.5 }, direction: 0 }]));
+    });
+    const ground_bulk = Math.max(...now().entities.map(e => e.entity_number));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([ground_bulk]); });
+    expect(sceneItemOf(ground_bulk)?.hand).toBe(12);
+    expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('12');
+    expect(document.getElementById('layout-settings')?.textContent).not.toContain('Unavailable');
+    await act(async () => { now().edit(setValues([ground_bulk], { override_stack_size: 4 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(within(document.getElementById('layout-override-override_stack_size')!).getByRole('button', { name: 'Reset to 12' })).toBeTruthy();
+    await click(within(document.getElementById('layout-override-override_stack_size')!).getByRole('button', { name: 'Reset to 12' }));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    if (routed_bulk !== undefined) {
+        await act(async () => { now().select([ground_bulk, routed_bulk.entity_number]); });
+        expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('12');
+        expect(document.getElementById('layout-settings')?.textContent).not.toContain('Different values');
+    }
+
+    // (3) Stored enable_control: { mode: 'AUTO' } is no override anywhere (picture, header, register, List)
+    const live_ins = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
+    await act(async () => {
+        now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.AUTO } }));
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(live_ins.entity_number)?.overridden ?? []).toHaveLength(0);
+    await act(async () => { now().select([live_ins.entity_number]); });
+    expect(document.getElementById('layout-override-enable_control')?.hasAttribute('data-override')).toBe(false);
+    expect(document.getElementById('layout-settings')?.textContent).not.toMatch(/\b1 override\b/);
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    expect(within(screen.getByRole('table', { name: 'Inserters' })).queryByLabelText(/^Enabled ·.*Override/)).toBeNull();
+    await clickView('Layout');
+
+    // (4) Reused highest entity number (delete stack inserter with override 2, place basic inserter while read is held back)
+    //     drops stale 16 immediately; same when read fails; and same on machine prototype change.
+    await act(async () => {
+        now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 46.5, y: 46.5 }, direction: 0 }]));
+    });
+    const highest = Math.max(...now().entities.map(e => e.entity_number));
+    await act(async () => { now().edit(setValues([highest], { override_stack_size: 2 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    const prevBefore = beforeRead;
+    let release!: () => void;
+    const held_gate = new Promise<void>(resolve => { release = resolve; });
+    beforeRead = async () => { await held_gate; };
+    try {
+        await act(async () => {
+            now().edit(editInOneStep([
+                removeEntities([highest]),
+                placeEntities([{ name: 'inserter', position: { x: 46.5, y: 46.5 }, direction: 0 }]),
+            ]));
+        });
+        const replaced_num = Math.max(...now().entities.map(e => e.entity_number));
+        expect(replaced_num).toBe(highest);
+        await act(async () => { now().select([replaced_num]); });
+        expect(sceneItemOf(replaced_num)?.hand).toBeUndefined();
+        expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('');
+        // Also check machine prototype change while read is held back drops stale speed & productivity
+        const machine = now().entities.find(e => e.kind === 'machine' && e.row !== null && e.prototype !== 'assembling-machine-1')!;
+        await act(async () => { now().edit(setValues([machine.entity_number], { name: 'assembling-machine-1' })); });
+        await act(async () => { now().select([machine.entity_number]); });
+        expect(sceneItemOf(machine.entity_number)?.speed).toBeUndefined();
+        expect(sceneItemOf(machine.entity_number)?.productivity).toBeUndefined();
+        expect(machine.row).not.toBeNull();
+        expect(now().entityOf(machine.entity_number)?.row).toBeNull();
+    } finally {
+        release();
+        beforeRead = prevBefore;
+    }
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Failed read after replacing highest entity number keeps stale values cleared
+    const prevWorker = worker;
+    worker = async request => request.type === 'query' && request.query.kind === 'layout-read'
+        ? { type: 'error', requestId: request.requestId, message: 'read failed in test' }
+        : prevWorker(request);
+    try {
+        const fail_num = Math.max(...now().entities.map(e => e.entity_number));
+        await act(async () => {
+            now().edit(editInOneStep([
+                removeEntities([fail_num]),
+                placeEntities([{ name: 'stack-inserter', position: { x: 46.5, y: 46.5 }, direction: 0 }]),
+            ]));
+        });
+        await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+        await act(async () => { now().select([fail_num]); });
+        expect(sceneItemOf(fail_num)?.hand).toBeUndefined();
+        expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('');
+    } finally {
+        worker = prevWorker;
+    }
 });

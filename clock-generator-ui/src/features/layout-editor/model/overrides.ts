@@ -21,8 +21,15 @@ const OVERRIDES: Readonly<Partial<Record<SettingsKind, readonly OverrideInfo[]>>
     chest: [PRODUCTIVITY, SPEED],
 };
 
-/** The value that the user set, `undefined` where the calculated one counts */
-export const overrideValueOf = ({ stated }: EditorEntity, name: OverrideName): unknown => (stated as Partial<Record<OverrideName, unknown>>)[name];
+/** True when a stored enable-control value is the default `AUTO` mode (not an override). */
+export const isAutoEnableRule = (value: unknown): boolean =>
+    typeof value === 'object' && value !== null && (value as { mode?: unknown }).mode === 'AUTO';
+
+/** The value that the user set, `undefined` where the calculated one counts (`AUTO` enable rules are not overrides). */
+export const overrideValueOf = ({ stated }: EditorEntity, name: OverrideName): unknown => {
+    const value = (stated as Partial<Record<OverrideName, unknown>>)[name];
+    return name === 'enable_control' && isAutoEnableRule(value) ? undefined : value;
+};
 
 /** Whether a stated override actually affects this entity's prototype (energy consumption only affects modelled burners). */
 const appliesTo = (entity: EditorEntity, name: OverrideName, crafting_machines?: CraftingMachineData): boolean => {

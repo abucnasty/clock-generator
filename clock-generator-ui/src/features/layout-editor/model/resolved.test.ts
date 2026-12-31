@@ -21,6 +21,7 @@ import { editorEntitiesOf, type EditorEntity } from './entities';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
 import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
 import { overridesOf } from './overrides';
+import { stateEdit } from './statements';
 
 const factorio_data = JSON.parse(dataJson) as FactorioData;
 const { edit_data, inputs } = cableLayout(engine);
@@ -445,5 +446,60 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(drill.row).toBeNull();
         expect(resolvedFieldOf(drill, moved_drill.facts, 'enable_control').calculated).toEqual({ kind: 'none' });
         expect(overridesOf(drill).map(o => o.name)).toContain('enable_control');
+    });
+
+    it('treats override_stack_size 0 as the calculated hand, exposes ground inserter hands by type, ignores AUTO rules, and rejects stale entity types', () => {
+        // (1) override_stack_size: 0 on stack inserter (capacity 16) -> effective 16, calculated 16, still removable
+        const zero_hand = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+            setValues([setup.inserter_on_assembler], { override_stack_size: 0 }),
+        ));
+        const stack_ins = zero_hand.entities.find(e => e.entity_number === setup.inserter_on_assembler)!;
+        expect(resolvedFieldOf(stack_ins, zero_hand.facts, 'override_stack_size')).toEqual({
+            is_stated: true,
+            value: 16,
+            calculated: { kind: 'calculated', value: 16 },
+            state: 'used',
+        });
+        expect(overridesOf(stack_ins).map(o => o.name)).toContain('override_stack_size');
+
+        // (2) Ground bulk inserter (no row) gets researched hand 12 from read.inserter_hands
+        const with_ground_bulk = readOf(applyEdits(
+            setup.base,
+            placeEntities([at('bulk-inserter', 90.5, 90.5, { direction: 0 })]),
+        ));
+        const bulk = with_ground_bulk.entities.find(e => e.prototype === 'bulk-inserter')!;
+        expect(bulk.row).toBeNull();
+        expect(with_ground_bulk.facts.inserter_hands.get('bulk-inserter')).toBe(12);
+        expect(resolvedFieldOf(bulk, with_ground_bulk.facts, 'override_stack_size')).toEqual({
+            is_stated: false,
+            value: 12,
+            calculated: { kind: 'calculated', value: 12 },
+            state: null,
+        });
+
+        // (3) Stored enable_control: { mode: 'AUTO' } is no override anywhere
+        const auto_rule = readOf(applyEdits(
+            setup.base,
+            setEntityAdditions([setup.inserter_on_assembler], { enable_control: { mode: EnableControlMode.AUTO } }),
+        ));
+        const auto_ins = auto_rule.entities.find(e => e.entity_number === setup.inserter_on_assembler)!;
+        expect(overridesOf(auto_ins)).toEqual([]);
+        expect(resolvedFieldOf(auto_ins, auto_rule.facts, 'enable_control').is_stated).toBe(false);
+
+        // (4) Reused highest entity number / changed type drops stale row and stated entry
+        const changed_machine = applyEdits(zero_hand.build, stateEdit([setup.assembler], { prototype: 'assembling-machine-1' }));
+        const stale_form = layoutForm(changed_machine, zero_hand.read);
+        const stale_entities = editorEntitiesOf(changed_machine, stale_form, zero_hand.facts.read_entity_type_of);
+        const stale_machine = stale_entities.find(e => e.entity_number === setup.assembler)!;
+        expect(stale_machine.row).toBeNull();
+        expect(resolvedFieldOf(stale_machine, zero_hand.facts, 'crafting_speed')).toEqual({
+            is_stated: false,
+            value: null,
+            calculated: { kind: 'none' },
+            state: null,
+        });
     });
 });

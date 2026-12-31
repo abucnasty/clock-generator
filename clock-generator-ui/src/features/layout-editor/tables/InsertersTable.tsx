@@ -82,10 +82,11 @@ export function InsertersTable() {
         { key: 'items', header: 'Items', cell: ({ row }) => row === null ? '—' : <Moved row={row} /> },
         { key: 'to', header: 'To', cell: ({ row }) => row === null ? '—' : <EndOf end={row.sink} /> },
         { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
-            if (inserter.row === null) return '—';
             const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
             const calc = calculatedValueOf(resolved);
-            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={resolved.value === null ? handText(inserter.row) : String(resolved.value)} calculated={textOr(calc ?? undefined, String)} />;
+            if (inserter.row === null && resolved.value === null) return '—';
+            const shown = resolved.value === null ? (inserter.row ? handText(inserter.row) : '—') : String(resolved.value);
+            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={shown} calculated={textOr(calc ?? undefined, String)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: inserter => {
             if (inserter.row === null) return '—';

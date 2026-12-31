@@ -13,6 +13,7 @@ import type { Refusal } from "../entities/record/refusal";
 import { byNumber, DRILL_TYPES } from "../import/assemble-data";
 import type { ImportBuild, ImportInputs, ImportProblem, ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
+import { inserterResearchedHandOf } from "../import/stated-marks";
 import { contextOf, resolve } from "../resolve/resolve";
 import {
     missingOf,
@@ -43,6 +44,8 @@ interface LayoutReadExtras {
     loader_fed_chests?: number[];
     /** Requester chests taken from by a routed inserter with no active request, no incoming feed, and no requester blocker */
     unsupplied_requesters?: number[];
+    /** Researched hand size of each inserter prototype present in the build (same calculation as `applyResearch`). */
+    inserter_hands?: Record<string, number>;
     /** The records of the entities that the game data did not have when the build was saved and has now, each as its kind. The build is to store them, as `numbers`. */
     lifted?: EntityRecord[];
 }
@@ -178,6 +181,12 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             && record.circuit_set?.requests !== true
             && !hasCountedRequest(record))
         .map(record => record.entity_number);
+    const inserter_hands_by_type: Record<string, number> = {};
+    for (const record of records) {
+        if (record.kind !== "inserter" || Object.hasOwn(inserter_hands_by_type, record.prototype)) continue;
+        const hand = inserterResearchedHandOf(record.prototype, build_of_records.research.bonuses, data);
+        if (hand !== undefined) inserter_hands_by_type[record.prototype] = hand;
+    }
     const common = {
         kind: "read" as const,
         build,
@@ -186,6 +195,7 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         ...(loader_fed_chests.length > 0 && { loader_fed_chests }),
         ...(unsupplied_requesters.length > 0 && { unsupplied_requesters }),
+        ...(Object.keys(inserter_hands_by_type).length > 0 && { inserter_hands: inserter_hands_by_type }),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
