@@ -1160,6 +1160,12 @@ it('keeps what is in hand under a pointer that stands still, also when Follow or
     const { x, y, zoom } = now().picture()!.camera();
     await act(async () => { now().setCamera({ x: x + 90, y: y - 70, zoom: zoom / 2 }); });
     under();
+
+    // and it is gone once the pointer went to the bar above the picture
+    document.elementFromPoint = (_x, y) => y < 0 ? document.body : surface();
+    ghost = [];
+    await act(async () => { fireEvent.pointerOut(surface(), { clientX: at.clientX, clientY: -5, relatedTarget: document.body }); });
+    expect(ghost).toEqual([]);
 });
 
 it('takes with Q what is under a pointer that stands still, also once the picture shifted on the page or something lies over it', async () => {

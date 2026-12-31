@@ -33,8 +33,8 @@ export function watchPointer(element: HTMLElement, picture: PictureHandle): () =
     watched.set(picture, watch);
     const off = new AbortController();
     const { signal } = off;
-    // before the picture handles the same event
-    for (const event of ['pointerover', 'pointermove', 'pointerdown', 'pointerup'] as const) {
+    // before the picture handles the same event; `pointerout` has the place that the pointer went to
+    for (const event of ['pointerover', 'pointerout', 'pointermove', 'pointerdown', 'pointerup'] as const) {
         window.addEventListener(event, ({ clientX: x, clientY: y }) => { watch.place = { x, y }; }, { capture: true, signal });
     }
     document.documentElement.addEventListener('pointerleave', () => { watch.place = null; }, { signal });
