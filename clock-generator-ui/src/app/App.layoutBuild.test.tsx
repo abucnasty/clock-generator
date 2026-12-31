@@ -1459,3 +1459,57 @@ it('takes a belt with Q to draw another one like it, turns it both ways, and rev
     await click(button('Undo'));
     await waitFor(() => expect(now().entities).toHaveLength(count), SLOW);
 });
+
+it('opens an example in the Layout view with Undo, beside a touched form, and in the form as before', async () => {
+    const layout_example = cableBuild();
+    const form_example = withConfigFormat({
+        setpoint: { item: itemRef('copper-cable'), items_per_second: 4, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('copper-cable'), crafting_speed: 1.25, productivity: 0, prototype: 'assembling-machine-3' }],
+        inserters: [], belts: [], chests: [],
+    });
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'), items_per_second: 4,
+        copies: 1, machines: 1, inserters: 0, belts: 0, chests: 0,
+        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+    }];
+    const files: Record<string, string> = {
+        '/examples/index.json': JSON.stringify(manifest),
+        '/examples/copper-cable.json': JSON.stringify(form_example),
+        '/examples/copper-cable-layout.json': JSON.stringify(layout_example),
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
+
+    const openExample = async (mode: 'Form' | 'Layout view') => {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Try an example…'));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
+        await within(dialog).findByRole('button', { name: /Copper cable/ });
+        if (mode === 'Layout view') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+    };
+
+    // Untouched build: Layout example replaces it with Undo
+    await openPage();
+    const blank = saved();
+    await openExample('Layout view');
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(message()).toContain('Example loaded: Copper cable.');
+    expect(saved()).toEqual(layout_example);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    expect(saved()).toEqual(blank);
+
+    // Form mode opens the form build as before
+    await openExample('Form');
+    await waitFor(() => expect(message()).toContain('Example loaded: Copper cable.'), SLOW);
+    expect(editor()).toBeNull();
+    expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable'), items_per_second: 4, copies: 1 } });
+
+    // Touched form: Layout example opens beside it and leaves the form untouched
+    const before = { id: tabBuild(), text: localStorage.getItem(buildKey(tabBuild()))! };
+    await openExample('Layout view');
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).not.toBe(before.id);
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+    expect(saved()).toEqual(layout_example);
+});

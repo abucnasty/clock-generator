@@ -11,7 +11,7 @@ import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_R
 import { isBuildFile } from '@/utils/sidecarExport';
 import { INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
 import { targetToFill } from '@/utils/pasteTarget';
-import type { ExampleBuild } from '@/utils/exampleBuilds';
+import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
@@ -490,10 +490,11 @@ export function ConfigImportExport({
 
     const handleClosePasteDialog = retireEntry;
 
-    const handlePickExample = (example: ExampleBuild) => {
+    const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
         setExamplesOpen(false);
+        const file = exampleFile(example, mode);
         void openBuild(async () => {
-            const response = await fetch(`/examples/${example.file}`);
+            const response = await fetch(`/examples/${file}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.text();
         }, example);
@@ -723,7 +724,7 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} />}
+            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenLayout !== undefined} />}
             <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );
