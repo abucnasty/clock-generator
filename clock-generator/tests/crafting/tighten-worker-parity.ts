@@ -49,7 +49,10 @@ export function captureTightenSelectedInput<T>(run: () => T, onUntightened?: (un
     const taskSpy = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
         const task = originalTask(...args);
         if (task !== null) {
-            untightened = owners.get(args[0]!.tightenInput!);
+            const owner = owners.get(args[0]!.tightenInput!);
+            // a second tightening is of the same clock; the task of another clock is of the one that Coordinated Sources displaced
+            if (untightened !== undefined && owner?.id !== untightened.id) return task;
+            untightened = owner;
             input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
             if (untightened) onUntightened?.(untightened);
         }
