@@ -152,14 +152,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         }
     }, [has_anything, empty_text]);
 
-    if (!has_anything) {
-        if (empty_text === null) return null;
-        return <Box id={ELEMENT_IDS.layoutIssues} tabIndex={-1} data-layout-issues=""
-            onFocus={onPanelFocus} onBlur={onPanelBlur}
-            sx={{ p: 2, outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
-            <Typography variant="body2" color="textSecondary">{empty_text}</Typography>
-        </Box>;
-    }
+    if (!has_anything && empty_text === null) return null;
 
     const handleAnswer = (edit: LayoutEdit) => {
         editor.edit(edit);
@@ -173,7 +166,15 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
 
     return <Box id={ELEMENT_IDS.layoutIssues} component="section" tabIndex={-1} aria-label="Questions, problems and notes" data-layout-issues=""
         onFocus={onPanelFocus} onBlur={onPanelBlur}
-        sx={{ borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-panel)', outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' } }}>
+        sx={{
+            ...(has_anything && { borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-panel)' }),
+            outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' },
+        }}>
+        {!has_anything && <Box sx={{ p: 2 }}>
+            <Typography variant="body2" color="textSecondary">{empty_text}</Typography>
+        </Box>}
+
+        {has_anything && <>
         {updating && <Box role="status" data-layout-updating="" sx={{ px: 1.5, py: 0.75, borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-bar)' }}>
             <Typography variant="body2" color="textSecondary">Updating…</Typography>
         </Box>}
@@ -259,6 +260,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
                 </Box>}
             </>}
         </Box>}
+        </>}
     </Box>;
 }
 

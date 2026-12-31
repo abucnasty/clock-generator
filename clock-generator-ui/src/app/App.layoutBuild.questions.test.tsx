@@ -806,8 +806,8 @@ it('shows open question words or a link to the question inside entity settings',
     expect(within(settings).getAllByRole('button', { name: /Go to question/i }).length).toBeGreaterThan(0);
 });
 
-it('keeps focus visible and off body after answering Keep default on an output-end question', async () => {
-    const output_build = buildFromEntities([
+it('keeps focus visible and at the settled destination after answering questions in List and Layout', async () => {
+    const outputBuild = () => buildFromEntities([
         at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
         ...belts(20, 4, 1.5, -2.5),
         at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
@@ -817,23 +817,140 @@ it('keeps focus visible and off body after answering Keep default on an output-e
         at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
         at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
     ], itemRef('iron-gear-wheel'));
+    const twoQuestionBuild = () => buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
 
-    await openBuild(output_build);
+    // 1. Last question answered in List -> Issues: #layout-issues stays mounted and keeps focus at once and after the final read
+    await openBuild(outputBuild());
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(screen.getByRole('button', { name: /Issues \(\d+\)/ }));
     await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
-    const issues = issuesBox()!;
+    const list_issues = issuesBox()!;
     const rules = [...document.styleSheets].flatMap(sheet => {
         try { return [...sheet.cssRules].map(rule => rule.cssText); } catch { return []; }
     }).join('\n');
-    const cls = [...issues.classList].find(name => rules.includes(`.${name}:focus`));
+    const cls = [...list_issues.classList].find(name => rules.includes(`.${name}:focus`));
     expect(cls).toBeDefined();
     expect(rules).toMatch(new RegExp(`\\.${cls}:focus\\s*\\{[^}]*(?:outline:\\s*2px solid|outline-width:\\s*2px)`));
 
-    const keep_button = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
-    await act(async () => { keep_button.focus(); });
-    await click(keep_button);
-    await waitFor(() => expect(questionEl('output-end:')).toBeNull(), SLOW);
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body), SLOW);
-    expect(document.activeElement?.matches('#layout-issues, [data-route-diagram]')).toBe(true);
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const list_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { list_keep.focus(); });
+    await click(list_keep);
+    // Right after answer (while reading)
+    expect(document.activeElement).toBe(list_issues);
+    expect(document.activeElement).not.toBe(document.body);
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('No open questions, problems or notes.'), SLOW);
+    // After final read: exact same #layout-issues element stays focused
+    expect(issuesBox()).toBe(list_issues);
+    expect(document.activeElement).toBe(list_issues);
+    expect(document.activeElement).not.toBe(document.body);
+
+    // 2. Last question answered in Layout: #layout-issues at once, picture after final read
+    cleanup();
+    await openBuild(outputBuild());
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const layout_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { layout_keep.focus(); });
+    await click(layout_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()).toBeNull(), SLOW);
+    expect(document.activeElement?.matches('[data-route-diagram]')).toBe(true);
+
+    // 3. One of two questions answered in Layout -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(twoQuestionBuild());
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const first_btn = within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i });
+    await act(async () => { first_btn.focus(); });
+    await click(first_btn);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    // After final read (wait until still mounted if anything remains, else picture)
+    if (issuesBox() !== null) expect(document.activeElement?.id).toBe('layout-issues');
+    else expect(document.activeElement?.matches('[data-route-diagram]')).toBe(true);
+
+    // 4. One of two questions answered in List -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+        at(40, 'electric-mining-drill', 15.5, 1.5, { direction: 8 }),
+        at(41, 'steel-chest', 15.5, 3.5),
+    ], itemRef('electronic-circuit')));
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(screen.getByRole('button', { name: /Issues \(\d+\)/ }));
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const list_first_btn = within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i });
+    await act(async () => { list_first_btn.focus(); });
+    await click(list_first_btn);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-issues');
+
+    // 5. Answer after which only notes remain -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(buildFromEntities([
+        at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(20, 4, 1.5, -2.5),
+        at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
+        at(3, 'stack-inserter', 5.5, 0.5, { direction: 12 }),
+        at(4, 'turbo-transport-belt', 6.5, 0.5, { direction: 8 }),
+        at(5, 'turbo-transport-belt', 5.5, 1.5, { direction: 4 }),
+        at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
+        at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
+        // Ground-pickup inserter leaves a non-blocking note after output-end is answered
+        at(80, 'bulk-inserter', 25.5, 25.5, { direction: 0 }),
+    ], itemRef('iron-gear-wheel')));
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const note_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { note_keep.focus(); });
+    await click(note_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(document.querySelector('[data-ground-notes]')).not.toBeNull();
+    expect(document.activeElement?.id).toBe('layout-issues');
+
+    // 6. User moves to the rate field before the read comes in -> focus stays on the rate field
+    cleanup();
+    await openBuild(outputBuild());
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const move_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { move_keep.focus(); });
+    await click(move_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => { rate_input.focus(); });
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()).toBeNull(), SLOW);
+    expect(document.activeElement).toBe(rate_input);
 });
 
 it('moves the camera to an offscreen machine when clicking a circuit-recipe problem in Layout and List', async () => {
@@ -861,7 +978,7 @@ it('moves the camera to an offscreen machine when clicking a circuit-recipe prob
     await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
 });
 
-it('expands the questions page so Go to question reaches question 6 or later', async () => {
+it('expands the questions page so Go to question reaches a question beyond the first page', async () => {
     // Three separated electronic-circuit machines with unfed belts -> 6+ lane-item questions (> QUESTIONS_PAGE = 5)
     const entities: Record<string, unknown>[] = [];
     for (let i = 0; i < 3; i++) {
