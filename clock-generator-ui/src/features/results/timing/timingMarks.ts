@@ -8,6 +8,7 @@ export interface TickSpan {
 export interface ProjectedSpan {
     x: number;
     width: number;
+    right: number;
 }
 
 /** Snapped bar rectangle in canvas device pixels. */
@@ -32,15 +33,19 @@ export interface LaneHitIndex<T extends TickSpan> {
     max_overhang: number;
 }
 
-/** Project a tick coordinate to logical CSS pixels. Shared by bar painting, hover lookup, and the enable strip. */
+/**
+ * Project a tick coordinate to logical CSS pixels with one multiplication then one division.
+ * Shared by bar painting, snapping, hover lookup, and the enable strip so a window's end
+ * and the next window's start evaluate identically.
+ */
 export function projectTick(tick: number, start: number, span: number, width: number): number {
-    return (tick - start) / span * width;
+    return ((tick - start) * width) / span;
 }
 
 /**
  * Project one half-open tick bar onto [0, width] after clipping to `domain`,
- * keeping at least `min_width` logical pixels. Returns null when nothing lies
- * inside `domain` or the width is non-positive.
+ * keeping at least `min_width` logical pixels. Derives `right` directly from `end`
+ * (never `x + width`) so touching windows share the exact same boundary value.
  */
 export function projectSpan(
     bar: TickSpan,
@@ -54,8 +59,9 @@ export function projectSpan(
     const end = Math.min(domain.end, bar.end);
     if (end <= start) return null;
     const x = projectTick(start, domain.start, span, width);
-    const w = Math.max(Math.max(0, min_width), (end - start) / span * width);
-    return w > 0 ? { x, width: w } : null;
+    const right = Math.max(x + Math.max(0, min_width), projectTick(end, domain.start, span, width));
+    const w = right - x;
+    return w > 0 ? { x, width: w, right } : null;
 }
 
 /**
@@ -79,7 +85,7 @@ export function snapLaneBar(
     const origin_css_x = Math.round(origin_x);
     const origin_css_y = Math.round(origin_y);
     const left_css = Math.round(origin_x + projected.x) - origin_css_x;
-    const right_css = Math.round(origin_x + projected.x + projected.width) - origin_css_x;
+    const right_css = Math.round(origin_x + projected.right) - origin_css_x;
     const top_css = Math.round(origin_y + inset_css) - origin_css_y;
     const bottom_css = Math.round(origin_y + height_css - inset_css) - origin_css_y;
     const width = (right_css - left_css) * dpr;
@@ -111,7 +117,7 @@ export function createLaneHitIndex<T extends TickSpan>(
     for (let i = 0; i < bars.length; i++) {
         const projected = projectSpan(bars[i], domain, span, width_css, min_width_css);
         if (!projected) continue;
-        const right = projected.x + projected.width;
+        const right = projected.right;
         if (projected.x < prev_x) sorted = false;
         prev_x = projected.x;
         if (right > max_right) max_right = right;

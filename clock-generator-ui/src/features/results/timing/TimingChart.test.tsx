@@ -111,6 +111,46 @@ it('does not grow CSS style rules when bar count grows or the clock changes', ()
     expect(after_changed).toBe(after_small);
 });
 
+it('adds no style rule when a measured lane switches between no overhang, right overhang, and another clock', () => {
+    const renderEdge = (start: number, end: number, domain_end: number) => {
+        const row: TimingRow = {
+            id: 'inserter:1', kind: 'inserter', number: 1, label: 'Inserter 1',
+            items: [], repeats: false, windows_key: '[]', window_count: 1, swing_count: 0,
+            bars: [{ start, end, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'On' }],
+        };
+        return <TimingChart view="windows" groups={groupRows([row], 'none', item => item.name)}
+            other={null} other_mode="outline" tags={null}
+            domain={{ start: 0, end: domain_end }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
+            missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
+            onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />;
+    };
+    const { rerender, unmount } = show(renderEdge(990, 991, 1000));
+    const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
+    Object.defineProperty(lane, 'clientWidth', { value: 600, configurable: true });
+    Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
+    Object.defineProperty(lane, 'clientLeft', { value: 1, configurable: true });
+    vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 602, 24));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    const baseline_rules = countStyleRules();
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('');
+
+    // Switching to [999, 1000) introduces a 2px overhang via inline CSS variable, with zero new style rules.
+    rerender(renderEdge(999, 1000, 1000));
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('2px');
+    expect(countStyleRules()).toBe(baseline_rules);
+
+    // Switching back to [990, 991) clears the overhang without adding style rules.
+    rerender(renderEdge(990, 991, 1000));
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('');
+    expect(countStyleRules()).toBe(baseline_rules);
+
+    // Switching to another clock with a different domain and overhang adds zero new style rules.
+    rerender(renderEdge(1999, 2000, 2000));
+    expect(lane.style.getPropertyValue('--lane-right-hit')).toBe('2px');
+    expect(countStyleRules()).toBe(baseline_rules);
+    unmount();
+});
+
 it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updates when data changes under a stationary pointer, and ignores tick changes', () => {
     const drawCalls = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
@@ -202,15 +242,40 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(lane.getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
 
-    // Strip exact boundary: tick 29 at width 600px -> x=174 (old fraction*span gave 28.999999999999996).
-    fireEvent.pointerMove(strip, { clientX: 174 - 1e-6 });
+    // Strip exact boundaries: tick 7 at width 600px -> x=42 (old 7/100*600 drifted above 42),
+    // and tick 29 at width 600px -> x=174 (old 174/600*100 drifted below 29).
+    const strip_changes = [
+        { tick: 0, on: ['inserter:1'], changed: true },
+        { tick: 7, on: ['inserter:1', 'inserter:2'], changed: true },
+        { tick: 29, on: ['inserter:2'], changed: true },
+    ];
+    rerender(renderAt(0, row, strip_changes));
+    fireEvent.pointerMove(strip, { clientX: 42 - 1 / 64 });
     expect(strip.querySelector('title')?.textContent).toBe('Tick 0 · Inserters 1');
+    fireEvent.pointerMove(strip, { clientX: 42 });
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 7 · Inserters 1, 2');
+    fireEvent.pointerMove(strip, { clientX: 42 + 1 / 64 });
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 7 · Inserters 1, 2');
+    fireEvent.pointerMove(strip, { clientX: 174 - 1 / 64 });
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 7 · Inserters 1, 2');
     fireEvent.pointerMove(strip, { clientX: 174 });
     expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · Inserters 2');
-    fireEvent.pointerMove(strip, { clientX: 174 + 1e-6 });
+    fireEvent.pointerMove(strip, { clientX: 174 + 1 / 64 });
     expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · Inserters 2');
     rerender(renderAt(0, row, [{ tick: 0, on: [], changed: true }, { tick: 29, on: [], changed: true }]));
     expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · None enabled');
+
+    // Every tick 0..100 at 600px on the real EnableProfile strip (independent BigInt oracle).
+    const all_100 = Array.from({ length: 100 }, (_, t) => ({ tick: t, on: [`inserter:${t + 1}`], changed: true }));
+    rerender(renderAt(0, row, all_100));
+    for (let t = 0; t < 100; t++) {
+        for (const px of [t * 6 - 1 / 64, t * 6, t * 6 + 1 / 64]) {
+            if (px < 0 || px > 600) continue;
+            const expected_t = Math.min(99, Math.max(0, Math.floor((Math.round(px * 64) * 100) / (600 * 64))));
+            fireEvent.pointerMove(strip, { clientX: px });
+            expect(strip.querySelector('title')?.textContent).toBe(`Tick ${expected_t} · Inserters ${expected_t + 1}`);
+        }
+    }
 
     fireEvent.pointerLeave(lane);
     expect(lane.getAttribute('title')).toBeNull();

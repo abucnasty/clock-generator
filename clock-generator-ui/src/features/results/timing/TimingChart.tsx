@@ -419,6 +419,7 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     );
     const lane = <Box ref={bindLane} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
         title={title ? undefined : hovered_title}
+        style={right_hit_css > 0 ? ({ '--lane-right-hit': `${right_hit_css}px` } as CSSProperties) : undefined}
         {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setPointerX(null)}
         sx={{
             position: 'relative',
@@ -433,16 +434,14 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             outline: hovered ? `1.5px solid ${HOVER}` : undefined,
             outlineOffset: -1,
             '&:focus-visible': { outline: `2px solid ${HOVER}`, outlineOffset: 1 },
-            ...(right_hit_css > 0 && {
-                '&::after': {
-                    content: '""',
-                    position: 'absolute',
-                    top: 0,
-                    bottom: 0,
-                    left: '100%',
-                    width: `${right_hit_css}px`,
-                },
-            }),
+            '&::after': {
+                content: '""',
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: '100%',
+                width: 'var(--lane-right-hit, 0px)',
+            },
         }}>
         {mode === 'fill' && <Grid domain={domain} step={step} />}
         {unrecorded_from !== null && <Box data-unrecorded="" title={`Not recorded: the recording of this clock ends at tick ${row.recorded_end}`}
