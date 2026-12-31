@@ -14,7 +14,7 @@ import { ruleProblemsOf } from './ruleProblems';
 import { InserterConfigSchema, parseConfigFromJson } from 'clock-generator/browser';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { defaultAmount, isDefaultRuleSet, replacedCount, templateRule, templatesFor, type RuleTemplateId } from './ruleTemplates';
-import { windowCycleLineOf } from './ruleSentence';
+import { ruleSentenceOf, windowCycleLineOf } from './ruleSentence';
 import { entityKey, NO_TIMING, plannedWindowsOf, ruleTimingOf, ticksText, type RuleTiming } from './ruleTiming';
 
 const rule_set = { operator: 'OR', rules: [] } as unknown as RuleSet;
@@ -310,6 +310,21 @@ describe('plannedWindowsOf', () => {
         expect(plannedWindowsOf({ ...timing, window_cycle_ticks: 550.957 }, 'inserter:1')).toBeNull();
         expect(plannedWindowsOf({ ...timing, from: 'check' }, 'inserter:1')).toBeNull();
         expect(plannedWindowsOf(NO_TIMING, 'inserter:1')).toBeNull();
+    });
+});
+
+describe('ruleSentenceOf', () => {
+    it('lists enable windows, and those left out, with commas and a last "and"', () => {
+        const ranges = [{ start: 12, end: 20 }, { start: 40, end: 40 }, { start: 80, end: 95 }];
+        const sentence = (count: number) => ruleSentenceOf(
+            { mode: 'CLOCKED', ranges: ranges.slice(0, count), window_cycle_ticks: 264 },
+            { itemLabel: String, invalid_windows: [4, 5, 6].slice(0, count) },
+        );
+        expect([1, 2, 3].map(sentence)).toEqual([
+            'On at ticks 12–20 of every 264 ticks. Enable window 4 is left out until its problem is fixed.',
+            'On at ticks 12–20 and 40 of every 264 ticks. Enable windows 4 and 5 are left out until their problems are fixed.',
+            'On at ticks 12–20, 40 and 80–95 of every 264 ticks. Enable windows 4, 5 and 6 are left out until their problems are fixed.',
+        ]);
     });
 });
 
