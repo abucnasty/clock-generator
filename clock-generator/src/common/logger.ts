@@ -86,29 +86,6 @@ export class StreamingLogger implements Logger {
     }
 }
 
-/**
- * A logger that forwards messages to multiple loggers.
- */
-export class CompositeLogger implements Logger {
-    constructor(private loggers: Logger[]) {}
-
-    log(message: string): void {
-        this.loggers.forEach(logger => logger.log(message));
-    }
-
-    warn(message: string): void {
-        this.loggers.forEach(logger => logger.warn(message));
-    }
-
-    error(message: string): void {
-        this.loggers.forEach(logger => logger.error(message));
-    }
-
-    debug(message: string): void {
-        this.loggers.forEach(logger => logger.debug(message));
-    }
-}
-
 export interface LogMessage {
     level: 'log' | 'warn' | 'error' | 'debug';
     message: string;

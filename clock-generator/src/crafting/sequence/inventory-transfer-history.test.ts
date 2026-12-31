@@ -96,7 +96,8 @@ describe("mergeOverlappingRanges groups the transfers of each item into windows"
             ranges.forEach(it => by_item.set(it.item_name, (by_item.get(it.item_name) ?? []).concat(it)));
             by_item.forEach((item_ranges, item_name) => {
                 const windows = OpenRange.reduceRanges(item_ranges.map(it => it.tick_range), overlap_threshold).map(window => {
-                    const merged = item_ranges.filter(it => window.overlaps(it.tick_range));
+                    const merged = item_ranges.filter(it => window.start_inclusive <= it.tick_range.end_inclusive
+                        && it.tick_range.start_inclusive <= window.end_inclusive);
                     const before_run = merged.map(it => it.pickup_tick_before_run).filter(tick => tick !== undefined);
                     return {
                         item_name,

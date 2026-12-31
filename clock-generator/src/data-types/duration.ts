@@ -1,8 +1,5 @@
 import type { Ratio } from "../entities/traits/ratio";
-import {
-    SECONDS_PER_TICK,
-    TICKS_PER_SECOND
-} from "./constants"
+import { SECONDS_PER_TICK } from "./constants"
 
 export class Duration {
     /** Present for a window cycle derived from an exact setpoint. */
@@ -16,24 +13,10 @@ export class Duration {
         if (exact) duration.exact_ticks = exact;
         return duration;
     }
-    public static ofSeconds(seconds: number): Duration {
-        return new Duration(
-            TICKS_PER_SECOND.multiply(seconds).toDecimal(),
-            seconds
-        );
-    }
     public static zero: Duration = this.ofTicks(0)
 
     constructor(
         public readonly ticks: number,
         public readonly seconds: number
     ) { }
-
-    public add(other: Duration): Duration {
-        return Duration.ofTicks(this.ticks + other.ticks);
-    }
-
-    public subtract(other: Duration): Duration {
-        return Duration.ofTicks(this.ticks - other.ticks);
-    }
 }

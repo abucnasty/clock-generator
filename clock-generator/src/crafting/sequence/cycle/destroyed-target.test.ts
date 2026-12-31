@@ -34,7 +34,7 @@ describe("a target that counts an item destroyed", () => {
         const plan = await planOf();
         // 16 ore a hand at 400/60 a tick is 2.4 ticks; 5 hands are the fewest that last whole ticks
         expect(plan.total_duration_ticks.toString()).toBe("12");
-        const transfers = Object.fromEntries(plan.entity_transfer_map.entriesArray()
+        const transfers = Object.fromEntries([...plan.entity_transfer_map]
             .map(([entity_id, planned]) => [entity_id.id, planned.total_transfer_count.toString()]));
         // 80 ore brought a cycle, 320/3 crafts, 80/3 ore back: 5/4 hands each of the four, 5/6 each of the two
         expect(transfers).toEqual({
@@ -71,7 +71,7 @@ describe("a target that counts an item destroyed", () => {
 });
 
 function entityTransferLcm(plan: OutputCyclePlan): number {
-    const denominators = plan.entity_transfer_map.entriesArray().map(([, planned]) => planned.total_transfer_count.get_denominator);
+    const denominators = [...plan.entity_transfer_map].map(([, planned]) => planned.total_transfer_count.get_denominator);
     const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
     return denominators.reduce((lcm, denominator) => lcm / gcd(lcm, denominator) * denominator, 1);
 }
