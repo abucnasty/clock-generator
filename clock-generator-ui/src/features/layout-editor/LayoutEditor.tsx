@@ -6,7 +6,7 @@ import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
 import { focusProblemTarget } from '@/utils/firstProblem';
-import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor } from './editorPart';
+import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
@@ -46,7 +46,9 @@ const isTyping = (target: EventTarget | null) => target instanceof Element && ta
 const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
     const { build_entry_ref } = useConfigurationState();
     const { entities } = useBuildEditor();
+    const notices = entriesOf(useEditorParts(), part => part.notices);
     return <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        {notices.map(notice => <notice.content key={notice.key} />)}
         <Register filter={filter} onFilterChange={onFilterChange} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
         {entities.length > 0 && advanced !== null && <Box sx={{ p: 1.5 }}>{advanced}</Box>}
     </Box>;
@@ -67,7 +69,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     if (selected_key !== followed) {
         setFollowed(selected_key);
         const found = entriesOf(EDITOR_PARTS, part => part.tables).find(({ kinds }) => editor.selected !== null && kinds?.includes(editor.selected.kind));
-        if (found) setTable(found.key);
+        if (found && table !== 'issues') setTable(found.key);
     }
     const [diagram_view, setDiagramView] = useState<Viewport | null>(null);
     // what was in hand is put away with the view that it was taken in
@@ -87,15 +89,27 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [active, editor]);
 
+    const { closeSettings } = state;
     useImperativeHandle(ref, () => ({
         show(target) {
+            if (target.kind === 'layout-issues') {
+                flushSync(() => {
+                    if (view === 'list') setTable('issues');
+                    else closeSettings();
+                });
+                focusProblemTarget(target);
+                return;
+            }
             const entity = entityOfTarget(target, editor.entities, validation_issues);
             // on the page before the focus moves: the setpoint stands where the settings were, or the settings of the entity
-            flushSync(() => editor.select(entity === null ? [] : [entity.entity_number]));
+            flushSync(() => {
+                if (view === 'list' && entity === null && !target.kind.startsWith('target-')) setTable('issues');
+                editor.select(entity === null ? [] : [entity.entity_number]);
+            });
             focusProblemTarget(target);
         },
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
-    }), [editor, validation_issues]);
+    }), [editor, validation_issues, view, closeSettings]);
 
     const looks_only = view === 'diagram';
     const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={looks_only ? null : advanced} />, [filter, advanced, looks_only]);

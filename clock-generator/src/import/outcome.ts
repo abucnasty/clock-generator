@@ -42,7 +42,9 @@ export interface ImportInputs {
     /** The numbers of a saved build (layout-build/numbers.ts). Without them the ids count up in the order of the entity numbers. */
     numbers?: ImportNumbers;
     /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
-    lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number] }>>;
+    lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number]; stack_size?: number }>>;
+    /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
+    drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
@@ -503,10 +505,21 @@ export interface SiloBlocker {
     drills: number[];
 }
 
+/** A stated value that contradicts what the blueprint proves; the value stays visible and the clock stops with this reason. */
+export interface StatedContradiction {
+    entity_number: number;
+    lane?: 1 | 2;
+    field: "stack_size";
+    value: number;
+    reason: string;
+}
+
 export interface ImportBuild {
     kind: "build";
     /** Apply causes and their evidence from the whole paste, even in a cut view. */
     paste_causes: PasteCause[];
+    /** Stated values that contradict what the blueprint proves; absent when there are none. */
+    stated_contradictions?: StatedContradiction[];
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
     /** Whole-paste choices stay editable after an answer or a change of section. */

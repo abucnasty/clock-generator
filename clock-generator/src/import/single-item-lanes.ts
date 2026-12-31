@@ -1,5 +1,5 @@
 /** The belt lanes that carry single items: all that feeds them in the blueprint lays one item at a time */
-import type { BeltConfig } from '../config';
+import type { BeltConfig, MiningDrillConfig } from '../config';
 import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
@@ -112,9 +112,41 @@ export function beltBaseOf(belts: readonly BeltId[], feeders: SingleItemFeeders)
     });
 }
 
+/** The stated stack size of a lane, or undefined if none is stated */
+export const statedStackAt = (lane_values: ImportInputs['lane_values'], line: number, lane: 1 | 2): number | undefined =>
+    lane_values?.[`${line}:${lane}`]?.stack_size;
+
 /** The largest stack that a lane carries, before its belt has a row */
-export const laneStackAt = (feeders: SingleItemFeeders, line: number, lane: 1 | 2, bonuses: ImportInputs['research']['bonuses']): number =>
-    feeders(line, lane) === null ? laneStack(bonuses) : 1;
+export const laneStackAt = (feeders: SingleItemFeeders, line: number, lane: 1 | 2, bonuses: ImportInputs['research']['bonuses'], lane_values?: ImportInputs['lane_values']): number =>
+    statedStackAt(lane_values, line, lane) ?? (feeders(line, lane) === null ? laneStack(bonuses) : 1);
+
+/** Replaces researched lane stack sizes and drill productivities with values stated in the inputs, keeping the research base untouched. */
+export function withStatedPhysical<T extends { belts: BeltConfig[]; drills?: { configs: MiningDrillConfig[] } }>(
+    build: T, ids: { belts: readonly Pick<BeltId, 'first_line' | 'lane_lines'>[]; drills: readonly { entity_number: number }[] },
+    inputs: Pick<ImportInputs, 'lane_values' | 'drill_overrides'>,
+): T {
+    const belts = inputs.lane_values === undefined ? build.belts : build.belts.map((belt, index) => {
+        const { first_line, lane_lines } = ids.belts[index];
+        if (lane_lines === null) return belt;
+        let changed = false;
+        const lanes = belt.lanes.map((lane, place) => {
+            const physical = lane_lines[place];
+            const stack_size = physical === undefined ? undefined : statedStackAt(inputs.lane_values, first_line, physical);
+            if (stack_size === undefined || lane.stack_size === stack_size) return lane;
+            changed = true;
+            return { ...lane, stack_size };
+        });
+        return changed ? { ...belt, lanes } as BeltConfig : belt;
+    });
+    const drills = build.drills === undefined || inputs.drill_overrides === undefined ? build.drills : {
+        ...build.drills,
+        configs: build.drills.configs.map((drill, index) => {
+            const productivity = inputs.drill_overrides?.[ids.drills[index].entity_number]?.productivity;
+            return productivity === undefined || drill.productivity === productivity ? drill : { ...drill, productivity };
+        }),
+    };
+    return { ...build, belts, ...(drills !== undefined && { drills }) };
+}
 
 /** The lanes of the imported belts that carry single items, for the page to name with what feeds them */
 export function singleItemLanesOf(lines: readonly { first: number; place: number; belt: number | null; lane_lines?: readonly (1 | 2)[] | null }[], belts: readonly BeltConfig[], feeders: SingleItemFeeders): SingleItemLane[] {

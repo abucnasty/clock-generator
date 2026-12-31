@@ -16,7 +16,7 @@ import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
-import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
+import { answersOf, drillOverridesOf, laneValuesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
@@ -49,7 +49,7 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
@@ -81,9 +81,9 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
 }
 
 /** Whether something stands open for which the page does not import a paste either */
-function isBlocked({ missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes }: ImportBuild, questions: LayoutBuildRead["questions"]): boolean {
+function isBlocked({ missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes, stated_contradictions = [] }: ImportBuild, questions: LayoutBuildRead["questions"]): boolean {
     return questions.some(question => question.kind === "belt-addition" || isBlockingQuestion(question))
-        || [missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes].some(list => list.length > 0);
+        || [missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions].some(list => list.length > 0);
 }
 
 /** The import's question about a field of a lane that the user has to settle among the additions first */
@@ -126,7 +126,8 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     const lines = belts.agreed.map(({ addition }) => addition);
 
     const numbers = rowNumbersOf(world, geometry, data, records);
-    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const drill_overrides = drillOverridesOf(records.filter(record => record.kind === "drill").flatMap(additionsOn));
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, numbers, circuit_recipes, inserterFilters: inserter_filters });
     const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first

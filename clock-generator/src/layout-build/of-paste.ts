@@ -18,8 +18,8 @@ export interface PasteChoices {
     counts?: BuildHead["setpoint"]["counts"];
     /** Only one that the user stated: the import gives that of the blueprint at each read */
     copy_offset?: BuildHead["setpoint"]["copy_offset"];
-    /** By the names of a configuration */
-    advanced?: Pick<ConfigOverrides, "terminal_swing_count" | "search_for_fewer_wake_ups" | "judged_start">;
+    /** By the names of a configuration; only what the format holds goes into the build */
+    advanced?: ConfigOverrides;
     /** The values typed over a machine, by entity number */
     machines?: Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
 }
@@ -57,7 +57,12 @@ export interface PasteStatements {
 export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): PasteStatements {
     const { name, items_per_second, counts, copy_offset, advanced, machines } = choices;
     const { profile, template, bonuses } = inputs.research;
-    const { terminal_swing_count: setpoint_swing_count, ...settings } = advanced ?? {};
+    const { terminal_swing_count: setpoint_swing_count, search_for_fewer_wake_ups, judged_start } = advanced ?? {};
+    const kept_advanced = {
+        ...(setpoint_swing_count !== undefined && { setpoint_swing_count }),
+        ...(search_for_fewer_wake_ups !== undefined && { search_for_fewer_wake_ups }),
+        ...(judged_start !== undefined && { judged_start }),
+    };
     const { world, geometry } = contextOf(sourceOfPaste(decoded, data), inputs.circuit_recipes, data);
     return {
         head: {
@@ -65,7 +70,7 @@ export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInput
             setpoint: { item: inputs.setpoint?.item ?? null, items_per_second, copies: inputs.setpoint?.copies ?? 1,
                 ...(copy_offset !== undefined && { copy_offset }), ...(counts !== undefined && { counts }) },
             research: { profile, template, bonuses },
-            ...(advanced !== undefined && { advanced: { ...settings, ...(setpoint_swing_count !== undefined && { setpoint_swing_count }) } }),
+            ...(Object.keys(kept_advanced).length > 0 && { advanced: kept_advanced }),
             ...sectionOf(inputs, new Set(decoded.entities.filter(entity => !isCombinator(entity)).map(entity => entity.entity_number))),
         },
         additions: chosenAdditions(inputs, build, machines),
