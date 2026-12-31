@@ -683,6 +683,25 @@ it('clears the explicit recipe when switching an assembler to a furnace so furna
         expect(restored.recipe).toBe('iron-gear-wheel');
         expect(restored.recipe_quality).toBe('rare');
     }, SLOW);
+
+    // Upgrading a pasted furnace that already carries an explicit recipe must still succeed
+    cleanup();
+    const stone_furnace = buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-ore', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        { entity_number: 3, name: 'stone-furnace', position: { x: 1, y: 1 }, recipe: 'iron-plate' },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 2.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 3.5 } },
+    ]);
+    await openBuild(stone_furnace);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const steel_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(steel_search, { target: { value: 'Steel furnace' } }); });
+    await act(async () => { fireEvent.keyDown(steel_search, { key: 'Enter' }); });
+    await waitFor(() => expect(recordIn(saved(), 3).prototype).toBe('steel-furnace'), SLOW);
+    await waitFor(() => expect((inSettings().getByLabelText('Crafting speed') as HTMLInputElement).value).toBe('2'), SLOW);
+    expect(settingsEl().textContent).toContain('Iron plate');
 });
 
 it('shows the effective fixed recipe in General for a captive biter spawner without reviving cleared assembler recipes', async () => {

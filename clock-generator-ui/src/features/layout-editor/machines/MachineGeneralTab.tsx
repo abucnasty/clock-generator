@@ -67,7 +67,8 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     };
 
     const choosePrototype = (next: string) => {
-        const clear_recipe = craftingMachineOf(crafting_machines, next)?.type === 'furnace' && stated.recipe !== undefined;
+        const is_assembler = craftingMachineOf(crafting_machines, prototype)?.type === 'assembling-machine';
+        const clear_recipe = is_assembler && craftingMachineOf(crafting_machines, next)?.type === 'furnace' && stated.recipe !== undefined;
         edit(stateEdit([entity.entity_number], { prototype: next, ...(clear_recipe && { recipe: undefined }) }));
     };
 
