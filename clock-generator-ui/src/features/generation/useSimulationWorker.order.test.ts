@@ -398,7 +398,7 @@ describe('the end of a run', () => {
     it.each<[string, (worker: WorkerTransport, run_id: number) => void, string, string[]]>([
         ['an error', (worker, run_id) => worker.send({ type: 'error', runId: run_id, message: 'engine failure' }), 'engine failure', ['core-end']],
         ['a crash', worker => worker.crash(), CHECK_TEXT.generationCrashed, ['core-end', 'terminate']],
-        ['a worker that never starts', worker => worker.crash(), CHECK_TEXT.generationCrashed, ['terminate', 'core-end']],
+        ['a worker that never starts', worker => worker.crash(), CHECK_TEXT.generationCrashed, ['terminate']],
     ])('leaves the clocks on screen but keeps none of them after %s, and tells the worker in this order', async (how, end, message, seen) => {
         await initialize();
         await keep('A');
@@ -409,11 +409,13 @@ describe('the end of a run', () => {
         const run_id = startRun('B', 'one', 'two');
         const broken = how === 'a worker that never starts' ? workers.at(-1)! : workerOf(run_id, 'one');
         const other = [workerOf(run_id, 'one'), workerOf(run_id, 'two')].find(worker => worker !== broken)!;
+        const count_before = workers.length;
         watch();
         end(broken, run_id);
         await flush();
         expect(seenBy(broken)).toEqual(seen);
         expect(seenBy(other)).toEqual(['terminate']);
+        if (how === 'a worker that never starts') expect(seenBy(workers[count_before])).toEqual(['core-end', 'initialize']);
         expect(left()).toMatchObject({ clocks: ['B'], error: message, running: false, marker_writes: [null] });
         // a pick among them is not kept either, and a Cancel of the next run does not bring them back
         call(hook => hook.selectAlternative(0));

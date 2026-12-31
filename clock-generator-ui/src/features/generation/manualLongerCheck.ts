@@ -48,28 +48,6 @@ function isUncheckedClock(clock: Pick<ClockAlternativeView, 'longer_check' | 'as
     return answer === 'unchecked';
 }
 
-/**
- * Pick one worker for an independent manual longer check, preferring a usable worker at the
- * back of the pool that is not busy with validation or priced-proof work.
- */
-function pickLongerCheckWorker(
-    workers: readonly Worker[],
-    unusable: ReadonlySet<Worker>,
-    busy: readonly (Worker | undefined)[],
-): { worker: Worker; needs_replace: boolean } | null {
-    if (workers.length === 0) return null;
-    const busy_set = new Set(busy.filter((worker): worker is Worker => worker !== undefined));
-    for (let i = workers.length - 1; i >= 0; i--) {
-        const worker = workers[i];
-        if (!unusable.has(worker) && !busy_set.has(worker)) return { worker, needs_replace: false };
-    }
-    for (let i = workers.length - 1; i >= 0; i--) {
-        const worker = workers[i];
-        if (!unusable.has(worker)) return { worker, needs_replace: false };
-    }
-    return { worker: workers[workers.length - 1], needs_replace: true };
-}
-
 export function failedLongerCheckRun(active: PendingLongerCheck, message: string): LongerCheckRun {
     return {
         status: 'failed',
@@ -85,20 +63,15 @@ export function failedLongerCheckRun(active: PendingLongerCheck, message: string
 export function beginManualLongerCheck(args: {
     view: ResultsView;
     index: number;
-    workers: readonly Worker[];
-    unusable: ReadonlySet<Worker>;
-    busy: readonly (Worker | undefined)[];
     pending_checks: { readonly current: { readonly worker: Worker } | null };
     nextRequestId: () => number;
-    replaceWorker: (worker: Worker) => Worker | undefined;
+    acquireWorker: () => Worker | undefined;
 }): { pending: PendingLongerCheck; run: LongerCheckRun; request: Extract<WorkerRequest, { type: 'longer-check' }> } | null {
     if (args.pending_checks.current !== null) return null;
     const clock = args.view.alternatives[args.index];
     const generated_for = args.view.generated_for;
     if (!clock?.finished || !generated_for?.config || !isUncheckedClock(clock)) return null;
-    const picked = pickLongerCheckWorker(args.workers, args.unusable, args.busy);
-    if (!picked) return null;
-    const worker = picked.needs_replace ? args.replaceWorker(picked.worker) : picked.worker;
+    const worker = args.acquireWorker();
     if (!worker) return null;
     const request_id = args.nextRequestId();
     const pending: PendingLongerCheck = {

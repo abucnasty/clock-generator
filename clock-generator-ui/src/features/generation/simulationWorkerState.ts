@@ -22,6 +22,7 @@ import { ordinaryListing as isOrdinaryListing, type KeptPick } from '@/features/
 import type { LongerCheckRun } from './manualLongerCheck';
 import type { KeptResults, RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
+import type { WorkerPlaces } from '@/worker/pool';
 import type { GenerationProgressStore } from './progress/generationProgress';
 
 /**
@@ -187,9 +188,9 @@ function pendingTicket(generation: Generation, id: string): OrdinaryTicket {
 
 // The plan request starts before preparation has produced a task list. Its primary
 // assessment keeps the same ticket after open. One worker owns one live request.
-export function generationRequest(generation: Generation, worker: Worker) {
+export function generationRequest(places: Pick<WorkerPlaces<Worker, ClockAlternativeTask>, 'taskOf'>, generation: Generation, worker: Worker) {
     const { run_id, config, stream_logs } = generation;
-    const task = generation.running.get(worker);
+    const task = places.taskOf(worker);
     const ticket: OrdinaryTicket = task ? pendingTicket(generation, task.id) : {
         run: String(run_id), attempt: 1, pass: generation.find_pass, stage: stageOf(generation),
         id: 'primary', slot: 0, try: 1, kind: 'execute',
@@ -262,13 +263,10 @@ export interface Generation {
     composition_parts: TaskCompletedResponse['compositionParts'][];
     /** The alternatives of each run that could not be made, in the order of `runs` */
     not_made: NotMadeClock[][];
-    running: Map<Worker, ClockAlternativeTask>;
     done: Set<string>;
-    idle: Worker[];
     completed: number;
     /** The planning worker is still assessing the primary alternative, after it sent the tasks */
     primary_pending: boolean;
-    planner?: Worker;
     tightening_target?: ClockAlternativeView;
     /** The runs before the tightening, which come back where its clock is refused */
     untightened?: (ClockAlternativeRunView | null)[];
@@ -297,7 +295,7 @@ export interface Generation {
 
 
 /** End the generation and release its worker sessions. */
-export function endCore(generation: Generation, workers: Worker[],
+export function endCore(generation: Generation, workers: { forEach(visit: (worker: Worker) => void): void },
     ...end: [outcome: 'done', proof_worker?: Worker] | [outcome: 'stopped'] | [outcome: 'failed', reason: string]): void {
     const [outcome, detail] = end;
     const proof_worker = outcome === 'done' ? detail : undefined;
@@ -577,7 +575,6 @@ export function acceptPrimary(generation: Generation, response: PrimaryCompleted
     generation.composition_parts[0] = response.compositionParts;
     generation.not_made[0] = response.notMade ?? [];
     generation.primary_pending = false;
-    generation.planner = undefined;
     generation.completed++;
 }
 
