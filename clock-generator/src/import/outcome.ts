@@ -45,6 +45,8 @@ export interface ImportInputs {
     lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number]; stack_size?: number }>>;
     /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
     drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
+    /** What a saved build states as the fuel of a machine, by blueprint entity number. */
+    machine_fuels?: Readonly<Record<number, ItemRef>>;
 }
 
 /** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
@@ -300,6 +302,10 @@ export interface ImportLayout {
     route_pieces?: LayoutRoutePiece[];
     /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */
     unpaired_output_entrances?: number[];
+    /** Rowless lines (such as splitters or belts past a splitter) whose stated stack size was read by the output-line walk; omitted when empty. */
+    walked_stack_lanes?: { line: number; lane: 1 | 2 }[];
+    /** Lines walked for output lines that have a stated lane item; omitted when empty. */
+    walked_item_lanes?: { line: number; lane: 1 | 2 }[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */
@@ -575,8 +581,8 @@ export interface SiloBlocker {
 export interface StatedContradiction {
     entity_number: number;
     lane?: 1 | 2;
-    field: "stack_size";
-    value: number;
+    field: "stack_size" | "item" | "fuel";
+    value: number | ItemRef | null;
     reason: string;
 }
 

@@ -76,6 +76,9 @@ export function resolve(context: BuildContext, inputs: ImportInputs, data: Facto
     if ("kind" in whole) return whole;
     const chosen = chosenPartOf(whole, inputs, data);
     if (chosen.kind === "problem") return chosen;
-    const stated_contradictions = statedContradictionsOf(chosen, whole.singleItemFeeders, inputs.lane_values);
+    const stated_contradictions = statedContradictionsOf(chosen, {
+        world: whole.world, geometry: whole.geometry, singleItemFeeders: whole.singleItemFeeders,
+        proven_lane_feeds: whole.flows.proven_lane_feeds, offered_lane_answers: whole.flows.offered_lane_answers,
+    }, inputs, data);
     return { whole, chosen: stated_contradictions.length === 0 ? chosen : { ...chosen, stated_contradictions } };
 }

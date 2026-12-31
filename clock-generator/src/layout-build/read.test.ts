@@ -7,13 +7,16 @@ import { CABLE, CIRCUITS, GEAR, GEARS, IRON, ORE, outputAt, ROCKET, STICKS, STOR
 import { ConfigSchema } from "../config/schema";
 import { itemRef, recipeRef } from "../data/item-ref";
 
-const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET, ...STORES, ...outputAt(50, 103), ...STICKS], {
+const BURNER = [at(130, "stone-furnace", 30.5, -9.5), arm(131, 30.5, -11.5), at(132, "infinity-chest", 30.5, -12.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } })];
+
+const EVERYTHING = buildOf([...GEARS, ...CIRCUITS, ...ROCKET, ...STORES, ...outputAt(50, 103), ...STICKS, ...BURNER], {
     name: "Gears",
     setpoint: { item: GEAR, items_per_second: { numerator: 20, denominator: 3 }, copies: 2, copy_offset: { x: 0, y: 20 }, counts: "made" },
     advanced: { terminal_swing_count: 2, search_for_fewer_wake_ups: true, judged_start: "cold" },
     additions: {
         entities: {
-            1: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") },
+            1: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 },
+            130: { fuel: itemRef("coal") },
             9: { recipe: recipeRef("electronic-circuit") },
             12: { enable_control: { mode: "ALWAYS" as never } },
             125: { front_end_supply: "moving" },
@@ -46,7 +49,8 @@ describe("what the user added", () => {
         const row = <Row extends { id?: number }>(rows: readonly Row[], list: keyof typeof numbers, entity: number) => rows.find(({ id }) => id === numbers[list][entity]);
         expect(config!.setpoint).toEqual(EVERYTHING.setpoint);
         expect(config!.overrides).toEqual(EVERYTHING.advanced);
-        expect(row(all.machines, "machines", 1)).toMatchObject({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") });
+        expect(row(all.machines, "machines", 1)).toMatchObject({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 });
+        expect(row(all.machines, "machines", 130)).toMatchObject({ fuel: itemRef("coal") });
         expect(row(all.machines, "machines", 9)).toMatchObject({ recipe: recipeRef("electronic-circuit") });
         expect(row(all.inserters, "inserters", 12)).toMatchObject({ overrides: { enable_control: { mode: "ALWAYS" } } });
         expect(row(all.inserters, "inserters", 125)).toMatchObject({ source: { pickup_layout: "front-straight-end", front_end_supply: "moving" } });
@@ -187,8 +191,10 @@ describe("what the user added", () => {
     });
 
     it("is named where it changes nothing", () => {
-        const { unused } = readStored(buildOf(GEARS, { additions: { entities: { 12: { front_end_supply: "kept_fed" } }, belts: { 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } } } }));
-        expect(unused).toEqual([{ entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
+        const { unused, config, build } = readStored(buildOf(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 }, additions: { entities: { 1: { fuel: itemRef("coal") }, 12: { front_end_supply: "kept_fed" } }, belts: { 43: { lane_1: { export_rate: 2 }, lane_2: { item: GEAR } } } } }));
+        expect(config).not.toBeNull();
+        expect(build.machines[0]).not.toHaveProperty("fuel");
+        expect(unused).toEqual([{ entity_number: 1, field: "fuel" }, { entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
     });
 });
 

@@ -21,6 +21,7 @@ export const anyNumber = when(isNumber);
 export const aboveZero = when(value => isNumber(value) && value > 0);
 export const atLeast = (least: number): Taker => when(value => isNumber(value) && value >= least);
 export const wholeFrom = (least: number): Taker => when(value => Number.isSafeInteger(value) && (value as number) >= least);
+export const wholeBetween = (least: number, most: number): Taker => when(value => Number.isSafeInteger(value) && (value as number) >= least && (value as number) <= most);
 export const orNull = (taker: Taker): Taker => value => value === null ? null : taker(value);
 export const flowDirection = oneOf(0, 4, 8, 12);
 

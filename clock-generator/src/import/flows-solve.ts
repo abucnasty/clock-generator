@@ -1,10 +1,10 @@
 import { ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { ofKind } from './build-entity';
-import { soleFuelOf } from './burner-fuels';
+import { canBurnFuel, soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
-import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
+import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, nextLanes, own, sortedOf, splitterLetsThrough, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
@@ -24,8 +24,8 @@ export function solveFlows(
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
-        requester_stock, requesterPickup, line_of_piece, outlet_of,
-        drop_basis, fuel_takers, walkLane, silo_takers, wired_reach,
+        requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
+        drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
     } = ctx;
     type Inserter = FlowInserter;
@@ -47,6 +47,7 @@ export function solveFlows(
     const lane = new Map<string, ItemSet>();
     // What drops and loaders put on each lane. Local answers and inferred items are separate.
     const dropped = new Map<string, ItemSet>();
+    const upstream_stated = new Map<string, ItemSet>();
     const proven_feeds = new Map<string, ItemSet>();
     const known_feeds = new Map<string, ItemMap<LaneFeedConflict>>();
     const rememberFeed = (key: string, item: ItemRef, source: LaneFeedConflict["source"], entity_number: number) => {
@@ -107,6 +108,8 @@ export function solveFlows(
     }
 
     // an answered lane, and a filled one, goes onto the pieces its line is read at
+    const read_line_set = new Set(read_lines.map(line => line.first));
+    const used_stated_lanes = new Set<string>();
     for (const line of geometry.lines) {
         for (const l of [1, 2] as const) {
             const key = `lane-item:${line.first}:${l}`;
@@ -114,19 +117,28 @@ export function solveFlows(
             if (answer === undefined || answer === null) continue;
             const at = line.pickups.length > 0 ? line.pickups.map((p) => p.piece) : line.pieces;
             for (const p of at) grow(laneSet(laneKey(p, l)), [answer]);
-            if (!applied.has(`lane-item:${line.first}:${l}`) || fuel_takers.size === 0) continue;
+            if (!applied.has(key)) continue;
             // An answer can be evidence for another line only along its downstream route.
             const seen = new Set<string>();
             for (const n of line.pieces) {
                 const piece = world.piece(n);
                 if (!piece) continue;
-                walkLane(piece, l, seen, (key, reached) => {
+                walkBeltLane(world, piece, l, seen, (reached_key, reached, reached_lane) => {
                     const reached_line = line_of_piece.get(reached.entity_number);
-                    if (reached_line !== undefined && reached_line !== line.first && fuel_takers.has(reached_line)) {
-                        grow(laneSet(key), [answer]);
-                        rememberFeed(key, answer, "belt", line.first);
+                    if (reached_line === undefined || reached_line === line.first) return;
+                    if (fuel_takers.has(reached_line)) {
+                        grow(laneSet(reached_key), [answer]);
+                        rememberFeed(reached_key, answer, "belt", line.first);
+                        if (read_line_set.has(reached_line)) used_stated_lanes.add(`${line.first}:${l}`);
+                        return;
                     }
-                });
+                    if (applied.has(`lane-item:${reached_line}:${reached_lane}`)) return false;
+                    grow(laneSet(reached_key), [answer]);
+                    let own = upstream_stated.get(reached_key);
+                    if (!own) upstream_stated.set(reached_key, (own = new ItemSet()));
+                    grow(own, [answer]);
+                    if (read_line_set.has(reached_line)) used_stated_lanes.add(`${line.first}:${l}`);
+                }, (from, next) => splitterLetsThrough(from, reads.get(from.entity_number), next, answer));
             }
         }
     }
@@ -218,7 +230,7 @@ export function solveFlows(
         if (ins.sink?.target !== "machine") return null;
         const need = ingredients(ins.sink.entity_number);
         if (need === null || !requesterPickup(ins)) return need;
-        const fuels = listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels);
+        const fuels = machineFuels(ins.sink.entity_number, ins.sink.name);
         // a recipe that takes no item leaves the machine its fuel alone, where it burns one
         const fuel = need.size === 0 && fuels.length === 1 ? fuels[0] : soleFuelOf(fuels, need);
         if (fuel !== null) need.add(fuel);
@@ -248,7 +260,7 @@ export function solveFlows(
             if (ins?.sink?.target !== "machine") continue;
             const machine = ins.sink.entity_number;
             const need = ingredients(machine);
-            const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
+            const fuels = machineFuels(machine, ins.sink.name);
             const accepted = accepts_at.get(pickup.piece) ?? new ItemSet();
             for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
             if (accepted.size > 0) accepts_at.set(pickup.piece, accepted);
@@ -376,9 +388,14 @@ export function solveFlows(
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
                 if (wl) give = give === null ? wl : intersect(give, wl);
                 if (give !== null) {
+                    const fuels = hasStatedFuel(sink.entity_number) ? listOf(own(data.crafting_machines, sink.name)?.burner_fuels) : [];
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();
-                    for (const item of give) if (lets(ins, item)) offered.add(item);
-                    furnace_offers.set(sink.entity_number, offered);
+                    for (const item of give) {
+                        if (!lets(ins, item)) continue;
+                        if (fuels.length > 0 && canBurnFuel(fuels, item) && furnaceRecipes(sink.name, item).length === 0) continue;
+                        offered.add(item);
+                    }
+                    if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
             }
             if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container") {
@@ -541,8 +558,88 @@ export function solveFlows(
         if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unread_fed, () => {});
     }
 
-    const { fills, conflicts, lanes, unread, questions, mixed_lanes, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
-        applied, rejected, lane, dropped, possible_drops, proven_feeds, known_feeds, tags,
+    const upstream_empty = new Set<string>();
+    const empty_reach = new Set<string>();
+    for (const line of geometry.lines) {
+        for (const l of PHYSICAL_LANES) {
+            const key = `lane-item:${line.first}:${l}`;
+            if (!applied.has(key)) continue;
+            const answer = applied.get(key);
+            if (answer === null) {
+                const seen = new Set<string>();
+                for (const n of line.pieces) {
+                    const piece = world.piece(n);
+                    if (!piece) continue;
+                    walkBeltLane(world, piece, l, seen, (reached_key, reached, reached_lane) => {
+                        const reached_line = line_of_piece.get(reached.entity_number);
+                        if (reached_line === undefined || reached_line === line.first) return;
+                        if (applied.has(`lane-item:${reached_line}:${reached_lane}`)) return false;
+                        empty_reach.add(reached_key);
+                        if (read_line_set.has(reached_line)) used_stated_lanes.add(`${line.first}:${l}`);
+                    });
+                }
+            } else if (answer !== undefined) {
+                const seen = new Set<string>();
+                const blocked: [BeltPiece, number][] = [];
+                for (const n of line.pieces) {
+                    const piece = world.piece(n);
+                    if (!piece) continue;
+                    walkBeltLane(world, piece, l, seen, (_, reached, reached_lane) => {
+                        const reached_line = line_of_piece.get(reached.entity_number);
+                        if (reached_line !== undefined && reached_line !== line.first
+                            && applied.has(`lane-item:${reached_line}:${reached_lane}`)) return false;
+                        for (const [next, next_lane] of nextLanes(world, reached, reached_lane)) {
+                            if (!splitterLetsThrough(reached, reads.get(reached.entity_number), next, answer)) blocked.push([next, next_lane]);
+                        }
+                    }, (from, next) => splitterLetsThrough(from, reads.get(from.entity_number), next, answer));
+                }
+                const blocked_seen = new Set<string>();
+                for (const [start, start_lane] of blocked) {
+                    walkBeltLane(world, start, start_lane, blocked_seen, (reached_key, reached, reached_lane) => {
+                        const reached_line = line_of_piece.get(reached.entity_number);
+                        if (reached_line === undefined || reached_line === line.first) return;
+                        if (applied.has(`lane-item:${reached_line}:${reached_lane}`)) return false;
+                        empty_reach.add(reached_key);
+                        if (read_line_set.has(reached_line)) used_stated_lanes.add(`${line.first}:${l}`);
+                    });
+                }
+            }
+        }
+    }
+    if (empty_reach.size > 0) {
+        const has_before = new Set<string>();
+        for (const piece of world.pieces) {
+            for (const l of PHYSICAL_LANES) {
+                for (const [next, next_lane] of nextLanes(world, piece, l)) has_before.add(laneKey(next.entity_number, next_lane));
+            }
+        }
+        const live = new Set<string>();
+        for (const piece of world.pieces) {
+            const owner = line_of_piece.get(piece.entity_number);
+            const tile = world.entity(piece.entity_number)!.tiles[0];
+            const is_mouth = (piece.kind === "belt" && piece.shape === "straight" && world.entityAt(stepFrom(tile, piece.direction, -1)) === undefined)
+                || (piece.kind === "underground" && ((piece.end === "output" && piece.partner === null)
+                    || (piece.end === "input" && piece.partner !== null && world.entityAt(stepFrom(tile, piece.direction, -1)) === undefined)));
+            if (!is_mouth) continue;
+            for (const l of PHYSICAL_LANES) {
+                const k = laneKey(piece.entity_number, l);
+                if (has_before.has(k) || (owner !== undefined && applied.has(`lane-item:${owner}:${l}`))) continue;
+                walkBeltLane(world, piece, l, live, (_, reached, reached_lane) => {
+                    const reached_line = line_of_piece.get(reached.entity_number);
+                    if (reached_line !== undefined && reached_line !== owner && applied.has(`lane-item:${reached_line}:${reached_lane}`)) return false;
+                });
+            }
+        }
+        for (const k of empty_reach) {
+            if (!live.has(k) && !(dropped.get(k)?.size) && !(upstream_stated.get(k)?.size)
+                && !unread_fed.has(k) && !wired_reach.has(k) && !drill_reach.has(k)) {
+                upstream_empty.add(k);
+            }
+        }
+    }
+
+    const { fills, conflicts, lanes, unread, questions, mixed_lanes, proven_lane_feeds, offered_lane_answers, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
+        applied, rejected, lane, dropped, upstream_stated, upstream_empty, possible_drops, proven_feeds, known_feeds, tags,
         unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     });
     for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
@@ -663,6 +760,6 @@ export function solveFlows(
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
     const laneDrops = () => laneDropsOf({ ...ctx, outlet_of: outlets }, handItems, products);
-    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
+    return { flows, fills, conflicts, proven_feeds, proven_lane_feeds, offered_lane_answers, used_stated_lanes, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
         settled_outlets: new Map([...settled_outlets].filter(([line]) => !open_lines.has(line) && !flows.lanes.some(row => row.line === line && (row.source === "answered" || row.unsettled)))) };
 }

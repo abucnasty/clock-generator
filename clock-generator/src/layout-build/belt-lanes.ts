@@ -29,13 +29,17 @@ type WholeLane = { kind: "asked" } | { kind: "stated"; item: ItemRef | null } | 
 function wholeLaneOf(flows: Whole["flows"], first: number, lane: 1 | 2, additions: readonly LineAddition[], conflicts: readonly BeltAdditionQuestion[]): WholeLane | undefined {
     if (flows.questions.some(({ key }) => key === `lane-item:${first}:${lane}`)
         || conflicts.some(({ field, subject }) => field === "item" && subject.entity_number === first && subject.lane === lane)) return { kind: "asked" };
-    for (const addition of additions) if (addition.field === "item" && addition.at === first && addition.lane === lane) return { kind: "stated", item: addition.value };
     const flow = flows.lanes.find(row => row.line === first && row.lane === lane);
-    if (flow === undefined) return undefined;
-    if (flow.waiting) return { kind: "asked" };
-    if (flow.source !== "takers") return undefined;
-    const item = knownLaneItem(flows, first, lane);
-    return item === null ? { kind: "asked" } : { kind: "supplied", item };
+    if (flow !== undefined) {
+        if (flow.waiting) return { kind: "asked" };
+        if (flow.source === "answered") return { kind: "stated", item: flow.items[0] ?? null };
+        if (flow.source !== "takers") return undefined;
+        const item = knownLaneItem(flows, first, lane);
+        return item === null ? { kind: "asked" } : { kind: "supplied", item };
+    }
+    // A belt that no inserter touches has no entry in `flows.lanes`, so its stated item still paints the picture.
+    for (const addition of additions) if (addition.field === "item" && addition.at === first && addition.lane === lane) return { kind: "stated", item: addition.value };
+    return undefined;
 }
 
 const itemOf = (whole: WholeLane | undefined): ItemRef | null => whole === undefined || whole.kind === "asked" ? null : whole.item;
