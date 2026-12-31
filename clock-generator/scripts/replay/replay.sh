@@ -41,6 +41,9 @@ worktree() {
   # npm puts vitest in the engine's folder or, when the page has the same version, in the root's
   VITEST="$E/node_modules/.bin/vitest"; [ -x "$VITEST" ] || VITEST="$W/node_modules/.bin/vitest"
   [ -x "$VITEST" ] || die "no vitest for $E: run scripts/worktree/setup.sh $W"
+  # an engine that simulates in the add-on needs it built: without it every run is only an error
+  local addon=${CLOCK_CORE_ADDON:-$W/clock-generator-core/target/engine-node.node}
+  [ ! -f "$E/src/node/native.ts" ] || [ -f "$addon" ] || die "no native simulator at $addon: run npm run build:core-addon in $E"
   REV=$(git -C "$W" rev-parse --short=8 HEAD)
   DIRTY=$(git -C "$W" status --porcelain -- clock-generator/src clock-generator/resources | head -1)
 }

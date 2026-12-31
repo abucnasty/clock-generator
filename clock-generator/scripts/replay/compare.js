@@ -1,7 +1,7 @@
 // compare.js: the replay check's verdict (scripts/replay/replay.sh). Lays the results of a replay (one JSON per job,
 // replay.js's) against the base's and says, per job, equal or where it first differs: the run (asbuilt, plan, fuel,
 // speed, losses, in that order; the losses only where both sides ran them), the first window cycle whose hash differs and the signals that differ in it (or the figures, or an
-// error that is new, gone or changed). Then the speed figures: the median job's ticks per second of the speed run against
+// error that is new, gone or changed, or on both sides an error of the as-built or speed run). Then the speed figures: the median job's ticks per second of the speed run against
 // the base's, and the scavenges per million ticks. Exits 1 when a job differs or is missing.
 //
 //   node compare.js <base-results> <results> [--json <file>]
@@ -13,6 +13,9 @@ const fs = require('fs');
 const path = require('path');
 
 const RUN_ORDER = ['asbuilt', 'plan', 'fuel', 'speed', 'losses'];
+/** The runs of the job's recorded clock. That clock ran when it was recorded, so an error in one is no result, also when
+ * both sides have the same one. The plan and fuel runs may refuse a config, and the same refusal is equal */
+const CLOCK_RUNS = ['asbuilt', 'speed'];
 const SHOWN = 8;
 
 function load(dir) {
@@ -92,7 +95,8 @@ function main() {
         for (const run of RUN_ORDER) {
             // the loss runs are compared where both sides made them (replay.sh --losses); every other run always
             if (run === 'losses' && (!a.runs.losses || !b.runs.losses)) continue;
-            const difference = differenceOf(a.runs[run], b.runs[run]);
+            const failed = CLOCK_RUNS.includes(run) && a.runs[run]?.error && b.runs[run]?.error;
+            const difference = failed ? { what: 'error on both sides', base: a.runs[run].error, now: b.runs[run].error } : differenceOf(a.runs[run], b.runs[run]);
             if (difference) { first = { run, ...difference }; break; }
         }
         if (first) report.differ.push({ key, ...first });
