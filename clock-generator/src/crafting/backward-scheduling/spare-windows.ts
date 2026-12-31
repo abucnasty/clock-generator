@@ -1,6 +1,7 @@
+import { mod } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
 import { itemKey, ticksPerCraftOf, type BuildModel, type ModelInserter } from "./build-model";
-import { merged, mod, wrap, type InserterStarts, type TickRange } from "./clock-parts";
+import { merged, wrap, type InserterStarts, type TickRange } from "./clock-parts";
 
 /**
  * The spare enable windows of a clock: windows in which an inserter finds a hand only where it lost one before. A period has

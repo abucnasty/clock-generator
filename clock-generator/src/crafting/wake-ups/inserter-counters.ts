@@ -1,4 +1,5 @@
 import { ChestType } from "../../common/entity-types";
+import { pushTo } from "../../common/group-by";
 import { ItemMap, type ItemRef } from "../../data/item-ref";
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { Config } from "../../config";
@@ -9,7 +10,6 @@ import { FactorioInserterState } from "../../state/factorio-state-names";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
 import { windowDecidersOf } from "../installation";
-import { pushTo } from "../plan/feasibility/demand";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
 import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";

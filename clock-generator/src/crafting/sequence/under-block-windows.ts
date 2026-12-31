@@ -1,4 +1,5 @@
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 
 /** Ticks added on each side of the ticks a machine was seen under its output block, before its inserter is enabled */
 const UNDER_BLOCK_MARGIN_TICKS = 2;
@@ -122,7 +123,7 @@ export function underBlockWindows(map: UnderBlockMap, min_disabled_ticks: number
         }
         const to = length_ticks === undefined ? stretch.length : Math.min(stretch.length, from + length_ticks);
         for (let k = from - UNDER_BLOCK_MARGIN_TICKS; k < to + UNDER_BLOCK_MARGIN_TICKS; k++) {
-            enabled[(((stretch.start + k) % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks] = true;
+            enabled[mod(stretch.start + k, window_cycle_ticks)] = true;
         }
     }
     const kept = withShortGapsFilled(enabled, min_disabled_ticks);

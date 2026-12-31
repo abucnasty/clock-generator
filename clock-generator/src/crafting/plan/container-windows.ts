@@ -1,6 +1,6 @@
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
-import { gcdNumberSigned } from "../../data-types/fraction";
+import { lcm } from "../../data-types/fraction";
 import type { Inserter, ReadableEntityRegistry } from "../../entities";
 import { MARGIN_SHIFT_TICKS } from "../candidates/margin-shift";
 import { outputPathOf, type OutputPath } from "../sequence/cycle/swing-counts";
@@ -54,7 +54,7 @@ function turnsOfPlan(paths: OutputPath[], run: BuildRun): (feeders: Inserter[]) 
     const plan_cycles = run.total_expected_output / taken_out;
     const window_cycle = Number(run.duration.exact_ticks ?? run.duration.ticks);
     return feeders => {
-        const items_per_turn = feeders.map(it => run.swing_counts.get(it.entity_id)?.items_per_count ?? 1).reduce((a, b) => a * b / gcdNumberSigned(a, b));
+        const items_per_turn = feeders.map(it => run.swing_counts.get(it.entity_id)?.items_per_count ?? 1).reduce((a, b) => lcm(a, b));
         const rounds = Math.round(itemsOf(feeders[0]) * plan_cycles / items_per_turn * 1e6) / 1e6;
         const turn_ticks = window_cycle / (rounds * feeders.length);
         if (!Number.isInteger(rounds) || rounds < 1 || turn_ticks < 2 + MARGIN_SHIFT_TICKS) return null;

@@ -1,6 +1,7 @@
 import { ItemMap, sameItem } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { outputLinesEvidenceOf, type OutputLinesEvidence } from '../plan/core-result';
+import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
@@ -294,10 +295,8 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
             const key = `${row.belt_id}/${row.lane}`;
             const lane = lanes.find(it => it.belt_id === row.belt_id && it.lane === row.lane);
             const run_as = lane === undefined || lane.stated.kind === "unknown" ? (reading === 1 && lane?.shared === true ? "infinite" as const : "dead_end" as const) : lane.stated.kind;
-            const known = row_layouts.get(key) ?? [];
-            known.push({ reading, layout_index, run_as, flow: { x: row.flow.x + 0, y: row.flow.y + 0 }, copies: row.copies, step_tiles: row.step_tiles, step_stated: row.step_stated,
+            pushTo(row_layouts, key, { reading, layout_index, run_as, flow: { x: row.flow.x + 0, y: row.flow.y + 0 }, copies: row.copies, step_tiles: row.step_tiles, step_stated: row.step_stated,
                 members: rowMembersOf(row) });
-            row_layouts.set(key, known);
         }));
     };
     /** The losses of a judged run with those of its output belt or its output lines, kept with its evidence (`judgedWithLines`) */

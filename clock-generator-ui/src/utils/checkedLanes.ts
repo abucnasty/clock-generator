@@ -177,15 +177,13 @@ export function rowSentenceShown(row: Pick<CheckedLaneRow, 'state' | 'sentence'>
 export function lineShownText(line: CheckedLanes['line']): string | null {
     // a build of one copy: the chests by their labels, as the engine's text says "a chest of each copy"
     const chests = line.copies === 1 && line.output_chests.length > 0
-        ? `The output goes into ${listOf(line.output_chests.map(it => nameInSentence(chestLabel({ id: it.chest_id, type: it.kind }))))}.` : line.output_chests_text;
+        ? `The output goes into ${LIST.format(line.output_chests.map(it => nameInSentence(chestLabel({ id: it.chest_id, type: it.kind }))))}.` : line.output_chests_text;
     const parts = [chests, line.copies_trial_text].filter((part): part is string => part !== undefined);
     return parts.length === 0 ? null : parts.join(' ');
 }
 
 /** "a", "a and b", "a, b and c" */
-function listOf(parts: readonly string[]): string {
-    return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
+const LIST = new Intl.ListFormat('en-GB');
 
 /** The lane of the build a row is of */
 export const laneOf = (lanes: readonly BuildLane[] | undefined, row: Pick<CheckedLaneRow, 'belt_id' | 'lane'>) =>

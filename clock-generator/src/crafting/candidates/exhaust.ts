@@ -6,6 +6,7 @@ import { fullHandOf } from "../../entities/traits/hand";
 import { FactorioDataService, ItemName } from "../../data";
 import type { Ingredient } from "../../data";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { weightUnits, weightUnitsOf } from "../../common/item-weight";
 import { countDistribution, RANDOM_MARGIN_LEVEL, rollsPerCraft } from "./random-margins";
 import { rotateRanges } from "../clock/clock";
@@ -342,7 +343,7 @@ export function takerGroupsOf(machine: Machine, registry: Pick<ReadableEntityReg
 /** Ticks of the window cycle each group's results are counted for just before the opening of group `before` (its own: the whole window cycle) */
 function agesBefore(openings: readonly number[], before: number, window_cycle_ticks: number): number[] {
     const at = openings[before];
-    return openings.map(opening => ((at - opening) % window_cycle_ticks + window_cycle_ticks) % window_cycle_ticks || window_cycle_ticks);
+    return openings.map(opening => mod(at - opening, window_cycle_ticks) || window_cycle_ticks);
 }
 
 /** The openings of the windows of `count` groups in a window cycle: spread evenly, or all at its start */

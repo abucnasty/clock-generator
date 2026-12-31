@@ -3,6 +3,7 @@ import { BETWEEN_FIELDS } from "./between-fields";
 import { CurveDropTileSchema, DropTileSchema, type CurveDropTile, type DropTile } from "./drop-tile";
 import { withoutOutletWords } from "./infinite-end";
 import { strictObject } from "./zod-issues";
+import { mod } from "../data-types/fraction";
 
 /**
  * The output belt of a build: the belts from the copies' output inserters to the infinite end, stated in tiles. A config states
@@ -507,7 +508,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
  * `length_after` is the sender's lane after that tile, from `outputBeltGeometry`.
  */
 export const streamPhase = (put_on_spot: number, length_after: number, belt_step: number): number =>
-    (((put_on_spot + length_after) % belt_step) + belt_step) % belt_step;
+    mod(put_on_spot + length_after, belt_step);
 
 /**
  * What the generator refuses in an output belt, each with what to state instead. The shape checks come first; the rules

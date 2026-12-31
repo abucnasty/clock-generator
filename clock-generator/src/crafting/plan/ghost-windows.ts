@@ -1,4 +1,6 @@
+import { groupBy } from "../../common/group-by";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { FactorioInserterState } from "../../state/factorio-state-names";
 import type { StockRecording } from "../wake-ups/machine-stock";
 import type { GhostWakeUp } from "../wake-ups/wake-ups";
@@ -49,14 +51,10 @@ export function windowsWithoutGhostWakeUps(
         return null;
     }
     const OFF = FactorioInserterState.DISABLED_BY_CONTROL_BEHAVIOR;
-    const mod = (value: number) => ((value % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
     const series = new Map(stock.inserters.map(it => [it.inserter_id, it]));
     const result = new Map(Array.from(windows, ([id, ranges]) => [id, ranges.slice()] as const));
     const shaped: GhostWindow[] = [];
-    const by_inserter = new Map<string, GhostWakeUp[]>();
-    for (const ghost of ghosts) {
-        by_inserter.set(ghost.inserter_id, [...by_inserter.get(ghost.inserter_id) ?? [], ghost]);
-    }
+    const by_inserter = groupBy(ghosts, ghost => ghost.inserter_id);
     for (const [id, own] of by_inserter) {
         const ranges = windows.get(id);
         const recorded = series.get(id);
@@ -67,13 +65,13 @@ export function windowsWithoutGhostWakeUps(
         const { factorio_state: states, held } = recorded;
         // the run's clock against the windows: the offset k that puts the tick of every switch-off of the inserter one
         // after the end of a window (a window ends at e when the inserter shows disabled from the tick at position e + 1)
-        const ends = new Set(ranges.map(range => mod(range.end_inclusive)));
+        const ends = new Set(ranges.map(range => mod(range.end_inclusive, window_cycle_ticks)));
         const switch_offs: number[] = [];
         for (let tick = Math.max(1, own[0].switched_off - 2 * window_cycle_ticks); tick < states.length; tick++) {
             if (states[tick] === OFF && states[tick - 1] !== OFF) switch_offs.push(tick);
         }
-        const offsets = (clock_offset !== undefined ? [mod(clock_offset)] : ranges.map(range => mod(own[0].switched_off - 1 - range.end_inclusive)))
-            .filter(k => switch_offs.every(tick => ends.has(mod(tick - 1 - k))));
+        const offsets = (clock_offset !== undefined ? [mod(clock_offset, window_cycle_ticks)] : ranges.map(range => mod(own[0].switched_off - 1 - range.end_inclusive, window_cycle_ticks)))
+            .filter(k => switch_offs.every(tick => ends.has(mod(tick - 1 - k, window_cycle_ticks))));
         if (new Set(offsets).size !== 1) {
             left?.(id, "its switch-offs do not line up with its enable windows");
             continue;
@@ -83,7 +81,7 @@ export function windowsWithoutGhostWakeUps(
         const with_part = new Set<number>();
         let usable = true;
         for (const ghost of own) {
-            const index = ranges.findIndex(range => mod(range.end_inclusive) === mod(ghost.switched_off - 1 - offset));
+            const index = ranges.findIndex(range => mod(range.end_inclusive, window_cycle_ticks) === mod(ghost.switched_off - 1 - offset, window_cycle_ticks));
             if (index < 0) { left?.(id, `no enable window ends before the switch-off at ${ghost.switched_off}`); usable = false; break; }
             const range = ranges[index];
             const c = ghost.switched_off;

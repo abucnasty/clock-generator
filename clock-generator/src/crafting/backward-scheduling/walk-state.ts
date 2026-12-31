@@ -1,7 +1,8 @@
+import { pushTo } from "../../common/group-by";
+import { mod } from "../../data-types/fraction";
 import type { MachineNode, OutputBlockFacts } from "../../data-types/planner-facts";
 import type { BeltLane } from "./belt-lane";
 import { itemKey, type BuildModel, type InserterItem, type ModelInserter, type ModelPlacement } from "./build-model";
-import { mod } from "./clock-parts";
 import { WakeCount } from "./wake-count";
 
 /** The amounts are sums of fractions, so a comparison of amounts allows for this much rounding */
@@ -389,11 +390,7 @@ function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: Buffer
 /** The indexes of the latched starts by their tick. Several can have the same one, and each asks for a hand. */
 function startsByTick(starts: readonly number[], cycle_ticks: number): Map<number, number[]> {
     const by_tick = new Map<number, number[]>();
-    starts.forEach((start, index) => {
-        const tick = mod(start, cycle_ticks), same = by_tick.get(tick);
-        if (same) same.push(index);
-        else by_tick.set(tick, [index]);
-    });
+    starts.forEach((start, index) => pushTo(by_tick, mod(start, cycle_ticks), index));
     return by_tick;
 }
 

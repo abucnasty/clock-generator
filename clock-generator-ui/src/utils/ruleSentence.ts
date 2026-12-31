@@ -35,7 +35,7 @@ export const RULE_COPY = {
     leftOut: (numbers: number[]) =>
         numbers.length === 1
             ? ` Enable window ${numbers[0]} is left out until its problem is fixed.`
-            : ` Enable windows ${joinList(numbers.map(String))} are left out until their problems are fixed.`,
+            : ` Enable windows ${LIST.format(numbers.map(String))} are left out until their problems are fixed.`,
     blueprint: {
         [EnableControlMode.AUTO]: (entity: string) =>
             `The generator finds this ${entity}'s enable windows, and the blueprint switches it on in them.`,
@@ -52,10 +52,7 @@ export const RULE_COPY = {
 } as const;
 
 /** "a", "a and b", "a, b and c" */
-function joinList(parts: string[]): string {
-    if (parts.length <= 1) return parts.join('');
-    return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
+const LIST = new Intl.ListFormat('en-GB');
 
 const OPERATOR_TEXT: Record<ComparisonOperator, string> = {
     [ComparisonOperator.GREATER_THAN]: '>',
@@ -123,7 +120,7 @@ function ruleSetText(rule_set: RuleSet, itemLabel: ItemLabel): string {
 
 function windowsText(ranges: readonly { start: number; end: number }[]): string {
     if (ranges.length === 1 && ranges[0].start === ranges[0].end) return `tick ${ranges[0].start}`;
-    return `ticks ${joinList(ranges.map((r) => (r.start === r.end ? `${r.start}` : `${r.start}–${r.end}`)))}`;
+    return `ticks ${LIST.format(ranges.map((r) => (r.start === r.end ? `${r.start}` : `${r.start}–${r.end}`)))}`;
 }
 
 interface SentenceContext {

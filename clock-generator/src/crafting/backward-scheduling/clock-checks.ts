@@ -1,9 +1,11 @@
+import { pushTo } from "../../common/group-by";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import type { ReadableEntityRegistry } from "../../entities";
 import { deciderBuildOrder } from "../installation/decider-order";
 import { itemKey, type BuildModel, type TransfersByItem } from "./build-model";
 import { walk, type WalkCount } from "./build-walk";
-import { CYCLES_BEFORE_STOP, lossesOf, merged, mod, transferGroupsOf, transferMoments, windowsOf, wrap, type TransferGroup, type TickRange } from "./clock-parts";
+import { CYCLES_BEFORE_STOP, lossesOf, merged, transferGroupsOf, transferMoments, windowsOf, wrap, type TransferGroup, type TickRange } from "./clock-parts";
 import { withSpareWindows, type SpareWindows } from "./spare-windows";
 import type { SupplyStop, WalkOptions, WalkPlan, WalkResult } from "./walk-state";
 
@@ -313,7 +315,7 @@ export class ClockChecks {
         for (const id in windows) {
             if (own_windows[id]) continue;
             const key = JSON.stringify(windows[id]);
-            groups.set(key, [...groups.get(key) ?? [], id]);
+            pushTo(groups, key, id);
         }
         const share = spare.kind === "one_in" && spare.periods > 1 ? MARGIN_SHARE : 1, cycles = Math.max(6, Math.floor(this.size.check_cycles / share));
         return [...groups.values()].every(ids => [1, -1].every(ticks => {

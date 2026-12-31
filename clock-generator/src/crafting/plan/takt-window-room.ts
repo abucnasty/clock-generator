@@ -3,6 +3,7 @@ import { type ItemRef } from "../../data/item-ref";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import type { StockRecording } from "../wake-ups/machine-stock";
 import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../run-log/maker-log";
@@ -99,8 +100,6 @@ export function taktWindowRoomApplies(plan: UnclockedRun): boolean {
 }
 
 // ---------- windows over a cycle ----------
-
-const mod = (x: number, n: number) => ((x % n) + n) % n;
 
 /** The merged union of ranges on a cycle of T ticks, a range that wraps past T split at T */
 export function cyclicUnion(ranges: readonly { start: number; end: number }[], period: number): { start: number; end: number }[] {

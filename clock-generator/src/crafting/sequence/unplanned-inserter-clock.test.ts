@@ -6,7 +6,7 @@ import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import { FactorioDataService } from "../../data";
 import { itemRef } from "../../data/item-ref";
 import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks, windowsOfClock } from "./unplanned-inserter-clock";
-import { Entity, Machine } from "../../entities";
+import { Entity, EntityId, Inserter, Machine } from "../../entities";
 
 beforeAll(() => {
     FactorioDataService.findRecipeOrThrow("iron-gear-wheel");
@@ -275,5 +275,19 @@ describe("inserters of a loop of machines", () => {
         const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60));
         expect(alwaysEnabledInserters(registry)).toEqual([]);
         expect(loopInserters(registry)).toEqual([]);
+    });
+
+    it.each([
+        { name: "a machine that feeds itself", ends: [[1, 1], [1, 2]], in_a_loop: [1], always_enabled: [1, 2] },
+        // inserter 3 goes from the first loop to the second and none comes back
+        { name: "two loops joined one way", ends: [[1, 2], [2, 1], [2, 3], [3, 4], [4, 3]], in_a_loop: [1, 2, 4, 5], always_enabled: [1, 2, 3, 4, 5] },
+        { name: "two ways to the same machine and no loop", ends: [[1, 2], [1, 3], [2, 4], [3, 4]], in_a_loop: [], always_enabled: [] },
+    ])("$name", ({ ends, in_a_loop, always_enabled }) => {
+        const machines = [1, 2, 3, 4].map(id => ({ entity_id: EntityId.forMachine(id) }) as Machine);
+        const inserters = ends.map(([source, sink], at) => ({ entity_id: EntityId.forInserter(at + 1),
+            source: { entity_id: EntityId.forMachine(source) }, sink: { entity_id: EntityId.forMachine(sink) } }) as Inserter);
+        const registry = { getAll: () => [...machines, ...inserters] };
+        expect(loopInserters(registry).map(inserter => inserter.entity_id.number)).toEqual(in_a_loop);
+        expect(alwaysEnabledInserters(registry).map(inserter => inserter.entity_id.number)).toEqual(always_enabled);
     });
 });

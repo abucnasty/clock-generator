@@ -8,6 +8,7 @@ import { OpenRange } from "../../data-types";
 import { Belt, Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { reachesMachine, type ItemStep } from "../../entities/inserter/item-route";
 import type { MachineOutput } from "../../entities/machine/output";
+import { loopMembership } from "../graph/components";
 
 /** Ticks added to the end of a window, so a late pickup from a busy belt or a machine still fills the hand */
 const WINDOW_SLACK_TICKS = 4;
@@ -100,24 +101,10 @@ export function loopInserters(entity_registry: Pick<ReadableEntityRegistry, "get
     const machine_ids = new Set(entity_registry.getAll().filter(Entity.isMachine).map(it => it.entity_id.id));
     const isMachine = (id: string) => machine_ids.has(id);
     const between_machines = inserters.filter(it => isMachine(it.source.entity_id.id) && isMachine(it.sink.entity_id.id));
-    // machines reached from a machine by following inserters from machine to machine
-    const reaches = (from: string, to: string): boolean => {
-        const seen = new Set<string>();
-        const queue = [from];
-        while (queue.length > 0) {
-            const current = queue.pop()!;
-            if (current === to) {
-                return true;
-            }
-            if (seen.has(current)) {
-                continue;
-            }
-            seen.add(current);
-            between_machines.filter(it => it.source.entity_id.id === current).forEach(it => queue.push(it.sink.entity_id.id));
-        }
-        return false;
-    };
-    return between_machines.filter(it => reaches(it.sink.entity_id.id, it.source.entity_id.id));
+    const loops = loopMembership(between_machines.map(it => ({ from: it.source.entity_id.id, to: it.sink.entity_id.id })));
+    // an inserter from one loop to another belongs to neither
+    return between_machines.filter(({ source, sink }) =>
+        loops.has(source.entity_id.id) && loops.get(source.entity_id.id) === loops.get(sink.entity_id.id));
 }
 
 /**

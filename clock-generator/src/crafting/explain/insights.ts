@@ -11,6 +11,7 @@ import { notTriedSentence } from './why-not-stable';
 import { OTHER_INSERTER_BELT_PICKUP, describeUncalibratedPickup, uncalibratedBeltPickups } from '../../config/pickup-calibration';
 import type { Config } from '../../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../../config/side-loaded-drop';
+import { pushTo } from '../../common/group-by';
 import { chestName } from '../../common/entity-types';
 import { chestDrillBecause, ownWindowsText } from '../generate/chest-drill-windows';
 import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../../config/drop-spacing';
@@ -309,7 +310,7 @@ export function assumedCopySpacingInsights(config: Config): ClockInsight[] {
     const by_tiles = new Map<number, Map<number, number[]>>();
     for (const { belt_id, lane, tiles } of spacings) {
         const of_tiles = by_tiles.get(tiles) ?? new Map<number, number[]>();
-        of_tiles.set(belt_id, [...(of_tiles.get(belt_id) ?? []), lane]);
+        pushTo(of_tiles, belt_id, lane);
         by_tiles.set(tiles, of_tiles);
     }
     const places = [...by_tiles].map(([tiles, belts]) => `The check puts the copies ${Number.isInteger(tiles) ? tiles : tiles.toFixed(1)} `

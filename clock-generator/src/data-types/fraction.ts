@@ -104,6 +104,19 @@ function decimalToFraction(input: number): { numerator: number; denominator: num
     return { numerator: decimal, denominator };
 }
 
+/**
+ * The place of a value in a cycle of n: how far it lies past the last multiple of n, also for a value below 0. For whole
+ * numbers it is 0 to n - 1, and never -0. `(x + n) % n` is another rule: it is right only for values from -n on.
+ */
+export function mod(x: number, n: number): number {
+    return ((x % n) + n) % n;
+}
+
+/** Least common multiple of whole numbers above 0. It divides first, so that only the result has to be a safe integer. */
+export function lcm(a: number, b: number): number {
+    return a / gcdNumberSigned(a, b) * b;
+}
+
 /** Legacy signed recurrence; recursion also preserves the RangeError from nonfinite intermediate products. */
 export function gcdNumberSigned(a: number, b: number): number {
     return b === 0 ? a : gcdNumberSigned(b, a % b);

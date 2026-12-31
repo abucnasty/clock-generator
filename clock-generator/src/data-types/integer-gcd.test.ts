@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gcdBig, gcdBigSigned, gcdNumberSigned } from "./fraction";
+import { gcdBig, gcdBigSigned, gcdNumberSigned, lcm, mod } from "./fraction";
 
 describe("signed number GCD", () => {
     it.each([
@@ -13,6 +13,28 @@ describe("signed number GCD", () => {
         [-Number.MAX_SAFE_INTEGER, 0, -Number.MAX_SAFE_INTEGER],
     ])("reduces (%s, %s) to %s without normalizing its sign", (a, b, expected) => {
         expect(Object.is(gcdNumberSigned(a, b), expected)).toBe(true);
+    });
+});
+
+describe("least common multiple", () => {
+    it.each([
+        [1, 7, 7], [4, 6, 12], [6, 4, 12], [5, 5, 5], [3, 9, 9],
+        [0, 6, 0], [6, 0, 0], [-4, 6, -12], [4, -6, 12],
+        [1.5, 1, 3], [0.5, 0.75, 1.5],
+        // the product of the two is past the safe integers
+        [2 ** 40, 3 * 2 ** 39, 3 * 2 ** 40],
+    ])("of (%s, %s) is %s", (a, b, expected) => {
+        expect(lcm(a, b)).toBe(expected);
+    });
+});
+
+describe("place in a cycle", () => {
+    it.each([
+        [0, 10, 0], [-0, 10, 0], [3, 10, 3], [10, 10, 0], [23, 10, 3],
+        [-1, 10, 9], [-10, 10, 0], [-25, 10, 5],
+        [-0.5, 10, 9.5], [12.25, 2.5, 2.25], [-3, 2.5, 2],
+    ])("of %s in a cycle of %s is %s", (x, n, expected) => {
+        expect(mod(x, n)).toBe(expected);
     });
 });
 

@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../common/connected-components";
 import { Config } from "../config";
 import { EntityId } from "../entities/entity-id";
 import { EntityMatch, matchRecordingToConfig } from "./entity-matching";
@@ -12,28 +13,10 @@ import { Recording } from "./recording";
 
 /** The build cut into groups linked by inserters or direct result targets, ordered by the lowest machine id */
 export function machineGroups(recording: Recording): Recording[] {
-    const parent = new Map<string, string>();
-    const find = (node: string): string => {
-        let root = parent.get(node) ?? node;
-        parent.set(node, root);
-        while (root !== (parent.get(root) ?? root)) {
-            root = parent.get(root)!;
-        }
-        parent.set(node, root);
-        return root;
-    };
-    const join = (a: string, b: string) => {
-        const [root_a, root_b] = [find(a), find(b)];
-        if (root_a !== root_b) {
-            parent.set(root_b, root_a);
-        }
-    };
+    const connected = new ConnectedComponents(recording.machines.map(machine => `machine:${machine.id}`));
     const nodeOf = (end: { type: string; id: number }): string | null =>
         end.type === "machine" ? `machine:${end.id}` : end.type === "chest" ? `chest:${end.id}` : null;
 
-    for (const machine of recording.machines) {
-        find(`machine:${machine.id}`);
-    }
     const recorded_machine_ids = new Set(recording.machines.map(machine => machine.id));
     const metadata = recording.config.machines;
     const configured_machines = Array.isArray(metadata) ? metadata as Pick<Config["machines"][number], "id" | "result_target">[] : [];
@@ -42,11 +25,11 @@ export function machineGroups(recording: Recording): Recording[] {
         const target = result_targets.get(machine.id);
         if (target === undefined || (target.type === "machine" && !recorded_machine_ids.has(target.id))) continue;
         const node = nodeOf(target);
-        if (node !== null) join(`machine:${machine.id}`, node);
+        if (node !== null) connected.join(`machine:${machine.id}`, node);
     }
     for (const inserter of recording.inserters) {
         const nodes = [nodeOf(inserter.source), nodeOf(inserter.sink)].filter((node): node is string => node !== null);
-        nodes.slice(1).forEach(node => join(nodes[0], node));
+        nodes.slice(1).forEach(node => connected.join(nodes[0], node));
     }
 
     const groups = new Map<string, { machines: Recording["machines"]; inserters: Recording["inserters"] }>();
@@ -59,12 +42,12 @@ export function machineGroups(recording: Recording): Recording[] {
         return group;
     };
     for (const machine of recording.machines) {
-        groupOf(find(`machine:${machine.id}`)).machines.push(machine);
+        groupOf(connected.find(`machine:${machine.id}`)).machines.push(machine);
     }
     for (const inserter of recording.inserters) {
         const node = nodeOf(inserter.source) ?? nodeOf(inserter.sink);
         if (node !== null) {
-            groupOf(find(node)).inserters.push(inserter);
+            groupOf(connected.find(node)).inserters.push(inserter);
         }
     }
     return Array.from(groups.values())

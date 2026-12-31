@@ -50,7 +50,7 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  */
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
-import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
+import Fraction, { fraction, lcm } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
@@ -767,5 +767,5 @@ export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: Balanc
 /** The cycles of the window cycle: the lcm of the denominators of every hand a cycle, those of `ignored_items` left out */
 export function windowCycleCyclesOf(transfers: readonly BalancedTransfer[], ignored_items: readonly ItemRef[] = []): number {
     return transfers.flatMap(it => it.items).filter(it => !ignored_items.some(item => sameItem(item, it.item)))
-        .reduce((lcm, it) => lcm / gcdNumberSigned(lcm, it.count.get_denominator) * it.count.get_denominator, 1);
+        .reduce((cycles, it) => lcm(cycles, it.count.get_denominator), 1);
 }

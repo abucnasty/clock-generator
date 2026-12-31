@@ -4,6 +4,7 @@
  * on, and a port of a container of constant supply (an infinity chest that gives the item). Two groups share no node,
  * so each can be planned alone; a loop is one composite node and lies in one group whole.
  */
+import { ConnectedComponents } from "../../../common/connected-components";
 import type { PlannerFacts } from "../../../data-types/planner-facts";
 import type { PlannerGraph } from "../../../data-types/planner-graph";
 import type { UnboundedSource } from "../../../data-types/build-plan";
@@ -56,21 +57,12 @@ export function groupsOf(facts: PlannerFacts, graph: PlannerGraph): Groups {
     const unbounded_sources = unboundedSourcesOf(facts, graph, arcs);
     const removed = new Set([SINK, ...unbounded_sources.map(source => source.vertex)]);
 
-    // union-find over the vertices that stay, joined by every arc between two of them
-    const parent = new Map<string, string>();
-    const find = (vertex: string): string => {
-        let root = vertex;
-        while (parent.get(root) !== root) root = parent.get(root)!;
-        return root;
-    };
     // a vertex no arc touches is in no group: a machine with no inserter, or a container port only stored into (its arcs
     // go straight into the SINK)
     const touched = new Set(arcs.flatMap(arc => [arc.from, arc.to]).filter(vertex => !removed.has(vertex)));
-    touched.forEach(vertex => parent.set(vertex, vertex));
+    const connected = new ConnectedComponents(touched);
     for (const arc of arcs) {
-        if (!touched.has(arc.from) || !touched.has(arc.to)) continue;
-        const [a, b] = [find(arc.from), find(arc.to)];
-        if (a !== b) parent.set(b, a);
+        if (touched.has(arc.from) && touched.has(arc.to)) connected.join(arc.from, arc.to);
     }
 
     // the graph's order: a loop by its key, its vertices in it
@@ -79,7 +71,7 @@ export function groupsOf(facts: PlannerFacts, graph: PlannerGraph): Groups {
     for (const entry of graph.order) {
         const entry_vertices = (loop.get(entry) ?? [entry]).filter(vertex => touched.has(vertex));
         if (entry_vertices.length === 0) continue;
-        const root = find(entry_vertices[0]);
+        const root = connected.find(entry_vertices[0]);
         if (!by_root.has(root)) by_root.set(root, { members: [], vertices: [] });
         const group = by_root.get(root)!;
         group.members.push(entry);
