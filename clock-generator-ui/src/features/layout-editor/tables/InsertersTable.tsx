@@ -15,6 +15,7 @@ import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
 import { useReadBuild } from './useReadBuild';
+import { useRuleFacts } from './useRuleFacts';
 import { enabledText, textOr } from './values';
 
 type Inserter = EntityOf<'inserter'>;
@@ -43,6 +44,7 @@ function Moved({ row }: { row: InserterRow }) {
 function InserterDetails({ entity: { row } }: { entity: Inserter }) {
     const { itemLabel } = useGameNames();
     const { belts } = useReadBuild();
+    const ruleFacts = useRuleFacts('inserter');
     if (row === null) return <Typography variant="body2">{LEFT_OUT}.</Typography>;
     const { source, sink } = row;
     const labels = inserterTimingLabels(row, itemLabel);
@@ -56,7 +58,7 @@ function InserterDetails({ entity: { row } }: { entity: Inserter }) {
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
         ['Hand size', `${handText(row)}, ${row.stack_size === undefined ? 'automatic' : 'explicit'}`],
-        ['Enabled', enabledText(row)],
+        ...ruleFacts(row),
     ]} />;
 }
 

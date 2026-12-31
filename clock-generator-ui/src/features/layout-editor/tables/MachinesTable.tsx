@@ -8,7 +8,7 @@ import { RecipeNotMadeNote } from '@/components/fields/MachineFields';
 import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { burnsFuel } from '@/utils/machinePrototype';
+import { burnsFuel, craftingMachineOf, fuelsOf, machineSpeedText } from '@/utils/machinePrototype';
 import { formatNumberText } from '@/utils/numberText';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
@@ -19,6 +19,7 @@ import { OverrideValue } from './OverrideValue';
 import { useMachineColumns } from './useMachineColumns';
 import type { MachineFigures } from './useMachineFigures';
 import { useReadBuild } from './useReadBuild';
+import { useSelectInserter } from './useSelectInserter';
 import { percentText, textOr } from './values';
 
 type Machine = EntityOf<'machine'>;
@@ -39,24 +40,29 @@ function MachineDetails({ entity }: { entity: Machine }) {
     const build = useReadBuild();
     const { rate_view } = useBuildEditor();
     const { output_transfers, output_generation_issues, output_transfers_loading, getRecipeInfo } = useConfigurationState();
+    const selectInserter = useSelectInserter();
     const { row } = entity;
     if (row === null) return <Typography variant="body2">Choose a recipe to see what it takes and makes.</Typography>;
     const recipe = row.recipe === null ? null : getRecipeInfo(row.recipe);
     const facts = figures?.facts ?? null;
+    const known = craftingMachineOf(crafting_machines, row.prototype);
+    // until the engine has named the fuel, an inserter that brings one is not without a use
+    const mayBeFuel = (item: ItemRef) => facts === null && row.fuel === undefined && (known === undefined || fuelsOf(row, crafting_machines).includes(item.name));
     const inputs = [...new ItemSet([...facts?.inputs.map(({ item_name }) => item_name) ?? recipe?.ingredients ?? [], ...(facts?.fuel ? [facts.fuel.item_name] : [])])];
     return <Box sx={{ display: 'grid', gap: 2 }}>
         <RecipeNotMadeNote machine={row} />
+        {known && <Facts facts={[['Without modules and beacons', machineSpeedText(known, row.quality)]]} />}
         {burnsFuel(row, crafting_machines) && <Facts facts={[['Fuel', <FuelChoice key="fuel" set={row.fuel} burned={facts?.fuel?.item_name} />]]} />}
         {row.result_target && <Facts facts={[['Puts its results into', <EndOf key="target" end={row.result_target} />]]} />}
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))' }}>
             <Box component="section" sx={SECTION}>
                 <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700 }}>Input routes</Typography>
-                <InputRoutesPanel machine_id={row.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs} transfers={output_transfers} loading={output_transfers_loading} />
+                <InputRoutesPanel machine_id={row.id} build={build} getRecipeInfo={getRecipeInfo} inputs={inputs} mayBeFuel={mayBeFuel} transfers={output_transfers} loading={output_transfers_loading} onEditInserter={selectInserter} />
             </Box>
             <Box sx={SECTION}>
                 <OutputTransferPanel summary={output_transfers?.find(({ source }) => source.type === 'machine' && source.id === row.id) ?? null} chests={build.chests} inserters={build.inserters} belts={build.belts}
                     facts={facts} fallback_items={recipe?.results ?? []} target_rate={figures?.at_target} at_target={rate_view === 'target'}
-                    generation_issues={output_generation_issues.filter(({ machine_id }) => machine_id === row.id)} loading={output_transfers_loading} />
+                    generation_issues={output_generation_issues.filter(({ machine_id }) => machine_id === row.id)} loading={output_transfers_loading} onEditInserter={selectInserter} />
             </Box>
         </Box>
         <Box component="section">

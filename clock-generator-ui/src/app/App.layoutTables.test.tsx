@@ -11,6 +11,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
+import { rateText } from '@/utils/layoutPainter';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 // The whole page on the real worker: what List, the register and the Diagram show of a build comes from its reads.
@@ -175,6 +176,59 @@ it('has what the form lists of a drill: what it mines and drops into, its bonuse
     expect(table('Drills').getByLabelText(/^Productivity · Calculated \d+% · Override 30%$/)).toBeTruthy();
     await click(button(/^Details of .*rill 1/));
     await waitFor(() => expect(inEditor().getByText('Output routes')).toBeTruthy(), SLOW);
+});
+
+/** The value of a fact in the open details, by its name */
+const fact = (name: string) => textOf(inEditor().getAllByText(name).find(({ tagName }) => tagName === 'DT')!.nextElementSibling);
+
+it.each([0.001, 0.0123, 4])('prints the same rate in the table, the register, the picture and the facts of a machine: %s/s', async items_per_second => {
+    const now = await open(cableBuild(items_per_second));
+    await click(button('At target'));
+    const text = `${{ 0.0123: 0.01 }[items_per_second] ?? items_per_second}/s`;
+    await waitFor(() => expect(textOf(document.querySelector('[data-machine-rate]'))).toBe(text), SLOW);
+    expect(rateText(now().scene.boxes.find(({ id, kind }) => kind === 'machine' && id === 1)!.rate!)).toBe(text);
+    await show('List');
+    await waitFor(() => expect(flows(/^Machine 1, /)[1]).toMatch(new RegExp(` ${text}$`)), SLOW);
+    expect(flows(/^Machine 1, /)[0]).not.toMatch(/ 0\/s$/);
+    await click(button(/^Details of Machine 1, /));
+    expect(textOf((await waitFor(() => inEditor().getByText('Rate at the setpoint:'), SLOW)).nextElementSibling)).toBe(text);
+});
+
+it('gives the whole enable rule of an inserter and of a drill, with what ends it', async () => {
+    const now = await open(cableBuild());
+    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.entity;
+    await act(async () => { now().edit(placeEntities([{ name: 'electric-furnace', position: { x: x + 40, y } }, { name: 'electric-mining-drill', position: { x: x + 40, y: y + 3 } }])); });
+    const numberOf = (kind: string) => now().entities.find(entity => entity.kind === kind)!.entity_number;
+    await act(async () => { now().edit(setEntityAdditions([numberOf('drill')], { ore: itemRef('iron-ore') })); });
+    await show('List');
+    const oneTo = (operator: '>' | '<') => ({ operator: 'AND' as const, rules: [{ left: { type: 'CONSTANT' as const, value: 1 }, operator, right: { type: 'CONSTANT' as const, value: 0 } }] });
+    for (const [kind, tab, name] of [['inserter', /^Inserters \(/, /^Details of Inserter 1, /], ['drill', /^Drills \(/, /^Details of .*rill 1/]] as const) {
+        await click(button(tab));
+        await click(button(name));
+        expect(fact('Enabled')).toBe('Auto: the generator decides when it is on.');
+        const rule = (enable_control: object) => act(async () => { now().edit(setEntityAdditions([numberOf(kind)], { enable_control } as Parameters<typeof setEntityAdditions>[1])); });
+        for (const operator of ['>', '<'] as const) {
+            await rule({ mode: 'CONDITIONAL', rule_set: oneTo(operator), latch: { release: oneTo('<') } });
+            await waitFor(() => expect(fact('Enabled')).toBe(`On while 1 ${operator} 0. Once on, it stays on until 1 < 0.`), SLOW);
+            expect(fact('In the blueprint')).toMatch(/^No blueprint: Conditional rules are not supported/);
+        }
+        await rule({ mode: 'CLOCKED', ranges: [{ start: 3, end: 9 }, { start: 20, end: 20 }], window_cycle_ticks: 60 });
+        await waitFor(() => expect(fact('Enabled')).toBe('On at ticks 3–9 and 20 of every 60 ticks.'), SLOW);
+        expect(fact('Clock')).toBe('Run Check only or Generate to see the period.');
+    }
+});
+
+it('names the inserter of an input route, and selects it', async () => {
+    const now = await open(cableBuild());
+    await show('List');
+    await click(button(/^Details of Machine 1, /));
+    const { id, entity_number } = now().entities.find(({ kind, row }) => kind === 'inserter' && (row as { sink: { type: string } } | null)?.sink.type === 'machine')!;
+    const routes = () => within(inEditor().getByText('Input routes').parentElement!);
+    const named = await waitFor(() => routes().getAllByRole('button', { name: `Edit Inserter ${id}` })[0], SLOW);
+    expect(textOf(named)).toBe(`Inserter ${id}`);
+    await click(named);
+    expect(now().selection).toEqual(new Set([entity_number]));
+    expect(row(new RegExp(`^Inserter ${id}, `)).querySelector('[aria-pressed]')!.getAttribute('aria-pressed')).toBe('true');
 });
 
 it('selects the same entity in List, Layout and Diagram, and opens the table of its kind', async () => {

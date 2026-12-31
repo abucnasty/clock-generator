@@ -26,12 +26,14 @@ export function NumberRows({ grid: { recipe, lines }, open, children }: { grid: 
         {lines.map(({ label, machines }) => {
             const texts = machines.map(({ entity_number }) => { const rate = rates.get(entity_number); return rate === undefined ? '—' : rateText(rate); });
             const agrees = texts.every(text => text === texts[0]);
+            // a small rate has more digits
+            const least_width = agrees ? 30 : Math.max(58, 7 * Math.max(...texts.map(({ length }) => length)));
             return <Box key={label} role="group" aria-label={label} sx={{ px: 1.75, pb: 1 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.5, fontSize: 13, color: 'text.secondary' }}>
                     <span>{label}</span>
                     {agrees && rate_mark && <span data-line-rate=""><rate_mark.content entity={machines[0]} />{machines.length > 1 && ' each'}</span>}
                 </Box>
-                <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: `repeat(auto-fill, minmax(${agrees ? 30 : 58}px, 1fr))` }}>
+                <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: `repeat(auto-fill, minmax(${least_width}px, 1fr))` }}>
                     {machines.map((machine, at) => <ButtonBase key={machine.key} aria-label={agrees ? nameOf(machine) : `${nameOf(machine)}, ${texts[at]}`} aria-pressed={machine.key === open} data-register-row=""
                         onClick={() => select([machine.entity_number])} onPointerEnter={() => point([machine.entity_number])} onPointerLeave={() => point([])} onFocus={() => point([machine.entity_number])} onBlur={() => point([])}
                         sx={{ flexDirection: 'column', minHeight: 30, fontSize: 13.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', border: '1px solid var(--studio-frame)', borderRadius: '3px',

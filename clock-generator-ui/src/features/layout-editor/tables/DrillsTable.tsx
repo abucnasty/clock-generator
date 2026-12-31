@@ -8,10 +8,12 @@ import { speedBonusPercent } from '@/utils/drillsSection';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
 import { useCalculatedRows } from '../useCalculatedRow';
-import { EndOf, EntityTile, ItemWith } from './cells';
+import { EndOf, EntityTile, Facts, ItemWith } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
 import { useReadBuild } from './useReadBuild';
+import { useRuleFacts } from './useRuleFacts';
+import { useSelectInserter } from './useSelectInserter';
 import { enabledText, percentText, textOr } from './values';
 
 type Drill = EntityOf<'drill'>;
@@ -22,10 +24,15 @@ const summaryOf = (transfers: ReturnType<typeof useConfigurationState>['output_t
 
 function DrillDetails({ entity: { row } }: { entity: Drill }) {
     const build = useReadBuild();
+    const ruleFacts = useRuleFacts('drill');
+    const selectInserter = useSelectInserter();
     const { output_transfers, output_transfers_loading } = useConfigurationState();
     if (row === null) return <Typography variant="body2">The clock leaves this drill out.</Typography>;
-    return <OutputTransferPanel summary={summaryOf(output_transfers, row.id)} chests={build.chests} inserters={build.inserters} belts={build.belts}
-        fallback_items={row.mined_item_name ? [row.mined_item_name] : []} loading={output_transfers_loading} />;
+    return <Box sx={{ display: 'grid', gap: 2 }}>
+        <Facts facts={ruleFacts(row)} />
+        <Box><OutputTransferPanel summary={summaryOf(output_transfers, row.id)} chests={build.chests} inserters={build.inserters} belts={build.belts}
+            fallback_items={row.mined_item_name ? [row.mined_item_name] : []} loading={output_transfers_loading} onEditInserter={selectInserter} /></Box>
+    </Box>;
 }
 
 function DrillRouteNote({ id }: { id: number }) {
