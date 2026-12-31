@@ -402,4 +402,19 @@ describe('what is added from outside', () => {
         expect(page.now.view!.y).toBeCloseTo(zoomed.y + 20, 5);
         expect(page.selected()).toEqual([]);
     });
+
+    it('keeps touch selection working after a pinch whose first finger lifts outside the picture', () => {
+        const page = open({ view: { x: 0, y: 0, zoom: 1 } });
+        const start = { pointerType: 'touch', button: 0 };
+        fireEvent.pointerDown(page.surface, { ...start, pointerId: 1, clientX: 200, clientY: 200 });
+        fireEvent.pointerDown(page.surface, { ...start, pointerId: 2, clientX: 300, clientY: 200 });
+        // First finger leaves the surface and lifts on window
+        fireEvent.pointerUp(window, { ...start, pointerId: 1, clientX: -20, clientY: 200 });
+        fireEvent.pointerUp(page.surface, { ...start, pointerId: 2, clientX: 300, clientY: 200 });
+        // Next single-finger tap on machine 1 selects it cleanly
+        const tap = page.at(1.5, 1.5);
+        fireEvent.pointerDown(page.surface, { ...start, ...tap, pointerId: 3 });
+        fireEvent.pointerUp(page.surface, { ...start, ...tap, pointerId: 3 });
+        expect(page.selected()).toEqual([1]);
+    });
 });

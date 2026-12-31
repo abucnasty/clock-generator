@@ -12,7 +12,7 @@ import { EntityIcon } from './EntityIcon';
 import { selectionInserterSummary } from './inserters/inserterState';
 import type { EditorEntity } from './model/entities';
 import { itemWayOf } from './model/itemWay';
-import { touchHeight } from './narrow';
+import { NARROW_BELOW, touchHeight } from './narrow';
 import { useEntityWords } from './useEntityWords';
 import type { LayoutEditorState } from './useLayoutEditor';
 
@@ -116,7 +116,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
                 height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
-                {buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                {buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: { xs: 8, [NARROW_BELOW]: 56 }, top: { xs: 8, [NARROW_BELOW]: 'auto' }, bottom: { xs: 'auto', [NARROW_BELOW]: 8 }, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                     {buttons.map(button => <button.content key={button.key} />)}
                 </Box>}
             </Box>

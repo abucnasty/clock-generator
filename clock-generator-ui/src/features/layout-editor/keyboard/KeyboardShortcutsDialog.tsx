@@ -44,7 +44,7 @@ export function KeyboardShortcutsHost() {
                             <Box component="kbd" sx={KBD}>{entry.keys}</Box>
                         </Box>
                         <Box component="dd" sx={{ m: 0, fontSize: 14 }}>
-                            {entry.does}
+                            {narrow && entry.narrow_does ? entry.narrow_does : entry.does}
                             {entry.where && <Box component="span" sx={{ color: 'text.secondary', ml: 0.75, fontSize: 12.5 }}>({entry.where})</Box>}
                         </Box>
                     </Box>)}

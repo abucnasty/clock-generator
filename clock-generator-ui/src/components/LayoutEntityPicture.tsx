@@ -300,11 +300,32 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean; drag_from: number } | null>(null);
     const touch_pointers = useRef(new Map<number, { x: number; y: number }>());
     const pinch = useRef<{ distance: number; mid: { x: number; y: number }; camera: RouteCamera } | null>(null);
+    const touch_watch = useRef<AbortController | null>(null);
+    const stopTouchWatch = useCallback(() => {
+        touch_watch.current?.abort();
+        touch_watch.current = null;
+    }, []);
+    const clearTouchPointer = useCallback((pointer_id: number) => {
+        if (!touch_pointers.current.delete(pointer_id)) return;
+        if (pinch.current !== null && touch_pointers.current.size === 0) pinch.current = null;
+        if (touch_pointers.current.size === 0) stopTouchWatch();
+    }, [stopTouchWatch]);
+    const ensureTouchWatch = useCallback(() => {
+        if (touch_watch.current !== null) return;
+        const controller = new AbortController();
+        touch_watch.current = controller;
+        const onWindowTouchEnd = (event: globalThis.PointerEvent) => {
+            if (event.pointerType === 'touch') clearTouchPointer(event.pointerId);
+        };
+        window.addEventListener('pointerup', onWindowTouchEnd, { signal: controller.signal });
+        window.addEventListener('pointercancel', onWindowTouchEnd, { signal: controller.signal });
+    }, [clearTouchPointer]);
+    useEffect(() => stopTouchWatch, [stopTouchWatch]);
     /** Ends the press of the pointer, and gives what it was */
-    const letGo = useCallback(() => {
+    const letGo = useCallback((release_capture = true) => {
         const held = press.current;
         press.current = null;
-        if (held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
+        if (release_capture && held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
         return held;
     }, []);
 
@@ -387,8 +408,9 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'touch') {
             touch_pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            ensureTouchWatch();
             if (touch_pointers.current.size === 2) {
-                const previous = letGo();
+                const previous = letGo(false);
                 if (previous?.taken) now(() => { session.current.cancel?.(); });
                 const geometry = pinchGeometry(event.currentTarget);
                 if (geometry !== null && geometry.distance > 0) {
@@ -439,11 +461,9 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
     const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'touch') {
-            touch_pointers.current.delete(event.pointerId);
-            if (pinch.current !== null) {
-                if (touch_pointers.current.size === 0) pinch.current = null;
-                return;
-            }
+            const was_pinching = pinch.current !== null;
+            clearTouchPointer(event.pointerId);
+            if (was_pinching) return;
         }
         if (press.current?.pointer !== event.pointerId) return;
         const held = letGo()!;
@@ -456,8 +476,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
     const lost = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'touch' && event.type === 'pointercancel') {
-            touch_pointers.current.delete(event.pointerId);
-            if (touch_pointers.current.size === 0) pinch.current = null;
+            clearTouchPointer(event.pointerId);
         }
         if (press.current?.pointer !== event.pointerId) return;
         if (letGo()?.taken) now(() => { session.current.cancel?.(); });

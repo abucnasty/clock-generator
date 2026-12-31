@@ -10,6 +10,7 @@ import { useConfigurationState } from '@/features/configuration';
 import { FLOW_DIRECTIONS, type FlowDirectionValue } from '@/utils/laneFacts';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
+import { canUseCommand } from '../narrow';
 import { flipLoaderTypeEdit } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
@@ -58,7 +59,7 @@ export function BeltGeneralTab({ entity }: { entity: EditorEntity }) {
 }
 
 function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
-    const { build, edit, edit_data, entities, facts, view } = useBuildEditor();
+    const { build, edit, edit_data, entities, facts, view, narrow } = useBuildEditor();
     const { config } = useConfigurationState();
     const { iconLabel, itemLabel } = useGameNames();
     const flow_status_id = useId();
@@ -141,7 +142,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
             ...splitter_facts,
         ]} />
 
-        {piece_kind === 'underground' && (
+        {piece_kind === 'underground' && canUseCommand('reverse-belt', narrow) && (
             <Typography variant="caption" color="textSecondary">
                 To turn the whole line around, use Reverse belt.
             </Typography>

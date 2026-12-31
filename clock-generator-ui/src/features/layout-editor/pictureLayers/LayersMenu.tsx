@@ -26,7 +26,7 @@ function Section({ title, icon, children }: { title: string; icon?: string; chil
     </Box>;
 }
 
-const LINE = { display: 'flex', mx: 0, '& .MuiFormControlLabel-label': { flex: 1, display: 'flex', fontSize: 14 } } as const;
+const LINE = { display: 'flex', mx: 0, minHeight: touchHeight(), '& .MuiFormControlLabel-label': { flex: 1, display: 'flex', fontSize: 14 } } as const;
 const CONTROL = { p: 0.5, mr: 0.5 } as const;
 
 function Switches<Key extends string>({ choices, on, onToggle }: { choices: readonly Choice<Key>[]; on: (key: Key) => boolean; onToggle: (key: Key) => void }) {
@@ -81,7 +81,7 @@ function LayerChoices({ with_rates }: { with_rates: boolean }) {
         </Section>
         {others.length > 0 && <Section title="More"><Switches choices={others} on={key => layers_on.has(key)} onToggle={toggleLayer} /></Section>}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 1, mt: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Button size="small" color="inherit" variant="outlined" onClick={resetLayers} sx={{ textTransform: 'none' }}>Reset layers</Button>
+            <Button size="small" color="inherit" variant="outlined" onClick={resetLayers} sx={{ textTransform: 'none', minHeight: touchHeight() }}>Reset layers</Button>
         </Box>
     </>;
 }
