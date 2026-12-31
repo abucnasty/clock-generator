@@ -57,6 +57,12 @@ function checkResolve(from, to) {
     if (above || below) throw Error((above ? "src/resolve/" : "A step of the import") + " may not import this: " + from + " → " + to);
 }
 
+// The steps that calculate rows run only on that way. A type of a step is erased, so any module can name it.
+const rowSteps = /^dist\/import\/(?:assemble(?:-belts|-build|-output-lines)?|flows(?:-lanes|-solve)?|geometry)(?:\.js)?$/;
+function checkRowSteps(from, to) {
+    if (rowSteps.test(to) && !/^dist\/(?:import|resolve)\//.test(from)) throw Error("Only src/resolve/ may run a step that calculates rows: " + from + " → " + to);
+}
+
 // Each file is parsed once, for the area check, the package walk and the export check.
 const parsed = new Map();
 function parse(file) {
@@ -156,6 +162,7 @@ if (path.dirname(project) === root) {
             const base = path.resolve(path.dirname(file), specifier);
             check(relative(file), relative(base));
             checkAssessment(relative(file), relative(base));
+            checkRowSteps(relative(file), relative(base));
             if (base.endsWith(".json") && fs.existsSync(base)) continue;
             const target = [base, base + ".js", path.join(base, "index.js")].find(candidate => outputs.has(candidate));
             if (!target) throw Error("Cannot resolve " + specifier + " from " + relative(file));

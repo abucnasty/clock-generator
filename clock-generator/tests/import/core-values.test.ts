@@ -46,7 +46,7 @@ const fed = caseOf("fed by an inserter", [...GEARS.map(entity => ({ ...entity, .
     // the import gives an inserter that is outside the build no spot on the belt, so this one is stated in the configuration
     config => config.inserters.forEach(({ source, sink }) => { if (source.type === "chest" && sink.type === "belt") sink.drop = { lane: 2, position: 0.5 }; }));
 const sampleConfig = (file: string): Config => parseConfigFromObject(JSON.parse(fs.readFileSync(path.join(SAMPLES, file), "utf8")));
-/** A drill puts stone onto one lane of a belt. The import leaves such a drill out of a blueprint, so this is a configuration. */
+/** A drill puts stone onto one lane of a belt. The import leaves such a drill out of a blueprint where research gives drills a productivity, as here, so this is a configuration. */
 const drilled = valueCaseOf("fed by a drill", sampleConfig("smelting/stone-brick/stone-brick-half-drill-belt.json"));
 const SMALL = [calculated, stated, fed, drilled];
 const valuesIn = ({ runs }: ValueCase, run: string) => Object.fromEntries(runs.find(it => it.run === run)!.values.map(({ entity, fact, value }) => [`${entity} ${fact}`, value]));
@@ -92,7 +92,7 @@ it("gives what fills a lane, and the hand that a full stack leaves", () => {
 
 /** The samples that the import or the core refuses, each with words of the reason */
 const REFUSED: Record<string, string> = {
-    // the import leaves out a drill onto a belt, and with it the whole build
+    // research gives drills 20% here, and the core takes no such drill onto a belt: the import leaves it out, and with it the whole build
     "smelting/stone-brick/stone-brick-half-drill-belt-build.blueprint": "no entity with a value",
     "smelting/stone-brick/stone-brick-half-drill-belt.scaffold": "no entity with a value",
     "gleba/rocket-fuel/rocket-fuel-60.scaffold": "no configuration, with the questions lane-item:13:2",
