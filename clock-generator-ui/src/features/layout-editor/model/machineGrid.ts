@@ -25,9 +25,9 @@ export function machineGridOf(entities: readonly EditorEntity[]): MachineGrid | 
     const machines = listedOf(entities, ['machine']).filter((entity): entity is EntityOf<'machine'> => entity.kind === 'machine');
     const recipe = machines[0]?.row?.recipe;
     if (!recipe || machines.some(({ row }) => row?.recipe?.name !== recipe.name || row.recipe.quality !== recipe.quality)) return null;
-    const at = new Map(machines.map(machine => [`${placeOf(machine.entity.position.x)}:${placeOf(machine.entity.position.y)}`, machine]));
-    const columns = inOrder(machines.map(({ entity }) => placeOf(entity.position.x)));
-    const rows = inOrder(machines.map(({ entity }) => placeOf(entity.position.y)));
+    const at = new Map(machines.map(machine => [`${placeOf(machine.placed.position.x)}:${placeOf(machine.placed.position.y)}`, machine]));
+    const columns = inOrder(machines.map(({ placed }) => placeOf(placed.position.x)));
+    const rows = inOrder(machines.map(({ placed }) => placeOf(placed.position.y)));
     if (at.size !== machines.length || at.size !== columns.length * rows.length) return null;
     const along_rows = columns.length >= rows.length;
     const names = along_rows ? NAMES.rows : NAMES.columns;

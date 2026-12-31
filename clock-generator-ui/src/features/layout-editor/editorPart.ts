@@ -1,12 +1,13 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
-import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildView } from '@/components/BuildPanel';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
 import type { EditorEntity, SettingsKind } from './model/entities';
+import type { BuildFacts } from './model/facts';
 
 /**
  * How the Layout view is extended without a change to it. A part fills the fields that it needs, in its own file in
@@ -111,10 +112,14 @@ export type RateView = 'max' | 'target';
 export interface Editor {
     /** Whether the picture is the page's own or stands beside the List */
     view: BuildView;
+    /**
+     * The open build, only to hand to an edit or to tell it from another one. What is in it is read through `entities` and
+     * `facts` and changed by the edits of `model/`: docs/maintainer/layout-view-model.md.
+     */
     build: LayoutBuild;
-    /** The last read that gave rows; it can be of the build before the last edit */
-    read: LayoutBuildRead | null;
-    /** In the order of the blueprint */
+    /** What the last read says beside the rows; it can be of the build before the last edit */
+    facts: BuildFacts;
+    /** In the order of the build */
     entities: readonly EditorEntity[];
     entityOf: (entity_number: number) => EditorEntity | null;
     scene: RouteScene;

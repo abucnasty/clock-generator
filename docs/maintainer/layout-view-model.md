@@ -1,0 +1,77 @@
+---
+$schema: urn:oasis:names:tc:dita:xsd:reference.xsd
+id: layout-view-model
+---
+
+# Model of the Layout view
+
+The Layout view reads a build through its model, and changes it with the edits of its model. No other part of the view knows
+how a build is saved. When the format of a build or its reader changes, only the model changes.
+
+The code is in `clock-generator-ui/src/features/layout-editor/model/`. Its tests are in `contract.test.ts` there. They do not
+name a key of a format, and a new format must pass them without a change to them.
+
+## What the model gives
+
+A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
+
+| What | Where |
+| --- | --- |
+| What an entity is, and where it stands | `kind`, `prototype`, `quality`, `placed` of an entity in `entities` |
+| The values that count, by the last read | `row` of the entity, `null` where the clock leaves it out |
+| What the blueprint or the user states | `stated` of the entity |
+| The calculated value behind a stated one | `useCalculatedRow` |
+| What a speed and a productivity are made of | `facts.speedPartsOf(entity)` |
+| The area of a beacon, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
+| A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
+| Questions, notes, and what blocks a clock | `facts.questions`, `facts.notes`, `facts.blockers`, `facts.circuit_recipes` |
+| Statements that change nothing | `facts.unused` |
+| Sections, products, and the chosen section | `facts.sections`, `facts.products`, `facts.chosen` |
+
+`entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
+`facts`, only the statements of the belts are of the build as it is now.
+
+`editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
+
+## Statements
+
+`stated` has three states for each field. Keep them apart.
+
+| State | In `stated` | In an edit |
+| --- | --- | --- |
+| Not stated: the calculated value counts | The field is absent | `undefined` takes the statement back |
+| Stated | The value | The value |
+| Stated as nothing | An empty list, `null`, `false` or `0` | The same value |
+
+The fields of each kind of entity are in `statements.ts`, and the fields of a belt are in `belts.ts`. These rules apply:
+
+- `modules` has one entry for each slot, `null` for an empty one. It is absent only where the entity has no slot.
+- `filters` is an empty list only where a circuit sets the filters and the user answered that there are none. For all other
+  inserters, no filter and not stated are the same.
+- `item` of a lane is `null` for a lane that the user stated to be empty.
+- Each field of a belt is a list of values with their tiles. More than one value means that joined belts state different ones.
+  Then `facts.questions` has a `belt-conflict`.
+- `at` of a lane is its place in `row.lanes`. The first lane of a row is not always lane 1.
+
+## Edits
+
+Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
+
+| Edit | What it does |
+| --- | --- |
+| `stateEdit(numbers, patch)` | States fields of entities, their prototype and their quality |
+| `stateBeltEdit(tile, patch)` | States fields of a whole belt on one tile |
+| `answerEdit(question, answer)` | Answers a question with a statement |
+| `recipeEdit(number, recipe, makes)` | States a recipe, and the item of a setpoint that has none |
+| `chooseSectionEdit(section)` | Uses one section, or the whole build for `null` |
+
+An edit is one step of Undo. The engine can refuse it as a whole. Then the outcome has `kind: 'refused'` and a `reason`, which is one
+sentence for the user. `editor.edit` shows it. A caller of `tryEdit` must show it itself.
+
+## What keeps other files out
+
+The ESLint rule `standard/layout-model` runs in `npm run lint:types`. It refuses each read of a field of a saved build or of a
+read outside the model. It also refuses the edits of the engine that name those fields.
+
+Two helpers outside the model also know the format: `utils/layoutEntityDetails.ts` for the picture, which Results uses too, and
+`utils/configForm/layoutForm.ts` for the form.

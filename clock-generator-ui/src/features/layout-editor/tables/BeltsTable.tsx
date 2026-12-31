@@ -71,7 +71,7 @@ function BeltLead({ belt }: { belt: Belt }) {
     const { iconLabel } = useGameNames();
     return <>
         <Box component="span" sx={{ minWidth: 22, textAlign: 'right', fontWeight: 700 }}>{belt.id}</Box>
-        {belt.row ? <BeltLanePreview belt={belt.row} /> : <EntityIcon entity={belt} size={30} itself />}<span>{iconLabel(belt.row?.type ?? belt.entity.name)}</span>
+        {belt.row ? <BeltLanePreview belt={belt.row} /> : <EntityIcon entity={belt} size={30} itself />}<span>{iconLabel(belt.row?.type ?? belt.prototype)}</span>
     </>;
 }
 

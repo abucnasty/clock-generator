@@ -18,10 +18,10 @@ const CHIP = { px: 1, minHeight: 26, borderRadius: 1, bgcolor: 'var(--studio-pan
 
 /** The number of values set in place of calculated ones, with the way to the field of each */
 function OverrideCount({ entity }: { entity: EditorEntity }) {
-    const { build, openTab } = useEditor();
+    const { openTab } = useEditor();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [wanted, setWanted] = useState<string | null>(null);
-    const overrides = overridesOf(build, entity);
+    const overrides = overridesOf(entity);
     if (overrides.length === 0) return null;
     return <>
         <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>

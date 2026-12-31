@@ -60,6 +60,30 @@ const featureEntryRule = {
   },
 }
 
+// What a layout build and a read of one hold is known in the model of the Layout view alone: the rest of the view reads and states it
+// by the contract. The types tell a build and a read from all else, whatever the variable is called and however it is read.
+const layout_model_message = 'Only model/ of the Layout view knows how a build is kept. Read it through the entities and the facts of the editor, and change it with the edits of model/ (docs/maintainer/layout-view-model.md).'
+const layout_model_edits = ['setValues', 'setEntityAdditions', 'setBeltAdditions', 'setModules']
+const layoutModelRule = {
+  create(context) {
+    const { getTypeAtLocation } = context.sourceCode.parserServices
+    // a build that is saved as its layout says its format and has no rows, and only a read has the tiles of the belts
+    const isKept = (type) => {
+      const known = (type.isUnion() ? type.types : [type]).filter(one => one.getProperties().length > 0)
+      return known.length > 0 && known.every(one => (one.getProperty('format') && !one.getProperty('machines')) || one.getProperty('belt_tiles'))
+    }
+    const check = (node, at) => { if (isKept(getTypeAtLocation(at))) context.report({ node, message: layout_model_message }) }
+    return {
+      MemberExpression: node => check(node.property, node.object),
+      ObjectPattern: node => { if (node.properties.length > 0) check(node, node) },
+      TSIndexedAccessType: node => check(node.indexType, node.objectType),
+      'ImportDeclaration[source.value="clock-generator/light"] > ImportSpecifier'(node) {
+        if (layout_model_edits.includes(node.imported.name)) context.report({ node, message: layout_model_message })
+      },
+    }
+  },
+}
+
 const use_shared_input = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe, EntitySelector for an entity and QualityField for a quality.'
 const native_input_message = `Do not build a native input, select or textarea. ${use_shared_input}`
 
@@ -332,7 +356,7 @@ const config = defineConfig([
       },
     },
     plugins: {
-      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule, 'raw-input': rawInputRule } },
+      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule, 'raw-input': rawInputRule, 'layout-model': layoutModelRule } },
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
@@ -356,6 +380,12 @@ const config = defineConfig([
       'max-lines': ['error', { max: 800, skipBlankLines: false, skipComments: false }],
     },
   },
+  // the tests of the contract hold for every format of a build, so they do not know one either
+  ...(withTypes ? [{
+    files: ['src/features/layout-editor/**/*.{ts,tsx}'],
+    ignores: ['src/features/layout-editor/model/**/!(contract.test).ts'],
+    rules: { 'standard/layout-model': 'error' },
+  }] : []),
   // WASM C-ABI boundary
   {
     files: ['src/worker/coreSession.ts'],

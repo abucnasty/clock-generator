@@ -1,20 +1,9 @@
-import { entityLabel, type ImportList, type ItemRef, type LabelKind } from 'clock-generator/light';
+import { entityLabel, type ImportList, type LabelKind } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, ConfigFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { entityKey, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { entityKindOf, type EntityKind } from '@/utils/layoutSizes';
-
-/** An entity of the blueprint as the game writes it, with the settings that the editor reads */
-export interface BlueprintEntity extends PlacedEntity {
-    quality?: string;
-    recipe?: string;
-    override_stack_size?: number;
-    request_filters?: { sections?: readonly { filters?: readonly { name?: string; quality?: string }[] }[] };
-}
-
-/** What a requester chest asks for, in all its sections */
-export const requestsOf = ({ request_filters }: BlueprintEntity): ItemRef[] => (request_filters?.sections ?? []).flatMap(({ filters }) => filters ?? [])
-    .flatMap(({ name, quality = 'normal' }) => name === undefined ? [] : [{ name, quality } as ItemRef]);
+import { entitiesIn, holdingOf, statedOf, type BlueprintEntity, type StatedOf } from './statements';
 
 /** The kinds of entity that have settings of their own. Vehicles and silos have those of a chest, as they are rows of that list. */
 export type SettingsKind = 'machine' | 'drill' | 'inserter' | 'belt' | 'chest' | 'beacon' | 'other';
@@ -27,15 +16,21 @@ interface EntityBase {
     label: string | null;
     /** The number in its label: that of its row, and of the belt for each piece of it */
     id: number | null;
-    entity: BlueprintEntity;
+    /** The name of its prototype */
+    prototype: string;
+    /** Absent for a normal one */
+    quality?: string;
+    /** Where it stands, for the picture */
+    placed: PlacedEntity;
 }
 interface RowOf { machine: MachineFormData; drill: DrillFormData; inserter: InserterFormData; belt: BeltFormData; chest: ChestFormData; beacon: never; other: never }
 
 /**
- * An entity of the blueprint with what the last read says of it. `row` is null where the read gave it none: it was just
- * placed, it has no recipe, or it is left out of the clock.
+ * An entity of the build. `row` has the values that count: those that the last read calculated, with what is stated in their
+ * place. It is null where the read gave none: the entity was just placed, it has no recipe, or it is left out of the clock.
+ * `stated` has what the pasted blueprint or the user says of it, of the build as it is now.
  */
-export type EditorEntity = { [Kind in SettingsKind]: EntityBase & { kind: Kind; row: RowOf[Kind] | null } }[SettingsKind];
+export type EditorEntity = { [Kind in SettingsKind]: EntityBase & { kind: Kind; row: RowOf[Kind] | null; stated: StatedOf<Kind> } }[SettingsKind];
 export type EntityOf<Kind extends SettingsKind> = Extract<EditorEntity, { kind: Kind }>;
 
 const KIND_OF: Readonly<Record<EntityKind | 'other', SettingsKind>> = {
@@ -43,30 +38,40 @@ const KIND_OF: Readonly<Record<EntityKind | 'other', SettingsKind>> = {
     chest: 'chest', vehicle: 'chest', silo: 'chest',
     belt: 'belt', underground: 'belt', splitter: 'belt', loader: 'belt',
 };
+const settingsKindOf = (prototype: string): SettingsKind => KIND_OF[entityKindOf(prototype)];
 const LIST_OF: Readonly<Partial<Record<SettingsKind, ImportList>>> = { machine: 'machines', drill: 'drills', inserter: 'inserters', belt: 'belts', chest: 'chests' };
-
-const settingsKindOf = (name: string): SettingsKind => KIND_OF[entityKindOf(name)];
-
-const blueprintEntitiesOf = (build: LayoutBuild): readonly BlueprintEntity[] => (build.blueprint.entities ?? []) as unknown as BlueprintEntity[];
 
 type Rows = Pick<ConfigFormData, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>;
 
-/** Every entity of the blueprint, in its order, with its number and its row */
+/** The last entity made of each one of a blueprint. An edit and a read leave most of them as they were, and those stay the same object. */
+const made = new WeakMap<BlueprintEntity, { holding: ReturnType<typeof holdingOf>; entity: EditorEntity }>();
+
+/** Every entity of the build, in its order, with its number and its row */
 export function editorEntitiesOf(build: LayoutBuild, rows: Rows): EditorEntity[] {
     const tables = { machines: rows.machines, drills: rows.drills?.configs ?? [], inserters: rows.inserters, belts: rows.belts, chests: rows.chests };
     const by_id = new Map(Object.entries(tables).map(([list, entries]) => [list, new Map<number, unknown>(entries.map(row => [row.id, row]))]));
-    return blueprintEntitiesOf(build).map(entity => {
-        const { entity_number, name } = entity;
+    return entitiesIn(build).map(raw => {
+        const { entity_number, name, quality } = raw;
+        const before = made.get(raw);
         const kind = settingsKindOf(name);
         const list = LIST_OF[kind];
-        const id = list === undefined ? undefined : build.numbers?.[list]?.[entity_number];
-        return {
-            entity_number, key: entityKey(entity_number), kind, entity, id: id ?? null,
-            label: id === undefined ? null : entityLabel(kind as LabelKind, id),
-            row: id === undefined ? null : by_id.get(list!)?.get(id) ?? null,
+        const id = (list === undefined ? undefined : build.numbers?.[list]?.[entity_number]) ?? null;
+        const row = id === null ? null : by_id.get(list!)?.get(id) ?? null;
+        const holding = holdingOf(build, raw);
+        const same = before !== undefined && before.holding.addition === holding.addition && before.holding.circuit_set === holding.circuit_set;
+        if (same && before.entity.id === id && before.entity.row === row) return before.entity;
+        const entity = {
+            entity_number, key: entityKey(entity_number), kind, prototype: name, ...(quality !== undefined && { quality }), placed: raw, id, row,
+            label: id === null ? null : entityLabel(kind as LabelKind, id),
+            stated: same ? before.entity.stated : statedOf(kind, holding),
         } as EditorEntity;
+        made.set(raw, { holding, entity });
+        return entity;
     });
 }
+
+/** Where each entity of a build stands, by entity number, for a build that is not the open one */
+export const placesIn = (build: LayoutBuild): ReadonlyMap<number, PlacedEntity> => new Map(entitiesIn(build).map(raw => [raw.entity_number, raw]));
 
 /** One of each: a belt by its first piece */
 export function firstOfEach(entities: readonly EditorEntity[]): EditorEntity[] {

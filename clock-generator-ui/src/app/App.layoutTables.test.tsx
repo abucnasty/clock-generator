@@ -163,7 +163,7 @@ it('unfolds the routes and the facts of a machine, and has what the form lists o
 
 it('has what the form lists of a drill: what it mines and drops into, its bonuses and its rule, with the routes unfolded', async () => {
     const now = await open(cableBuild());
-    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.entity;
+    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.placed;
     // a drill that faces north drops into what stands before it
     await act(async () => { now().edit(placeEntities([{ name: 'electric-furnace', position: { x: x + 40, y } }, { name: 'electric-mining-drill', position: { x: x + 40, y: y + 3 } }])); });
     const drillNow = () => now().entities.find(({ kind }) => kind === 'drill')!;
@@ -196,7 +196,7 @@ it.each([0.001, 0.0123, 4])('prints the same rate in the table, the register, th
 
 it('gives the whole enable rule of an inserter and of a drill, with what ends it', async () => {
     const now = await open(cableBuild());
-    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.entity;
+    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.placed;
     await act(async () => { now().edit(placeEntities([{ name: 'electric-furnace', position: { x: x + 40, y } }, { name: 'electric-mining-drill', position: { x: x + 40, y: y + 3 } }])); });
     const numberOf = (kind: string) => now().entities.find(entity => entity.kind === kind)!.entity_number;
     await act(async () => { now().edit(setEntityAdditions([numberOf('drill')], { ore: itemRef('iron-ore') })); });
@@ -324,7 +324,7 @@ it('makes an entity from List only by its place in the picture, however the tool
     const { max_x, max_y } = now().scene.bounds!;
     await clickPicture(now(), max_x + 3.5, max_y + 3.5);
     expect(now().entities).toHaveLength(count + 1);
-    expect(now().entities.at(-1)!.entity).toMatchObject({ name: 'steel-chest', position: { x: expect.any(Number), y: expect.any(Number) } });
+    expect(now().entities.at(-1)!.placed).toMatchObject({ name: 'steel-chest', position: { x: expect.any(Number), y: expect.any(Number) } });
     expect(saved().blueprint.entities).toHaveLength(count + 1);
 });
 
@@ -385,10 +385,10 @@ it('shows the settings and the setpoint beside the Diagram without a way to chan
 
 it('tells a fuel that was set from the one that the engine picks', async () => {
     const now = await open(cableBuild());
-    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.entity;
+    const { position: { x, y } } = now().entities.find(({ kind }) => kind === 'machine')!.placed;
     await act(async () => { now().edit(placeEntities([{ name: 'stone-furnace', position: { x: x + 40.5, y: y + 0.5 } }, { name: 'electric-mining-drill', position: { x: x + 40, y: y + 3 } }])); });
     await act(async () => { now().edit(setEntityAdditions([now().entities.find(({ kind }) => kind === 'drill')!.entity_number], { ore: itemRef('iron-ore') })); });
-    const furnace = () => now().entities.find(({ entity }) => entity.name === 'stone-furnace')!;
+    const furnace = () => now().entities.find(({ prototype }) => prototype === 'stone-furnace')!;
     await waitFor(() => expect(furnace().row).toBeTruthy(), SLOW);
     await show('List');
     await click(button(/^Details of Machine 2/));

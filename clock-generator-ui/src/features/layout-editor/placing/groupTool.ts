@@ -5,14 +5,13 @@ import { selectTool } from '@/utils/layoutSelectTool';
 import type { PictureHandle, ToolSession } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import type { Editor, EditorTool } from '../editorPart';
-import { editorEntitiesOf } from '../model/entities';
+import { placesIn } from '../model/entities';
 import { boundsOf, carry, type Carried } from './carry';
 
 interface Point { x: number; y: number }
 
 /** Far from every build, where a turned copy has the room to be looked at */
 const ASIDE = 1_000_000;
-const NO_ROWS = { machines: [], inserters: [], belts: [], chests: [] };
 
 /** An item of the scene as it stands in another place, with all that is known of it */
 function standingAs(item: SceneItem, entity: PlacedEntity, is_new: boolean): SceneItem {
@@ -47,7 +46,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                     const stood = taken.map(({ key }) => scene.by_key.get(key)!);
                     return {
                         build, scene, stood, numbers: taken.map(({ entity_number }) => entity_number), middle: stood.length === 0 ? null : middleOf(stood.map(({ rect }) => rect)),
-                        quarters: 0, items: copies ? stood.map((item, at) => standingAs(item, taken[at].entity, true)) : stood,
+                        quarters: 0, items: copies ? stood.map((item, at) => standingAs(item, taken[at].placed, true)) : stood,
                     };
                 };
                 let group = takenFrom(editor());
@@ -59,7 +58,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                     if (group.quarters === quarters || now.edit_data === null) return group;
                     const outcome = copyEntities(group.numbers, { by: { x: ASIDE, y: 0 }, quarter_turns: quarters })(now.build, now.edit_data);
                     if (outcome.kind === 'refused') return group;
-                    const made = new Map(editorEntitiesOf(outcome.build, NO_ROWS).map(({ entity_number, entity }) => [entity_number, entity]));
+                    const made = placesIn(outcome.build);
                     group = { ...group, quarters, items: group.stood.map((item, at) => {
                         const entity = made.get(outcome.placed[at])!;
                         return standingAs(item, { ...entity, position: { x: entity.position.x - ASIDE, y: entity.position.y } }, copies);
