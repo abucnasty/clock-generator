@@ -18,6 +18,10 @@ import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
 import type { AsBuiltRun } from "../trial/trial-as-built";
 import { disturbanceTrialOf } from "../trial/trial-long-run";
 import { finishedClockOf } from "../trial/selected-clock-check";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);

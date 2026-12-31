@@ -9,6 +9,7 @@ import { type Config } from "../../config/schema";
 import { EnableControlMode } from "../../common/enable-control-types";
 import {Duration} from "../../data-types";
 import { generateClockAlternatives } from "./alternatives";
+import { withoutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from "./alternatives-plan";
 import { runTaktWitnessTask } from "./alternatives-tasks";
 import * as timeStudy from "../candidates/time-study-windows";
@@ -488,8 +489,9 @@ describe("swing counts whose counter is too long for the long run to count wake-
         });
     });
 
-    it("are not made on the stone brick build, which selects the same clock", async () => {
+    it("are not made on the stone brick build, where the strategies before Backward Scheduling select the same clock", async () => {
         const config = await stone();
+        withoutBackwardScheduling();
         const made: number[] = [];
         const generate = generation.generateClockForConfig;
         vi.spyOn(generation, "generateClockForConfig").mockImplementation((given, opts) => {

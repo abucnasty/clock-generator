@@ -4,7 +4,7 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { canonicalVerificationJson, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -76,7 +76,7 @@ function checkOnNewWorker(index: number) {
 }
 
 /** A task of a plan, which runs on every build unless the fields say otherwise */
-const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'deferred_lower_swings' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'copies_layer' | 'region_layer'> = {}): ClockAlternativeTask =>
+const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'deferred_lower_swings' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'copies_layer' | 'region_layer' | 'runs_last'> = {}): ClockAlternativeTask =>
     ({ id, label, only_when_needed: false, ...fields });
 const two_tasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
@@ -373,7 +373,7 @@ describe('priced proof replies', () => {
         const { clock, identity, sampled, primary, recipes, original, default_id } = await beforeCapturedEvidence();
         const saved = savedEvidence({
             rows: [{ origin: clock.id, ordinal: 0, lineage: [clock.id], controls: '{}', plan: 'full', priceable: true,
-                required: true, proof: canonicalVerificationJson({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
+                required: true, proof: verificationDigest({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
         // Change the attachment in transit, before the hook clones the response.
         if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
         if (field === 'recipe') recipes[1]!.request = 'another-request';
@@ -641,6 +641,73 @@ describe('selection after generation', () => {
         expect(finished.alternatives[finished.selected_alternative_index].id).toBe('final-best');
         expect(finished.generation_assumptions?.complete).toBe(true);
         expect(finished.pending_alternatives).toEqual([]);
+    });
+
+    describe('while only the strategy that runs last is left', () => {
+        const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+        const backward = { signature: 'backward', alternatives: [selectionClock('backward', 1)] };
+        async function reachLastStep(pick_before = false) {
+            await startGeneration();
+            const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [selectionClock('best', 5), selectionClock('other', 10)] });
+            if (pick_before) call(hook => hook.selectAlternative(1));
+            finishTask(run_id, remaining.id, null);
+            expect(latest()).toMatchObject({ is_running: true, pending_alternatives: ['Backward Scheduling'] });
+            return run_id;
+        }
+        const openClock = () => latest().alternatives[latest().selected_alternative_index].id;
+
+        it('keeps a clock open that is picked then, and moves only the recommendation', async () => {
+            const run_id = await reachLastStep();
+            call(hook => hook.selectAlternative(1));
+            finishTask(run_id, last.id, backward);
+            expect(latest().is_running).toBe(false);
+            expect(openClock()).toBe('other');
+            expect(latest().alternatives[latest().recommended_index!].id).toBe('backward');
+        });
+
+        it('opens the new recommendation where the pick was made before', async () => {
+            const run_id = await reachLastStep(true);
+            finishTask(run_id, last.id, backward);
+            expect(openClock()).toBe('backward');
+        });
+
+        describe('with a clock whose windows merge', () => {
+            const merged = { ...selectionClock('other', 9), blueprintString: 'merged blueprint' };
+            const openBlueprint = () => latest().alternatives[latest().selected_alternative_index].blueprintString;
+            async function reachLastStepWithMerge() {
+                await startGeneration();
+                const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [selectionClock('best', 5), selectionClock('other', 10)], merged_windows: { 1: merged } });
+                finishTask(run_id, remaining.id, null);
+                expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
+                call(hook => hook.selectAlternative(1));
+                expect(openBlueprint()).toBe('merged blueprint');
+                return run_id;
+            }
+
+            it('lists the merged windows before that strategy runs, and a pick of them stays the same clock', async () => {
+                const run_id = await reachLastStepWithMerge();
+                const { occurrence } = latest().alternatives[1] as { occurrence?: string };
+                finishTask(run_id, last.id, backward);
+                expect(latest()).toMatchObject({ is_running: false, pick_gone: null });
+                expect(openBlueprint()).toBe('merged blueprint');
+                expect((latest().alternatives[latest().selected_alternative_index] as { occurrence?: string }).occurrence).toBe(occurrence);
+            });
+
+            it('keeps the merged windows on Cancel', async () => {
+                await reachLastStepWithMerge();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'partial' });
+                expect(openBlueprint()).toBe('merged blueprint');
+            });
+        });
+
+        it('keeps every clock on Cancel, with a recommended one', async () => {
+            await reachLastStep();
+            call(hook => hook.cancel());
+            expect(latest()).toMatchObject({ is_running: false, stopped_early: true, last_stop: { kept: 'partial' } });
+            expect(shownIds()).toEqual(['best', 'other']);
+            expect(latest().recommended_index).toBe(0);
+        });
     });
 
     it('keeps the manual choice through consecutive intermediate publications before another render', async () => {
@@ -1401,6 +1468,40 @@ describe('tasks alongside the primary alternative', () => {
             finishTask(resumed.runId, region.id, { signature: 'region', alternatives: [selectionClock('clock_region', 2)] });
             expect(latest().is_running).toBe(false);
             expect(shownIds()).toEqual(['primary', 'fast', 'clock_region']);
+        });
+
+        describe('and the strategy that runs last', () => {
+            const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+            const signature = (clock: string, deeper = false) => JSON.stringify({ clock, config: { overrides: { lcm: 2, ...(deeper && { search_for_fewer_wake_ups: true }) } } });
+            /** A default run, then Search deeper, whose search makes another clock. Gives the tasks that a worker got for it */
+            async function deeper(last_run: ClockAlternativeRunView | null, found: string) {
+                await startGeneration();
+                const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
+                const run_id = answerPlan([search, last], primary);
+                const reason = last_run === null ? { notMade: [{ id: last.id, label: last.label, reason: 'No clock.' }] } : {};
+                finishTask(run_id, last.id, last_run, reason);
+                expect(latest().is_running).toBe(false);
+                generate(config, true);
+                const { runId } = allRequests('task').at(-1)!;
+                expect(runId).not.toBe(run_id);
+                finishTask(runId, search.id, { signature: signature(found, true), alternatives: [selectionClock('found', 7)] });
+                return allRequests('task').filter(request => request.runId === runId).map(request => request.taskId);
+            }
+
+            it('takes its clocks from the first run where the search found another clock', async () => {
+                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'found')).toEqual([search.id]);
+                expect(latest().is_running).toBe(false);
+                expect(shownIds()).toEqual(['primary', 'found', 'backward']);
+            });
+
+            it('takes its reason from the first run where it made no clock', async () => {
+                expect(await deeper(null, 'found')).toEqual([search.id]);
+                expect(latest().not_made).toMatchObject([{ id: last.id, reason: 'No clock.' }]);
+            });
+
+            it('runs again where the search made one of its clocks, or no longer has a clock that it left out', async () => {
+                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'backward')).toEqual([search.id, last.id]);
+            });
         });
 
         it('keeps a confirmation when Search deeper reuses an earlier slot with the same signature', async () => {

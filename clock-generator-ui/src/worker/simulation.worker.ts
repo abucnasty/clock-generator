@@ -583,7 +583,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, copiesLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
+    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, copiesLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts, hasStableClock } = request;
     return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         // The engine is given the whole build: it leaves the outside supply out itself, and keeps it for the lanes that the copies share
@@ -606,7 +606,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 : coordinatedSources !== undefined
                     ? { run: clock_generator.runCoordinatedSourcesTask(given, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions, end => { sources_end = end; }) }
                     // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                    : clock_generator.runClockAlternativeTaskWithParts(given, context, taskId, { ...options, onNotMade,
+                    : clock_generator.runClockAlternativeTaskWithParts(given, { ...context, ...(hasStableClock && { has_stable_clock: hasStableClock }) }, taskId, { ...options, onNotMade,
                         ...(request.finding && { search_stage: 'find' as const }),
                         ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                     confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {expect, test} from "vitest";
 import {writeCommitted} from "../../../committed-data.cjs";
-import {readRecordJob} from "../../builds/clock-controls";
+import {readRecordJob, recordedSelectionsOf} from "../../builds/clock-controls";
 import {MISSING_RECORDING_CASES} from "../../builds/missing-recordings-clock-fixtures";
 import {recordMissingRecording} from "../../builds/missing-recordings-clock-recorder";
 import {LONG_RUNS} from "../../builds/productivity-module-80-chest-chain-long-run";
@@ -19,8 +19,7 @@ test("the checked steps clock of the productivity module chain with its losses",
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     if (!factorio || !save || !fs.existsSync(save)) throw new Error("Factorio harness is not configured");
     const item = MISSING_RECORDING_CASES.find(it => it.name === "productivity-module-80-chest-chain")!;
-    const record = readRecordJob(item.job)!;
-    expect(record.alternatives.find(it => it.id === record.selected)!.clock_sha256, "the record selects the clock of the long run").toBe(LONG_RUNS.checked_steps.clock_sha256);
+    expect(recordedSelectionsOf(readRecordJob(item.job)!).map(it => it.clock_sha256), "the clock of the long run is still made").toContain(LONG_RUNS.checked_steps.clock_sha256);
     const directory = path.join(path.resolve(kept!), item.name);
     if (fs.existsSync(reportFile(directory))) throw new Error(`The case was run in ${kept} already: no run is repeated`);
     try {

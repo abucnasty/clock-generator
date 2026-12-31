@@ -11,6 +11,7 @@ import { loadConfigFromFile } from "../../../../src/config/loader";
 import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { outputPerWindowCycle, recipesMaking } from "../../../../src/harness/recording-output";
+import { selectedBeforeLastStep } from "../../../crafting/backward-scheduling-test-helpers";
 
 /** Runs a headless Factorio, so it needs the game and a save to build in; without either it is skipped, not failed */
 const FACTORIO = process.env.FACTORIO_PATH;
@@ -55,8 +56,7 @@ describe("the harness wires the clock to the build", () => {
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "clock-wiring-"));
 
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
-        const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
-        const selected = alternatives[selected_index];
+        const selected = selectedBeforeLastStep(generateClockAlternatives(config, { logger: quiet }));
         const subtick = selected.result.subtick;
         const window_cycle_ticks = subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
         // what the nine copies move together: one copy's share of the target, as many times

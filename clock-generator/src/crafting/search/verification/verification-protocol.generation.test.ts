@@ -6,6 +6,10 @@ import { generateClockAlternatives } from "../../alternatives/alternatives";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged } from "../../alternatives/staged";
 import * as checks from "../../trial/trial-as-built";
+import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // These start counts describe the circuit-2 fixture. They do not determine the protocol. From Improve on the fixture's selected clock is
 // the Time Study one, which its maker confirms from 112 starts at every stage.

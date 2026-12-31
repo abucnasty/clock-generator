@@ -8,6 +8,52 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: list and rank the clocks of Backward Scheduling
+
+Every generation of a build that makes an item now also runs Backward Scheduling, as its last step, and lists and ranks its clocks with the others. 58 of the 106 builds select one of them. No verdict and no rate of a selected clock got worse and no clock got more wakeups. No clock of another strategy moved.
+
+Selected clock, wakeups a minute and period, stable before and after:
+
+- blocked-blocked-output-turbo-stack-1: `coordinated_sources` -> `backward_scheduling`, 0 -> 0 wakeups a minute, period 192 ticks
+- blocked-blocked-output-turbo-stack-3: `phase_shifted_batch` -> `backward_scheduling`, 2.5 -> 0 wakeups a minute, period 1440 ticks
+- config-ACCUMULATOR_320: `coordinated_sources` -> `backward_scheduling`, 44.444 -> 0 wakeups a minute, period 972 -> 486 ticks
+- config-ADVANCED_CIRCUIT_230: `pitch_pickups_subtick` -> `backward_scheduling`, 59.993 -> 0 wakeups a minute, period 12672 -> 6336 ticks
+- config-ADVANCED_CIRCUIT_240, variants-ADVANCED_CIRCUIT_240_BACKED_UP: `coordinated_sources` -> `backward_scheduling`, 368.182 -> 0 wakeups a minute, period 528 -> 264 ticks
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER: `takt_batches_observed` -> `backward_scheduling`, 0 -> 0 wakeups a minute, period 144 ticks
+- config-AUTOMATION_SCIENCE_240: `coordinated_sources` -> `backward_scheduling`, 70 -> 0 wakeups a minute, period 72 ticks
+- config-ELECTRIC_FURNACE_20: `takt_batches_observed` -> `backward_scheduling_2`, 4.167 -> 0 wakeups a minute, period 864 ticks
+- config-ELECTROMAGNETIC_SCIENCE_330: `takt_batches_observed` -> `backward_scheduling_3`, 68.182 -> 9.588 wakeups a minute, period 2112 -> 5632 ticks
+- config-ELECTROMAGNETIC_SCIENCE_480: `takt_batches` -> `backward_scheduling`, 1,800 -> 0 wakeups a minute, period 352 ticks
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST: `takt_batches_observed` -> `backward_scheduling`, 67.5 -> 7.5 wakeups a minute, period 480 ticks
+- config-ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: `time_study_windows` -> `backward_scheduling`, 60 -> 7.5 wakeups a minute, period 480 ticks
+- config-GRENADE_240_FILLS_BELT_EXACTLY: `coordinated_sources` -> `backward_scheduling`, 127.768 -> 7.67 wakeups a minute, period 112 -> 3584 ticks
+- config-IRON_BACTERIA_380_CULTIVATION: `time_study_windows_subtick` -> `backward_scheduling_2`, 358.193 -> 0 wakeups a minute, period 1728 ticks
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: `time_division_windows` -> `backward_scheduling_4`, 1,050 -> 0 wakeups a minute, period 144 ticks
+- config-IRON_ORE_VOIDER_400_OVERBEACONED: `coordinated_sources` -> `backward_scheduling_4`, 250 -> 0 wakeups a minute, period 144 ticks
+- config-IRON_PLATE_80_CAR_CHEST: `coordinated_sources` -> `backward_scheduling_2`, 49.375 -> 0 wakeups a minute, period 144 -> 72 ticks
+- config-LDS_240: `coordinated_sources` -> `backward_scheduling`, 75 -> 0 wakeups a minute, period 384 ticks
+- config-LITHIUM_PLATE_80_SILO_CHEST: `coordinated_sources` -> `backward_scheduling`, 3.333 -> 0 wakeups a minute, period 1080 ticks
+- config-LOGISTIC_SCIENCE_240: `takt_batches_observed` -> `backward_scheduling`, 20.455 -> 0 wakeups a minute, period 176 -> 88 ticks
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT: `coordinated_sources` -> `backward_scheduling`, 12.5 -> 0 wakeups a minute, period 576 -> 288 ticks
+- config-METALLURGIC_SCIENCE_45: `time_study_windows_lcm_5_subtick` -> `backward_scheduling`, 484.875 -> 0 wakeups a minute, period 640 -> 1600 ticks
+- config-MILITARY_SCIENCE_240: `coordinated_sources` -> `backward_scheduling`, 270 -> 90 wakeups a minute, period 80 -> 160 ticks
+- config-PROCESSING_UNIT_15_CHEST_FED: `euclidean_swings` -> `backward_scheduling`, 56.25 -> 0.879 wakeups a minute, period 384 -> 4096 ticks
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP: `coordinated_sources` -> `backward_scheduling_3`, 2,276.25 -> 13.636 wakeups a minute, period 24 -> 528 ticks
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: `coordinated_sources` -> `backward_scheduling`, 10.714 -> 0 wakeups a minute, period 336 ticks
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN: `coordinated_sources` -> `backward_scheduling_3`, 506.25 -> 4.959 wakeups a minute, period 72 -> 26136 ticks
+- config-ROCKET_FUEL_60: `takt_batches_observed` -> `backward_scheduling_2`, 453.164 -> 323.789 wakeups a minute, period 128 ticks
+- config-STEEL_PLATE_26_WAGON_CHEST, variants-STEEL_HUB_26_CONTAINER_OUTPUT: `takt_batches_observed_swings_1_lcm_24_subtick` -> `backward_scheduling`, 145.058 -> 0 wakeups a minute, period 11520 -> 5760 ticks
+- config-STONE_BRICK_HALF_DRILL_BELT: `coordinated_sources` -> `backward_scheduling`, 2.308 -> 0 wakeups a minute, period 2880 -> 960 ticks
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: `coordinated_sources` -> `backward_scheduling`, 957.639 -> 564.583 wakeups a minute, period 324 -> 5184 ticks
+- containers-container-car-mixed, containers-container-tank-mixed, containers-container-wagon-legendary-mixed: `takt_batches_observed_swings_1_lcm_2` -> `backward_scheduling`, 18.7 -> 1.172 wakeups a minute, period 384 -> 6144 ticks
+- front-front-exit-turbo-mirrored-backed-different-items, front-front-exit-turbo-mirrored-moving-config-different-items, front-front-exit-turbo-unmirrored-backed-different-items, front-front-exit-turbo-unmirrored-moving-config-different-items, pickup-electromagnetic-turbo-straight-belt-backed, pickup-electromagnetic-turbo-straight-belt-moving, pickup-electromagnetic-turbo-underground-entrance-backed, pickup-electromagnetic-turbo-underground-entrance-moving, pickup-electromagnetic-turbo-underground-exit-backed, pickup-electromagnetic-turbo-underground-exit-moving: `takt_batches_swings_1` -> `backward_scheduling`, 81.818 -> 0 wakeups a minute, period 352 ticks
+- pickup-same-item-turbo-straight-belt-backed, pickup-same-item-turbo-straight-belt-moving, pickup-same-item-turbo-underground-entrance-backed, pickup-same-item-turbo-underground-entrance-moving, pickup-same-item-turbo-underground-exit-backed, pickup-same-item-turbo-underground-exit-moving: `takt_batches_observed` -> `backward_scheduling`, 22.5 -> 2.109 wakeups a minute, period 160 -> 5120 ticks
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: `euclidean_swings` -> `backward_scheduling_6`, 2,396.901 -> 0 wakeups a minute, period 1936 ticks
+- variants-IRON_GEAR_WHEEL_BULK_TWO_PLATE_HANDS: `takt_batches_observed` -> `backward_scheduling`, 22.5 -> 7.5 wakeups a minute, period 480 ticks
+- variants-SUPERCAPACITOR_960_11_WITNESS: `takt_batches_observed_witness` -> `backward_scheduling`, 4,769.319 -> 556.07 wakeups a minute, period 10648 ticks
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING: `euclidean_swings` (no recovery) -> `backward_scheduling` (stable), 0 -> 0 wakeups a minute, period 72 ticks. The first stable clock of this build
+- Only clocks of Backward Scheduling more in the list, the same selected clock: blocked-blocked-output-turbo-stack-2, blocked-blocked-output-turbo-stack-4, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-COPPER_CABLE_FAST, config-ELECTRONIC_CIRCUIT_LONG_HANDED, config-FLYING_ROBOT_FRAME_80, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_GEAR_WHEEL_BULK, config-STONE_BRICK_120_DRILL_DIRECT_INSERT, config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT, config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, containers-container-wagon-filtered, containers-container-wagon-legendary, containers-container-wagon-normal, front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-mirrored-backed-same-item, front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item, overhood-over-hood-turbo-mirrored-backed-different-items, overhood-over-hood-turbo-mirrored-backed-same-item, overhood-over-hood-turbo-mirrored-moving-different-items, overhood-over-hood-turbo-mirrored-moving-same-item, overhood-over-hood-turbo-unmirrored-backed-different-items, overhood-over-hood-turbo-unmirrored-backed-same-item, overhood-over-hood-turbo-unmirrored-moving-different-items, overhood-over-hood-turbo-unmirrored-moving-same-item, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-COPPER_CABLE_FAST_PROOF_PHASES, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP
+
 ## feature: plan one of several equal copies and check its clock on the whole build
 
 Where a build is several equal copies written out one by one, the generator now also plans one copy, puts its clocks on every copy and checks each on the whole build. One recorded build is written that way and lists one clock more. No selected clock and no verdict moved.

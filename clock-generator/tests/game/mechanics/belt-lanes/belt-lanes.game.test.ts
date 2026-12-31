@@ -8,6 +8,7 @@ import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
+import { selectedBeforeLastStep } from "../../../crafting/backward-scheduling-test-helpers";
 
 /** Runs a headless Factorio, so it needs the game and a save to build in; without either it is skipped, not failed */
 const FACTORIO = process.env.FACTORIO_PATH;
@@ -33,8 +34,7 @@ describe("the recorder samples the belt lane under an inserter", () => {
 
         const scaffold = path.join(SAMPLE_BUILDS_DIR, "science", "automation", "automation-240.scaffold");
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
-        const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
-        const selected = alternatives[selected_index];
+        const selected = selectedBeforeLastStep(generateClockAlternatives(config, { logger: quiet }));
         const exported = selected.result.subtick ?? selected.result;
         const result = await recordInFactorio({
             factorio: FACTORIO!,

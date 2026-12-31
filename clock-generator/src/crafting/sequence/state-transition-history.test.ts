@@ -87,7 +87,7 @@ function trackUnarchivedRequests() {
 
     const timedMaker = makers.timedMaker;
     const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
-        [TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(id) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
+        [TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, "backward-scheduling"].includes(id) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
 
     return {
         active: () => unarchived,

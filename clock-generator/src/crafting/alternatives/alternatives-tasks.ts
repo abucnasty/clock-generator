@@ -39,6 +39,7 @@ import { withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
+import { noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { entityNamesInSentence } from '../names/build-names';
 import { beltBufferChestIdsOf } from '../../config/belt-buffer';
@@ -48,6 +49,11 @@ import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { regressesAgainst } from './alternatives-plan';
+
+/** A row of a staged generation's manifest (`staged-capture.ts`): never a cut group's own slot inside the region step */
+export function noteSlot(slot: string, status: Parameters<typeof noteStagedSlot>[1], reason: string | null, made?: boolean): void {
+    if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedSlot(slot, status, reason, made);
+}
 
 /**
  * Makes the per-branch clock (candidates/coordinated-sources.ts) from the parts of the runs before it and the clock they recommend

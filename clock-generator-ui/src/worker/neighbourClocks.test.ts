@@ -13,18 +13,19 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 // The search of Coordinated Sources ends in one worker request and its clocks are shortened in another
 it.each([['another strategy', voiderSample], ['Coordinated Sources', directSample], ['Coordinated Sources on another build', militarySample]])(
-    'the page and the command line select the same clock next to Coordinated Sources where %s had the selected one', async (_, sample) => {
+    'the page and the command line select the same clock and have the same one next to Coordinated Sources where %s had the best one before', async (_, sample) => {
         const config = ConfigSchema.parse(JSON.parse(sample));
-        const { results: [messages], selections: [page], taken_neighbours: [taken] } = await generate(config, core_assets);
+        const { results: [messages], selections: [page], clocks: [listed], taken_neighbours: [taken] } = await generate(config, core_assets);
         const reply = (messages as TaskCompletedResponse[]).find(message => message.taskId === 'neighbour-clocks')!;
         // the worker posts every clock of the step and leaves the choice to the planner
         expect(reply.run).toBeNull();
-        const posted = selectedClockView([{ ...reply, neighbours: [reply.neighbours![taken!]] }], page);
+        const isComposed = ({ id }: { id: string }) => id === 'coordinated_sources';
+        const posted = selectedClockView([{ ...reply, neighbours: [reply.neighbours![taken!]] }], listed.find(isComposed));
         const cli = await withCoreBackend(() => import('clock-generator/browser'), engine => {
             const { alternatives, selected_index } = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
             const clock = alternatives[selected_index];
             return { listed: { id: clock.id, label: clock.label, verdict: clock.verdict, ranking: clock.ranking,
-                blueprintString: engine.encodeBlueprintFileBrowser(engine.blueprintFileFor(clock.result)) }, windows: clock.result.clock_windows };
+                blueprintString: engine.encodeBlueprintFileBrowser(engine.blueprintFileFor(clock.result)) }, windows: alternatives.find(isComposed)!.result.clock_windows };
         });
         expect(page).toMatchObject(cli.listed);
         expect(posted).toMatchObject({ id: 'coordinated_sources', clockWindows: cli.windows });

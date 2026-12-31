@@ -13,6 +13,7 @@ import {composeProbeSource} from "../helpers/probe-source";
 import {clockHash} from "../../../src/crafting/clock/clock-identity";
 import {NativeRunSummary, readControls, runHolds} from "./clock-controls";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
+import {selectedBeforeLastStep} from "../../crafting/backward-scheduling-test-helpers";
 
 /**
  * The ore voider's recycler cell (`recycling/iron-ore`), 400 iron ore a second destroyed, on its selected clock: four
@@ -144,7 +145,7 @@ export async function captureOreVoider(variant: OreVoiderCase): Promise<OreVoide
         const config_path = config_paths[variant.sample];
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, {logger: quiet});
-        const selected = variant.alternative === undefined ? generated.alternatives[generated.selected_index]
+        const selected = variant.alternative === undefined ? selectedBeforeLastStep(generated)
             : generated.alternatives.find(alternative => alternative.id === variant.alternative);
         if (!selected) throw new Error(`No alternative ${variant.alternative} for ${variant.name}`);
         const exported = selected.result.subtick ?? selected.result;

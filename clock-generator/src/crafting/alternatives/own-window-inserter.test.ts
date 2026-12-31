@@ -4,6 +4,7 @@ import { runBuild } from "../plan/unclocked-run-build";
 import { validateConfig } from "../plan/validate-config";
 import { blueprintFileFor, generateClockForConfig, generateClockWithSwingBackoff } from "../../browser";
 import { generateClockAlternatives } from "./alternatives";
+import { isOfAnotherStrategy } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { runCheckSelectedTask } from "./selected-check-task";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import { outsideSupplyOf, withoutOutsideSupply } from "../../config/outside-supply";
@@ -35,7 +36,8 @@ function fed(chest: object, enable_control?: EnableControlOverrideConfig, { belt
     });
 }
 const generated = (config: Config) => generateClockAlternatives(config, { logger: quiet });
-const rate = (run: ReturnType<typeof generated>) => run.alternatives.map(({ verdict, assessment }) => [verdict, assessment.items_per_second]);
+// Backward Scheduling makes no clock beside windows whose period does not divide its own
+const rate = (run: ReturnType<typeof generated>) => run.alternatives.filter(isOfAnotherStrategy).map(({ verdict, assessment }) => [verdict, assessment.items_per_second]);
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -154,7 +156,7 @@ describe("an inserter with enable windows of its own, from a container that noth
             expect(modelLanesOf(with_windows).map(lane => `${lane.belt_id}/${lane.lane} ${lane.shared}`)).toEqual(["1/1 true", "1/2 true"]);
             const run = generated(with_windows);
             expect(run.alternatives.map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])))
-                .toEqual(generated(without).alternatives.map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])));
+                .toEqual(generated(without).alternatives.filter(isOfAnotherStrategy).map(it => it.checked_lanes?.rows.map(row => [row.belt_id, row.lane, row.state])));
             expect(run.alternatives[run.selected_index].result.unplanned_inserter_clocks?.["inserter:1"]).toMatchObject({ modulus: 120, window: { start: 0, end: 9 } });
         });
     });

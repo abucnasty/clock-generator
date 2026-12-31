@@ -21,6 +21,7 @@ import { matchRecordingToConfig } from "../../../src/verification/entity-matchin
 import { wakeUpsOfRecording } from "../../../src/verification/recording-wake-ups";
 import { compareRecordings } from "../../../src/verification/compare-recordings";
 import { matchOfSimulatedRecording, simulatedWakeUpsByStart, simulateRecording } from "../../../src/verification/simulated-recording";
+import { selectedBeforeLastStep } from "../../crafting/backward-scheduling-test-helpers";
 
 /**
  * These tests run a headless Factorio through the harness, so they need the game and a save to build in, both named
@@ -708,7 +709,7 @@ describe("the selected clock holds the target rate in Factorio", { concurrent: f
             const blueprint = fs.readFileSync(build.scaffold, "utf-8").trim();
             // the build's own clock is kept and nothing is generated; else the clock the generator selects
             const generated = build.own_clock ? null : generateClockAlternatives(config, { logger: quiet });
-            const selected = generated?.alternatives[generated.selected_index];
+            const selected = generated && selectedBeforeLastStep(generated);
             if (selected) {
             if (build.backed_up) {
                 expect(selected.belt, `the selected clock (${selected.label}) is made without belt pickup slack`).toEqual({ kind: "backed_up" });

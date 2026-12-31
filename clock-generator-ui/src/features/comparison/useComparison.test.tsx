@@ -101,7 +101,9 @@ describe('a comparison', () => {
         expect(pool.length).toBeGreaterThan(0);
         expect(hook.comparison).toMatchObject({ state: 'running', generator: { state: 'running', started_at: 5000 }, backward_scheduling: { state: 'waiting' } });
         now += 1000;
-        answerPlan([], { signature: 'own', alternatives: [clock('own', 90)] }, { planner: pool[0] });
+        // the run of the generator leaves this strategy to the second run
+        const last_step = { id: 'backward-scheduling', label: 'Backward Scheduling', only_when_needed: false, runs_last: true as const };
+        answerPlan([last_step], { signature: 'own', alternatives: [clock('own', 90)] }, { planner: pool[0] });
         await flush();
         expect(running()).toEqual([last()]);
         expect(pool).not.toContain(last());

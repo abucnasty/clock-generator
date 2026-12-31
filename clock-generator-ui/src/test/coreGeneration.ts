@@ -145,7 +145,7 @@ export async function planCoreRequests(config: Config, core: CoreAssets): Promis
  * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
  * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch
  * clock and the region step. Gives the results the worker posted (the plan's and each task's, in order) and the core's
- * counts of each plan and task. `selections` has each generation's selected clock as the planner holds it. `taken_neighbours` has
+ * counts of each plan and task. `selections` has each generation's selected clock as the planner holds it, and `clocks` every clock of its list. `taken_neighbours` has
  * the place of the clock it took among the `neighbours` of the reply to that step, if it took one. The callbacks observe the core and worker requests respectively.
  */
 export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
@@ -156,6 +156,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];
     const selections: (NonNullable<OrdinaryState['result']>['alternatives'][number] | undefined)[] = [];
+    const clocks: NonNullable<OrdinaryState['result']>['alternatives'][] = [];
     const taken_neighbours: (number | undefined)[] = [];
     const runGeneration = async (run_id: number) => {
         // the results without their generation's number, so that two generations can be compared
@@ -183,12 +184,17 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             return responses;
         });
         for (let ticket; (ticket = search.pending[0]);) {
-            const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
+            const { slot } = ticket;
+            const last = search.slots.find(it => it.slot === slot && it.runs_last);
+            const last_request = last && { type: 'task' as const, runId: run_id, config, streamLogs: false, context: planned.context, taskId: last.id,
+                ...taskAssessmentOf(ordinaryDispatchInput(search, ticket)) };
+            if (last_request) onTask?.(last_request);
+            const answer = await send(last_request ?? (ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
                 : ticket.neighbours ? { type: 'neighbour-clocks', runId: run_id, config, streamLogs: false, input: ticket.neighbours }
                 : ticket.input
                 ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
-                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
+                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures }));
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
@@ -209,6 +215,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         results.push(made);
         counts.push(counted);
         selections.push(display === null ? undefined : alternatives[display]);
+        clocks.push(alternatives);
         listed.push(alternatives.map(it => it.id));
     };
     for (let run_id = 1; run_id <= generations; run_id++) {
@@ -219,5 +226,5 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             expect(await send({ type: 'core-end' })).toEqual([]);
         }
     }
-    return { results, counts, listed, selections, taken_neighbours };
+    return { results, counts, listed, clocks, selections, taken_neighbours };
 }

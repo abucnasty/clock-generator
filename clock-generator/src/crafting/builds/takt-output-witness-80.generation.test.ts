@@ -7,6 +7,10 @@ import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as witness from "../plan/takt-output-witness";
 import { taktWitnessEligible } from "../alternatives/takt-witness-task";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 it("attempts no witness for a build whose ordinary clock holds", async () => {
     const gears = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
