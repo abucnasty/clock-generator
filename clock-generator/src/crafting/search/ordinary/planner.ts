@@ -124,7 +124,6 @@ export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 const NEIGHBOURS_SLOT = -3;
 export const ORDINARY_MODEL_VERSION: OrdinaryRankingModelId = RANKING_MODEL.short_name;
 
-// Object spread retains this local binding during speculative browser replay.
 // Structured clone and JSON omit symbol keys. Only ordinary can be restored
 // from a version alone. A custom attempt stays with its owning runtime.
 const preference = Symbol("attempt preference");

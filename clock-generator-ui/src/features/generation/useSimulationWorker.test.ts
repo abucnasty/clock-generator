@@ -1212,6 +1212,17 @@ describe('tasks alongside the primary alternative', () => {
     describe('the per-branch clock', () => {
         const part = (alternative_id: string) => ({ name: alternative_id, alternative_id, verdict: 'stable' as const, window_cycle_ticks: 10,
             windows: { 'inserter:1': [{ start: 0, end: alternative_id.length }] }, counted: true });
+        /** Record each progress the hook publishes from now, until stopped */
+        const followProgress = () => {
+            const store = latest().progress_store;
+            const values: ReturnType<typeof store.get>[] = [];
+            const stop = store.subscribe(() => values.push(store.get()));
+            return { values, stop };
+        };
+        type Progress = ReturnType<typeof followProgress>['values'][number];
+        const stages = (values: Progress[]) => values.map(progress => progress && ({
+            step: progress.step, completed: progress.completed, total: progress.total,
+        }));
 
         it('uses refused parts in task order without listing or assessing either refused task', async () => {
             await startGeneration();
@@ -1399,6 +1410,69 @@ describe('tasks alongside the primary alternative', () => {
             finishTask(fresh_id, second.id, run(later, true));
             finishTask(fresh_id, repeated_groups.id, run(lifted, true));
             expect(view()).toEqual(from_offer);
+        });
+
+        it('starts over on Search deeper with a skipped deferred lower count, sends every step again, recomposes with the new winner and matches fresh deeper', async () => {
+            cores(2);
+            await initialize();
+            const early = task('swings-1', 'Takt Batches: 1 output swing in a row');
+            const deferred = deferred_one;
+            const later = task('swings-2', 'Takt Batches: 2 output swings in a row');
+            const context = { window_cycle_ticks: 1200 } as ClockAlternativeContext;
+            const run = (id: string, wake_ups: number, deeper = false) => {
+                const clock = selectionClock(id, wake_ups);
+                return { signature: id, parts: [part(id)], alternatives: [deeper ? asDeeper(clock) : clock] };
+            };
+            const default_plan = [early, search, deferred, later, per_branch];
+            const fresh_deeper_plan = [early, everyBuild(search), everyBuild(deferred), later, per_branch];
+            const view = () => {
+                expect(latest().is_running).toBe(false);
+                const { alternatives, selected_alternative_index, recommended_index, skipped_searches, not_made, searched_deeper } = latest();
+                return { alternatives: comparable(alternatives), selected_alternative_index, recommended_index, skipped_searches, not_made, searched_deeper };
+            };
+
+            const fresh = followProgress();
+            generate(config, true);
+            const fresh_id = answerPlan(fresh_deeper_plan, run('primary', 10, true), { context });
+            finishTask(fresh_id, early.id, run('early', 8, true));
+            finishTask(fresh_id, search.id, null);
+            finishTask(fresh_id, deferred.id, run('deferred', 4, true));
+            finishTask(fresh_id, later.id, run('later', 6, true));
+            finishTask(fresh_id, per_branch.id, run('composed', 2, true));
+            fresh.stop();
+            const fresh_view = view();
+
+            const plans_before = workers[0].requests('plan').length;
+            generate();
+            const default_id = answerPlan(default_plan, run('primary', 10), { context });
+            finishTask(default_id, early.id, run('early', 8));
+            finishTask(default_id, later.id, run('later', 6));
+            finishTask(default_id, per_branch.id, run('composed-default', 5));
+            expect(latest().is_running).toBe(false);
+            expect(latest().skipped_searches).toEqual([pendingClockName(search)]);
+            expect(workers[0].requests('plan')).toHaveLength(plans_before + 1);
+
+            const deeper = followProgress();
+            generate(config, true);
+            expect(workers[0].requests('plan')).toHaveLength(plans_before + 2);
+            const deeper_id = answerPlan(fresh_deeper_plan, run('primary', 10, true), { context });
+            const deeperRequests = () => allRequests('task').filter(r => r.runId === deeper_id);
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id]);
+            finishTask(deeper_id, early.id, run('early', 8, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id]);
+            finishTask(deeper_id, search.id, null);
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id]);
+            finishTask(deeper_id, deferred.id, run('deferred', 4, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id, later.id]);
+            expect(deeperRequests().at(-1)?.assessedSignatures).toEqual(['primary', 'early', 'deferred']);
+            finishTask(deeper_id, later.id, run('later', 6, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id, later.id, per_branch.id]);
+            expect(deeperRequests().at(-1)?.coordinatedSources?.recommended_id).toBe('deferred');
+            finishTask(deeper_id, per_branch.id, run('composed', 2, true));
+            deeper.stop();
+
+            expect(stages(deeper.values)).toEqual(stages(fresh.values));
+            expect(view()).toEqual(fresh_view);
         });
 
         it('delivers the same fill rows with an observer after the default run as on fresh Search deeper', async () => {

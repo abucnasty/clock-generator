@@ -5,7 +5,7 @@ import { totalTicks, type CoreTaskCounts } from './coreTally';
 import type { TaskCompletedResponse, TaskRequest } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
-export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds' | 'hasStableClock'>;
+type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds' | 'hasStableClock'>;
 
 /** The assessment sent to the worker. Find context belongs only to the live request. */
 export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>): TaskAssessment {
