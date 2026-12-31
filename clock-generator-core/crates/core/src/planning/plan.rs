@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub use crate::fraction::Fraction;
-use crate::fraction::{gcd, lcm};
+use crate::fraction::lcm;
 use crate::contracts::config::SetpointConfig;
 use crate::export::item_label_in_error;
 use crate::{ItemRef, RecipeRef};
@@ -348,7 +348,11 @@ pub(crate) fn rate_pair_of(v: &Value) -> Option<(f64, f64)> {
     if !(safe_positive(n) && safe_positive(d)) {
         return None;
     }
-    (gcd(n, d) == 1.0).then_some((n, d))
+    let (mut a, mut b) = (n as u64, d as u64);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    (a == 1).then_some((n, d))
 }
 
 /// `exactRateUnits(rate, copies).copy_tick` (setpoint-rate.ts 51-64): the rate a copy, a tick, as a reduced Fraction;
@@ -1386,7 +1390,12 @@ fn exact_cycle_lcm(a: f64, b: f64, (n, d): (f64, f64)) -> Res<f64> {
     if !(safe_positive(a) && safe_positive(b)) {
         return Err(message());
     }
-    let lcm = (a / gcd(a, b)) as u128 * b as u128;
+    let (x, y) = (a as u128, b as u128);
+    let (mut p, mut q) = (x, y);
+    while q != 0 {
+        (p, q) = (q, p % q);
+    }
+    let lcm = x / p * y;
     if lcm > 9007199254740991 {
         return Err(message());
     }
