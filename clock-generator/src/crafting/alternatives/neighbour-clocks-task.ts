@@ -14,7 +14,8 @@ import { withBuildFeeders } from "../shared-lanes/copies-verdict";
 import { withLaneCheckObserver } from "../shared-lanes/lane-check-observer";
 import { runAlternativeOfWithModel } from "./alternatives-run-one";
 import { coordinatedSourcesDefinition, tightenSelectedInputOf, tightenSelectedOnBuild } from "./alternatives-tasks";
-import { COORDINATED_SOURCES_DESCRIPTION, quietOptions, shouldRecordProof, windowMergeCostOf, type ClockAlternativeRun } from "./alternatives-types";
+import { proofRequested } from "../assessment";
+import { COORDINATED_SOURCES_DESCRIPTION, quietOptions, windowMergeCostOf, type ClockAlternativeRun } from "./alternatives-types";
 
 /**
  * The clocks next to the settings that the search of Coordinated Sources ended on, each listed and with its enable windows shortened
@@ -86,5 +87,5 @@ export function runNeighbourClocksTask(configuration: Config, input: NeighbourCl
         const make = () => neighbourClocksOnBuild(openOrdinaryModel(), config, input, options);
         return withBuildRegions(buildRegionsOf(config), () => input.output === undefined ? make()
             : withOutputWaitEvidence(config, () => withOutputSwingPass(config, input.output, make)));
-    }), undefined, undefined, shouldRecordProof(configuration, options)));
+    }), undefined, undefined, proofRequested(configuration, options)));
 }

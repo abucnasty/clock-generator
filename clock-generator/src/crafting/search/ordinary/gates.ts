@@ -16,13 +16,6 @@ export function groupOf(t: ClockAlternativeTask): Group {
     return t.fallback ? "fallback" : "search";
 }
 
-export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAlternativeTask {
-    if (!reused || !t.only_when_needed || t.fallback || t.wake_less_fallback) return t;
-    const promoted = { ...t, only_when_needed: false };
-    delete promoted.deferred_lower_swings;
-    return promoted;
-}
-
 /** Source of truth for which ordinary task groups may run given the clocks already found. */
 export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string; only_without_stable?: true; wake_ups_uncounted?: true }>(
     model: PreferenceModel, group: Exclude<Group, "region" | "copies" | "composition" | "last">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],

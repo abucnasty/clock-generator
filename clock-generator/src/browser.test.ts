@@ -76,12 +76,10 @@ describe("the browser entry", () => {
 });
 
 describe("the light entry", () => {
-    it("reaches only a few small modules and no package but fp-ts/Option and the hash", () => {
+    it("reaches only a few small modules and no package but fp-ts/Option", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
-            "@noble/hashes/sha2.js",
-            "@noble/hashes/utils.js",
             "common/assert.ts",
             "common/belt-pickup-layout.ts",
             "common/compare-by.ts",
@@ -90,7 +88,6 @@ describe("the light entry", () => {
             "common/entity-types.ts",
             "common/exact-rational.ts",
             "common/rule-constants.ts",
-            "common/sha256.ts",
             "common/subtick-window-cycle.ts",
             "config/belt-buffer.ts",
             "config/copies-value.ts",
@@ -134,7 +131,6 @@ describe("the light entry", () => {
             "crafting/search/ordinary/gates.ts",
             "crafting/search/ordinary/neighbour-clocks.ts",
             "crafting/search/ordinary/planner.ts",
-            "crafting/search/ordinary/resume.ts",
             "crafting/search/ordinary/selected-check.ts",
             "crafting/search/ordinary/stages.ts",
             "crafting/search/rank.ts",

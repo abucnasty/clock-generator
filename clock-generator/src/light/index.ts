@@ -74,13 +74,12 @@ export {
     type PrismUnpricedRule, type RankedFinishedList,
     CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, type NeighbourClocksInput,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
-    rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
 export { withLongerRun } from "../crafting/explain/refused-clock";
 export type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../crafting/trial/selected-clock-check";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature, verificationDigest } from "../crafting/search/verification/verification-signature";
+export { canonicalVerificationJson } from "../crafting/search/verification/verification-signature";
 
 export type { SourcesEnd } from "../crafting/candidates/sources-end";
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";

@@ -36,7 +36,8 @@ import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmation
 import { inFindMaker, publishFindRun } from '../run-log/find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { runWithMachineDrillFallbacks } from './run-with-machine-drill-fallbacks';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { proofRequested } from '../assessment';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
@@ -424,7 +425,7 @@ export function planClockAlternatives(
         // the detection, once, before any clock is planned (made here where no generation running has made it): every planner
         // reads it (`currentBuildRegions`, the context)
         return withBuildRegions(currentBuildRegions() ?? buildRegionsOf(build), () => planClockAlternativesOnBuild(openOrdinaryModel(), build, options, onTasks, pass));
-    }), undefined, undefined, shouldRecordProof(config, options));
+    }), undefined, undefined, proofRequested(config, options));
 }
 
 /**
@@ -627,7 +628,7 @@ export function runClockAlternativeTaskWithParts(
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
             () => runTask(openOrdinaryModel(), build, context, task_id, options, assessed_signatures, cut, smaller_time_study)));
-    }), undefined, undefined, shouldRecordProof(config, options));
+    }), undefined, undefined, proofRequested(config, options));
     return task_id === TIME_STUDY_WINDOWS_MAKER.id && currentRegionScope() === undefined
         ? withSmallerTimeStudyAllowance(config, execute, smaller_time_study?.allowance) : execute();
 }

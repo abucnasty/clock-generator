@@ -631,7 +631,7 @@ export function runAlternativeOfWithModel(
                         yield* ordinaryLossGroups(losses, undefined, { copies_run: ++copies_run, reading, layout_index });
                     }
                 }
-            }, source.stability_check.as_built);
+            });
         }
         const prism_counts = judged_listing ? prismCountsOf({
             entity_registry,

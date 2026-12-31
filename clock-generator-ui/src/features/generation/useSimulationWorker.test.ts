@@ -5,13 +5,11 @@ import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import {
-    canonicalVerificationJson,
     estimatePrismClock,
     ORDINARY_MODEL_VERSION,
     PRISM_1_0_PRICES,
     PRISM_1_0_UNPRICED_ITEMS,
     rankFinishedList,
-    verificationDigest,
     observeFills,
     type FillReport,
     type PrismClockCounts,
@@ -20,7 +18,7 @@ import {
     type RatedClockLoss,
     type SelectedClockCheck,
 } from 'clock-generator/light';
-import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
+import type { RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
@@ -31,23 +29,14 @@ import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { rankOrderOf } from '@/features/results';
 import { leanResults, RESULTS_SCHEMA_VERSION } from '@/features/results/storage/keptResults';
 
-type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
+type ObservedEvent = { kind: string };
 const probe = vi.hoisted(() => ({
-    reject: undefined as string | undefined,
-    atRejection: undefined as (() => void) | undefined,
-    refused: [] as string[],
     terminal: [] as { kind: string; status: string }[],
 }));
 vi.mock('clock-generator/light', async importOriginal => {
     const actual = await importOriginal<typeof import('clock-generator/light')>();
     const advance = Reflect.get(actual, 'advanceOrdinary') as (s: { status: string }, e: ObservedEvent) => boolean;
     return { ...actual, advanceOrdinary(state: { status: string }, event: ObservedEvent) {
-        const key = event.ticket && [event.ticket.pass, event.ticket.id].join('/');
-        if (key && probe.reject === key && event.kind === 'reply' && event.work === 0) {
-            probe.atRejection?.();
-            probe.refused.push(key);
-            return false;
-        }
         const accepted = advance(state, event);
         if (accepted && ['cancel', 'failure', 'crash'].includes(event.kind)) {
             probe.terminal.push({ kind: event.kind, status: state.status });
@@ -56,9 +45,6 @@ vi.mock('clock-generator/light', async importOriginal => {
     } };
 });
 afterEach(() => {
-    probe.reject = undefined;
-    probe.atRejection = undefined;
-    probe.refused.length = 0;
     probe.terminal.length = 0;
 });
 
@@ -135,15 +121,6 @@ function failing(id: string, wake_ups: number): ClockAlternativeView {
     const clock = selectionClock(id, wake_ups);
     return { ...clock, verdict: 'unstable', assessment: { ...clock.assessment, holds: false },
         ranking: { ...clock.ranking, meets_target_rate: false, holds_expected_output: false } };
-}
-type SavedEvidence = NonNullable<PrimaryCompletedResponse['resumeEvidence']>['saved'];
-/** Resume evidence of a primary, as the worker saves it, with these rows and other fields changed */
-const savedEvidence = (fields: Partial<SavedEvidence> & Pick<SavedEvidence, 'rows'>): SavedEvidence =>
-    ({ wait: null, engine: ORDINARY_ENGINE_REVISION, model: ORDINARY_MODEL_VERSION, plan: 'full', ...fields });
-/** The worker completes the primary of its run with these fields, attaching this saved resume evidence and its Search deeper copy */
-function completePrimary(worker: WorkerTransport, run_id: number, primary: ClockAlternativeRunView | null, saved: SavedEvidence,
-    deeper = structuredClone(saved), fields: Pick<PrimaryCompletedResponse, 'proofReplays'> = {}) {
-    worker.send(Object.assign({ type: 'primary-completed' as const, runId: run_id, primary, ...fields }, { resumeEvidence: { saved, deeper } }));
 }
 /** The task as a fresh Search deeper plans it: on every build, without deferral */
 const everyBuild = ({ id, label }: ClockAlternativeTask): ClockAlternativeTask => ({ id, label, only_when_needed: false });
@@ -307,127 +284,6 @@ describe('priced proof replies', () => {
         proving.send({ type: 'priced-proof-completed', runId: first, identity: target().proofIdentity, proof });
         expect(latest().alternatives).toBe(before);
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
-    });
-
-    it.each(['proved', 'not tried', 'no pilot', 'missing replay', 'missing pilot', 'empty owner', 'missing evidence', 'old model', 'old engine'])(
-        'checks ledger and pricing eligibility separately on resume (%s)', async mode => {
-            cores(2);
-            await startGeneration();
-            const { planner: worker, runId } = openRun();
-            const { proofIdentity: identity, ...sample } = target();
-            const ledger = mode === 'proved' ? proof.proof_ledger : mode === 'not tried'
-                ? [sample.assessment.proof_ledger[0], { part: 'recovery', status: 'not_tried' }] as const
-                : sample.assessment.proof_ledger;
-            const clock = { ...sample, assessment: { ...sample.assessment, proof_ledger: ledger } };
-            sendPlanned(worker, runId, [repeated_groups], 'primary', with_regions);
-            const priceable = mode === 'missing replay' || mode === 'missing pilot' || mode === 'empty owner';
-            const absent = mode === 'missing evidence';
-            const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : canonicalVerificationJson(ledger),
-                origin: clock.id, lineage: [clock.id], ordinal: 0 };
-            const saved = savedEvidence({ rows: [row], model: mode === 'old model' ? 'ordinary-v1' : ORDINARY_MODEL_VERSION,
-                engine: mode === 'old engine' ? (ORDINARY_ENGINE_REVISION.startsWith('a') ? 'b' : 'a').repeat(64) : ORDINARY_ENGINE_REVISION });
-            completePrimary(worker, runId, { signature: 'primary', alternatives: [clock] }, saved, undefined, {
-                ...(mode === 'missing pilot' && { proofReplays: { 0: { identity, recipes: [null, null] } } }),
-                ...(mode === 'empty owner' && { proofReplays: { 0: { identity: { ...identity, clock_sha256: '' },
-                    recipes: [null, { request: 'recovery', baseline: true, witness: false }] } } }) });
-            expect(latest().skipped_searches.length).toBeGreaterThan(0);
-            generate(config, true);
-            const fresh = priceable || absent || mode === 'old model' || mode === 'old engine';
-            expect(worker.requests('plan')).toHaveLength(fresh ? 2 : 1);
-            if (fresh) {
-                expect(latest().alternatives).toEqual([]);
-                call(hook => hook.cancel());
-            } else {
-                const request = worker.requests('task').at(-1)!;
-                expect(request.taskId).toBe(repeated_groups.id);
-                finishTask(request.runId, repeated_groups.id, null);
-                expect(latest().is_running).toBe(false);
-                expect(latest().alternatives[0].assessment.proof_ledger).toEqual(ledger);
-            }
-            expect(worker.requests('priced-proof')).toHaveLength(0);
-        });
-
-    it('does not publish a refused proof replay or reuse its confirmation', async () => {
-        cores(2);
-        await startGeneration();
-        const { proofIdentity: identity, ...sample } = target();
-        const { planner: worker, runId } = openRun();
-        sendPlanned(worker, runId, [repeated_groups], 'p', with_regions);
-        confirmFind(worker, runId, sample.id);
-        worker.send({ type: 'primary-completed', runId, primary: { signature: 'p', alternatives: [sample] },
-            proofReplays: { 0: { identity, recipes: [null, { request: 'recovery', baseline: true, witness: false }] } } });
-        probe.reject = '0/primary';
-        generate(config, true);
-        expect(probe.refused).toEqual(['0/primary']);
-        expect(worker.requests('plan')).toHaveLength(2);
-        const fresh = answerPlan([repeated_groups], { signature: 'p', alternatives: [sample] }, { context: with_regions });
-        expect(worker.requests('task').at(-1)?.findPreviewPass).toBe(0);
-        finishTask(fresh, repeated_groups.id, null);
-        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
-        expect(worker.requests('priced-proof')).toHaveLength(0);
-        expect(latest().is_running).toBe(false);
-    });
-
-    /**
-     * Default Generate on two cores, which keeps the proof replay: the planner plans the region step and confirms a Find
-     * on the selected clock. Gives that run and fresh, unshared evidence, before the primary reply
-     */
-    async function beforeCapturedEvidence() {
-        cores(2);
-        await startGeneration();
-        const clock = structuredClone(target());
-        const { proofIdentity: identity, ...sampled } = clock;
-        const primary = { signature: 'primary', alternatives: [sampled] };
-        const recipes = [null, { request: 'recovery', baseline: true, witness: false }];
-        const { planner: original, runId: default_id } = openRun();
-        expect(original.requests('plan').at(-1)?.keepProofReplay).toBe(true);
-        sendPlanned(original, default_id, [repeated_groups], primary.signature, with_regions);
-        confirmFind(original, default_id, clock.id);
-        return { clock, identity, sampled, primary, recipes, original, default_id };
-    }
-
-    it.each(['owner', 'recipe', 'ledger'])('rejects a changed %s after the worker captured proof evidence', async field => {
-        const { clock, identity, sampled, primary, recipes, original, default_id } = await beforeCapturedEvidence();
-        const saved = savedEvidence({
-            rows: [{ origin: clock.id, ordinal: 0, lineage: [clock.id], controls: '{}', plan: 'full', priceable: true,
-                required: true, proof: verificationDigest({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
-        // Change the attachment in transit, before the hook clones the response.
-        if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
-        if (field === 'recipe') recipes[1]!.request = 'another-request';
-        if (field === 'ledger') Object.assign(sampled.assessment, { proof_ledger: [...sampled.assessment.proof_ledger].reverse() });
-        completePrimary(original, default_id, primary, saved, undefined, { proofReplays: { 0: { identity, recipes } } });
-        generate(config, true);
-        expect(original.requests('plan')).toHaveLength(2);
-        expect(original.requests('priced-proof')).toHaveLength(0);
-        expect(latest().alternatives).toEqual([]);
-        call(hook => hook.cancel());
-    });
-
-    it('prices the same selected clock on Search deeper using the sample saved by default Generate', async () => {
-        const { clock, identity, primary, recipes, original, default_id } = await beforeCapturedEvidence();
-        original.send({ type: 'primary-completed', runId: default_id, primary, proofReplays: { 0: { identity, recipes } } });
-        expect(original.requests('priced-proof')).toHaveLength(0);
-        expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
-        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
-
-        generate(config, true);
-        expect(original.requests('plan')).toHaveLength(1);
-        const resumed_task = original.requests('task').at(-1)!;
-        expect(resumed_task.findPreviewPass).toBeUndefined();
-        const resume_id = resumed_task.runId;
-        finishTask(resume_id, repeated_groups.id, null);
-        expect(original.requests('priced-proof')).toEqual([{
-            type: 'priced-proof', runId: resume_id, identity, replay: { ledger: clock.assessment.proof_ledger, recipes },
-        }]);
-        original.send({ type: 'priced-proof-completed', runId: resume_id, identity, proof });
-        const resumed = latest().alternatives;
-
-        generate(config, true);
-        const fresh_id = answerPlan([repeated_groups], { ...primary, alternatives: [asDeeper(clock)] }, { planner: original, context: with_regions });
-        finishTask(fresh_id, repeated_groups.id, null);
-        expect(original.requests('priced-proof').at(-1)).toEqual({ type: 'priced-proof', runId: fresh_id, identity });
-        original.send({ type: 'priced-proof-completed', runId: fresh_id, identity, proof });
-        expect(comparable(latest().alternatives)).toEqual(comparable(resumed));
     });
 
     /** Search deeper on the primary clock `other` and the better clock `best`, which a task on another worker makes. That worker is asked for the proof */
@@ -1457,7 +1313,7 @@ describe('tasks alongside the primary alternative', () => {
             expect(done.alternatives[done.selected_alternative_index].id).toBe('one_copies');
         });
 
-        it('offers a deferred region step and resumes with the independent slots already made', async () => {
+        it('offers a deferred region step and runs every step again on Search deeper', async () => {
             cores(2);
             await startGeneration();
             const label = "One group's clock on every repeated group";
@@ -1465,92 +1321,50 @@ describe('tasks alongside the primary alternative', () => {
             const signature = (clock: string, deeper = false) => JSON.stringify({ clock, config: {
                 overrides: { lcm: 2, ...(deeper && { search_for_fewer_wake_ups: true }) },
             } });
-            const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
-            const run_id = answerPlan([remaining, region], primary, { context: with_regions });
+            const primary = (deeper = false) => ({ signature: signature('primary', deeper),
+                alternatives: [deeper ? asDeeper(selectionClock('primary', 10)) : selectionClock('primary', 10)] });
+            const run_id = answerPlan([remaining, region], primary(), { context: with_regions });
             expect(workers[0].requests('task').at(-1)?.findPreviewPass).toBe(0);
             confirmFind(workers[0], run_id, 'fast');
             finishTask(run_id, remaining.id, { signature: signature('fast'), alternatives: [selectionClock('fast', 5)] });
             expect(latest().is_running).toBe(false);
             expect(latest().skipped_searches).toEqual([label]);
             generate(config, true);
-            const requests = workers[0].requests('task');
-            expect(workers[0].requests('plan')).toHaveLength(1);
-            expect(requests.map(request => request.taskId)).toEqual([remaining.id, region.id]);
-            const resumed = requests.at(-1)!;
-            expect(resumed.runId).not.toBe(run_id);
-            expect(resumed.findPreviewPass).toBeUndefined();
-            expect(resumed.assessedSignatures).toEqual([signature('primary', true), signature('fast', true)]);
-            expect(latest().alternatives.every(clock => clock.assumptions.overrides?.search_for_fewer_wake_ups === true)).toBe(true);
+            expect(workers[0].requests('plan')).toHaveLength(2);
+            const deeper_id = answerPlan([remaining, region], primary(true), { context: with_regions });
+            expect(deeper_id).not.toBe(run_id);
             finishTask(run_id, remaining.id, null);
-            finishTask(resumed.runId, region.id, { signature: 'region', alternatives: [selectionClock('clock_region', 2)] });
+            finishTask(deeper_id, remaining.id, { signature: signature('fast', true), alternatives: [asDeeper(selectionClock('fast', 5))] });
+            const deeper_requests = taskRequests(deeper_id);
+            expect(deeper_requests.map(request => request.taskId)).toEqual([remaining.id, region.id]);
+            expect(deeper_requests.at(-1)?.assessedSignatures).toEqual([signature('primary', true), signature('fast', true)]);
+            finishTask(deeper_id, region.id, { signature: 'region', alternatives: [asDeeper(selectionClock('clock_region', 2))] });
             expect(latest().is_running).toBe(false);
+            expect(latest().alternatives.every(clock => clock.assumptions.overrides?.search_for_fewer_wake_ups === true)).toBe(true);
             expect(shownIds()).toEqual(['primary', 'fast', 'clock_region']);
         });
 
         describe('and the strategy that runs last', () => {
             const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
             const signature = (clock: string, deeper = false) => JSON.stringify({ clock, config: { overrides: { lcm: 2, ...(deeper && { search_for_fewer_wake_ups: true }) } } });
-            /** A default run, then Search deeper, whose search makes another clock. Gives the tasks that a worker got for it */
-            async function deeper(last_run: ClockAlternativeRunView | null, found: string) {
+
+            it('runs again on Search deeper and reports its reason when it makes no clock', async () => {
                 await startGeneration();
-                const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
-                const run_id = answerPlan([search, last], primary);
-                const reason = last_run === null ? { notMade: [{ id: last.id, label: last.label, reason: 'No clock.' }] } : {};
-                finishTask(run_id, last.id, last_run, reason);
+                const primary = (deeper = false) => ({ signature: signature('primary', deeper),
+                    alternatives: [deeper ? asDeeper(selectionClock('primary', 10)) : selectionClock('primary', 10)] });
+                const run_id = answerPlan([search, last], primary());
+                finishTask(run_id, last.id, { signature: signature('backward'), alternatives: [selectionClock('backward', 1)] });
                 expect(latest().is_running).toBe(false);
                 generate(config, true);
-                const { runId } = allRequests('task').at(-1)!;
-                expect(runId).not.toBe(run_id);
-                finishTask(runId, search.id, { signature: signature(found, true), alternatives: [selectionClock('found', 7)] });
-                return allRequests('task').filter(request => request.runId === runId).map(request => request.taskId);
-            }
-
-            it('takes its clocks from the first run where the search found another clock', async () => {
-                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'found')).toEqual([search.id]);
+                const deeper_id = answerPlan([everyBuild(search), last], primary(true));
+                expect(deeper_id).not.toBe(run_id);
+                finishTask(deeper_id, search.id, { signature: signature('found', true), alternatives: [asDeeper(selectionClock('found', 7))] });
+                expect(taskRequests(deeper_id).map(request => request.taskId)).toEqual([search.id, last.id]);
+                finishTask(deeper_id, last.id, null, { notMade: [{ id: last.id, label: last.label, reason: 'No clock.' }] });
                 expect(latest().is_running).toBe(false);
-                expect(shownIds()).toEqual(['primary', 'found', 'backward']);
-            });
-
-            it('takes its reason from the first run where it made no clock', async () => {
-                expect(await deeper(null, 'found')).toEqual([search.id]);
                 expect(latest().not_made).toMatchObject([{ id: last.id, reason: 'No clock.' }]);
+                expect(shownIds()).toEqual(['primary', 'found']);
             });
-
-            it('runs again where the search made one of its clocks, or no longer has a clock that it left out', async () => {
-                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'backward')).toEqual([search.id, last.id]);
-            });
-        });
-
-        it('keeps a confirmation when Search deeper reuses an earlier slot with the same signature', async () => {
-            cores(2);
-            await startGeneration();
-            const earlier = task('swings-4', 'Four swings');
-            const confirms_first = task('swings-1', 'One swing');
-            const signature = 'shared-clock';
-            const worker = workers[0];
-            const default_id = answerPlan([earlier, confirms_first, repeated_groups], null, { context: with_regions });
-            expect(worker.requests('task').map(request => request.taskId)).toEqual([confirms_first.id]);
-            const one_swing = selectionClock('one-swing', 5);
-            confirmFind(worker, default_id, one_swing.id);
-            finishTask(default_id, confirms_first.id, { signature, alternatives: [one_swing] });
-            expect(worker.requests('task').at(-1)).toMatchObject({ taskId: earlier.id });
-            expect(worker.requests('task').at(-1)?.findPreviewPass).toBeUndefined();
-            const four_swings = selectionClock('four-swings', 5);
-            finishTask(default_id, earlier.id, { signature, alternatives: [four_swings] });
-            expect(latest().is_running).toBe(false);
-            expect(latest().skipped_searches).toEqual(["One group's clock on every repeated group"]);
-
-            generate(config, true);
-            const resumed = worker.requests('task').find(request => request.runId !== default_id)!;
-            expect(resumed).toMatchObject({ taskId: confirms_first.id, assessedSignatures: ['primary', signature] });
-            expect(shownIds()).toEqual([four_swings.id]);
-            // With its signature already assessed, the worker merges this task away without confirming again.
-            finishTask(resumed.runId, confirms_first.id, { signature, alternatives: [] });
-            const lifted = worker.requests('task').at(-1)!;
-            expect(lifted).toMatchObject({ runId: resumed.runId, taskId: repeated_groups.id });
-            expect(lifted.findPreviewPass).toBeUndefined();
-            finishTask(resumed.runId, repeated_groups.id, null);
-            expect(latest().is_running).toBe(false);
         });
 
         it('matches fresh deeper results after out-of-order replies', async () => {
@@ -1583,62 +1397,22 @@ describe('tasks alongside the primary alternative', () => {
             expect(view().skippedSearches).toEqual(["One group's clock on every repeated group"]);
 
             generate(config, true);
-            const resumed_request = allRequests('task').find(request => request.runId !== default_id)!;
-            const resumed_id = resumed_request.runId;
-            expect(resumed_request).toMatchObject({ taskId: second.id, assessedSignatures: [primary.id, earlier.id] });
-            finishTask(resumed_id, second.id, run(later, true));
-            finishTask(resumed_id, repeated_groups.id, run(lifted, true));
-            const resumed = view();
+            const deeper_id = answerPlan(tasks, run(primary, true), { context: with_regions });
+            expect(deeper_id).not.toBe(default_id);
+            finishTask(deeper_id, second.id, run(later, true));
+            finishTask(deeper_id, first.id, run(earlier, true));
+            finishTask(deeper_id, repeated_groups.id, run(lifted, true));
+            const from_offer = view();
 
             generate(config, true);
             const fresh_id = answerPlan(tasks, run(primary, true), { context: with_regions });
             finishTask(fresh_id, first.id, run(earlier, true));
             finishTask(fresh_id, second.id, run(later, true));
             finishTask(fresh_id, repeated_groups.id, run(lifted, true));
-            expect(view()).toEqual(resumed);
+            expect(view()).toEqual(from_offer);
         });
 
-        it('reports the fresh deeper progress stages and counts when slots are reused', async () => {
-            cores(2);
-            await initialize();
-            const first = task('swings-1', 'One swing');
-            const derived = task('derived', 'Observed', { only_when_needed: true });
-            const second = task('swings-2', 'Two swings');
-            const context = { window_cycle_ticks: 1000, regions: {} } as ClockAlternativeContext;
-            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
-            const one = { signature: 'one', alternatives: [selectionClock('one', 9)] };
-            const two = { signature: 'two', alternatives: [selectionClock('two', 8)] };
-            const plan = [first, derived, second, repeated_groups];
-            const target_plan = [first, { ...derived, only_when_needed: false }, second, repeated_groups];
-
-            const fresh = followProgress();
-            generate(config, true);
-            const fresh_id = answerPlan(target_plan, primary, { context });
-            finishTask(fresh_id, first.id, one);
-            finishTask(fresh_id, derived.id, null);
-            finishTask(fresh_id, second.id, two);
-            finishTask(fresh_id, repeated_groups.id, null);
-            fresh.stop();
-
-            generate();
-            const default_id = answerPlan(plan, primary, { context });
-            finishTask(default_id, first.id, one);
-            finishTask(default_id, second.id, two);
-            expect(latest().is_running).toBe(false);
-
-            const resumed = followProgress();
-            generate(config, true);
-            const reused_id = workers[0].requests('task').at(-1)!.runId;
-            finishTask(reused_id, derived.id, null);
-            finishTask(reused_id, repeated_groups.id, null);
-            resumed.stop();
-
-            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(first), completed: 1, total: 5 });
-            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(second), completed: 3, total: 5 });
-            expect(stages(resumed.values)).toEqual(stages(fresh.values));
-        });
-
-        it('resumes Search deeper with a skipped deferred lower count, reuses earlier slots, reruns dependent later slots and matches fresh deeper', async () => {
+        it('starts over on Search deeper with a skipped deferred lower count, sends every step again, recomposes with the new winner and matches fresh deeper', async () => {
             cores(2);
             await initialize();
             const early = task('swings-1', 'Takt Batches: 1 output swing in a row');
@@ -1653,8 +1427,8 @@ describe('tasks alongside the primary alternative', () => {
             const fresh_deeper_plan = [early, everyBuild(search), everyBuild(deferred), later, per_branch];
             const view = () => {
                 expect(latest().is_running).toBe(false);
-                const { alternatives, selected_alternative_index, skipped_searches, not_made, searched_deeper } = latest();
-                return { alternatives: comparable(alternatives), selected_alternative_index, skipped_searches, not_made, searched_deeper };
+                const { alternatives, selected_alternative_index, recommended_index, skipped_searches, not_made, searched_deeper } = latest();
+                return { alternatives: comparable(alternatives), selected_alternative_index, recommended_index, skipped_searches, not_made, searched_deeper };
             };
 
             const fresh = followProgress();
@@ -1678,37 +1452,27 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().skipped_searches).toEqual([pendingClockName(search)]);
             expect(workers[0].requests('plan')).toHaveLength(plans_before + 1);
 
-            const resumed = followProgress();
+            const deeper = followProgress();
             generate(config, true);
-            expect(workers[0].requests('plan')).toHaveLength(plans_before + 1);
-            const resumedRequests = () => allRequests('task').filter(r => r.runId !== fresh_id && r.runId !== default_id);
-            const resumed_id = resumedRequests().at(-1)!.runId;
-            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id]);
-            finishTask(resumed_id, search.id, null);
-            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id]);
-            finishTask(resumed_id, deferred.id, run('deferred', 4, true));
-            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id, later.id]);
-            expect(resumedRequests().at(-1)?.assessedSignatures).toEqual(['primary', 'early', 'deferred']);
-            finishTask(resumed_id, later.id, run('later', 6, true));
-            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id, later.id, per_branch.id]);
-            expect(resumedRequests().at(-1)?.coordinatedSources?.recommended_id).toBe('deferred');
-            finishTask(resumed_id, per_branch.id, run('composed', 2, true));
-            resumed.stop();
+            expect(workers[0].requests('plan')).toHaveLength(plans_before + 2);
+            const deeper_id = answerPlan(fresh_deeper_plan, run('primary', 10, true), { context });
+            const deeperRequests = () => allRequests('task').filter(r => r.runId === deeper_id);
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id]);
+            finishTask(deeper_id, early.id, run('early', 8, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id]);
+            finishTask(deeper_id, search.id, null);
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id]);
+            finishTask(deeper_id, deferred.id, run('deferred', 4, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id, later.id]);
+            expect(deeperRequests().at(-1)?.assessedSignatures).toEqual(['primary', 'early', 'deferred']);
+            finishTask(deeper_id, later.id, run('later', 6, true));
+            expect(deeperRequests().map(r => r.taskId)).toEqual([early.id, search.id, deferred.id, later.id, per_branch.id]);
+            expect(deeperRequests().at(-1)?.coordinatedSources?.recommended_id).toBe('deferred');
+            finishTask(deeper_id, per_branch.id, run('composed', 2, true));
+            deeper.stop();
 
-            expect(resumedRequests().map(r => r.taskId)).not.toContain(early.id);
-            expect(stages(resumed.values)).toEqual(stages(fresh.values));
+            expect(stages(deeper.values)).toEqual(stages(fresh.values));
             expect(view()).toEqual(fresh_view);
-
-            // Verify acceptPlan strips deferred_lower_swings on resume so tasks match a fresh deeper plan by value.
-            const generation = {
-                original: config, config, run_id: 99, find_pass: 0, data_revision: "data", searched_deeper: true,
-                reused_pass: {}, resume: {}, assumptions: null, context: null, tasks: [], smaller_time_study_slot: 0,
-                runs: [], composition_parts: [], not_made: [], waiting: [], primary_pending: false, assessed_signatures: [],
-            } as unknown as Generation;
-            acceptPlan(generation, { type: 'planned', runId: 99, primarySignature: 'primary', context,
-                assumptions: { startDependenceRequested: false }, tasks: default_plan });
-            expect(generation.tasks).toEqual(fresh_deeper_plan);
-            expect(generation.tasks.every(it => !Object.prototype.hasOwnProperty.call(it, 'deferred_lower_swings'))).toBe(true);
         });
 
         it('delivers the same fill rows with an observer after the default run as on fresh Search deeper', async () => {
@@ -1750,44 +1514,6 @@ describe('tasks alongside the primary alternative', () => {
             expect(withObservedRows()).toEqual(fresh);
         });
 
-        it('reposts cut and skipped searches in slot order, recomputes composition, and ignores replies after Stop', async () => {
-            cores(2);
-            await startGeneration();
-            const observed = task('derived', 'Observed', { only_when_needed: true });
-            const moved = task('uneven-output', 'Moved', { only_when_needed: true });
-            const context = { window_cycle_ticks: 120, regions: {} } as ClockAlternativeContext;
-            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
-            const run_id = answerPlan([remaining, observed, moved, per_branch, repeated_groups], primary, { context });
-            const requests = () => allRequests('task');
-            finishTask(run_id, remaining.id, { signature: 'fast', alternatives: [selectionClock('fast', 9)], parts: [part('fast')] });
-            expect(requests().at(-1)?.confirmationCut?.incumbent.id).toBe('fast');
-            finishTask(run_id, observed.id, { signature: 'observed', alternatives: [selectionClock('observed', 6)], parts: [part('observed')] });
-            expect(requests().at(-1)?.coordinatedSources?.recommended_id).toBe('observed');
-            finishTask(run_id, per_branch.id, null);
-            expect(latest().is_running).toBe(false);
-
-            generate(config, true);
-            const resumed = requests().at(-1)!;
-            expect(resumed.taskId).toBe(observed.id);
-            expect(resumed.confirmationCut).toBeUndefined();
-            expect(resumed.assessedSignatures).toEqual(['primary', 'fast']);
-            // The observed search aliases the earlier fast clock in deeper mode.
-            finishTask(resumed.runId, observed.id, { signature: 'fast', alternatives: [] });
-            expect(requests().at(-1)).toMatchObject({ taskId: moved.id, assessedSignatures: ['primary', 'fast'] });
-            finishTask(resumed.runId, moved.id, { signature: 'moved', alternatives: [selectionClock('moved', 1)], parts: [part('moved')] });
-            expect(requests().at(-1)?.coordinatedSources?.recommended_id).toBe('moved');
-            expect(latest().progress_store.get()).toMatchObject({ completed: 4 });
-            call(hook => hook.cancel());
-            finishTask(resumed.runId, per_branch.id, { signature: 'late', alternatives: [selectionClock('late', 0)] });
-            expect(latest().is_running).toBe(false);
-            expect(shownIds()).toEqual(['primary', 'fast', 'observed']);
-
-            generate({ ...config, setpoint: { ...config.setpoint, items_per_second: 2 } }, true);
-            expect(allRequests('plan').at(-1)?.config).toMatchObject({
-                setpoint: { items_per_second: 2 }, overrides: { search_for_fewer_wake_ups: true },
-            });
-        });
-
         it('stops cleanly while deferred lower counts are running and starts a fresh Search deeper plan afterwards', async () => {
             cores(4);
             await initialize();
@@ -1822,7 +1548,7 @@ describe('tasks alongside the primary alternative', () => {
             expect(deeper_requests).toContain(deferred_one.id);
         });
 
-        it('runs the region fallback before retrying the output wait and plans a new wait on resume', async () => {
+        it('runs the region fallback before retrying the output wait and starts Search deeper at wait 0', async () => {
             cores(2);
             await startGeneration();
             const primary = { signature: 'primary', alternatives: [{ ...selectionClock('primary', 10), insights: [], judged_output_wait: 300 }] };
@@ -1832,10 +1558,10 @@ describe('tasks alongside the primary alternative', () => {
             answerPlan([repeated_groups], primary, { context: regionsAtWait(300) });
             expect(latest().skipped_searches).toContain("One group's clock on every repeated group");
             generate(config, true);
-            const resumed = workers[0].requests('task').at(-1)!;
-            expect(resumed.context.output_swing_pass?.wait).toBe(0);
-            finishTask(resumed.runId, repeated_groups.id, { signature: 'region', alternatives: [{ ...selectionClock('region', 5), insights: [], judged_output_wait: 150 }] });
-            expect(workers[0].requests('plan').at(-1)).toMatchObject({ runId: resumed.runId, outputSwingWait: 150 });
+            expect(workers[0].requests('plan').at(-1)?.outputSwingWait).toBeUndefined();
+            const deeper_id = answerPlan([repeated_groups], primary, { context: regionsAtWait(0) });
+            finishTask(deeper_id, repeated_groups.id, { signature: 'region', alternatives: [{ ...selectionClock('region', 5), insights: [], judged_output_wait: 150 }] });
+            expect(workers[0].requests('plan').at(-1)).toMatchObject({ runId: deeper_id, outputSwingWait: 150 });
         });
 
         it('is followed by no region step where the worker plans none', async () => {
@@ -2965,22 +2691,6 @@ describe('ordinary worker ownership', () => {
         expect(generation.search?.unknown).toBe(true);
     });
 
-    it.each(['plan', 'controls', 'proof', 'model', 'engine', 'wait', 'task plan'])('refuses changed primary %s on deeper resume', async field => {
-        await startGeneration();
-        const { planner: worker, runId } = openRun();
-        const row = { controls: '{}', plan: 'full', proof: null, origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
-        const saved = savedEvidence({ rows: [row] });
-        const deeper = field === 'task plan' ? { ...saved, plan: 'changed' } : field in row ? { ...saved, rows: [{ ...row, [field]: 'changed' }] } : { ...saved, [field]: 'changed' };
-        sendPlanned(worker, runId, [task('region', 'Region', { region_layer: true })], 'primary', with_regions);
-        completePrimary(worker, runId, { signature: 'primary', alternatives: [selectionClock('p', 1)] }, saved, deeper);
-        expect(latest().is_running).toBe(false);
-        expect(latest().skipped_searches.length).toBeGreaterThan(0);
-        generate(config, true);
-        expect(allRequests('plan')).toHaveLength(2);
-        expect(latest().alternatives).toEqual([]);
-        call(hook => hook.cancel());
-    });
-
     it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
         await startGeneration();
         const run_id = answerPlan(two_tasks);
@@ -3091,8 +2801,9 @@ describe('ordinary transport boundaries', () => {
         const run_id = answerPlan([task('derived', 'Derived'), remaining]);
         finishTask(run_id, 'derived', { signature: 'parent', alternatives: [selectionClock('parent', 1)] });
         generate(config, true);
-        expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: 'derived' });
-        expect(workers[0].requests('task').at(-1)?.runId).not.toBe(run_id);
+        const deeper_id = answerPlan([task('derived', 'Derived'), remaining]);
+        expect(deeper_id).not.toBe(run_id);
+        expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: 'derived', runId: deeper_id });
         call(hook => hook.cancel());
     });
 
@@ -3132,102 +2843,6 @@ describe('retirement between output passes', () => {
         const before = latest().alternatives;
         sendPlanned(planner, run_id, [], null, context);
         expect(latest().alternatives).toBe(before);
-    });
-
-    it.each([null, { signature: 'empty', alternatives: [] }])('checks the plan of an empty primary before reuse (%j)', async primary => {
-        await initialize(true);
-        generate();
-        const { planner: worker, runId } = openRun();
-        sendPlanned(worker, runId, two_tasks, null);
-        const saved = savedEvidence({ plan: 'old', rows: [] });
-        completePrimary(worker, runId, primary, saved, { ...saved, plan: 'new' });
-        expect(latest().pending_alternatives).toEqual(['One', 'Two']);
-        finishTask(runId, 'one', { signature: 'first', alternatives: [selectionClock('first', 4)] });
-        expect(latest().is_running).toBe(false);
-        generate(config, true);
-        expect(worker.requests('plan')).toHaveLength(2);
-        call(hook => hook.cancel());
-    });
-});
-
-describe('rejected reuse falls back once', () => {
-    const region = task('region-layer', 'Region', { region_layer: true });
-    const context = { regions: {}, swings: 1, window_cycle_ticks: 60 } as ClockAlternativeContext;
-    const run = (id: string) => ({ signature: id, alternatives: [selectionClock(id, 4)] });
-
-    it.each(['primary', 'one'])('dispatches a fresh %s without publishing its rejected result', async id => {
-        cores(2);
-        await startGeneration();
-        const worker = workers[0];
-        const tasks = [two_tasks[0], region];
-        const initial = answerPlan(tasks, run('old'), { context });
-        finishTask(initial, 'one', run('old-task'));
-        expect(latest().is_running).toBe(false);
-        expect(latest().skipped_searches.length).toBeGreaterThan(0);
-        const routing = await import('clock-generator/search-route');
-        const admission = vi.spyOn(routing, 'admitBrowser');
-        const { BrowserAttempt } = await import('./browserAttempt');
-        const opening = vi.spyOn(BrowserAttempt.prototype, 'start');
-        probe.reject = '0/' + id;
-        probe.atRejection = () => {
-            const progress = latest().progress_store.get();
-            if (id === 'primary') expect(progress).toBeNull();
-            else expect(progress?.step).not.toContain('One');
-        };
-        generate(config, true);
-        expect(probe.refused).toEqual([probe.reject]);
-        expect(admission).toHaveBeenCalledTimes(id === 'primary' ? 0 : 1);
-        expect(opening).toHaveBeenCalledTimes(id === 'primary' ? 0 : 1);
-        if (id === 'primary') {
-            expect(latest().alternatives).toEqual([]);
-            expect(worker.requests('plan')).toHaveLength(2);
-            const fresh = answerPlan(tasks, run('new'), { context });
-            expect(admission).toHaveBeenCalledOnce();
-            expect(opening).toHaveBeenCalledOnce();
-            finishTask(fresh, 'one', null);
-        } else {
-            expect(shownIds()).not.toContain('old-task');
-            const fresh = worker.requests('task').filter(r => r.taskId === 'one' && r.runId !== initial);
-            expect(fresh).toHaveLength(1);
-            finishTask(fresh[0].runId, 'one', run('new-task'));
-        }
-        const regions = worker.requests('task').filter(r => r.taskId === region.id);
-        expect(regions).toHaveLength(1);
-        finishTask(regions[0].runId, region.id, null);
-        expect(probe.refused).toEqual([probe.reject]);
-        expect(latest().is_running).toBe(false);
-        expect(latest().error).toBeNull();
-    });
-
-    it('leaves the old wait resumable until the replacement primary is accepted', async () => {
-        cores(2);
-        await initialize();
-        const primary = { signature: 'p', alternatives: [{ ...selectionClock('p', 10), insights: [], judged_output_wait: 300 }] };
-        generate();
-        const first = answerPlan([region], primary, { context: regionsAtWait(0) });
-        finishTask(first, region.id, null);
-        answerPlan([region], primary, { context: regionsAtWait(300) });
-        expect(latest().is_running).toBe(false);
-        const routing = await import('clock-generator/search-route');
-        const choose = vi.spyOn(routing, 'admitBrowser');
-        const resume = vi.spyOn(routing, 'continueBrowser');
-        probe.reject = '1/primary';
-        generate(config, true);
-        const worker = workers[0];
-        const fresh = worker.requests('task').at(-1)!.runId;
-        const before = latest().progress_store.get();
-        probe.atRejection = () => expect(latest().progress_store.get()).toBe(before);
-        finishTask(fresh, region.id, null);
-        expect(probe.refused).toEqual(['1/primary']);
-        expect(worker.requests('plan').filter(r => r.runId === fresh)).toMatchObject([{ outputSwingWait: 300 }]);
-        answerPlan([region], primary, { context: regionsAtWait(300) });
-        expect(choose).toHaveBeenCalledOnce();
-        expect(resume).toHaveBeenCalledOnce();
-        expect(resume.mock.calls[0][1]).toEqual(choose.mock.results[0].value.owner);
-        expect(worker.requests('task').filter(r => r.runId === fresh)).toHaveLength(2);
-        worker.send({ type: 'task-completed', runId: fresh, taskId: region.id, run: null });
-        expect(latest().is_running).toBe(false);
-        expect(latest().error).toBeNull();
     });
 
     it('ignores an unscoped error from a retired worker and fails on a live pool error', async () => {
@@ -3276,5 +2891,165 @@ describe('rejected reuse falls back once', () => {
         expect(await call(hook => hook.restoreResultsFor(stale_key, 'load'))).toBe(false);
         expect(latest().alternatives).toEqual([]);
         expect(latest().ranking_model).toBeNull();
+    });
+});
+
+describe('Search deeper starts over', () => {
+    const search_step = task('shifted', 'Shifted', { only_when_needed: true });
+    const last_step = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+    const runOf = (clock: ClockAlternativeView, deeper = false) =>
+        ({ signature: clock.id, alternatives: [deeper ? asDeeper(clock) : clock] });
+    const snapshot = () => {
+        expect(latest().is_running).toBe(false);
+        const { alternatives, blueprint_string, selected_alternative_index, recommended_index,
+            skipped_searches, not_made, generation_assumptions, searched_deeper } = latest();
+        return {
+            alternatives: comparable(alternatives), blueprint_string, selected_alternative_index, recommended_index,
+            skipped_searches, not_made, generation_assumptions, searched_deeper,
+        };
+    };
+
+    it('offers Search deeper without capture, sends every step again, and matches a fresh deeper search', async () => {
+        cores(3);
+        await initialize();
+        const primary = selectionClock('primary', 10);
+        const early = selectionClock('early', 8);
+        const shifted = selectionClock('shifted', 4);
+        const backward = selectionClock('backward', 2);
+        const default_tasks = [remaining, search_step, last_step];
+        const deeper_tasks = [remaining, everyBuild(search_step), last_step];
+
+        generate();
+        const default_id = answerPlan(default_tasks, runOf(primary));
+        finishTask(default_id, remaining.id, runOf(early));
+        finishTask(default_id, last_step.id, runOf(backward));
+        expect(latest().is_running).toBe(false);
+        expect(latest().skipped_searches).toEqual([pendingClockName(search_step)]);
+        expect(allRequests('plan').at(-1)).not.toHaveProperty('keepProofReplay');
+        expect(taskRequests(default_id).every(request => !('keepProofReplay' in request))).toBe(true);
+
+        const plans_before = allRequests('plan').length;
+        generate(config, true);
+        expect(allRequests('plan')).toHaveLength(plans_before + 1);
+        expect(allRequests('plan').at(-1)?.config.overrides?.search_for_fewer_wake_ups).toBe(true);
+        expect(allRequests('plan').at(-1)).not.toHaveProperty('keepProofReplay');
+        const deeper_id = answerPlan(deeper_tasks, runOf(primary, true));
+        finishTask(deeper_id, remaining.id, runOf(early, true));
+        finishTask(deeper_id, search_step.id, runOf(shifted, true));
+        finishTask(deeper_id, last_step.id, runOf(backward, true));
+        expect(taskRequests(deeper_id).map(request => request.taskId)).toEqual([remaining.id, search_step.id, last_step.id]);
+        const from_offer = snapshot();
+
+        call(hook => hook.clearResults());
+        generate(config, true);
+        const fresh_id = answerPlan(deeper_tasks, runOf(primary, true));
+        finishTask(fresh_id, remaining.id, runOf(early, true));
+        finishTask(fresh_id, search_step.id, runOf(shifted, true));
+        finishTask(fresh_id, last_step.id, runOf(backward, true));
+        expect(snapshot()).toEqual(from_offer);
+    });
+
+    it('starts over for the improving search after Find and matches a fresh deeper search', async () => {
+        cores(3);
+        await initialize(true);
+        const primary = selectionClock('primary', 10);
+        const early = selectionClock('early', 6);
+        const shifted = selectionClock('shifted', 3);
+        const find_tasks = [remaining, search_step];
+        const deeper_tasks = [remaining, everyBuild(search_step)];
+
+        generate();
+        const find_id = answerPlan(find_tasks, runOf(primary));
+        expect(latest().is_running).toBe(false);
+        expect(latest().deferred_find).toEqual(expect.arrayContaining([remaining.id, search_step.id]));
+        expect(taskRequests(find_id)).toEqual([]);
+
+        const plans_before = allRequests('plan').length;
+        generate(config, true);
+        expect(allRequests('plan')).toHaveLength(plans_before + 1);
+        const improve_id = answerPlan(deeper_tasks, runOf(primary, true));
+        finishTask(improve_id, remaining.id, runOf(early, true));
+        finishTask(improve_id, search_step.id, runOf(shifted, true));
+        expect(taskRequests(improve_id).map(request => request.taskId)).toEqual([remaining.id, search_step.id]);
+        const after_find = snapshot();
+
+        call(hook => hook.clearResults());
+        generate(config, true);
+        const fresh_id = answerPlan(deeper_tasks, runOf(primary, true));
+        finishTask(fresh_id, remaining.id, runOf(early, true));
+        finishTask(fresh_id, search_step.id, runOf(shifted, true));
+        expect(snapshot()).toEqual(after_find);
+    });
+
+    it.each(['ordinary', 'last-step'] as const)('restores the earlier clocks and pick on Cancel during %s of Search deeper', async phase => {
+        cores(3);
+        await initialize();
+        const primary = selectionClock('primary', 10);
+        const early = selectionClock('early', 5);
+        const default_tasks = [remaining, search_step, last_step];
+        const deeper_tasks = [remaining, everyBuild(search_step), last_step];
+
+        generate();
+        const default_id = answerPlan(default_tasks, runOf(primary));
+        finishTask(default_id, remaining.id, runOf(early));
+        finishTask(default_id, last_step.id, null);
+        expect(shownIds()).toEqual(['primary', 'early']);
+        expect(latest().recommended_index).toBe(1);
+        call(hook => hook.selectAlternative(0));
+        expect(latest().selected_alternative_index).toBe(0);
+
+        const plans_before = allRequests('plan').length;
+        generate(config, true);
+        expect(allRequests('plan')).toHaveLength(plans_before + 1);
+        const deeper_id = answerPlan(deeper_tasks, runOf(primary, true));
+        if (phase === 'last-step') {
+            finishTask(deeper_id, remaining.id, runOf(selectionClock('deeper_early', 4), true));
+            finishTask(deeper_id, search_step.id, runOf(selectionClock('deeper_shifted', 3), true));
+            expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
+        }
+        call(hook => hook.cancel());
+        expect(latest()).toMatchObject({ is_running: false, stopped_early: false, last_stop: { kept: 'previous' } });
+        expect(shownIds()).toEqual(['primary', 'early']);
+        expect(latest().selected_alternative_index).toBe(0);
+    });
+
+    it('sends the priced proof request after Search deeper only to the worker that made the winning clock, without replay', async () => {
+        cores(3);
+        await initialize();
+        const sampled = (id: string, wake_ups: number, with_identity: boolean): ClockAlternativeView => {
+            const clock = selectionClock(id, wake_ups);
+            return {
+                ...clock,
+                ...(with_identity && { proofIdentity: { id, clock_sha256: `${id}-sha` } }),
+                assessment: {
+                    ...clock.assessment,
+                    proof_ledger: [
+                        { part: 'long_run', status: 'sampled', window_cycles: 4 },
+                        { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 },
+                    ] as const,
+                },
+            };
+        };
+
+        generate();
+        const default_id = answerPlan([remaining, search_step], { signature: 'primary', alternatives: [sampled('primary', 10, false)] });
+        finishTask(default_id, remaining.id, { signature: 'early', alternatives: [sampled('early', 8, false)] });
+        expect(allRequests('priced-proof')).toEqual([]);
+
+        const plans_before = allRequests('plan').length;
+        generate(config, true);
+        expect(allRequests('plan')).toHaveLength(plans_before + 1);
+        const deeper_id = answerPlan([remaining, everyBuild(search_step)], { signature: 'primary', alternatives: [sampled('primary', 10, true)] });
+        const winning_worker = workers.find(worker => worker.requests('task').some(request => request.runId === deeper_id && request.taskId === search_step.id))!;
+        const winner = sampled('shifted', 2, true);
+        finishTask(deeper_id, remaining.id, { signature: 'early', alternatives: [sampled('early', 8, true)] });
+        finishTask(deeper_id, search_step.id, { signature: 'shifted', alternatives: [winner] });
+
+        expect(latest().is_running).toBe(false);
+        expect(allRequests('priced-proof')).toHaveLength(1);
+        expect(winning_worker.requests('priced-proof')).toEqual([{ type: 'priced-proof', runId: deeper_id, identity: winner.proofIdentity }]);
+        expect(winning_worker.requests('priced-proof')[0]).not.toHaveProperty('replay');
+        winning_worker.send({ type: 'priced-proof-completed', runId: deeper_id, identity: winner.proofIdentity!, proof });
+        expect(latest().alternatives[latest().selected_alternative_index].assessment.priced_proof).toEqual(proof.priced_proof);
     });
 });

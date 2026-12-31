@@ -9,7 +9,7 @@ import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTas
 import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
 import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { canTryEveryStart } from "../../trial/every-start-limit";
-import { gate, groupOf, scheduledTask, type Group } from "./gates";
+import { gate, groupOf, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
 import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
@@ -53,8 +53,6 @@ export interface Request extends Scope {
     exhaustive: boolean;
     host?: "node" | "browser";
     nested?: boolean;
-    resume?: boolean;
-    reused_plan?: boolean;
     witness?: ClockAlternativeTask;
     output?: OutputSwingPass;
     seen?: number[];
@@ -126,7 +124,6 @@ export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 const NEIGHBOURS_SLOT = -3;
 export const ORDINARY_MODEL_VERSION: OrdinaryRankingModelId = RANKING_MODEL.short_name;
 
-// Object spread retains this local binding during speculative browser replay.
 // Structured clone and JSON omit symbol keys. Only ordinary can be restored
 // from a version alone. A custom attempt stays with its owning runtime.
 const preference = Symbol("attempt preference");
@@ -202,8 +199,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     if (!request.stop && !("witness" in request)) {
         request.witness = request.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored);
     }
-    const planned = (request.stop ? [] : request.tasks).filter(t => !t.explored && t.id !== TAKT_WITNESS_MAKER)
-        .map(t => scheduledTask(t, !!request.reused_plan));
+    const planned = (request.stop ? [] : request.tasks).filter(t => !t.explored && t.id !== TAKT_WITNESS_MAKER);
     const ordinary = planned.filter(t => !t.coordinated_sources && !t.copies_layer && !t.region_layer && !t.runs_last);
     const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.copies_layer), ...planned.filter(t => t.region_layer),
         ...planned.filter(t => t.runs_last)];
@@ -227,7 +223,7 @@ function findingStage(q: Request) {
 }
 
 function serial(s: State) {
-    return findingStage(s.request) || s.request.resume;
+    return findingStage(s.request);
 }
 
 function ranking(s: Pick<State, "request">) {
@@ -300,7 +296,7 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "copies" | "reg
         const priority = (t: Slot) => t.id === "swings-1" ? 0
             : ["full-hand", "uneven-output", "derived", "fractional"].includes(t.id) ? 1 : 2;
         decision.tasks.sort((a, b) => priority(a) - priority(b));
-    } else if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
+    } else if ((stage === "find" && !s.request.nested) || (group === "initial" && initial.length)) {
         decision.tasks.sort((a, b) => place(a) - place(b));
     }
     // Outside Find, staged history records lower swings as attempted with no clock made.
@@ -716,7 +712,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
 /** Resume the loop after the executor prepares the requested wait. A fresh
  * primary gets a new pass identity. */
 export type PassPlan = Pick<Request, "tasks" | "cycle" | "output" | "initial" |
-    "primary_signature" | "skipped" | "reused_plan" | "witness">;
+    "primary_signature" | "skipped" | "witness">;
 
 export function continuePass(s: State, plan: PassPlan): State {
     const decision = s.output;
@@ -730,7 +726,7 @@ export function continuePass(s: State, plan: PassPlan): State {
     const witness = "witness" in plan ? plan.witness
         : plan.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored) ?? q.witness;
     const next = open({ ...q, pass: q.pass + 1, tasks: plan.tasks, cycle: plan.cycle, output: plan.output,
-        initial: plan.initial, primary_signature: plan.primary_signature, witness, reused_plan: plan.reused_plan,
+        initial: plan.initial, primary_signature: plan.primary_signature, witness,
         seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], allowance: s.allowance }, modelOf(s));
     if (decision.next === null) next.output = { seen: decision.seen, report: decision.report };
     next.checks = s.checks;

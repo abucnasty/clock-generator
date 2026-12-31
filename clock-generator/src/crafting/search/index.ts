@@ -1,4 +1,4 @@
-/** Named entry for ordinary search scheduling, ranking, eligibility, and replay reuse. */
+/** Named entry for ordinary search scheduling, ranking, and eligibility. */
 export {
     SMALLER_TIME_STUDY_MAKER,
     listedForFind,
@@ -50,4 +50,3 @@ export {
 } from "./ordinary/planner";
 export { CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, type CheckedRuns } from "./ordinary/selected-check";
 export { NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, type NeighbourClocksInput } from "./ordinary/neighbour-clocks";
-export { rebind, canCaptureReplay, smallerStudyForReuse, type Binding } from "./ordinary/resume";
