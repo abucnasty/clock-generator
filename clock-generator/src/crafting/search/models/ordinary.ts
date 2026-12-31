@@ -18,12 +18,39 @@ export type OrdinaryKeys = Readonly<{
     windowsKey: Key;
 }>;
 
+export type SemanticVersion =
+    | `${number}.${number}.${number}`
+    | `${number}.${number}.${number}-${string}`;
+
+export interface RankingModelIdentity<ShortName extends string = string> {
+    readonly name: string;
+    readonly short_name: ShortName;
+    readonly version: SemanticVersion;
+}
+
+const RANKING_MODEL_NAME = "Axiom 1.0";
+const RANKING_MODEL_SHORT_NAME = "axiom-1-0";
+const RANKING_MODEL_VERSION: SemanticVersion = "1.0.0";
+
+/** Source of truth for the published clock ranking model identity, independent of the generator's app version. */
+export const RANKING_MODEL: RankingModelIdentity<typeof RANKING_MODEL_SHORT_NAME> = Object.freeze({
+    name: RANKING_MODEL_NAME,
+    short_name: RANKING_MODEL_SHORT_NAME,
+    version: RANKING_MODEL_VERSION,
+});
+
+export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
+
+export function isKnownRankingModel(value: unknown): value is OrdinaryRankingModelId {
+    return value === RANKING_MODEL.short_name;
+}
+
 export type Preference = "wakes" | "signals" | "recovery" | "legacyRecovery" | "period" | "windows";
 export type Decision<R extends string> = Readonly<{ order: number; reason: R }>;
 export type RankReason<R extends string = Preference> = "tier" | "windowsFirst" | "distance" | "holds" | R | "tie";
 
-export interface PreferenceModel<R extends string = string> {
-    readonly version: string;
+export interface PreferenceModel<R extends string = string, V extends string = string> {
+    readonly version: V;
     /** Called only after the caller has established a comparable group. */
     readonly compare: (a: Ranking, b: Ranking) => Decision<R | "tie">;
 }
@@ -32,7 +59,7 @@ export interface PreferenceModel<R extends string = string> {
 const compareKey = compareBy<number>(value => value);
 
 /** Capture the existing readers once per search. No retained evidence or search state. */
-export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference> {
+export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference, OrdinaryRankingModelId> {
     const ordered: readonly (readonly [Preference, Key])[] = [
         ["wakes", keys.costKey],
         ["signals", keys.signalsKey],
@@ -48,7 +75,7 @@ export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference> {
         }
         return { order: 0, reason: "tie" };
     };
-    return Object.freeze({ version: "ordinary-v1", compare });
+    return Object.freeze({ version: RANKING_MODEL.short_name, compare });
 }
 
 /** Only the nearer-without-windows diagnostic omits the windows-first rule. */

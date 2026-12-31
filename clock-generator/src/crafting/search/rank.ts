@@ -274,7 +274,7 @@ export function combineWithModel<T, R extends string = string>(
 ) {
     const { listed, ranked } = sortedListing(model, runs, rankingOf, use_merged_windows, preferred);
     const reasons = ranked.slice(1).map((row, i) => compareListed(groups, model, ranked[i], row).reason);
-    return { ...listed, recommendation: recommendationOf(listed), reasons };
+    return { ...listed, ranking_model: model.version, recommendation: recommendationOf(listed), reasons };
 }
 
 function sortedListing<T>(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, continuePass, listing, dispatchInput, open, type Request, type State, type Row, type Ticket } from "./planner";
+import { advance, continuePass, listing, dispatchInput, open, ORDINARY_MODEL_VERSION, type Request, type State, type Row, type Ticket } from "./planner";
 import type { ClockAlternativeTask } from "../../alternatives/alternatives-types";
 import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
@@ -8,7 +8,7 @@ import { stagesFor, nextPass } from "./stages";
 
 const task = (id: string, flags: Partial<ClockAlternativeTask> = {}): ClockAlternativeTask => ({ id, label: id, only_when_needed: false, ...flags });
 const request: Request = {
-    run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
+    run: "r", attempt: 1, pass: 0, stage: "default", model: ORDINARY_MODEL_VERSION, data: "d",
     original: { entities: [2, 1], setpoint: { copies: 2 } }, effective: {}, options: {},
     tasks: [task("a"), task("b")], cycle: 120, deeper: false, exhaustive: false,
 };
@@ -634,9 +634,9 @@ describe("invocation preferences", () => {
             expect(structuredClone(s).request.model).toBe(s.request.model);
         }
         expect(node.result).toMatchObject({ order: [1, 0], table_order: [1, 0], reasons: ["reverseCost"],
-            table_reasons: ["reverseCost"], display: 1, preferred: 1, recommendation: 1 });
+            table_reasons: ["reverseCost"], display: 1, preferred: 1, recommendation: 1, ranking_model: reverse.version });
         expect(browser.result).toMatchObject({ order: [0, 1], table_order: [0, 1], reasons: ["wakes"],
-            table_reasons: ["wakes"], display: 0, preferred: 0, recommendation: 0 });
+            table_reasons: ["wakes"], display: 0, preferred: 0, recommendation: 0, ranking_model: ORDINARY_MODEL_VERSION });
         expect(listing({ ...node })).toEqual(node.result);
     });
 

@@ -5,6 +5,7 @@
  */
 
 import type { NotMadeClock } from 'clock-generator/browser';
+import { isKnownRankingModel } from 'clock-generator/light';
 import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/resultTypes';
 import type { RunStats } from '@/utils/nerdStats';
 import { configKeyOf, type GeneratedFor } from '@/utils/resultsStaleness';
@@ -15,7 +16,7 @@ import { ordinaryListing, ordinaryPlanner, type Listing, type KeptPick } from '.
  * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
  * Kept results of another version are thrown away when the page opens.
  */
-export const RESULTS_SCHEMA_VERSION = 8;
+export const RESULTS_SCHEMA_VERSION = 9;
 export const ORDINARY_FORMAT = 'ordinary/1';
 
 /** The most generations kept, one per build */
@@ -30,6 +31,8 @@ export const TOTAL_BYTES_CAP = 64 * 1024 * 1024;
 /** One generation as it was shown: everything a run sets on the page except the log and the check */
 export interface KeptResults {
     planner?: 'ordinary' | 'experimental';
+    /** Ranking model identifier that ordered the clocks and chose the recommendation. */
+    ranking_model: string;
     generatedFor: GeneratedFor;
     generationAssumptions: GenerationAssumptions | null;
     alternatives: ClockAlternativeView[];
@@ -47,6 +50,7 @@ export interface KeptResults {
 
 export function ordinaryResults(results: KeptResults): boolean {
     return ordinaryPlanner(results.planner)
+        && isKnownRankingModel(results.ranking_model)
         && results.alternatives.every(ordinaryListing);
 }
 
@@ -57,6 +61,7 @@ export interface KeptEntry {
     key: string;
     schema: number;
     appVersion: string;
+    ranking_model: string;
     savedAt: number;
     /** When it was last on screen; the least recently shown go first */
     shownAt: number;
@@ -186,11 +191,12 @@ export function evictionOrder(
     return evicted;
 }
 
-/** Whether an entry can be shown: kept by this version of the page, in this shape */
-export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'> & { format?: unknown; planner?: unknown }, app_version: string): boolean {
+/** Whether an entry can be shown: kept by this version of the page, in this shape, with a known ranking model */
+export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'> & { format?: unknown; planner?: unknown; ranking_model?: unknown }, app_version: string): boolean {
     return ordinaryPlanner(entry.planner)
         && entry.format === ORDINARY_FORMAT
-        && entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
+        && entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version
+        && isKnownRankingModel(entry.ranking_model);
 }
 
 /** The results set aside when the build was replaced as a whole (Import, Paste, Reset), for an Undo to bring back */

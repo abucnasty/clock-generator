@@ -26,6 +26,7 @@ export interface OrdinaryRow {
     rank: number;
     recommended: boolean;
     recommendation: boolean;
+    ranking_model?: string;
 }
 
 export type Published<T> = T & { ordinary?: OrdinaryRow; occurrence?: string };

@@ -28,10 +28,11 @@ const laneNameOf = (config: Config, belt_id: number, lane: number): LaneName =>
     ({ belt_id, lane, item: config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient ?? null });
 
 /** The `job` event: the copies, where they stand, the lanes they share and the lanes whose end is not known */
-export function jobEvent(config: Config): MakerLogEvent {
+export function jobEvent(config: Config, ranking_model?: string): MakerLogEvent {
     const lanes = modelLanesOf(config);
     return {
-        event: "job", format: MAKER_LOG_FORMAT, recipe: config.setpoint.item, copies: config.setpoint.copies ?? 1,
+        event: "job", format: MAKER_LOG_FORMAT, ...(ranking_model !== undefined && { ranking_model }),
+        recipe: config.setpoint.item, copies: config.setpoint.copies ?? 1,
         copy_offset: config.setpoint.copy_offset === undefined ? null : { x: config.setpoint.copy_offset.x, y: config.setpoint.copy_offset.y },
         shared_lanes: lanes.filter(lane => lane.shared).map(lane => laneNameOf(config, lane.belt_id, lane.lane)),
         unknown_end_lanes: lanes.filter(lane => !lane.shared).map(lane => laneNameOf(config, lane.belt_id, lane.lane)),
@@ -222,11 +223,11 @@ export function repeatCheckEvent(alternative: ClockAlternative, logger: Logger):
  * The events a finished generation gives: the job, then each listed clock with its windows, its timetable and its ledger; for a
  * job whose copies share a lane, the facts of the lanes too; where the generation asks for it, each clock's repeat check
  */
-export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">, logger: Logger): MakerLogEvent[] {
+export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index"> & Partial<Pick<ClockAlternativesResult, "ranking_model">>, logger: Logger): MakerLogEvent[] {
     const shared = hasSharedLane(config);
     const repeat = repeatCheckOn();
     const listed = result.alternatives;
-    return [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : []), ...listed.flatMap((alternative, index) =>
+    return [jobEvent(config, result.ranking_model), ...(shared ? [jobLanesEvent(config)] : []), ...listed.flatMap((alternative, index) =>
         [clockEvent(config, alternative, index, index === result.selected_index), windowsEvent(alternative),
             ...(shared ? [laneFactsEvent(alternative)] : []),
             timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])]),

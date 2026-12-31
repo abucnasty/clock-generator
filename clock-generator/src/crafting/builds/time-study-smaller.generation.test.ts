@@ -348,7 +348,7 @@ describe("the smaller Time Study allowance", () => {
         expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
         expect(compositionInput).toHaveBeenCalled();
         const [model, runs_arg, , refused_parts_arg] = compositionInput.mock.calls.at(-1)!;
-        expect(model.version).toBe("ordinary-v1");
+        expect(model.version).toBe(rank.ORDINARY_MODEL_VERSION);
         const slot = refused_parts_arg?.findIndex(parts => parts?.some(part => part.name === "smaller-time-study-refused-part")) ?? -1;
         expect(slot).toBeGreaterThanOrEqual(0);
         expect(runs_arg[slot]).toBeNull();

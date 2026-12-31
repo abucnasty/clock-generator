@@ -1,7 +1,7 @@
-import { itemRef } from 'clock-generator/light';
+import { itemRef, ORDINARY_MODEL_VERSION } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeView } from '../worker/resultTypes';
-import { MAX_KEPT, RECORD_BYTES_CAP, TOTAL_BYTES_CAP, type KeptResults } from '@/features/results/storage/keptResults';
+import { MAX_KEPT, ORDINARY_FORMAT, RECORD_BYTES_CAP, RESULTS_SCHEMA_VERSION, TOTAL_BYTES_CAP, type KeptResults } from '@/features/results/storage/keptResults';
 import { generatedForOf } from './resultsStaleness';
 import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
 import { createDefaultConfig } from './configForm/formData';
@@ -28,6 +28,7 @@ function clock(id: string, entries = 0): ClockAlternativeView {
 
 function results(key: string, { stopped = false, clocks = [clock('a')] } = {}): KeptResults {
     return {
+        ranking_model: ORDINARY_MODEL_VERSION,
         generatedFor: { key, item: itemRef('r'), itemsPerSecond: 1, generatedAt: 0 },
         generationAssumptions: { startDependenceRequested: false, complete: !stopped },
         alternatives: clocks,
@@ -150,6 +151,87 @@ describe('openResultsStore', () => {
         expect(store.persistent).toBe(false);
         await store.put(results('k'), null, 1);
         expect(store.has('k')).toBe(true);
+    });
+
+    it('drops prior-schema and unknown-model IndexedDB rows on open without attributing them to the current model', async () => {
+        const app_version = '0.35.0';
+        const legacy_results = results('legacy');
+        const { ranking_model: _omitted, ...master_results } = legacy_results;
+        void _omitted;
+        const entry_base = { format: ORDINARY_FORMAT, appVersion: app_version, savedAt: 1, shownAt: 1, bytes: 512, stopped: false, pick: null };
+        const entries = new Map<string, unknown>([
+            ['legacy', { key: 'legacy', schema: RESULTS_SCHEMA_VERSION - 1, ...entry_base }],
+            ['old-model', { key: 'old-model', schema: RESULTS_SCHEMA_VERSION, ranking_model: 'ordinary-v1', ...entry_base }],
+            ['double-version', { key: 'double-version', schema: RESULTS_SCHEMA_VERSION, ranking_model: 'axiom-1-0@1.0.0', ...entry_base }],
+            ['current', { key: 'current', schema: RESULTS_SCHEMA_VERSION, ranking_model: ORDINARY_MODEL_VERSION, ...entry_base }],
+        ]);
+        const records = new Map<string, unknown>([
+            ['legacy', { key: 'legacy', schema: RESULTS_SCHEMA_VERSION - 1, format: ORDINARY_FORMAT, results: master_results }],
+            ['old-model', { key: 'old-model', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: { ...results('old-model'), ranking_model: 'ordinary-v1' } }],
+            ['double-version', { key: 'double-version', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: { ...results('double-version'), ranking_model: 'axiom-1-0@1.0.0' } }],
+            ['current', { key: 'current', schema: RESULTS_SCHEMA_VERSION, format: ORDINARY_FORMAT, results: results('current') }],
+        ]);
+        const stores: Record<string, Map<string, unknown>> = { entries, records };
+        const indexed_db = {
+            open() {
+                const req = { result: undefined as unknown, onupgradeneeded: null as (() => void) | null, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
+                const db = {
+                    objectStoreNames: { contains: () => true },
+                    close: vi.fn(),
+                    transaction() {
+                        const tx = {
+                            oncomplete: null as (() => void) | null,
+                            onabort: null as (() => void) | null,
+                            objectStore(name: string) {
+                                const map = stores[name];
+                                return {
+                                    get(key: string) {
+                                        const r = { result: map.get(key), onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
+                                        queueMicrotask(() => r.onsuccess?.());
+                                        return r;
+                                    },
+                                    delete(key: string) { map.delete(key); },
+                                    put(value: { key: string }) { map.set(value.key, value); },
+                                    openCursor() {
+                                        const items = [...map.values()];
+                                        let idx = 0;
+                                        const r = { result: null as unknown, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null };
+                                        const step = () => {
+                                            if (idx < items.length) {
+                                                const value = items[idx++];
+                                                r.result = { value, continue: () => queueMicrotask(step) };
+                                                r.onsuccess?.();
+                                            } else {
+                                                r.result = null;
+                                                r.onsuccess?.();
+                                                queueMicrotask(() => tx.oncomplete?.());
+                                            }
+                                        };
+                                        queueMicrotask(step);
+                                        return r;
+                                    },
+                                };
+                            },
+                        };
+                        return tx;
+                    },
+                };
+                req.result = db;
+                queueMicrotask(() => req.onsuccess?.());
+                return req;
+            },
+        } as unknown as IDBFactory;
+
+        const store = await openResultsStore({ indexedDB: indexed_db }, app_version);
+        expect(store.persistent).toBe(true);
+        expect(store.entries().map(entry => entry.key)).toEqual(['current']);
+        for (const dropped of ['legacy', 'old-model', 'double-version']) {
+            expect(store.has(dropped)).toBe(false);
+            expect(await store.get(dropped)).toBeNull();
+            expect(entries.has(dropped)).toBe(false);
+            expect(records.has(dropped)).toBe(false);
+        }
+        expect((await store.get('current'))?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
     });
 });
 
@@ -297,5 +379,17 @@ describe('saved clock identity', () => {
         await store.setPick('k', { ...chosen, id: 'kepler_chest_v1' });
         expect(store.entries()[0]).toMatchObject({ shownAt: 1, pick: { id: 'a' } });
         expect(await store.get('k')).toEqual(ordinary);
+    });
+
+    it('drops kept results without a known ranking model version', async () => {
+        const store = createMemoryResultsStore();
+        for (const bad of [undefined, '', 'ordinary-v1', 'axiom-1-0@1.0.0', 'other-2-0']) {
+            await store.put({ ...results('k'), ranking_model: bad as string }, null, 1);
+            expect(store.has('k')).toBe(false);
+            expect(await store.get('k')).toBeNull();
+        }
+        await store.put(results('k'), null, 2);
+        expect(store.entries()[0].ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect((await store.get('k'))?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
     });
 });

@@ -3,12 +3,12 @@ import { lowestNeighbours, sourcesEndOf, type SourcesEnd } from "../../candidate
 import { partGroups } from "../../candidates/coordinated-sources-groups";
 import type { FinishedClock, SelectedClockCheck, RatedClockLoss } from "../../trial/selected-clock-check";
 import { CHECK_SELECTED_MAKER, followChange } from "./selected-check";
-import { advance, open, type Request, type Row, type Run, type State } from "./planner";
+import { advance, open, ORDINARY_MODEL_VERSION, type Request, type Row, type Run, type State } from "./planner";
 
 const COMPOSITION = "per-branch";
 const STEP = "neighbour-clocks";
 const task = (id: string, more = {}) => ({ id, label: id, only_when_needed: false, ...more });
-const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d", original: {}, effective: {}, options: {},
+const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: ORDINARY_MODEL_VERSION, data: "d", original: {}, effective: {}, options: {},
     tasks: [task(COMPOSITION, { coordinated_sources: true })], cycle: 120, deeper: false, exhaustive: false };
 /** Its count and its id tell one clock here from another */
 const finished = (id: string, wake_ups: number) => ({ expected_output_items: wake_ups, counter: { ticks: 120, scale: 1 }, swings: { id } }) as unknown as FinishedClock;
