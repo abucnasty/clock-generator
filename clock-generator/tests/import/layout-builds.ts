@@ -66,6 +66,9 @@ export function recordsOf({ blueprint, additions, numbers, circuit_set, advanced
     return withoutUndefined({ format: BUILD_FORMAT, ...stated, ...read.head, advanced: advanced && renamed(advanced, "terminal_swing_count", "setpoint_swing_count"), entities }) as StoredBuild;
 }
 
+/** The numbers with a table for each list, as a read gives them: a build of records has none for a list without a row */
+export const inEachList = (numbers: CaseBuild["numbers"]) => ({ machines: {}, drills: {}, inserters: {}, belts: {}, chests: {}, ...numbers });
+
 /** A build of records in the terms of the cases */
 export function inCaseTerms({ format: _format, entities, name, setpoint, research, section, advanced, ...of_blueprint }: StoredBuild): CaseBuild {
     const belts = entities.flatMap(record => {
@@ -81,7 +84,7 @@ export function inCaseTerms({ format: _format, entities, name, setpoint, researc
     return withoutUndefined({
         name, setpoint, research, section, advanced: advanced && renamed(advanced, "setpoint_swing_count", "terminal_swing_count"),
         blueprint: writtenBlueprint(of_blueprint, entities.map(record => entityOfRecord(recordKindOf(record.kind), record))),
-        additions: orNone({ entities: orNone(additions?.entities ?? {}), belts: orNone(Object.fromEntries(belts)) }), numbers: numbers && { machines: {}, drills: {}, inserters: {}, belts: {}, chests: {}, ...numbers }, circuit_set: orNone(circuit_set),
+        additions: orNone({ entities: orNone(additions?.entities ?? {}), belts: orNone(Object.fromEntries(belts)) }), numbers: orNone(numbers ?? {}), circuit_set: orNone(circuit_set),
     }) as CaseBuild;
 }
 

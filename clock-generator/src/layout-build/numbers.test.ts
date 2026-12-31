@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, buildOf, expectOneNumber, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity, type CaseBuild } from "../../tests/import/layout-builds";
+import { arm, at, belts, buildOf, expectOneNumber, inEachList, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity, type CaseBuild } from "../../tests/import/layout-builds";
 import type { StoredNumbers } from "./numbers";
 
 /** A unit of gears at `x`: machine `n`, its inserters `n + 1` and `n + 2`, from the belt at y -1.5 onto the one at y 4.5 */
@@ -190,7 +190,7 @@ it("give a sample with other numbers the same rows, but for the numbers and what
     const other = (table: Record<string, number>) => Object.fromEntries(Object.entries(table).map(([entity, id]) => [entity, 1000 - id]));
     const numbers = Object.fromEntries(Object.entries(stored.numbers!).map(([list, table]) => [list, other(table)])) as StoredNumbers;
     const read = readStored({ ...stored, numbers });
-    expect(read.numbers).toEqual(numbers);
+    expect(read.numbers).toEqual(inEachList(numbers));
 
     const { taken, renumbered } = inPasteNumbers(read.build, build);
     expect(renumbered).toEqual(["machines", "inserters", "belts", "chests"]);
