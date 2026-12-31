@@ -146,6 +146,8 @@ export interface PlanRequest extends GenerationRequest, FindObservationRequest {
 export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
     input: TightenSelectedInput;
+    /** The clock is the one that Coordinated Sources displaced, not the selected one: the answer names that step */
+    displaced?: true;
 }
 
 

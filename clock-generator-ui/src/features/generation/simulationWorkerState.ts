@@ -280,6 +280,8 @@ export interface Generation {
     untightened?: (ClockAlternativeRunView | null)[];
     /** The clocks next to the settings of Coordinated Sources, which the planner may take one of */
     neighbours?: ClockAlternativeRunView[];
+    /** The clock that Coordinated Sources displaced, shortened, which the planner may take */
+    displaced?: ClockAlternativeRunView | null;
     /** How many of the planner's changes `runs` has (`followChecks`) */
     followed_changes: number;
     detail?: string;
@@ -510,6 +512,7 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.runs = [null, ...tasks.map(() => null), null];
     generation.untightened = undefined;
     generation.neighbours = undefined;
+    generation.displaced = undefined;
     generation.followed_changes = 0;
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];

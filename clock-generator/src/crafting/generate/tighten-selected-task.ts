@@ -97,13 +97,20 @@ export function replaceAlternativeInRuns<T extends { id: string }>(
 ): (ClockAlternativeRun<T> | null)[] {
     const [clock] = replacement.alternatives;
     if (clock === undefined || (selected !== undefined && selected.id !== clock.id)) return runs;
+    return replaceClockInRuns(runs, replacement, it => selected === undefined ? it.id === clock.id : it === selected);
+}
+
+/** Put the clock of `replacement` in the place of the first clock that `isReplaced` names. */
+export function replaceClockInRuns<T>(
+    runs: (ClockAlternativeRun<T> | null)[], replacement: ClockAlternativeRun<T>, isReplaced: (clock: T) => boolean,
+): (ClockAlternativeRun<T> | null)[] {
+    const [clock] = replacement.alternatives;
     let replaced_signature: string | undefined;
     const seen = new Set<string>();
     const replace = (run: ClockAlternativeRun<T>): ClockAlternativeRun<T> => {
         if (seen.has(run.signature)) return run;
         seen.add(run.signature);
-        const index = replaced_signature === undefined
-            ? run.alternatives.findIndex(it => selected === undefined ? it.id === clock.id : it === selected) : -1;
+        const index = replaced_signature === undefined ? run.alternatives.findIndex(isReplaced) : -1;
         if (index >= 0) {
             replaced_signature = run.signature;
             const { merged_windows, ...original } = run;

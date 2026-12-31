@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, isListedOrdinaryClock, outputSwingListingOf, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
@@ -145,6 +145,14 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
             dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+            continue;
+        }
+        if (ticket.displaced) {
+            const { slot, offset } = ticket.displaced;
+            generation.tightening_target = rowsOf(generation.runs[slot])[offset];
+            const task = { id: DISPLACED_CLOCK_MAKER, label: DISPLACED_CLOCK_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
             continue;
         }
         if (ticket.finished) {

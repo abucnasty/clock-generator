@@ -3,7 +3,7 @@ import { keplerClient } from '@/worker/keplerClient';
 import { useKepler } from '@/hooks/useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -195,7 +195,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             alternatives: listed,
             recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
-            pending_alternatives: generation.tasks.filter(task => ![TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(task.id) && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
+            pending_alternatives: generation.tasks.filter(task => ![TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(task.id) && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
             // a pick lost earlier in the run stays named
