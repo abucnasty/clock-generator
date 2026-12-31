@@ -139,42 +139,78 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
             { start: 70, end: 71, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'On (window 70–70)' },
         ],
     };
-    const renderAt = (tick: number, current_row = row, changes = [{ tick: 0, on: ['inserter:1'], changed: true }, { tick: 50, on: [], changed: true }]) =>
-        <TimingChart view="windows" groups={groupRows([current_row], 'none', item => item.name)}
+    const renderAt = (
+        tick: number,
+        current_row = row,
+        changes = [{ tick: 0, on: ['inserter:1'], changed: true }, { tick: 29, on: ['inserter:2'], changed: true }],
+        view: 'windows' | 'activity' = 'windows',
+        domain_end = 100,
+    ) =>
+        <TimingChart view={view} groups={groupRows([current_row], 'none', item => item.name)}
             other={null} other_mode="outline" tags={null}
-            domain={{ start: 0, end: 100 }} tick={tick} overview={{ changes, current: changes[0] }} legend={null}
+            domain={{ start: 0, end: domain_end }} tick={tick} overview={{ changes, current: changes[0] }} legend={null}
             missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
             onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />;
 
     const { rerender } = show(renderAt(0));
     const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
     const strip = screen.getByRole('img', { name: /^Number of enabled inserters over time/ });
-    Object.defineProperty(lane, 'clientWidth', { value: 100, configurable: true });
+    let mocked_width = 100;
+    Object.defineProperty(lane, 'clientWidth', { get: () => mocked_width, configurable: true });
     Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
     Object.defineProperty(lane, 'clientLeft', { value: 1, configurable: true });
-    vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 102, 24));
-    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 14));
+    vi.spyOn(lane, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, mocked_width + 2, 24));
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 14));
 
     const hoverAt = (x: number) => {
         fireEvent.pointerMove(lane, { clientX: x + 1 });
         return lane.getAttribute('title');
     };
-    expect(hoverAt(0.5)).toBe('On (window 0–19), ticks 0–19');
+    expect(hoverAt(0)).toBe('On (window 0–19), ticks 0–19');
     expect(hoverAt(10)).toBe('On (window 0–19), ticks 0–19');
     expect(hoverAt(19)).toBe('On (window 18–39), ticks 18–39');
     expect(hoverAt(39.5)).toBe('On (window 18–39), ticks 18–39');
     expect(hoverAt(55)).toBeNull();
     expect(hoverAt(71.5)).toBe('On (window 70–70), ticks 70–70');
 
-    // Update row bars under a stationary pointer (x=71.5 now lies in a gap).
-    rerender(renderAt(0, { ...row, bars: [{ start: 0, end: 20, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'On (window 0–19)' }] }));
+    // Empty Period part retains pointer position: playing back into a populated part shows hover immediately.
+    const empty_row: TimingRow = { ...row, bars: [] };
+    rerender(renderAt(0, empty_row));
     expect(lane.getAttribute('title')).toBeNull();
+    fireEvent.pointerMove(lane, { clientX: 11 });
+    expect(lane.getAttribute('title')).toBeNull();
+    rerender(renderAt(0, row));
+    expect(lane.getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
 
-    // Update strip changes under a stationary pointer.
-    fireEvent.pointerMove(strip, { clientX: 25 });
+    // Change of clock (domain) under a stationary pointer updates hover text.
+    rerender(renderAt(0, row, [{ tick: 0, on: ['inserter:1'], changed: true }], 'windows', 200));
+    expect(lane.getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
+
+    // Change of view under a stationary pointer updates hover text.
+    const activity_row: TimingRow = {
+        ...row,
+        bars: [{ start: 0, end: 50, styles: [{ color: '#009e73', pattern: 'solid' }], text: 'Working' }],
+    };
+    rerender(renderAt(0, activity_row, [{ tick: 0, on: ['inserter:1'], changed: true }], 'activity', 200));
+    expect(lane.getAttribute('title')).toBe('Working, ticks 0–49');
+
+    // Change of width under a stationary pointer updates hover text.
+    rerender(renderAt(0, row));
+    fireEvent.pointerMove(lane, { clientX: 21 });
+    expect(lane.getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
+    mocked_width = 200;
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(lane.getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
+
+    // Strip exact boundary: tick 29 at width 600px -> x=174 (old fraction*span gave 28.999999999999996).
+    fireEvent.pointerMove(strip, { clientX: 174 - 1e-6 });
     expect(strip.querySelector('title')?.textContent).toBe('Tick 0 · Inserters 1');
-    rerender(renderAt(0, row, [{ tick: 0, on: [], changed: true }]));
-    expect(strip.querySelector('title')?.textContent).toBe('Tick 0 · None enabled');
+    fireEvent.pointerMove(strip, { clientX: 174 });
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · Inserters 2');
+    fireEvent.pointerMove(strip, { clientX: 174 + 1e-6 });
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · Inserters 2');
+    rerender(renderAt(0, row, [{ tick: 0, on: [], changed: true }, { tick: 29, on: [], changed: true }]));
+    expect(strip.querySelector('title')?.textContent).toBe('Tick 29 · None enabled');
 
     fireEvent.pointerLeave(lane);
     expect(lane.getAttribute('title')).toBeNull();
@@ -253,8 +289,8 @@ it('frees the lane bitmap when scrolled out of view, rebinds observers across To
     act(() => {
         active_observer!.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
     });
-    expect(new_canvas.width).toBe(208);
-    expect(new_canvas.height).toBe(30);
+    expect(new_canvas.width).toBe(210);
+    expect(new_canvas.height).toBe(32);
     expect(new_lane.querySelectorAll('*').length).toBe(elements_out);
     expect(label_out).toBeTruthy();
 
@@ -283,17 +319,21 @@ it('frees the lane bitmap when scrolled out of view, rebinds observers across To
 it('paints right-edge minimum-width bars and compare outlines without clipping', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     const strokes: { args: number[] }[] = [];
-    const fills: { x: number; y: number; w: number; h: number }[] = [];
+    const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    let last_pt: { x: number; y: number } | null = null;
+    const onSeek = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({
         fillStyle: '#000000',
         strokeStyle: '#000000',
         lineWidth: 1,
         setTransform: () => {},
         clearRect: () => {},
-        fillRect: (x: number, y: number, w: number, h: number) => { fills.push({ x, y, w, h }); },
+        fillRect: () => {},
         fill: () => {},
         stroke: () => {},
-        beginPath: () => {},
+        beginPath: () => { last_pt = null; },
+        moveTo: (x: number, y: number) => { last_pt = { x, y }; },
+        lineTo: (x: number, y: number) => { if (last_pt) lines.push({ x1: last_pt.x, y1: last_pt.y, x2: x, y2: y }); last_pt = { x, y }; },
         roundRect: (...args: number[]) => { strokes.push({ args }); },
         rect: (...args: number[]) => { strokes.push({ args }); },
         save: () => {},
@@ -310,7 +350,7 @@ it('paints right-edge minimum-width bars and compare outlines without clipping',
         other={null} other_mode="outline" tags={null}
         domain={{ start: 0, end: 1000 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
         missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
-        onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />);
+        onToggle={() => {}} onSeek={onSeek} row_height={24} label_width={180} note_width={200} />);
 
     const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
     const canvas = lane.querySelector('canvas')!;
@@ -322,26 +362,31 @@ it('paints right-edge minimum-width bars and compare outlines without clipping',
     // Trigger resize redraw with the mocked 100px lane width.
     act(() => { window.dispatchEvent(new Event('resize')); });
 
-    // Bar at [999, 1000) snaps to x=100, width=2 -> painted at left=104 (with 4px bleed), inside 108px canvas.
-    expect(canvas.width).toBe(108);
-    const edge_bar = strokes.find(s => s.args[0] === 104 && s.args[2] === 2);
+    // Bar at [999, 1000) snaps to x=100, width=2 -> painted at left=105 (with 5px bleed), inside 110px canvas.
+    expect(canvas.width).toBe(110);
+    const edge_bar = strokes.find(s => s.args[0] === 105 && s.args[2] === 2);
     expect(edge_bar).toBeDefined();
 
-    // Compare outline uses border-box minimum of 4px so inner dashed rect width is 2px (never 0).
+    // Scrub starting on the right overhang clamps to the end of the lane (999).
+    fireEvent.pointerDown(lane, { button: 0, pointerId: 1, clientX: 102 });
+    expect(onSeek).toHaveBeenLastCalledWith(999);
+
+    // Compare outline uses border-box minimum of 4px and strokes each of its 4 edges independently.
     strokes.length = 0;
+    lines.length = 0;
     rerender(<TimingChart view="windows" groups={groupRows([row], 'none', item => item.name)}
         other={new Map([[row.id, row]])} other_mode="outline" tags={{ a: '#1', b: '#2', period_a: 1000, period_b: 1000 }}
         domain={{ start: 0, end: 1000 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
         missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
-        onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />);
+        onToggle={() => {}} onSeek={onSeek} row_height={24} label_width={180} note_width={200} />);
     const other_lane = screen.getByRole('img', { name: /^#2, Inserter 1:/ });
     Object.defineProperty(other_lane, 'clientWidth', { value: 100, configurable: true });
     Object.defineProperty(other_lane, 'clientHeight', { value: 14, configurable: true });
     vi.spyOn(other_lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 14));
     strokes.length = 0;
+    lines.length = 0;
     act(() => { window.dispatchEvent(new Event('resize')); });
     const outline_fill = strokes.find(s => s.args[2] === 4);
-    const outline_stroke = strokes.find(s => s.args[2] === 2);
     expect(outline_fill).toBeDefined();
-    expect(outline_stroke).toBeDefined();
+    expect(lines.length).toBe(4);
 });

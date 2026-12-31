@@ -153,11 +153,27 @@ describe('the window cycle the timing view draws', () => {
         { rounded: 356, last: 355, period: 356, until: 356 },
         { rounded: undefined, last: 356, period: 356.524, until: 357 },
     ])('takes $rounded as the rounded ticks of 356.524: the playhead ends at tick $last', ({ rounded, last, period, until }) => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         const clock = clockOf({ simulationDurationTicks: 356.524, cycleTicks: 356.524, roundedWindowCycleTicks: rounded, clockWindows: windows });
         show(page([clock]));
+        const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]')!;
+        const lane_canvas = lane.querySelector('canvas')!;
+        Object.defineProperty(lane, 'clientWidth', { value: 300, configurable: true });
+        Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
+        Object.defineProperty(lane, 'clientLeft', { value: 0, configurable: true });
+        Object.defineProperty(lane, 'clientTop', { value: 0, configurable: true });
+        vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 22));
+        act(() => { window.dispatchEvent(new Event('resize')); });
+
         expect(text('[data-fact="period"] dd')).toContain(rounded ? '356 ticks' : '356.52 ticks');
         expect(screen.getByRole('slider').getAttribute('aria-valuemax')).toBe(String(last));
         expect(bars()).toEqual([`On (window 350–${last}), ticks 350–${last}`]);
+        // Assert drawn lane canvas marks directly (5px bleed on each side; chart domain uses ceil(period) = until).
+        const lane_marks = barRects(lane_canvas).map(r => [r.x - 5, r.x - 5 + r.w]);
+        expect(lane_marks).toEqual([[
+            Math.round(350 / until * 300),
+            Math.round(until / until * 300),
+        ]]);
         for (const preview of previews(clock, period)) expect(preview).toEqual([[350, until]]);
     });
 });

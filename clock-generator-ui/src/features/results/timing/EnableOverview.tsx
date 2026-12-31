@@ -1,9 +1,9 @@
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import { Box, ButtonBase } from '@mui/material';
-import { memo, useMemo, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { adjacentChange, type EnableChange } from './enableChanges';
-import { enableProfilePath } from './timingMarks';
+import { enableProfilePath, projectTick } from './timingMarks';
 import { enabledText, enabledNumbers } from './timingRows';
 
 export interface Overview {
@@ -32,13 +32,13 @@ export function ChangeButtons({ overview, tick, onSeek }: { overview: Overview; 
     </Box>;
 }
 
-function changeAtTick(changes: EnableChange[], tick: number): EnableChange | undefined {
+function changeAtCssX(changes: EnableChange[], start: number, span: number, width_css: number, pointer_x: number): EnableChange | undefined {
     let low = 0;
     let high = changes.length - 1;
     let found = -1;
     while (low <= high) {
         const mid = (low + high) >> 1;
-        if (changes[mid].tick <= tick) {
+        if (projectTick(changes[mid].tick, start, span, width_css) <= pointer_x) {
             found = mid;
             low = mid + 1;
         } else {
@@ -50,27 +50,38 @@ function changeAtTick(changes: EnableChange[], tick: number): EnableChange | und
 
 /** Each step spans exactly the same ticks as the lanes below. */
 export const EnableProfile = memo(function EnableProfile({ changes, start, end, drills = false }: { changes: EnableChange[]; start: number; end: number; drills?: boolean }) {
+    const svg_ref = useRef<SVGSVGElement | null>(null);
     const peak = useMemo(() => changes.reduce((max, change) => Math.max(max, change.on.length), 1), [changes]);
     const path_d = useMemo(() => enableProfilePath(changes, start, end, peak), [changes, start, end, peak]);
-    const [pointer_fraction, setPointerFraction] = useState<number | null>(null);
+    const [pointer_x, setPointerX] = useState<number | null>(null);
+    const [strip_width, setStripWidth] = useState(0);
     const span = end - start;
+
+    useEffect(() => {
+        const element = svg_ref.current;
+        if (!element || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => {
+            const width = element.getBoundingClientRect().width;
+            if (width > 0) setStripWidth(width);
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
     const hover_title = useMemo(() => {
-        if (pointer_fraction === null || changes.length === 0 || span <= 0) return undefined;
-        const change = changeAtTick(changes, start + pointer_fraction * span);
+        if (pointer_x === null || strip_width <= 0 || changes.length === 0 || span <= 0) return undefined;
+        const change = changeAtCssX(changes, start, span, strip_width, Math.max(0, Math.min(strip_width, pointer_x)));
         return change ? `Tick ${change.tick} · ${change.on.length ? enabledText(change.on) : 'None enabled'}` : undefined;
-    }, [pointer_fraction, changes, start, span]);
+    }, [pointer_x, strip_width, changes, start, span]);
     const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-        if (changes.length === 0 || span <= 0) {
-            setPointerFraction(null);
-            return;
-        }
         const rect = event.currentTarget.getBoundingClientRect();
         const width = Math.max(1, rect.width);
-        setPointerFraction(Math.max(0, Math.min(1, (event.clientX - rect.left) / width)));
+        if (width !== strip_width) setStripWidth(width);
+        setPointerX(Math.max(0, Math.min(width, event.clientX - rect.left)));
     };
-    return <svg width="100%" height="14" viewBox={`0 0 ${span} ${peak}`} preserveAspectRatio="none"
+    return <svg ref={svg_ref} width="100%" height="14" viewBox={`0 0 ${span} ${peak}`} preserveAspectRatio="none"
         role="img" aria-label={`Number of enabled inserters${drills ? ' and drills' : ''} over time`}
-        onPointerMove={onPointerMove} onPointerLeave={() => setPointerFraction(null)}
+        onPointerMove={onPointerMove} onPointerLeave={() => setPointerX(null)}
         style={{ display: 'block' }}>
         <title>{hover_title ?? ''}</title>
         {path_d && <path d={path_d} fill="var(--studio-pulse)" stroke="var(--studio-ruler)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}

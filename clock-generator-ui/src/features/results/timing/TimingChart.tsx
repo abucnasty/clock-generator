@@ -15,11 +15,12 @@ import { InserterChipIcon } from '@/components/NoteLine';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
-import { findBarAt, findBarAtSorted, snapLaneBar, type SnappedRect } from './timingMarks';
+import { createLaneHitIndex, findBarAt, snapLaneBar, type SnappedRect } from './timingMarks';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
-const LANE_BLEED_CSS = 4;
+// Covers a 2px minimum-width bar overhang plus a 1px offset and 2px missed-swing outline.
+const LANE_BLEED_CSS = 5;
 
 export const OTHER = 'var(--studio-other)';
 export const HOVER = 'var(--studio-accent)';
@@ -193,7 +194,12 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     const [resize_count, setResizeCount] = useState(0);
     const [restore_count, setRestoreCount] = useState(0);
     const [pointer_x, setPointerX] = useState<number | null>(null);
-    const [pointer_width, setPointerWidth] = useState(0);
+    const [lane_width, setLaneWidth] = useState(0);
+
+    const readInnerWidth = useCallback((element: HTMLDivElement) => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 ? Math.max(0, rect.width - element.clientLeft * 2) : element.clientWidth;
+    }, []);
 
     useEffect(() => {
         if (!lane_el || typeof IntersectionObserver === 'undefined') return;
@@ -210,16 +216,22 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
     useEffect(() => {
         if (!lane_el || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => setResizeCount(count => count + 1));
+        const observer = new ResizeObserver(() => {
+            setLaneWidth(readInnerWidth(lane_el));
+            setResizeCount(count => count + 1);
+        });
         observer.observe(lane_el);
         return () => observer.disconnect();
-    }, [lane_el]);
+    }, [lane_el, readInnerWidth]);
 
     useEffect(() => {
-        const onWindowResize = () => setResizeCount(count => count + 1);
+        const onWindowResize = () => {
+            if (lane_ref.current) setLaneWidth(readInnerWidth(lane_ref.current));
+            setResizeCount(count => count + 1);
+        };
         window.addEventListener('resize', onWindowResize);
         return () => window.removeEventListener('resize', onWindowResize);
-    }, []);
+    }, [readInnerWidth]);
 
     useEffect(() => {
         if (!canvas_el) return;
@@ -311,9 +323,21 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
                     ctx.strokeStyle = other_color;
                     ctx.lineWidth = 2 * scale;
                     const half = scale;
-                    ctx.beginPath();
-                    traceRoundedRect(ctx, outline_rect.left + half, outline_rect.top + half, Math.max(0, outline_rect.width - 2 * half), Math.max(0, outline_rect.height - 2 * half), Math.max(0, outline_r - half));
-                    ctx.stroke();
+                    const l = outline_rect.left;
+                    const t = outline_rect.top;
+                    const r = l + outline_rect.width;
+                    const b = t + outline_rect.height;
+                    const strokeEdge = (x1: number, y1: number, x2: number, y2: number) => {
+                        ctx.beginPath();
+                        ctx.moveTo?.(x1, y1);
+                        ctx.lineTo?.(x2, y2);
+                        ctx.stroke();
+                    };
+                    // Stroke each side independently so dashes align symmetrically on narrow bars.
+                    strokeEdge(l, t + half, r, t + half);
+                    strokeEdge(l, b - half, r, b - half);
+                    strokeEdge(l + half, t, l + half, b);
+                    strokeEdge(r - half, t, r - half, b);
                     ctx.restore?.();
                 }
                 continue;
@@ -364,37 +388,28 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
         }
     }, [canvas_el, lane_el, row, domain, span, height, mode, inset, min_width_css, missed, in_view, dpr, tokens, resize_count, restore_count, layout_key]);
 
-    const bar_index = useMemo(() => {
-        let sorted = true;
-        let max_end = -Infinity;
-        const prefix_max_end: number[] = new Array(row.bars.length);
-        for (let i = 0; i < row.bars.length; i++) {
-            const bar = row.bars[i];
-            if (i > 0 && bar.start < row.bars[i - 1].start) sorted = false;
-            max_end = Math.max(max_end, bar.end);
-            prefix_max_end[i] = max_end;
-        }
-        return { sorted, prefix_max_end };
-    }, [row.bars]);
+    const hit_index = useMemo(
+        () => createLaneHitIndex(row.bars, domain, span, lane_width, min_width_css),
+        [row.bars, domain, span, lane_width, min_width_css],
+    );
+
+    const right_hit_css = hit_index.max_overhang > 0
+        ? Math.min(LANE_BLEED_CSS, Math.ceil(hit_index.max_overhang))
+        : 0;
 
     const hovered_title = useMemo(() => {
-        if (pointer_x === null || pointer_width <= 0 || row.bars.length === 0 || span <= 0) return undefined;
-        const bar = bar_index.sorted
-            ? findBarAtSorted(row.bars, bar_index.prefix_max_end, domain, span, pointer_width, pointer_x, min_width_css)
-            : findBarAt(row.bars, domain, span, pointer_width, pointer_x, min_width_css);
+        if (pointer_x === null || lane_width <= 0) return undefined;
+        const bar = findBarAt(hit_index, pointer_x, lane_width, min_width_css);
         return bar ? barLabel(bar, bar.own) : undefined;
-    }, [pointer_x, pointer_width, bar_index, row.bars, domain, span, min_width_css]);
+    }, [pointer_x, lane_width, hit_index, min_width_css]);
 
     const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
         scrub?.onPointerMove(event);
-        if (!lane_el || row.bars.length === 0 || span <= 0) {
-            if (pointer_x !== null) setPointerX(null);
-            return;
-        }
+        if (!lane_el) return;
         const rect = lane_el.getBoundingClientRect();
         const width_css = rect.width > 0 ? Math.max(0, rect.width - lane_el.clientLeft * 2) : lane_el.clientWidth;
         const next_x = event.clientX - (rect.left + lane_el.clientLeft);
-        if (width_css !== pointer_width) setPointerWidth(width_css);
+        if (width_css !== lane_width) setLaneWidth(width_css);
         if (next_x !== pointer_x) setPointerX(next_x);
     };
 
@@ -418,6 +433,16 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             outline: hovered ? `1.5px solid ${HOVER}` : undefined,
             outlineOffset: -1,
             '&:focus-visible': { outline: `2px solid ${HOVER}`, outlineOffset: 1 },
+            ...(right_hit_css > 0 && {
+                '&::after': {
+                    content: '""',
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: '100%',
+                    width: `${right_hit_css}px`,
+                },
+            }),
         }}>
         {mode === 'fill' && <Grid domain={domain} step={step} />}
         {unrecorded_from !== null && <Box data-unrecorded="" title={`Not recorded: the recording of this clock ends at tick ${row.recorded_end}`}

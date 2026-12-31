@@ -24,6 +24,19 @@ export interface ProfileStep {
     on: readonly unknown[];
 }
 
+/** Precomputed CSS-pixel hit-test index built from the exact boxes painted on a lane. */
+export interface LaneHitIndex<T extends TickSpan> {
+    items: { bar: T; x: number; right: number }[];
+    prefix_max_right: number[];
+    sorted: boolean;
+    max_overhang: number;
+}
+
+/** Project a tick coordinate to logical CSS pixels. Shared by bar painting, hover lookup, and the enable strip. */
+export function projectTick(tick: number, start: number, span: number, width: number): number {
+    return (tick - start) / span * width;
+}
+
 /**
  * Project one half-open tick bar onto [0, width] after clipping to `domain`,
  * keeping at least `min_width` logical pixels. Returns null when nothing lies
@@ -40,7 +53,7 @@ export function projectSpan(
     const start = Math.max(domain.start, bar.start);
     const end = Math.min(domain.end, bar.end);
     if (end <= start) return null;
-    const x = (start - domain.start) / span * width;
+    const x = projectTick(start, domain.start, span, width);
     const w = Math.max(Math.max(0, min_width), (end - start) / span * width);
     return w > 0 ? { x, width: w } : null;
 }
@@ -76,52 +89,66 @@ export function snapLaneBar(
 }
 
 /**
- * Find the topmost bar (last in draw order) whose projected CSS interval covers `pointer_x`.
- * Returns null before the lane start or between bars. Allows `pointer_x` past `width_css`
- * so minimum-width bars that overhang the right edge remain hoverable.
+ * Build a CSS-pixel hit-test index from the exact `projectSpan` boxes painted for a lane.
+ * Uses no pixel-to-tick conversions, so hover boundaries match painted bar boundaries exactly.
  */
-export function findBarAt<T extends TickSpan>(
+export function createLaneHitIndex<T extends TickSpan>(
     bars: readonly T[],
     domain: TickSpan,
     span: number,
     width_css: number,
-    pointer_x: number,
     min_width_css = 2,
-): T | null {
-    if (bars.length === 0 || width_css <= 0 || span <= 0 || pointer_x < 0 || pointer_x > width_css + min_width_css) return null;
-    // Scan from the end so overlapping bars return the topmost (last drawn) bar.
-    for (let i = bars.length - 1; i >= 0; i--) {
+): LaneHitIndex<T> {
+    const items: { bar: T; x: number; right: number }[] = [];
+    const prefix_max_right: number[] = [];
+    if (bars.length === 0 || width_css <= 0 || span <= 0) {
+        return { items, prefix_max_right, sorted: true, max_overhang: 0 };
+    }
+    let sorted = true;
+    let prev_x = -Infinity;
+    let max_right = -Infinity;
+    let max_overhang = 0;
+    for (let i = 0; i < bars.length; i++) {
         const projected = projectSpan(bars[i], domain, span, width_css, min_width_css);
         if (!projected) continue;
-        if (pointer_x >= projected.x && pointer_x < projected.x + projected.width) return bars[i];
+        const right = projected.x + projected.width;
+        if (projected.x < prev_x) sorted = false;
+        prev_x = projected.x;
+        if (right > max_right) max_right = right;
+        const overhang = right - width_css;
+        if (overhang > max_overhang) max_overhang = overhang;
+        items.push({ bar: bars[i], x: projected.x, right });
+        prefix_max_right.push(max_right);
     }
-    return null;
+    return { items, prefix_max_right, sorted, max_overhang };
 }
 
 /**
- * Binary-search helper for sorted bars: precomputes prefix maximum end ticks so
- * hover lookup stays fast on dense lanes while respecting `min_width_css` overhangs.
+ * Find the topmost bar (last in draw order) whose projected CSS-pixel box covers `pointer_x`.
+ * Compares directly against the projected boxes in CSS pixels so exact starts never drift.
  */
-export function findBarAtSorted<T extends TickSpan>(
-    bars: readonly T[],
-    prefix_max_end: readonly number[],
-    domain: TickSpan,
-    span: number,
-    width_css: number,
+export function findBarAt<T extends TickSpan>(
+    index: LaneHitIndex<T>,
     pointer_x: number,
+    width_css: number,
     min_width_css = 2,
 ): T | null {
-    if (bars.length === 0 || prefix_max_end.length !== bars.length || width_css <= 0 || span <= 0) return null;
-    if (pointer_x < 0 || pointer_x > width_css + min_width_css) return null;
-    const pointer_tick = domain.start + pointer_x / width_css * span;
-    const min_width_ticks = min_width_css / width_css * span;
-    // Find last bar whose clipped start tick can be at or left of pointer_tick.
+    const { items, prefix_max_right, sorted } = index;
+    if (items.length === 0 || width_css <= 0 || pointer_x < 0 || pointer_x > width_css + min_width_css) return null;
+    if (!sorted) {
+        for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i];
+            if (pointer_x >= item.x && pointer_x < item.right) return item.bar;
+        }
+        return null;
+    }
+    // Binary search for the last item whose projected left edge is <= pointer_x.
     let low = 0;
-    let high = bars.length - 1;
+    let high = items.length - 1;
     let start_hi = -1;
     while (low <= high) {
         const mid = (low + high) >> 1;
-        if (Math.max(domain.start, bars[mid].start) <= pointer_tick) {
+        if (items[mid].x <= pointer_x) {
             start_hi = mid;
             low = mid + 1;
         } else {
@@ -129,10 +156,8 @@ export function findBarAtSorted<T extends TickSpan>(
         }
     }
     for (let i = start_hi; i >= 0; i--) {
-        if (prefix_max_end[i] + min_width_ticks <= pointer_tick) break;
-        const projected = projectSpan(bars[i], domain, span, width_css, min_width_css);
-        if (!projected) continue;
-        if (pointer_x >= projected.x && pointer_x < projected.x + projected.width) return bars[i];
+        if (prefix_max_right[i] <= pointer_x) break;
+        if (pointer_x < items[i].right) return items[i].bar;
     }
     return null;
 }
