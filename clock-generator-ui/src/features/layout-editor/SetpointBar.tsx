@@ -25,10 +25,10 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
     const { config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, setpoint_reason } = useConfigurationState();
     const { updateSetpoint } = useConfigurationActions();
     const { names } = useGameNames();
-    const { facts } = useBuildEditor();
+    const { facts, entities } = useBuildEditor();
     const rate_step = useTypedStep('rate'), copies_step = useTypedStep('copies');
     const { item, items_per_second, copies } = config.setpoint;
-    const copies_note = copiesCountHint(facts, copies);
+    const copies_note = copiesCountHint(facts, copies, entities);
     const copies_note_id = useId();
     const counts = countsOf(config.setpoint);
     const fluid = isFluidSetpoint(config.setpoint);

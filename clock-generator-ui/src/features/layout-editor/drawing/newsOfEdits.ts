@@ -1,5 +1,6 @@
 import type { BeltNotice, EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { Editor } from '../editorPart';
+import { noteSectionEdit } from '../sections/sectionState';
 
 /** What an edit has to tell the user once it is made */
 interface News {
@@ -18,7 +19,10 @@ const SECTION_LOST_WORDS = ['The chosen section is gone. The clock is now for th
 /** The step of every edit that keeps what the edit does to the belts and whether the chosen section is gone */
 export const withBeltNews = (edit: LayoutEdit, { edit_data }: Pick<Editor, 'edit_data'>): LayoutEdit => edit_data === null ? edit : (build, data, placed) => {
     const outcome = edit(build, data, placed);
-    if (outcome.kind === 'edited') news.set(outcome.build, { ...NONE, notices: outcome.belt_notices, words: outcome.section_lost ? SECTION_LOST_WORDS : [], placed: outcome.placed });
+    if (outcome.kind === 'edited') {
+        noteSectionEdit(Boolean(outcome.section_lost));
+        news.set(outcome.build, { ...NONE, notices: outcome.belt_notices, words: outcome.section_lost ? SECTION_LOST_WORDS : [], placed: outcome.placed });
+    }
     return outcome;
 };
 

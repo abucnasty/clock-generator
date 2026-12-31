@@ -287,16 +287,12 @@ it('shows why Copies is 1 when the last group in a build is smaller', async () =
         direction: 4,
         position: { x: i + 0.5, y: 4.5 },
     }));
-    // A separate second section (like the full chemical build's foundries) ensures the engine publishes units
-    const separate_section = [
-        { entity_number: 90, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 1.5, y: 12.5 } },
-    ];
+    // Single-section build (no separate cable assembler): the engine omits `units`, so the hint infers the 2/2/1 groups from active rows
     const entities = [
         ...belt_line,
         ...makeGroup(0, 2, 1),
         ...makeGroup(10, 2, 30),
         ...makeGroup(20, 1, 60),
-        ...separate_section,
     ];
     const text = engine.encodeBlueprintFileBrowser({
         blueprint: { item: 'blueprint', version: 562949954076673, entities },
@@ -310,4 +306,73 @@ it('shows why Copies is 1 when the last group in a build is smaller', async () =
     await openBuild(build);
     const hint = await waitFor(() => document.querySelector('[data-copies-hint]'), SLOW);
     expect(hint?.textContent).toBe('The last group is smaller (1 machine instead of 2), so this build counts as 1 copy.');
+});
+
+it('notifies on effective section loss when removing the only machine or changing its recipe while settings are open', async () => {
+    const entities = [
+        { entity_number: 1, name: 'assembling-machine-3', recipe: 'iron-gear-wheel', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 2, name: 'stack-inserter', direction: 8, position: { x: 1.5, y: 3.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 4, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } },
+    ];
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const getEditor = await openBuild(build);
+    await waitFor(() => expect(getEditor().edit_data).not.toBeNull(), SLOW);
+
+    // Choose Section 1 (gear assembler + inserter + chest), then remove only the gear machine (no explicit section_lost)
+    await chooseSection(/^Section 1:/);
+    await act(async () => {
+        const outcome = getEditor().edit(removeEntities([1]));
+        expect(outcome?.kind).toBe('edited');
+    });
+    await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.getByText('The chosen section is gone. The clock is now for the whole build.')).toBeTruthy(), SLOW);
+
+    // Undo restores the section; opening EntitySettings unmounts SectionChooser, and changing the recipe still notifies
+    await act(async () => { getEditor().undo(); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await waitFor(() => expect(getEditor().facts.chosen).not.toBeNull(), SLOW);
+    await click(inEditor().getByRole('button', { name: /Machine 1.*Section 1/ }));
+    expect(inEditor().queryByRole('region', { name: 'Section to clock' })).toBeNull();
+    await act(async () => {
+        getEditor().edit(setValues([1], { recipe: 'copper-cable' }));
+    });
+    await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.getByText('The chosen section is gone. The clock is now for the whole build.')).toBeTruthy(), SLOW);
+});
+
+it('keeps a retained infinity chest feeding a chosen machine in full colour and hides Add to section on it', async () => {
+    const entities = [
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100 }] } },
+        { entity_number: 2, name: 'stack-inserter', direction: 8, position: { x: 1.5, y: -0.5 } },
+        { entity_number: 3, name: 'assembling-machine-3', recipe: 'iron-gear-wheel', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 4, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } },
+        { entity_number: 5, name: 'infinity-chest', position: { x: 10.5, y: -1.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100 }] } },
+        { entity_number: 6, name: 'stack-inserter', direction: 8, position: { x: 10.5, y: -0.5 } },
+    ];
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const getEditor = await openBuild(build);
+    await waitFor(() => expect(getEditor().edit_data).not.toBeNull(), SLOW);
+    await chooseSection(/^Section 1:/);
+
+    // Chest 1 feeds Machine 1 via Inserter 2 (outside units if any, but retained with row !== null) -> never left out
+    expect(document.querySelector('[data-left-out-mark="1"]')).toBeNull();
+    // Machine 4 is in Section 2 -> left out
+    expect(document.querySelector('[data-left-out-mark="4"]')).not.toBeNull();
 });

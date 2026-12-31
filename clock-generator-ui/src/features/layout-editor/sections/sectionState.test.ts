@@ -127,15 +127,14 @@ describe('independent entities in equal groups', () => {
         const before = seen(pasted);
         expect(sectionIndexOf(before.entities, before.facts).left_out_keys.size).toBe(0);
 
-        // Setting change on machine 3 alone (machine 8 stays untouched)
-        const with_setting = apply(pasted, stateEdit([3], { crafting_speed: 12.5 }));
+        // Setting change on machine 3 alone (machine 8 stays untouched); compare against an independent raw blueprint paste
+        const with_setting = apply(pasted, stateEdit([3], { recipe: recipeRef('copper-cable') }));
         const after_setting = seen(with_setting);
         const m3 = after_setting.entities.find((e): e is Extract<typeof e, { kind: 'machine' }> => e.entity_number === 3 && e.kind === 'machine')!;
         const m8 = after_setting.entities.find((e): e is Extract<typeof e, { kind: 'machine' }> => e.entity_number === 8 && e.kind === 'machine')!;
-        const before_m8 = before.entities.find((e): e is Extract<typeof e, { kind: 'machine' }> => e.entity_number === 8 && e.kind === 'machine')!;
-        expect(m3.row?.crafting_speed).toBe(12.5);
-        expect(m8.row?.crafting_speed).toBe(before_m8.row?.crafting_speed);
-        const fresh_setting = apply(blueprintBuild(), stateEdit([3], { crafting_speed: 12.5 }));
+        expect(m3.row?.recipe?.name).toBe('copper-cable');
+        expect(m8.row?.recipe?.name).toBe('iron-gear-wheel');
+        const fresh_setting = blueprintBuild(entities => entities.map(e => e.entity_number === 3 ? { ...e, recipe: 'copper-cable' } : e));
         expect(rowsOfBuild(with_setting)).toEqual(rowsOfBuild(fresh_setting));
 
         // Move entity 3 alone (entity 8 stays at its position)
@@ -154,8 +153,9 @@ describe('independent entities in equal groups', () => {
 
     it('matches the pasted build for the same edits on a hand-made build with equal groups', () => {
         const hand = handBuild();
-        const hand_setting = apply(hand, stateEdit([3], { crafting_speed: 12.5 }));
-        expect(rowsOfBuild(hand_setting)).toEqual(rowsOfBuild(apply(blueprintBuild(), stateEdit([3], { crafting_speed: 12.5 }))));
+        const hand_setting = apply(hand, stateEdit([3], { recipe: recipeRef('copper-cable') }));
+        expect(rowsOfBuild(hand_setting)).toEqual(rowsOfBuild(blueprintBuild(entities => entities.map(e =>
+            e.entity_number === 3 ? { ...e, recipe: 'copper-cable' } : e))));
 
         const hand_move = apply(hand, moveEntities([3], { by: { x: 4, y: 0 } }));
         expect(rowsOfBuild(hand_move)).toEqual(rowsOfBuild(blueprintBuild(entities => entities.map(e =>
@@ -197,6 +197,13 @@ describe('section indexing, dimming and labels', () => {
         const used_belts = chosen.entities.filter(e => e.kind === 'belt' && (e.row !== null || (chosen.facts.beltOf(e)?.tiles.some(t => lane_lines.has(t)) ?? false)));
         expect(used_belts.length).toBeGreaterThan(0);
         for (const belt of used_belts) expect(index.infoOf(belt).left_out).toBe(false);
+
+        // Entities outside every unit that stay clocked (row !== null, e.g. infinity chests feeding a belt) stay full colour and offer no Add to section
+        const unit_members = new Set(chosen.facts.groups.flatMap(g => g.entities));
+        for (const entity of chosen.entities.filter(e => e.kind !== 'belt' && e.kind !== 'beacon' && e.row !== null && !unit_members.has(e.entity_number))) {
+            expect(index.infoOf(entity).left_out).toBe(false);
+            expect(index.infoOf(entity).can_add).toBe(false);
+        }
 
         // Beacons are dimmed iff they reach no entity in the chosen section
         const chosen_set = new Set(chosen.facts.chosen!.entities);
@@ -282,6 +289,11 @@ describe('copiesCountHint', () => {
         const sections = [makeSection(10, foundry_groups), makeSection(1, chem_groups)];
         expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections), 1))
             .toBe('The last group is smaller (5 machines instead of 9), so this build counts as 1 copy.');
+        // Selecting only the five 9-machine groups excludes the 5-machine group, so no hint appears
+        const five_nines = chem_groups.slice(0, 5);
+        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [1], entities: five_nines.flatMap(g => g.entities), lanes: [] }), 1))
+            .toBeNull();
+        // Choosing the equal foundry section shows no hint
         expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [10], entities: foundry_groups.flatMap(g => g.entities), lanes: [] }), 1))
             .toBeNull();
         expect(copiesCountHint(factsOfGroups([makeGroup(1, 1, 2), makeGroup(2, 1, 2), makeGroup(3, 1, 1)]), 1))

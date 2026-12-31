@@ -3,6 +3,34 @@ import { countOf } from '@/utils/undoSnapshot';
 import type { EditorEntity } from '../model/entities';
 import { chooseSectionEdit, type BuildFacts, type BuildSection } from '../model/facts';
 
+/** Tracks whether an edit ran since the last current read, so file opens, reloads, and Undo never fire spurious notices */
+let edited_since_read = false;
+let explicit_loss_pending = false;
+let user_section_change = false;
+
+/** Called whenever a layout edit completes so SectionNews can distinguish edits from reloads and Undo */
+export function noteSectionEdit(explicit_section_loss: boolean) {
+    edited_since_read = true;
+    if (explicit_section_loss) explicit_loss_pending = true;
+}
+
+/** Called when the user explicitly selects Whole build or adds entities to the section */
+export function markUserSectionChange() {
+    user_section_change = true;
+}
+
+export function consumeSectionEditFlags() {
+    const flags = {
+        edited: edited_since_read,
+        explicit_loss: explicit_loss_pending,
+        user_change: user_section_change,
+    };
+    edited_since_read = false;
+    explicit_loss_pending = false;
+    user_section_change = false;
+    return flags;
+}
+
 export interface EntitySectionInfo {
     /** 1-based section number when the build has 2 or more sections; null otherwise */
     section_index: number | null;
@@ -108,7 +136,12 @@ export function sectionIndexOf(entities: readonly EditorEntity[], facts: BuildFa
         };
     } else {
         const chosen_set = new Set(facts.chosen.entities);
+        const unit_members = new Set(facts.groups.flatMap(group => group.entities));
         const lane_lines = new Set(facts.chosen.lanes.map(lane => lane.line));
+        const active_entities = new Set<number>(chosen_set);
+        for (const entity of entities) {
+            if (entity.row !== null && entity.kind !== 'belt') active_entities.add(entity.entity_number);
+        }
         const left_out_keys = new Set<string>();
         for (const entity of entities) {
             if (entity.kind === 'belt') {
@@ -117,9 +150,10 @@ export function sectionIndexOf(entities: readonly EditorEntity[], facts: BuildFa
                 if (!used_by_row && !used_by_lane) left_out_keys.add(entity.key);
             } else if (entity.kind === 'beacon') {
                 const reaches = facts.reaches.get(entity.entity_number) ?? [];
-                if (!reaches.some(target => chosen_set.has(target))) left_out_keys.add(entity.key);
+                if (!reaches.some(target => active_entities.has(target))) left_out_keys.add(entity.key);
             } else if (entity.kind !== 'other') {
-                if (!chosen_set.has(entity.entity_number)) left_out_keys.add(entity.key);
+                // Entities outside every unit (such as supply infinity chests and belt-feeding inserters) stay clocked when they have a row
+                if (!active_entities.has(entity.entity_number)) left_out_keys.add(entity.key);
             }
         }
         result = {
@@ -131,7 +165,7 @@ export function sectionIndexOf(entities: readonly EditorEntity[], facts: BuildFa
                 return {
                     section_index: section_of_entity.get(entity.entity_number) ?? null,
                     left_out,
-                    can_add: left_out && SECTION_MEMBER_KINDS.has(entity.kind),
+                    can_add: left_out && SECTION_MEMBER_KINDS.has(entity.kind) && unit_members.has(entity.entity_number),
                 };
             },
         };
@@ -168,14 +202,68 @@ export function sectionOptionLabel(
     return recipe_names.length > 0 ? `${base}, ${recipe_names.join(', ')}` : base;
 }
 
+/** Infers machine counts of connected groups from active rows when the read omits `units` (single-section builds) */
+function inferredMachineCounts(entities: readonly EditorEntity[]): number[] {
+    const machines = entities.filter(e => e.kind === 'machine' && e.row !== null && e.id !== null);
+    if (machines.length < 2) return [];
+    const nodes = new Set<string>();
+    for (const m of machines) nodes.add(`machine:${m.id}`);
+    for (const e of entities) {
+        if (e.kind === 'chest' && e.row !== null && e.row.type !== 'infinity-chest') nodes.add(`chest:${e.id}`);
+        if (e.kind === 'drill' && e.row !== null) nodes.add(`drill:${e.id}`);
+    }
+    const parent = new Map([...nodes].map(k => [k, k]));
+    const find = (key: string) => {
+        let root = key;
+        while (parent.get(root) !== root) root = parent.get(root)!;
+        return root;
+    };
+    const join = (a: string, b: string) => {
+        if (nodes.has(a) && nodes.has(b)) parent.set(find(a), find(b));
+    };
+    for (const e of entities) {
+        if (e.kind !== 'inserter' || e.row === null) continue;
+        join(`${e.row.source.type}:${e.row.source.id}`, `${e.row.sink.type}:${e.row.sink.id}`);
+    }
+    const counts = new Map<string, { order: number; machines: number }>();
+    for (const m of machines) {
+        const root = find(`machine:${m.id}`);
+        const prev = counts.get(root);
+        if (prev === undefined) counts.set(root, { order: m.entity_number, machines: 1 });
+        else {
+            prev.machines++;
+            if (m.entity_number < prev.order) prev.order = m.entity_number;
+        }
+    }
+    return [...counts.values()].sort((a, b) => a.order - b.order).map(group => group.machines);
+}
+
 /**
- * Explains why `copies` is 1 when a build (or its chosen section) has groups of different machine counts.
- * Returns null when `copies` is not 1 or when all groups in each section have the same machine count.
+ * Explains why `copies` is 1 when a build (or its chosen groups) has groups of different machine counts.
+ * Returns null when `copies` is not 1 or when all relevant groups have the same machine count.
  */
-export function copiesCountHint(facts: Pick<BuildFacts, 'sections' | 'groups' | 'chosen'>, copies: number): string | null {
+export function copiesCountHint(
+    facts: Pick<BuildFacts, 'sections' | 'groups' | 'chosen'>,
+    copies: number,
+    entities?: readonly EditorEntity[],
+): string | null {
     if (copies !== 1) return null;
+    if (facts.groups.length === 0) {
+        if (entities === undefined) return null;
+        const counts = inferredMachineCounts(entities);
+        if (counts.length < 2) return null;
+        const lead = counts[0];
+        const last = counts.at(-1)!;
+        if (counts.slice(0, -1).every(count => count === lead) && last < lead) {
+            return `The last group is smaller (${countOf(last, 'machine', 'machines')} instead of ${lead}), so this build counts as 1 copy.`;
+        }
+        return null;
+    }
     const relevant_sections = facts.chosen !== null
-        ? [facts.groups.filter(group => facts.chosen!.sections.includes(group.section))]
+        ? (() => {
+            const chosen_set = new Set(facts.chosen!.entities);
+            return [facts.groups.filter(group => group.entities.some(n => chosen_set.has(n)))];
+        })()
         : facts.sections.length >= 2
             ? facts.sections.map(section => section.groups)
             : [facts.groups];

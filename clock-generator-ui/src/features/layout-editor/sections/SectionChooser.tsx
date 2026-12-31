@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
-import { useNotify } from '@/hooks/useMessages';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
 import { LookOnly } from '../LookOnly';
@@ -11,6 +10,7 @@ import {
     addToSectionEdit,
     connectedOutsideOf,
     machineCountOf,
+    markUserSectionChange,
     matchingSectionOf,
     sectionOptionLabel,
     totalMachinesOf,
@@ -23,32 +23,9 @@ export function SectionChooser() {
     const editor = useBuildEditor();
     const { facts, entityOf, view } = editor;
     const { recipeLabel } = useGameNames();
-    const notify = useNotify();
 
     const matching = useMemo(() => matchingSectionOf(facts), [facts]);
     const connected = useMemo(() => connectedOutsideOf(facts), [facts]);
-
-    const prev_status = useRef<{ was_exact: boolean; section_count: number; chosen_entities: ReadonlySet<number> } | null>(null);
-    useEffect(() => {
-        if (facts.read_state !== 'current') return;
-        const prev = prev_status.current;
-        const is_exact = facts.chosen !== null && matching !== null;
-        const is_partial = facts.chosen !== null && matching === null;
-        const overlaps_prev = prev !== null && facts.chosen !== null && facts.chosen.entities.some(n => prev.chosen_entities.has(n));
-        if (prev !== null && prev.was_exact && is_partial && overlaps_prev) {
-            const reason = facts.sections.length < prev.section_count
-                ? 'Sections joined.'
-                : facts.sections.length > prev.section_count
-                    ? 'The chosen section split.'
-                    : 'The chosen section changed.';
-            notify({ severity: 'info', text: `${reason} Choose a section to clock or the whole build.` });
-        }
-        prev_status.current = {
-            was_exact: is_exact,
-            section_count: facts.sections.length,
-            chosen_entities: new Set(facts.chosen?.entities ?? []),
-        };
-    }, [facts.read_state, facts.chosen, facts.sections.length, matching, notify]);
 
     if (facts.sections.length < 2 && facts.chosen === null) return null;
 
@@ -72,6 +49,7 @@ export function SectionChooser() {
 
     const handleChange = (next: Choice) => {
         if (next === 'partial') return;
+        markUserSectionChange();
         if (next === 'whole') {
             editor.edit(chooseSectionEdit(null));
             return;
@@ -89,7 +67,10 @@ export function SectionChooser() {
         </Typography>}
         {view !== 'diagram' && connected.length > 0 && <Box>
             <Button size="small" color="inherit" variant="outlined" data-add-connected="" sx={{ textTransform: 'none' }}
-                onClick={() => editor.edit(addToSectionEdit(facts, connected))}>
+                onClick={() => {
+                    markUserSectionChange();
+                    editor.edit(addToSectionEdit(facts, connected));
+                }}>
                 Add {countOf(connected.length, 'connected entity', 'connected entities')}
             </Button>
         </Box>}

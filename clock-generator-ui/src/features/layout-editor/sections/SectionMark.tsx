@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { useBuildEditor } from '../editorPart';
 import type { EditorEntity } from '../model/entities';
-import { addToSectionEdit, sectionIndexOf } from './sectionState';
+import { addToSectionEdit, markUserSectionChange, sectionIndexOf } from './sectionState';
 
 const BADGE_SX = {
     px: 0.75, py: 0.125, borderRadius: 1, fontSize: 12, fontWeight: 600,
@@ -32,7 +32,10 @@ export function OutsideSectionNote({ entity }: { entity: EditorEntity }) {
         {info.section_index !== null && <Typography variant="body2" color="textSecondary" sx={{ fontWeight: 600 }}>Section {info.section_index}</Typography>}
         {info.left_out && <Typography variant="body2" color="textSecondary">Left out of the chosen section.</Typography>}
         {info.can_add && view !== 'diagram' && <Button size="small" color="inherit" variant="outlined" data-add-to-section="" sx={{ textTransform: 'none' }}
-            onClick={() => editor.edit(addToSectionEdit(facts, [entity.entity_number]))}>
+            onClick={() => {
+                markUserSectionChange();
+                editor.edit(addToSectionEdit(facts, [entity.entity_number]));
+            }}>
             Add to section
         </Button>}
     </Box>;
