@@ -3,16 +3,87 @@
 import { qualifiesAtOutputWait } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, tightenSelectedTaskOf, type PrescreenedTightening, type TightenSelectedInput } from "../../generate/tighten-selected-task";
 import type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
-import { costKey } from "../rank";
+import { combineWithModel, costKey } from "../rank";
+import type { PreferenceModel } from "../models/ordinary";
+import type { ClockRanking } from "../verification/eligibility";
 import { selectableAsStable } from "../verification/eligibility";
 import { shippedOf, type NeighbourOutcome } from "./neighbour-clocks";
-import type { Listing, Row, Run, State, Ticket } from "./planner";
+import type { Listing, Occurrence, Row, Run, Scope, State, Ticket } from "./planner";
 import { followChange, rowsOf, type CheckChange } from "./selected-check";
 
 export const DISPLACED_CLOCK_MAKER = "displaced-clock";
 export const DISPLACED_CLOCK_LABEL = "Tighten enable windows of the best clock before Coordinated Sources";
 export const PRE_TIGHTEN_MAKER = "pre-tighten";
 export const PRE_TIGHTEN_LABEL = "Shorten enable windows before Coordinated Sources";
+export const HELD_CLOCK_MAKER = "held-clock";
+
+/** Checked clock carried from a completed pass into a deeper search so the recommendation never worsens. */
+export interface HeldClockInput {
+    run: Run;
+    source_task?: string;
+    /** True when the clock came from a post-search step that `improve` omits (pre-tighten, tighten, neighbours, displaced). */
+    modified?: boolean;
+}
+
+/** Task runs without the carried held clock so gates, composition and deduplication still see only this pass's tasks. */
+export function taskRunsOf(s: Pick<State, "runs" | "held_slot">): (Run | null)[] {
+    return s.held_slot === undefined ? s.runs : s.runs.map((run, slot) => slot === s.held_slot ? null : run);
+}
+
+/** True when the carried held clock should appear in the listing. */
+export function heldIsActive(s: Pick<State, "runs" | "held_slot" | "held_modified" | "pending" | "queue">,
+    at_check_or_end: boolean, model: PreferenceModel, rankOf: (row: Row) => ClockRanking): boolean {
+    if (s.held_slot === undefined || s.pending.some(t => t.slot === 0)) return false;
+    const held_row = s.runs[s.held_slot]?.alternatives[0];
+    if (held_row === undefined) return false;
+    if (s.held_modified) return true;
+    if (!at_check_or_end || s.pending.some(t => t.finished === undefined) || s.queue.length > 0) return false;
+    const best_task = combineWithModel(model, taskRunsOf(s), rankOf);
+    const incumbent = best_task.alternatives[best_task.selected_index];
+    if (incumbent === undefined) return true;
+    return combineWithModel(model, [incumbent, held_row].map((it, i) => ({ signature: String(i), alternatives: [it] })), rankOf).selected_index === 1;
+}
+
+/** True when `row` in `slot` is an untightened or equal duplicate of the checked held clock from the same source task. */
+function supersededByHeld(s: Pick<State, "runs" | "names" | "held_slot" | "held_source_task">, slot: number, row: Row,
+    model: PreferenceModel, rankingOf: (row: Row) => ClockRanking): boolean {
+    if (s.held_slot === undefined || slot === s.held_slot || s.held_source_task === undefined || s.names[slot] !== s.held_source_task) return false;
+    const held_row = s.runs[s.held_slot]?.alternatives[0];
+    if (held_row === undefined || held_row.id !== row.id) return false;
+    return combineWithModel(model, [held_row, row].map((it, i) => ({ signature: String(i), alternatives: [it] })), rankingOf).selected_index === 0;
+}
+
+/** Wraps each row of a slot's run with its listing occurrence while omitting rows superseded by the carried held clock. */
+export function wrapRunForListing(s: Pick<State, "runs" | "names" | "held_slot" | "held_source_task">, scope: Scope,
+    run: Run, slot: number, rows: Map<Row, Occurrence>, model: PreferenceModel, rankOf: (row: Row) => ClockRanking,
+    held_active: boolean): Run {
+    let offset = 0;
+    const tag = (row: Row, ordinal: number, path: string[], off: number) => {
+        const copy = { ...row };
+        rows.set(copy, { ...scope, slot, task: s.names[slot],
+            origin: row.origin, lineage: [JSON.stringify(path), ...row.lineage], proof: row.proof, ordinal, offset: off });
+        return copy;
+    };
+    const visit = (node: Run, path: string[]): Run => {
+        const kept: number[] = [];
+        const alternatives: Row[] = [];
+        node.alternatives.forEach((row, i) => {
+            const off = offset++;
+            if (held_active && supersededByHeld(s, slot, row, model, rankOf)) return;
+            kept.push(i);
+            alternatives.push(tag(row, i, path, off));
+        });
+        const merged_entries = Object.entries(node.merged_windows ?? {}).flatMap(([i, row]) => {
+            const off = offset++;
+            const index = kept.indexOf(Number(i));
+            return index >= 0 ? [[String(index), tag(row, Number(i), [...path, "merge"], off)] as const] : [];
+        });
+        return { signature: node.signature, alternatives,
+            ...(merged_entries.length > 0 && { merged_windows: Object.fromEntries(merged_entries) }),
+            also: node.also?.map((child, i) => visit(child, [...path, String(i)])) };
+    };
+    return visit(run, []);
+}
 
 /** A clock as the runs hold it: `offset` counts the clocks of its slot's run (`rowsOf`) */
 export interface ClockPlace {

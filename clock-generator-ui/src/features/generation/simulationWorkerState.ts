@@ -5,7 +5,7 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, routerRowOf, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
@@ -207,6 +207,51 @@ export interface DeeperSearchSource {
     passes: Map<PlanWait, KeptPass>;
 }
 
+/** Checked recommendation kept from a completed default run so a deeper search never ends worse. */
+export interface HeldClock {
+    config_key: string;
+    data_revision: string;
+    wait: PlanWait;
+    planner: NonNullable<OrdinaryState['request']['held']>;
+    view: ClockAlternativeRunView;
+}
+
+export function heldConfigKey(config: Config): string {
+    if (!config.overrides || !('search_for_fewer_wake_ups' in config.overrides)) return canonicalVerificationJson(config);
+    const rest = { ...config.overrides };
+    delete rest.search_for_fewer_wake_ups;
+    return canonicalVerificationJson({ ...config, ...(Object.keys(rest).length > 0 ? { overrides: rest } : { overrides: undefined }) });
+}
+
+export function captureHeldClock(generation: Generation): HeldClock | undefined {
+    const result = generation.search?.result;
+    if (generation.searched_deeper || generation.finding || !result || result.display === null) return undefined;
+    const occ = result.occurrences[result.display];
+    const source_run = generation.runs[occ.slot];
+    const view_clock = proofClocksOf(source_run)[occ.offset];
+    if (!source_run || !view_clock) return undefined;
+    const signature = `held:${deeperVerificationSignature(source_run.signature)}`;
+    const planner_row = { ...result.alternatives[result.display] };
+    delete planner_row.finished;
+    delete planner_row.confirmation_cut;
+    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: undefined };
+    const modified = (generation.untightened !== undefined && generation.runs[occ.slot] !== generation.untightened[occ.slot])
+        || (generation.search?.changes ?? []).some(change =>
+            (change.kind === 'pre_tighten' || change.kind === 'neighbour' || change.kind === 'displaced') && change.slot === occ.slot);
+    return {
+        config_key: heldConfigKey(generation.original),
+        data_revision: generation.data_revision,
+        wait: generation.plan_wait,
+        planner: { run: { signature, alternatives: [planner_row] }, source_task: occ.task, modified },
+        view: { signature, alternatives: [clean_view] },
+    };
+}
+
+export function taskRunsViewOf(generation: Generation): (ClockAlternativeRunView | null)[] {
+    const held = generation.search?.held_slot;
+    return held === undefined ? generation.runs : generation.runs.map((run, index) => index === held ? null : run);
+}
+
 /** The priced proof a finished generation asked for, with the selected clock it belongs to */
 export interface FinishedProof {
     worker: Worker;
@@ -255,6 +300,8 @@ export interface Generation {
     capture?: DeeperSearchSource;
     /** A completed default generation for the same form, available for this one-run deeper search. */
     resume?: DeeperSearchSource;
+    /** Checked recommendation from a completed default generation for the same build, carried into a deeper search. */
+    held?: HeldClock;
     plan_wait: PlanWait;
     plan_listing: PlanListing;
     reused_pass?: KeptPass;
@@ -362,7 +409,6 @@ export function takeCounts(generation: Generation, worker: Worker): CoreTaskCoun
 /** The labels of the searches a generation did not run; a fallback or deferred lower swing count that was not needed is not one of them */
 export const skippedSearchesOf = (generation: Generation): string[] => [
     ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.copies_layer && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
-    ...(generation.composition_deferred ? [routerRowOf('coordinated_sources').name] : []),
     ...(generation.region_deferred ? [REGION_LAYER_LABEL] : []),
 ];
 
@@ -471,11 +517,13 @@ function browserInput(g: Generation, record: Admission): BrowserInput {
 }
 
 function prepareSearch(generation: Generation, response: PlannedResponse, reused: boolean): OrdinaryState {
+    const held = generation.held && generation.held.wait === generation.plan_wait ? generation.held.planner : undefined;
     const pass = {
         tasks: generation.without_last_step ? response.tasks.filter(task => !task.runs_last) : response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
         primary_signature: response.primarySignature ?? undefined, reused_plan: reused,
         witness: taktWitnessTaskOf(generation.config, []) ?? undefined,
         output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,
+        ...(held !== undefined && { held }),
     };
     // continuePass marks only the predecessor status. Keep that write local until commit.
     if (generation.search) {
@@ -513,14 +561,16 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     });
     generation.tasks = tasks;
     generation.smaller_time_study_slot = generation.search.smaller;
-    generation.runs = [null, ...tasks.map(() => null), null];
+    const held_slot = generation.search.held_slot;
+    const held_view = held_slot !== undefined && generation.held && generation.held.wait === generation.plan_wait ? generation.held.view : null;
+    generation.runs = generation.search.names.map((_, index) => index === held_slot ? held_view : null);
     generation.untightened = undefined;
     generation.neighbours = undefined;
     generation.displaced = undefined;
     generation.pre_tightened = undefined;
     generation.followed_changes = 0;
     generation.composition_parts = [];
-    generation.not_made = [[], ...tasks.map(() => []), []];
+    generation.not_made = generation.search.names.map(() => []);
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.primary_pending = true;
 }

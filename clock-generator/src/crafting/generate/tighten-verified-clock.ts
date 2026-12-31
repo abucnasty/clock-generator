@@ -93,7 +93,8 @@ interface ScreenedPass {
     /** Every clock that `confirm` gives has a proven long run */
     needs_proven_long_run: boolean;
     /** Confirms the clocks in order, fewest wake-ups first, and gives the first that `accept` takes */
-    confirm: (accept: TightenVerifiedClockInput["accept"], fewer_wake_ups_than?: number) => ConfirmedClock | null;
+    confirm: (accept: TightenVerifiedClockInput["accept"], fewer_wake_ups_than?: number,
+        mayStartLaterPass?: (windows: SerializableClockWindows) => boolean) => ConfirmedClock | null;
 }
 
 
@@ -358,9 +359,13 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
 
     const usesSliceThree = (windows: SerializableClockWindows): boolean => inherits_slice_three
         || Object.values(windows).some(ranges => ranges.some(range => slice_three.has(range)));
-    const confirm = (accept: TightenVerifiedClockInput["accept"], fewer_wake_ups_than = selected.fewer_wake_ups_than): ConfirmedClock | null => {
+    const confirm = (
+        accept: TightenVerifiedClockInput["accept"],
+        fewer_wake_ups_than = selected.fewer_wake_ups_than,
+        mayStartLaterPass?: (windows: SerializableClockWindows) => boolean,
+    ): ConfirmedClock | null => {
         for (const windows of checkpoints) {
-            if (fewer_wake_ups_than !== undefined && keeps_best_run
+            if (fewer_wake_ups_than !== undefined && keeps_best_run && !mayStartLaterPass?.(windows)
                 && minCostFor(windows, fewer_wake_ups_than) >= fewer_wake_ups_than) continue;
             const taken = confirmOne(windows, screened_runs.get(windows), baseline_cost, needs_proven_long_run,
                 capture.check.counters, accept !== undefined && usesSliceThree(windows), keep, accept);
@@ -497,7 +502,8 @@ function screenBranch(input: Omit<TightenVerifiedClockInput, "recorded" | "origi
     return {
         confirm: <T>(acceptOf: AcceptTightening<T>, nextOf: (accepted: T) => TightenSelectedInput | undefined,
             fewer_wake_ups_than: number | undefined): { value: T; wake_ups?: number } | null => {
-            const take = (pass: ScreenedPass, from: TightenSelectedInput, counted_before = pass.counted_before) => {
+            const take = (pass: ScreenedPass, from: TightenSelectedInput, counted_before = pass.counted_before,
+                mayStartLaterPass?: (windows: SerializableClockWindows) => boolean) => {
                 let found: { value: T; wake_ups?: number; confirmed?: RecordedCapture; uses_slice_three: boolean } | undefined;
                 const taken = pass.confirm((result, confirmed, _counted, uses_slice_three, skip_merge) => {
                     const value = acceptOf(result, from, counted_before, uses_slice_three, skip_merge);
@@ -505,7 +511,7 @@ function screenBranch(input: Omit<TightenVerifiedClockInput, "recorded" | "origi
                     if (skip_merge) return true;
                     found = { value, wake_ups: confirmed?.check.wake_ups?.wake_ups_per_minute, confirmed, uses_slice_three };
                     return true;
-                }, fewer_wake_ups_than);
+                }, fewer_wake_ups_than, mayStartLaterPass);
                 return taken === null || found === undefined ? null : { ...found, windows: taken.windows };
             };
             const canWin = (pass: ScreenedPass) => fewer_wake_ups_than === undefined || pass.fewestFor(fewer_wake_ups_than) < fewer_wake_ups_than;
@@ -514,7 +520,8 @@ function screenBranch(input: Omit<TightenVerifiedClockInput, "recorded" | "origi
                 const last = second && orNoRoute(() => take(second, { ...selected, wake_ups }, first.counted_before));
                 if (last !== null) return { value: last.value, wake_ups: last.wake_ups };
             } else if (keeps_best_run && !canWin(first)) return null;
-            const taken = take(first, selected);
+            // In the first pass, skip a checkpoint above the limit only where no later pass can start from it (the cheapest already ran `second`).
+            const taken = take(first, selected, first.counted_before, windows => windows !== best?.windows);
             if (taken === null) return null;
             const accepted = { value: taken.value, wake_ups: taken.wake_ups };
             if (taken.confirmed === undefined || taken.windows === best?.windows) return accepted;
@@ -554,10 +561,11 @@ function confirmPrescreened<T>(input: Omit<TightenVerifiedClockInput, "recorded"
         if (branch === undefined) return null;
         const { first, second } = branch;
         const canWin = (pass: PrescreenedPassData) => target === undefined || pass.checkpoints.some(it => it.min_cost < target);
-        const takeData = (pass: PrescreenedPassData, from: TightenSelectedInput, counted_before = pass.counted_before) => {
+        const takeData = (pass: PrescreenedPassData, from: TightenSelectedInput, counted_before = pass.counted_before,
+            mayStartLaterPass?: (windows: SerializableClockWindows) => boolean) => {
             const baseline_cost = costKey({ wake_ups_per_minute: from.wake_ups });
             for (const item of pass.checkpoints) {
-                if (target !== undefined && item.min_cost >= target) continue;
+                if (target !== undefined && !mayStartLaterPass?.(item.windows) && item.min_cost >= target) continue;
                 let found: { value: T; wake_ups?: number; confirmed?: RecordedCapture; uses_slice_three: boolean } | undefined;
                 const taken = ctx.confirmOne(item.windows, undefined, baseline_cost, pass.needs_proven_long_run,
                     counted_before, item.uses_slice_three, ordinaryTightening,
@@ -572,12 +580,14 @@ function confirmPrescreened<T>(input: Omit<TightenVerifiedClockInput, "recorded"
             }
             return null;
         };
+        const best_json = first.best_windows === undefined ? undefined : JSON.stringify(first.best_windows);
         if (first.best_windows !== undefined && (first.best_wake_ups ?? 0) > 0) {
             if (!canWin(first) && (second === undefined || !canWin(second))) return null;
             const last = second && orNoRoute(() => takeData(second, { ...selected, wake_ups: first.best_wake_ups! }, first.counted_before));
             if (last !== null && last !== undefined) return { value: last.value, wake_ups: last.wake_ups };
         } else if (!canWin(first)) return null;
-        const taken = takeData(first, selected);
+        const taken = takeData(first, selected, first.counted_before,
+            windows => best_json === undefined || JSON.stringify(windows) !== best_json);
         if (taken === null) return null;
         const accepted = { value: taken.value, wake_ups: taken.wake_ups };
         if (taken.confirmed === undefined || (first.best_windows !== undefined && JSON.stringify(taken.windows) === JSON.stringify(first.best_windows))) return accepted;

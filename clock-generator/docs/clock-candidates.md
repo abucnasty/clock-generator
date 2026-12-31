@@ -93,11 +93,14 @@ clock, the entry in `not_made` is that of the recommended clock's period.
 
 Before Coordinated Sources runs, the generator shortens the enable windows of the best stable clock made so far (or checks it
 over a longer run if it already has no wakeups). If that checked clock is in the top tier and has 0 wakeups, Coordinated Sources
-is left out as a skipped search, by the same rule as the other searches (`noSearchCanBeat` in `src/crafting/search/rank.ts`):
+is left out by the same rule as the other searches (`noSearchCanBeat` in `src/crafting/search/rank.ts`):
 composition cannot have fewer wakeups or a better tier, though it could still tie at 0 wakeups and win on signals, recovery or a
-later key, or add another clock to the list. Turning on `overrides.search_for_fewer_wake_ups` (or pressing **Search deeper** on
-the page) runs Coordinated Sources again. If the 0-wakeup clock fails its longer run, Coordinated Sources runs as normal. If the
-clock does not reach 0 wakeups, its screened candidates are kept so a later tightening or displaced step does not screen it again.
+later key, or add another clock to the list. Because no clock can have fewer than 0 wakeups, putting Coordinated Sources off for
+this reason alone does not offer **Search deeper** on the page or suggest `overrides.search_for_fewer_wake_ups` in the log. Turning
+on `overrides.search_for_fewer_wake_ups` (or running **Search deeper** when another deferred search offers it) still runs Coordinated
+Sources and keeps the checked clock in the list so the recommendation never worsens. If the 0-wakeup clock fails its longer run,
+Coordinated Sources runs as normal. If the clock does not reach 0 wakeups, its screened candidates are kept so a later tightening
+or displaced step does not screen it again.
 
 ### After the enable windows are shortened
 

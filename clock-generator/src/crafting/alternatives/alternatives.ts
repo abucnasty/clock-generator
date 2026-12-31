@@ -600,9 +600,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
 
     const omission = (id: string) => state.omissions.find(o => o.id === id);
     if (omission(COORDINATED_SOURCES_MAKER)?.reason === "zero-wakeups") {
-        skipped_searches.push(COORDINATED_SOURCES_LABEL);
-        logger.log(`Not searched (${COORDINATED_SOURCES_LABEL}): a checked stable clock already has no wakeups. `
-            + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
+        logger.log(`Not searched (${COORDINATED_SOURCES_LABEL}): a checked stable clock already has no wakeups.`);
     }
 
     const so_far = listWithModel(model, runs, it => it.ranking);

@@ -353,6 +353,61 @@ describe("pre-composition shortening and zero-wakeup composition skip", () => {
         reply(s, NEIGHBOURS, null, { neighbours: [] });
         expect(s.pending).toMatchObject([{ id: STEP, input: { prescreened } }]);
     });
+
+    it("keeps a carried held clock in improve while still running Coordinated Sources, and falls back to held if a better clock fails its check", () => {
+        const held_row = row("other", 0, { finished: undefined, ranking: { ...row("other", 0).ranking, signals_per_minute: 50 } });
+        const deeper_request: Request = {
+            ...request,
+            host: "browser",
+            deeper: true,
+            held: { run: run("held", held_row), source_task: "primary" },
+        };
+        const s = open(deeper_request);
+        expect(s.request.stage).toBe("improve");
+        reply(s, "primary", run("p", row("other", 30)));
+        expect(pending(s)).toEqual([COMPOSITION]);
+        // Coordinated Sources finds a strictly better 0-wakeup clock (fewer signals), which fails its longer check.
+        const better = row("sources", 0, { ranking: { ...row("sources", 0).ranking, signals_per_minute: 30 } });
+        reply(s, COMPOSITION, run("c", better));
+        expect(pending(s)).toEqual(["check-selected"]);
+        check(s, short);
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toEqual(["other", 0]);
+        expect(s.result?.alternatives.map(it => it.id)).toEqual(["sources", "other"]);
+    });
+
+    it("prefers a strictly better checked clock over held in improve", () => {
+        const held_row = row("other", 0, { finished: undefined, ranking: { ...row("other", 0).ranking, signals_per_minute: 50 } });
+        const deeper_request: Request = {
+            ...request,
+            host: "browser",
+            deeper: true,
+            held: { run: run("held", held_row), source_task: "primary" },
+        };
+        const s = open(deeper_request);
+        reply(s, "primary", run("p", row("other", 30)));
+        const better = row("sources", 0, { ranking: { ...row("sources", 0).ranking, signals_per_minute: 30 } });
+        reply(s, COMPOSITION, run("c", better));
+        check(s, holds);
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toEqual(["sources", 0]);
+    });
+
+    it("still keeps a carried held clock when primary makes no clock", () => {
+        const held_row = row("swings", 0, { finished: undefined });
+        const s = open({
+            ...request,
+            host: "browser",
+            deeper: true,
+            tasks: [task("swings-1"), task(COMPOSITION, { coordinated_sources: true })],
+            held: { run: run("held", held_row), source_task: "swings-1", modified: true },
+        });
+        reply(s, "primary", null);
+        reply(s, "swings-1", run("sw", row("swings", 30)));
+        reply(s, COMPOSITION, run("c", row("sources", 15)));
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toEqual(["swings", 0]);
+    });
 });
 
 it("puts a host's own clock where the planner put its row", () => {

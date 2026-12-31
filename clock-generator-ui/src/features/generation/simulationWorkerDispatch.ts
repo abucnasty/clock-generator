@@ -6,8 +6,8 @@ import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } f
 import { recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
+import { captureHeldClock, reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import type { DeeperSearchSource, FinishedProof, Generation, HeldClock, ResultsView } from './simulationWorkerState';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export interface DispatchDeps {
@@ -15,6 +15,7 @@ export interface DispatchDeps {
     results_view_ref: MutableRefObject<ResultsView>;
     generation_ref: MutableRefObject<Generation | null>;
     deeper_source_ref: MutableRefObject<DeeperSearchSource | undefined>;
+    held_clock_ref: MutableRefObject<HeldClock | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
     workers_ref: MutableRefObject<Worker[]>;
@@ -49,7 +50,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
-        results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, generation_ref, deeper_source_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
@@ -208,7 +209,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
             ...(input.find_context && { findContext: input.find_context }),
-            ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
+            ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(taskRunsViewOf(generation).map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
@@ -226,7 +227,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const deferred = generation.finding ? search.omissions
         .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
-    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
+    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 || generation.composition_deferred ? generation.capture : undefined;
+    if (!generation.searched_deeper && !generation.finding) held_clock_ref.current = captureHeldClock(generation);
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {

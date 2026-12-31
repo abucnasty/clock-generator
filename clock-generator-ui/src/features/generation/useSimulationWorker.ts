@@ -19,8 +19,8 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
+import { heldConfigKey, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import type { DeeperSearchSource, FinishedProof, Generation, HeldClock, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
@@ -68,6 +68,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const generation_ref = useRef<Generation | null>(null);
     const data_ref = useRef<string>('');
     const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
+    const held_clock_ref = useRef<HeldClock | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
     const finished_proof_ref = useRef<FinishedProof | null>(null);
@@ -305,6 +306,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setShown(null);
         user_selection_ref.current = null;
         deeper_source_ref.current = undefined;
+        held_clock_ref.current = undefined;
         setError(message);
         setErrorRecovery(recovery ?? null);
         progress_store.set(null);
@@ -315,7 +317,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     // Dispatch and replies share one set of run refs and publishers; replies also read the check and log setters.
     const generation_deps = useMemo<ResponseDeps>(() => ({
         endRunWithError,
-        results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, generation_ref, deeper_source_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
         run_id_ref, shown_ref, pending_checks, setValidation, setError, setErrorRecovery, setLogs,
@@ -468,6 +470,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         if (retiring) {
             generation_ref.current = null;
             deeper_source_ref.current = undefined;
+            held_clock_ref.current = undefined;
             withdrawFindPreviews(retiring, 'replaced');
             retiring.attempt?.stop('edit');
             replace(busyWorkersOf(workers_ref.current, retiring));
@@ -496,6 +499,11 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             && source.data_revision === data_ref.current && JSON.stringify(source.original) === JSON.stringify(original)
             && source.generated_for === results_view_ref.current.generated_for ? source : undefined;
         if (resume === undefined) deeper_source_ref.current = undefined;
+        const saved_held = held_clock_ref.current;
+        const held = !retiring && run.searched_deeper && saved_held !== undefined
+            && saved_held.data_revision === data_ref.current
+            && saved_held.config_key === heldConfigKey(original) ? saved_held : undefined;
+        if (!run.searched_deeper) held_clock_ref.current = undefined;
         restore_token_ref.current = null;
         // the build is accepted: an Undo of a replace is not offered any more, so what it set aside goes
         dropped_ref.current = null;
@@ -517,7 +525,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
             capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
-            resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
+            resume, held, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
@@ -570,6 +578,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
+        held_clock_ref.current = undefined;
         restore_token_ref.current = null;
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
         const check = pending_checks.current;
