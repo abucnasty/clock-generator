@@ -6,7 +6,7 @@ import type { EditorPart } from '../editorPart';
 
 /** Drawing belts, whose tools are entries of Add entity (`placing/palette.ts`), and what is done with a whole belt */
 export const belt_tools: EditorPart = {
-    bar_controls: [{ key: 'belt-line', content: LineButtons }],
+    picture_buttons: [{ key: 'belt-line', content: LineButtons }],
     overlays: [{ key: 'belt-news', content: BeltNews }],
     keys: [{ key: 'r', shift: true, run: turnBeltBack }],
     editStep: withBeltNews,

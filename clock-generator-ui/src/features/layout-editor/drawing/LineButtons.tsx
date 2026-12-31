@@ -1,16 +1,27 @@
+import type { ReactNode } from 'react';
 import { Button } from '@mui/material';
-import { removeBeltLine, setBeltLine } from 'clock-generator/light';
-import { useBuildEditor } from '../editorPart';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
+import SwapHoriz from '@mui/icons-material/SwapHoriz';
+import { removeBeltLine, setBeltLine, type LayoutEdit } from 'clock-generator/light';
+import { useEditor } from '../editorPart';
 
-const BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, minWidth: 0, whiteSpace: 'nowrap', textTransform: 'none' } as const;
+/** A picture narrower than this has no room for the words beside the buttons of the camera */
+const NARROW_PX = 800;
 
 /** What can be done with a whole belt, while one or more of its tiles are all that is selected */
 export function LineButtons() {
-    const { view, selected, tool, edit } = useBuildEditor();
+    const { view, selected, tool, edit, picture_size } = useEditor();
     if (view === 'diagram' || tool !== null || selected?.kind !== 'belt') return null;
-    const { entity_number } = selected;
+    const narrow = picture_size.width < NARROW_PX;
+    const button = (label: string, icon: ReactNode, made: LayoutEdit) => (
+        <Button size="small" color="inherit" startIcon={narrow ? undefined : icon} aria-label={label} title={label} onClick={() => edit(made)}
+            sx={{ order: 1, minWidth: 0, px: 1.25, minHeight: 34, textTransform: 'none', whiteSpace: 'nowrap' }}>
+            {narrow ? icon : label}
+        </Button>
+    );
+    // after the buttons of the camera, which stay where they are
     return <>
-        <Button size="small" color="inherit" sx={BUTTON} onClick={() => edit(setBeltLine(entity_number, { reverse: true }))}>Reverse belt</Button>
-        <Button size="small" color="inherit" sx={BUTTON} onClick={() => edit(removeBeltLine(entity_number))}>Remove belt</Button>
+        {button('Reverse belt', <SwapHoriz />, setBeltLine(selected.entity_number, { reverse: true }))}
+        {button('Remove belt', <DeleteOutline />, removeBeltLine(selected.entity_number))}
     </>;
 }
