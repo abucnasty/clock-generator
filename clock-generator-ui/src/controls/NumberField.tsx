@@ -46,7 +46,7 @@ interface NumberFieldProps extends BaseNumberField.Root.Props {
         /** The parsed value for a draft that uses its own grammar. */
         value?: number | null;
         onChange: (text: string) => void;
-        onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
+        onBlur?: () => void;
     };
     /** Keep fractional quantities visible and report them without writing them to the model. */
     whole?: boolean;
@@ -206,7 +206,7 @@ export function NumberField({
                             value={shown}
                             onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
                                 // the base handler reads the full text, so it runs before the shown text is rounded again
-                                if (draft) draft.onBlur?.(e);
+                                if (draft) draft.onBlur?.();
                                 else if (rejected_text === undefined) props.onBlur?.(e);
                                 setFocused(false);
                             }}

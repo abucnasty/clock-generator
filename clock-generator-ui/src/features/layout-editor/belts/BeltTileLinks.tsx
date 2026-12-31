@@ -76,10 +76,9 @@ export function BeltConflictBanner({ field, values, question }: {
 }
 
 /** Shared override caption + Reset link for belt and lane overrides. */
-export function BeltOverrideFooter({ status_id, calc_text, action_key, onReset }: {
+export function BeltOverrideFooter({ status_id, calc_text, onReset }: {
     status_id: string;
     calc_text: string | null;
-    action_key?: string;
     onReset: () => void;
 }) {
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline' }}>
@@ -87,7 +86,6 @@ export function BeltOverrideFooter({ status_id, calc_text, action_key, onReset }
             Override{calc_text !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calc_text}</Box>}
         </Typography>
         <Link component="button" type="button" variant="caption"
-            data-field-action={action_key}
             sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
             onClick={onReset}>
             {calc_text === null ? 'Reset' : `Reset to ${calc_text}`}
@@ -96,9 +94,8 @@ export function BeltOverrideFooter({ status_id, calc_text, action_key, onReset }
 }
 
 /** Shared Clear link for plain belt settings. */
-export function BeltClearLink({ disabled, action_key, onClear }: { disabled: boolean; action_key?: string; onClear: () => void }) {
+export function BeltClearLink({ disabled, onClear }: { disabled: boolean; onClear: () => void }) {
     return <Link component="button" type="button" variant="caption" disabled={disabled}
-        data-field-action={action_key}
         sx={{ fontWeight: 600 }}
         onClick={onClear}>
         Clear
@@ -106,14 +103,13 @@ export function BeltClearLink({ disabled, action_key, onClear }: { disabled: boo
 }
 
 /** Card for a belt or lane statement flagged as unused by `facts.unused`. */
-export function UnusedBeltCard({ field, label, reason, tiles, selected_tile, disabled, action_key, onRemove }: {
+export function UnusedBeltCard({ field, label, reason, tiles, selected_tile, disabled, onRemove }: {
     field: string;
     label: string;
     reason: string;
     tiles?: readonly number[];
     selected_tile?: number;
     disabled: boolean;
-    action_key?: string;
     onRemove: () => void;
 }) {
     return <Box data-unused-field={field} sx={{
@@ -126,7 +122,6 @@ export function UnusedBeltCard({ field, label, reason, tiles, selected_tile, dis
             {tiles !== undefined && tiles.length > 0 && <HeldByTiles tiles={tiles} selected_tile={selected_tile} />}
         </Box>
         <Button size="small" color="inherit" variant="outlined" disabled={disabled}
-            data-field-action={action_key}
             onClick={onRemove}
             sx={{ textTransform: 'none', flexShrink: 0 }}>
             Remove

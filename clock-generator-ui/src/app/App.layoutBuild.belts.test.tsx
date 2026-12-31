@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
 import { isBlockingQuestion, itemRef, placeEntities, removeEntities, setBeltAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
@@ -773,7 +774,8 @@ it('disables a tier that breaks another line underground pair and refreshes imme
     expect(document.querySelector('[data-disabled-tier-reasons]')?.textContent ?? '').not.toMatch(/#1/);
 });
 
-it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo step back to 12', async () => {
+it('saves typing before Reset or Clear as two Undo steps and saves on real Tab with reload', async () => {
+    const user = userEvent.setup();
     const build = makeBuild([
         at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
         at('stack-inserter', 0.5, 1.5, { direction: 0 }),
@@ -785,13 +787,15 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
     await openTab('Lanes');
     const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
 
-    // Supply rate: type 15 over 12, click Reset (real uncancelled mousedown -> focus -> mouseup -> click) -> 1 Undo returns straight to 12
+    // Supply rate: type 15 over 12, click Reset -> blur saves 15 (step 1), Reset clears (step 2)
     const supply = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
     const reset_supply = within(document.getElementById('layout-override-belt-lane-1-supply_rate') as HTMLElement).getByRole('button', { name: 'Reset' });
     await act(async () => { (supply as HTMLElement).focus(); fireEvent.change(supply, { target: { value: '15' } }); });
     await act(async () => {
         expect(fireEvent.mouseDown(reset_supply)).toBe(true);
         reset_supply.focus();
+    });
+    await act(async () => {
         fireEvent.mouseUp(reset_supply);
         fireEvent.click(reset_supply);
     });
@@ -799,15 +803,20 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
     expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBeUndefined();
     await act(async () => { now().undo(); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(15);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBe(12);
 
-    // Secondary setpoint: type 15 over 12, click Clear -> 1 Undo returns straight to 12
+    // Secondary setpoint: type 15 over 12, click Clear -> blur saves 15 (step 1), Clear removes (step 2)
     const sec = lane1().getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 1' });
     const clear_sec = lane1().getByRole('button', { name: 'Clear' });
     await act(async () => { (sec as HTMLElement).focus(); fireEvent.change(sec, { target: { value: '15' } }); });
     await act(async () => {
         expect(fireEvent.mouseDown(clear_sec)).toBe(true);
         clear_sec.focus();
+    });
+    await act(async () => {
         fireEvent.mouseUp(clear_sec);
         fireEvent.click(clear_sec);
     });
@@ -815,7 +824,30 @@ it('keeps typing 15 over 12 then clicking Reset, Clear, or Remove as one Undo st
     expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBeUndefined();
     await act(async () => { now().undo(); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBe(15);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect((savedEntity(1).lanes as Record<string, { secondary_setpoint?: number }>)['1']?.secondary_setpoint).toBe(12);
+
+    // Real userEvent.tab() from all three fields (natural browser order, nothing forced) saves and survives reload
+    for (const item of [
+        { label: 'Stack size, Belt 1, lane 1', field: 'stack_size', text: '3', expected: 3 },
+        { label: 'Supply rate /s, Belt 1, lane 1', field: 'supply_rate', text: '15', expected: 15 },
+        { label: 'Secondary setpoint /s, Belt 1, lane 1', field: 'secondary_setpoint', text: '15', expected: 15 },
+    ] as const) {
+        const input = lane1().getByRole('spinbutton', { name: item.label });
+        await user.click(input);
+        await user.clear(input);
+        await user.type(input, item.text);
+        await user.tab();
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        expect((savedEntity(1).lanes as Record<string, Record<string, unknown>>)['1']?.[item.field]).toBe(item.expected);
+    }
+    await reloadPage();
+    const after_reload = (savedEntity(1).lanes as Record<string, Record<string, unknown>>)['1'];
+    expect(after_reload?.stack_size).toBe(3);
+    expect(after_reload?.supply_rate).toBe(15);
+    expect(after_reload?.secondary_setpoint).toBe(15);
 });
 
 it('saves a valid typed draft before another field Reset/Clear/Remove and before its own holder link, and reloads', async () => {

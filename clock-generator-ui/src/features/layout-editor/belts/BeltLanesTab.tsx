@@ -31,7 +31,6 @@ import {
 } from './beltState';
 import { BeltClearLink, BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
 import { useBeltLaneFacts } from './useBeltLaneFacts';
-import { useBeltTypedField } from './useBeltTypedField';
 
 /** Stack size override field with draft text and validation error kept across tab switches. */
 function LaneStackSizeField({
@@ -95,14 +94,6 @@ function LaneStackSizeField({
         endStep();
     };
 
-    const { action_key, handleInputBlur } = useBeltTypedField({
-        entity_number: entity.entity_number,
-        lane,
-        field: 'stack_size',
-        dropDraft: () => setDraft(null),
-        commit,
-    });
-
     const calc_text = calculated === null ? null : String(calculated);
     const conflict = beltConflictFor(facts, belt, 'stack_size', lane);
 
@@ -115,7 +106,6 @@ function LaneStackSizeField({
                 tiles={values[0]?.tiles}
                 selected_tile={entity.entity_number}
                 disabled={disabled}
-                action_key={action_key}
                 onRemove={() => {
                     setDraft(null);
                     edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, undefined), joins);
@@ -143,7 +133,7 @@ function LaneStackSizeField({
                 text: shown_text,
                 value: numeric_value,
                 onChange: text => setDraft({ text, error: null }),
-                onBlur: handleInputBlur,
+                onBlur: commit,
             }}
         />
         {values.length > 1 && <BeltConflictBanner field="stack_size" values={values} question={conflict} />}
@@ -151,7 +141,6 @@ function LaneStackSizeField({
             <BeltOverrideFooter
                 status_id={status_id}
                 calc_text={calc_text}
-                action_key={action_key}
                 onReset={() => {
                     setDraft(null);
                     edit(beltFieldEdit(entity.entity_number, 'stack_size', lane, undefined), joins);
@@ -206,13 +195,6 @@ function LaneRateSettingField({
     }, [entity.entity_number, lane, field, base_key]);
     const [draft, setDraft] = useFieldDraftState(`belt:${field}:${belt.line}:${lane}`, base_key, stillValid);
 
-    const { action_key, shouldDropDraftOnBlur } = useBeltTypedField({
-        entity_number: entity.entity_number,
-        lane,
-        field,
-        dropDraft: () => setDraft(null),
-    });
-
     const calc_text = calculated === null ? null : formatBeltRate(calculated);
     const conflict = beltConflictFor(facts, belt, field, lane);
     const described_by = [is_override && is_set ? status_id : null, described_note_id ?? null].filter(Boolean).join(' ') || undefined;
@@ -226,7 +208,6 @@ function LaneRateSettingField({
                 tiles={values[0]?.tiles}
                 selected_tile={entity.entity_number}
                 disabled={disabled}
-                action_key={action_key}
                 onRemove={() => {
                     setDraft(null);
                     edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
@@ -251,7 +232,6 @@ function LaneRateSettingField({
             described_by={described_by}
             draft={draft}
             onDraftChange={setDraft}
-            shouldDropDraftOnBlur={shouldDropDraftOnBlur}
             onChange={next => {
                 if (next === undefined) {
                     if (is_set) edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
@@ -268,7 +248,6 @@ function LaneRateSettingField({
                     <BeltOverrideFooter
                         status_id={status_id}
                         calc_text={calc_text}
-                        action_key={action_key}
                         onReset={() => {
                             setDraft(null);
                             edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
@@ -280,7 +259,7 @@ function LaneRateSettingField({
             ) : (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1 }}>
                     <HeldByTiles tiles={values[0].tiles} selected_tile={entity.entity_number} />
-                    <BeltClearLink disabled={disabled} action_key={action_key} onClear={() => {
+                    <BeltClearLink disabled={disabled} onClear={() => {
                         setDraft(null);
                         edit(beltFieldEdit(entity.entity_number, field, lane, undefined), joins);
                         endStep();
