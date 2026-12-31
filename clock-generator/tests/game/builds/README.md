@@ -91,7 +91,7 @@ half a block's packs. The half block's pipe foundry has 5 beacons where the othe
 blueprint), and engine line 3 holds gears on the lane taken first where the config states steel (not confirmed); neither is in
 the config. Two cases in the scaffold recordings, each recorded twice on 2026-11-11 at Factorio 2.1.24:
 
-- **The generated clock** (Coordinated Sources, 1 output swing, 352 ticks): every full copy moved 256 packs and the partial copy 128
+- **The clock generated then** (Coordinated Sources, 1 output swing, 352 ticks; the build has [another clock](#the-clock-that-coordinated-sources-displaced) since): every full copy moved 256 packs and the partial copy 128
   in each of the periods checked, 704 in each row and 1,408 over the build.
 - **The clock it came with** (made by the generator of 0.28.1 for one side of the build): it opens the advanced circuit takers of
   every copy of a side together, and the dead-ended circuit lane refills too late for the third science machine of each side from
@@ -357,7 +357,7 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
 - Nine scaffold-recordings builds expect values that belong to one clock (agricultural science having the dips of its five copies
   after its staged start and no difference, agricultural science with backpressure on the belts the same (it is recorded from the
   staged start too), what each of the
-  nine copies of automation science moves, the moved inserters of chemical science with a shared foundry, what each of
+  nine copies of automation science moves, the output of chemical science with a shared foundry, what each of
   the 11 copies of electromagnetic science moves, what each row of military science with grenades moves, what the one copy of
   production science with a drill into the rail assembler moves, what each of the two copies of utility science with
   processing units and low density structures on one belt moves, and the output of iron bacteria cultivation):
@@ -1515,3 +1515,23 @@ It was recorded once on Factorio 2.1.24, uncached, from the backpressure start a
 The clock before (96, `b321abac`) took 3,889 and 3,792 ticks to recover. Its summary is in the history file of the family, and the `lds-240` rows of [the tables above](#the-clocks-that-a-wait-at-a-container-moved) are of that clock.
 
 What the recording does not show: the wakeups (nobody counted them in the game for this clock; the simulator has 75 a minute, and 225 for the clock before), a second run, another start or other losses.
+
+## The clock that Coordinated Sources displaced
+
+The generator now also shortens the enable windows of the clock that was best before Coordinated Sources ran. With that, chemical science with a shared foundry got another clock.
+It was recorded on Factorio 2.1.24, uncached, in four runs. All four hold.
+
+| Case | Clock (period) | Start | Steady state | Output | Ticks to recover after each release |
+| --- | --- | --- | ---: | --- | --- |
+| `chemical-science-240-shared-foundry`, `-backed-up` (two runs, equal summaries) | Time-Study Windows (352, `e1213a69`) | backpressure start | 7,120 | 2,560 of 2,560 in 10 periods before the losses, and again after them | 4,739, 4,739, 4,739 |
+| `chemical science with a shared foundry` in `scaffold-recordings.game.test.ts` | the same | warm-up | 7,120 | 256 of 256 in each of 11 periods | no losses |
+| the whole build of 5.5 copies in the same file | the same | warm-up | 7,120 | 1,408 of 1,408 in each of 11 periods, each full copy 256 and the partial copy 128 | no losses |
+
+The losses are a cut of sulfur, a blocked output and a cut of advanced circuits. The clock before (`e8b740d3`) took 4,278, 4,101 and 4,068 ticks to recover. Its summaries are in the history file of the family.
+
+**Wakeups a minute.** The game has 0, as the simulator: over the periods of the scaffold runs, and in the runs with losses over 10 periods before the first loss and 10 periods after the last one.
+On the whole build all 120 inserters are counted. While the build fills or gets back from a loss, inserters do wake: in each of the two runs with losses 16 a minute before the steady state, and 30 a minute from the first loss to the last recovery.
+
+The whole build of 5.5 copies had this clock before the change too.
+
+What the recordings do not show: losses on the whole build, another start or other losses.

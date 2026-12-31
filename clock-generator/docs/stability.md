@@ -211,7 +211,7 @@ An example: in a full copy, a machine has four takers. Each moves one hand in on
 - A machine of a partial copy is behind if it makes less than its share by more than one craft. Then the loss stands.
 - An output inserter of a partial copy is held to its own target, as in a full copy.
 
-One partial copy is recorded in the game: the chemical science build at 5.5 copies, with the Coordinated Sources clock of 352 ticks. Each full copy made 256 in every period and the partial copy made 128, its share of one half. The weighting by hands, for takers that do not move the same number of hands, comes from the model only.
+One partial copy is recorded in the game: the chemical science build at 5.5 copies, with a Coordinated Sources clock and with a Time-Study Windows clock, both of 352 ticks. With each of them, each full copy made 256 in every period and the partial copy made 128, its share of one half. The weighting by hands, for takers that do not move the same number of hands, comes from the model only.
 
 #### When the shared lanes cannot be checked
 
