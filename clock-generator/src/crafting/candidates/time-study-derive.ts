@@ -5,6 +5,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { EntityId } from "../../entities";
 import { InserterStatus } from "../../state";
 import { Logger } from "../../common/logger";
@@ -111,7 +112,7 @@ function minBusyTailTicks(
             status = sorted[next++].to_status;
         }
         if (status === InserterStatus.PICKUP) {
-            pickup[(((tick - CIRCUIT_LATENCY_TICKS) % period) + period) % period] = 1;
+            pickup[mod(tick - CIRCUIT_LATENCY_TICKS, period)] = 1;
         }
     }
 

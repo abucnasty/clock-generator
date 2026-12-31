@@ -1,4 +1,5 @@
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 
 /**
  * The machines of a build that cannot all draw from their sources together take turns: the grouped hands rule
@@ -67,7 +68,7 @@ export function placeByTurns(deciders: readonly (readonly string[])[], turns: re
 export function turnTicks(start: number, windows: readonly OpenRange[], window_cycle_ticks: number): { start: number; end: number } {
     let end = start;
     for (const window of windows) {
-        const opens = (((window.start_inclusive - start) % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
+        const opens = mod(window.start_inclusive - start, window_cycle_ticks);
         end = Math.max(end, start + opens + (window.end_inclusive - window.start_inclusive));
     }
     return { start, end: Math.min(end, start + window_cycle_ticks - 1) };

@@ -1,5 +1,6 @@
 // This step makes windows only by moving a window the clock already has, never from observed picks.
 import { Entity, EntityId, type Inserter } from "../../entities";
+import { mod } from "../../data-types/fraction";
 import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
@@ -39,7 +40,6 @@ export interface StaggerGroup {
 /** A circular run of enabled ticks in one service interval: where it opens (before the wrap where it wraps) and how long */
 export interface CircularRun { start: number; length: number }
 
-const mod = (value: number, by: number) => ((value % by) + by) % by;
 
 /** Each tick of the window cycle, enabled or not; null where a range is not whole ticks inside the cycle */
 export function enabledTicks(ranges: readonly Range[] | undefined, period: number): boolean[] | null {

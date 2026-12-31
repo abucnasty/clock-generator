@@ -1,4 +1,5 @@
 import { Duration } from "./duration";
+import { mod } from "./fraction";
 
 export class OpenRange {
 
@@ -12,7 +13,7 @@ export class OpenRange {
 
     /** Inclusive ticks from a modulo-normalized start, split at most once at the span boundary. */
     public static wrappedFromStartAndDuration(start: number, ticks: number, span: number): OpenRange[] {
-        const first = ((start % span) + span) % span;
+        const first = mod(start, span);
         const last = first + ticks - 1;
         return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
     }

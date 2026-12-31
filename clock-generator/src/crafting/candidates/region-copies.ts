@@ -1,5 +1,6 @@
 // This step makes windows only by copying windows the clock already has from one region onto its copies, moved by one shift.
 import type { Config } from "../../config";
+import { mod } from "../../data-types/fraction";
 import type { SerializableClockWindows } from "../clock/clock";
 import { regionOrbitsOfConfig, type FoundOrbit, type RegionOrbit } from "../graph/regions";
 import { currentBuildRegions } from "../graph/build-regions";
@@ -35,7 +36,6 @@ export interface OrbitProposals {
     refused?: "capacity_short" | "no_map" | "open_differs";
 }
 
-const mod = (value: number, by: number) => ((value % by) + by) % by;
 
 /** The distinct window sets of the clock's clocked entities: each is one enable decider of its blueprint */
 export function decidersOf(clock: SerializableClockWindows, period: number): number {

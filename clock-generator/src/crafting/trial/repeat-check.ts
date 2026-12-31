@@ -1,5 +1,6 @@
 import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
+import { mod } from "../../data-types/fraction";
 import { Entity, EntityId } from "../../entities";
 import { windowMap } from "../installation";
 import { withChestDrillWindows } from "../generate/chest-drill-windows";
@@ -125,7 +126,7 @@ export function narrowedWindows(windows: SerializableClockWindows, line: Timetab
         if (row === undefined || parts.every(part => part === null)) return [id, ranges];
         const window_of = new Int16Array(T).fill(-1);
         clock_windows.forEach((window, index) => { for (let k = 0; k < window.ticks; k++) window_of[(window.start + k) % T] = index; });
-        const kept = (index: number) => ranges.filter(range => window_of[((Math.ceil(range.start) % T) + T) % T] === index);
+        const kept = (index: number) => ranges.filter(range => window_of[mod(Math.ceil(range.start), T)] === index);
         const narrowed: WindowRange[] = clock_windows.flatMap((window, index) => {
             const part = parts[index];
             return part === null ? kept(index) : rangesOfWindowPart(window, part[0], part[1], T);

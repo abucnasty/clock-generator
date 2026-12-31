@@ -8,6 +8,7 @@ import { containerDeadlockRiskText } from '../explain/container-deadlock-risk';
 import { InserterClock, ownWindowClocks, roundedByProductWindows, unplannedInserterClocks, unusedMachineClocks, windowsOfClock } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { OpenRange } from '../../data-types';
+import { mod } from '../../data-types/fraction';
 import { EntityId } from '../../entities';
 import type { Logger } from '../../common/logger';
 import { sameItem, type ItemRef } from '../../data/item-ref';
@@ -259,7 +260,7 @@ export function buildAsBuiltConfig(
     assert(Number.isFinite(main_clock_shift), "The main clock shift must be finite");
     // a shift inside the window cycle is used as it is: adding and taking the window cycle again makes float noise on a fractional window cycle
     // (209 becomes 209.00000000000003), which drops the first tick of a rotated window
-    const shift = main_clock_shift >= 0 && main_clock_shift < window_cycle_ticks ? main_clock_shift : ((main_clock_shift % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
+    const shift = main_clock_shift >= 0 && main_clock_shift < window_cycle_ticks ? main_clock_shift : mod(main_clock_shift, window_cycle_ticks);
     for (const [key, ranges] of clocked) {
         const shifted = shift === 0 ? ranges : rotateRanges(ranges, shift, window_cycle_ticks);
         windows.set(key, shiftRangesForCircuitLatency(shifted, window_cycle_ticks));

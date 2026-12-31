@@ -2,7 +2,7 @@ import { type PlanningOverrides } from "../../../config/planning-period";
 import { itemLabel, RecipeMap } from "../../../data/item-ref";
 import { composedPeriod } from "../../../config/setpoint-rate";
 import type { Config } from "../../../config";
-import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
+import Fraction, { fraction, lcm } from "../../../data-types/fraction";
 import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
 import { CodedError, reasonOf, type MakerReason } from "../../run-log/maker-log";
@@ -70,7 +70,6 @@ interface HandLimit {
 }
 
 const floor = (value: Fraction): number => Math.floor(value.get_numerator / value.get_denominator);
-const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
 
 function limitOf(machine: OutputMachine, period: Fraction, hand: number): HandLimit {
     let cap = floor(machine.rate.multiply(period).divide(60 * hand));

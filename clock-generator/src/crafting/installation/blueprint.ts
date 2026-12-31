@@ -1,6 +1,6 @@
 import { ItemSet, type ItemRef } from "../../data/item-ref";
 import { rateText } from "../../config/setpoint-rate";
-import { gcdNumberSigned } from "../../data-types/fraction";
+import { lcm } from "../../data-types/fraction";
 import { FactorioBlueprint, BlueprintBuilder } from "../../blueprints/blueprint";
 import { Direction, Entity as CircuitEntity, fitPlayerDescription, Position, SignalId, wire, WireConnection } from "../../blueprints/components";
 import { DeciderCombinatorEntity } from "../../blueprints/entity/decider-combinator";
@@ -338,7 +338,7 @@ export function mergedClockTicks(window_cycle_ticks: number, fuel_clock_ticks: n
     }
     let merged = window_cycle_ticks;
     for (const ticks of fuel_clock_ticks) {
-        merged = merged / gcdNumberSigned(merged, ticks) * ticks;
+        merged = lcm(merged, ticks);
         if (merged > MAX_SIGNAL_VALUE) {
             return null;
         }

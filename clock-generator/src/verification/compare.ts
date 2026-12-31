@@ -1,6 +1,7 @@
 import { Config } from "../config";
 import { withBurnedFuels } from "../config/supplied-fuel";
 import { BlueprintGenerationResult, SerializableInserterClock } from "../crafting/plan/unclocked-run-types";
+import { mod } from "../data-types/fraction";
 import { EntityId, Machine } from "../entities";
 import { EntityMatch } from "./entity-matching";
 import { expandChangeList, RecordedMachine, Recording } from "./recording";
@@ -72,7 +73,7 @@ interface ExportedClockReport {
 }
 
 function wrapOffset(offset: number, window_cycle_ticks: number): number {
-    let wrapped = ((offset % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
+    let wrapped = mod(offset, window_cycle_ticks);
     if (wrapped > window_cycle_ticks / 2) wrapped -= window_cycle_ticks;
     return wrapped;
 }
