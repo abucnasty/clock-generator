@@ -658,6 +658,17 @@ function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-sele
         run: null, check: clock_generator.runCheckSelectedTask(config, clock, options) }));
 }
 
+function handleLongerCheck(request: Extract<WorkerRequest, { type: 'longer-check' }>): void {
+    try {
+        const config = requireValidConfig(engineBuildOf(request.config));
+        const check = withCoreCheck(() => clock_generator.runCheckSelectedTask(config, request.clock));
+        postResponse({ type: 'longer-check-completed', requestId: request.requestId, check });
+    } catch (error) {
+        const { message } = failureOf(error, 'The longer stability check failed');
+        postResponse({ type: 'longer-check-failed', requestId: request.requestId, message });
+    }
+}
+
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
     if (replay === undefined && proof_run_id !== runId) return;
     const ledger = replay?.ledger ?? proof_ledgers.get(proofIdentityKey(identity));
@@ -681,6 +692,8 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
             return { type: 'validation-failed', requestId: request.requestId, message };
         case 'query':
             return { type: 'query-failed', requestId: request.requestId, message };
+        case 'longer-check':
+            return { type: 'longer-check-failed', requestId: request.requestId, message };
         case 'priced-proof':
             return { type: 'priced-proof-completed', runId: request.runId, identity: request.identity };
         case 'plan':
@@ -744,6 +757,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             break;
         case 'check-selected':
             await handleCheckSelected(request);
+            break;
+        case 'longer-check':
+            handleLongerCheck(request);
             break;
         case 'neighbour-clocks':
             await handleNeighbourClocks(request);

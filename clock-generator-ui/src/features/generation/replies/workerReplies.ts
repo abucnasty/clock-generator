@@ -7,9 +7,10 @@ import { settleSlot } from '@/worker/ordinaryTasks';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
-import type { ShownResults } from '@/features/results/storage/keptResults';
+import type { MatchingResultUpdate, ShownResults } from '@/features/results/storage/keptResults';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
+import { applyManualLongerCheck, type LongerCheckRun, type PendingLongerCheck } from '../manualLongerCheck';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
@@ -69,6 +70,10 @@ export interface ResponseDeps extends DispatchDeps {
     run_id_ref: MutableRefObject<number>;
     shown_ref: MutableRefObject<ShownResults | null>;
     pending_checks: PendingChecks<Worker>;
+    longer_check_ref: MutableRefObject<PendingLongerCheck | null>;
+    setLongerCheckRun: Dispatch<SetStateAction<LongerCheckRun | null>>;
+    setShown: (shown: ShownResults | null) => void;
+    persistLongerCheck: (update: MatchingResultUpdate) => void;
     setValidation: Dispatch<SetStateAction<ValidationState>>;
     setError: Dispatch<SetStateAction<string | null>>;
     setErrorRecovery: Dispatch<SetStateAction<RepeatedUnitsRecovery | null>>;
@@ -134,11 +139,57 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref,
-        setValidation, pending_checks, generation_ref, progress_store,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, setShown, user_selection_ref,
+        setValidation, pending_checks, longer_check_ref, setLongerCheckRun, persistLongerCheck, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
     } = deps;
+    if (response.type === 'longer-check-completed' || response.type === 'longer-check-failed') {
+        const active = longer_check_ref.current;
+        if (!active || active.worker !== worker || active.request_id !== response.requestId) return;
+        longer_check_ref.current = null;
+        if (response.type === 'longer-check-failed') {
+            setLongerCheckRun({
+                status: 'failed',
+                build_key: active.build_key,
+                clock_id: active.clock_id,
+                occurrence: active.occurrence,
+                output: active.output,
+                clock_label: active.clock_label,
+                message: response.message,
+            });
+            return;
+        }
+        setLongerCheckRun(null);
+        const view = results_view_ref.current;
+        if (generation_ref.current !== null || !view.generated_for
+            || view.generated_for.key !== active.build_key
+            || view.generated_for.generatedAt !== active.generated_at) return;
+        const applied = applyManualLongerCheck(view.alternatives, active, response.check, user_selection_ref.current);
+        if (!applied) return;
+        user_selection_ref.current = applied.pick;
+        updateResults({
+            alternatives: applied.alternatives,
+            ...(applied.recommendation !== undefined && { recommendation: applied.recommendation }),
+            axiom_default_index: applied.axiom_default_index,
+        });
+        const shown = shown_ref.current;
+        if (shown && shown.results.generatedFor.key === active.build_key
+            && shown.results.generatedFor.generatedAt === active.generated_at
+            && shown.results.alternatives === view.alternatives) {
+            const next_results = { ...shown.results, alternatives: applied.alternatives };
+            setShown({ results: next_results, pick: applied.pick });
+            persistLongerCheck({
+                key: active.build_key,
+                generatedAt: active.generated_at,
+                target: { id: active.clock_id, occurrence: active.occurrence, output: active.output },
+                results: next_results,
+                pick: applied.pick,
+                shownAt: Date.now(),
+            });
+        }
+        return;
+    }
     if (response.type === 'priced-proof-completed') {
         const finished = finished_proof_ref.current;
         if (finished?.worker !== worker || finished.run_id !== response.runId || run_id_ref.current !== response.runId

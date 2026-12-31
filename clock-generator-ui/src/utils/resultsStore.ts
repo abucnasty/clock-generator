@@ -9,6 +9,7 @@ import {
     estimateKeptBytes,
     evictionOrder,
     leanResults,
+    matchingTargetIndex,
     MAX_KEPT,
     ORDINARY_FORMAT,
     pickBytes,
@@ -109,6 +110,38 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             }
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 ranking_model: record.ranking_model, savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
+        }),
+        updateMatching: (update) => new Promise<boolean>((resolve) => {
+            let written = false;
+            void serial(async () => {
+                const entry = mirror.get(update.key);
+                if (!entry || !storableResults(update.results)) return;
+                if (update.results.generatedFor.key !== update.key
+                    || update.results.generatedFor.generatedAt !== update.generatedAt) return;
+                const existing = await backend.getRecord(update.key);
+                if (!existing || existing.generatedFor.key !== update.key
+                    || existing.generatedFor.generatedAt !== update.generatedAt
+                    || existing.stopped !== update.results.stopped) return;
+                if (matchingTargetIndex(existing.alternatives, update.target) === -1) return;
+                const extra = pickBytes(update.pick);
+                if (extra > RECORD_BYTES_CAP) return;
+                let record = update.results;
+                let bytes = estimateKeptBytes(record) + extra;
+                if (bytes > RECORD_BYTES_CAP) {
+                    record = leanResults(record);
+                    bytes = estimateKeptBytes(record) + extra;
+                }
+                await commit({
+                    ...entry,
+                    ranking_model: record.ranking_model,
+                    savedAt: Date.now(),
+                    shownAt: update.shownAt,
+                    bytes,
+                    stopped: record.stopped,
+                    pick: update.pick,
+                }, record);
+                written = true;
+            }).finally(() => resolve(written));
         }),
         setPick: (key, pick) => updateEntry(key, { pick }),
         touch: (key, shown_at) => updateEntry(key, { shownAt: shown_at }),

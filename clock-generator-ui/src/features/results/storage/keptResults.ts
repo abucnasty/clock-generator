@@ -10,7 +10,7 @@ import type { ClockAlternativeView, GenerationAssumptions, LongerCheckOutcome } 
 import type { RunStats } from '@/utils/nerdStats';
 import { configKeyOf, type GeneratedFor } from '@/utils/resultsStaleness';
 import type { PickRule } from '../recommendedClock';
-import { ordinaryListing, ordinaryPlanner, type Listing, type KeptPick } from '../selection';
+import { occurrenceOf, ordinaryListing, ordinaryPlanner, outputIdentity, type Listing, type KeptPick } from '../selection';
 
 /**
  * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
@@ -71,6 +71,28 @@ export interface KeptEntry {
     pick: KeptPick;
 }
 
+/** Update payload for persisting a manual longer check only to the matching saved generation. */
+export interface MatchingResultUpdate {
+    key: string;
+    generatedAt: number;
+    target: { id: string; occurrence?: string; output: string };
+    results: KeptResults;
+    pick: KeptPick;
+    shownAt: number;
+}
+
+/** Unique index of a clock matching `target` by id, occurrence and output identity, or -1 if absent or ambiguous. */
+export function matchingTargetIndex(
+    alternatives: readonly ClockAlternativeView[],
+    target: MatchingResultUpdate['target'],
+): number {
+    const matches = alternatives.flatMap((clock, index) => (
+        clock.id === target.id && occurrenceOf(clock) === target.occurrence && outputIdentity(clock) === target.output
+            ? [index] : []
+    ));
+    return matches.length === 1 ? matches[0] : -1;
+}
+
 /** The results on the page, with the player's pick */
 export interface ResultsStore {
     /** Whether what is kept outlives the page */
@@ -86,6 +108,11 @@ export interface ResultsStore {
      * to make room. Never rejects.
      */
     put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
+    /**
+     * Replaces a stored generation only when the store holds the exact matching save (same key, generatedAt, stopped
+     * flag and unique target clock identity). Returns whether the update was persisted.
+     */
+    updateMatching?(update: MatchingResultUpdate): Promise<boolean>;
     /** The player's pick for a kept generation */
     setPick(key: string, pick: KeptPick): Promise<void>;
     /** A kept generation is on screen again */
