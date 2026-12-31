@@ -86,9 +86,11 @@ export function LongerCheckControl({
         && active_run.occurrence === selected_occurrence
         && active_run.output === selected_output;
     const is_unchecked = !is_generating && outcomeOf(selected) === 'unchecked';
-    const has_check_inputs = selected.finished !== undefined && generated_for?.config !== undefined;
+    const has_clock_input = selected.finished !== undefined;
+    const has_build_input = generated_for?.config !== undefined;
+    const has_check_inputs = has_clock_input && has_build_input;
     const can_run_selected = is_unchecked && has_check_inputs;
-    const run_blocked = is_validating || is_stale || !has_check_inputs;
+    const run_blocked = is_validating || is_stale;
 
     useEffect(() => {
         const previous = previous_run_ref.current;
@@ -233,13 +235,45 @@ export function LongerCheckControl({
 
     if (!is_unchecked) return null;
 
-    const run_title = !has_check_inputs
-        ? 'Re-run Generate to check this clock because saved check inputs are missing'
-        : is_validating
-            ? 'Wait for the build check to finish before running a longer check'
-            : is_stale
-                ? 'Generate for the edited build or undo your edit before running a longer check'
-                : 'Run the longer stability check from the judged start and a full build';
+    if (!has_check_inputs) {
+        const reason = !has_clock_input ? 'clock' : 'build';
+        return (
+            <Box
+                data-longer-check-control="unavailable"
+                sx={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%' }}
+            >
+                <Box
+                    component="span"
+                    role="note"
+                    data-longer-check-unavailable={reason}
+                    sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        px: 0.7,
+                        py: 0.2,
+                        borderRadius: '4px',
+                        fontSize: 11.5,
+                        fontWeight: 500,
+                        lineHeight: 1.3,
+                        color: 'var(--studio-label)',
+                        bgcolor: 'color-mix(in srgb, var(--studio-frame) 45%, transparent)',
+                        border: '1px solid var(--studio-control)',
+                        maxWidth: '100%',
+                    }}
+                >
+                    {reason === 'clock'
+                        ? 'Longer check unavailable for this clock'
+                        : 'Generate again to check this saved build'}
+                </Box>
+            </Box>
+        );
+    }
+
+    const run_title = is_validating
+        ? 'Wait for the build check to finish before running a longer check'
+        : is_stale
+            ? 'Generate for the edited build or undo your edit before running a longer check'
+            : 'Run the longer stability check from the judged start and a full build';
 
     return (
         <Box

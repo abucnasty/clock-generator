@@ -19,7 +19,8 @@ import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
-import type { ResultsStore } from '@/features/results/storage/keptResults';
+import { matchingTargetIndex, type KeptResults, type MatchingResultUpdate, type ResultsStore } from '@/features/results/storage/keptResults';
+import type { KeptPick } from '@/features/results/selection';
 import { ELEMENT_IDS, PROBLEM_TEXT } from '@/utils/firstProblem';
 import { encodeShareLink } from '@/test/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
@@ -43,6 +44,7 @@ let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
 let planned_tasks: PlannedResponse['tasks'] = [];
 const saveClock = vi.hoisted(() => vi.fn());
+const saved_state = vi.hoisted(() => ({ current: null as { results: KeptResults; pick: KeptPick } | null }));
 let failPlan: ((message?: string) => void) | undefined;
 let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
@@ -104,7 +106,30 @@ vi.mock('@/worker/engineClient', () => ({
     loadFactorioData: async () => '{}',
 }));
 vi.mock('./pageResults', () => ({ page_results: {
-    open: async () => ({ entries: () => [], put: saveClock, setPick: async () => {} }),
+    open: async () => ({
+        entries: () => [],
+        put: async (results: KeptResults, pick: KeptPick, shown_at: number) => {
+            saved_state.current = { results, pick };
+            saveClock(results, pick, shown_at);
+        },
+        updateMatching: async (update: MatchingResultUpdate) => {
+            const existing = saved_state.current;
+            if (!existing || existing.results.generatedFor.key !== update.key
+                || existing.results.generatedFor.generatedAt !== update.generatedAt
+                || existing.results.stopped !== update.stopped) return false;
+            if (matchingTargetIndex(existing.results.alternatives, update.target) === -1) return false;
+            const applied = update.apply(existing.results, existing.pick);
+            if (!applied) return false;
+            saved_state.current = applied;
+            saveClock(applied.results, applied.pick, update.shownAt);
+            return true;
+        },
+        setPick: async (key: string, pick: KeptPick) => {
+            if (saved_state.current?.results.generatedFor.key === key) {
+                saved_state.current = { ...saved_state.current, pick };
+            }
+        },
+    }),
     readShownMarker: () => null, writeShownMarker: () => {},
 } }));
 
@@ -152,6 +177,7 @@ beforeEach(() => {
     workerMade.mockClear();
     preview_build.IS_PREVIEW_BUILD = false;
     saveClock.mockClear();
+    saved_state.current = null;
     failPlan = undefined;
     finishProof = undefined;
 });

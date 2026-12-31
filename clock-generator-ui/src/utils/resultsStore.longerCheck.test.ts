@@ -476,7 +476,7 @@ describe('persisting manual longer-check outcomes to the matching saved result',
         expect((await store.get(other_build.generatedFor.key))!.alternatives[1].longer_check).toEqual({ answer: 'unchecked' });
     });
 
-    it('merges a delayed priced proof across tabs without erasing another clock loss, and reconciles proof-first and check-first on the same clock across tabs', async () => {
+    it('merges a delayed priced proof on another clock without erasing a saved loss, and merges a manual check after an earlier proof on the same clock across tabs', async () => {
         const { factory } = createCloningIndexedDb();
         const seed = await openResultsStore({ indexedDB: factory }, '1.0.0');
         const config = makeBuildConfig(1);
@@ -607,5 +607,109 @@ describe('persisting manual longer-check outcomes to the matching saved result',
             apply: (existing, current_pick) => ({ results: existing, pick: current_pick }),
             shownAt: 50,
         })).toBe(false);
+    });
+
+    it('rejects a delayed priced proof from another tab after a same-clock loss while preserving the loss, pick, and both orders', async () => {
+        const { factory } = createCloningIndexedDb();
+        const seed = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const config = makeBuildConfig(1);
+        const generated_for = generatedForOf(config, 6000);
+        const proof_ledger = [
+            { part: 'long_run', status: 'sampled', window_cycles: 4 },
+            { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 },
+        ] as const;
+        const proved = {
+            proof_ledger: [] as const,
+            priced_proof: { pilot: 'proved' as const, rerun_ticks: 10, fork_ticks: 20 },
+        };
+        const clock_0: ClockAlternativeView = {
+            ...makeClock('clock-0', {
+                wake_ups: 60,
+                counts: countsFor({ input_wake_ups: 360, switches: 600, deciders: 1, counters: 1 }),
+                rank: 1,
+                recommended: true,
+                longer_check: { answer: 'unchecked' },
+            }),
+            proofIdentity: { id: 'clock-0', clock_sha256: 'sha-0' },
+            assessment: {
+                holds: true,
+                items_per_second: 10,
+                wake_ups_per_minute: 60,
+                signals_per_minute: 30,
+                disturbance_trial: null,
+                start_dependence: null,
+                proof_ledger: [...proof_ledger],
+            },
+        };
+        const clock_1 = makeClock('clock-1', {
+            wake_ups: 120,
+            counts: countsFor({ input_wake_ups: 360, switches: 1200, deciders: 2, counters: 1 }),
+            rank: 2,
+            recommended: false,
+            longer_check: { answer: 'holds' },
+        });
+        const initial: KeptResults = {
+            planner: 'ordinary',
+            ranking_model: ORDINARY_MODEL_VERSION,
+            generatedFor: generated_for,
+            generationAssumptions: { startDependenceRequested: false, complete: true },
+            alternatives: [clock_0, clock_1],
+            pickRule: null,
+            skippedSearches: [],
+            searchedDeeper: true,
+            stopped: false,
+            lean: false,
+        };
+        await seed.put(initial, pickOf(clock_0, 'Clock 0'), 10);
+
+        const tab_a = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const tab_b = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const snap_a = (await tab_a.get(generated_for.key))!;
+        const snap_b = (await tab_b.get(generated_for.key))!;
+
+        // Tab B records a loss on clock 0 first (changing holds/items_per_second/verdict and moving clock 0 below clock 1).
+        const loss_target_0 = { id: 'clock-0', occurrence: occurrenceOf(snap_b.alternatives[0]), output: outputIdentity(snap_b.alternatives[0]), match: 'manual-check' as const };
+        expect(await tab_b.updateMatching!({
+            key: generated_for.key,
+            generatedAt: generated_for.generatedAt,
+            stopped: false,
+            target: loss_target_0,
+            apply: (existing, current_pick) => {
+                const idx = matchingTargetIndex(existing.alternatives, loss_target_0);
+                return idx === -1 ? null : applyCheckToSaved(existing, idx, { answer: 'falls_short', loss }, current_pick);
+            },
+            shownAt: 20,
+        })).toBe(true);
+
+        // Tab A delivers its delayed priced proof for the same clock 0 -> safely rejected because the clock is now unstable.
+        const proof_target_0 = { id: 'clock-0', occurrence: occurrenceOf(snap_a.alternatives[0]), output: outputIdentity(snap_a.alternatives[0]), match: 'priced-proof' as const };
+        expect(await tab_a.updateMatching!({
+            key: generated_for.key,
+            generatedAt: generated_for.generatedAt,
+            stopped: false,
+            target: proof_target_0,
+            apply: (existing, current_pick) => {
+                const idx = matchingTargetIndex(existing.alternatives, proof_target_0);
+                if (idx === -1) return null;
+                const target_clock = existing.alternatives[idx];
+                const merged_clock = { ...target_clock, assessment: { ...target_clock.assessment, ...proved } };
+                const alternatives = existing.alternatives.map((c, i) => (i === idx ? merged_clock : c));
+                return { results: { ...existing, alternatives }, pick: current_pick };
+            },
+            shownAt: 30,
+        })).toBe(false);
+
+        // Reopen in Tab C: the loss, unstable verdict, both Axiom/Prism orders, and explicit pick are preserved, and the irrelevant proof was not written.
+        const tab_c = await openResultsStore({ indexedDB: factory }, '1.0.0');
+        const reopened = (await tab_c.get(generated_for.key))!;
+        expect(reopened.alternatives[0].longer_check).toEqual({ answer: 'falls_short', loss });
+        expect(reopened.alternatives[0].verdict).toBe('unstable');
+        expect(reopened.alternatives[0].assessment.priced_proof).toBeUndefined();
+        expect(rankOrderOf(reopened.alternatives, RANKING_MODEL.short_name)).toEqual([1, 0]);
+        expect(rankOrderOf(reopened.alternatives, PRISM_RANKING_MODEL.short_name)).toEqual([1, 0]);
+        expect(recommendedIndexOf(reopened.alternatives)).toBe(1);
+        expect(displayedRecommendedIndexOf(reopened.alternatives, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBe(1);
+        const entry = tab_c.entries().find(item => item.key === generated_for.key)!;
+        expect(selectionAfterRun(reopened.alternatives, entry.pick, 1)).toEqual({ index: 0, pick_gone: false });
     });
 });

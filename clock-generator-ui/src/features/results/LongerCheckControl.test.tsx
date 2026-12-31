@@ -61,6 +61,7 @@ function Harness({
     forced_run,
     validation = { status: 'none' },
     stale_for = null,
+    include_saved_config = true,
     start_on_run = true,
     onRun = vi.fn(),
     onStop = vi.fn(),
@@ -72,6 +73,7 @@ function Harness({
     forced_run?: LongerCheckRun | null;
     validation?: ValidationState;
     stale_for?: ResultsProviderProps['stale']['stale_for'];
+    include_saved_config?: boolean;
     start_on_run?: boolean;
     onRun?: (index: number) => void;
     onStop?: () => void;
@@ -81,7 +83,13 @@ function Harness({
     const [run, setRun] = useState<LongerCheckRun | null>(initial_run);
     const effective_run = forced_run !== undefined ? forced_run : run;
     const simulation: ResultsProviderProps['simulation'] = {
-        generated_for: { key: build_key, config: sample_config, item: sample_config.setpoint.item, itemsPerSecond: 4, generatedAt: 10 },
+        generated_for: {
+            key: build_key,
+            ...(include_saved_config && { config: sample_config }),
+            item: sample_config.setpoint.item,
+            itemsPerSecond: 4,
+            generatedAt: 10,
+        },
         run_stats: undefined,
         generation_assumptions: { startDependenceRequested: false, complete: !is_running },
         is_running,
@@ -376,7 +384,7 @@ describe('workspace-supplied longer check control', () => {
         expect(document.activeElement).not.toBe(within(headerControls()).getByRole('button', { name: 'Run longer check' }));
     });
 
-    it('retires a running check when results become stale and explains unavailable check inputs on unchecked clocks', () => {
+    it('retires a running check when results become stale and distinguishes unavailable clock input from a missing saved build', () => {
         const onStop = vi.fn();
         const unchecked = makeClock(base, 'unchecked-a', { answer: 'unchecked' });
         const running_a: LongerCheckRun = {
@@ -399,11 +407,21 @@ describe('workspace-supplied longer check control', () => {
         expect(stale_btn.getAttribute('title')).toMatch(/edited build/i);
         cleanup();
 
-        // Unchecked clock without finished input shows a disabled button with an explanation.
+        // Unchecked clock lacking `finished`: shows a visible, accessible reason without misleading regenerate advice.
         const without_finished: ClockAlternativeView = { ...unchecked, finished: undefined };
         show(<Harness clocks={[without_finished]} />, { names: game_names });
-        const unavailable_btn = within(headerControls()).getByRole('button', { name: 'Run longer check' });
-        expect(unavailable_btn.hasAttribute('disabled')).toBe(true);
-        expect(unavailable_btn.getAttribute('title')).toMatch(/check inputs are missing/i);
+        expect(within(headerControls()).queryByRole('button', { name: 'Run longer check' })).toBeNull();
+        const clock_note = within(headerControls()).getByRole('note');
+        expect(clock_note.getAttribute('data-longer-check-unavailable')).toBe('clock');
+        expect(clock_note.textContent).toBe('Longer check unavailable for this clock');
+        expect(clock_note.textContent).not.toMatch(/generate/i);
+        cleanup();
+
+        // Reopened saved result lacking saved build config: explains that generating again is needed.
+        show(<Harness clocks={[unchecked]} include_saved_config={false} />, { names: game_names });
+        expect(within(headerControls()).queryByRole('button', { name: 'Run longer check' })).toBeNull();
+        const build_note = within(headerControls()).getByRole('note');
+        expect(build_note.getAttribute('data-longer-check-unavailable')).toBe('build');
+        expect(build_note.textContent).toBe('Generate again to check this saved build');
     });
 });
