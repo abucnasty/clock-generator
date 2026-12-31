@@ -95,6 +95,7 @@ interface SharedLaneContext {
     inserters: readonly InserterConfig[];
     inserter_ids: readonly InserterId[];
     chests: readonly ChestConfig[];
+    machine_fuels?: ImportInputs["machine_fuels"];
 }
 
 /** Whether a chest takes the item, as the simulator's chests do. A vehicle or a silo takes any. */
@@ -109,7 +110,7 @@ function chestTakes(chest: ChestConfig | undefined, item: ItemRef): boolean {
  * build as an export and one that each copy has to itself state neither.
  */
 export function withSharedLaneTiles(belts: readonly BeltConfig[], context: SharedLaneContext): BeltConfig[] {
-    const { world, geometry, flows, entities, data, filters, paths, copies, belt_ids, inserters, inserter_ids, chests } = context;
+    const { world, geometry, flows, entities, data, filters, paths, copies, belt_ids, inserters, inserter_ids, chests, machine_fuels } = context;
     const build_entities = [...entitiesByNumber(entities).values()];
     const pickup_of = new Map(geometry.pickups.map(pickup => [pickup.inserter, pickup]));
     const chest_of = new Map(chests.map(chest => [chest.id, chest]));
@@ -118,7 +119,7 @@ export function withSharedLaneTiles(belts: readonly BeltConfig[], context: Share
             const pickup = pickup_of.get(inserter_ids[index].entity_number);
             if (source.type !== "belt" || source.id !== belt.id || pickup === undefined) return [];
             const filter = filters.get(pickup.inserter);
-            return [{ source, sink, pickup, filter, items: sinkItemsOf(pickup.inserter, geometry, flows, build_entities, data, filter).items }];
+            return [{ source, sink, pickup, filter, items: sinkItemsOf(pickup.inserter, geometry, flows, build_entities, data, filter, machine_fuels).items }];
         });
         const lanes = belt.lanes.map((lane, index) => {
             const line = belt_ids[belt_index].lane_lines?.[index];

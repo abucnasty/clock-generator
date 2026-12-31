@@ -7,10 +7,10 @@ import { pastedMachineFacts } from "../config/suggested-target";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
-import { burnerFuelsOf } from "./burner-fuels";
+import { burnerFuelsOf, effectiveBurnerFuels } from "./burner-fuels";
 import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows, type InserterFilter } from "./flows-helpers";
 import type { BuildGeometry, InserterEnds } from "./geometry-paths";
-import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
+import type { ImportBuild, ImportInputs, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
 import { isBeltBuffer } from "../config/belt-buffer";
 import { findRepeatedUnits } from "../config/copies-validator";
@@ -351,16 +351,18 @@ export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; 
 export function cutLaneRoles(
     geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): CutLaneRole[] {
-    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).roles;
+    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters, machine_fuels).roles;
 }
 
 /** Takes lanes that expose a supply field, as `line:lane`. */
 export function suppliedCutLanes(
     geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): Set<string> {
-    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).supplied;
+    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters, machine_fuels).supplied;
 }
 
 /**
@@ -370,7 +372,7 @@ export function suppliedCutLanes(
  */
 export function sinkItemsOf(
     inserter: number, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
-    filter: InserterFilter | undefined,
+    filter: InserterFilter | undefined, machine_fuels?: ImportInputs["machine_fuels"],
 ): { items: ItemSet; fuels: ItemRef[] } {
     const end = geometry.ends.find(e => e.inserter === inserter)?.sink;
     const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
@@ -392,7 +394,7 @@ export function sinkItemsOf(
     const items = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
     // Fuels and recipe ingredients use the same effective filter as the lane questions.
     const machine = entity?.prototype;
-    const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
+    const fuels = machine === undefined ? [] : [...effectiveBurnerFuels(burnerFuelsOf(data, machine), end?.target === "machine" ? machine_fuels?.[end.entity_number] : undefined)];
     for (const fuel of allowedBurnerFuels(fuels, filter)) items.add(fuel);
     // a chest of one item takes that item where this inserter's own filters let it through
     const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
@@ -403,6 +405,7 @@ export function sinkItemsOf(
 function cutLanesOf(
     geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): { roles: CutLaneRole[]; supplied: Set<string> } {
     const supplied = new Set<string>();
     const line_of = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
@@ -423,7 +426,7 @@ function cutLanesOf(
         const line = line_of.get(pickup.piece);
         if (line === undefined) continue;
         const filter = filters.get(pickup.inserter);
-        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter);
+        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter, machine_fuels);
         let lanes = ([1, 2] as const).filter(lane => {
             const item = itemOf(line, lane);
             return item !== null && ingredients.has(item) && filterLetsThrough(filter, item);

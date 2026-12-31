@@ -8,7 +8,12 @@ import { importBlueprint, type ImportBuild, type ImportInputs } from "../import"
 import { storedBuildOfPaste } from "./of-paste";
 import { readStoredBuild } from "./read";
 
-const EVERYTHING = blueprintOf([...GEARS, ...CIRCUITS.map(entity => entity.entity_number === 9 ? { ...entity, recipe: "electronic-circuit" } : entity), ...ROCKET, ...STORES, ...outputAt(50, 103), ...STICKS]);
+const BURNER = [
+    at(130, "stone-furnace", 75, 1),
+    at(131, "infinity-chest", 74.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
+    arm(132, 74.5, -0.5),
+];
+const EVERYTHING = blueprintOf([...GEARS, ...CIRCUITS.map(entity => entity.entity_number === 9 ? { ...entity, recipe: "electronic-circuit" } : entity), ...ROCKET, ...STORES, ...outputAt(50, 103), ...STICKS, ...BURNER]);
 
 /** This blueprint with `more` on some of its entities, and a red wire from each of these to a combinator if `wired` */
 const changed = (blueprint: Blueprint, more: Readonly<Record<number, Raw>>, wired = false): Blueprint => ({
@@ -113,8 +118,9 @@ describe("a paste with what the user added", () => {
     const laneWith = (values: Raw, gone: string[] = []) => (row: Raw): Raw => ({ lanes: (row.lanes as Raw[]).map((lane, index) => index === 0 ? { ...Object.fromEntries(Object.entries(lane).filter(([key]) => !gone.includes(key))), ...values } : lane) });
 
     it.each<[string, number, Raw, (row: Raw) => Raw]>([
-        ["the speed, productivity, energy and fuel of a machine", 1, { overrides: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 }, fuel: itemRef("coal") },
-            () => ({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80, fuel: itemRef("coal") })],
+        ["the speed, productivity and energy of a machine", 1, { overrides: { crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 } },
+            () => ({ crafting_speed: 5, productivity: 40, energy_consumption_bonus: 80 })],
+        ["the fuel of a burner machine", 130, { fuel: itemRef("coal") }, () => ({ fuel: itemRef("coal") })],
         ["the control of an inserter", 12, { overrides: { enable_control: { mode: "ALWAYS" } } }, () => ({ overrides: { enable_control: { mode: "ALWAYS" } } })],
         ["the supply at the front of a belt", 125, { front_end_supply: "moving" }, ({ source }) => ({ source: { ...source as Raw, front_end_supply: "moving" } })],
         ["the speed, productivity and control of a drill", 20, { ore: ORE, overrides: { speed_bonus: 1.5, productivity: 30, enable_control: { mode: "ALWAYS" } } },
@@ -154,9 +160,9 @@ describe("a paste with what the user added", () => {
     });
 
     it("keeps the numbers that it was saved with, and names each statement that nothing uses", () => {
-        const { build, unused } = readJson(withFields(withFields(withFields(json, 1, { number: 7 }), 25, { front_end_supply: "moving" }), 76, { circuit_set: { enabled: true } }));
+        const { build, unused } = readJson(withFields(withFields(withFields(json, 1, { number: 7, fuel: itemRef("coal") }), 25, { front_end_supply: "moving" }), 76, { circuit_set: { enabled: true } }));
         expect(build.entities.find(({ entity_number }) => entity_number === 1)?.row).toEqual({ list: "machines", id: 7 });
-        expect(unused).toEqual([{ entity_number: 25, field: "front_end_supply" }]);
+        expect(unused).toEqual([{ entity_number: 1, field: "fuel" }, { entity_number: 25, field: "front_end_supply" }]);
         const with_loader = blueprintOf([...GEARS, at(60, "turbo-loader", 31, 1.5, { direction: 4, type: "input" })]);
         const stored = storedJson(encode(with_loader), { research: RESEARCH, answers: {} }, importOf(encode(with_loader)));
         expect(readJson(withFields(stored, 60, { circuit_set: { filters: [ORE] } })).unused).toEqual([{ entity_number: 60, field: "filters" }]);

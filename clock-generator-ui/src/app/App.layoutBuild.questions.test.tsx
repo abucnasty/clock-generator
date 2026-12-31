@@ -3,7 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, removeEntities, setBeltAdditions, setValues } from 'clock-generator/light';
+import { itemRef, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -656,6 +656,30 @@ it('shows a stated stack-size contradiction on copper-cable-fast belt 18 lane 2,
         editor().edit(setBeltAdditions(18, { lane_2: { stack_size: undefined } }));
     });
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});
+
+it('shows an unused-fuel note beside the picture for an electric machine while keeping Generate enabled', async () => {
+    const text = cableFastBlueprint.trim();
+    const research = cableBuild().research;
+    const inputs = { research, answers: {}, setpoint: { item: itemRef('copper-cable'), copies: 1 } };
+    const imported = engine.importBlueprint(text, inputs, factorio_data);
+    if (imported.kind === 'problem') throw new Error(imported.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const machine = build.entities.find(entity => entity.kind === 'machine')!.entity_number;
+    const editor = await openBuild(build);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    await act(async () => {
+        editor().edit(setEntityAdditions([machine], { fuel: itemRef('coal') }));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind === 'read' && page.layout.read.unused.length > 0).toBe(true), SLOW);
+    expect(generateButton().disabled).toBe(false);
+    const show_notes = within(issuesBox()!).queryByRole('button', { name: /Show .*note/i });
+    if (show_notes !== null) await click(show_notes);
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('stated fuel is not used by this build.'), SLOW);
+    expect(issuesBox()!.textContent).toContain('Machine 1');
 });
 
 it('shows the Items per Second problem in the bar when rate is 0 on a complete build', async () => {

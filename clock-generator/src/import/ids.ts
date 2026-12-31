@@ -357,12 +357,12 @@ function numbered(world: BuildWorld, entities: readonly BuildEntity[], geometry:
             continue;
         }
 
-        // An unsettled lane can have provisional piece items, and a lane answered with nothing can have a drop on its pieces.
+        // An unsettled lane can have provisional piece items, and a lane settled empty can have a post-pickup drop on its pieces.
         // They cannot name an ingredient of the belt.
         const set = new ItemSet();
         ([1, 2] as const).forEach((lane, i) => {
             const flow = lane_flows[i];
-            if (flow?.unsettled || (flow?.source === "answered" && flow.items.length === 0)) return;
+            if (flow?.unsettled || ((flow?.source === "answered" || flow?.source === "other-lane") && flow.items.length === 0)) return;
             for (const piece of line.pieces) for (const x of piece_items.get(`${piece}:${lane}`) ?? []) set.add(x);
         });
         const lane_item: (ItemRef | null)[] = [null, null];
