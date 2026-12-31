@@ -1114,17 +1114,16 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().progress_store.get()?.total).toBe(3);
 
             finish('one', [selectionClock('one', wake_ups)]);
-            expect(requested()).toEqual(wake_ups === 0 ? ['one'] : ['one', 'per-branch']);
+            expect(requested()).toEqual(['one', 'per-branch']);
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_one));
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_two));
-            if (wake_ups > 0) {
-                expect(latest().progress_store.get()?.total).toBe(3);
-                finish('per-branch', null);
-            }
+            expect(latest().progress_store.get()?.total).toBe(3);
+
+            finish('per-branch', null);
             stop();
             const done = latest();
             expect(done.is_running).toBe(false);
-            expect(done.skipped_searches).toEqual(wake_ups === 0 ? [pendingClockName(search), 'Coordinated Sources'] : [pendingClockName(search)]);
+            expect(done.skipped_searches).toEqual([pendingClockName(search)]);
             expect(done.pending_alternatives).toEqual([]);
             expect(totals.filter(total => total !== null)).toEqual(expect.arrayContaining([3]));
             expect(totals.every(total => total === null || total === 3)).toBe(true);
@@ -1839,7 +1838,7 @@ describe('the check of the selected clock', () => {
             const sent = new Map<object, number>();
             expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
             const { worker, request } = requests()[2];
-            expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_000 } });
+            expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_001 } });
             expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [] });
             const answer = (run: ClockAlternativeRunView | null) => worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run });
             return { run_id, sent, answer };

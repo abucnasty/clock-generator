@@ -62,11 +62,13 @@ export function tryPreTighten(s: State, h: PreDisplacedHost): boolean {
     if (best === undefined || !selectableAsStable(best.ranking) || (q.output !== undefined && !qualifiesAtOutputWait(best, q.output.wait))) return true;
     if (costKey(best.ranking) <= 0) {
         const result = h.listing(s);
+        const row = result.display === null ? undefined : result.alternatives[result.display];
+        if (row === undefined || !selectableAsStable(row.ranking) || costKey(row.ranking) > 0) return true;
+        if (!row.confirmation_cut && row.finished === undefined) return true;
         const state = h.checkClock(s, result, result.display);
         if (state === "waits") return false;
         if (state === "listed-anew") return tryPreTighten(s, h);
-        const checked = result.display === null ? undefined : result.alternatives[result.display];
-        if (checked && selectableAsStable(checked.ranking) && costKey(checked.ranking) <= 0) s.skip_composition = true;
+        if (row.finished !== undefined && h.checkOf(s, row.finished)?.answer === "holds") s.skip_composition = true;
         return true;
     }
     if (s.pre_tightened === undefined) {
@@ -108,9 +110,11 @@ export function tryDisplaced(s: State, h: PreDisplacedHost): boolean {
         const slot = h.compositionSlot(s)!;
         const before = s.runs.slice(0, slot);
         const { alternatives, selected_index } = h.ranked(s, false, before);
-        const found = displacedClockOf(before, alternatives[selected_index], today, slot, s.request.output?.wait);
+        const neighbour_won = s.neighbours?.outcomes.some(it => it.outcome === "taken") ?? false;
+        const found = displacedClockOf(before, alternatives[selected_index], today, slot, s.request.output?.wait, neighbour_won);
         const cached = found ? prescreenedFor(s.pre_tightened, found.place) : undefined;
-        if (!found || (cached !== undefined && (cached.fewest_wake_ups === null || cached.fewest_wake_ups >= found.input.fewer_wake_ups_than!))) {
+        const limit = found?.input.fewer_wake_ups_than;
+        if (!found || (cached !== undefined && (cached.fewest_wake_ups === null || (limit !== undefined && cached.fewest_wake_ups >= limit)))) {
             s.displaced = null;
             return true;
         }
@@ -136,13 +140,17 @@ export function tryDisplaced(s: State, h: PreDisplacedHost): boolean {
 
 /**
  * What to shorten: `best`, the clock ranked first in the runs `before` Coordinated Sources. Null where it is not stable or gives no
- * shortening, where the selected clock has no wakeups, and where a step after Coordinated Sources has the selected clock.
+ * shortening, where the selected clock has no wakeups without a neighbour having taken the lead, and where a step after
+ * Coordinated Sources has the selected clock. Uses `costKey + 1` on tier-0 incumbents so a contender tying on wakeups is not
+ * pruned before comparing signals, recovery, period or window count; omits the cutoff when the incumbent is outside tier 0.
  */
 function displacedClockOf(before: readonly (Run | null)[], best: Row | undefined, { alternatives, occurrences, display }: Listing,
-    composition_slot: number, output_swing_wait: number | undefined): { place: ClockPlace; input: TightenSelectedInput } | null {
+    composition_slot: number, output_swing_wait: number | undefined, neighbour_won: boolean): { place: ClockPlace; input: TightenSelectedInput } | null {
     if (display === null || best?.verdict !== "stable" || occurrences[display].slot > composition_slot) return null;
-    const fewer_wake_ups_than = costKey(alternatives[display].ranking);
-    if (fewer_wake_ups_than <= 0) return null;
+    const incumbent = alternatives[display].ranking;
+    const incumbent_cost = costKey(incumbent);
+    if (incumbent_cost <= 0 && !neighbour_won) return null;
+    const fewer_wake_ups_than = selectableAsStable(incumbent) ? incumbent_cost + 1 : undefined;
     const task = tightenSelectedTaskOf(best, mergedWindowReplacementOf(before, best)?.window_merge_cost);
     if (!task) return null;
     const slot = before.findIndex(run => rowsOf(run).includes(best));

@@ -58,7 +58,7 @@ function displaced(primary: Run = run("p", tightenable("other", 30)), more: Part
 describe("the clock that Coordinated Sources displaced", () => {
     it.each(["node", "browser"] as const)("is selected after neighbours where it ends with fewer wakeups, on %s, and both stay listed", host => {
         const s = displaced(undefined, { host });
-        expect(s.pending).toMatchObject([{ id: STEP, displaced: { slot: 0, offset: 0 }, input: { wake_ups: 30, fewer_wake_ups_than: 10_000 } }]);
+        expect(s.pending).toMatchObject([{ id: STEP, displaced: { slot: 0, offset: 0 }, input: { wake_ups: 30, fewer_wake_ups_than: 10_001 } }]);
         reply(s, STEP, run("d", row("other", 0)));
         expect(pending(s)).toEqual([CHECK_SELECTED_MAKER]);
         expect(check(s, holds)).toBe(0);
@@ -91,10 +91,47 @@ describe("the clock that Coordinated Sources displaced", () => {
         // Neighbour reaches 5 wakeups with better signals (50) than displaced (5 wakeups, 100 signals).
         // Running neighbours first ensures the neighbour is selected at 5/50 and displaced (5/100) cannot worsen it.
         const s = displaced(undefined, {}, [run("n", row("sources", 5, { ranking: { ...base, signals_per_minute: 50 } }))]);
-        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 5_000 } }]);
+        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 5_001 } }]);
         reply(s, STEP, run("d", row("other", 5, { ranking: { ...base, signals_per_minute: 100 } })));
         expect(s.status).toBe("complete");
         expect(selected(s)).toEqual(["sources", 5]);
+        expect(s.result!.alternatives[s.result!.display!].ranking.signals_per_minute).toBe(50);
+    });
+
+    it("preserves a displaced contender that ties the winning neighbour on wakeups and beats it on signals, even with prescreened bound", () => {
+        const base = row("sources", 5).ranking;
+        const prescreened: PrescreenedTightening = { fewest_wake_ups: 5_000 };
+        const s = open(request);
+        reply(s, "primary", run("p", tightenable("other", 30)));
+        reply(s, PRE_TIGHTEN_MAKER, null, { prescreened });
+        reply(s, COMPOSITION, run("c", tightenable("sources", 20)), { sources_end: end });
+        reply(s, TIGHTEN, run("t", row("sources", 10)));
+        check(s, holds);
+        reply(s, NEIGHBOURS, null, { neighbours: [run("n", row("sources", 5, { ranking: { ...base, signals_per_minute: 100 } }))] });
+        check(s, holds);
+        // Bound is 5_001 (<= 5 wakeups), so cached fewest_wake_ups 5_000 is forwarded instead of pruned.
+        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 5_001, prescreened } }]);
+        reply(s, STEP, run("d", row("other", 5, { ranking: { ...base, signals_per_minute: 50 } })));
+        expect(check(s, holds)).toBe(5);
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toEqual(["other", 5]);
+        expect(s.result!.alternatives[s.result!.display!].ranking.signals_per_minute).toBe(50);
+    });
+
+    it("still tries displaced when a neighbour reaches 0 wakeups with worse signals (e.g. deeper search)", () => {
+        const base = row("sources", 0).ranking;
+        const s = open({ ...request, deeper: true });
+        reply(s, "primary", run("p", tightenable("other", 30)));
+        reply(s, COMPOSITION, run("c", tightenable("sources", 20)), { sources_end: end });
+        reply(s, TIGHTEN, run("t", row("sources", 10)));
+        check(s, holds);
+        reply(s, NEIGHBOURS, null, { neighbours: [run("n", row("sources", 0, { ranking: { ...base, signals_per_minute: 100 } }))] });
+        check(s, holds);
+        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 1 } }]);
+        reply(s, STEP, run("d", row("other", 0, { ranking: { ...base, signals_per_minute: 50 } })));
+        expect(check(s, holds)).toBe(0);
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toEqual(["other", 0]);
         expect(s.result!.alternatives[s.result!.display!].ranking.signals_per_minute).toBe(50);
     });
 
@@ -167,7 +204,7 @@ describe("the clock that Coordinated Sources displaced", () => {
         reply(s, TIGHTEN, null);
         expect(check(s, short)).toBe(20);
         expect(check(s, holds)).toBe(30);
-        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 30_000 } }]);
+        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 30_001 } }]);
         reply(s, STEP, run("d", row("other", 5)));
         check(s, holds);
         expect(selected(s)).toEqual(["other", 5]);
@@ -262,6 +299,24 @@ describe("pre-composition shortening and zero-wakeup composition skip", () => {
         reply(s, COMPOSITION, run("c", row("sources", 5)));
         expect(check(s, holds)).toBe(5);
         expect(selected(s)).toEqual(["sources", 5]);
+    });
+
+    it("runs Coordinated Sources if an already-0-wakeup clock gets no answer from its longer check", () => {
+        const s = open(request);
+        reply(s, "primary", run("p", row("zero", 0)));
+        expect(pending(s)).toEqual([CHECK_SELECTED_MAKER]);
+        expect(check(s, { answer: "none" })).toBe(0);
+        expect(pending(s)).toEqual([COMPOSITION]);
+        expect(s.omissions.map(it => it.id)).not.toContain(COMPOSITION);
+        reply(s, COMPOSITION, run("c", row("sources", 5)));
+        expect(s.status).toBe("complete");
+    });
+
+    it("runs Coordinated Sources if an already-0-wakeup clock has no finished longer check", () => {
+        const s = open(request);
+        reply(s, "primary", run("p", row("zero", 0, { finished: undefined })));
+        expect(pending(s)).toEqual([COMPOSITION]);
+        expect(s.omissions.map(it => it.id)).not.toContain(COMPOSITION);
     });
 
     it.each<[string, Partial<Row["ranking"]>]>([
