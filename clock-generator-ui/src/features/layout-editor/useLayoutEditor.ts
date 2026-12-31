@@ -19,7 +19,7 @@ import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
 import { readHandOf } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
-import { useMachineRates } from './pictureLayers/useMachineRates';
+import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
 import { usePictureChoices } from './pictureLayers/usePictureChoices';
 
@@ -76,7 +76,8 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
-    const rates = useMachineRates(entities, config, rate_view);
+    const { rates, rates_error } = useMachineRates(entities, config, rate_view);
+    const setpoint_limits = useSetpointLimits(entities, config);
     const scene = useMemo(() => {
         // The picture shows the last complete read, whole and unchanged, until the next one is in.
         const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, crafting_machines });
@@ -248,9 +249,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const build_editor = useMemo((): BuildEditor => ({
         view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
+        rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
     }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
+        rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });
 

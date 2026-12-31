@@ -19,5 +19,7 @@ export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerat
         }
         case 'layout-edit-data':
             return engine.editDataOf(data);
+        case 'layout-setpoint-limits':
+            return engine.setpointLimitsOf(query.config);
     }
 }

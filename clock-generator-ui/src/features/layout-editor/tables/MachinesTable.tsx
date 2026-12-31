@@ -91,7 +91,7 @@ function RouteNote({ machine }: { machine: Machine }) {
 }
 
 export function MachinesTable() {
-    const { entities, facts } = useBuildEditor();
+    const { entities, facts, rate_view, rates_error } = useBuildEditor();
     const crafting_machines = useCraftingMachines();
     const machines = useMemo(() => listedOf(entities, ['machine']) as Machine[], [entities]);
     const { lead, columns: compared, figuresOf } = useMachineColumns(machines);
@@ -118,6 +118,9 @@ export function MachinesTable() {
     }, [compared, machines, crafting_machines, facts, figuresOf]);
     return <FiguresContext value={figuresOf}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 1.5, py: 0.75, fontSize: 13.5, color: 'text.secondary' }}>Per machine · per copy<RateSwitch /></Box>
+        {rate_view === 'target' && rates_error !== null && <Typography data-target-rates-error="" variant="body2" color="textSecondary" sx={{ px: 1.5, pb: 0.75, whiteSpace: 'pre-line' }}>
+            Rates at the setpoint unavailable: {rates_error}
+        </Typography>}
         <EntityTable label="Machines" entities={machines} lead={lead} columns={columns} details={MachineDetails} min_width={620} />
     </FiguresContext>;
 }

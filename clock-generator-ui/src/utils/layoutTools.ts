@@ -39,6 +39,8 @@ export interface PictureLayer {
      */
     moving?: boolean;
     paint(surface: PictureSurface): void;
+    /** Optional pass drawn over the selection and pointer hover frames (for marks that must stay uncovered). */
+    paintOver?(surface: PictureSurface): void;
 }
 
 /** Where the pointer, or the tile cursor that the arrow keys move while a tool is in use, is and what it does */

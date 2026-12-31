@@ -13,10 +13,27 @@ it('gives each machine the same share just below and just above what the machine
     const low = 275.1718, high = 275.1719;
     expect(() => computeMachineTargetRates(at(high))).toThrow(/No clock can hold/);
     const below = await askTargetRates(at(low)), above = await askTargetRates(at(high));
-    expect(below.size).toBe(advancedCircuit.machines.length);
-    expect([...above.keys()]).toEqual([...below.keys()]);
-    for (const [id, rate] of below) expect(above.get(id)! / high).toBeCloseTo(rate / low, 9);
+    expect(below.error).toBeNull();
+    expect(above.error).toBeNull();
+    expect(below.rates.size).toBe(advancedCircuit.machines.length);
+    expect([...above.rates.keys()]).toEqual([...below.rates.keys()]);
+    for (const [id, rate] of below.rates) expect(above.rates.get(id)! / high).toBeCloseTo(rate / low, 9);
     // also far above it
     const far = await askTargetRates(at(1_000_000));
-    for (const [id, rate] of below) expect(far.get(id)! / 1_000_000).toBeCloseTo(rate / low, 9);
+    expect(far.error).toBeNull();
+    for (const [id, rate] of below.rates) expect(far.rates.get(id)! / 1_000_000).toBeCloseTo(rate / low, 9);
+});
+
+it('carries the engine reason when rates at the setpoint fail for a structural problem', async () => {
+    const broken = {
+        ...advancedCircuit,
+        machines: [
+            ...advancedCircuit.machines,
+            { id: 99, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 2, prototype: 'electric-furnace', quality: 'normal' },
+        ],
+    } as unknown as Config;
+    const answer = await askTargetRates(broken);
+    expect(answer.rates.size).toBe(0);
+    expect(answer.error).toContain('Machine 99');
+    expect(answer.error).toContain('missing');
 });
