@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../data/item-ref";
-import { decodedItemRef, isActiveRequestSection, requestRowStanding, slotFilterRowStanding } from "./chest-filters";
+import { decodedItemRef, inserterFilterRowStanding, isActiveRequestSection, requestRowStanding, slotFilterRowStanding } from "./chest-filters";
 
 describe("chest-filters shared rules", () => {
     const items = new Set(["iron-plate", "copper-plate", "calcite", "iron-ore"]);
@@ -46,5 +46,17 @@ describe("chest-filters shared rules", () => {
         expect(slotFilterRowStanding({ item: "iron-ore", quality: "quality-unknown", comparator: "=" })).toEqual({ kind: "ignored" });
         expect(slotFilterRowStanding({ item: "" })).toEqual({ kind: "ignored" });
         expect(slotFilterRowStanding({ item: "bad/name" })).toEqual({ kind: "ignored" });
+    });
+
+    it("classifies inserter filter rows identically to resolveInserterFilters", () => {
+        expect(inserterFilterRowStanding({ item: "iron-plate" })).toEqual({ kind: "counts", item: itemRef("iron-plate") });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "rare", comparator: "=" })).toEqual({ kind: "counts", item: itemRef("iron-plate", "rare") });
+        expect(inserterFilterRowStanding({ item: "" })).toEqual({ kind: "ignored", reason: "no-item" });
+        expect(inserterFilterRowStanding({ item: null })).toEqual({ kind: "ignored", reason: "no-item" });
+        expect(inserterFilterRowStanding({})).toEqual({ kind: "ignored", reason: "no-item" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "quality-unknown", comparator: "=" })).toEqual({ kind: "ignored", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "mod-quality", comparator: ">=" })).toEqual({ kind: "ignored", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "bad/name", comparator: "=" })).toEqual({ kind: "ignored", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "rare", comparator: ">=" })).toEqual({ kind: "ignored", reason: "comparator" });
     });
 });

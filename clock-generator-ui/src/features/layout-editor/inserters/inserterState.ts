@@ -1,4 +1,4 @@
-import { editInOneStep, EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
+import { EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
 import type { ResearchBonuses } from 'clock-generator/browser';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
@@ -9,14 +9,11 @@ import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
-import { stateEdit } from '../model/statements';
+import { editInserterFilterRows, type IgnoredInserterFilterRow } from '../model/inserterFilters';
 
 export type InserterEntity = EntityOf<'inserter'>;
 export type Quality = MachineFormData['quality'];
 export type FrontEndSupply = NonNullable<InserterEntity['stated']['front_end_supply']>;
-
-/** All supported inserter prototypes have 5 filter slots. */
-export const MAX_INSERTER_FILTERS = 5;
 
 /** The active enable rule override on an inserter; `undefined` when unset or stored as `AUTO`. */
 export function effectiveRuleOf(entity: InserterEntity): EnableControlOverride | undefined {
@@ -149,30 +146,43 @@ export function effectiveMovedItemsOf(filters: readonly ItemRef[] | undefined, f
     return inferred.filter(item => !explicit.some(entry => sameItem(entry, item)));
 }
 
+/** How many times `items[slot]` appeared strictly before `slot` (for item-based bulk edits). */
+export function filterItemOccurrence(items: readonly ItemRef[], slot: number): number {
+    const target = items[slot];
+    let count = 0;
+    for (let i = 0; i < slot; i++) {
+        if (sameItem(items[i], target)) count += 1;
+    }
+    return count;
+}
+
+/** Human-readable detail and engine reason for a non-counting inserter filter row. */
+export function ignoredInserterFilterDetails(entry: IgnoredInserterFilterRow): { detail: string; reason: string } {
+    const detail = `${entry.comparator} ${entry.quality}`;
+    const reason = entry.reason === 'no-item'
+        ? 'No item'
+        : entry.reason === 'quality'
+            ? 'Unknown quality'
+            : 'Comparator is not =';
+    return { detail, reason };
+}
+
 /**
- * Single-step edit for setting or clearing inserter filter items.
+ * Single-step edit for replacing or clearing inserter filter items.
  * Non-empty item edits never write `filter_mode` (single or bulk, ordinary or circuit-controlled).
- * Clearing all items clears `filter_mode` only on ordinary inserters (returning to Automatic) while
- * leaving each circuit-controlled inserter's independent blueprint `filter_mode` intact.
+ * Clearing all items clears `filter_mode` and removes all blueprint rows (including non-counting rows)
+ * on ordinary inserters while leaving each circuit-controlled inserter's blueprint rows and `filter_mode` intact.
  */
 export function editInserterFilters(
     entities: readonly InserterEntity[],
     facts: Pick<BuildFacts, 'circuit_filters'>,
     next: readonly ItemRef[] | undefined,
 ): LayoutEdit {
+    const targets = entities.map(entity => ({ entity_number: entity.entity_number, label: entity.label }));
     const cleaned = next?.filter(Boolean);
-    if (cleaned && cleaned.length > 0) {
-        return stateEdit(entities.map(entity => entity.entity_number), { filters: cleaned });
-    }
-    const ordinary_numbers: number[] = [];
-    const circuit_numbers: number[] = [];
-    for (const entity of entities) {
-        if (facts.circuit_filters.has(entity.entity_number)) circuit_numbers.push(entity.entity_number);
-        else ordinary_numbers.push(entity.entity_number);
-    }
-    const edits = [
-        ...(ordinary_numbers.length > 0 ? [stateEdit(ordinary_numbers, { filters: [], filter_mode: undefined })] : []),
-        ...(circuit_numbers.length > 0 ? [stateEdit(circuit_numbers, { filters: [] })] : []),
-    ];
-    return edits.length === 1 ? edits[0] : editInOneStep(edits);
+    return editInserterFilterRows(
+        targets,
+        facts.circuit_filters,
+        cleaned && cleaned.length > 0 ? { kind: 'replace_counted', items: cleaned } : { kind: 'clear_all' },
+    );
 }

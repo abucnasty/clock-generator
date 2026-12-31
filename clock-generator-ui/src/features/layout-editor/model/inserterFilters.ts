@@ -1,0 +1,292 @@
+import {
+    editInOneStep,
+    inserterFilterRowStanding,
+    sameItem,
+    setEntityAdditions,
+    setValues,
+    type EntityValues,
+    type InserterFilterRowReason,
+    type ItemRef,
+    type LayoutEdit,
+} from 'clock-generator/light';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { recordsIn, type StatedRecord } from './statements';
+
+/** All supported inserter prototypes have 5 filter slots. */
+export const MAX_INSERTER_FILTERS = 5;
+
+/** One counting filter row of an inserter, with its exact 0-based place in `record.filters` and stored `index`. */
+export interface CountedInserterFilterRow {
+    place: number;
+    index: number;
+    item: ItemRef;
+}
+
+/** One non-counting filter row of an inserter, with its exact 0-based place, stored values, and engine reason. */
+export interface IgnoredInserterFilterRow {
+    place: number;
+    index: number;
+    item: string | null;
+    quality: string;
+    comparator: string;
+    reason: InserterFilterRowReason;
+}
+
+/** Blueprint filter rows of an inserter as the engine classifies them, sorted by stored `index` like `resolveInserterFilters`. */
+export interface InserterFilterRows {
+    use_filters: boolean;
+    counted: readonly CountedInserterFilterRow[];
+    ignored: readonly IgnoredInserterFilterRow[];
+}
+
+export interface InserterFilterTarget {
+    entity_number: number;
+    label: string | null;
+}
+
+export type InserterFilterOp =
+    | { kind: 'add'; item: ItemRef }
+    | { kind: 'replace'; place: number; item: ItemRef }
+    | { kind: 'replace_item'; item: ItemRef; occurrence: number; next: ItemRef }
+    | { kind: 'replace_counted'; items: readonly ItemRef[] }
+    | { kind: 'remove'; place: number }
+    | { kind: 'remove_item'; item: ItemRef; occurrence: number }
+    | { kind: 'clear_all' };
+
+type FilterRow = Record<string, unknown> & { index?: number; name?: string; quality?: string; comparator?: string };
+
+const recordOf = (build: LayoutBuild, entity_number: number): StatedRecord | undefined =>
+    recordsIn(build).find(record => record.entity_number === entity_number);
+
+const makeRow = (index: number, item: ItemRef): FilterRow => ({
+    index,
+    name: item.name,
+    quality: item.quality,
+    comparator: '=',
+});
+
+const labelOfTarget = ({ entity_number, label }: InserterFilterTarget): string =>
+    label ?? `Inserter ${entity_number}`;
+
+const fullReason = (labels: readonly string[]): string =>
+    labels.length === 1
+        ? `${labels[0]} has no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
+        : labels.length === 2
+            ? `${labels[0]} and ${labels[1]} have no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
+            : `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]} have no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`;
+
+function lowestFreeIndex(rows: readonly FilterRow[]): number | null {
+    if (rows.length >= MAX_INSERTER_FILTERS) return null;
+    const used = new Set(rows.map(row => row.index));
+    for (let index = 1; index <= MAX_INSERTER_FILTERS; index++) {
+        if (!used.has(index)) return index;
+    }
+    return null;
+}
+
+function sortedWithPlace(filters: readonly FilterRow[]): { row: FilterRow; place: number }[] {
+    return filters
+        .map((row, place) => ({ row, place }))
+        .sort((a, b) => (a.row.index ?? 0) - (b.row.index ?? 0));
+}
+
+/** Reads an inserter's active blueprint filter rows using the shared engine rule, keeping each row's exact 0-based `place`. */
+export function inserterFilterRowsOf(build: LayoutBuild, entity_number: number): InserterFilterRows {
+    const record = recordOf(build, entity_number);
+    if (record === undefined || record.use_filters !== true) {
+        return { use_filters: false, counted: [], ignored: [] };
+    }
+    const counted: CountedInserterFilterRow[] = [];
+    const ignored: IgnoredInserterFilterRow[] = [];
+    for (const { row, place } of sortedWithPlace(record.filters ?? [])) {
+        const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
+        const index = row.index ?? 0;
+        if (standing.kind === 'counts') {
+            counted.push({ place, index, item: standing.item });
+        } else {
+            ignored.push({
+                place,
+                index,
+                item: typeof row.name === 'string' && row.name !== '' ? row.name : null,
+                quality: row.quality ?? 'normal',
+                comparator: row.comparator ?? '=',
+                reason: standing.reason,
+            });
+        }
+    }
+    return { use_filters: true, counted, ignored };
+}
+
+function countedPlaceForItem(filters: readonly FilterRow[], item: ItemRef, occurrence: number): number | null {
+    let seen = 0;
+    for (const { row, place } of sortedWithPlace(filters)) {
+        const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
+        if (standing.kind === 'counts' && sameItem(standing.item, item)) {
+            if (seen === occurrence) return place;
+            seen += 1;
+        }
+    }
+    return null;
+}
+
+const afterRemoval = (next: readonly FilterRow[]): EntityValues =>
+    next.length === 0
+        ? { use_filters: undefined, filters: undefined, filter_mode: undefined }
+        : { use_filters: true, filters: next };
+
+function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: EntityValues } | { full: true } | { noop: true } {
+    if (op.kind === 'clear_all') {
+        return { values: { use_filters: undefined, filters: undefined, filter_mode: undefined } };
+    }
+    // Rows stored while `use_filters` is off are not in force: adding or replacing replaces them.
+    if (record.use_filters !== true) {
+        if (op.kind === 'add') return { values: { use_filters: true, filters: [makeRow(1, op.item)] } };
+        if (op.kind === 'replace_counted') {
+            return op.items.length === 0
+                ? { values: { use_filters: undefined, filters: undefined, filter_mode: undefined } }
+                : { values: { use_filters: true, filters: op.items.map((item, at) => makeRow(at + 1, item)) } };
+        }
+        return { noop: true };
+    }
+
+    const prev = (record.filters ?? []) as readonly FilterRow[];
+    switch (op.kind) {
+        case 'add': {
+            const index = lowestFreeIndex(prev);
+            if (index === null) return { full: true };
+            return { values: { use_filters: true, filters: [...prev, makeRow(index, op.item)] } };
+        }
+        case 'replace': {
+            if (op.place < 0 || op.place >= prev.length) return { noop: true };
+            const next = prev.map((row, place) =>
+                place === op.place ? { ...row, name: op.item.name, quality: op.item.quality, comparator: '=' } : row,
+            );
+            return { values: { use_filters: true, filters: next } };
+        }
+        case 'replace_item': {
+            const target_place = countedPlaceForItem(prev, op.item, op.occurrence);
+            if (target_place === null) return { noop: true };
+            const next = prev.map((row, place) =>
+                place === target_place ? { ...row, name: op.next.name, quality: op.next.quality, comparator: '=' } : row,
+            );
+            return { values: { use_filters: true, filters: next } };
+        }
+        case 'remove': {
+            if (op.place < 0 || op.place >= prev.length) return { noop: true };
+            return { values: afterRemoval(prev.filter((_, place) => place !== op.place)) };
+        }
+        case 'remove_item': {
+            const target_place = countedPlaceForItem(prev, op.item, op.occurrence);
+            if (target_place === null) return { noop: true };
+            return { values: afterRemoval(prev.filter((_, place) => place !== target_place)) };
+        }
+        case 'replace_counted': {
+            const counted_places = sortedWithPlace(prev)
+                .filter(({ row }) => inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator }).kind === 'counts')
+                .map(({ place }) => place);
+            const non_counting_count = prev.length - counted_places.length;
+            if (non_counting_count + op.items.length > MAX_INSERTER_FILTERS) return { full: true };
+            const drop_places = new Set(counted_places.slice(op.items.length));
+            const replace_by_place = new Map<number, ItemRef>();
+            for (let i = 0; i < Math.min(counted_places.length, op.items.length); i++) {
+                replace_by_place.set(counted_places[i], op.items[i]);
+            }
+            const next: FilterRow[] = [];
+            prev.forEach((row, place) => {
+                if (drop_places.has(place)) return;
+                const replacement = replace_by_place.get(place);
+                next.push(replacement !== undefined
+                    ? { ...row, name: replacement.name, quality: replacement.quality, comparator: '=' }
+                    : row);
+            });
+            for (let i = counted_places.length; i < op.items.length; i++) {
+                const index = lowestFreeIndex(next);
+                if (index === null) return { full: true };
+                next.push(makeRow(index, op.items[i]));
+            }
+            return { values: afterRemoval(next) };
+        }
+    }
+}
+
+function applyCircuitItems(current: readonly ItemRef[], op: InserterFilterOp): ItemRef[] {
+    switch (op.kind) {
+        case 'add':
+            return [...current, op.item];
+        case 'replace_item': {
+            let seen = 0;
+            return current.map(entry => {
+                if (!sameItem(entry, op.item)) return entry;
+                const match = seen === op.occurrence;
+                seen += 1;
+                return match ? op.next : entry;
+            });
+        }
+        case 'remove_item': {
+            let seen = 0;
+            return current.filter(entry => {
+                if (!sameItem(entry, op.item)) return true;
+                const match = seen === op.occurrence;
+                seen += 1;
+                return !match;
+            });
+        }
+        case 'replace_counted':
+            return [...op.items];
+        case 'clear_all':
+            return [];
+        case 'replace':
+        case 'remove':
+            return [...current];
+    }
+}
+
+/**
+ * Edits blueprint filter rows for ordinary inserters and whole-list `circuit_set.filters` for circuit-set
+ * inserters in one Undo step. Refuses the entire edit if any ordinary inserter lacks a free filter slot.
+ */
+export function editInserterFilterRows(
+    targets: readonly InserterFilterTarget[],
+    circuit_filters: ReadonlyMap<number, boolean>,
+    op: InserterFilterOp,
+): LayoutEdit {
+    return (build, data, placed) => {
+        const full_targets: InserterFilterTarget[] = [];
+        const ordinary_edits: LayoutEdit[] = [];
+        const circuit_edits: LayoutEdit[] = [];
+
+        for (const target of targets) {
+            const record = recordOf(build, target.entity_number);
+            if (record === undefined) {
+                ordinary_edits.push(setValues([target.entity_number], {}));
+                continue;
+            }
+            if (circuit_filters.has(target.entity_number)) {
+                const current = Array.isArray(record.circuit_set?.filters)
+                    ? record.circuit_set.filters
+                    : inserterFilterRowsOf(build, target.entity_number).counted.map(row => row.item);
+                circuit_edits.push(setEntityAdditions([target.entity_number], { filters: applyCircuitItems(current, op) }));
+                continue;
+            }
+            const outcome = applyOrdinary(record, op);
+            if ('full' in outcome) {
+                full_targets.push(target);
+            } else if (!('noop' in outcome)) {
+                ordinary_edits.push(setValues([target.entity_number], outcome.values));
+            }
+        }
+
+        if (full_targets.length > 0) {
+            return {
+                kind: 'refused',
+                code: 'wrong-value',
+                entities: full_targets.map(target => target.entity_number),
+                reason: fullReason(full_targets.map(labelOfTarget)),
+            };
+        }
+
+        const edits = [...ordinary_edits, ...circuit_edits];
+        if (edits.length === 0) return { kind: 'edited', build, placed: [], belt_notices: [] };
+        return (edits.length === 1 ? edits[0] : editInOneStep(edits))(build, data, placed);
+    };
+}

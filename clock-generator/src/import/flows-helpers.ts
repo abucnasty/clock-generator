@@ -1,4 +1,4 @@
-import { decodedItemRef, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
+import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
@@ -367,12 +367,12 @@ export function resolveInserterFilters(
         const mode = read?.filter_mode === "blacklist" ? "blacklist" : "whitelist";
         const causes: PasteFilterCause[] = [];
         const items = edited === undefined ? saved.flatMap(row => {
-            if (!row.item) return [];
-            const key = decodedItemRef(row.item, row.quality);
-            if (key !== undefined && (row.comparator ?? "=") === "=") return [key];
+            const standing = inserterFilterRowStanding(row);
+            if (standing.kind === "counts") return [standing.item];
+            if (standing.reason === "no-item") return [];
             causes.push({
-                code: key === undefined ? "filter-quality" : "filter-comparator",
-                entity_number: e.entity_number, index: row.index, item: row.item, quality: row.quality,
+                code: standing.reason === "quality" ? "filter-quality" : "filter-comparator",
+                entity_number: e.entity_number, index: row.index, item: row.item!, quality: row.quality,
                 ...(row.comparator !== undefined && { comparator: row.comparator }),
                 mode,
             });
@@ -381,7 +381,10 @@ export function resolveInserterFilters(
         resolved.set(e.entity_number, {
             items,
             blacklist: items.length > 0 && mode === "blacklist",
-            missing_item: !edited?.some(Boolean) && saved.some(f => !f.item),
+            missing_item: !edited?.some(Boolean) && saved.some(f => {
+                const standing = inserterFilterRowStanding(f);
+                return standing.kind === "ignored" && standing.reason === "no-item";
+            }),
             causes,
         });
     }
