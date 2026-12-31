@@ -29,7 +29,7 @@ import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf, withEndSiloCargoRemoved } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
-import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, type SingleItemFeeders } from './single-item-lanes';
+import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, withStatedPhysical, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
 import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
@@ -177,17 +177,19 @@ export function assemble(
 
     // ------------------------------------------------ drills (g)
     const drill_flow = new Map(flows.drills.map((d) => [d.entity_number, d]));
-    const drillDraft = (d: DrillId) => {
+    const drillDraft = (d: DrillId, with_stated_productivity = false) => {
         const e = entity_of.get(d.entity_number)!;
         const row = speed_of.get(d.entity_number);
+        const stated = inputs.drill_overrides?.[d.entity_number];
         const item = drill_flow.get(d.entity_number)?.ore?.item ?? null;
         return {
             id: d.id,
             type: e.prototype as MiningDrillConfig["type"],
             mined_item_name: item,
-            speed_bonus: row?.speed_bonus?.toDecimal() ?? 0,
-            productivity: percent(row?.productivity),
+            speed_bonus: stated?.speed_bonus ?? row?.speed_bonus?.toDecimal() ?? 0,
+            productivity: (with_stated_productivity ? stated?.productivity : undefined) ?? percent(row?.productivity),
             target: drillTargetRow(d.target),
+            ...(stated?.enable_control !== undefined && { overrides: { enable_control: stated.enable_control } }),
             position: position(e),
             direction: e.direction,
         };
@@ -483,7 +485,7 @@ export function assemble(
     });
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
-    const listed = researched.build;
+    const listed = withStatedPhysical(researched.build, ids, inputs);
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),
@@ -554,7 +556,12 @@ export function assemble(
     }
     const walked = walkOutputLines({
         world, geometry, flows, read: entity_of, geometry_data: geometryDataOf(data), target: walk_target,
-        stackOf: ({ belt, lane }) => listed.belts.find(row => row.id === belt)?.lanes[(lane ?? 0) - 1]?.stack_size ?? laneStack(inputs.research.bonuses),
+        stackOf: ({ belt, lane, physical }, piece) => {
+            const stack = listed.belts.find(row => row.id === belt)?.lanes[(lane ?? 0) - 1]?.stack_size;
+            if (stack !== undefined) return stack;
+            const first = piece === undefined ? undefined : line_of_piece.get(piece);
+            return first === undefined ? laneStack(inputs.research.bonuses) : laneStackAt(singleItemFeeders, first, physical, inputs.research.bonuses, inputs.lane_values);
+        },
         inserters: kept_inserters.map((i) => ({ id: i.id, entity_number: i.entity_number, marked: i.sink.type === "belt" && drop_of.get(i.entity_number)?.side_load_tiles.value != null })),
         sourceOf: (piece, physical) => {
             const first = line_of_piece.get(piece);
@@ -660,7 +667,7 @@ export function assemble(
     const held_back = {
         belts: numbered.held.belts.map((b) => beltRow({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
         inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted)),
-        drills: numbered.held.drills.map(drillDraft),
+        drills: numbered.held.drills.map(drill => drillDraft(drill, true)),
     };
 
     // ------------------------------------------------ each entity by its number, and the row of the lists it is
@@ -754,7 +761,7 @@ export function assemble(
             lanes: cut_lanes.map(l => ({
                 ...l,
                 place: belt_places.get(l.line)!,
-                capacity: laneItemsPerSecond(beltSpeedOf(line_of.get(l.line)!.belt_type.value), laneStackAt(singleItemFeeders, l.line, l.lane, inputs.research.bonuses)).toDecimal(),
+                capacity: laneItemsPerSecond(beltSpeedOf(line_of.get(l.line)!.belt_type.value), laneStackAt(singleItemFeeders, l.line, l.lane, inputs.research.bonuses, inputs.lane_values)).toDecimal(),
                 ...(l.role === "takes" && supplied_lanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
                 ...(l.item === null && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
                 ...(l.item === null && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),

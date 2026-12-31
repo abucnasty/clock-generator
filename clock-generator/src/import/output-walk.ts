@@ -62,7 +62,7 @@ export interface OutputWalkInputs {
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
     target: ItemRef | null;
     /** The stack size of a config belt's lane, or the researched one where the piece has none */
-    stackOf: (source: OutputLineSource) => number;
+    stackOf: (source: OutputLineSource, piece?: number) => number;
     /** The import's kept inserters: config id and entity number, and whether their drop has a side-load mark */
     inserters: readonly { id: number; entity_number: number; marked: boolean }[];
     /** The config belt and lane that a piece's transport line 1 or 2 stands for (null where none) */
@@ -632,7 +632,7 @@ function componentRefusal(inputs: OutputWalkInputs, read: ReadonlyMap<number, Bu
     }
     const not_turbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
     if (not_turbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(not_turbo)!.name)}s.`);
-    const stack = ids.map((id) => lines.get(id)!).map((line) => inputs.stackOf(inputs.sourceOf(line.piece, physicalOf(line))))
+    const stack = ids.map((id) => lines.get(id)!).map((line) => inputs.stackOf(inputs.sourceOf(line.piece, physicalOf(line)), line.piece))
         .find((size) => size !== MODELLED_STACK);
     if (stack !== undefined) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${stack}.`), cause: "belt-stack-size" };
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
