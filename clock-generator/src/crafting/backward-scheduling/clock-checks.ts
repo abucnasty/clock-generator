@@ -163,13 +163,10 @@ export function stopTicksOf(fill_ticks: number, period_ticks: number): number {
     return Math.min(MAX_STOP_TICKS, Math.ceil(fill_ticks)) + period_ticks;
 }
 
-export const isDrill = (id: string) => id.startsWith("drill");
-
 /** For each inserter with windows the ticks of the window cycle on which it may start, with the clock `start` ticks on */
 export function openTicksOf(windows: Readonly<Windows>, window_cycle_ticks: number, start = 0): Map<string, Uint8Array> {
     const opened = new Map<string, Uint8Array>();
     for (const id in windows) {
-        if (isDrill(id)) continue;
         const open = new Uint8Array(window_cycle_ticks);
         // the signal of a tick reaches the inserter on the next one
         for (const [first, last] of windows[id]) for (let tick = first; tick <= last; tick++) open[mod(tick + 1 - start, window_cycle_ticks)] = 1;
@@ -314,7 +311,7 @@ export class ClockChecks {
         const { own_windows } = this.plan;
         const groups = new Map<string, string[]>();
         for (const id in windows) {
-            if (isDrill(id) || own_windows[id]) continue;
+            if (own_windows[id]) continue;
             const key = JSON.stringify(windows[id]);
             groups.set(key, [...groups.get(key) ?? [], id]);
         }

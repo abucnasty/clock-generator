@@ -176,9 +176,6 @@ function pacedWindows({ model, period_ticks, terminals, own_windows }: PeriodPla
         });
         windows[id] = rangesOf(marks);
     }
-    for (const { placer, to } of model.placements) {
-        if (placer.startsWith("drill") && model.nodes.get(to)?.kind !== "lane") windows[placer] = [[0, period_ticks - 1]];
-    }
     return { ...windows, ...own_windows };
 }
 

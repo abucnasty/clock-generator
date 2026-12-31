@@ -90,7 +90,6 @@ describe("a walk with windows starts each hand on the tick of the simulator", ()
             windows: {
                 "inserter:1": [[2, 2], [26, 26]], "inserter:2": [[14, 14], [38, 38]],
                 "inserter:3": [[6, 6], [31, 31], [56, 56]], "inserter:4": [[18, 18], [43, 43], [68, 68]],
-                "drill:1": [[0, 71]],
             } as Windows,
             hands: { "inserter:1": 60, "inserter:2": 60, "inserter:3": 89, "inserter:4": 89 },
         },
