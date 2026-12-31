@@ -416,13 +416,16 @@ it('keeps typed speed and productivity overrides winning and updates calculated 
     expect(savedEntity(1).overrides).toEqual({ crafting_speed: 9, productivity: 75 });
 });
 
-it('preserves unknown modules, unknown qualities, and unusual module requests, removing only the clicked request', async () => {
+it('preserves unknown modules, unknown qualities, blueprint_rest keys, and unusual module requests, checking delta and blockers per edit', async () => {
     const start = buildFromPaste([
         {
             entity_number: 1,
             name: 'assembling-machine-3',
             position: { x: 1.5, y: 1.5 },
             recipe: 'iron-gear-wheel',
+            modules: ['extra'],
+            item_requests: ['keep'],
+            custom_keep: 42,
             items: [
                 { id: { name: 'mod-speed-99', quality: 'mod-quality' }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
                 { id: { name: 'speed-module-2' }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 2 }] } },
@@ -430,36 +433,65 @@ it('preserves unknown modules, unknown qualities, and unusual module requests, r
             ],
         },
         { entity_number: 2, name: 'beacon', position: { x: 5.5, y: 1.5 }, quality: 'mod-beacon-quality' },
+        {
+            entity_number: 3,
+            name: 'beacon',
+            position: { x: 9.5, y: 1.5 },
+            items: [
+                { id: { name: 'speed-module-2' }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 2 }] } },
+            ],
+        },
     ]);
     const now = await openBuild(start);
+    const blockingCount = (build: LayoutBuild) =>
+        readBuild(build).questions.filter(q => q.kind === 'belt-addition' || isBlockingQuestion(q)).length;
+    const base_blockers = blockingCount(savedBuild());
+
     await selectEntity(now, 1);
     await openTab('Effects');
 
     expect(settingsEl().querySelector('[data-unknown-module]')).not.toBeNull();
     expect(settingsEl().querySelector('[data-unknown-module-quality]')).not.toBeNull();
+    expect(settingsEl().querySelector('[data-unusual-module-notice]')?.textContent).toContain('This entity has unusual module requests.');
+    expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toContain('The clock counts:');
+    // Unusual case shows no per-slot or per-request counted/not-counted/requested words
+    expect(settingsEl().querySelector('[data-module-requested]')).toBeNull();
+    expect(settingsEl().querySelector('[data-unusual-module-requests]')?.textContent).not.toMatch(/counted/i);
     expect(inSettings().getAllByRole('button', { name: /^Remove request/ })).toHaveLength(2);
+    expect(savedEntity(1).blueprint_rest).toEqual({ modules: ['extra'], item_requests: ['keep'], custom_keep: 42 });
 
-    // Edit slot 2 — untouched unknown slot 1 and both unusual requests stay byte-for-byte intact
+    // Edit slot 2 — whole record delta is only `modules`, blueprint_rest untouched, blockers unchanged
+    let prev = savedEntity(1);
     await pickInDialog(inSettings().getByRole('button', { name: 'Module slot 2' }), /Speed module 3/i);
     await waitFor(() => expect(savedEntity(1).modules).toEqual([
         { name: 'mod-speed-99', quality: 'mod-quality', count: 1 },
         { name: 'speed-module-3' },
     ]), SLOW);
-    expect((savedEntity(1).item_requests as unknown[])).toHaveLength(2);
+    expectRecordDelta(prev, savedEntity(1), ['modules']);
+    expect(savedEntity(1).blueprint_rest).toEqual({ modules: ['extra'], item_requests: ['keep'], custom_keep: 42 });
+    expect(blockingCount(savedBuild())).toBe(base_blockers);
 
-    // Remove only the efficiency-module request
+    // Remove only the efficiency-module request — whole record delta is only `item_requests`, blueprint_rest untouched, blockers unchanged
+    prev = savedEntity(1);
     await click(inSettings().getByRole('button', { name: /Remove request Efficiency module/i }));
     await waitFor(() => expect((savedEntity(1).item_requests as { item: { name: string } }[]).map(r => r.item.name)).toEqual(['speed-module-2']), SLOW);
-    expect(savedEntity(1).modules).toEqual([
-        { name: 'mod-speed-99', quality: 'mod-quality', count: 1 },
-        { name: 'speed-module-3' },
-    ]);
+    expectRecordDelta(prev, savedEntity(1), ['item_requests']);
+    expect(savedEntity(1).blueprint_rest).toEqual({ modules: ['extra'], item_requests: ['keep'], custom_keep: 42 });
+    expect(blockingCount(savedBuild())).toBe(base_blockers);
+
+    // Unusual beacon has no speed row, so "The clock counts:" says not known.
+    await selectEntity(now, 3);
+    expect(settingsEl().querySelector('[data-unusual-module-notice]')?.textContent).toContain('This entity has unusual module requests.');
+    expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toContain('The clock counts: not known.');
 
     // Unknown quality beacon renders cleanly without throwing
     await selectEntity(now, 2);
     expect(settingsEl().querySelector('[data-unknown-beacon-quality]')?.textContent).toContain('mod-beacon-quality');
+    prev = savedEntity(2);
     await pickInDialog(inSettings().getByRole('button', { name: 'Module slot 1' }), /Speed module 3/i);
     await waitFor(() => expect(savedEntity(2).modules).toEqual([{ name: 'speed-module-3' }]), SLOW);
+    expectRecordDelta(prev, savedEntity(2), ['modules']);
+    expect(blockingCount(savedBuild())).toBe(base_blockers);
 });
 
 it('places, moves, and removes a beacon through the page, matching paste speeds, staying read-only in Diagram, and making zero reads on camera pan', async () => {
@@ -588,10 +620,12 @@ it('handles malformed blueprint_rest.items, zero-slot clear, and quality changes
     await click(inSettings().getByRole('button', { name: 'Clear module slot 1' }));
     await waitFor(() => expect(savedEntity(2)).not.toHaveProperty('modules'), SLOW);
 
-    // 3. Full assembling-machine-2 with duplicate request labels it Not counted and allows changing quality to Rare
+    // 3. Full assembling-machine-2 with duplicate request shows unusual notice + reader own_modules (no per-request counted word) and allows changing quality to Rare
     await selectEntity(now, 3);
     await openTab('Effects');
-    expect(settingsEl().querySelector('[data-unusual-module-requests]')?.textContent).toContain('Not counted.');
+    expect(settingsEl().querySelector('[data-unusual-module-notice]')?.textContent).toContain('This entity has unusual module requests.');
+    expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toMatch(/The clock counts:\s*2 × Productivity module/i);
+    expect(settingsEl().querySelector('[data-unusual-module-requests]')?.textContent).not.toMatch(/counted/i);
     await openTab('General');
     await chooseSelectOption(inSettings(), 'Machine quality', /Rare/);
     await waitFor(() => expect(savedEntity(3).quality).toBe('rare'), SLOW);

@@ -6,6 +6,7 @@ import { FilterItemPicker } from '@/controls/FilterItemPicker';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField } from '@/controls/ItemPickerField';
 import { useGameNames } from '@/hooks/useGameNames';
+import { qualityLabel } from '@/utils/machinePrototype';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
 import type { EditorEntity } from '../model/entities';
@@ -31,7 +32,6 @@ const REASON_TEXT: Readonly<Record<UnusualRequestReason, string>> = {
     'no-slot': 'Request names no slot.',
     'not-a-module': 'Item is not a module.',
     'extra-keys': 'Contains extra blueprint keys.',
-    'slots-full': 'All module slots are already full.',
 };
 
 function describeRequest(req: UnusualModuleRequest): string {
@@ -52,12 +52,14 @@ function ModuleSlotRow({
     entity_number,
     slot,
     allowed_modules,
+    show_requested,
     disabled,
     onEdit,
 }: {
     entity_number: number;
     slot: EntityModuleSlot;
     allowed_modules: readonly string[];
+    show_requested: boolean;
     disabled: boolean;
     onEdit: (next: ItemRef | null) => void;
 }) {
@@ -65,18 +67,13 @@ function ModuleSlotRow({
     const label = `Module slot ${slot.slot + 1}`;
     const has_unknown = slot.unknown_module || slot.unknown_quality;
     const raw_text = slot.raw === null ? '' : unknownLabel(slot.raw, itemLabel);
-    const is_requested = slot.explicit_count || slot.requests.length > 0;
+    const is_requested = show_requested && slot.explicit_count;
     const status_id = `module-slot-${entity_number}-${slot.slot}-status`;
     const described_parts: string[] = [];
     if (has_unknown && raw_text !== '') described_parts.push(raw_text);
     if (slot.unknown_module) described_parts.push('not allowed or unknown module');
     if (slot.unknown_quality) described_parts.push('unknown quality');
     if (is_requested) described_parts.push('requested');
-    if (slot.requests.length > 0) {
-        for (const req of slot.requests) {
-            described_parts.push(`${req.count} × ${req.item !== null ? itemLabel(req.item.name) : req.name} (${req.quality}) requested`);
-        }
-    }
 
     return <Box data-module-slot={slot.slot} sx={{ display: 'grid', gap: 0.25 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -119,7 +116,7 @@ function ModuleSlotRow({
                 )}
                 {is_requested && (
                     <Typography data-module-requested="" variant="caption" color="textSecondary">
-                        Requested{slot.requests.length > 0 ? `: ${slot.requests.map(r => `${r.count} × ${r.item !== null ? itemLabel(r.item.name) : r.name}${r.quality !== 'normal' ? ` (${r.quality})` : ''}`).join(', ')}` : ''}
+                        Requested
                     </Typography>
                 )}
             </Box>
@@ -129,7 +126,7 @@ function ModuleSlotRow({
 
 /** Shared slot-by-slot module editor for machines, drills, rocket silos, and beacons. */
 export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity: EditorEntity; heading?: string }) {
-    const { build, edit, edit_data, view } = useBuildEditor();
+    const { build, edit, edit_data, facts, view } = useBuildEditor();
     const { itemLabel } = useGameNames();
     const [fill_anchor, setFillAnchor] = useState<HTMLElement | null>(null);
     const known_modules = useMemo(() => knownModulesOf(edit_data), [edit_data]);
@@ -138,11 +135,14 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
         [build, entity.entity_number, edit_data, known_modules],
     );
     if (info === null) return null;
-    const { slot_count, allowed_modules, has_raw_blueprint_items, slots, extra_slots, unusual_requests } = info;
+    const { slot_count, allowed_modules, has_raw_blueprint_items, has_unusual, slots, extra_slots, unusual_requests } = info;
     if (slot_count === 0 && extra_slots.length === 0 && unusual_requests.length === 0 && !has_raw_blueprint_items) return null;
 
     const disabled = view === 'diagram' || edit_data === null || has_raw_blueprint_items;
     const has_picker = slot_count > 1 && allowed_modules.length > 0;
+    const speed_parts = has_unusual ? facts.speedPartsOf(entity) : null;
+    const own_modules = speed_parts?.own_modules;
+    const clock_counts_known = facts.read_state === 'current' && speed_parts !== null && own_modules !== undefined;
 
     return <Box component="section" aria-label={heading} data-module-slots="" sx={{ display: 'grid', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
@@ -171,6 +171,28 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
             </Typography>
         )}
 
+        {has_unusual && (
+            <Box data-unusual-module-notice="" sx={{ ...CARD_SX, borderColor: 'warning.main', display: 'grid', gap: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
+                    This entity has unusual module requests.
+                </Typography>
+                <Typography data-clock-counts-modules="" variant="caption" color="textSecondary">
+                    The clock counts:{' '}
+                    {!clock_counts_known
+                        ? 'not known.'
+                        : own_modules.length === 0
+                            ? 'none.'
+                            : own_modules.map((group, index) => (
+                                <Box component="span" key={`${group.item.name}:${group.item.quality}`}>
+                                    {index > 0 ? ', ' : ''}
+                                    {group.count} × <GameName id={group.item} with_quality_pip />
+                                    {group.item.quality !== 'normal' ? ` (${qualityLabel(group.item.quality)})` : ''}
+                                </Box>
+                            ))}
+                </Typography>
+            </Box>
+        )}
+
         {slots.length > 0 && (
             <Box sx={{ display: 'grid', gap: 0.75 }}>
                 {slots.map(slot => (
@@ -179,6 +201,7 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                         entity_number={entity.entity_number}
                         slot={slot}
                         allowed_modules={allowed_modules}
+                        show_requested={!has_unusual}
                         disabled={disabled}
                         onEdit={next => edit(editModuleSlot(entity.entity_number, slot.slot, next))}
                     />
@@ -231,10 +254,6 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                                     </Typography>
                                     <Typography variant="caption" color="textSecondary" component="div">
                                         {req.reasons.map(reason => REASON_TEXT[reason]).join(' ')}
-                                        {' '}
-                                        {req.counted
-                                            ? (req.counted_count < req.count ? `${req.counted_count} of ${req.count} counted as requested module.` : 'Counted as requested module.')
-                                            : 'Not counted.'}
                                     </Typography>
                                 </Box>
                             </Box>

@@ -10,7 +10,7 @@ const SPEED_3 = { name: "speed-module-3", quality: "normal" as const };
 const SPEED_3_LEG = { name: "speed-module-3", quality: "legendary" as const };
 const PROD_3 = { name: "productivity-module-3", quality: "normal" as const };
 
-const { beaconReachIn, placeEntities, removeItemRequest, setModuleSlots, setValues } = EDITS;
+const { beaconReachIn, placeEntities, removeItemRequest, setModules, setModuleSlots, setValues } = EDITS;
 
 function edited(build: CaseBuild, apply: LayoutEdit): CaseBuild {
     const outcome = apply(build, EDIT_DATA);
@@ -103,6 +103,64 @@ describe("setModuleSlots and removeItemRequest", () => {
         const after = edited(base, removeItemRequest(1, 0));
         expect(recordEntityOf(after, 1)).not.toHaveProperty("item_requests");
         expect(recordEntityOf(after, 1).modules).toEqual([{ name: "speed-module-3" }]);
+    });
+
+    it("preserves entity-level blueprint_rest.modules, blueprint_rest.item_requests, and unknown keys across set, clear, fill, remove, and setModules", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, {
+                recipe: "iron-gear-wheel",
+                modules: ["extra"],
+                item_requests: ["keep"],
+                custom_keep: 42,
+                items: [
+                    { id: { name: "speed-module-2" }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 1 }] } },
+                ],
+            }),
+        ]);
+        const expected_rest = { modules: ["extra"], item_requests: ["keep"], custom_keep: 42 };
+        const before = recordEntityOf(base, 1);
+        expect(before.blueprint_rest).toEqual(expected_rest);
+
+        // set single slot
+        const after_set = edited(base, setModuleSlots([1], [{ slot: 0, module: PROD_3 }]));
+        expect(recordEntityOf(after_set, 1)).toEqual({ ...before, modules: [{ name: "productivity-module-3" }] });
+
+        // fill slots
+        const after_fill = edited(after_set, setModuleSlots([1], [
+            { slot: 0, module: SPEED_3 },
+            { slot: 1, module: SPEED_3 },
+        ]));
+        expect(recordEntityOf(after_fill, 1)).toEqual({
+            ...before,
+            modules: [{ name: "speed-module-3" }, { name: "speed-module-3" }],
+        });
+
+        // clear slot
+        const after_clear = edited(after_fill, setModuleSlots([1], [{ slot: 1, module: null }]));
+        expect(recordEntityOf(after_clear, 1)).toEqual({ ...before, modules: [{ name: "speed-module-3" }] });
+
+        // remove item request
+        const after_remove = edited(after_clear, removeItemRequest(1, 0));
+        const { item_requests: _removed, ...without_requests } = before;
+        expect(recordEntityOf(after_remove, 1)).toEqual({ ...without_requests, modules: [{ name: "speed-module-3" }] });
+
+        // setModules clears only blueprint key `items`, keeping modules/item_requests/custom_keep in blueprint_rest
+        const with_bad_items = buildOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, {
+                recipe: "iron-gear-wheel",
+                items: 5,
+                modules: ["extra"],
+                item_requests: ["keep"],
+                custom_keep: 42,
+            }),
+        ]);
+        const after_replace = edited(with_bad_items, setModules([1], [PROD_3]));
+        const { blueprint_rest: _old_rest, ...replace_base } = recordEntityOf(with_bad_items, 1);
+        expect(recordEntityOf(after_replace, 1)).toEqual({
+            ...replace_base,
+            modules: [{ name: "productivity-module-3" }],
+            blueprint_rest: expected_rest,
+        });
     });
 
     it("refuses lossy edits when blueprint_rest.items holds unread raw requests", () => {

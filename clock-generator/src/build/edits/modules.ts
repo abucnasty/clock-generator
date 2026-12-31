@@ -6,7 +6,7 @@ import { kindOf } from "../../entities/record/kinds";
 import { beaconQualityInfo } from "./beacon-reach";
 import { recordsByNumber, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
-import { prototypeOf } from "./standing";
+import { prototypeOf, withFields } from "./standing";
 import type { EditData, EditPrototype, EditRefusalCode } from "./types";
 
 /** Effective module slots of a prototype at a given quality (using beacon quality scaling when present). */
@@ -58,10 +58,12 @@ function withModules(record: EntityRecord, module_inventory: number, modules: re
     const others = (record as StoredItems).item_requests?.filter(({ inventory }) => inventory !== module_inventory) ?? [];
     // the game leaves out the quality `normal`, and a list ends with its last module
     const held = trimTrailingNulls(modules.map(toStoredModule));
-    const { items: _items, ...changed } = withSettings(record, {
-        items: undefined, modules: held.length === 0 ? undefined : held, item_requests: others.length === 0 ? undefined : others,
-    }) as EntityRecord & { items?: unknown };
-    return changed as EntityRecord;
+    // Clear only the blueprint key `items`, leaving any unrelated `blueprint_rest.modules` or `blueprint_rest.item_requests` untouched.
+    const cleared = withSettings(record, { items: undefined });
+    return withFields(cleared, {
+        modules: held.length === 0 ? undefined : held,
+        item_requests: others.length === 0 ? undefined : others,
+    });
 }
 
 const RAW_ITEMS_REASON = "This entity has unread item requests in the blueprint. Edit its modules in Factorio so those requests are not lost.";
@@ -115,7 +117,7 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
                 next[slot] = toStoredModule(module);
             }
             const held = trimTrailingNulls(next);
-            return withSettings(record, { modules: held.length === 0 ? undefined : held });
+            return withFields(record, { modules: held.length === 0 ? undefined : held });
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
     };
@@ -132,7 +134,7 @@ export function removeItemRequest(entity_number: number, index: number): LayoutE
             const existing = (record as StoredItems).item_requests ?? [];
             if (index >= existing.length) return refused("wrong-value", [entity_number]);
             const remaining = existing.filter((_, i) => i !== index);
-            return withSettings(record, { item_requests: remaining.length === 0 ? undefined : remaining });
+            return withFields(record, { item_requests: remaining.length === 0 ? undefined : remaining });
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
     };
