@@ -82,7 +82,7 @@ function ContainerIdentity({ entity }: { entity: ChestEntity }) {
         return list.map(value => ({ value }));
     }, [category, entity.prototype]);
 
-    return <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, alignItems: 'start' }}>
+    return <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.45fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
         {type_options !== null ? (
             <EntityTypeField
                 label="Type"
@@ -430,11 +430,10 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
         {is_unsupplied && <Box data-unsupplied-chest="" sx={{ ...CARD_SX, borderColor: 'warning.main', display: 'grid', gap: 0.75 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: 'warning.main' }}>
-                This chest needs a supply.
-            </Typography>
             <Typography variant="caption" color="textSecondary">
-                Inserters take from it, and nothing puts items in. Add a supply, or switch it to a requester chest with a requested item.
+                {canSwitchToRequester(entity.prototype)
+                    ? 'Inserters take from it, and nothing puts items in. Add a supply, or switch it to a requester chest with a requested item.'
+                    : 'Inserters take from it, and nothing puts items in. Add a supply, or state its starting contents.'}
             </Typography>
             {canSwitchToRequester(entity.prototype) && <Box>
                 <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none' }}
@@ -491,7 +490,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                     </Typography>
                 </>}
             </Box>
-            {!unused.slot_limit && <SlotLimitField entity={entity} max_slots={max_slots} />}
+            {requests.length === 0 && !unused.slot_limit && <SlotLimitField entity={entity} max_slots={max_slots} />}
         </>}
 
         {category === 'infinity' && <Box sx={{ display: 'grid', gap: 0.75 }}>

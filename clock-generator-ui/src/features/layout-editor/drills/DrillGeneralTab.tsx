@@ -305,7 +305,7 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.5, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
             <EntityTypeField
                 label="Drill type"
                 value={entity.prototype}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Add from '@mui/icons-material/Add';
 import Delete from '@mui/icons-material/Delete';
 import { Box, Button, IconButton, Typography } from '@mui/material';
@@ -8,6 +8,8 @@ import { NumberField } from '@/controls/NumberField';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { useBuildEditor } from '../editorPart';
+import { useFieldDraft } from '../inserters/inserterDrafts';
+import type { EditorEntity } from '../model/entities';
 import { stateEdit } from '../model/statements';
 import {
     nextAvailableVehicleSlot,
@@ -25,6 +27,8 @@ const CONTENTS_RULE_NOTE =
     'Stated contents are everything there at the start; empty is a statement, and they are no lasting supply.';
 
 interface VehicleRowProps {
+    entity_number: number;
+    entity_key: string;
     row: VehicleContentRow;
     index: number;
     all_rows: readonly VehicleContentRow[];
@@ -35,29 +39,59 @@ interface VehicleRowProps {
     onRemove: () => void;
 }
 
-function VehicleContentRowEditor({ row, index, all_rows, ctx, item_names, disabled, onUpdate, onRemove }: VehicleRowProps) {
-    const [slot_draft, setSlotDraft] = useState<string | null>(null);
-    const [count_draft, setCountDraft] = useState<string | null>(null);
-    const [edit_error, setEditError] = useState<string | null>(null);
+function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_rows, ctx, item_names, disabled, onUpdate, onRemove }: VehicleRowProps) {
+    const slot_base = String(row.slot);
+    const count_base = String(row.count);
+    const slotStillValid = useMemo(() => (by_number: ReadonlyMap<number, EditorEntity>) => {
+        const current = by_number.get(entity_number);
+        const rows = current?.kind === 'chest' ? vehicleContentsOf(current) : undefined;
+        return rows !== undefined && String(rows[index]?.slot ?? '') === slot_base;
+    }, [entity_number, index, slot_base]);
+    const countStillValid = useMemo(() => (by_number: ReadonlyMap<number, EditorEntity>) => {
+        const current = by_number.get(entity_number);
+        const rows = current?.kind === 'chest' ? vehicleContentsOf(current) : undefined;
+        return rows !== undefined && String(rows[index]?.count ?? '') === count_base;
+    }, [entity_number, index, count_base]);
+
+    const [slot_draft, setSlotDraft] = useFieldDraft(`contents-slot:${entity_key}:${index}`, slot_base, slotStillValid);
+    const [count_draft, setCountDraft] = useFieldDraft(`contents-count:${entity_key}:${index}`, count_base, countStillValid);
+    const [item_error, setItemError] = useState<string | null>(null);
 
     const other_rows = all_rows.filter((_, at) => at !== index);
+    const slot_error = (() => {
+        if (slot_draft === undefined) return null;
+        const parsed = parseWholeNumber(slot_draft, 1, ctx.max_slots, 'a slot');
+        if (parsed.kind === 'empty') return 'Enter a slot number.';
+        if (parsed.kind === 'invalid') return parsed.message;
+        return vehicleContentProblem({ slot: parsed.value, item: row.item, count: row.count }, other_rows, ctx);
+    })();
+    const count_error = (() => {
+        if (count_draft === undefined) return null;
+        const stack = ctx.stack_sizes[row.item.name] ?? null;
+        const parsed = parseWholeNumber(count_draft, 1, stack, 'a count');
+        if (parsed.kind === 'empty') return 'Enter a count of 1 or more.';
+        if (parsed.kind === 'invalid') {
+            return stack !== null && Number(count_draft) > stack ? `At most ${stack} fit in one slot (1 stack).` : parsed.message;
+        }
+        return vehicleContentProblem({ slot: row.slot, item: row.item, count: parsed.value }, other_rows, ctx);
+    })();
     const saved_problem = vehicleContentProblem(row, other_rows, ctx);
-    const shown_problem = edit_error ?? saved_problem;
+    const shown_problem = slot_error ?? count_error ?? item_error ?? saved_problem;
 
-    const commitCandidate = (candidate: { slot: number; item: ItemRef | null; count: number }) => {
+    const commitCandidate = (candidate: { slot: number; item: ItemRef | null; count: number }, source: 'slot' | 'count' | 'item') => {
         const problem = vehicleContentProblem(candidate, other_rows, ctx);
         if (problem !== null || candidate.item === null) {
-            setEditError(problem);
+            if (source === 'item') setItemError(problem);
             return;
         }
-        setEditError(null);
-        setSlotDraft(null);
-        setCountDraft(null);
+        setItemError(null);
+        setSlotDraft(undefined);
+        setCountDraft(undefined);
         onUpdate({ slot: candidate.slot, item: candidate.item, count: candidate.count });
     };
 
     return <Box data-contents-row={index} sx={{ display: 'grid', gap: 0.5, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) 74px auto', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
             <NumberField
                 label="Slot"
                 input_aria_label={`Contents slot ${index + 1}`}
@@ -67,18 +101,16 @@ function VehicleContentRowEditor({ row, index, all_rows, ctx, item_names, disabl
                 whole
                 size="small"
                 disabled={disabled}
-                sx={{ width: 84, flexShrink: 0 }}
+                sx={{ width: '100%' }}
                 draft={{
                     text: slot_draft ?? String(row.slot),
-                    value: slot_draft === null ? row.slot : null,
+                    value: slot_draft === undefined ? row.slot : null,
                     onChange: text => {
                         setSlotDraft(text);
                         const parsed = parseWholeNumber(text, 1, ctx.max_slots, 'a slot');
-                        if (parsed.kind === 'empty') { setEditError('Enter a slot number.'); return; }
-                        if (parsed.kind === 'invalid') { setEditError(parsed.message); return; }
-                        commitCandidate({ slot: parsed.value, item: row.item, count: row.count });
+                        if (parsed.kind === 'valid') commitCandidate({ slot: parsed.value, item: row.item, count: row.count }, 'slot');
                     },
-                    onBlur: () => { setSlotDraft(null); setEditError(null); },
+                    onBlur: () => { setSlotDraft(undefined); setItemError(null); },
                 }}
             />
             <ItemPickerField
@@ -87,8 +119,8 @@ function VehicleContentRowEditor({ row, index, all_rows, ctx, item_names, disabl
                 value={row.item}
                 options={item_names}
                 clearable={false}
-                onChange={next => { if (next !== null) commitCandidate({ slot: row.slot, item: next, count: row.count }); }}
-                sx={{ flex: '1 1 150px', minWidth: 0 }}
+                onChange={next => { if (next !== null) commitCandidate({ slot: row.slot, item: next, count: row.count }, 'item'); }}
+                sx={{ minWidth: 0 }}
             />
             <NumberField
                 label="Count"
@@ -99,19 +131,17 @@ function VehicleContentRowEditor({ row, index, all_rows, ctx, item_names, disabl
                 whole
                 size="small"
                 disabled={disabled}
-                sx={{ width: 96, flexShrink: 0 }}
+                sx={{ width: '100%' }}
                 draft={{
                     text: count_draft ?? String(row.count),
-                    value: count_draft === null ? row.count : null,
+                    value: count_draft === undefined ? row.count : null,
                     onChange: text => {
                         setCountDraft(text);
                         const stack = ctx.stack_sizes[row.item.name] ?? null;
                         const parsed = parseWholeNumber(text, 1, stack, 'a count');
-                        if (parsed.kind === 'empty') { setEditError('Enter a count of 1 or more.'); return; }
-                        if (parsed.kind === 'invalid') { setEditError(stack !== null && Number(text) > stack ? `At most ${stack} fit in one slot (1 stack).` : parsed.message); return; }
-                        commitCandidate({ slot: row.slot, item: row.item, count: parsed.value });
+                        if (parsed.kind === 'valid') commitCandidate({ slot: row.slot, item: row.item, count: parsed.value }, 'count');
                     },
-                    onBlur: () => { setCountDraft(null); setEditError(null); },
+                    onBlur: () => { setCountDraft(undefined); setItemError(null); },
                 }}
             />
             <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove}>
@@ -125,6 +155,8 @@ function VehicleContentRowEditor({ row, index, all_rows, ctx, item_names, disabl
 }
 
 interface SiloRowProps {
+    entity_number: number;
+    entity_key: string;
     row: SiloContentRow;
     index: number;
     item_names: string[];
@@ -133,12 +165,24 @@ interface SiloRowProps {
     onRemove: () => void;
 }
 
-function SiloContentRowEditor({ row, index, item_names, disabled, onUpdate, onRemove }: SiloRowProps) {
-    const [count_draft, setCountDraft] = useState<string | null>(null);
-    const [edit_error, setEditError] = useState<string | null>(null);
+function SiloContentRowEditor({ entity_number, entity_key, row, index, item_names, disabled, onUpdate, onRemove }: SiloRowProps) {
+    const count_base = String(row.count);
+    const countStillValid = useMemo(() => (by_number: ReadonlyMap<number, EditorEntity>) => {
+        const current = by_number.get(entity_number);
+        const rows = current?.kind === 'chest' ? siloContentsOf(current) : undefined;
+        return rows !== undefined && String(rows[index]?.count ?? '') === count_base;
+    }, [entity_number, index, count_base]);
+
+    const [count_draft, setCountDraft] = useFieldDraft(`silo-contents-count:${entity_key}:${index}`, count_base, countStillValid);
+    const count_error = (() => {
+        if (count_draft === undefined) return null;
+        const parsed = parseWholeNumber(count_draft, 1, null, 'a count');
+        if (parsed.kind === 'empty') return 'Enter a count of 1 or more.';
+        return parsed.kind === 'invalid' ? parsed.message : null;
+    })();
 
     return <Box data-contents-row={index} sx={{ display: 'grid', gap: 0.5, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 76px auto', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
             <ItemPickerField
                 label="Item"
                 input_aria_label={`Contents item ${index + 1}`}
@@ -146,7 +190,7 @@ function SiloContentRowEditor({ row, index, item_names, disabled, onUpdate, onRe
                 options={item_names}
                 clearable={false}
                 onChange={next => { if (next !== null) onUpdate({ item: next, count: row.count }); }}
-                sx={{ flex: '1 1 160px', minWidth: 0 }}
+                sx={{ minWidth: 0 }}
             />
             <NumberField
                 label="Count"
@@ -157,27 +201,26 @@ function SiloContentRowEditor({ row, index, item_names, disabled, onUpdate, onRe
                 whole
                 size="small"
                 disabled={disabled}
-                sx={{ width: 96, flexShrink: 0 }}
+                sx={{ width: '100%' }}
                 draft={{
                     text: count_draft ?? String(row.count),
-                    value: count_draft === null ? row.count : null,
+                    value: count_draft === undefined ? row.count : null,
                     onChange: text => {
                         setCountDraft(text);
                         const parsed = parseWholeNumber(text, 1, null, 'a count');
-                        if (parsed.kind === 'empty') { setEditError('Enter a count of 1 or more.'); return; }
-                        if (parsed.kind === 'invalid') { setEditError(parsed.message); return; }
-                        setEditError(null);
-                        setCountDraft(null);
-                        onUpdate({ item: row.item, count: parsed.value });
+                        if (parsed.kind === 'valid') {
+                            setCountDraft(undefined);
+                            onUpdate({ item: row.item, count: parsed.value });
+                        }
                     },
-                    onBlur: () => { setCountDraft(null); setEditError(null); },
+                    onBlur: () => setCountDraft(undefined),
                 }}
             />
             <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove}>
                 <Delete fontSize="small" />
             </IconButton>
         </Box>
-        {edit_error !== null && <Typography data-contents-problem="" variant="caption" sx={{ color: 'error.light' }}>{edit_error}</Typography>}
+        {count_error !== null && <Typography data-contents-problem="" variant="caption" sx={{ color: 'error.light' }}>{count_error}</Typography>}
     </Box>;
 }
 
@@ -301,6 +344,8 @@ export function StartingContentsSection({
         {by_slot && vehicle_rows !== undefined && vehicle_rows.map((row, index) => (
             <VehicleContentRowEditor
                 key={`${row.slot}:${index}`}
+                entity_number={entity.entity_number}
+                entity_key={entity.key}
                 row={row}
                 index={index}
                 all_rows={vehicle_rows}
@@ -319,6 +364,8 @@ export function StartingContentsSection({
         {!by_slot && silo_rows !== undefined && silo_rows.map((row, index) => (
             <SiloContentRowEditor
                 key={`${row.item.name}:${row.item.quality}:${index}`}
+                entity_number={entity.entity_number}
+                entity_key={entity.key}
                 row={row}
                 index={index}
                 item_names={item_names_composite}

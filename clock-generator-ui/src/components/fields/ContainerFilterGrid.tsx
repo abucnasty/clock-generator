@@ -53,7 +53,12 @@ export function ContainerFilterGrid({ chest, item_names, onChange, slot_count, s
     const blocked_slots = new Set(visible_filters.filter(filter => filter.blocked).map(filter => filter.slot));
     const outside = filters.filter(filter => filter.slot < 1 || filter.slot > count || !Number.isInteger(filter.slot));
     const filled = Array.from({ length: count }, (_, i) => i + 1).filter(slot => by_slot.get(slot));
-    const counts = slotCounts(visible_filters, count);
+    const effective_count = slot_limit !== undefined ? Math.min(count, slot_limit) : count;
+    const behind_limit_count = Math.max(0, count - effective_count);
+    const counted_filters = slot_limit !== undefined
+        ? visible_filters.filter(filter => filter.slot >= 1 && filter.slot <= effective_count)
+        : visible_filters;
+    const counts = slotCounts(counted_filters, effective_count);
     const current_slot = Math.min(focus_slot, count);
     const row_start = Math.floor((current_slot - 1) / columns) * columns + 1;
 
@@ -104,7 +109,9 @@ export function ContainerFilterGrid({ chest, item_names, onChange, slot_count, s
         containerType: 'inline-size', containerName: 'inventory-filters' }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
             <Typography variant="subtitle2">Filtered slots</Typography>
-            <Typography variant="caption" color="textSecondary">{slotCountsText(counts)}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}</Typography>
+            <Typography variant="caption" color="textSecondary">
+                {slotCountsText(counts)}{behind_limit_count > 0 ? ` · ${behind_limit_count} behind limit` : ''}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}
+            </Typography>
         </Box>
         <Typography id={help_id} variant="caption" color="textSecondary">
             Choose an item, then click or drag across slots. Middle-click a slot to set its filter, as in the game. Shift + right-click copies;

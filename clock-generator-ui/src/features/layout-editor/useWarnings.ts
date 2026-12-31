@@ -23,7 +23,7 @@ export function useWarnings(entity: EditorEntity): string[] {
                 .map(({ text }) => text)
             : [];
         const unsupplied = kind === 'chest' && unsupplied_chests.has(entity_number)
-            ? ['Inserters take from this chest, and nothing supplies it. Add a supply or switch to a requester chest.']
+            ? ['This chest needs a supply.']
             : [];
         const warnings = [...own, ...shared_slots, ...unsupplied];
         // the one that waits for a recipe says so already
