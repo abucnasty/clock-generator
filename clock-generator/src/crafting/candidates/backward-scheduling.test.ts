@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ComparisonOperator, EnableControlMode, RuleOperator, ValueReferenceType } from "../../common/enable-control-types";
 import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -6,10 +7,31 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { CircuitReplay } from "../clock/circuit-replay";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { CodedError } from "../run-log/maker-log";
 import { backwardSchedulingClocks } from "./backward-scheduling";
+
+type EnableControl = NonNullable<NonNullable<Config["inserters"][number]["overrides"]>["enable_control"]>;
 
 const clocksOf = (config: Config) => backwardSchedulingClocks(withoutOutsideSupply(config), { logger: quiet });
 const withForcedSwings = (config: Config, terminal_swing_count: number): Config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count } });
+const withFirstControl = (config: Config, enable_control: EnableControl): Config => ({
+    ...config,
+    inserters: config.inserters.map((inserter, index) => index > 0 ? inserter : {
+        ...inserter,
+        overrides: { ...inserter.overrides, enable_control },
+    }),
+});
+const CONDITIONAL_CONTROL: EnableControl = {
+    mode: EnableControlMode.CONDITIONAL,
+    rule_set: {
+        operator: RuleOperator.AND,
+        rules: [{
+            left: { type: ValueReferenceType.CONSTANT, value: 1 },
+            operator: ComparisonOperator.EQUAL,
+            right: { type: ValueReferenceType.CONSTANT, value: 1 },
+        }],
+    },
+};
 
 const drillDecidersOf = ({ blueprint }: BlueprintGenerationResult) =>
     blueprint.entities.flatMap(it => it.tags?.clock_generator.drills ?? []);
@@ -62,6 +84,31 @@ describe("the clocks of Backward Scheduling", () => {
         }));
         const voider = withForcedSwings(await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED), 1);
         expect(() => clocksOf(voider)).toThrow("Backward Scheduling made no clock: it chooses the input swings in a row itself, and Force Input Swings is set to 1.");
+    });
+
+    it("are not made where an inserter's own control does not fit or the calculation throws", async () => {
+        const base = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
+        const sentence = "Backward Scheduling made no clock: no period gives whole hands for this build.";
+        const check = (config: Config, cause_kind: "own_control" | "calculation", inserter: string | null, cause_message: string) => {
+            let caught: unknown;
+            try {
+                clocksOf(config);
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).toBeInstanceOf(CodedError);
+            const coded = caught as CodedError;
+            expect(coded.message).toBe(sentence);
+            expect(coded.reason).toEqual({ code: "no_whole_hand_period", cause: cause_kind, inserter });
+            expect(coded.cause).toBeInstanceOf(Error);
+            expect((coded.cause as Error).message).toBe(cause_message);
+        };
+        check(withFirstControl(base, CONDITIONAL_CONTROL), "own_control", "inserter:1", "inserter:1 is CONDITIONAL");
+        check(withFirstControl(base, { mode: EnableControlMode.CLOCKED, ranges: [{ start: 0, end: 0 }], window_cycle_ticks: 7 }),
+            "own_control", "inserter:1", "inserter:1 is CLOCKED on 7 ticks, which does not divide 72");
+        check(withFirstControl(base, { mode: EnableControlMode.CLOCKED, ranges: [{ start: 0, end: 0 }] }),
+            "own_control", "inserter:1", "inserter:1 is CLOCKED on no stated ticks, which does not divide 72");
+        check({ ...base, machines: [] }, "calculation", null, "Entity with ID machine:1 does not exist");
     });
 
     it("have a shorter blueprint with the same enabled ticks where their windows repeat", async () => {
