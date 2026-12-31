@@ -1,7 +1,6 @@
 import { Alert, Typography } from '@mui/material';
 import { entityLabel } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
-import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import { productKindOf } from '@/utils/fluids';
 import { formatNumberText, formatRateText } from '@/utils/numberText';
@@ -20,10 +19,9 @@ function beltListText(belt_ids: readonly number[]): string {
 
 /** Warning panel shown inside a machine's or drill's General settings when it limits the setpoint. */
 export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 'drill'> }) {
-    const { entities, facts, setpoint_limits } = useBuildEditor();
+    const { entities, setpoint_limits } = useBuildEditor();
     const { config, getRecipeInfo } = useConfigurationState();
-    const crafting_machines = useCraftingMachines();
-    const { iconLabel, itemLabel } = useGameNames();
+    const { itemLabel } = useGameNames();
     const { titleOf } = useEntityWords();
     const limit = setpoint_limits.by_entity.get(entity.entity_number);
     if (limit === undefined) return null;
@@ -37,10 +35,9 @@ export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 
     const verb = entity.kind === 'drill' ? 'Mines' : 'Makes';
 
     const marked = new Set(setpoint_limits.by_entity.keys());
-    const comparison = whySlowerThanPeers(entity, entities, facts, { iconLabel }, {
+    const comparison = whySlowerThanPeers(entity, entities, {
         marked,
         pool_peers: setpoint_limits.pool_peers.get(entity.entity_number),
-        crafting_machines,
     });
 
     const build_highest = setpoint_limits.highest_setpoint ?? limit.highest_setpoint;
