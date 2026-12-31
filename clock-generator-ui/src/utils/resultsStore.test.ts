@@ -515,6 +515,11 @@ describe('saved clock identity', () => {
             const both_list = [both_a, both_b];
             const tiny_list = [tiny, makeClock('tiny-zero', baseRanking({ wake_ups_per_minute: 1, signals_per_minute: 20 }), prismCountsOf({ counters: 1 }), { answer: 'unchecked' })];
             const full_list = [passed, unchecked, tiny, fell_short, both_a, both_b];
+            const expected_prism_data = structuredClone(full_list.map(clock_row => ({
+                id: clock_row.id,
+                prism_counts: clock_row.prism_counts,
+                prism_estimate: clock_row.prism_estimate,
+            })));
 
             const saved: KeptResults = {
                 ...results(generated_for.key, { clocks: full_list }),
@@ -529,6 +534,13 @@ describe('saved clock identity', () => {
             expect(reopened.generatedFor.config).toEqual(config);
             expect(store.entries()[0].pick).toEqual(pick);
             expect(selectionAfterRun(reopened.alternatives, store.entries()[0].pick, null)).toEqual({ index: 0, pick_gone: false });
+
+            // Compare complete counts and estimates (totals, parts, price readings, borrowed, unpriced, exact fractions) against the pre-save snapshot.
+            expect(reopened.alternatives.map(clock_row => ({
+                id: clock_row.id,
+                prism_counts: clock_row.prism_counts,
+                prism_estimate: clock_row.prism_estimate,
+            }))).toEqual(expected_prism_data);
 
             // Explicit longer_check outcomes survive and keep passed distinct from unchecked even though assessment.longer_run is undefined on both.
             expect(reopened.alternatives.map(it => it.longer_check)).toEqual([

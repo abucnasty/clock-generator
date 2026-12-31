@@ -2047,6 +2047,11 @@ describe('the check of the selected clock', () => {
 
         const before_axiom = rankFinishedList(latest().alternatives, 'axiom-1-0');
         const before_prism = rankFinishedList(latest().alternatives, 'prism-1-0');
+        const before_prism_data = structuredClone(latest().alternatives.map(clock => ({
+            id: clock.id,
+            prism_counts: clock.prism_counts,
+            prism_estimate: clock.prism_estimate,
+        })));
         const key = latest().generated_for!.key;
         await flush();
 
@@ -2066,7 +2071,11 @@ describe('the check of the selected clock', () => {
         expect(byId('unchecked').longer_check).toEqual({ answer: 'unchecked' });
         expect(byId('unchecked').assessment.longer_run).toBeUndefined();
         expect(byId('fell-short').longer_check).toEqual({ answer: 'falls_short', loss });
-        expect(byId('passed').prism_counts?.unpriced).toMatchObject({ belt_wake_ups: 13.64, belt_wait_ticks: 21, part_hand_wait_ticks: 5 });
+        expect(latest().alternatives.map(clock => ({
+            id: clock.id,
+            prism_counts: clock.prism_counts,
+            prism_estimate: clock.prism_estimate,
+        }))).toEqual(before_prism_data);
         expect(rankFinishedList(latest().alternatives, 'axiom-1-0')).toEqual(before_axiom);
         expect(rankFinishedList(latest().alternatives, 'prism-1-0')).toEqual(before_prism);
 
@@ -2077,11 +2086,20 @@ describe('the check of the selected clock', () => {
         expect(finishCheck(unanswered_run, { answer: 'none' }, new Map())).toBe(8);
         expect(byId('unanswered').longer_check).toEqual({ answer: 'none' });
         expect(byId('unanswered').assessment.longer_run).toEqual({ answer: 'none' });
+        const unanswered_prism_data = structuredClone({
+            id: byId('unanswered').id,
+            prism_counts: byId('unanswered').prism_counts,
+            prism_estimate: byId('unanswered').prism_estimate,
+        });
         await flush();
         call(hook => hook.clearResults());
         expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(true);
         expect(byId('unanswered').longer_check).toEqual({ answer: 'none' });
-        expect(byId('unanswered').prism_counts?.exact_priced?.input_wake_ups).toEqual(['1', '100000000000000']);
+        expect({
+            id: byId('unanswered').id,
+            prism_counts: byId('unanswered').prism_counts,
+            prism_estimate: byId('unanswered').prism_estimate,
+        }).toEqual(unanswered_prism_data);
     });
 });
 
