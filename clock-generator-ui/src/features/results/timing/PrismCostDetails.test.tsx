@@ -23,6 +23,7 @@ import type { ClockAlternativeView, LongerCheckOutcome } from '@/worker/resultTy
 import { ResultsProvider, ResultsWorkspace } from '../index';
 import { defaultSelectionIndexOf, displayedRecommendedIndexOf } from '../recommendedClock';
 import type { ResultsProviderProps } from '../useResults';
+import { PrismCostDetails } from './PrismCostDetails';
 import { TimingResults } from './TimingResults';
 
 const ore = fixtureItem('iron-ore');
@@ -463,7 +464,8 @@ describe('Prism cost details and uncertainty explanation', () => {
         }
         expect(cost_details.textContent).not.toMatch(/Clocked mining drills[^0-9]*0\s*ns/);
 
-        // When the selected clock itself has a missing estimate, never infer zero.
+        // When the selected clock itself has a missing estimate beside an estimated reference,
+        // keep both identified, show the reference's real parts/unpriced work/total, mark selected cells Missing, and show no signed diff.
         rerender(
             <TimingResults
                 active
@@ -482,7 +484,38 @@ describe('Prism cost details and uncertainty explanation', () => {
         const missing_panel = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
         expect(missing_panel.textContent).toContain('Missing estimate');
         expect(missing_panel.textContent).toContain('never treated as zero');
-        expect(within(missing_panel).queryByRole('table', { name: /estimated cost breakdown/i })).toBeNull();
+        expect(missing_panel.textContent).toContain('no difference is shown');
+        const ref_only_table = within(missing_panel).getByRole('table', { name: /estimated cost breakdown/i });
+        expect(ref_only_table.textContent).not.toContain('Difference');
+        expect(ref_only_table.textContent).toContain('Missing');
+        expect(ref_only_table.textContent).toContain('assembling-machine-2');
+        expect(ref_only_table.textContent).toContain('chemical-plant');
+        expect(within(missing_panel).getByRole('table', { name: /unpriced items/i }).textContent).not.toContain('Difference');
+
+        // When both clocks lack an estimate and are compared, identify both clocks and render no table.
+        const missing_other = makeClock({ id: 'missing-other', wake_ups: 120, counts: null });
+        rerender(
+            <TimingResults
+                active
+                alternatives={[missing_clock, missing_other]}
+                selected_index={0}
+                onSelect={() => {}}
+                recommended_index={null}
+                ranking_model={PRISM_RANKING_MODEL.short_name}
+                config={build}
+                running={false}
+                details={null}
+                search={null}
+                pending={[]}
+            />,
+        );
+        await user.click(screen.getByRole('button', { name: 'Compare…' }));
+        await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /#2/ }));
+        const both_missing_panel = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        expect(both_missing_panel.textContent).toContain('both #1');
+        expect(both_missing_panel.textContent).toContain('#2');
+        expect(both_missing_panel.textContent).toContain('(compared clock)');
+        expect(within(both_missing_panel).queryByRole('table', { name: /estimated cost breakdown/i })).toBeNull();
     });
 
     it('preserves selection, Copy, comparison and check status across sorting and reopened structured clones', async () => {
@@ -772,5 +805,131 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(cost_details.textContent).toContain('#2 · Euclidean Swings (compared clock)');
         expect(cost_details.textContent).toContain('78');
         expect(cost_details.textContent).toContain('−16.8');
+    });
+
+    it('distinguishes individually sufficient readings from 2-item and 3+-item combined reading sets', () => {
+        const pick = makeClock({ id: 'pick', wake_ups: 200, counts: WORKED_B_COUNTS });
+        const rival = makeClock({ id: 'rival', wake_ups: 100, counts: WORKED_A_COUNTS });
+        const table_rows = [
+            { alternative: pick, index: 0, rank: 1, key: 'pick', status: { kind: 'stable', text: 'Stable' }, distinction: null, listed_name: 'Pick Clock' },
+            { alternative: rival, index: 1, rank: 2, key: 'rival', status: { kind: 'stable', text: 'Stable' }, distinction: null, listed_name: 'Rival Clock' },
+        ] as unknown as Parameters<typeof PrismCostDetails>[0]['table_rows'];
+
+        // Mixed: 1 alone_enough + 2 combined_only — must not imply the pair needs the first reading.
+        const { rerender } = show(
+            <PrismCostDetails
+                selected={pick}
+                selected_index={0}
+                alternatives={[pick, rival]}
+                table_rows={table_rows}
+                uncertainty={{
+                    pick_index: 0,
+                    has_estimate: true,
+                    uncertain: true,
+                    price_uncertain: true,
+                    disputed_prices: ['extra_pickups', 'deciders', 'counters'],
+                    turning_rivals: [{
+                        rival_index: 1,
+                        lead_ns: 10,
+                        worst_case_lead_ns: -5,
+                        parts: ['extra_pickups', 'deciders', 'counters'],
+                        alone_enough: ['counters'],
+                    }],
+                    unpriced_comparison_index: null,
+                    unpriced_differences: [],
+                }}
+            />,
+            { names: game_names },
+        );
+        const mixed_text = document.querySelector('[data-prism-uncertainty-reasons]')!.textContent!;
+        expect(mixed_text).toContain('Counter of the clock (10.8 → 31 ns) changes alone, or if these two readings change together:');
+        expect(mixed_text).toContain('Extra pickup at a machine or chest (68 → 155 ns)');
+        expect(mixed_text).toContain('Decider or other combinator (8.4 → 31 ns)');
+
+        // 3+ combined_only with none alone — must say "some combination", never claim all 3 are required.
+        rerender(
+            <PrismCostDetails
+                selected={pick}
+                selected_index={0}
+                alternatives={[pick, rival]}
+                table_rows={table_rows}
+                uncertainty={{
+                    pick_index: 0,
+                    has_estimate: true,
+                    uncertain: true,
+                    price_uncertain: true,
+                    disputed_prices: ['extra_pickups', 'wired_inserters', 'deciders'],
+                    turning_rivals: [{
+                        rival_index: 1,
+                        lead_ns: 10,
+                        worst_case_lead_ns: -5,
+                        parts: ['extra_pickups', 'wired_inserters', 'deciders'],
+                        alone_enough: [],
+                    }],
+                    unpriced_comparison_index: null,
+                    unpriced_differences: [],
+                }}
+            />,
+        );
+        const triple_text = document.querySelector('[data-prism-uncertainty-reasons]')!.textContent!;
+        expect(triple_text).toContain('if some combination of these readings changes:');
+        expect(triple_text).not.toContain('together');
+    });
+
+    it('shows distinct precision when unpriced counts round to the same 2-decimal text and keeps scroll regions safe for keyboard use', async () => {
+        const axiom_first = makeClock({
+            id: 'axiom-precise',
+            wake_ups: 100,
+            counts: countsOf({ input_wake_ups: 360, deciders: 5, counters: 1 }, { belt_wait_ticks: 10.001 }),
+        });
+        const prism_first = makeClock({
+            id: 'prism-precise',
+            wake_ups: 200,
+            counts: countsOf({ deciders: 5, counters: 1 }, { belt_wait_ticks: 10.004 }),
+        });
+
+        const { user } = show(
+            <TimingResults
+                active
+                alternatives={[axiom_first, prism_first]}
+                selected_index={1}
+                onSelect={() => {}}
+                recommended_index={null}
+                ranking_model={PRISM_RANKING_MODEL.short_name}
+                config={build}
+                running={false}
+                details={null}
+                search={null}
+                pending={[]}
+            />,
+            { names: game_names },
+        );
+
+        const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
+        expect(reasons.textContent).toContain('10.004 ticks/min vs 10.001 ticks/min');
+        expect(reasons.getAttribute('tabindex')).toBe('0');
+
+        await user.click(screen.getByText('Estimated cost'));
+        await user.click(screen.getByText('What Prism does not know'));
+        const unpriced = within(document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!)
+            .getByRole('table', { name: /unpriced items/i });
+        expect(unpriced.textContent).toContain('10.004 ticks/min');
+        expect(unpriced.textContent).toContain('10.001 ticks/min');
+        expect(unpriced.textContent).toContain('+0.003 ticks/min');
+
+        const limits_region = screen.getByRole('region', { name: 'What Prism does not know' });
+        const cost_region = screen.getByRole('region', { name: 'Estimated cost details' });
+        const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+        for (const region of [reasons, cost_region, limits_region]) {
+            expect(region.getAttribute('tabindex')).toBe('0');
+            region.focus();
+            await user.keyboard('{ArrowRight}');
+            expect(tickInput()).toBe(0);
+            await user.keyboard('{ArrowLeft}');
+            expect(tickInput()).toBe(0);
+            await user.keyboard(' ');
+            expect(tickInput()).toBe(0);
+            expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+        }
     });
 });
