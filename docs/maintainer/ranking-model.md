@@ -115,10 +115,13 @@ Every numeric key is compared with `<` and `>`, never subtracted, so two `Infini
 Every ranking model uses a semantic version (`<major>.<minor>.<patch>`, with an optional `-<prerelease>` tag) that is independent of the Clock Generator application version.
 
 - **New name:** a model built on different ranking criteria receives a new model name of its own.
-- **Major (`X.0.0`):** an intentional change that can put two clocks in a different order, including any change to `compareListed`, `compareRank`, tiers, rounding, or tie-breaks.
-- **Minor (`x.Y.0`):** a compatible addition that keeps the order of every pair of clocks unchanged, such as a new explanation or output metadata.
+- **Major (`X.0.0`):** a change of the fundamental criteria of the model or of their priority, for example another order of the keys.
+- **Minor (`x.Y.0`):** adjusted values inside the same criteria (a price, a weight, a threshold, or rounding), even when clocks change places, or a compatible addition such as a new explanation or output metadata. Two `1.x` versions may order clocks differently.
 - **Patch (`x.y.Z`):** a bug fix that makes the code match what the published description of that version already states.
-- **Prerelease (`x.y.z-<tag>`, for example `1.0.0-beta.1`):** an experimental model version that is not yet finalized.
+- **Prerelease (`x.y.z-<tag>`, for example `1.0.0-beta.1`):** an unfinished trial that is not yet finalized.
 - **Published versions are immutable:** a published version is never edited in place. Any change receives a new version. Every recommendation keeps the exact short name and semantic version that chose it.
+
+A version states that the model's rules are fixed and published, not that a benchmark has proven them; what is measured and what is not is stated beside the model.
+A newer version is not recommended because its number is higher: which version is recommended is a decision of its own.
 
 The fixed-set ranking test in [`ordinary.test.ts`](../../clock-generator/src/crafting/search/models/ordinary.test.ts) pins the total order of `1.0.0` so that a silent ordering change fails unit tests.
