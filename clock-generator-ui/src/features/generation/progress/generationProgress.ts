@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ClockAlternativeTask, GenerationProgress } from 'clock-generator/browser';
+import type { GenerationProgress } from 'clock-generator/browser';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { Generation } from '../simulationWorkerState';
 
@@ -33,10 +33,9 @@ export function useGenerationProgress(store: GenerationProgressStore): Generatio
 
 type ProgressSource = Pick<Generation, 'running' | 'primary_pending' | 'context' | 'detail' | 'completed' | 'tasks' | 'waiting' | 'skipped'>;
 
-/** What the progress row shows for a generation; `reused` names a slot replayed without a worker */
-function progressOf(generation: ProgressSource, reused?: ClockAlternativeTask): GenerationProgress {
+/** What the progress row shows for a generation */
+function progressOf(generation: ProgressSource): GenerationProgress {
     const running = Array.from(generation.running.values(), pendingClockName);
-    if (reused !== undefined) running.push(pendingClockName(reused));
     if (generation.primary_pending) running.unshift(PRIMARY_STEP);
     return {
         step: generation.context ? running.join(', ') : PRIMARY_STEP,
@@ -48,6 +47,6 @@ function progressOf(generation: ProgressSource, reused?: ClockAlternativeTask): 
 }
 
 /** Shows the generation's progress now; a listener may cancel or replace the run before this returns */
-export function reportProgress(store: GenerationProgressStore, generation: ProgressSource, reused?: ClockAlternativeTask): void {
-    store.set(progressOf(generation, reused));
+export function reportProgress(store: GenerationProgressStore, generation: ProgressSource): void {
+    store.set(progressOf(generation));
 }

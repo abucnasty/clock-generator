@@ -1,68 +1,19 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
 import { advanceOrdinary, CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, PRE_TIGHTEN_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
-import { proofClocksOf, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
+import { proofClocksOf, sameProofIdentity, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
 import { matchingTargetIndex, type MatchingResultUpdate, type ShownResults } from '@/features/results/storage/keptResults';
-import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
 import { applyManualLongerCheck, type LongerCheckRun, type PendingLongerCheck } from '../manualLongerCheck';
-import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, rememberProofReplays, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
-import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
+import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, visibleFindPreviews } from '../simulationWorkerState';
+import type { Generation, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
-import { sameProofIdentity } from '../workerReplay';
-
-/** Clone a run view while sharing immutable Prism count and estimate objects by reference. */
-function cloneRunSharingPrism(run: ClockAlternativeRunView | null): ClockAlternativeRunView | null {
-    if (run === null) return null;
-    const cloneClock = (clock: ClockAlternativeView): ClockAlternativeView => {
-        const { prism_counts, prism_estimate, ...rest } = clock;
-        return {
-            ...structuredClone(rest),
-            ...(prism_counts !== undefined && { prism_counts }),
-            ...(prism_estimate !== undefined && { prism_estimate }),
-        };
-    };
-    const { alternatives, merged_windows, also, ...run_rest } = run;
-    return {
-        ...structuredClone(run_rest),
-        alternatives: alternatives.map(cloneClock),
-        ...(merged_windows !== undefined && {
-            merged_windows: Object.fromEntries(Object.entries(merged_windows).map(([index, clock]) => [index, cloneClock(clock)])),
-        }),
-        ...(also !== undefined && { also: also.map(it => cloneRunSharingPrism(it)!) }),
-    };
-}
-
-/** A copy that no change of the listed clocks reaches. Evidence, proof replays and Prism data are never mutated, so these stay shared. */
-function keptResponse<Response extends SavedResponse>(response: Response): Response {
-    const { resumeEvidence, proofReplays, ...rest } = response as SavedResponse;
-    if (rest.type === 'primary-completed') {
-        const { primary, ...primary_rest } = rest;
-        return {
-            ...structuredClone(primary_rest),
-            primary: cloneRunSharingPrism(primary),
-            ...(resumeEvidence && { resumeEvidence }),
-            ...(proofReplays && { proofReplays }),
-        } as Response;
-    }
-    const { run, smallerTimeStudy, neighbours, ...task_rest } = rest;
-    return {
-        ...structuredClone(task_rest),
-        run: cloneRunSharingPrism(run),
-        ...(smallerTimeStudy !== undefined && {
-            smallerTimeStudy: { ...structuredClone({ ...smallerTimeStudy, run: null }), run: cloneRunSharingPrism(smallerTimeStudy.run) },
-        }),
-        ...(neighbours !== undefined && { neighbours: neighbours.map(it => cloneRunSharingPrism(it)!) }),
-        ...(resumeEvidence && { resumeEvidence }),
-        ...(proofReplays && { proofReplays }),
-    } as Response;
-}
 
 // Browser generation owns every pool reply: a check settles by worker and number, a proof by run and occurrence,
 // and a generation reply only through the ticket its worker holds now.
@@ -130,7 +81,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
             fail('Unexpected clock in an ordinary search');
             return false;
         }
-        if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
+        if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy,
             task?.smallerTimeStudyAllowance, task?.check, task)) return false;
     }
     generation.tickets.delete(worker);
@@ -139,7 +90,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, setShown, user_selection_ref, held_clock_ref,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, setShown, user_selection_ref,
         setValidation, pending_checks, longer_check_ref, setLongerCheckRun, persistLongerCheck, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
@@ -234,12 +185,6 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             ));
         }
         updateResults({ alternatives });
-        const held = finished.held;
-        const held_clock = held !== undefined && held === held_clock_ref.current ? held.view.alternatives[0] : undefined;
-        if (held !== undefined && held_clock !== undefined && held_clock.blueprintString === clock.blueprintString
-            && (held_clock.proofIdentity === undefined || sameProofIdentity(held_clock.proofIdentity, finished.identity))) {
-            held.view = { ...held.view, alternatives: [{ ...held_clock, assessment: { ...held_clock.assessment, ...response.proof } }] };
-        }
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {
             const prior = shown.pick;
@@ -328,7 +273,6 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'find-confirmed': {
             const { clock } = response.confirmation;
             generation.find_confirmed.add(clock);
-            if (generation.capture !== undefined) generation.find_confirmations_by_worker.set(worker, clock);
             break;
         }
         case 'fill-report':
@@ -351,8 +295,6 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 endRunWithError(error instanceof Error ? error.message : String(error));
                 return;
             }
-            generation.capture?.passes.set(generation.plan_wait, { stream_logs: generation.stream_logs, listing: generation.plan_listing, planned: structuredClone(response),
-                tasks: new Map(), confirmed_signatures: new Set() });
             // the planning worker goes on with the primary alternative
             generation.idle = workers_ref.current.filter(it => it !== worker);
             dispatchGenerationTasks(deps, generation);
@@ -360,12 +302,8 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         }
         case 'primary-completed': {
             setProofOwners(proof_owners_ref.current, worker, response.primary);
-            rememberProofReplays(generation, [response.primary], response.proofReplays);
             const counts = takeCounts(generation, worker);
             withRequestStats(response.primary, counts, { planning: true });
-            const find_confirmation = takeFindConfirmation(generation, worker, [response.primary]);
-            const kept = generation.capture?.passes.get(generation.plan_wait);
-            if (kept !== undefined) kept.primary = { response: keptResponse(response), find_confirmation };
             acceptPrimary(generation, response);
             finishFindPreview(generation, worker, [response.primary]);
             continueGeneration(deps, generation, worker);
@@ -374,9 +312,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'task-completed': {
             const task_runs = [response.run, response.smallerTimeStudy?.run ?? null, ...response.neighbours ?? []];
             task_runs.forEach(run => setProofOwners(proof_owners_ref.current, worker, run));
-            rememberProofReplays(generation, task_runs, response.proofReplays);
             const counts = takeCounts(generation, worker);
-            const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
             if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                 const selected = generation.tightening_target;
                 generation.tightening_target = undefined;
@@ -406,9 +342,6 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 generation.neighbours = response.neighbours;
             } else if (response.taskId !== CHECK_SELECTED_MAKER) {
                 task_runs.forEach(run => withRequestStats(run, counts));
-                const assessment = generation.task_assessments.get(response.taskId);
-                if (assessment !== undefined) generation.capture?.passes.get(generation.plan_wait)?.tasks.set(response.taskId,
-                    { assessment, response: keptResponse(response), find_confirmation });
                 acceptTask(generation, response);
                 followChecks(generation);
                 finishFindPreview(generation, worker, task_runs);
