@@ -736,7 +736,7 @@ export function assemble(
             ...flows.mixed_lanes,
         ] : [],
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
-        ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
+        ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }), ...(flows.unknown_feed_chests?.size && { unknown_feed_chests: [...flows.unknown_feed_chests].sort(byNumber) }),
         ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data, flows.unknown_feed_chests),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,

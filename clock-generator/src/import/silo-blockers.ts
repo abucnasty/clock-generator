@@ -75,16 +75,10 @@ function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData
         const given = source.type === "belt" ? rows.belts.find(belt => belt.id === source.id)?.lanes.flatMap(lane => lane.ingredient ?? []) ?? []
             : source.type === "machine" ? rows.machines.filter(machine => machine.id === source.id).flatMap(machine => recipeItems(flows_data, machine.recipe, "results"))
             : [...(offer?.items ?? [])];
-        const matched = given.filter(item => !filtersExclude(inserter, item));
-        if (source.type !== "belt" && inserter.filter_mode !== "blacklist") {
-            if (given.length === 0 && !offer?.has_stated_contents) {
-                return filters?.length ? { items: filters, unknown: false } : { items: [], unknown: source.type === "chest" };
-            }
-            if (offer?.has_unknown_feed === true && filters?.length) {
-                return { items: [...new ItemSet([...matched, ...filters])], unknown: false };
-            }
+        if (given.length === 0 && source.type !== "belt" && !offer?.has_stated_contents && inserter.filter_mode !== "blacklist") {
+            return filters?.length ? { items: filters, unknown: false } : { items: [], unknown: source.type === "chest" };
         }
-        return { items: matched, unknown: source.type === "chest" && (offer?.items === null || (offer?.has_unknown_feed === true && matched.length === 0)) };
+        return { items: given.filter(item => !filtersExclude(inserter, item)), unknown: source.type === "chest" && offer?.items === null };
     };
     const carriedBy = (inserter: InserterConfig, seen: ReadonlySet<number>): ItemRef[] => carriedOf(inserter, seen).items;
     // a container without items of its own gives what the build puts into it

@@ -159,7 +159,7 @@ export function solveFlows(
         if (seen.has(n)) return false;
         seen.add(n);
         const found = inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && !waitsOnChest(ins)
-            && (wired_arms.has(ins.n) || (ins.source?.target === "chest" && hasUnknownFeed(ins.source.entity_number, seen)) || handItems(ins, seen) === null));
+            && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && handItems(ins, seen) === null)));
         seen.delete(n);
         if (seen.size === 0) unknown_feed_cache.set(n, found);
         return found;
@@ -399,7 +399,7 @@ export function solveFlows(
             if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                 let give = sourceItems(ins);
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
-                if (wl) give = give === null ? wl : (source?.target === "chest" && isSettledUnknownFeed(source.entity_number)) ? new ItemSet([...give, ...wl]) : intersect(give, wl);
+                if (wl) give = give === null ? wl : intersect(give, wl);
                 if (give !== null) {
                     const fuels = hasStatedFuel(sink.entity_number) ? listOf(own(data.crafting_machines, sink.name)?.burner_fuels) : [];
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();

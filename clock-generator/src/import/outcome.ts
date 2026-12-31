@@ -612,6 +612,8 @@ export interface ImportBuild {
     circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
+    /** Stated-contents chests whose starting contents are unused because an unknown incoming feed remains. */
+    unknown_feed_chests?: number[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */

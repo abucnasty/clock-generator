@@ -767,21 +767,23 @@ describe("stated chest reachability settles chains from start to end", () => {
             at(55, "car", 5.5, 1.5, { orientation: 0 }),
             at(10, "stack-inserter", 6.5, 1.5, { direction: 12, quality: "legendary" }),
             at(1, "stone-furnace", 8, 1),
-            at(13, "stack-inserter", 8.5, 3.5, { direction: 0, quality: "legendary" }),
-            at(40, "turbo-transport-belt", 8.5, 4.5, { direction: 12 }),
-            at(41, "turbo-transport-belt", 7.5, 4.5, { direction: 12 }),
-            at(42, "turbo-transport-belt", 6.5, 4.5, { direction: 12 }),
-            at(43, "turbo-transport-belt", 5.5, 4.5, { direction: 12 }),
-            at(44, "turbo-transport-belt", 4.5, 4.5, { direction: 12 }),
-            at(45, "turbo-transport-belt", 3.5, 4.5, { direction: 12 }),
-            at(46, "turbo-transport-belt", 2.5, 4.5, { direction: 12 }),
-            at(47, "turbo-transport-belt", 1.5, 4.5, { direction: 12 }),
-            at(48, "turbo-transport-belt", 0.5, 4.5, { direction: 12 }),
-            at(49, "turbo-transport-belt", -0.5, 4.5, { direction: 0 }),
-            at(14, "stack-inserter", -0.5, 3.5, { direction: 8, quality: "legendary" }),
+            at(13, "stack-inserter", 8.5, 2.5, { direction: 0, quality: "legendary" }),
+            at(40, "turbo-transport-belt", 8.5, 3.5, { direction: 12 }),
+            at(41, "turbo-transport-belt", 7.5, 3.5, { direction: 12 }),
+            at(42, "turbo-transport-belt", 6.5, 3.5, { direction: 12 }),
+            at(43, "turbo-transport-belt", 5.5, 3.5, { direction: 12 }),
+            at(44, "turbo-transport-belt", 4.5, 3.5, { direction: 12 }),
+            at(45, "turbo-transport-belt", 3.5, 3.5, { direction: 12 }),
+            at(46, "turbo-transport-belt", 2.5, 3.5, { direction: 12 }),
+            at(47, "turbo-transport-belt", 1.5, 3.5, { direction: 12 }),
+            at(48, "turbo-transport-belt", 0.5, 3.5, { direction: 12 }),
+            at(49, "turbo-transport-belt", -0.5, 3.5, { direction: 0 }),
+            at(14, "stack-inserter", -0.5, 2.5, { direction: 8, quality: "legendary" }),
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const stocked = edit(edit(loop, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 55, { contents: [{ slot: 1, item: PLATE, count: 5 }] });
         const read = readOf(stocked);
+        expect(read.build.notes.filter(note => note.code.startsWith("inserter-left-out"))).toEqual([]);
+        expect(read.unused).toEqual([]);
         expect(read.build.machines.map(machine => machine.recipe.name).sort()).toEqual(["iron-plate", "steel-plate"]);
     });
 
@@ -884,7 +886,7 @@ describe("second-read repairs for suggestion limits, loop infinity chests, unkno
             at(1, "stone-furnace", 5, 0),
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const read = readOf(edit(stored, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
-        expect(read.build.notes).toEqual([]);
+        expect(read.build.notes.filter(note => note.code.startsWith("inserter-left-out"))).toEqual([]);
         expect(read.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
     });
 
@@ -1011,5 +1013,87 @@ describe("second-read repairs for suggestion limits, loop infinity chests, unkno
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         expect(siloOf(readOf(end_unknown))).not.toHaveProperty("remove_cargo");
         expect(siloOf(readOf(edit(end_unknown, 50, { contents: [] })))).not.toHaveProperty("remove_cargo");
+        // Confirm the read still names the upstream steel chest as unknown so the user has something to answer.
+        expect(readOf(edit(end_unknown, 50, { contents: [] })).build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 60 }));
+    });
+
+    it("closes an unknown feed at a whitelisted arm without leaking uncertainty downstream", () => {
+        const buildClosed = (end_entity: Parameters<typeof blueprintOf>[0][number]) => savedBlueprinted([
+            at(60, "steel-chest", -9.5, 1.5),
+            at(6, "stack-inserter", -8.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -6.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", -5.5, 1.5, { direction: 12, quality: "legendary", ...whitelist("iron-ore") }),
+            at(55, "car", -3.5, 1.5, { orientation: 0 }),
+            at(11, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary", ...whitelist("iron-plate") }),
+            end_entity,
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+
+        const furnace_read = readOf(edit(edit(buildClosed(at(1, "stone-furnace", -1, 1)), 50, { contents: [] }), 55, { contents: [] }));
+        expect(furnace_read.build.machines).toEqual([]);
+        expect(furnace_read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+
+        const silo_read = readOf(edit(edit(buildClosed(at(1, "rocket-silo", 2.5, 1.5, { recipe: "rocket-part", use_transitional_requests: true })), 50, { contents: [] }), 55, { contents: [] }));
+        expect(silo_read.build.silo_blockers).toBeUndefined();
+    });
+});
+
+describe("shared unknown-feed rule table", () => {
+    const feeds = ["unknown", "filter", "contents", "none"] as const;
+    const takers = ["none", "one", "two"] as const;
+    const targets = ["furnace", "belt", "unstated-car", "auto-silo"] as const;
+    const multiWhitelist = (names: string[]) => ({
+        use_filters: true, filter_mode: "whitelist",
+        filters: names.map((name, index) => ({ index: index + 1, name, quality: "normal", comparator: "=" })),
+    });
+
+    const table_cases = feeds.flatMap(feed => takers.flatMap(taker => targets.map(target => ({ feed, taker, target }))));
+    it.each(table_cases)("feed=$feed taker=$taker target=$target", ({ feed, taker, target }) => {
+        const feeder_entities = feed === "none" ? [] : [
+            at(60, feed === "contents" ? "car" : "steel-chest", -3.5, -1.5, feed === "contents" ? { orientation: 0 } : {}),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary", ...(feed === "filter" ? whitelist("iron-plate") : {}) }),
+        ];
+        const taker_filter = taker === "none" ? {} : taker === "one" ? whitelist("iron-plate") : multiWhitelist(["iron-ore", "iron-plate"]);
+        const target_entities = target === "furnace"
+            ? [at(1, "stone-furnace", 5, -2)]
+            : target === "belt"
+                ? [...belts(31, 3, 4.5, -1.5), at(11, "stack-inserter", 7.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 9, -2)]
+                : target === "unstated-car"
+                    ? [at(55, "car", 5.5, -1.5, { orientation: 0 }), at(11, "stack-inserter", 6.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 8, -2)]
+                    : [at(1, "rocket-silo", 8.5, -1.5, { recipe: "rocket-part", use_transitional_requests: true })];
+        const base_stored = savedBlueprinted([
+            ...feeder_entities,
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary", ...taker_filter }),
+            ...target_entities,
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const fed_stored = feed === "contents" ? edit(base_stored, 60, { contents: [{ slot: 1, item: PLATE, count: 5 }] }) : base_stored;
+        const stated_stored = edit(fed_stored, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] });
+        const stated_read = readOf(stated_stored);
+
+        if (feed === "unknown") {
+            const unstated_read = readOf(fed_stored);
+            expect(stated_read.build.machines.map(machine => machine.recipe.name)).toEqual(unstated_read.build.machines.map(machine => machine.recipe.name));
+            expect(stated_read.questions.map(question => question.key)).toEqual(unstated_read.questions.map(question => question.key));
+            expect(stated_read.build.silo_blockers).toEqual(unstated_read.build.silo_blockers);
+            expect(stated_read.unused).toContainEqual({ entity_number: 50, field: "contents" });
+            expect(readOf(edit(fed_stored, 50, { contents: [] })).unused).toContainEqual({ entity_number: 50, field: "contents" });
+            return;
+        }
+        expect(stated_read.unused).not.toContainEqual({ entity_number: 50, field: "contents" });
+        expect(readOf(edit(fed_stored, 50, { contents: [] })).unused).not.toContainEqual({ entity_number: 50, field: "contents" });
+        // Known feeds: stated iron-ore plus feed (iron-plate for filter/contents, nothing for none).
+        const has_plate = feed === "filter" || feed === "contents";
+        const expects_ore = taker !== "one";
+        const expects_plate = has_plate && taker !== "none" || has_plate;
+        if (target === "auto-silo") {
+            const carries_cargo = expects_ore || expects_plate;
+            expect(Boolean(stated_read.build.silo_blockers?.length)).toBe(carries_cargo);
+            return;
+        }
+        const recipes = stated_read.build.machines.map(machine => machine.recipe.name);
+        if (expects_ore && expects_plate) expect(recipes).toEqual([]);
+        else if (expects_ore) expect(recipes).toEqual(["iron-plate"]);
+        else if (expects_plate) expect(recipes).toEqual(["steel-plate"]);
+        else expect(recipes).toEqual([]);
     });
 });

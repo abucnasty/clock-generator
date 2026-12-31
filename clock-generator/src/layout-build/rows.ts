@@ -145,7 +145,7 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
             const source = inserterAt(view, at)?.source;
             return source?.type === "belt" && source.pickup_layout === "front-straight-end" && source.front_end_supply === addition.value;
         });
-        case "contents": return views.some(view => {
+        case "contents": return build.unknown_feed_chests?.includes(at) !== true && views.some(view => {
             const chest = chestAt(view, at);
             if (chest === undefined) return false;
             const by_slot = chest.type === "car" || chest.type === "tank" || chest.type === "cargo-wagon";
