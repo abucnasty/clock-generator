@@ -10,6 +10,7 @@ import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { type MakerLogEvent } from "../run-log/maker-log";
 import { generateStaged, resumeStaged } from "./staged";
+import { RANKING_MODEL } from "../search";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../../tests/game/builds/blast-log";
 import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
@@ -27,7 +28,12 @@ describe("generateStaged, deeper-as-today", () => {
         expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
         expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         expect(staged.coverage).toBe("deeper-as-today");
-        expect(staged.selection).toEqual({ selected_index: today.result.selected_index, order: today.result.order });
+        expect(staged.selection).toEqual({
+            selected_index: today.result.selected_index,
+            order: today.result.order,
+            ranking_model: RANKING_MODEL.id,
+        });
+        expect(today.result.ranking_model).toBe(RANKING_MODEL.id);
         expectStagedParts(staged);
         expect(events.at(-1)?.event).toBe("seconds");
         expect(events.filter(event => event.event === "staged_pool")).toHaveLength(1);
