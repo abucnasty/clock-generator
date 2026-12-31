@@ -8,6 +8,7 @@ const REASONS: Record<EditRefusalCode, string> = {
     "not-a-path": "Each tile of the belt has to be beside the one before it.",
     "unknown-entity": "The clock generator does not know this entity.",
     "no-entity": "The blueprint does not have this entity any more.",
+    "no-number-left": "The build has no entity number left for this. Paste it into the game, make a new blueprint of it there and paste that here.",
     "other-kind": "This is of another kind than what stands there.",
     "not-a-setting": "This entity does not have this setting.",
     "wrong-value": "This setting cannot have this value. Choose another one.",

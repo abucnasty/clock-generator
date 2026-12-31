@@ -5,7 +5,7 @@ import { worldOf, type WorldEntity } from "../../import/world";
 import type { StoredBuild } from "../build";
 import type { Statement } from "./belt-statements";
 import { editedBuild } from "./edited-build";
-import { highestNumber, recordsByNumber, standingOf, unchanged, withSettings, type LayoutEdit } from "./records";
+import { newNumbers, recordsByNumber, standingOf, unchanged, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
 import { isVehicle, netTurns, turnedGroup } from "./turn";
 import { prototypeOf, withFields } from "./standing";
@@ -30,14 +30,14 @@ function newRecord({ name, position: { x, y }, direction = 0, orientation, ...va
 export function placeEntities(entities: readonly NewEntity[]): LayoutEdit {
     return (build, data) => {
         if (entities.length === 0) return unchanged(build);
-        const highest = highestNumber(build);
+        const placed = newNumbers(build, entities.length);
+        if (!Array.isArray(placed)) return placed;
         const added: EntityRecord[] = [];
-        for (const entity of entities) {
-            const record = newRecord(entity, highest + 1 + added.length, data);
+        for (const [index, entity] of entities.entries()) {
+            const record = newRecord(entity, placed[index], data);
             if (record.kind === "refused") return record;
             added.push(record);
         }
-        const placed = added.map(({ entity_number }) => entity_number);
         return editedBuild(build, data, { entities: [...build.entities, ...added], placed, checked: placed });
     };
 }
@@ -62,7 +62,9 @@ function groupMoved(build: StoredBuild, data: EditData, numbers: Iterable<number
     if (![by.x, by.y].every(Number.isInteger)) return refused("off-grid", group);
     if (!Number.isInteger(quarter_turns)) return refused("bad-direction", group);
     const records = group.map(number => present.get(number)!);
-    return turnedGroup(records.map(standingOf), { by, quarter_turns }, worldOf(build.entities.map(standingOf), data), data).map(({ position, direction, orientation }, index) => {
+    const moved_group = turnedGroup(records.map(standingOf), { by, quarter_turns }, worldOf(build.entities.map(standingOf), data), data);
+    if (moved_group.some(({ position: { x, y } }) => !Number.isFinite(x) || !Number.isFinite(y))) return refused("off-grid", group);
+    return moved_group.map(({ position, direction, orientation }, index) => {
         const moved = withFields(records[index], { position });
         return netTurns(quarter_turns) === 0 ? moved : withSettings(moved, { direction, ...(orientation !== undefined && { orientation }) });
     });
@@ -95,9 +97,9 @@ export function copyEntities(numbers: readonly number[], move: GroupMove): Layou
         if (numbers.length === 0) return unchanged(build);
         const copies = groupMoved(build, data, numbers, move);
         if (!Array.isArray(copies)) return copies;
-        const highest = highestNumber(build);
-        const added = copies.map((record, index) => withFields(record, { entity_number: highest + 1 + index, number: undefined }));
-        const placed = added.map(({ entity_number }) => entity_number);
+        const placed = newNumbers(build, copies.length);
+        if (!Array.isArray(placed)) return placed;
+        const added = copies.map((record, index) => withFields(record, { entity_number: placed[index], number: undefined }));
         return editedBuild(build, data, {
             entities: [...build.entities, ...added], placed, checked: placed,
             original_of: new Map(copies.map(({ entity_number }, index) => [placed[index], entity_number])), turned: turnedFlow(move.quarter_turns ?? 0),

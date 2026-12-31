@@ -4,6 +4,7 @@ import { isRecord } from "../../entities/record/refusal";
 import type { StoredBuild } from "../build";
 import { sameValue, type Statement } from "./belt-statements";
 import { SECONDARY_SETPOINT } from "./places";
+import { refused } from "./refusals";
 import { withFields, type StandingEntity } from "./standing";
 import type { EditedOf, EditOf, EditRefusal } from "./types";
 
@@ -15,8 +16,11 @@ export const unchanged = (build: StoredBuild): Edited => ({ kind: "edited", buil
 
 export const recordsByNumber = ({ entities }: StoredBuild): Map<number, EntityRecord> => new Map(entities.map(record => [record.entity_number, record]));
 
-/** The highest entity number of the build: a new entity gets the next one */
-export const highestNumber = ({ entities }: StoredBuild): number => entities.reduce((highest, { entity_number }) => Math.max(highest, entity_number), 0);
+/** The numbers for this many new entities, after the highest one of the build. A number beyond the safe integers does not open again. */
+export function newNumbers({ entities }: StoredBuild, count: number): number[] | EditRefusal {
+    const highest = entities.reduce((most, { entity_number }) => Math.max(most, entity_number), 0);
+    return Number.isSafeInteger(highest + count) ? Array.from({ length: count }, (_, index) => highest + 1 + index) : refused("no-number-left", []);
+}
 
 export const isEmpty = (value: object): boolean => Object.keys(value).length === 0;
 

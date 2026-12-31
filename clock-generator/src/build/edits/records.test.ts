@@ -7,6 +7,7 @@ import type { StoredBuild } from "../build";
 import { setEntityAdditions } from "./additions";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { setAdvanced } from "./head";
+import { inserterEndsIn } from "./inserter-ends";
 import { setModules } from "./modules";
 import type { Edited, LayoutEdit } from "./records";
 import { setValues } from "./values";
@@ -141,4 +142,32 @@ it("a removed entity is gone from the wrong rows of the head too", () => {
     const given = recordsOf(buildOf([], { blueprint: blueprintOf(poles, { wires }) }));
     const { build: { head } } = edit(given, removeEntities([1]));
     expect([head.wires, head.blueprint_rest?.wires]).toEqual([[[2, 5, 3, 5]], undefined]);
+});
+
+describe("a blueprint with numbers that the game does not write", () => {
+    it("gets no entity with a number that does not open again", () => {
+        const full = recordsOf(buildOf([at(Number.MAX_SAFE_INTEGER, "steel-chest", 0.5, 0.5)])), almost = recordsOf(buildOf([at(Number.MAX_SAFE_INTEGER - 1, "steel-chest", 0.5, 0.5)]));
+        const chest = (x: number) => ({ name: "steel-chest", position: { x, y: 0.5 } });
+        for (const outcome of [placeEntities([chest(2.5)])(full, EDIT_DATA), copyEntities([Number.MAX_SAFE_INTEGER], { by: { x: 2, y: 0 } })(full, EDIT_DATA), placeEntities([chest(2.5), chest(3.5)])(almost, EDIT_DATA)]) {
+            expect(outcome).toMatchObject({ kind: "refused", code: "no-number-left", reason: expect.stringMatching(/^[A-Z][^\d]*\.$/) as string });
+        }
+        expect(edit(almost, placeEntities([chest(2.5)])).placed).toEqual([Number.MAX_SAFE_INTEGER]);
+    });
+
+    it.each([["steel-chest", 0.5, 0.5], ["car", 0.5, 0.5]])("finds a %s at the end of an inserter by any number", (name, x, y) => {
+        for (const number of [-1, 0]) {
+            const ends = (at_y: number) => inserterEndsIn(recordsOf(buildOf([at(number, name, x, y)])), EDIT_DATA, { name: "stack-inserter", position: { x: 0.5, y: at_y } });
+            expect([ends(1.5)?.from, ends(-0.5)?.to]).toEqual([[number], [number]]);
+        }
+    });
+
+    it("counts a request for a huge number of modules", () => {
+        const items = [{ id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 4294967296 }] } }];
+        const outcome = setValues([1], { name: "assembling-machine-2" })(recordsOf(buildOf([at(1, "assembling-machine-3", 1.5, 1.5, { items })])), EDIT_DATA);
+        expect(outcome).toMatchObject({ kind: "refused", code: "no-module-room", entities: [1] });
+    });
+
+    it("is not moved to where no number reaches", () => {
+        expect(moveEntities([1], { by: { x: 1.7e308, y: 0 } })(recordsOf(buildOf([at(1, "steel-chest", 1.7e308, 0.5)])), EDIT_DATA)).toMatchObject({ kind: "refused", code: "off-grid" });
+    });
 });

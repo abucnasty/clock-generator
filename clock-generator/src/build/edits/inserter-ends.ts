@@ -9,8 +9,8 @@ import type { EditData } from "./types";
 /** The entity numbers at the two ends: none on the ground, and more than one where the import cannot tell which it is */
 export interface InserterEndsInBuild { from: number[]; to: number[] }
 
-/** No entity of a build has it: the inserter asked about does not stand there yet */
-const NOT_PLACED = -1;
+/** No entity can have it, and a blueprint can have one with any whole number: the inserter asked about does not stand there yet */
+const NOT_PLACED = Number.NaN;
 
 /**
  * The answer of the import for an inserter at this place, before it is placed. `without` are entities that leave the build

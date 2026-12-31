@@ -9,8 +9,8 @@ import { prototypeOf } from "./standing";
 import type { EditData, EditPrototype, EditRefusalCode } from "./types";
 
 /** Why an entity of this prototype cannot have a module in one of these slots */
-function moduleProblem({ module_slots = 0, modules = [] }: EditPrototype, held: readonly { name: string; slot: number }[]): EditRefusalCode | undefined {
-    if (held.some(({ slot }) => slot >= module_slots) || held.length > module_slots) return "no-module-room";
+function moduleProblem({ module_slots = 0, modules = [] }: EditPrototype, held: readonly { name: string; slot: number }[], count = held.length): EditRefusalCode | undefined {
+    if (held.some(({ slot }) => slot >= module_slots) || count > module_slots) return "no-module-room";
     return held.some(({ name }) => !modules.includes(name)) ? "module-not-allowed" : undefined;
 }
 
@@ -23,9 +23,10 @@ export function heldModulesProblem(record: EntityRecord, data: EditData, prototy
     if (module_inventory === undefined || to === undefined) return undefined;
     const { modules = [], item_requests = [] } = record as StoredItems;
     // a wrong blueprint can have two in one slot, or two of one module
-    const more = item_requests.filter(({ inventory }) => inventory === module_inventory)
-        .flatMap(({ item: { name }, slot = 0, count = 1 }) => Array.from({ length: Math.max(1, count) }, () => ({ name, slot })));
-    return moduleProblem(to, [...bySlot(modules), ...more]);
+    const more = item_requests.filter(({ inventory }) => inventory === module_inventory);
+    const held = [...bySlot(modules), ...more.map(({ item: { name }, slot = 0 }) => ({ name, slot }))];
+    // the count of a request can be any number
+    return moduleProblem(to, held, more.reduce((sum, { count = 1 }) => sum + Math.max(1, Math.floor(count)), bySlot(modules).length));
 }
 
 /** The record with these modules, each in the slot of its place, and with all else that it requests */

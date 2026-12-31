@@ -44,10 +44,11 @@ export interface EditedOf<Build> {
  * - `unknown-entity`: the data has no size for the name, `no-entity`: the blueprint has no entity of the number
  * - `other-kind`: a name or an entity of another kind than the edit can use there
  * - `not-a-setting`: the entity does not have it, or has it in the blueprint and not as an addition
+ * - `no-number-left`: the build has an entity with the highest number that a build can hold, or close to it
  * - `wrong-value`: the setting exists and cannot have this value
  */
 export type EditRefusalCode = "occupied" | "off-grid" | "bad-direction" | "not-a-path" | "unknown-entity" | "no-entity" | "other-kind" | "not-a-setting"
-    | "wrong-value" | "circuit-sets-it" | "no-module-room" | "module-not-allowed" | "underground-too-far" | "belt-branches";
+    | "no-number-left" | "wrong-value" | "circuit-sets-it" | "no-module-room" | "module-not-allowed" | "underground-too-far" | "belt-branches";
 
 export interface EditRefusal {
     kind: "refused";
