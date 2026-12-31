@@ -746,10 +746,17 @@ export function solveFlows(
         requester_arms.set(ins.n, sortedOf(items));
         used_requesters.add(ins.source!.entity_number);
     }
-    // A stated chest with an unknown incoming feed behaves as unstated in every respect (including solve order):
-    // re-run with it dropped from stated chests until no active stated chest still has an unknown feed.
+    // A stated chest with an unknown incoming feed behaves as unstated in every respect (including solve order).
+    // Drop only the upstreammost unknown-feed chests (all independent ones and any first loop together) and restart
+    // with `barred` cleared so downstream chests and infinity chests affected by the dropped statement are re-evaluated.
+    // Termination: `ignored_stated` only grows, and between two growths of `ignored_stated`, `barred` only grows.
+    // Outside loops this matches clearing the statement; inside a loop of stated chests with an unknown feed, the
+    // outcome of this rule is accepted as it is.
     const found_unknown_feed = [...stated_chests].filter(n => hasUnknownFeed(n));
-    if (found_unknown_feed.length > 0) return solve(applied, filled, rejected, barred, new Set([...ignored_stated, ...found_unknown_feed]));
+    if (found_unknown_feed.length > 0) {
+        const drop = sourceLoopStated(new Set(found_unknown_feed), new Set(), stated_reaches);
+        return solve(applied, filled, rejected, new Set(), new Set([...ignored_stated, ...drop]));
+    }
     const unknown_feed_chests = ignored_stated;
     const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0)
         .map(([n, set]) => ({ entity_number: n, items: sortedOf(set) }));

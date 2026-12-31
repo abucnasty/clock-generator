@@ -1243,4 +1243,122 @@ describe("shared unknown-feed rule table", () => {
         expect(stated.build.machines.find(m => m.id === stated.numbers.machines[86])).toBeUndefined();
         expect(stated.questions).toEqual([]);
     });
+
+    it("keeps a downstream stated car active when only an upstream stated wagon has an unknown feed", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const base = editBelt(savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            stock(62, 0.5, -4.5, "iron-ore"),
+            arm(63, 0.5, -3.5),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, 4.5, -1.5),
+            at(11, "stack-inserter", 7.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(55, "car", 9.5, -1.5, { orientation: 0 }),
+            at(12, "stack-inserter", 10.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 12, -2),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+        const car_stated = edit(base, 55, { contents: [{ slot: 1, item: PLATE, count: 5 }] });
+        const unstated = readOf(car_stated);
+        const stated = readOf(edit(car_stated, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.build.unknown_feed_chests).toEqual([50]);
+        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(stated.build.machines).toEqual([]);
+    });
+
+    it("does not keep a belt-fed infinity chest barred after dropping the upstream stated wagon that opened it", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const stored = savedBlueprinted([
+            // Wagon 50 with unknown feed + known iron-ore feed, translated (+4, +5), dropping onto belt 94 via arm 84.
+            at(60, "steel-chest", 0.5, 3.5),
+            at(61, "stack-inserter", 1.5, 3.5, { direction: 12, quality: "legendary" }),
+            stock(62, 4.5, 0.5, "iron-ore"),
+            arm(63, 4.5, 1.5),
+            at(50, "cargo-wagon", 4.5, 3.5, { orientation: 0.25 }),
+            arm(84, 4.5, 5.5),
+            // Belt-fed infinity chest fed on both lanes by known ore (extended belt 90..96).
+            stock(79, 0.5, 4.5, "iron-ore"),
+            arm(80, 0.5, 5.5),
+            stock(78, 0.5, 8.5, "iron-ore"),
+            arm(77, 0.5, 7.5, { direction: 8 }),
+            ...belts(90, 7, 0.5, 6.5),
+            arm(81, 6.5, 7.5),
+            at(82, "infinity-chest", 6.5, 8.5, { infinity_settings: { remove_unfiltered_items: false } }),
+            arm(85, 7.5, 8.5, { direction: 12 }),
+            at(86, "stone-furnace", 9, 8),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const unstated = readOf(stored);
+        const stated = readOf(edit(stored, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.build.unknown_feed_chests).toEqual([50]);
+        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(stated.build.machines.find(m => m.id === stated.numbers.machines[86])?.recipe.name).toBe("iron-plate");
+    });
+
+    it("keeps the second and third stated wagons active in a three-wagon chain when only the first has an unknown feed", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const base = editBelt(editBelt(savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            stock(62, 0.5, -4.5, "iron-ore"),
+            arm(63, 0.5, -3.5),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, 4.5, -1.5),
+            at(11, "stack-inserter", 7.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(51, "cargo-wagon", 10.5, -1.5, { orientation: 0.25 }),
+            at(12, "stack-inserter", 13.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(36, 3, 14.5, -1.5),
+            at(13, "stack-inserter", 17.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(52, "cargo-wagon", 20.5, -1.5, { orientation: 0.25 }),
+            at(14, "stack-inserter", 23.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 25, -2),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } }), 36, { lane_1: { item: null } });
+        const tail_stated = edit(edit(base, 51, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 52, { contents: [{ slot: 1, item: PLATE, count: 5 }] });
+        const unstated = readOf(tail_stated);
+        const stated = readOf(edit(tail_stated, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.build.unknown_feed_chests).toEqual([50]);
+        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(stated.build.machines).toEqual([]);
+    });
+
+    it("drops two independent stated wagons with unknown feeds together", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const stored = savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 5, -2),
+            at(70, "steel-chest", -3.5, 4.5),
+            at(71, "stack-inserter", -2.5, 4.5, { direction: 12, quality: "legendary" }),
+            at(55, "cargo-wagon", 0.5, 4.5, { orientation: 0.25 }),
+            at(11, "stack-inserter", 3.5, 4.5, { direction: 12, quality: "legendary" }),
+            at(2, "stone-furnace", 5, 4),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const unstated = readOf(stored);
+        const stated = readOf(edit(edit(stored, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 55, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.build.unknown_feed_chests).toEqual([50, 55]);
+        expect(stated.unused).toEqual([
+            ...unstated.unused,
+            { entity_number: 50, field: "contents" },
+            { entity_number: 55, field: "contents" },
+        ]);
+    });
 });
