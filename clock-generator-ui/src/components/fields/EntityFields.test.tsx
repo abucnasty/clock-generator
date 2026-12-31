@@ -193,7 +193,7 @@ it('keeps reach changes blocked on drop-only form inserters without a stored pos
             sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.125 } },
         }}
         onChange={onChange}
-    />);
+    />, { names: names({ 'fast-inserter': 'Fast inserter', 'long-handed-inserter': 'Long-handed inserter' }) });
     await user.click(screen.getByRole('combobox', { name: 'Type, Inserter 1' }));
     const long_handed = screen.getByRole('option', { name: /Long-handed inserter/i });
     expect(long_handed.getAttribute('aria-disabled')).toBe('true');

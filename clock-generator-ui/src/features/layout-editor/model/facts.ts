@@ -208,18 +208,22 @@ const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltO
 
 /** `factsOf`, with the same object until something in it is new */
 export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
-    const { circuit_filter_entities, ...of_read } = useMemo(() => readFactsOf(read), [read]);
+    const read_facts = useMemo(() => readFactsOf(read), [read]);
     const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
     const has_section = hasSectionIn(build);
     const circuit_answers = useMemo(() => JSON.stringify(circuitFilterAnswersIn(build)), [build]);
     const circuit_filters = useMemo(
-        () => circuitFiltersMapOf(circuit_filter_entities, JSON.parse(circuit_answers) as number[]),
-        [circuit_filter_entities, circuit_answers],
+        () => circuitFiltersMapOf(read_facts.circuit_filter_entities, JSON.parse(circuit_answers) as number[]),
+        [read_facts.circuit_filter_entities, circuit_answers],
     );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, circuit_filters, has_section, beltOf }), [of_read, status, circuit_filters, has_section, beltOf]);
+    return useMemo(() => {
+        const { circuit_filter_entities: _entities, ...of_read } = read_facts;
+        void _entities;
+        return { ...of_read, ...status, circuit_filters, has_section, beltOf };
+    }, [read_facts, status, circuit_filters, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;
