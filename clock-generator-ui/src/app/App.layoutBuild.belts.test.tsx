@@ -147,22 +147,25 @@ function blockersOf(build: LayoutBuild): string[] {
     return blockers.sort();
 }
 
-function diffEntities(before: LayoutBuild, after: LayoutBuild): Record<number, Record<string, unknown>> {
-    const before_by_num = new Map(before.entities.map(e => [e.entity_number, e as Record<string, unknown>]));
-    const after_by_num = new Map(after.entities.map(e => [e.entity_number, e as Record<string, unknown>]));
-    const out: Record<number, Record<string, unknown>> = {};
-    for (const [num, after_ent] of after_by_num) {
-        const before_ent = before_by_num.get(num) ?? {};
-        const keys = new Set([...Object.keys(before_ent), ...Object.keys(after_ent)]);
-        const changed: Record<string, unknown> = {};
-        for (const key of keys) {
-            if (JSON.stringify(before_ent[key]) !== JSON.stringify(after_ent[key])) {
-                changed[key] = after_ent[key];
-            }
-        }
-        if (Object.keys(changed).length > 0) out[num] = changed;
+function canonicalize(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value !== null && typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value as Record<string, unknown>)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([k, v]) => [k, canonicalize(v)]),
+        );
     }
-    return out;
+    return value;
+}
+
+function expectExactEntities(actual: LayoutBuild, expected: LayoutBuild['entities']) {
+    expect(canonicalize(actual.entities)).toStrictEqual(canonicalize(expected));
+}
+
+function withEntity(entities: LayoutBuild['entities'], entity_number: number, update: (entity: Record<string, unknown>) => Record<string, unknown>): LayoutBuild['entities'] {
+    return entities.map(entity =>
+        entity.entity_number === entity_number ? update(structuredClone(entity) as Record<string, unknown>) as unknown as LayoutBuild['entities'][number] : entity);
 }
 
 beforeAll(async () => {
@@ -208,6 +211,7 @@ it('edits a belt and its lanes through General, Lanes, and Connections, preserve
     expect(inSettings().getByRole('heading', { name: 'Belt 1' })).toBeTruthy();
     expect(inSettings().getByText('3 tiles')).toBeTruthy();
     expect(inSettings().getByText('Role')).toBeTruthy();
+    await waitFor(() => expect(inSettings().getByText('input belt')).toBeTruthy(), SLOW);
     expect(inSettings().getByText('Strategy')).toBeTruthy();
     expect(inSettings().getByText('Normal')).toBeTruthy();
     await chooseSelectOption(inSettings(), 'Line tier', /Blue/);
@@ -380,9 +384,29 @@ it('shows disagreeing tiles with links and settles conflict on the selected tile
     expect((savedEntity(3).lanes as Record<string, { supply_rate?: number }>)['1']?.supply_rate).toBeUndefined();
 });
 
-it('runs a table test over belt, underground belt, splitter, and loader asserting exact record deltas and real blockers', async () => {
-    type StepCheck = (label: string, expected_diff: Record<number, Record<string, unknown>>, expected_blockers?: string[]) => Promise<void>;
-    const cases: { kind: string; make: () => { build: LayoutBuild; target: number }; steps: (now: () => Editor, check: StepCheck) => Promise<void> }[] = [
+it('runs a table test over belt, underground belt, splitter, and loader asserting full exact records, real blockers, and reload', async () => {
+    type StepCheck = (
+        label: string,
+        update: (entities: LayoutBuild['entities']) => LayoutBuild['entities'],
+        expected_blockers?: string[],
+    ) => Promise<void>;
+    const setLane = (
+        entities: LayoutBuild['entities'],
+        tile: number,
+        lane: '1' | '2',
+        patch: Record<string, unknown>,
+    ) => withEntity(entities, tile, ent => {
+        const lanes = structuredClone((ent.lanes ?? {}) as Record<string, Record<string, unknown>>);
+        lanes[lane] = { ...(lanes[lane] ?? {}), ...patch };
+        return { ...ent, lanes };
+    });
+
+    const cases: {
+        kind: string;
+        make: () => { build: LayoutBuild; target: number };
+        general: (check: StepCheck) => Promise<void>;
+        expect_initial_strategy?: string;
+    }[] = [
         {
             kind: 'transport-belt',
             make: () => {
@@ -390,35 +414,12 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                     at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
                     at('stack-inserter', 0.5, 1.5, { direction: 0 }),
                     at('assembling-machine-3', 0.5, 3.5),
-                ], setValues([3], { recipe: 'iron-gear-wheel' }), setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }));
-                return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 1 };
+                ], setValues([3], { recipe: 'iron-gear-wheel' }), setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate') } }));
+                return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 } }, target: 1 };
             },
-            steps: async (_now, check) => {
+            general: async check => {
                 await chooseSelectOption(inSettings(), 'Line tier', /Express|Blue/);
-                await check('tier -> express', { 1: { prototype: 'express-transport-belt' } });
-                await chooseSelectOption(inSettings(), 'Flow direction (the way items pass the copies), Belt 1', /^East$/);
-                await check('flow_direction -> 4', { 1: { flow_direction: 4 } });
-                await click(inSettings().getByRole('button', { name: /Reset/ }));
-                await check('flow_direction -> reset', { 1: { flow_direction: undefined } });
-                await openTab('Lanes');
-                const lane1 = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
-                const stack1 = lane1.getByRole('spinbutton', { name: 'Stack size, Belt 1, lane 1' });
-                await act(async () => { fireEvent.change(stack1, { target: { value: '2' } }); fireEvent.blur(stack1); });
-                await check('lane 1 stack_size -> 2', { 1: { lanes: { 1: { item: itemRef('iron-plate'), stack_size: 2 }, 2: { item: null } } } });
-                const supply1 = lane1.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
-                await act(async () => { fireEvent.change(supply1, { target: { value: '12' } }); fireEvent.blur(supply1); });
-                await check('lane 1 supply_rate -> 12', { 1: { lanes: { 1: { item: itemRef('iron-plate'), stack_size: 2, supply_rate: 12 }, 2: { item: null } } } });
-                await chooseSelectOption(lane1, 'Lane end, Belt 1, lane 1', /^Infinite$/);
-                await check('lane 1 lane_end -> infinite', { 1: { lanes: { 1: { item: itemRef('iron-plate'), stack_size: 2, supply_rate: 12, lane_end: 'infinite' }, 2: { item: null } } } });
-                // Secondary setpoint on empty lane 2 keeps effective Strategy as Normal on General
-                const lane2 = within(document.querySelector('[data-belt-lane="2"]') as HTMLElement);
-                const sec2 = lane2.getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 2' });
-                await act(async () => { fireEvent.change(sec2, { target: { value: '3' } }); fireEvent.blur(sec2); });
-                await check('lane 2 secondary_setpoint -> 3', { 1: { lanes: { 1: { item: itemRef('iron-plate'), stack_size: 2, supply_rate: 12, lane_end: 'infinite' }, 2: { item: null, secondary_setpoint: 3 } } } });
-                expect(lane2.getByText(/this lane is stated as empty/i)).toBeTruthy();
-                await openTab('General');
-                expect(inSettings().getByText('Normal')).toBeTruthy();
-                expect(inSettings().queryByText('Export')).toBeNull();
+                await check('tier -> express', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'express-transport-belt' })));
             },
         },
         {
@@ -430,19 +431,14 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                     at('stack-inserter', 2.5, 1.5, { direction: 0 }),
                     at('assembling-machine-3', 2.5, 3.5),
                 ], setValues([4], { recipe: 'iron-gear-wheel' }));
-                return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } }, target: 1 };
+                return { build: { ...b, setpoint: { ...b.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 } }, target: 1 };
             },
-            steps: async (_now, check) => {
+            general: async check => {
                 expect(inSettings().queryByRole('combobox', { name: 'Direction' })).toBeNull();
                 expect(inSettings().getByText(/Reverse belt/i)).toBeTruthy();
                 await chooseSelectOption(inSettings(), 'Line tier', /Red/);
-                await check('tier -> fast', { 1: { prototype: 'fast-underground-belt' }, 2: { prototype: 'fast-underground-belt' } });
-                await chooseSelectOption(inSettings(), 'Flow direction (the way items pass the copies), Belt 1', /^East$/);
-                await check('flow_direction -> 4', { 1: { flow_direction: 4 } });
-                await openTab('Lanes');
-                const lane1 = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
-                await click(lane1.getByRole('button', { name: 'Mark as empty, Belt 1, lane 1' }));
-                await check('lane 1 item -> null', { 1: { lanes: { 1: { item: null } } } });
+                await check('tier -> fast', entities =>
+                    withEntity(withEntity(entities, 1, ent => ({ ...ent, prototype: 'fast-underground-belt' })), 2, ent => ({ ...ent, prototype: 'fast-underground-belt' })));
             },
         },
         {
@@ -451,18 +447,11 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                 const b = makeBuild([
                     at('turbo-splitter', 0.5, 1.0, { direction: 4 }),
                 ]);
-                return { build: b, target: 1 };
+                return { build: { ...b, setpoint: { ...b.setpoint, copies: 2 } }, target: 1 };
             },
-            steps: async (_now, check) => {
+            general: async check => {
                 await chooseSelectOption(inSettings(), 'Line tier', /Blue/);
-                await check('tier -> express', { 1: { prototype: 'express-splitter' } });
-                await chooseSelectOption(inSettings(), 'Flow direction (the way items pass the copies), Belt 1', /^East$/);
-                await check('flow_direction -> 4', { 1: { flow_direction: 4 } });
-                await openTab('Lanes');
-                const lane1 = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
-                const stack1 = lane1.getByRole('spinbutton', { name: 'Stack size, Belt 1, lane 1' });
-                await act(async () => { fireEvent.change(stack1, { target: { value: '2' } }); fireEvent.blur(stack1); });
-                await check('lane 1 stack_size -> 2', { 1: { lanes: { 1: { stack_size: 2 } } } });
+                await check('tier -> express', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'express-splitter' })));
             },
         },
         {
@@ -471,38 +460,92 @@ it('runs a table test over belt, underground belt, splitter, and loader assertin
                 const b = makeBuild([
                     at('turbo-loader', 1.0, 0.5, { direction: 4, type: 'input' }),
                 ]);
-                return { build: b, target: 1 };
+                return { build: { ...b, setpoint: { ...b.setpoint, copies: 2 } }, target: 1 };
             },
-            steps: async (_now, check) => {
+            general: async check => {
                 await chooseSelectOption(inSettings(), 'Direction', /Output/);
-                await check('loader type -> output', { 1: { type: 'output' } });
+                await check('loader type -> output', entities => withEntity(entities, 1, ent => ({ ...ent, type: 'output' })));
                 await chooseSelectOption(inSettings(), 'Line tier', /Red/);
-                await check('tier -> fast', { 1: { prototype: 'fast-loader' } });
-                await openTab('Lanes');
-                const lane2 = within(document.querySelector('[data-belt-lane="2"]') as HTMLElement);
-                await click(lane2.getByRole('button', { name: 'Mark as empty, Belt 1, lane 2' }));
-                await check('lane 2 item -> null', { 1: { lanes: { 2: { item: null } } } });
+                await check('tier -> fast', entities => withEntity(entities, 1, ent => ({ ...ent, prototype: 'fast-loader' })));
             },
         },
     ];
 
     for (const entry of cases) {
         const { build, target } = entry.make();
-        const now = await openBuild(build);
+        let now = await openBuild(build);
         await selectEntity(now, target);
         const before_blockers = blockersOf(savedBuild());
-        let step_before = savedBuild();
-        await entry.steps(now, async (label, expected_diff, expected_blockers) => {
+        let expected_entities = structuredClone(savedBuild().entities);
+        const check: StepCheck = async (label, update, expected_blockers) => {
+            expected_entities = update(expected_entities);
             await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
             const after = savedBuild();
             try {
-                expect(diffEntities(step_before, after)).toEqual(expected_diff);
+                expectExactEntities(after, expected_entities);
                 expect(blockersOf(after)).toEqual(expected_blockers ?? before_blockers);
             } catch (error) {
                 throw new Error(`${entry.kind} / ${label}: ${(error as Error).message}`, { cause: error });
             }
-            step_before = after;
-        });
+        };
+
+        await entry.general(check);
+
+        // Flow direction override, Reset (key deleted), then re-set for reload verification
+        await chooseSelectOption(inSettings(), 'Flow direction (the way items pass the copies), Belt 1', /^East$/);
+        await check('flow_direction -> 4', entities => withEntity(entities, target, ent => ({ ...ent, flow_direction: 4 })));
+        await click(inSettings().queryByRole('button', { name: /Reset/ }) ?? inSettings().getByRole('button', { name: 'Remove' }));
+        await check('flow_direction -> reset', entities => withEntity(entities, target, ent => {
+            const copy = { ...ent };
+            delete copy.flow_direction;
+            return copy;
+        }));
+        await chooseSelectOption(inSettings(), 'Flow direction (the way items pass the copies), Belt 1', /^East$/);
+        await check('flow_direction -> 4 (kept)', entities => withEntity(entities, target, ent => ({ ...ent, flow_direction: 4 })));
+
+        // Every common lane edit on every piece kind (verifying no collateral change to the other lane)
+        await openTab('Lanes');
+        const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+        const lane2 = () => within(document.querySelector('[data-belt-lane="2"]') as HTMLElement);
+
+        await pickItemField(lane1(), 'Item, Belt 1, lane 1', 'iron plate', /^Iron plate$/i);
+        await check('lane 1 item -> iron-plate', entities => setLane(entities, target, '1', { item: itemRef('iron-plate') }));
+
+        const stack1 = lane1().getByRole('spinbutton', { name: 'Stack size, Belt 1, lane 1' });
+        await act(async () => { fireEvent.change(stack1, { target: { value: '2' } }); fireEvent.blur(stack1); });
+        await check('lane 1 stack_size -> 2', entities => setLane(entities, target, '1', { stack_size: 2 }));
+
+        const supply1 = lane1().getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
+        await act(async () => { fireEvent.change(supply1, { target: { value: '12' } }); fireEvent.blur(supply1); });
+        await check('lane 1 supply_rate -> 12', entities => setLane(entities, target, '1', { supply_rate: 12 }));
+
+        await chooseSelectOption(lane1(), 'Lane end, Belt 1, lane 1', /^Infinite$/);
+        await check('lane 1 lane_end -> infinite', entities => setLane(entities, target, '1', { lane_end: 'infinite' }));
+
+        await chooseSelectOption(lane1(), 'Sharing, Belt 1, lane 1', /^Per copy$/);
+        await check('lane 1 sharing -> per_copy', entities => setLane(entities, target, '1', { sharing: 'per_copy' }));
+
+        await click(lane2().getByRole('button', { name: 'Mark as empty, Belt 1, lane 2' }));
+        await check('lane 2 item -> null', entities => setLane(entities, target, '2', { item: null }));
+
+        const sec2 = lane2().getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 2' });
+        await act(async () => { fireEvent.change(sec2, { target: { value: '3' } }); fireEvent.blur(sec2); });
+        await check('lane 2 secondary_setpoint -> 3', entities => setLane(entities, target, '2', { secondary_setpoint: 3 }));
+        expect(lane2().getByText(/this lane is stated as empty/i)).toBeTruthy();
+
+        if (entry.kind === 'transport-belt') {
+            await openTab('General');
+            expect(inSettings().getByText('Normal')).toBeTruthy();
+            expect(inSettings().queryByText('Export')).toBeNull();
+        }
+
+        // Reload and verify ALL edited fields (tier, direction, flow_direction, item, empty, stack_size, supply_rate, lane_end, sharing, secondary_setpoint) survive
+        now = await reloadPage();
+        expectExactEntities(savedBuild(), expected_entities);
+        await selectEntity(now, target);
+        await openTab('Lanes');
+        expect(lane2().getByText('Stated as empty')).toBeTruthy();
+
         cleanup();
         (EDITOR_PARTS as EditorPart[]).length = own_parts;
     }
@@ -608,6 +651,7 @@ it('shows outside-section belt Reset values from whole_rows and edits sharing on
     const nowNoAdd = await openBuild(build_no_add);
     await selectEntity(nowNoAdd, 1);
     expect(inSettings().getByText(/Outside the chosen section/i)).toBeTruthy();
+    await waitFor(() => expect(inSettings().getByText('input belt')).toBeTruthy(), SLOW);
     await openTab('Lanes');
     expect(inSettings().queryByText(/not read separately/i)).toBeNull();
     const lane1_no_add = within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
@@ -667,7 +711,10 @@ it('edits output_end override and Reset on an unpaired underground entrance', as
     await chooseSelectOption(inSettings(), 'Output end', /^Shut$/);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(savedEntity(4).output_end).toBe('shut');
+    const reloaded = await reloadPage();
+    expect(savedEntity(4).output_end).toBe('shut');
+    await selectEntity(reloaded, 4);
     await click(inSettings().getByRole('button', { name: /Reset to Drain/i }));
-    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    expect(savedEntity(4).output_end).toBeUndefined();
+    await waitFor(() => expect(reloaded().facts.read_state).toBe('current'), SLOW);
+    expect('output_end' in savedEntity(4)).toBe(false);
 });

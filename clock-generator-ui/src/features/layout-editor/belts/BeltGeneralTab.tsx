@@ -7,7 +7,7 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useConfigurationState } from '@/features/configuration';
-import { FLOW_DIRECTIONS, formLaneFactsOf, type FlowDirectionValue } from '@/utils/laneFacts';
+import { FLOW_DIRECTIONS, type FlowDirectionValue } from '@/utils/laneFacts';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
 import type { EditorEntity } from '../model/entities';
@@ -26,6 +26,7 @@ import {
     type BeltEntity,
 } from './beltState';
 import { BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
+import { useBeltLaneFacts } from './useBeltLaneFacts';
 
 const OUTPUT_END_OPTIONS = ['not-stated', 'drain', 'shut'] as const;
 type OutputEndChoice = (typeof OUTPUT_END_OPTIONS)[number];
@@ -54,7 +55,7 @@ export function BeltGeneralTab({ entity }: { entity: EditorEntity }) {
 
 function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const { build, edit, edit_data, entities, facts, tryEdit, view } = useBuildEditor();
-    const { lane_facts, config } = useConfigurationState();
+    const { config } = useConfigurationState();
     const { iconLabel, itemLabel } = useGameNames();
     const flow_status_id = useId();
     const output_status_id = useId();
@@ -66,11 +67,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const piece_kind = beltPieceKindOf(entity.prototype);
 
-    const fallback_facts = useMemo(
-        () => (entity.row === null && row !== null ? formLaneFactsOf({ belts: [row], overrides: config.overrides }, null) : null),
-        [entity.row, row, config.overrides],
-    );
-    const active_lane_facts = entity.row !== null ? lane_facts : fallback_facts;
+    const active_lane_facts = useBeltLaneFacts(entity, row);
     const role_label = beltRoleOf(row, active_lane_facts, config.setpoint.copies);
     const strategy_label = beltStrategyLabelOf(row);
 

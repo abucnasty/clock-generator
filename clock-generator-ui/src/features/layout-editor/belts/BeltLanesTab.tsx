@@ -8,7 +8,7 @@ import { ItemPickerField } from '@/controls/ItemPickerField';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { BeltFormData } from '@/utils/configForm/formData';
-import { formLaneFactsOf, LANE_FACT_COPY, type FormLaneFact } from '@/utils/laneFacts';
+import { LANE_FACT_COPY, type FormLaneFact } from '@/utils/laneFacts';
 import { useBuildEditor } from '../editorPart';
 import { useFieldDraftState } from '../inserters/inserterDrafts';
 import type { CalculatedBelt, LaneNumber, StatedBelt, StatedLane } from '../model/belts';
@@ -29,6 +29,7 @@ import {
     type LaneUnusedFlags,
 } from './beltState';
 import { BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
+import { useBeltLaneFacts } from './useBeltLaneFacts';
 
 /** Stack size override field with draft text and validation error kept across tab switches. */
 function LaneStackSizeField({
@@ -566,17 +567,12 @@ export function BeltLanesTab({ entity }: { entity: EditorEntity }) {
 
 function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     const { facts } = useBuildEditor();
-    const { item_names_composite, lane_facts, config } = useConfigurationState();
+    const { item_names_composite, config } = useConfigurationState();
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
     const calculated_belt = facts.calculatedBeltOf(entity);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
-
-    const fallback_facts = useMemo(
-        () => (entity.row === null && row !== null ? formLaneFactsOf({ belts: [row], overrides: config.overrides }, null) : null),
-        [entity.row, row, config.overrides],
-    );
-    const active_lane_facts = entity.row !== null ? lane_facts : fallback_facts;
+    const active_lane_facts = useBeltLaneFacts(entity, row);
 
     if (belt === null) {
         return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>

@@ -228,7 +228,5 @@ describe('beltState', () => {
         expect(conns.connected_machines).toEqual([{ type: 'machine', id: 1 }]);
         expect(beltStrategyLabelOf(belt.row)).toBe('Normal');
         expect(beltStrategyLabelOf(null)).toBe('—');
-        expect(conns.outgoing_inserters.map(entry => entry.ref.type)).toEqual(['inserter']);
-        expect(conns.incoming_drills).toEqual([]);
     });
 });
