@@ -500,6 +500,21 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         ]);
         expect(readOf(editBelt(held_build, 11, { flow_direction: undefined, lane_1: { lane_end: undefined }, lane_2: { export_rate: undefined } }))).toEqual(open_base);
 
+        // Carrying lane 2 keeps export_rate over stated lane_end -> lane_end is unused even while lane 1 stays open,
+        // while genuinely open lane 1 still defers its supply_rate and export_rate.
+        const held_overridden_build = editBelt(open_stored, 11, {
+            lane_1: { supply_rate: 2, export_rate: 3, lane_end: "infinite" },
+            lane_2: { export_rate: 4, lane_end: "dead_end" },
+        });
+        const held_overridden = readOf(held_overridden_build);
+        expect(held_overridden.questions.map(q => q.key)).toEqual(["lane-item:11:1"]);
+        expect(held_overridden.build.layout.held_back.belts[0].lanes[1]).toEqual({ ingredient: SEED, stack_size: 1, consumption_per_second: 4 });
+        expect(held_overridden.unused).toEqual([{ entity_number: 11, field: "lane_end", lane: 2 }]);
+        expect(readOf(editBelt(held_overridden_build, 11, {
+            lane_1: { supply_rate: undefined, export_rate: undefined, lane_end: undefined },
+            lane_2: { export_rate: undefined, lane_end: undefined },
+        }))).toEqual(open_base);
+
         // Conflicting statements on two pieces of one line: belt-addition conflict blocks config, hides import question, not unused.
         const conflict_stored = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const with_conflict: StoredBuild = {
@@ -607,6 +622,50 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         };
         const cleared = readOf(editBelt(stated_build, 1, clear_patch));
         expect(cleared).toEqual(base);
+    });
+
+    it("reports unused rates on a settled-empty lane while the other lane is open, and defers rates on unresolved lanes", () => {
+        const stored = drillScaffold();
+        const base = readOf(stored);
+
+        // Direction 8 leaves the drill out; lane 1 is settled empty with rates while only lane 2 is open.
+        const empty_lane1_build = editBelt(stored, 1, {
+            flow_direction: 8,
+            lane_1: { item: null, supply_rate: 2, export_rate: 4 },
+            lane_2: { supply_rate: 6 },
+        });
+        const empty_lane1 = readOf(empty_lane1_build);
+        expect(empty_lane1.questions.map(q => q.key)).toEqual(["lane-item:1:2"]);
+        expect(empty_lane1.unused).toEqual([
+            { entity_number: 1, field: "supply_rate", lane: 1 },
+            { entity_number: 1, field: "export_rate", lane: 1 },
+        ]);
+        expect(readOf(editBelt(empty_lane1_build, 1, {
+            flow_direction: undefined,
+            lane_1: { item: undefined, supply_rate: undefined, export_rate: undefined },
+            lane_2: { supply_rate: undefined },
+        }))).toEqual(base);
+
+        // While drill-ore:7 is open (setpoint.item: null): an unstated lane waiting on the drill defers its rate,
+        // while a lane stated empty immediately reports its rates as unused.
+        const open_ore: StoredBuild = { ...stored, setpoint: { ...stored.setpoint, item: null } };
+        const open_ore_base = readOf(open_ore);
+        expect(open_ore_base.questions.map(q => q.key)).toEqual(["drill-ore:7"]);
+
+        const waiting_lane1_build = editBelt(open_ore, 1, { lane_1: { supply_rate: 2 } });
+        const waiting_lane1 = readOf(waiting_lane1_build);
+        expect(waiting_lane1.questions.map(q => q.key)).toEqual(["drill-ore:7"]);
+        expect(waiting_lane1.unused).toEqual([]);
+        expect(readOf(editBelt(waiting_lane1_build, 1, { lane_1: { supply_rate: undefined } }))).toEqual(open_ore_base);
+
+        const settled_empty_waiting_build = editBelt(open_ore, 1, { lane_1: { item: null, supply_rate: 2, export_rate: 4 } });
+        const settled_empty_waiting = readOf(settled_empty_waiting_build);
+        expect(settled_empty_waiting.questions.map(q => q.key)).toEqual(["drill-ore:7"]);
+        expect(settled_empty_waiting.unused).toEqual([
+            { entity_number: 1, field: "supply_rate", lane: 1 },
+            { entity_number: 1, field: "export_rate", lane: 1 },
+        ]);
+        expect(readOf(editBelt(settled_empty_waiting_build, 1, { lane_1: { item: undefined, supply_rate: undefined, export_rate: undefined } }))).toEqual(open_ore_base);
     });
 
     it("keeps the drill admitted for agreeing statements and empty-lane rates, and agrees with refusedBeltDrills when lane 2 is stated empty", () => {

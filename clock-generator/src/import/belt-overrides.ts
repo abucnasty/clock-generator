@@ -94,6 +94,42 @@ export function addBeltNotes({
     });
 }
 
+/** Calculated flow direction of a belt's lines from geometry, or null when none is known. */
+export function calculatedFlowDirectionOf(lines: readonly BeltLine[]): BeltConfig["flow_direction"] | null {
+    const flow_values = lines.map(l => l.flow_direction).filter((f): f is Based<number | null> => f !== null).map(f => f.value);
+    return (flow_values.length > 0 ? mergedOf<number | null>(flow_values, null) : null) as BeltConfig["flow_direction"] | null;
+}
+
+/** Calculated lane end from pickups and paths, or null when no pickups reach the line or an export rate is asked. */
+export function calculatedPickupLaneEndOf(
+    pickups: BeltLine["pickups"],
+    paths: ReadonlyMap<number, PlaceOnPath>,
+    physical: 1 | 2 | null,
+    asked: boolean,
+): LaneEndKind | null {
+    if (pickups.length === 0 || asked) return null;
+    if (physical === null) return "unknown";
+    // a lane that no pickup reaches was held back by a hood before the first of them
+    const lane_ends = pickups.flatMap(p => laneEndsAtHeadOf(p, paths.get(p.piece))[physical - 1]?.value ?? []);
+    return lane_ends.length === 0 ? "dead_end" : mergedOf(lane_ends, "unknown");
+}
+
+/** Inferred lane sharing from geometry (optionally with an override or sharing answer per line), or null when omitted. */
+export function resolvedLaneSharingOf(
+    lines: readonly BeltLine[],
+    physical: 1 | 2,
+    copies: number,
+    has_copy_offset: boolean,
+    override?: (line: BeltLine) => SharingValue | undefined,
+): SharingValue | null {
+    const values = lines.map(l => {
+        const entry = l.sharing[physical - 1];
+        const inferred = (copies > 1 || has_copy_offset) && entry.basis !== "default";
+        return override?.(l) ?? (inferred ? entry.value : null);
+    });
+    return values.length > 0 && values.every((v): v is SharingValue => v !== null) ? mergedOf(values, "shared") : null;
+}
+
 interface CalculatedBeltsContext {
     entries: readonly { belt_id: Pick<BeltId, "lines" | "first_line" | "lane_lines">; row: BeltConfig }[];
     geometry: BuildGeometry;
@@ -120,11 +156,7 @@ export function calculatedBeltsOf({
         const lines = belt_id.lines.map(n => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
         const pickups = lines.flatMap(l => l.pickups);
         const stated_flow = belt_overrides?.[belt_id.first_line]?.flow_direction;
-        let flow_direction: CalculatedBeltValues["flow_direction"];
-        if (stated_flow !== undefined) {
-            const flow_values = lines.map(l => l.flow_direction).filter((f): f is Based<number | null> => f !== null).map(f => f.value);
-            flow_direction = (flow_values.length > 0 ? mergedOf<number | null>(flow_values, null) : null) as BeltConfig["flow_direction"] | null;
-        }
+        const flow_direction = stated_flow !== undefined ? calculatedFlowDirectionOf(lines) : undefined;
 
         const lane_end: Partial<Record<1 | 2, LaneEndKind | null>> = {};
         const sharing: Partial<Record<1 | 2, SharingValue | null>> = {};
@@ -142,13 +174,7 @@ export function calculatedBeltsOf({
                 if (stated.lane_end !== undefined || (stated.export_rate !== undefined && lane_row.ingredient !== null)) {
                     const is_by_product = lines.some(l => by_products.has(`${l.first}:${physical}`));
                     const asked = lines.some(l => asksRate(l.first, physical));
-                    let calculated: LaneEndKind | null = null;
-                    if (is_by_product) {
-                        calculated = "infinite";
-                    } else if (!asked && pickups.length > 0) {
-                        const lane_ends = pickups.flatMap(p => laneEndsAtHeadOf(p, paths.get(p.piece))[physical - 1]?.value ?? []);
-                        calculated = lane_ends.length === 0 ? "dead_end" : mergedOf(lane_ends, "unknown");
-                    }
+                    const calculated = is_by_product ? "infinite" : calculatedPickupLaneEndOf(pickups, paths, physical, asked);
                     if (stated.lane_end !== undefined || calculated !== null) {
                         lane_end[physical] = calculated;
                         has_lane_end = true;
@@ -158,12 +184,7 @@ export function calculatedBeltsOf({
                 if (stated.sharing !== undefined) {
                     const asked_sharing = copies > 1 && lines.some(l => l.sharing[physical - 1].basis === "default");
                     if (!asked_sharing) {
-                        const values = lines.map(l => {
-                            const entry = l.sharing[physical - 1];
-                            const inferred = (copies > 1 || geometry.copy_offset.value !== null) && entry.basis !== "default";
-                            return inferred ? entry.value : null;
-                        });
-                        sharing[physical] = values.every(v => v !== null) ? mergedOf(values, "shared") : null;
+                        sharing[physical] = resolvedLaneSharingOf(lines, physical, copies, geometry.copy_offset.value !== null);
                         has_sharing = true;
                     }
                 }

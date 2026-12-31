@@ -4,7 +4,8 @@
  */
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import { sameItem } from "../data/item-ref";
-import type { ImportBuild } from "../import/outcome";
+import { laneSettledEmpty, type BuildFlows } from "../import/flows-helpers";
+import type { ImportBuild, ImportInputs } from "../import/outcome";
 import type { Addition } from "./answers";
 
 /** The rows of the chosen section or those of the whole paste */
@@ -135,10 +136,23 @@ export function isLaneAnswerStated(build: ImportBuild, addition: Extract<Additio
     }
 }
 
-/** Whether an open question holds back the row that an addition is for: it is then not known yet whether the row takes it */
-export function isHeldBack(build: ImportBuild, { on, at }: Addition): boolean {
-    return [build, ...(build.whole ? [build.whole] : [])].some(({ layout }) => on === "entity"
-        ? layout.inserter_lines.some(line => line.held_back && line.entity_number === at)
-            || layout.drills.some(drill => drill.drill === null && drill.entity_number === at) && !layout.left_out_drills.some(drill => drill.entity_number === at)
-        : layout.lines.some(line => line.first === at && line.belt === null && layout.held_back.belts.some(belt => belt.id === line.place)));
+/** Whether an open question holds back the row (or unresolved lane) that an addition is for: it is then not known yet whether the row takes it */
+export function isHeldBack(build: ImportBuild, addition: Addition, held?: { flows?: BuildFlows; lane_values?: ImportInputs["lane_values"] }): boolean {
+    const { on, at } = addition;
+    const views = [build, ...(build.whole ? [build.whole] : [])];
+    if (on === "entity") {
+        return views.some(({ layout }) =>
+            layout.inserter_lines.some(line => line.held_back && line.entity_number === at)
+            || layout.drills.some(drill => drill.drill === null && drill.entity_number === at) && !layout.left_out_drills.some(drill => drill.entity_number === at));
+    }
+    if (on === "belt") return false;
+    return views.some(view => {
+        const found = beltAt(view, at);
+        if (found === undefined || !found.held) return false;
+        const lane_row = found.belt.lanes[addition.lane - 1];
+        if (lane_row === undefined || lane_row.ingredient !== null) return false;
+        if (held?.lane_values?.[`${at}:${addition.lane}`]?.item === null) return false;
+        if (held?.flows !== undefined && laneSettledEmpty(held.flows, at, addition.lane)) return false;
+        return true;
+    });
 }
