@@ -5,12 +5,22 @@ id: ranking-model
 
 # Clock ranking model
 
-The clock generator uses a versioned optimization model to order clocks and choose the recommended clock for a build.
-The short name holds the version (`axiom-1-0` is Axiom 1.0) and is independent of the Clock Generator application version.
-The single typed source for the current identity is `RANKING_MODEL` in
+The clock generator uses versioned optimization models to order clocks for a build.
+Axiom 1.0 (`axiom-1-0`) is the default model.
+It also drives the search planner, every early cut, and generation logs.
+Prism 1.0 (`prism-1-0`) is an experimental model that only orders a finished list of clocks.
+The search planner never uses Prism 1.0.
+
+The model that led the search and the model that orders the displayed list are separate facts.
+Generation logs and records continue to name `axiom-1-0`.
+When a caller or user views the list under Prism 1.0, the displayed order names `prism-1-0`.
+
+The single typed source for the current identity on `master` is `RANKING_MODEL` in
 [`clock-generator/src/crafting/search/models/ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts)
 (`name`: `"Axiom 1.0"`, `short_name`: `"axiom-1-0"`, `version`: `"1.0.0"`).
-Every recommendation, saved result, and log carries `axiom-1-0`.
+Prism 1.0 (`name`: `"Prism 1.0"`, `short_name`: `"prism-1-0"`, `version`: `"1.0.0"`) is documented below as the
+approved specification.
+Its engine registration and final code links are verified when the engine change lands.
 
 ## Published model: Axiom 1.0 (`axiom-1-0`)
 
@@ -110,10 +120,279 @@ Every numeric key is compared with `<` and `>`, never subtracted, so two `Infini
 - **Wakeups before signals:** any difference in rounded wakeups per minute outweighs any number of signals per minute.
 - **No game update time claim:** the model ranks simulator counts and makes no claim about Factorio game update time.
 
+## Experimental model: Prism 1.0 (`prism-1-0`)
+
+`prism-1-0` is an experimental optimization model that orders a finished list of clocks by estimated update cost.
+It never changes search, early cuts, clock identity, or the default order.
+
+### Comparison order and ties
+
+Steps 1 through 5 stay identical to Axiom 1.0:
+
+1. Preferred output wait (`preferredWait`)
+2. Tier (`tier`)
+3. Enable windows first (`windowsFirst`, Tier 4 only)
+4. Distance from setpoint (`distance`)
+5. Holds expected output (`holds`)
+
+A cheaper estimate never lets a clock jump ahead of a clock in a better group.
+Inside the same group, `prism-1-0` then applies these rules:
+
+1. **Estimated cost (`ns/tick`):** lowest estimate first, with no dead band.
+2. **Missing estimates:** a clock without an estimate stays in its group after every clock with an estimate.
+   A missing count is never treated as zero.
+3. **Tie rule:** equal estimates follow Axiom 1.0 steps 6 through 12.
+   Two clocks without an estimate also follow those steps.
+
+### Units, formula, and multiple starts
+
+The estimate is in **nanoseconds per tick (`ns/tick`)** for **one copy** of the build with its own blueprint.
+Factorio runs at 60 ticks per second (3,600 ticks per minute).
+Each rate count per minute is divided by `3,600` to convert it to events per tick.
+Hardware counts are already per tick and multiply their price directly.
+
+```text
+estimate (ns/tick) =
+  sum of (count_per_minute * price_ns / 3600)   for per-minute parts
++ sum of (count * price_ns)                     for per-tick hardware parts
+```
+
+Where Axiom 1.0 ranks by the mean across multiple starts, Prism 1.0 takes the mean of all its counts across those same starts.
+If any required count is missing (for example, behind a feed gate without a matching split), the clock receives no estimate.
+
+### Frozen prices (`1.0.0`)
+
+Prices in `prism-1-0` (`1.0.0`) are frozen.
+Any price change requires a new minor version.
+
+| Part | Units | Frozen price (ns) | Other reading (ns) | Status | What it covers and conditions |
+| --- | --- | ---: | ---: | --- | --- |
+| Input wakeup (inserter filling a machine) | per minute (/ 3,600) | 85 | — | Measured | Inserter plus machine entity time, not whole update. Reference from a 77 to 95 ns span (not a confidence interval). Confirmed near the original save size; rises with larger saves. |
+| Output wakeup, assembling machine 3 | per minute (/ 3,600) | 308 | — | Measured | Inserter plus machine entity time. 37,120 outputs on assembling machine 3. Counts waiting notifications that take items, not all crafts or grabs. |
+| Output wakeup, other assembling machine | per minute (/ 3,600) | 308 | — | Borrowed | Borrows the assembling machine 3 price. Marked as borrowed. |
+| Output wakeup, foundry | per minute (/ 3,600) | 296 | — | Measured | Inserter plus machine entity time. 38,400 outputs on foundry. |
+| Output wakeup, electromagnetic plant | per minute (/ 3,600) | 241 | — | Measured | Inserter plus machine entity time. 38,400 outputs on electromagnetic plant. |
+| Output wakeup, any other machine | per minute (/ 3,600) | 308 | 140 | Borrowed | Borrows 308 ns so unmeasured machines are not treated as free. Marked as borrowed. The 140 ns reading is derived (inferred from one cryogenic-plant battery group, about 139 ns). |
+| Extra pickup at a machine or chest | per minute (/ 3,600) | 68 | 155 | Derived | Residual: 376 ns whole-update wakeup with extra pickup minus 308 ns entity-time wakeup (mixes boundaries). The 155 ns reading comes from a two-term fit (335 + 155 ns; 394 + 117 ns also fits). Assumes the price holds away from assembling machine 3. |
+| Switch of an inserter (opening or closing) | per minute (/ 3,600) | 19.7 | — | Measured | Control behaviour time only (whole-update attribution roughly 15 to 25 ns). Counts real switches made by the inserter in the run, not changes of a shared signal. One wraparound enable window opens and closes once. |
+| Switch-on that finds the inserter at rest | per minute (/ 3,600) | 108.4 | — | Measured | Whole-update difference (73.0 ns inserter plus 34.5 ns control) for openings at rest versus returning (boundary at third tick after drop). Added once on top of the switch price. |
+| Wired inserter | per tick | 3.2 | 5.9 | Measured | Control behaviour time (input 3.2 ns, output 3.3 ns; 21,888 inputs, 10,944 outputs). Whole-update reading 5.9 ns (input) includes drivers and an unexplained machine difference (output whole update was 4.5 ns). Measured for a shared clock; one clock per copy costs more. |
+| Decider of enable windows (and other arithmetic or decider combinators) | per tick | 8.4 | 31 | Measured (contested) | 8.4 ns from a combinator fan-out solve (36,000 fixed deciders, reader). The 31 ns reading is the historical reference from combinator-only save contrasts (24.52 to 34.96 ns). Unexplained 3x disagreement. Constant combinators cost 0 ns. |
+| Counter of the clock | per tick | 10.8 | 31 | Measured (contested) | 10.8 ns from a combinator fan-out solve (36,000 fixed deciders, counter). The 31 ns reading is the historical reference from combinator-only save contrasts. Unexplained 3x disagreement. |
+
+#### Counting defaults
+
+- **Real switches:** count each transition between disabled and enabled that the inserter actually made in the counted run.
+  Do not count signal changes on a shared wire that did not switch the inserter.
+- **Wired inserters:** count each inserter connected to the blueprint of the clock.
+- **Other combinators:** any arithmetic or decider combinator of the clock other than the counter uses the decider price (`8.4 ns/tick`, other reading `31 ns/tick`).
+  Constant combinators cost `0 ns/tick`.
+- **Unmeasured machines:** other assembling machines borrow `308 ns` with no second reading.
+  Any other unmeasured machine (chemical plant, furnace, or cryogenic plant) borrows `308 ns` with a second reading of `140 ns`.
+  Both cases are marked as borrowed.
+- **Avoid double counting:**
+  - Do not add the 379 ns extra-pickup slope to the 308 ns output wakeup. That slope already includes the wakeup.
+  - Do not add whole-window bundle figures (such as 146.9 ns per switch-on) to the separate switch prices.
+    Use only 19.7 ns per switch and 108.4 ns per switch-on at rest.
+  - Do not add 73.0 ns inserter and 34.5 ns control parts to the 108.4 ns switch-on-at-rest price.
+
+### Evidence categories
+
+| Category | Meaning | Entries in Prism 1.0 |
+| --- | --- | --- |
+| **Measured** | Directly divided from a Factorio 2.1.21 game contrast by its event or entity count. | Input wakeup (85 ns). Output wakeups: assembling machine 3 (308 ns), foundry (296 ns), electromagnetic plant (241 ns). Inserter switch (19.7 ns). Switch-on at rest (108.4 ns). Wired inserter (3.2 and 5.9 ns). Decider (8.4 and 31 ns). Counter (10.8 and 31 ns). |
+| **Derived** | Calculated by subtraction, regression fit, or inference rather than an isolated contrast. | Extra pickup residual (68 ns) and two-term fit (155 ns). Other-machine second reading (140 ns, inferred from one cryogenic-plant battery group). |
+| **Borrowed** | Reuses a price measured on a different machine type so the term is not treated as free. | Output wakeup for other assembling machines (308 ns) and for any other unmeasured machine (308 ns, compared with 140 ns). |
+| **Unknown (unpriced)** | Has no usable measured price for the comparison. Named separately and never treated as zero cost. | Complete unpriced list below. |
+
+### Complete unpriced list
+
+Prism 1.0 never adds unpriced items to the `ns/tick` sum and never treats them as free.
+Keep every item below distinct in counts and reports:
+
+- **Clocked mining drills:** count of clocked mining drills.
+- **Drill openings:** drill enable openings per minute.
+  No timed contrast prices running ticks, wired ticks, or switching for mining drills.
+- **Waits with items in hand:** enabled ticks per minute that an inserter waits at its source while holding items in its hand.
+  Counted separately from partial swings.
+- **Partial swings:** swings per minute that leave with fewer items than a full hand.
+  Counted separately from waits with items in hand.
+- **Wakeups at a container:** wakeups per minute at a chest, car, tank, cargo wagon, or other container.
+  No machine wakeup price applies to containers.
+- **Pickups from a belt:** pickups per minute taken from a belt.
+  Belt pickups are not extra machine or chest grabs.
+- **Belt wakeups:** wakeups per minute delivered by a belt.
+  Counted separately from belt waits.
+- **Belt waits:** enabled ticks per minute that an inserter waits at a belt source.
+  Counted separately from belt wakeups.
+  A dense moving belt with unwanted items was measured at 135.8 ns/tick.
+  Empty and stationary belts were at most 0.21 ns/tick.
+  Sparse, mixed, and productive belts have no price, so Prism 1.0 leaves all belt waits unpriced.
+
+The exact field names of the unpriced list in code will be verified against the engine implementation before merge.
+
+### Uncertainty rules
+
+A first-ranked clock in a group is marked **uncertain** when either the price-combination test or the unpriced comparison rule triggers.
+
+#### All price combinations (worst-case bounds)
+
+Five parameters have two readings:
+
+1. Output wakeup, any other machine (`308` or `140` ns)
+2. Extra pickup at a machine or chest (`68` or `155` ns)
+3. Wired inserter (`3.2` or `5.9` ns/tick)
+4. Decider / other combinator (`8.4` or `31` ns/tick)
+5. Counter of the clock (`10.8` or `31` ns/tick)
+
+Prism 1.0 compares the first-ranked clock `W` against every rival `R` in its group (steps 1 through 5).
+It tests all `2^5 = 32` combinations of the two readings for each parameter.
+Because the estimate is a linear sum, the worst case does not need a loop over all 32 combinations.
+For each disputed parameter `p` with frozen price `base_p`, second reading `other_p`, and per-tick count difference `delta_p = count_p(W) - count_p(R)`:
+
+- If `delta_p * (other_p - base_p) > 0`, choose `other_p` (it raises `W - R`).
+- Otherwise, choose `base_p`.
+
+If the resulting worst-case `estimate(W) - estimate(R) > 0`, then `R` is cheaper under at least one combination of readings.
+Prism 1.0 marks `W` uncertain and names the disputed prices that matter.
+Testing each price alone is not enough, because two disputed prices can reverse the order only when both move together.
+
+#### Separate unpriced comparison rule
+
+Independently of the `ns/tick` sum, Prism 1.0 compares `W` with one comparison clock:
+
+- Axiom 1.0's first-ranked clock, when the two models disagree on rank 1.
+- Prism 1.0's second-ranked clock, when both models agree on rank 1.
+
+Compare both clocks on every item in the complete unpriced list.
+That list covers belt wakeups, belt waits, waits with items in hand, partial swings, container wakeups, belt pickups, clocked drills, and drill openings.
+If any item differs, Prism 1.0 marks `W` uncertain and names each differing item.
+
+#### Missing estimates and uncertainty
+
+A clock without an estimate in the same group does not by itself mark `W` uncertain.
+That clock stays in the list after all clocks with an estimate.
+
+### Measurement conditions and limits
+
+Prism 1.0 cannot predict game update time or UPS.
+
+- **Factorio version:** every measured price comes from **Factorio 2.1.21**.
+  Prices were not measured again on Factorio 2.1.24.
+- **One computer:** every measurement ran on one computer with CPU boost turned off for repeatability.
+  Different CPUs, caches, and memory bandwidth change the relative prices.
+- **Save sizes:** prices depend on the tested save population.
+  Input wakeup cost rose substantially between saves of about 91,000 and 300,000 entities.
+  Combinator measurements also disagree by about 3x across save populations.
+  Prism 1.0 uses one frozen reference set and does not scale prices to the user's factory size.
+- **Summed update parts:** the estimate adds numbers measured on different parts of a tick update:
+  - inserter plus machine entity time (input wakeups, output wakeups),
+  - control behaviour time only (inserter switches, base wired inserter price),
+  - whole-update time (switch-on at rest, 5.9 ns wired inserter reading, the 376 ns extra-pickup measurement, combinator measurements).
+- **Single copy and omitted work:** the estimate covers one copy of the build with its own blueprint and omits every item on the unpriced list.
+
+Read a Prism 1.0 estimate as a relative number to order clocks of one build at the same setpoint.
+It is never a predicted tick time or UPS figure.
+
+## Worked example (by hand)
+
+This synthetic example compares two stable clocks, **Clock A** and **Clock B**, for one copy of a build with assembling machine 3 outputs.
+Both clocks share the same preferred output wait, Tier 0, enable windows first, distance from setpoint (`0`), and holds expected output.
+The example is illustrative only and does not come from a game benchmark.
+
+### Priced terms at frozen `1.0.0` prices
+
+| Part | Price (ns) | Clock A count | Clock B count | Clock A (ns/tick) | Clock B (ns/tick) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Input wakeup (/min) | 85 | 360 | 720 | 8.500 | 17.000 |
+| Output wakeup, assembling machine 3 (/min) | 308 | 270 | 0 | 23.100 | 0.000 |
+| Output wakeup, foundry (/min) | 296 | 0 | 0 | 0.000 | 0.000 |
+| Output wakeup, electromagnetic plant (/min) | 241 | 0 | 0 | 0.000 | 0.000 |
+| Output wakeup, any other machine (/min, borrowed) | 308 | 0 | 0 | 0.000 | 0.000 |
+| Extra pickup at machine or chest (/min) | 68 | 0 | 900 | 0.000 | 17.000 |
+| Switch of an inserter (/min) | 19.7 | 3,600 | 1,800 | 19.700 | 9.850 |
+| Switch-on at rest (/min) | 108.4 | 1,800 | 900 | 54.200 | 27.100 |
+| Wired inserter (per tick) | 3.2 | 6 | 6 | 19.200 | 19.200 |
+| Decider / other combinator (per tick) | 8.4 | 4 | 5 | 33.600 | 42.000 |
+| Counter of the clock (per tick) | 10.8 | 1 | 1 | 10.800 | 10.800 |
+| **Total estimate (ns/tick)** | | | | **169.100** | **142.950** |
+
+Per-line hand arithmetic:
+
+- **Clock A:**
+  - `360 * 85 / 3600 = 8.500`
+  - `270 * 308 / 3600 = 23.100`
+  - `3600 * 19.7 / 3600 = 19.700`
+  - `1800 * 108.4 / 3600 = 54.200`
+  - `6 * 3.2 = 19.200`
+  - `4 * 8.4 = 33.600`
+  - `1 * 10.8 = 10.800`
+  - Sum: `8.500 + 23.100 + 19.700 + 54.200 + 19.200 + 33.600 + 10.800 = 169.100 ns/tick`
+- **Clock B:**
+  - `720 * 85 / 3600 = 17.000`
+  - `900 * 68 / 3600 = 17.000`
+  - `1800 * 19.7 / 3600 = 9.850`
+  - `900 * 108.4 / 3600 = 27.100`
+  - `6 * 3.2 = 19.200`
+  - `5 * 8.4 = 42.000`
+  - `1 * 10.8 = 10.800`
+  - Sum: `17.000 + 17.000 + 9.850 + 27.100 + 19.200 + 42.000 + 10.800 = 142.950 ns/tick`
+
+### Model orders
+
+- **Axiom 1.0:** Clock A has `360 + 270 = 630` wakeups per minute.
+  Clock B has `720 + 0 = 720` wakeups per minute.
+  Axiom 1.0 ranks **Clock A** first.
+- **Prism 1.0:** Clock B (`142.950 ns/tick`) minus Clock A (`169.100 ns/tick`) is `-26.150 ns/tick`.
+  Prism 1.0 ranks **Clock B** first.
+
+### Uncertainty by all price combinations
+
+Clock B is `W` and Clock A is rival `R`.
+Compare the five disputed parameters (`B - A` difference):
+
+| Disputed parameter | Base to other reading (ns) | `delta = B - A` | Effect of other reading on `B - A` (ns/tick) | Worst-case choice for B |
+| --- | --- | ---: | ---: | --- |
+| Output wakeup, other machine | `308 to 140` | `0 /min` | `0.000` | `308` (base) |
+| Extra pickup | `68 to 155` | `+900 /min` (`+0.25/tick`) | `+0.25 * (155 - 68) = +21.750` | `155` (other reading) |
+| Wired inserter | `3.2 to 5.9` | `0` | `0.000` | `3.2` (base) |
+| Decider / other combinator | `8.4 to 31` | `+1` | `+1 * (31 - 8.4) = +22.600` | `31` (other reading) |
+| Counter of the clock | `10.8 to 31` | `0` | `0.000` | `10.8` (base) |
+
+Compare single changes and the combined worst case:
+
+- **Decider at `31 ns` alone:** `A = 259.500`, `B = 255.950`, `B - A = -3.550 ns/tick`. Clock B still leads.
+- **Extra pickup at `155 ns` alone:** `A = 169.100`, `B = 164.700`, `B - A = -4.400 ns/tick`. Clock B still leads.
+- **Both together (`31 ns` and `155 ns`):** `A = 259.500`, `B = 277.700`, `B - A = +18.200 ns/tick`. Clock A becomes cheaper.
+
+Out of all 32 combinations, exactly 8 reverse the order.
+Every one of those 8 includes both the `31 ns` decider and the `155 ns` extra-pickup readings.
+Because `+18.200 > 0`, Prism 1.0 marks Clock B **uncertain** and names both disputed prices.
+
+### Separate unpriced comparison
+
+Because Axiom 1.0 and Prism 1.0 disagree, Prism 1.0 compares Clock B against Clock A on the unpriced list:
+
+| Unpriced item | Clock A | Clock B | Differs? |
+| --- | ---: | ---: | --- |
+| Clocked mining drills | 0 | 0 | No |
+| Drill openings (/min) | 0 | 0 | No |
+| Waits with items in hand (ticks/min) | 0 | 0 | No |
+| Partial swings (/min) | 0 | 0 | No |
+| Wakeups at a container (/min) | 0 | 0 | No |
+| Pickups from a belt (/min) | 0 | 0 | No |
+| Belt wakeups (/min) | 0 | 12 | Yes |
+| Belt waits (ticks/min) | 0 | 180 | Yes |
+
+Neither belt wakeups nor belt waits enter the `ns/tick` total.
+Because the two clocks differ in belt wakeups and belt waits, the unpriced rule independently marks Clock B **uncertain** and names both items.
+
 ## Versioning rules
 
 Every ranking model uses a semantic version (`<major>.<minor>.<patch>`, with an optional `-<prerelease>` tag) that is independent of the Clock Generator application version.
 
+- **Short name:** carries the major and minor numbers only (`axiom-1-0` is Axiom 1.0, `prism-1-0` is Prism 1.0).
+  Both start at version `1.0.0`.
 - **New name:** a model built on different ranking criteria receives a new model name of its own.
 - **Major (`X.0.0`):** a change of the fundamental criteria of the model or of their priority, for example another order of the keys.
 - **Minor (`x.Y.0`):** adjusted values inside the same criteria (a price, a weight, a threshold, or rounding), even when clocks change places, or a compatible addition such as a new explanation or output metadata. Two `1.x` versions may order clocks differently.
@@ -121,7 +400,18 @@ Every ranking model uses a semantic version (`<major>.<minor>.<patch>`, with an 
 - **Prerelease (`x.y.z-<tag>`, for example `1.0.0-beta.1`):** an unfinished trial that is not yet finalized.
 - **Published versions are immutable:** a published version is never edited in place. Any change receives a new version. Every recommendation keeps the exact model identifier that chose it.
 
+### How future patch versions are distinguished
+
+No patch-version machinery is added while a model is still at `1.0.0`.
+A later bug fix may make the code match the published rules (for example, `1.0.1`).
+The short name stays `axiom-1-0` or `prism-1-0`, because the published rules did not change.
+
+- The full version (`1.0.1`) is updated in the single model definition in code.
+- This page records the full version and what was corrected.
+- From the first patch onward, logs and saved results record the full version beside the short name.
+- A result that carries only the short name without a full version means `1.0.0`.
+
 A version states that the model's rules are fixed and published, not that a benchmark has proven them; what is measured and what is not is stated beside the model.
 A newer version is not recommended because its number is higher: which version is recommended is a decision of its own.
 
-The fixed-set ranking test in [`ordinary.test.ts`](../../clock-generator/src/crafting/search/models/ordinary.test.ts) pins the total order of `1.0.0` so that a silent ordering change fails unit tests.
+The fixed-set ranking test in [`ordinary.test.ts`](../../clock-generator/src/crafting/search/models/ordinary.test.ts) pins the total order of `axiom-1-0` (`1.0.0`) so that a silent ordering change fails unit tests.
