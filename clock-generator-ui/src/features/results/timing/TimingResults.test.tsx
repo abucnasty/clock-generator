@@ -1,13 +1,69 @@
 // @vitest-environment happy-dom
+import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { Config } from 'clock-generator/browser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
 import { oscillatingOf } from '@/test/oscillationFixture';
 import { pageWidth, show } from '@/test/fixtures';
+import { createAppTheme } from '@/theme/theme';
+import { tokensFor } from '@/theme/tokens';
 import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { TimingResults } from './TimingResults';
+
+interface RecordedRect { x: number; y: number; w: number; h: number; fill: string; hatch: boolean }
+interface RecordedText { text: string; x: number; y: number; fill: string; font: string }
+interface RecordedCanvas {
+    rects: RecordedRect[];
+    texts: RecordedText[];
+    transforms: number[][];
+    width: number;
+    height: number;
+}
+
+const HATCH_PATTERN = { __hatch: true };
+const recorded_canvases = new WeakMap<HTMLCanvasElement, RecordedCanvas>();
+
+function installCanvasStub() {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+        if (kind !== '2d') return null;
+        let state = recorded_canvases.get(this);
+        if (!state) {
+            state = { rects: [], texts: [], transforms: [], width: this.width, height: this.height };
+            recorded_canvases.set(this, state);
+        }
+        const ctx = {
+            fillStyle: '#000000' as unknown,
+            font: '',
+            textBaseline: 'alphabetic',
+            textAlign: 'left',
+            setTransform: (...args: number[]) => {
+                // Canvas reset sets a new transform after assigning width/height.
+                state!.rects = [];
+                state!.texts = [];
+                state!.width = this.width;
+                state!.height = this.height;
+                state!.transforms.push(args);
+            },
+            fillRect: (x: number, y: number, w: number, h: number) => {
+                const hatch = ctx.fillStyle === HATCH_PATTERN;
+                state!.rects.push({ x, y, w, h, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern', hatch });
+            },
+            fillText: (text: string, x: number, y: number) => {
+                state!.texts.push({ text, x, y, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern', font: ctx.font });
+            },
+            createPattern: () => HATCH_PATTERN,
+        };
+        return ctx as unknown as CanvasRenderingContext2D;
+    });
+}
+
+const canvasOps = (canvas: HTMLCanvasElement): RecordedCanvas =>
+    recorded_canvases.get(canvas) ?? { rects: [], texts: [], transforms: [], width: canvas.width, height: canvas.height };
+
+const barRects = (canvas: HTMLCanvasElement) =>
+    canvasOps(canvas).rects.filter((rect, index) => index > 0 && !rect.hatch);
 
 const ore = { name: 'iron-ore', quality: 'normal' } as const;
 const position = (x: number) => ({ position: { x, y: 2.5 } });
@@ -30,17 +86,20 @@ const page = (clocks: ClockAlternativeView[], props: Partial<Parameters<typeof T
         details={null} search={null} pending={[]} {...props} />;
 const text = (selector: string) => document.querySelector(selector)?.textContent;
 const bars = () => [...document.querySelectorAll('[data-timing-rows] [data-bar]')].map(bar => bar.getAttribute('title')!);
-/** The windows a preview draws, [first tick, first tick after], from the pixels of its strips */
-const drawn = (selector: string, period: number, left = 0, width = 300) => [...document.querySelectorAll(`${selector} svg g > g > rect`)].map(rect => {
-    const x = Number(rect.getAttribute('x')) - left, tick = (at: number) => Math.round(at / width * period * 100) / 100;
-    return [tick(x), tick(x + Number(rect.getAttribute('width')))];
-});
+/** The windows a preview draws, [first tick, first tick after], from the canvas marks of its strips */
+const drawn = (selector: string, period: number, left = 0, width = 300) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(`${selector} canvas`);
+    if (!canvas) return [];
+    const tick = (at: number) => Math.round(at / width * period * 100) / 100;
+    return barRects(canvas).map(rect => [tick(rect.x - left), tick(rect.x - left + rect.w)]);
+};
 const previews = (clock: ClockAlternativeView, period: number) => {
     const row = `[data-rail-clock="${clock.id}"]`;
     fireEvent.pointerMove(document.querySelector(row)!, { pointerType: 'mouse' });
     return [drawn(row, period), drawn('[data-rail-preview]', period, 26, 344)];
 };
 
+beforeEach(() => { installCanvasStub(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); pageWidth(1024); });
 
 describe('the window cycle the timing view draws', () => {
@@ -348,5 +407,72 @@ it('renders a workspace-supplied check action in the selected clock header contr
         expect(header.textContent).toContain(entry.header);
         expect(screen.getByRole('option').textContent).toContain(entry.rail);
         unmount();
+    }
+});
+
+it('keeps the same number of page elements on a clock card and its larger preview regardless of window count', () => {
+    const windowsOf = (count: number) => Array.from({ length: count }, (_, i) => ({ start: i * 4, end: i * 4 + 1 }));
+    const elementCount = (count: number) => {
+        const period = count * 4;
+        const clock = clockOf({ id: `c-${count}`, simulationDurationTicks: period, cycleTicks: period, clockWindows: { 'inserter:1': windowsOf(count) } });
+        const { unmount } = show(page([clock]));
+        const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
+        fireEvent.pointerMove(card, { pointerType: 'mouse' });
+        const preview = document.querySelector('[data-rail-preview]')!;
+        const counts = { card: card.querySelectorAll('*').length, preview: preview.querySelectorAll('*').length };
+        unmount();
+        return counts;
+    };
+    expect(elementCount(2000)).toEqual(elementCount(2));
+});
+
+it('draws always-on hatch, inserter numbers, theme colors, width, and device resolution on clock previews', () => {
+    const original_dpr = window.devicePixelRatio;
+    const listeners = new Set<() => void>();
+    const resize_callbacks = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: (_: string, listener: () => void) => { listeners.add(listener); },
+        removeEventListener: (_: string, listener: () => void) => { listeners.delete(listener); },
+    }));
+    vi.stubGlobal('ResizeObserver', class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+        observe(target: Element) { resize_callbacks.set(target, this.callback); }
+        disconnect() {}
+    });
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    try {
+        const clock = clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } });
+        const { rerender } = show(<ThemeProvider theme={createAppTheme('dark')}>{page([clock])}</ThemeProvider>);
+        const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
+        const card_canvas = card.querySelector('canvas')!;
+        expect(canvasOps(card_canvas).rects.some(rect => rect.hatch)).toBe(true);
+        const dark_fill = barRects(card_canvas)[0].fill;
+        expect(dark_fill).toBe(tokensFor('dark').studio['--studio-neutral']);
+
+        fireEvent.pointerMove(card, { pointerType: 'mouse' });
+        const preview_canvas = document.querySelector<HTMLCanvasElement>('[data-rail-preview] canvas')!;
+        expect(canvasOps(preview_canvas).texts.map(item => item.text)).toEqual(['1']);
+
+        rerender(<ThemeProvider theme={createAppTheme('light')}>{page([clock])}</ThemeProvider>);
+        const light_fill = barRects(card_canvas)[0].fill;
+        expect(light_fill).toBe(tokensFor('light').studio['--studio-neutral']);
+        expect(light_fill).not.toBe(dark_fill);
+
+        act(() => {
+            resize_callbacks.get(card_canvas)?.([{ contentRect: { width: 220 } } as ResizeObserverEntry], {} as ResizeObserver);
+        });
+        expect(card_canvas.width).toBe(220);
+
+        act(() => {
+            Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+            [...listeners].forEach(listener => listener());
+        });
+        expect(card_canvas.width).toBe(440);
+        expect(canvasOps(card_canvas).transforms.at(-1)).toEqual([2, 0, 0, 2, 0, 0]);
+    } finally {
+        Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
     }
 });
