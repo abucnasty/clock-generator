@@ -10,11 +10,10 @@ import bladeScaffold from 'clock-generator/test-data/import/parts/chemical-blade
 import bladeBeaconScaffold from 'clock-generator/test-data/import/parts/chemical-blade-beacon.scaffold?raw';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
-import { editorEntitiesOf, rowsOf } from '../model/entities';
-import { chooseSectionEdit, factsOf, type BuildFacts, type BuildGroup, type BuildSection } from '../model/facts';
+import { editorEntitiesOf, rowsOf, type EditorEntity } from '../model/entities';
+import { addToSectionEdit, chooseSectionEdit, factsOf, type BuildFacts, type BuildGroup, type BuildSection } from '../model/facts';
 import { stateEdit } from '../model/statements';
 import {
-    addToSectionEdit,
     connectedOutsideOf,
     copiesCountHint,
     matchingSectionOf,
@@ -252,7 +251,7 @@ describe('section indexing, dimming and labels', () => {
         const after_place = seen(with_recipe);
         const connected = connectedOutsideOf(after_place.facts);
         expect(connected).toEqual([new_machine, new_inserter].sort((a, b) => a - b));
-        const added = seen(apply(with_recipe, addToSectionEdit(after_place.facts, connected)));
+        const added = seen(apply(with_recipe, addToSectionEdit(connected, after_place.facts)));
         expect(added.facts.chosen?.entities).toContain(new_machine);
         expect(added.facts.chosen?.entities).toContain(new_inserter);
     });
@@ -277,33 +276,135 @@ const chosen = {
 describe('copiesCountHint', () => {
     const factsOfGroups = (groups: BuildGroup[], sections: BuildSection[] = [], active_chosen: BuildFacts['chosen'] = null) =>
         ({ groups, sections, chosen: active_chosen });
+    const mockEntitiesOf = (groups: BuildGroup[], recipe_name = 'iron-gear-wheel'): EditorEntity[] =>
+        groups.flatMap(group => group.entities.map(entity_number => ({
+            entity_number,
+            kind: 'machine',
+            stated: { recipe: recipeRef(recipe_name) },
+            row: { recipe: recipeRef(recipe_name) },
+        }) as unknown as EditorEntity));
 
     it('explains when the last group is smaller', () => {
         const chem_groups = [
             makeGroup(1, 1, 9), makeGroup(2, 1, 9), makeGroup(3, 1, 9),
             makeGroup(4, 1, 9), makeGroup(5, 1, 9), makeGroup(6, 1, 5),
         ];
-        expect(copiesCountHint(factsOfGroups(chem_groups), 1))
+        expect(copiesCountHint(factsOfGroups(chem_groups), 1, mockEntitiesOf(chem_groups)))
             .toBe('The last group is smaller (5 machines instead of 9), so this build counts as 1 copy.');
         const foundry_groups = [makeGroup(10, 10, 1), makeGroup(11, 10, 1)];
         const sections = [makeSection(10, foundry_groups), makeSection(1, chem_groups)];
-        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections), 1))
+        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections), 1, mockEntitiesOf([...foundry_groups, ...chem_groups])))
             .toBe('The last group is smaller (5 machines instead of 9), so this build counts as 1 copy.');
         // Selecting only the five 9-machine groups excludes the 5-machine group, so no hint appears
         const five_nines = chem_groups.slice(0, 5);
-        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [1], entities: five_nines.flatMap(g => g.entities), lanes: [] }), 1))
+        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [1], entities: five_nines.flatMap(g => g.entities), lanes: [] }), 1, mockEntitiesOf([...foundry_groups, ...chem_groups])))
             .toBeNull();
         // Choosing the equal foundry section shows no hint
-        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [10], entities: foundry_groups.flatMap(g => g.entities), lanes: [] }), 1))
+        expect(copiesCountHint(factsOfGroups([...foundry_groups, ...chem_groups], sections, { sections: [10], entities: foundry_groups.flatMap(g => g.entities), lanes: [] }), 1, mockEntitiesOf([...foundry_groups, ...chem_groups])))
             .toBeNull();
-        expect(copiesCountHint(factsOfGroups([makeGroup(1, 1, 2), makeGroup(2, 1, 2), makeGroup(3, 1, 1)]), 1))
+        const singular = [makeGroup(1, 1, 2), makeGroup(2, 1, 2), makeGroup(3, 1, 1)];
+        expect(copiesCountHint(factsOfGroups(singular), 1, mockEntitiesOf(singular)))
             .toBe('The last group is smaller (1 machine instead of 2), so this build counts as 1 copy.');
     });
 
     it('explains other unequal group sizes and hides when copies is above 1 or groups match', () => {
-        expect(copiesCountHint(factsOfGroups([makeGroup(1, 1, 4), makeGroup(2, 1, 2), makeGroup(3, 1, 4)]), 1))
+        const unequal = [makeGroup(1, 1, 4), makeGroup(2, 1, 2), makeGroup(3, 1, 4)];
+        expect(copiesCountHint(factsOfGroups(unequal), 1, mockEntitiesOf(unequal)))
             .toBe('The groups are not all equal, so this build counts as 1 copy.');
-        expect(copiesCountHint(factsOfGroups([makeGroup(1, 1, 9), makeGroup(2, 1, 5)]), 2)).toBeNull();
-        expect(copiesCountHint(factsOfGroups([makeGroup(1, 1, 4), makeGroup(2, 1, 4)]), 1)).toBeNull();
+        const two_copies = [makeGroup(1, 1, 9), makeGroup(2, 1, 5)];
+        expect(copiesCountHint(factsOfGroups(two_copies), 2, mockEntitiesOf(two_copies))).toBeNull();
+        const equal = [makeGroup(1, 1, 4), makeGroup(2, 1, 4)];
+        expect(copiesCountHint(factsOfGroups(equal), 1, mockEntitiesOf(equal))).toBeNull();
+    });
+
+    it('uses the open build for chained addToSectionEdit calls and drops removed entities', () => {
+        const line = (x: number): NewEntity[] => [
+            { name: 'assembling-machine-3', position: { x, y: 1.5 } },
+            { name: 'stack-inserter', position: { x, y: 3.5 }, direction: 8 },
+            { name: 'steel-chest', position: { x, y: 4.5 } },
+        ];
+        const base = apply(
+            emptyLayoutForm(research)._layout!.build,
+            placeEntities([...line(1.5), ...line(10.5), ...line(20.5), ...line(30.5)]),
+            stateEdit([1], { recipe: recipeRef('iron-gear-wheel') }),
+            stateEdit([4], { recipe: recipeRef('copper-cable') }),
+            stateEdit([7], { recipe: recipeRef('pipe') }),
+            stateEdit([10], { recipe: recipeRef('electronic-circuit') }),
+        );
+        const whole = seen(base);
+        const chosen_build = apply(base, chooseSectionEdit({ entities: whole.facts.sections[0].entities }));
+        const stale = seen(chosen_build);
+
+        // Two chained adds using the same stale facts must keep both 4 and 7 (leaving group 10..12 outside)
+        const after_two = apply(
+            chosen_build,
+            addToSectionEdit([4], stale.facts),
+            addToSectionEdit([7], stale.facts),
+        );
+        const after_two_read = seen(after_two);
+        expect(after_two_read.facts.chosen?.entities).toEqual(expect.arrayContaining([1, 4, 7]));
+        expect(after_two_read.facts.chosen?.entities).not.toContain(10);
+
+        // Adding the last remaining group clears the stored section to the whole build
+        const after_all = apply(after_two, addToSectionEdit([10], stale.facts));
+        const after_all_read = seen(after_all);
+        expect(after_all_read.facts.has_section).toBe(false);
+        expect(after_all_read.facts.chosen).toBeNull();
+
+        // Removing entity 4 then choosing/adding using stale facts must never write removed entity 4
+        const after_remove = apply(chosen_build, removeEntities([4]));
+        const with_stale_choose = apply(after_remove, chooseSectionEdit({ entities: [...stale.facts.sections[0].entities, 4] }));
+        expect(engine.readLayoutBuild(with_stale_choose, factorio_data).kind).toBe('read');
+        const with_stale_add = apply(after_remove, addToSectionEdit([4], stale.facts));
+        expect(engine.readLayoutBuild(with_stale_add, factorio_data).kind).toBe('read');
+    });
+
+    it('gives no unequal-group hint for different recipes and reports 1/2/2 in single-section builds', () => {
+        const group = (x: number, machines: number): NewEntity[] => [
+            ...Array.from({ length: machines }, (_, i) => ({
+                name: 'assembling-machine-3',
+                position: { x: x + i * 4 + 1.5, y: 1.5 },
+            })),
+            ...Array.from({ length: machines }, (_, i) => ({
+                name: 'stack-inserter',
+                direction: 8 as const,
+                position: { x: x + i * 4 + 1.5, y: 3.5 },
+            })),
+            ...Array.from({ length: machines - 1 }, (_, i) => ({
+                name: 'stack-inserter',
+                direction: 4 as const,
+                position: { x: x + i * 4 + 3.5, y: 1.5 },
+            })),
+        ];
+        const belt_line: NewEntity[] = Array.from({ length: 28 }, (_, i) => ({
+            name: 'turbo-transport-belt',
+            direction: 4 as const,
+            position: { x: i + 0.5, y: 4.5 },
+        }));
+
+        // Two linked gear machines and one pipe machine: different products -> no hint
+        const mixed_base = apply(
+            emptyLayoutForm(research)._layout!.build,
+            placeEntities([...belt_line, ...group(0, 2), ...group(10, 1)]),
+        );
+        const mixed_machines = seen(mixed_base).entities.filter(e => e.kind === 'machine').map(e => e.entity_number);
+        const mixed = apply(
+            mixed_base,
+            stateEdit(mixed_machines.slice(0, 2), { recipe: recipeRef('iron-gear-wheel') }),
+            stateEdit(mixed_machines.slice(2, 3), { recipe: recipeRef('pipe') }),
+        );
+        const mixed_seen = seen(mixed);
+        expect(copiesCountHint(mixed_seen.facts, 1, mixed_seen.entities)).toBeNull();
+
+        // Single-section 1/2/2 (smaller group first) -> still gives a reason
+        const sf_base = apply(
+            emptyLayoutForm(research)._layout!.build,
+            placeEntities([...belt_line, ...group(0, 1), ...group(6, 2), ...group(16, 2)]),
+        );
+        const sf_machines = seen(sf_base).entities.filter(e => e.kind === 'machine').map(e => e.entity_number);
+        const small_first = apply(sf_base, stateEdit(sf_machines, { recipe: recipeRef('iron-gear-wheel') }));
+        const sf_seen = seen(small_first);
+        expect(copiesCountHint(sf_seen.facts, 1, sf_seen.entities))
+            .toBe('The groups are not all equal, so this build counts as 1 copy.');
     });
 });

@@ -1,35 +1,7 @@
-import type { ItemRef, LayoutEdit, RecipeRef } from 'clock-generator/light';
+import type { ItemRef, RecipeRef } from 'clock-generator/light';
 import { countOf } from '@/utils/undoSnapshot';
 import type { EditorEntity } from '../model/entities';
-import { chooseSectionEdit, type BuildFacts, type BuildSection } from '../model/facts';
-
-/** Tracks whether an edit ran since the last current read, so file opens, reloads, and Undo never fire spurious notices */
-let edited_since_read = false;
-let explicit_loss_pending = false;
-let user_section_change = false;
-
-/** Called whenever a layout edit completes so SectionNews can distinguish edits from reloads and Undo */
-export function noteSectionEdit(explicit_section_loss: boolean) {
-    edited_since_read = true;
-    if (explicit_section_loss) explicit_loss_pending = true;
-}
-
-/** Called when the user explicitly selects Whole build or adds entities to the section */
-export function markUserSectionChange() {
-    user_section_change = true;
-}
-
-export function consumeSectionEditFlags() {
-    const flags = {
-        edited: edited_since_read,
-        explicit_loss: explicit_loss_pending,
-        user_change: user_section_change,
-    };
-    edited_since_read = false;
-    explicit_loss_pending = false;
-    user_section_change = false;
-    return flags;
-}
+import type { BuildFacts, BuildSection } from '../model/facts';
 
 export interface EntitySectionInfo {
     /** 1-based section number when the build has 2 or more sections; null otherwise */
@@ -91,17 +63,6 @@ export function connectedOutsideOf(facts: Pick<BuildFacts, 'chosen' | 'groups'>)
         }
     }
     return [...outside].sort((a, b) => a - b);
-}
-
-/** Adds entities to the chosen section in one edit, clearing the section choice if it now covers every group */
-export function addToSectionEdit(facts: Pick<BuildFacts, 'chosen' | 'groups'>, to_add: readonly number[]): LayoutEdit {
-    if (facts.chosen === null) return chooseSectionEdit(null);
-    const next = new Set([...facts.chosen.entities, ...to_add]);
-    const covers_all = facts.groups.length > 0 && facts.groups.every(group => group.entities.some(n => next.has(n)));
-    return chooseSectionEdit(covers_all ? null : {
-        entities: [...next].sort((a, b) => a - b),
-        ...(facts.chosen.product !== undefined && { product: facts.chosen.product }),
-    });
 }
 
 /** Precomputed lookup of section membership and left-out entities for the current render */
@@ -202,8 +163,25 @@ export function sectionOptionLabel(
     return recipe_names.length > 0 ? `${base}, ${recipe_names.join(', ')}` : base;
 }
 
-/** Infers machine counts of connected groups from active rows when the read omits `units` (single-section builds) */
-function inferredMachineCounts(entities: readonly EditorEntity[]): number[] {
+interface MachineGroupSummary {
+    machines: number;
+    recipe_set: string | null;
+}
+
+function recipeSetOf(entity_numbers: readonly number[], entityOf: (n: number) => EditorEntity | null): string | null {
+    const names = new Set<string>();
+    for (const n of entity_numbers) {
+        const entity = entityOf(n);
+        if (entity?.kind !== 'machine') continue;
+        const recipe = entity.row?.recipe ?? entity.stated.recipe;
+        if (recipe === undefined) return null;
+        names.add(`${recipe.name}:${recipe.quality}`);
+    }
+    return names.size > 0 ? [...names].sort().join('|') : null;
+}
+
+/** Infers connected machine groups from active rows when the read omits `units` (single-section builds) */
+function inferredGroups(entities: readonly EditorEntity[]): MachineGroupSummary[] {
     const machines = entities.filter(e => e.kind === 'machine' && e.row !== null && e.id !== null);
     if (machines.length < 2) return [];
     const nodes = new Set<string>();
@@ -225,22 +203,46 @@ function inferredMachineCounts(entities: readonly EditorEntity[]): number[] {
         if (e.kind !== 'inserter' || e.row === null) continue;
         join(`${e.row.source.type}:${e.row.source.id}`, `${e.row.sink.type}:${e.row.sink.id}`);
     }
-    const counts = new Map<string, { order: number; machines: number }>();
+    const by_root = new Map<string, { order: number; entity_numbers: number[]; machines: number }>();
     for (const m of machines) {
         const root = find(`machine:${m.id}`);
-        const prev = counts.get(root);
-        if (prev === undefined) counts.set(root, { order: m.entity_number, machines: 1 });
+        const prev = by_root.get(root);
+        if (prev === undefined) by_root.set(root, { order: m.entity_number, entity_numbers: [m.entity_number], machines: 1 });
         else {
             prev.machines++;
+            prev.entity_numbers.push(m.entity_number);
             if (m.entity_number < prev.order) prev.order = m.entity_number;
         }
     }
-    return [...counts.values()].sort((a, b) => a.order - b.order).map(group => group.machines);
+    const by_number = new Map(entities.map(e => [e.entity_number, e]));
+    return [...by_root.values()]
+        .sort((a, b) => a.order - b.order)
+        .map(group => ({
+            machines: group.machines,
+            recipe_set: recipeSetOf(group.entity_numbers, n => by_number.get(n) ?? null),
+        }));
+}
+
+function hintForGroups(groups: readonly MachineGroupSummary[]): string | null {
+    if (groups.length < 2) return null;
+    // Groups making different recipe sets are different products, not copies of each other
+    const first_recipes = groups[0].recipe_set;
+    if (groups.some(group => group.recipe_set !== first_recipes)) return null;
+    const counts = groups.map(group => group.machines);
+    const lead = counts[0];
+    const last = counts.at(-1)!;
+    if (counts.slice(0, -1).every(count => count === lead) && last < lead) {
+        return `The last group is smaller (${countOf(last, 'machine', 'machines')} instead of ${lead}), so this build counts as 1 copy.`;
+    }
+    if (new Set(counts).size > 1) {
+        return 'The groups are not all equal, so this build counts as 1 copy.';
+    }
+    return null;
 }
 
 /**
- * Explains why `copies` is 1 when a build (or its chosen groups) has groups of different machine counts.
- * Returns null when `copies` is not 1 or when all relevant groups have the same machine count.
+ * Explains why `copies` is 1 when a build (or its chosen groups) has unequal groups making the same recipe set.
+ * Returns null when `copies` is not 1, recipes differ across groups, or all relevant groups have the same machine count.
  */
 export function copiesCountHint(
     facts: Pick<BuildFacts, 'sections' | 'groups' | 'chosen'>,
@@ -249,16 +251,13 @@ export function copiesCountHint(
 ): string | null {
     if (copies !== 1) return null;
     if (facts.groups.length === 0) {
-        if (entities === undefined) return null;
-        const counts = inferredMachineCounts(entities);
-        if (counts.length < 2) return null;
-        const lead = counts[0];
-        const last = counts.at(-1)!;
-        if (counts.slice(0, -1).every(count => count === lead) && last < lead) {
-            return `The last group is smaller (${countOf(last, 'machine', 'machines')} instead of ${lead}), so this build counts as 1 copy.`;
-        }
-        return null;
+        return entities === undefined ? null : hintForGroups(inferredGroups(entities));
     }
+    const by_number = entities === undefined ? null : new Map(entities.map(e => [e.entity_number, e]));
+    const summarize = (group: BuildFacts['groups'][number]): MachineGroupSummary => ({
+        machines: group.machines,
+        recipe_set: by_number === null ? null : recipeSetOf(group.entities, n => by_number.get(n) ?? null),
+    });
     const relevant_sections = facts.chosen !== null
         ? (() => {
             const chosen_set = new Set(facts.chosen!.entities);
@@ -267,20 +266,14 @@ export function copiesCountHint(
         : facts.sections.length >= 2
             ? facts.sections.map(section => section.groups)
             : [facts.groups];
+    // Prefer the specific "smaller last group" wording if any section matches it
     for (const groups of relevant_sections) {
-        if (groups.length < 2) continue;
-        const counts = groups.map(group => group.machines);
-        const lead = counts[0];
-        const last = counts.at(-1)!;
-        if (counts.slice(0, -1).every(count => count === lead) && last < lead) {
-            return `The last group is smaller (${countOf(last, 'machine', 'machines')} instead of ${lead}), so this build counts as 1 copy.`;
-        }
+        const hint = hintForGroups(groups.map(summarize));
+        if (hint !== null && hint.startsWith('The last group is smaller')) return hint;
     }
     for (const groups of relevant_sections) {
-        if (groups.length < 2) continue;
-        if (new Set(groups.map(group => group.machines)).size > 1) {
-            return 'The groups are not all equal, so this build counts as 1 copy.';
-        }
+        const hint = hintForGroups(groups.map(summarize));
+        if (hint !== null) return hint;
     }
     return null;
 }

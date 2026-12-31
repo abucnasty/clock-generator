@@ -45,6 +45,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         sections: [],
         products: [],
         chosen: null,
+        has_section: false,
         reaches: new Map(),
         reached_by: new Map(),
         speedPartsOf: () => null,

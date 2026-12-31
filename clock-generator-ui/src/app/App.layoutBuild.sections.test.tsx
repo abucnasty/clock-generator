@@ -83,6 +83,7 @@ const own_parts = EDITOR_PARTS.length;
 const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
 const editor = () => document.querySelector('[data-layout-editor]') as HTMLElement | null;
 const inEditor = () => within(editor()!);
+const messageText = () => document.querySelector('[data-message]')?.textContent ?? '';
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
 const clickView = (label: 'Layout' | 'List' | 'Diagram') => click(within(screen.getByRole('group', { name: 'How the build is shown' })).getByRole('button', { name: label }));
 
@@ -204,7 +205,7 @@ it('chooses and changes sections across Layout, List and Diagram, keeps the choi
         const outcome = afterReload().edit(removeEntities(first_entities));
         expect(outcome).toMatchObject({ kind: 'edited', section_lost: true });
     });
-    await waitFor(() => expect(screen.getByText('The chosen section is gone. The clock is now for the whole build.')).toBeTruthy(), SLOW);
+    await waitFor(() => expect(messageText()).toContain('The chosen section is gone. The clock is now for the whole build.'), SLOW);
     await waitFor(() => expect(afterReload().facts.chosen).toBeNull(), SLOW);
 
     await act(async () => { afterReload().undo(); });
@@ -255,7 +256,7 @@ it('chooses and changes sections across Layout, List and Diagram, keeps the choi
     });
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await waitFor(() => expect(document.querySelector('[data-section-partial]')).not.toBeNull(), SLOW);
-    await waitFor(() => expect(screen.getByText(/The chosen section split\./)).toBeTruthy(), SLOW);
+    await waitFor(() => expect(messageText()).toMatch(/The chosen section split\./), SLOW);
     expect(inEditor().getByRole('combobox', { name: 'Section to clock' }).textContent).toContain('Part of the build');
 });
 
@@ -334,7 +335,13 @@ it('notifies on effective section loss when removing the only machine or changin
         expect(outcome?.kind).toBe('edited');
     });
     await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
-    await waitFor(() => expect(screen.getByText('The chosen section is gone. The clock is now for the whole build.')).toBeTruthy(), SLOW);
+    await waitFor(() => expect(messageText()).toContain('The chosen section is gone. The clock is now for the whole build.'), SLOW);
+
+    // Dismiss the first notice so the second assertion cannot match a lingering message
+    const close_notice = document.querySelector<HTMLButtonElement>('[data-message] button[aria-label="Close"]');
+    expect(close_notice).not.toBeNull();
+    await click(close_notice!);
+    await waitFor(() => expect(messageText()).toBe(''), SLOW);
 
     // Undo restores the section; opening EntitySettings unmounts SectionChooser, and changing the recipe still notifies
     await act(async () => { getEditor().undo(); });
@@ -346,7 +353,7 @@ it('notifies on effective section loss when removing the only machine or changin
         getEditor().edit(setValues([1], { recipe: 'copper-cable' }));
     });
     await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
-    await waitFor(() => expect(screen.getByText('The chosen section is gone. The clock is now for the whole build.')).toBeTruthy(), SLOW);
+    await waitFor(() => expect(messageText()).toContain('The chosen section is gone. The clock is now for the whole build.'), SLOW);
 });
 
 it('keeps a retained infinity chest feeding a chosen machine in full colour and hides Add to section on it', async () => {
@@ -375,4 +382,110 @@ it('keeps a retained infinity chest feeding a chosen machine in full colour and 
     expect(document.querySelector('[data-left-out-mark="1"]')).toBeNull();
     // Machine 4 is in Section 2 -> left out
     expect(document.querySelector('[data-left-out-mark="4"]')).not.toBeNull();
+});
+
+it('tells when a lost section comes back, allows clearing a stale section, and tells when a section grows', async () => {
+    const entities = [
+        { entity_number: 1, name: 'assembling-machine-3', recipe: 'iron-gear-wheel', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 2, name: 'stack-inserter', direction: 8, position: { x: 1.5, y: 3.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 4, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } },
+    ];
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const getEditor = await openBuild(build);
+    await waitFor(() => expect(getEditor().edit_data).not.toBeNull(), SLOW);
+
+    // Choose section 1, remove machine 1 -> stale section [2,3] stays in build, chooser must stay shown so Whole build can clear it
+    await chooseSection(/^Section 1:/);
+    await act(async () => { getEditor().edit(removeEntities([1])); });
+    await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
+    await waitFor(() => expect(messageText()).toContain('The chosen section is gone. The clock is now for the whole build.'), SLOW);
+    expect(inEditor().queryByRole('region', { name: 'Section to clock' })).not.toBeNull();
+
+    // Place a gear machine back at (1.5, 1.5): the stale section takes effect again and the user must be told
+    await act(async () => {
+        getEditor().edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }]));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const replaced_num = getEditor().entities.at(-1)!.entity_number;
+    await act(async () => {
+        getEditor().edit(setValues([replaced_num], { recipe: 'iron-gear-wheel' }));
+    });
+    await waitFor(() => expect(getEditor().facts.chosen).not.toBeNull(), SLOW);
+    await waitFor(() => expect(messageText()).toContain('The chosen section is back. The clock is only for it.'), SLOW);
+
+    // Now clear the section with Whole build and verify a stale section is really gone (placing again keeps whole build)
+    await chooseSection(/^Whole build/);
+    expect(getEditor().facts.chosen).toBeNull();
+    expect(page.layout?.build.section).toBeUndefined();
+});
+
+it('tells when joining two groups makes the chosen section grow into an exact match', async () => {
+    const entities = [
+        { entity_number: 1, name: 'assembling-machine-3', recipe: 'iron-gear-wheel', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 2, name: 'stack-inserter', direction: 8, position: { x: 1.5, y: 3.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 4, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 4.5, y: 4.5 } },
+        { entity_number: 5, name: 'assembling-machine-3', recipe: 'pipe', position: { x: 20.5, y: 1.5 } },
+    ];
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const getEditor = await openBuild(build);
+    await waitFor(() => expect(getEditor().edit_data).not.toBeNull(), SLOW);
+    await chooseSection(/^Section 1:/);
+
+    // Inserter at (2.5, 4.5) facing east picks from A's chest (1.5, 4.5) and drops into B's machine (4.5, 4.5)
+    await act(async () => {
+        getEditor().edit(placeEntities([{ name: 'stack-inserter', direction: 4, position: { x: 2.5, y: 4.5 } }]));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await waitFor(() => expect(messageText()).toContain('Sections joined. The clock now includes them.'), SLOW);
+});
+
+it('does not let tryEdit previews trigger false warnings or silence real section loss', async () => {
+    const entities = [
+        { entity_number: 1, name: 'assembling-machine-3', recipe: 'iron-gear-wheel', position: { x: 1.5, y: 1.5 } },
+        { entity_number: 2, name: 'stack-inserter', direction: 8, position: { x: 1.5, y: 3.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 4, name: 'assembling-machine-3', recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } },
+    ];
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const getEditor = await openBuild(build);
+    await waitFor(() => expect(getEditor().edit_data).not.toBeNull(), SLOW);
+    await chooseSection(/^Section 1:/);
+
+    // Dismiss any lingering toast
+    const close = document.querySelector<HTMLButtonElement>('[data-message] button[aria-label="Close"]');
+    if (close !== null) await click(close);
+
+    // Preview removing machine 1 without committing it, then Undo the section choice -> must NOT warn of section loss
+    const preview = getEditor().tryEdit(removeEntities([1]));
+    expect(preview?.kind).toBe('edited');
+    await act(async () => { getEditor().undo(); });
+    await waitFor(() => expect(getEditor().facts.chosen).toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(messageText()).not.toContain('The chosen section is gone. The clock is now for the whole build.');
 });

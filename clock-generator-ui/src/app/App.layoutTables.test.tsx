@@ -424,6 +424,6 @@ it('gives each machine a line of its own where they make different things', asyn
     await waitFor(() => expect(inEditor().getByRole('region', { name: 'Machines and their inserters' })).toBeTruthy(), SLOW);
     expect(document.querySelector('[data-number-rows]')).toBeNull();
     const machines = within(inEditor().getByRole('region', { name: 'Machines and their inserters' }));
-    expect(machines.getAllByRole('button', { name: /^Machine \d/ }).map(it => it.getAttribute('aria-label'))).toEqual(['Machine 1, Copper cable', 'Machine 2, Iron gear wheel']);
+    expect(machines.getAllByRole('button', { name: /^Machine \d/ }).map(it => it.getAttribute('aria-label'))).toEqual(['Machine 1, Copper cable, Section 1', 'Machine 2, Iron gear wheel, Section 2']);
     expect(screen.queryByRole('group', { name: 'Top row' })).toBeNull();
 });
