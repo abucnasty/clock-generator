@@ -9,6 +9,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { WorkerRequest } from '@/worker/types';
 import type { OrdinaryRow } from '@/features/results';
 import { occurrenceOf, outputIdentity, pickOf, type KeptPick } from '@/features/results/selection';
+import { matchingTargetIndex } from '@/features/results/storage/keptResults';
 import { fullClockName } from '@/utils/strategyNames';
 import type { ResultsView } from './simulationWorkerState';
 
@@ -150,14 +151,13 @@ export function applyManualLongerCheck(
     check: SelectedClockCheck<RatedClockLoss>,
     pick: KeptPick,
 ): AppliedLongerCheck | null {
-    const matches = alternatives.flatMap((clock, index) => (
-        clock.id === target.clock_id
-        && occurrenceOf(clock) === target.occurrence
-        && outputIdentity(clock) === target.output
-            ? [index] : []
-    ));
-    if (matches.length !== 1) return null;
-    const target_index = matches[0];
+    const target_index = matchingTargetIndex(alternatives, {
+        id: target.clock_id,
+        occurrence: target.occurrence,
+        output: target.output,
+        match: 'manual-check',
+    });
+    if (target_index === -1) return null;
     const before = alternatives[target_index];
     if (!isUncheckedClock(before)) return null;
 
@@ -213,10 +213,11 @@ export function applyManualLongerCheck(
         axiom_default_index = axiom_recommended;
     }
 
+    const before_output = outputIdentity(before);
     const pick_matches_target = pick !== null
         && pick.id === target.clock_id
         && pick.occurrence === target.occurrence
-        && pick.output === target.output;
+        && (pick.output === before_output || pick.output === target.output);
     const next_pick: KeptPick = pick_matches_target
         ? pickOf(next_alternatives[target_index], pick.label)
         : pick;

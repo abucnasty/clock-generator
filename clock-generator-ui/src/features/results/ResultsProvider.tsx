@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useEventCallback } from '@mui/material/utils';
 import { ResultsStateContext, ResultsActionsContext, useWorkspaceState, ResultsLogContext, type ResultsActions, type ResultsProviderProps } from './useResults';
 
@@ -9,6 +9,14 @@ export function ResultsProvider({ children, ...props }: ResultsProviderProps & {
     const current = useEventCallback(() => props);
     const review = !!props.onReviewInserter;
     const has_longer_check = !!props.simulation.runLongerCheck && !!props.simulation.stopLongerCheck;
+    const is_stale = props.stale.stale_for !== null;
+    const has_longer_check_run = props.simulation.longer_check_run != null;
+    useLayoutEffect(() => {
+        // Retire any active or failed manual longer check immediately when the user edits the build.
+        if (is_stale && has_longer_check_run) {
+            current().simulation.stopLongerCheck?.();
+        }
+    }, [current, has_longer_check_run, is_stale]);
     const commands = useMemo<ResultsActions>(() => ({
         selectAlternative: index => current().simulation.selectAlternative(index),
         selectDisplayRankingModel: model => current().simulation.selectDisplayRankingModel(model),

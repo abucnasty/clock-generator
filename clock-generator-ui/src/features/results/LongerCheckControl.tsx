@@ -14,6 +14,7 @@ interface LongerCheckControlProps {
     generated_for: GeneratedFor | null;
     is_generating: boolean;
     is_validating?: boolean;
+    is_stale?: boolean;
     longer_check_run: LongerCheckRun | null;
     onRun: (index: number) => void;
     onStop: () => void;
@@ -58,6 +59,7 @@ export function LongerCheckControl({
     generated_for,
     is_generating,
     is_validating = false,
+    is_stale = false,
     longer_check_run,
     onRun,
     onStop,
@@ -83,10 +85,10 @@ export function LongerCheckControl({
         && active_run.clock_id === selected.id
         && active_run.occurrence === selected_occurrence
         && active_run.output === selected_output;
-    const can_run_selected = !is_generating
-        && outcomeOf(selected) === 'unchecked'
-        && selected.finished !== undefined
-        && generated_for?.config !== undefined;
+    const is_unchecked = !is_generating && outcomeOf(selected) === 'unchecked';
+    const has_check_inputs = selected.finished !== undefined && generated_for?.config !== undefined;
+    const can_run_selected = is_unchecked && has_check_inputs;
+    const run_blocked = is_validating || is_stale || !has_check_inputs;
 
     useEffect(() => {
         const previous = previous_run_ref.current;
@@ -113,7 +115,7 @@ export function LongerCheckControl({
                 }
                 return;
             }
-            if (!is_running_check && !is_validating && can_run_selected && run_ref.current) {
+            if (!is_running_check && !run_blocked && can_run_selected && run_ref.current) {
                 run_ref.current.focus();
                 return;
             }
@@ -124,13 +126,13 @@ export function LongerCheckControl({
         }
 
         if (lost_stop_focus && (!document.activeElement || document.activeElement === document.body)) {
-            if (!is_validating && can_run_selected && run_ref.current) {
+            if (!run_blocked && can_run_selected && run_ref.current) {
                 run_ref.current.focus();
             } else {
                 header_controls_ref.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
             }
         }
-    }, [is_running_check, is_validating, is_generating, can_run_selected, matches_selected, clock_key, active_run?.status, focus_attempt]);
+    }, [is_running_check, run_blocked, is_generating, can_run_selected, matches_selected, clock_key, active_run?.status, focus_attempt]);
 
     if (is_generating) return null;
 
@@ -229,7 +231,15 @@ export function LongerCheckControl({
         );
     }
 
-    if (!can_run_selected) return null;
+    if (!is_unchecked) return null;
+
+    const run_title = !has_check_inputs
+        ? 'Re-run Generate to check this clock because saved check inputs are missing'
+        : is_validating
+            ? 'Wait for the build check to finish before running a longer check'
+            : is_stale
+                ? 'Generate for the edited build or undo your edit before running a longer check'
+                : 'Run the longer stability check from the judged start and a full build';
 
     return (
         <Box
@@ -264,21 +274,19 @@ export function LongerCheckControl({
                 size="small"
                 variant="outlined"
                 color="inherit"
-                disabled={is_validating}
+                disabled={run_blocked}
                 data-longer-check-run=""
-                title={is_validating
-                    ? 'Wait for the build check to finish before running a longer check'
-                    : 'Run the longer stability check from the judged start and a full build'}
+                title={run_title}
                 onClick={() => {
-                    if (is_validating) return;
+                    if (run_blocked) return;
                     focus_intent_ref.current = { target: 'stop', clock_key };
                     setFocusAttempt(count => count + 1);
                     onRun(selected_index);
                 }}
                 sx={{
-                    borderColor: is_validating ? 'var(--studio-control)' : 'var(--studio-accent)',
+                    borderColor: run_blocked ? 'var(--studio-control)' : 'var(--studio-accent)',
                     color: 'var(--studio-overlay)',
-                    bgcolor: is_validating ? 'transparent' : 'color-mix(in srgb, var(--studio-accent) 10%, transparent)',
+                    bgcolor: run_blocked ? 'transparent' : 'color-mix(in srgb, var(--studio-accent) 10%, transparent)',
                     py: 0.15,
                     px: 1,
                     fontSize: 12,

@@ -7,7 +7,7 @@ import { settleSlot } from '@/worker/ordinaryTasks';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
-import type { MatchingResultUpdate, ShownResults } from '@/features/results/storage/keptResults';
+import { matchingTargetIndex, type MatchingResultUpdate, type ShownResults } from '@/features/results/storage/keptResults';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
 import { applyManualLongerCheck, type LongerCheckRun, type PendingLongerCheck } from '../manualLongerCheck';
@@ -139,7 +139,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, setShown, user_selection_ref,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, setShown, user_selection_ref,
         setValidation, pending_checks, longer_check_ref, setLongerCheckRun, persistLongerCheck, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
@@ -185,7 +185,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             && shown.results.alternatives === view.alternatives) {
             const next_results = { ...shown.results, alternatives: applied.alternatives };
             setShown({ results: next_results, pick: applied.pick });
-            const target = { id: active.clock_id, occurrence: active.occurrence, output: active.output };
+            const target = { id: active.clock_id, occurrence: active.occurrence, output: active.output, match: 'manual-check' as const };
             const check = response.check;
             persistLongerCheck({
                 key: active.build_key,
@@ -240,7 +240,38 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             const pick = prior && prior.occurrence === finished.occurrence && prior.output === finished.output
                 ? pickOf(alternatives[index], prior.label) : prior;
             user_selection_ref.current = pick;
-            keepShown({ pick, results: { ...shown.results, alternatives } });
+            const next_results = { ...shown.results, alternatives };
+            setShown({ pick, results: next_results });
+            const proof = response.proof;
+            const proof_target = {
+                id: clock.id,
+                occurrence: finished.occurrence,
+                output: finished.output,
+                match: 'priced-proof' as const,
+            };
+            persistLongerCheck({
+                key: shown.results.generatedFor.key,
+                generatedAt: shown.results.generatedFor.generatedAt,
+                stopped: shown.results.stopped,
+                target: proof_target,
+                apply: (existing, current_pick) => {
+                    const existing_index = matchingTargetIndex(existing.alternatives, proof_target);
+                    if (existing_index === -1) return null;
+                    const existing_clock = existing.alternatives[existing_index];
+                    if (!sameProofIdentity(existing_clock.proofIdentity, response.identity)) return null;
+                    const merged_clock = { ...existing_clock, assessment: { ...existing_clock.assessment, ...proof } };
+                    const merged_alternatives = existing.alternatives.map((item, i) => (i === existing_index ? merged_clock : item));
+                    const existing_output = outputIdentity(existing_clock);
+                    const merged_pick = current_pick
+                        && current_pick.id === existing_clock.id
+                        && current_pick.occurrence === occurrenceOf(existing_clock)
+                        && current_pick.output === existing_output
+                        ? pickOf(merged_clock, current_pick.label)
+                        : current_pick;
+                    return { results: { ...existing, alternatives: merged_alternatives }, pick: merged_pick };
+                },
+                shownAt: Date.now(),
+            });
         }
         return;
     }

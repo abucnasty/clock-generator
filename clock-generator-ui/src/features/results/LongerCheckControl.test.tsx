@@ -60,6 +60,7 @@ function Harness({
     initial_run = null,
     forced_run,
     validation = { status: 'none' },
+    stale_for = null,
     start_on_run = true,
     onRun = vi.fn(),
     onStop = vi.fn(),
@@ -70,6 +71,7 @@ function Harness({
     initial_run?: LongerCheckRun | null;
     forced_run?: LongerCheckRun | null;
     validation?: ValidationState;
+    stale_for?: ResultsProviderProps['stale']['stale_for'];
     start_on_run?: boolean;
     onRun?: (index: number) => void;
     onStop?: () => void;
@@ -132,7 +134,7 @@ function Harness({
                 install={{ open: false, onOpen: () => {}, onClose: () => {} }}
                 copy={{ label: 'Copy blueprint', copied: false, onCopy: () => {} }}
                 search={{ kept_on: false, can_search_deeper: true, blocked_by: null, onSearchDeeper: () => {} }}
-                stale={{ stale_for: null, changes: empty, can_generate: true, onGenerate: () => {} }}
+                stale={{ stale_for, changes: empty, can_generate: true, onGenerate: () => {} }}
                 developer={{ tools: false, stream_logs: false, onStreamLogsChange: () => {} }}
             >
                 <ResultsWorkspace />
@@ -372,5 +374,36 @@ describe('workspace-supplied longer check control', () => {
         const rail_c = document.querySelector<HTMLElement>('[data-rail-clock="unchecked-c"]')!;
         await view4.user.click(rail_c);
         expect(document.activeElement).not.toBe(within(headerControls()).getByRole('button', { name: 'Run longer check' }));
+    });
+
+    it('retires a running check when results become stale and explains unavailable check inputs on unchecked clocks', () => {
+        const onStop = vi.fn();
+        const unchecked = makeClock(base, 'unchecked-a', { answer: 'unchecked' });
+        const running_a: LongerCheckRun = {
+            status: 'running',
+            build_key,
+            clock_id: unchecked.id,
+            occurrence: occurrenceOf(unchecked),
+            output: outputIdentity(unchecked),
+            clock_label: unchecked.label,
+        };
+        const stale_for = { key: build_key, config: sample_config, item: sample_config.setpoint.item, itemsPerSecond: 4, generatedAt: 10 };
+        const headerControls = () => document.querySelector<HTMLElement>('[data-clock-header] [data-clock-controls]')!;
+
+        // Becoming stale immediately invokes stopLongerCheck and disables Run longer check.
+        const view = show(<Harness clocks={[unchecked]} initial_run={running_a} onStop={onStop} />, { names: game_names });
+        view.rerender(<Harness clocks={[unchecked]} initial_run={running_a} stale_for={stale_for} onStop={onStop} />);
+        expect(onStop).toHaveBeenCalledTimes(1);
+        const stale_btn = within(headerControls()).getByRole('button', { name: 'Run longer check' });
+        expect(stale_btn.hasAttribute('disabled')).toBe(true);
+        expect(stale_btn.getAttribute('title')).toMatch(/edited build/i);
+        cleanup();
+
+        // Unchecked clock without finished input shows a disabled button with an explanation.
+        const without_finished: ClockAlternativeView = { ...unchecked, finished: undefined };
+        show(<Harness clocks={[without_finished]} />, { names: game_names });
+        const unavailable_btn = within(headerControls()).getByRole('button', { name: 'Run longer check' });
+        expect(unavailable_btn.hasAttribute('disabled')).toBe(true);
+        expect(unavailable_btn.getAttribute('title')).toMatch(/check inputs are missing/i);
     });
 });

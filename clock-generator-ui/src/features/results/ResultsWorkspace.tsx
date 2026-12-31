@@ -60,6 +60,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
             generated_for={props.generated_for}
             is_generating={props.is_running}
             is_validating={props.is_validating}
+            is_stale={props.stale_for !== null}
             longer_check_run={props.longer_check_run}
             onRun={props.runLongerCheck}
             onStop={props.stopLongerCheck}

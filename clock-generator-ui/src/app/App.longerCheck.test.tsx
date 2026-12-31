@@ -669,4 +669,68 @@ describe('manual longer stability check on the results page', () => {
         expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
         expect(posted_requests.length).toBe(reload_requests);
     });
+
+    it('retires a running manual check when the user edits the build on Configure, ignores its late reply, and keeps the clock unchecked after undo and reload', async () => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 80,
+            blueprint: 'bp-takt-edit',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, deciders: 6, counters: 1 }),
+        });
+        const prism_best = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 140,
+            blueprint: 'bp-euclidean-edit',
+            counts: countsFor({ input_wake_ups: 360, switches: 600, deciders: 1, counters: 1 }),
+        });
+        primary_clocks = [axiom_best, prism_best];
+
+        const user = await openApp();
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        const header = () => document.querySelector<HTMLElement>('[data-clock-header]')!;
+
+        // Start manual longer check on the unchecked Prism #1 clock.
+        await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
+        const edited_check = pending_manual_checks.at(-1)!;
+        expect(edited_check.terminated()).toBe(false);
+
+        // Switch to Configure and edit the target rate (this marks results stale without calling clearResults).
+        await user.click(screen.getByRole('button', { name: /^Configure$/ }));
+        const rate_input = screen.getByRole('textbox', { name: /Items per Second/i });
+        await user.clear(rate_input);
+        await user.type(rate_input, '2');
+
+        // Editing the build must immediately terminate the running manual check worker.
+        await waitFor(() => expect(edited_check.terminated()).toBe(true));
+
+        // Deliver a late "holds" reply from the terminated worker -> must be ignored.
+        await act(async () => {
+            edited_check.sendRaw({ type: 'longer-check-completed', requestId: edited_check.request.requestId, check: { answer: 'holds' } });
+        });
+
+        // Switch back to Results while still edited: clock is unchecked and Run longer check is disabled while stale.
+        await user.click(screen.getByRole('button', { name: /^Results$/ }));
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(true);
+
+        // Undo the edit by restoring target rate to 1: clock stays unchecked and Run longer check becomes enabled again.
+        await user.click(screen.getByRole('button', { name: /^Configure$/ }));
+        await user.clear(rate_input);
+        await user.type(rate_input, '1');
+        await user.click(screen.getByRole('button', { name: /^Results$/ }));
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(false);
+
+        // Reload from IndexedDB: saved clock is still unchecked.
+        cleanup();
+        const user2 = await openApp();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
+        await user2.click(screen.getByRole('button', { name: /^Results$/ }));
+        await chooseModel(user2, 'Prism 1.0 (experimental)');
+        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+    });
 });
