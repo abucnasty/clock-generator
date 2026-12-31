@@ -196,7 +196,7 @@ export { setAdvanced, withWholeSection } from "../build/edits/head";
 export { inserterEndsIn, type InserterEndsInBuild } from "../build/edits/inserter-ends";
 export { beaconReceiverKind } from "../common/beacon-area";
 export { beaconQualityInfo, beaconReachIn, beaconSupplyArea, type BeaconReachInBuild } from "../build/edits/beacon-reach";
-export { moduleSlotsOfPrototype, removeItemRequest, setModules, setModuleSlots, type ModuleSlotChange } from "../build/edits/modules";
+export { itemRequestPlaceOf, moduleSlotsOfPrototype, removeItemRequest, setModules, setModuleSlots, storedModulePlaceOf, type ItemRequestPlace, type ModuleSlotChange, type StoredModulePlace } from "../build/edits/modules";
 export { withReadRecords } from "../build/edits/of-read";
 export { editInOneStep } from "../build/edits/one-step";
 export { PLACES as STATED_PLACES } from "../build/edits/places";

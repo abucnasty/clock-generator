@@ -76,13 +76,39 @@ export interface ModuleSlotChange {
     module: ItemRef | null;
 }
 
+/** Where a stored `record.modules[slot]` entry belongs in the module editor. */
+export type StoredModulePlace = { kind: "slot"; slot: number } | { kind: "extra-module"; slot: number };
+
+/** Where an `item_requests` entry belongs in the module editor. */
+export type ItemRequestPlace = { kind: "slot"; slot: number } | { kind: "item-request" };
+
+/** Assigns a stored `record.modules[slot]` entry to a real slot (`0 <= slot < slot_count`) or its own unusual line. */
+export function storedModulePlaceOf(slot: number, slot_count: number): StoredModulePlace {
+    return slot >= 0 && slot < slot_count ? { kind: "slot", slot } : { kind: "extra-module", slot };
+}
+
+/** Assigns an `item_requests` entry to a real slot (module inventory and `0 <= slot < slot_count`) or its own unusual line. */
+export function itemRequestPlaceOf(
+    req: { inventory?: number; slot?: number },
+    module_inventory: number | undefined,
+    slot_count: number,
+): ItemRequestPlace {
+    return module_inventory !== undefined
+        && req.inventory === module_inventory
+        && req.slot !== undefined
+        && req.slot >= 0
+        && req.slot < slot_count
+        ? { kind: "slot", slot: req.slot }
+        : { kind: "item-request" };
+}
+
 /**
- * Sets each named module slot on the given entities to exactly the given module (or clears it when `null`).
- * For every named slot, removes both its entry in `modules` and every `item_requests` entry for that slot in the
- * module inventory (regardless of count or number). Untouched slots, requests in other inventories, slotless
- * requests, and requests for unnamed slots (including out-of-range slots) stay byte-for-byte unchanged. Refuses without
- * losing data when `blueprint_rest.items` holds unread raw requests, and allows clearing stored entries even on
- * prototypes that currently have zero module slots.
+ * Sets each named real module slot (`0 <= slot < slot_count`) to exactly the given module (or clears it when `null`),
+ * removing both its entry in `modules` and every `item_requests` entry belonging to that real slot.
+ * Clearing an extra stored slot (`slot >= slot_count`) removes only `modules[slot]` and leaves separately listed
+ * out-of-range `item_requests` untouched. Untouched slots, requests in other inventories, slotless requests, and
+ * out-of-range requests stay byte-for-byte unchanged. Refuses without losing data when `blueprint_rest.items` holds
+ * unread raw requests, and allows clearing stored slots even on prototypes that currently have zero module slots.
  */
 export function setModuleSlots(numbers: readonly number[], changes: readonly ModuleSlotChange[]): LayoutEdit {
     return (build, data) => {
@@ -113,10 +139,8 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
                     if (slot >= slot_count) return refused("no-module-room", [entity_number]);
                     if (!allowed.includes(module.name)) return refused("module-not-allowed", [entity_number]);
                 } else {
-                    const has_request = before_requests !== undefined
-                        && module_inventory !== undefined
-                        && before_requests.some(req => req.inventory === module_inventory && req.slot === slot);
-                    if (slot >= slot_count && slot >= before.length && !has_request) {
+                    const place = storedModulePlaceOf(slot, slot_count);
+                    if (place.kind === "extra-module" && slot >= before.length) {
                         return refused("no-module-room", [entity_number]);
                     }
                 }
@@ -127,9 +151,12 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
                 next[slot] = toStoredModule(module);
             }
             const held = trimTrailingNulls(next);
-            const next_requests = before_requests === undefined || module_inventory === undefined
+            const next_requests = before_requests === undefined
                 ? undefined
-                : before_requests.filter(req => !(req.inventory === module_inventory && req.slot !== undefined && slot_set.has(req.slot)));
+                : before_requests.filter(req => {
+                    const req_place = itemRequestPlaceOf(req, module_inventory, slot_count);
+                    return !(req_place.kind === "slot" && slot_set.has(req_place.slot));
+                });
             const changed_requests = next_requests !== undefined && next_requests.length !== before_requests!.length;
             return withFields(record, {
                 modules: held.length === 0 ? undefined : held,

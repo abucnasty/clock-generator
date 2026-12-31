@@ -2,9 +2,11 @@ import {
     beaconReceiverKind,
     decodedItemRef,
     isItemQuality,
+    itemRequestPlaceOf,
     moduleSlotsOfPrototype,
     removeItemRequest,
     setModuleSlots,
+    storedModulePlaceOf,
     type EditData,
     type ItemRef,
     type LayoutEdit,
@@ -85,8 +87,8 @@ export interface EntityModuleSlot {
     entries: readonly SlotEntrySummary[];
     /** True when this slot holds two or more entries, or one entry with count above 1. */
     has_multiple: boolean;
-    /** True when an unusual `item_requests` entry targets this slot while `record.modules[slot]` is empty. */
-    has_unusual_request: boolean;
+    /** Unusual reasons belonging directly to entries placed in this real slot (not listed separately). */
+    slot_reasons: readonly UnusualRequestReason[];
 }
 
 export interface EntityModulesInfo {
@@ -153,7 +155,6 @@ export function entityModulesOf(
         entry: RawStoredModule | null,
         out_of_range: boolean,
         explicit_request = false,
-        has_unusual_request = false,
     ): EntityModuleSlot => {
         if (entry === null) {
             return {
@@ -166,7 +167,7 @@ export function entityModulesOf(
                 out_of_range,
                 entries: [],
                 has_multiple: false,
-                has_unusual_request,
+                slot_reasons: [],
             };
         }
         const quality = entry.quality ?? 'normal';
@@ -183,36 +184,38 @@ export function entityModulesOf(
             out_of_range,
             entries: [{ name: entry.name, quality, count: entry.count ?? 1 }],
             has_multiple: false,
-            has_unusual_request,
+            slot_reasons: [],
         };
     };
 
     const slots: EntityModuleSlot[] = Array.from({ length: slot_count }, (_, slot) => buildEntry(slot, stored[slot] ?? null, false));
     const extra_slots: EntityModuleSlot[] = [];
-    for (let slot = slot_count; slot < stored.length; slot += 1) {
-        if (stored[slot] !== null && stored[slot] !== undefined) {
-            extra_slots.push(buildEntry(slot, stored[slot]!, true));
+    stored.forEach((entry, slot) => {
+        if (entry === null || entry === undefined) return;
+        if (storedModulePlaceOf(slot, slot_count).kind === 'extra-module') {
+            extra_slots.push(buildEntry(slot, entry, true));
         }
-    }
+    });
 
     const raw_requests = record.item_requests ?? [];
 
-    // Pure record-level check: gather all module-inventory `item_requests` entries per valid slot.
+    // Partition every entry via the engine's `itemRequestPlaceOf` so each entry belongs to exactly one place.
     const slot_entries: SlotEntrySummary[][] = Array.from({ length: slot_count }, (_, slot) => {
         const entry = stored[slot] ?? null;
         return entry === null ? [] : [{ name: entry.name, quality: entry.quality ?? 'normal', count: entry.count ?? 1 }];
     });
+    const slot_reasons: Set<UnusualRequestReason>[] = Array.from({ length: slot_count }, () => new Set());
+    const unusual_requests: UnusualModuleRequest[] = [];
+
     const request_count_by_slot = new Map<number, number>();
     for (const req of raw_requests) {
-        if (req.slot === undefined || req.inventory === undefined) continue;
-        if (module_inventory !== undefined && req.inventory !== module_inventory) continue;
-        request_count_by_slot.set(req.slot, (request_count_by_slot.get(req.slot) ?? 0) + 1);
-        if (req.slot >= 0 && req.slot < slot_count) {
-            slot_entries[req.slot].push({ name: req.item.name, quality: req.item.quality ?? 'normal', count: req.count ?? 1 });
-        }
+        const place = itemRequestPlaceOf(req, module_inventory, slot_count);
+        if (place.kind !== 'slot') continue;
+        request_count_by_slot.set(place.slot, (request_count_by_slot.get(place.slot) ?? 0) + 1);
+        slot_entries[place.slot].push({ name: req.item.name, quality: req.item.quality ?? 'normal', count: req.count ?? 1 });
     }
 
-    const unusual_requests: UnusualModuleRequest[] = [];
+    let has_slot_unusual = false;
 
     raw_requests.forEach((req, index) => {
         const name = req.item.name;
@@ -221,6 +224,7 @@ export function entityModulesOf(
         const is_module = all_modules.size > 0 ? all_modules.has(name) : allowed_set.has(name);
         const wrong_inv = module_inventory !== undefined && req.inventory !== module_inventory;
         const has_slot = req.slot !== undefined && req.inventory !== undefined;
+        const place = itemRequestPlaceOf(req, module_inventory, slot_count);
 
         // Non-module items in another inventory (e.g. fuel in inventory 1) are not module requests.
         if (!is_module && wrong_inv) return;
@@ -230,23 +234,27 @@ export function entityModulesOf(
         if (!is_module) reasons.push('not-a-module');
         if (!has_slot) {
             reasons.push('no-slot');
-        } else if (req.slot! < 0 || req.slot! >= slot_count) {
+        } else if (place.kind !== 'slot' && !wrong_inv) {
             reasons.push('slot-beyond-limit');
-        } else if (!wrong_inv && ((stored[req.slot!] !== null && stored[req.slot!] !== undefined) || (request_count_by_slot.get(req.slot!) ?? 0) > 1)) {
+        } else if (place.kind === 'slot' && ((stored[place.slot] !== null && stored[place.slot] !== undefined) || (request_count_by_slot.get(place.slot) ?? 0) > 1)) {
             reasons.push('duplicate-slot');
         }
         if (count > 1) reasons.push('count-above-one');
         else if (!Number.isInteger(count) || count <= 0) reasons.push('count-invalid');
         if (req.blueprint_rest !== undefined) reasons.push('extra-keys');
 
-        if (reasons.length === 0 && has_slot && req.slot! >= 0 && req.slot! < slot_count) {
-            // A regular request left in `item_requests` belongs in that slot.
-            slots[req.slot!] = buildEntry(req.slot!, { name, quality, count: 1 }, false, true);
+        if (place.kind === 'slot') {
+            if (reasons.length === 0) {
+                // Single regular request left in `item_requests` belongs in this real slot.
+                slots[place.slot] = buildEntry(place.slot, { name, quality, count: 1 }, false, true);
+            } else {
+                has_slot_unusual = true;
+                for (const reason of reasons) slot_reasons[place.slot].add(reason);
+                if (slots[place.slot].raw === null && slot_entries[place.slot].length === 1 && count === 1) {
+                    slots[place.slot] = buildEntry(place.slot, { name, quality, count: 1 }, false, true);
+                }
+            }
             return;
-        }
-
-        if (has_slot && !wrong_inv && req.slot! >= 0 && req.slot! < slot_count && slots[req.slot!].raw === null) {
-            slots[req.slot!] = { ...slots[req.slot!], has_unusual_request: true };
         }
 
         unusual_requests.push({
@@ -265,28 +273,32 @@ export function entityModulesOf(
     const final_slots = slots.map((slot, index) => {
         const entries = slot_entries[index];
         const has_multiple = entries.length > 1 || entries.some(entry => entry.count > 1);
-        return { ...slot, entries, has_multiple };
+        return { ...slot, entries, has_multiple, slot_reasons: [...slot_reasons[index]] };
     });
 
     return {
         slot_count,
         allowed_modules,
         has_raw_blueprint_items,
-        has_unusual: extra_slots.length > 0 || unusual_requests.length > 0,
+        has_unusual: has_slot_unusual || extra_slots.length > 0 || unusual_requests.length > 0,
         slots: final_slots,
         extra_slots,
         unusual_requests,
     };
 }
 
-/** Updates one module slot on one entity, leaving every other slot and all `item_requests` untouched. */
+/**
+ * Updates one module slot on one entity via `setModuleSlots`. For a real slot (`0 <= slot < slot_count`), replaces or
+ * clears both `modules[slot]` and every `item_requests` entry belonging to that slot. For an extra stored slot
+ * (`slot >= slot_count`), clears only `modules[slot]`, leaving separately listed out-of-range requests untouched.
+ */
 export const editModuleSlot = (entity_number: number, slot: number, module: ItemRef | null): LayoutEdit =>
     setModuleSlots([entity_number], [{ slot, module }]);
 
-/** Fills all valid slots `0 .. slot_count - 1` of one entity with one module in a single Undo step. */
+/** Fills all real slots `0 .. slot_count - 1` of one entity with one module in a single Undo step, replacing entries belonging to those slots. */
 export const fillModuleSlots = (entity_number: number, slot_count: number, module: ItemRef): LayoutEdit =>
     setModuleSlots([entity_number], Array.from({ length: slot_count }, (_, slot) => ({ slot, module })));
 
-/** Removes a single `item_requests` entry by its index, leaving every other request and module slot untouched. */
+/** Removes a single `item_requests` entry belonging to its own unusual line, leaving every real slot and other request untouched. */
 export const removeEntityItemRequest = (entity_number: number, index: number): LayoutEdit =>
     removeItemRequest(entity_number, index);

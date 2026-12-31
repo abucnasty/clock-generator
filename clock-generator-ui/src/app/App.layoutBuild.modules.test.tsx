@@ -471,7 +471,9 @@ it('preserves unknown modules, unknown qualities, blueprint_rest keys, and unusu
     // Unusual case shows no per-slot or per-request counted/not-counted/requested words
     expect(settingsEl().querySelector('[data-module-requested]')).toBeNull();
     expect(settingsEl().querySelector('[data-unusual-module-requests]')?.textContent).not.toMatch(/counted/i);
-    expect(inSettings().getAllByRole('button', { name: /^Remove request/ })).toHaveLength(2);
+    // speed-module-2 (inventory 4, stack 0) belongs to real slot 1 (not a separate line); only efficiency-module (inventory 1) is listed separately.
+    expect(settingsEl().querySelector('[data-slot-multiple]')?.textContent).toContain('Speed module 2');
+    expect(inSettings().getAllByRole('button', { name: /^Remove request/ })).toHaveLength(1);
     expect(savedEntity(1).blueprint_rest).toEqual({ modules: ['extra'], item_requests: ['keep'], custom_keep: 42 });
 
     // Edit slot 2 — whole record delta is only `modules`, blueprint_rest untouched, blockers unchanged
@@ -647,21 +649,57 @@ it('handles malformed blueprint_rest.items, zero-slot clear, and quality changes
     expect(inSettings().getByRole('button', { name: 'Fill all slots' })).toHaveProperty('disabled', true);
     expect((savedEntity(1).blueprint_rest as Record<string, unknown>).items).toHaveLength(2);
 
-    // 2. Zero-slot assembling-machine-1 clears its stored speed-module cleanly
+    // 2. Zero-slot assembling-machine-1 removes its extra stored speed-module cleanly via its Remove button
     await selectEntity(now, 2);
     await openTab('Effects');
-    await click(inSettings().getByRole('button', { name: 'Clear module slot 1' }));
+    await click(inSettings().getByRole('button', { name: 'Remove module slot 1' }));
     await waitFor(() => expect(savedEntity(2)).not.toHaveProperty('modules'), SLOW);
 
-    // 3. Full assembling-machine-2 with duplicate request shows unusual notice + reader own_modules (no per-request counted word) and allows changing quality to Rare
+    // 3. Full assembling-machine-2 with duplicate request on real slot 2 shows unusual notice + reader own_modules + slot-multiple note and allows changing quality to Rare
     await selectEntity(now, 3);
     await openTab('Effects');
     expect(settingsEl().querySelector('[data-unusual-module-notice]')?.textContent).toContain('This entity has unusual module requests.');
     expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toMatch(/The clock counts:\s*2 × Productivity module/i);
-    expect(settingsEl().querySelector('[data-unusual-module-requests]')?.textContent).not.toMatch(/counted/i);
+    expect(settingsEl().querySelector('[data-slot-multiple]')?.textContent).toContain('Speed module 3');
     await openTab('General');
     await chooseSelectOption(inSettings(), 'Machine quality', /Rare/);
     await waitFor(() => expect(savedEntity(3).quality).toBe('rare'), SLOW);
+});
+
+it('removes an extra stored module without touching a separately listed out-of-range request until its own Remove', async () => {
+    const start = buildFromPaste([
+        {
+            entity_number: 1,
+            name: 'assembling-machine-2',
+            position: { x: 1.5, y: 1.5 },
+            recipe: 'iron-gear-wheel',
+            items: [
+                { id: { name: 'speed-module-3' }, items: { in_inventory: [{ inventory: 4, stack: 2, count: 1 }] } },
+                { id: { name: 'productivity-module-3' }, items: { in_inventory: [{ inventory: 4, stack: 2, count: 1 }] } },
+            ],
+        },
+    ]);
+    const now = await openBuild(start);
+    const original = structuredClone(savedEntity(1));
+    await selectEntity(now, 1);
+    await openTab('Effects');
+
+    // Extra stored module and out-of-range request are two separate lines, each with Remove
+    await click(inSettings().getByRole('button', { name: 'Remove module slot 3' }));
+    await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('modules'), SLOW);
+    expect(savedEntity(1).item_requests).toEqual(original.item_requests);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBe(0.6375);
+    expect(readBuild(savedBuild()).build.machines[0].productivity).toBe(10);
+
+    // Undo restores both entries
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(savedEntity(1)).toEqual(original), SLOW);
+
+    // Removing the request separately keeps the extra stored speed module
+    await click(inSettings().getByRole('button', { name: /Remove request Productivity module 3/i }));
+    await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('item_requests'), SLOW);
+    expect(savedEntity(1).modules).toEqual(original.modules);
 });
 
 it('clears and fills colliding module slots cleanly in one Undo step matching paste, and highlights beacons only for receivers', async () => {

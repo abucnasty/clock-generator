@@ -75,9 +75,11 @@ function ModuleSlotRow({
         }).join(', ')
         : '';
     const status_id = `module-slot-${entity_number}-${slot.slot}-status`;
+    const extra_slot_reasons = slot.slot_reasons.filter(reason => reason !== 'duplicate-slot' && reason !== 'count-above-one');
     const described_parts: string[] = [];
     if (has_unknown && raw_text !== '') described_parts.push(raw_text);
     if (slot.has_multiple) described_parts.push(`holds more than one module: ${multiple_names}`);
+    for (const reason of extra_slot_reasons) described_parts.push(REASON_TEXT[reason]);
     if (slot.unknown_module) described_parts.push('not allowed or unknown module');
     if (slot.unknown_quality) described_parts.push('unknown quality');
     if (is_requested) described_parts.push('requested');
@@ -95,7 +97,7 @@ function ModuleSlotRow({
                 options={allowed_modules}
                 value={slot.item}
                 read_only={disabled}
-                placeholder={slot.raw !== null ? raw_text : slot.has_multiple ? 'More than one module' : slot.has_unusual_request ? 'See unusual requests below' : 'Empty'}
+                placeholder={slot.raw !== null ? raw_text : slot.has_multiple ? 'More than one module' : 'Empty'}
                 clearable={!disabled}
                 onChange={onEdit}
                 sx={{ flex: 1, minWidth: 0 }}
@@ -119,6 +121,11 @@ function ModuleSlotRow({
                 {slot.has_multiple && (
                     <Typography data-slot-multiple="" variant="caption" sx={{ color: 'warning.main' }}>
                         Holds more than one module: {multiple_names}. Clear or choose a module to replace them.
+                    </Typography>
+                )}
+                {extra_slot_reasons.length > 0 && (
+                    <Typography data-slot-unusual-reason="" variant="caption" sx={{ color: 'warning.main' }}>
+                        {extra_slot_reasons.map(reason => REASON_TEXT[reason]).join(' ')}
                     </Typography>
                 )}
                 {slot.unknown_module && slot.raw !== null && (
@@ -245,11 +252,12 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                             color="inherit"
                             variant="outlined"
                             disabled={disabled}
-                            aria-label={`Clear module slot ${slot.slot + 1}`}
+                            aria-label={`Remove module slot ${slot.slot + 1}`}
                             onClick={() => edit(editModuleSlot(entity.entity_number, slot.slot, null))}
                             sx={{ textTransform: 'none', flexShrink: 0 }}
                         >
-                            Clear
+                            Remove
+                            <Box component="span" sx={VISUALLY_HIDDEN}> module slot {slot.slot + 1}</Box>
                         </Button>
                     </Box>
                 ))}

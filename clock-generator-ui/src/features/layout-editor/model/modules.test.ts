@@ -93,7 +93,7 @@ describe('model/modules', () => {
         expect(entityModulesOf(cleared_extra, 1, edit_data)!.extra_slots).toHaveLength(0);
     });
 
-    it('classifies unusual item_requests purely from the record and removes only the chosen request', () => {
+    it('partitions every entry into exactly one place (real slot or unusual line) and removes only the clicked place', () => {
         const base = makeBuild([{ name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }]);
         const with_reqs: LayoutBuild = {
             ...base,
@@ -104,11 +104,11 @@ describe('model/modules', () => {
                     item_requests: [
                         // fuel in wrong inventory (NOT a module request)
                         { item: { name: 'coal' }, inventory: 1, slot: 0, count: 5 },
-                        // module in wrong inventory
+                        // module in wrong inventory -> own unusual line (index 1)
                         { item: { name: 'speed-module-2' }, inventory: 1, slot: 0, count: 1 },
-                        // duplicate slot with count > 1
+                        // duplicate real slot 0 with count > 1 -> belongs to real slot 0 (NOT duplicated in unusual_requests)
                         { item: { name: 'productivity-module-3' }, inventory: 4, slot: 0, count: 2 },
-                        // no slot named
+                        // no slot named -> own unusual line (index 3)
                         { item: { name: 'efficiency-module' } },
                     ],
                 }
@@ -116,18 +116,19 @@ describe('model/modules', () => {
         };
         const info = entityModulesOf(with_reqs, 1, edit_data)!;
         expect(info.has_unusual).toBe(true);
-        expect(info.unusual_requests).toHaveLength(3);
-        expect(info.unusual_requests[0]).toMatchObject({ name: 'speed-module-2', reasons: ['wrong-inventory'] });
-        expect(info.unusual_requests[1]).toMatchObject({ name: 'productivity-module-3', reasons: ['duplicate-slot', 'count-above-one'] });
-        expect(info.unusual_requests[2]).toMatchObject({ name: 'efficiency-module', reasons: ['no-slot'] });
+        expect(info.slots[0].has_multiple).toBe(true);
+        expect(info.slots[0].slot_reasons).toEqual(expect.arrayContaining(['duplicate-slot', 'count-above-one']));
+        expect(info.unusual_requests).toHaveLength(2);
+        expect(info.unusual_requests[0]).toMatchObject({ index: 1, name: 'speed-module-2', reasons: ['wrong-inventory'] });
+        expect(info.unusual_requests[1]).toMatchObject({ index: 3, name: 'efficiency-module', reasons: ['no-slot'] });
 
-        const after_remove = applyEdit(with_reqs, removeEntityItemRequest(1, 2));
+        const after_remove = applyEdit(with_reqs, removeEntityItemRequest(1, 3));
         const after_info = entityModulesOf(after_remove, 1, edit_data)!;
-        expect(after_info.unusual_requests.map(r => r.name)).toEqual(['speed-module-2', 'efficiency-module']);
+        expect(after_info.unusual_requests.map(r => r.name)).toEqual(['speed-module-2']);
         expect(after_info.slots[0].raw).toEqual({ name: 'speed-module-3', quality: 'normal' });
     });
 
-    it('flags two item_requests targeting the same empty slot as duplicate-slot and has_unusual', () => {
+    it('keeps two item_requests targeting the same empty real slot together on that real slot', () => {
         const base = makeBuild([{ name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } }]);
         const with_tie: LayoutBuild = {
             ...base,
@@ -143,11 +144,12 @@ describe('model/modules', () => {
         };
         const info = entityModulesOf(with_tie, 1, edit_data)!;
         expect(info.has_unusual).toBe(true);
-        expect(info.unusual_requests).toHaveLength(2);
-        expect(info.unusual_requests.map(r => r.reasons)).toEqual([['duplicate-slot'], ['duplicate-slot']]);
+        expect(info.unusual_requests).toEqual([]);
+        expect(info.slots[1].has_multiple).toBe(true);
+        expect(info.slots[1].entries).toHaveLength(2);
     });
 
-    it('flags wrong-inventory silo requests, full-slot duplicates, slotless silo requests, and raw blueprint_rest.items', () => {
+    it('flags wrong-inventory silo requests, full-slot duplicates on the slot, slotless silo requests, and raw blueprint_rest.items', () => {
         const silo = makeBuild([{ name: 'rocket-silo', position: { x: 4.5, y: 4.5 } }]);
         const silo_wrong_inv: LayoutBuild = {
             ...silo,
@@ -172,7 +174,8 @@ describe('model/modules', () => {
         };
         const asm_info = entityModulesOf(full_asm, 1, edit_data)!;
         expect(asm_info.has_unusual).toBe(true);
-        expect(asm_info.unusual_requests[0]).toMatchObject({ reasons: ['duplicate-slot'] });
+        expect(asm_info.slots[1].has_multiple).toBe(true);
+        expect(asm_info.unusual_requests).toEqual([]);
 
         const slotless_silo: LayoutBuild = {
             ...silo,
@@ -218,6 +221,28 @@ describe('model/modules', () => {
         ]);
     });
 
+    it('keeps extra stored module and out-of-range request as separate places', () => {
+        const base = makeBuild([{ name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } }]);
+        const extra_both: LayoutBuild = {
+            ...base,
+            entities: base.entities.map(entity => entity.entity_number === 1
+                ? {
+                    ...entity,
+                    modules: [null, null, { name: 'speed-module-3' }],
+                    item_requests: [{ item: { name: 'productivity-module-3' }, inventory: 4, slot: 2, count: 1 }],
+                }
+                : entity),
+        };
+        const info = entityModulesOf(extra_both, 1, edit_data)!;
+        expect(info.extra_slots).toHaveLength(1);
+        expect(info.unusual_requests).toHaveLength(1);
+
+        const after_extra_clear = applyEdit(extra_both, editModuleSlot(1, 2, null));
+        const after_info = entityModulesOf(after_extra_clear, 1, edit_data)!;
+        expect(after_info.extra_slots).toHaveLength(0);
+        expect(after_info.unusual_requests.map(r => r.name)).toEqual(['productivity-module-3']);
+    });
+
     it('flags a slot with two entries or count above 1 and clears all of them in one editModuleSlot call', () => {
         const base = makeBuild([{ name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }]);
         const colliding: LayoutBuild = {
@@ -248,7 +273,7 @@ describe('model/modules', () => {
             raw: null,
             has_multiple: false,
             entries: [],
-            has_unusual_request: false,
+            slot_reasons: [],
         });
 
         // A single count: 2 request also sets has_multiple on its slot

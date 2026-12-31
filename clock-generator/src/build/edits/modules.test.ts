@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DATA, arm, at, buildOf, readStored, recordsOf, type CaseBuild, type RawEntity } from "../../../tests/import/layout-builds";
+import { DATA, arm, at, buildOf, inCaseTerms, readStored, recordsOf, type CaseBuild, type RawEntity } from "../../../tests/import/layout-builds";
 import { EDITS, type LayoutEdit } from "../../../tests/import/edited-builds";
+import { readBuild, type StoredBuild } from "../build";
 import { editDataOf } from "../../stored-build/edit-data";
+import { typesIn } from "../../stored-build/read";
 import { beaconQualityInfo, beaconSupplyArea } from "./beacon-reach";
-import { moduleSlotsOfPrototype } from "./modules";
+import { moduleSlotsOfPrototype, removeItemRequest as removeItemRequestRaw, setModuleSlots as setModuleSlotsRaw } from "./modules";
+import type { LayoutEdit as RawLayoutEdit } from "./records";
 
 const EDIT_DATA = editDataOf(DATA);
 const SPEED_3 = { name: "speed-module-3", quality: "normal" as const };
@@ -195,71 +198,200 @@ describe("setModuleSlots and removeItemRequest", () => {
         expect(recordEntityOf(cleared, 1)).not.toHaveProperty("modules");
     });
 
-    it("replaces or clears every entry in a named slot across all 6 storage shapes while keeping other slots and inventories byte-for-byte", () => {
+    it("touches only the entries of the clicked place across every storage shape and action, matching paste speeds", () => {
         const fuel = { id: { name: "nutrients" }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 5 }] } };
-        const far_slot = { id: { name: "efficiency-module" }, items: { in_inventory: [{ inventory: 4, stack: 300, count: 1 }] } };
-        const cases: [string, unknown[]][] = [
-            ["empty", []],
-            ["module", [{ id: { name: "speed-module-2" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }]],
-            ["request", [{ id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }]],
-            ["module and request", [
-                { id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } },
-                { id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+        const modInv4 = (name: string, stack: number, count?: number) => ({
+            id: { name },
+            items: { in_inventory: [{ inventory: 4, stack, ...(count !== undefined && { count }) }] },
+        });
+        const modInv1 = (name: string, stack: number, count = 1) => ({
+            id: { name },
+            items: { in_inventory: [{ inventory: 1, stack, count }] },
+        });
+        // Assembling machine 2 has 2 real slots (0 and 1); slot 2 is beyond the last slot.
+        const shapes: [string, unknown[]][] = [
+            ["real module", [modInv4("speed-module-2", 0)]],
+            ["real request", [modInv4("productivity-module-3", 0, 1)]],
+            ["real module and request", [modInv4("speed-module-3", 0), modInv4("productivity-module-3", 0, 1)]],
+            ["real two requests", [modInv4("speed-module", 0, 1), modInv4("productivity-module-2", 0, 1)]],
+            ["real count 2", [modInv4("speed-module-3", 0, 2)]],
+            ["extra module", [modInv4("speed-module-3", 2)]],
+            ["extra request", [modInv4("productivity-module-3", 2, 1)]],
+            ["extra module and request", [modInv4("speed-module-3", 2), modInv4("productivity-module-3", 2, 1)]],
+            ["extra two requests", [modInv4("speed-module-3", 2, 1), modInv4("productivity-module-3", 2, 1)]],
+            ["other inventory", [modInv1("efficiency-module", 0, 1)]],
+            ["combined real both and extra both", [
+                modInv4("speed-module-3", 0),
+                modInv4("productivity-module-3", 0, 1),
+                modInv4("speed-module-3", 2),
+                modInv4("productivity-module-3", 2, 1),
+                modInv1("efficiency-module", 0, 1),
             ]],
-            ["two requests", [
-                { id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
-                { id: { name: "productivity-module-2" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
-            ]],
-            ["count 2", [{ id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 2 }] } }]],
         ];
 
-        for (const [label, slot0_items] of cases) {
-            const base = buildOf([
-                at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel", items: [...slot0_items, fuel, far_slot] }),
-            ]);
-            const before_rec = recordEntityOf(base, 1);
-            const expected_untouched = (before_rec.item_requests as { inventory?: number; slot?: number }[])
-                .filter(req => !(req.inventory === 4 && req.slot === 0));
-            expect(expected_untouched, label).toHaveLength(2);
+        const expectedWithout = (record: Record<string, unknown>, remove: { slot?: number; extra?: number; req_index?: number }): Record<string, unknown> => {
+            const copy = structuredClone(record) as Record<string, unknown>;
+            if (remove.slot !== undefined) {
+                const before = (copy.modules as (unknown | null)[] | undefined) ?? [];
+                const next = before.slice();
+                while (next.length <= remove.slot) next.push(null);
+                next[remove.slot] = null;
+                const trimmed = next.slice(0, next.reduce<number>((len, item, i) => item === null ? len : i + 1, 0));
+                if (trimmed.length === 0) delete copy.modules; else copy.modules = trimmed;
+                const reqs = (copy.item_requests as { inventory?: number; slot?: number }[] | undefined);
+                if (reqs !== undefined) {
+                    const kept = reqs.filter(r => !(r.inventory === 4 && r.slot === remove.slot));
+                    if (kept.length === 0) delete copy.item_requests; else copy.item_requests = kept;
+                }
+            }
+            if (remove.extra !== undefined) {
+                const before = (copy.modules as (unknown | null)[] | undefined) ?? [];
+                const next = before.slice();
+                next[remove.extra] = null;
+                const trimmed = next.slice(0, next.reduce<number>((len, item, i) => item === null ? len : i + 1, 0));
+                if (trimmed.length === 0) delete copy.modules; else copy.modules = trimmed;
+            }
+            if (remove.req_index !== undefined) {
+                const kept = (copy.item_requests as unknown[]).filter((_, i) => i !== remove.req_index);
+                if (kept.length === 0) delete copy.item_requests; else copy.item_requests = kept;
+            }
+            return copy;
+        };
 
-            // set slot 0
-            const after_set = edited(base, setModuleSlots([1], [{ slot: 0, module: PROD_3 }]));
-            expect(recordEntityOf(after_set, 1), `${label} set`).toEqual({
-                ...before_rec,
-                modules: [{ name: "productivity-module-3" }],
-                item_requests: expected_untouched,
+        const skipsBlueprintRoundtrip = (record: Record<string, unknown>, slot_count: number): boolean => {
+            const mods = (record.modules as ({ name: string } | null)[] | undefined) ?? [];
+            const reqs = (record.item_requests as { item: { name: string }; inventory?: number; slot?: number }[] | undefined) ?? [];
+            const real_items = new Set<string>();
+            const extra_items = new Set<string>();
+            mods.forEach((m, slot) => {
+                if (m === null) return;
+                if (slot < slot_count) real_items.add(m.name);
+                else extra_items.add(m.name);
             });
+            for (const req of reqs) {
+                if (req.inventory !== 4 || req.slot === undefined) continue;
+                if (req.slot < slot_count) {
+                    real_items.add(req.item.name);
+                } else {
+                    extra_items.add(req.item.name);
+                    // On blueprint re-import, `storedItems` promotes an uncollided out-of-range request into `modules[slot]`.
+                    if (mods[req.slot] === null || mods[req.slot] === undefined) return true;
+                }
+            }
+            // On blueprint export/re-import, `writtenItems` groups matching items across real and extra slots ahead of tied entries.
+            return [...extra_items].some(name => real_items.has(name));
+        };
 
-            // clear slot 0
-            const after_clear = edited(base, setModuleSlots([1], [{ slot: 0, module: null }]));
-            const { modules: _m, ...without_modules } = before_rec;
-            expect(recordEntityOf(after_clear, 1), `${label} clear`).toEqual({
-                ...without_modules,
-                item_requests: expected_untouched,
+        const runShapeAction = (base: CaseBuild, rawEdit: RawLayoutEdit, caseEdit: LayoutEdit, expected: Record<string, unknown>, label: string) => {
+            const raw_outcome = rawEdit(recordsOf(base), EDIT_DATA);
+            if (raw_outcome.kind === "refused") throw new Error(`${label}: ${raw_outcome.code}: ${raw_outcome.reason}`);
+            const after_stored: StoredBuild = raw_outcome.build;
+            const after_rec = after_stored.entities.find(entity => entity.entity_number === 1)! as unknown as Record<string, unknown>;
+            expect(after_rec, label).toEqual(expected);
+
+            // Format 3.0 save/reopen must always keep the exact record unchanged.
+            expect(readBuild(JSON.parse(JSON.stringify(after_stored)), typesIn(DATA)), `${label} / format 3.0 roundtrip`)
+                .toStrictEqual({ kind: "build", build: after_stored });
+
+            if (skipsBlueprintRoundtrip(after_rec, 2)) {
+                const read = readStored(inCaseTerms(after_stored));
+                expect(read.build.speeds.find(row => row.list === "machines")?.own_modules, `${label} / own_modules`).toBeDefined();
+                return;
+            }
+            const after_case = edited(base, caseEdit);
+            expect(recordEntityOf(after_case, 1), `${label} / blueprint roundtrip`).toEqual(expected);
+        };
+
+        for (const [label, items] of shapes) {
+            const base = buildOf([at(1, "assembling-machine-2", 1.5, 1.5, { recipe: "iron-gear-wheel", items: [...items, fuel] })]);
+            const before = recordEntityOf(base, 1);
+
+            // Set real slot 0 -> replaces only real slot 0 (modules[0] and real-slot-0 requests)
+            const set_expected = expectedWithout(before, { slot: 0 });
+            const set_mods = ((set_expected.modules as (unknown | null)[] | undefined) ?? []).slice();
+            while (set_mods.length <= 0) set_mods.push(null);
+            set_mods[0] = { name: "productivity-module-3" };
+            runShapeAction(
+                base,
+                setModuleSlotsRaw([1], [{ slot: 0, module: PROD_3 }]),
+                setModuleSlots([1], [{ slot: 0, module: PROD_3 }]),
+                { ...set_expected, modules: set_mods },
+                `${label} / set`,
+            );
+
+            // Clear real slot 0 -> clears only real slot 0
+            runShapeAction(
+                base,
+                setModuleSlotsRaw([1], [{ slot: 0, module: null }]),
+                setModuleSlots([1], [{ slot: 0, module: null }]),
+                expectedWithout(before, { slot: 0 }),
+                `${label} / clear`,
+            );
+
+            // Fill real slots 0..1 -> replaces only real slots 0..1
+            const fill_expected = expectedWithout(expectedWithout(before, { slot: 0 }), { slot: 1 });
+            const fill_mods = ((fill_expected.modules as (unknown | null)[] | undefined) ?? []).slice();
+            while (fill_mods.length < 2) fill_mods.push(null);
+            fill_mods[0] = { name: "speed-module-3" };
+            fill_mods[1] = { name: "speed-module-3" };
+            runShapeAction(
+                base,
+                setModuleSlotsRaw([1], [{ slot: 0, module: SPEED_3 }, { slot: 1, module: SPEED_3 }]),
+                setModuleSlots([1], [{ slot: 0, module: SPEED_3 }, { slot: 1, module: SPEED_3 }]),
+                { ...fill_expected, modules: fill_mods },
+                `${label} / fill`,
+            );
+
+            // Remove extra stored module at slot 2 if present -> must leave out-of-range item_requests untouched
+            const before_mods = (before.modules as (unknown | null)[] | undefined) ?? [];
+            if (before_mods[2] !== null && before_mods[2] !== undefined) {
+                runShapeAction(
+                    base,
+                    setModuleSlotsRaw([1], [{ slot: 2, module: null }]),
+                    setModuleSlots([1], [{ slot: 2, module: null }]),
+                    expectedWithout(before, { extra: 2 }),
+                    `${label} / remove extra slot 3`,
+                );
+            }
+
+            // Remove each unusual item_request line individually -> must leave every real slot and other entry untouched
+            const before_reqs = (before.item_requests as { inventory?: number; slot?: number }[] | undefined) ?? [];
+            before_reqs.forEach((req, index) => {
+                if (req.inventory === 4 && req.slot !== undefined && req.slot >= 0 && req.slot < 2) return;
+                runShapeAction(
+                    base,
+                    removeItemRequestRaw(1, index),
+                    removeItemRequest(1, index),
+                    expectedWithout(before, { req_index: index }),
+                    `${label} / remove request ${index}`,
+                );
             });
-
-            // fill slots 0..3
-            const after_fill = edited(base, setModuleSlots([1], [0, 1, 2, 3].map(slot => ({ slot, module: SPEED_3 }))));
-            expect(recordEntityOf(after_fill, 1), `${label} fill`).toEqual({
-                ...before_rec,
-                modules: [
-                    { name: "speed-module-3" },
-                    { name: "speed-module-3" },
-                    { name: "speed-module-3" },
-                    { name: "speed-module-3" },
-                ],
-                item_requests: expected_untouched,
-            });
-
-            // Undo/read check: a paste with the same 4 speed modules + untouched requests gives identical speeds
-            const paste_fill = buildOf([
-                at(1, "assembling-machine-3", 1.5, 1.5, {
-                    recipe: "iron-gear-wheel",
-                    items: [{ id: { name: "speed-module-3" }, items: { in_inventory: [0, 1, 2, 3].map(stack => ({ inventory: 4, stack })) } }, fuel, far_slot],
-                }),
-            ]);
-            expect(readStored(after_fill).build.speeds, `${label} fill paste`).toEqual(readStored(paste_fill).build.speeds);
         }
+
+        // Exact review-5 speed & productivity check: clearing extra stored slot 3 keeps out-of-range productivity request (0.6375x, 10%).
+        const extra_both = buildOf([
+            at(1, "assembling-machine-2", 1.5, 1.5, {
+                recipe: "iron-gear-wheel",
+                items: [
+                    modInv4("speed-module-3", 2, 1),
+                    modInv4("productivity-module-3", 2, 1),
+                ],
+            }),
+        ]);
+        const extra_outcome = setModuleSlotsRaw([1], [{ slot: 2, module: null }])(recordsOf(extra_both), EDIT_DATA);
+        if (extra_outcome.kind === "refused") throw new Error(`${extra_outcome.code}: ${extra_outcome.reason}`);
+        const after_extra_stored = extra_outcome.build;
+        expect(readBuild(JSON.parse(JSON.stringify(after_extra_stored)), typesIn(DATA))).toStrictEqual({ kind: "build", build: after_extra_stored });
+        const paste_with_prod = buildOf([
+            at(1, "assembling-machine-2", 1.5, 1.5, {
+                recipe: "iron-gear-wheel",
+                items: [modInv4("productivity-module-3", 2, 1)],
+            }),
+        ]);
+        const after_read = readStored(inCaseTerms(after_extra_stored));
+        expect(after_read.build.speeds).toEqual(readStored(paste_with_prod).build.speeds);
+        expect(after_read.build.machines[0].crafting_speed).toBe(0.6375);
+        expect(after_read.build.machines[0].productivity).toBe(10);
     });
 
     it("allows unrelated quality changes when capacity does not shrink even with duplicate requests", () => {
