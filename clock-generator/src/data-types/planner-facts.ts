@@ -1,3 +1,4 @@
+import type { BeltStackSize } from "../entities/belt/belt-stack-size";
 import { type ItemRef } from "../data/item-ref";
 import type { SetpointRate } from "../config/setpoint-rate";
 /**
@@ -112,7 +113,7 @@ export interface LaneFacts {
     readonly listed: boolean;
     /** The item the lane carries; "" for a listed lane that carries nothing, null for the unlisted second side: both are no item */
     readonly item: ItemRef | null;
-    readonly stack: number;
+    readonly stack: BeltStackSize;
     readonly belt_prototype: string;
     readonly tiles_per_tick: number;
     readonly belt_speed: number;

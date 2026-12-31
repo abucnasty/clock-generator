@@ -23,6 +23,7 @@ import { assertFeasible, graphOf } from "../plan";
 import type { RegionOrbit } from "./regions";
 import { plannedOutputLinesOf } from "../../config/output-lines-plan";
 import { recipeForItemTransfers } from "../../config/output-transfer";
+import { secondarySetpointOf } from "../../config/stated-lane";
 
 export type RegionCutRefusal = "output_belt" | "output_lines" | "target_outside_regions" | "arm_in_no_region" | "end_outside_cut" | "shared_export" | "infeasible";
 
@@ -116,8 +117,7 @@ export function cutRegionConfig(given: Config, orbit: RegionOrbit, k: number): R
     // a belt that holds a lane the regions share: its export of an item (the build asks it of the belt, all its lanes of the item
     // together) is shared out only where the regions alone drop the item onto the belt, each region with as many arms
     const shared_belts = new Set((orbit.shared_lanes ?? []).map(entityOf));
-    const exportOf = (lane: Config["belts"][number]["lanes"][number]): number =>
-        "consumption_per_second" in lane && lane.consumption_per_second !== undefined ? lane.consumption_per_second : 0;
+    const exportOf = (lane: Config["belts"][number]["lanes"][number]): number => secondarySetpointOf(lane) ?? 0;
     const exporting = config.belts.filter(belt => belts.has(belt.id) && shared_belts.has(`belt:${belt.id}`) && belt.lanes.some(lane => exportOf(lane) > 0));
     const shared_exports = new Map<number, ItemSet>();
     if (exporting.length > 0) {
