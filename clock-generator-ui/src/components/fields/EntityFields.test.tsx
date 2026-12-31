@@ -8,6 +8,7 @@ import { belt as beltRow, bufferChest, infinityChest, names, show } from '@/test
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { ChestFields } from './EntityFields';
 import { BeltLaneFields, BeltStrategyField } from './BeltFields';
+import { InserterKindFields } from './InserterKindFields';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
 
@@ -179,4 +180,21 @@ it('does not turn a fractional belt stack size into a whole one (21)', async () 
     expect(changed).not.toHaveBeenCalled();
     expect(input.value).toBe('2.5');
     expect(input.getAttribute('aria-invalid')).toBe('true');
+});
+
+it('keeps reach changes blocked on drop-only form inserters without a stored position', async () => {
+    const onChange = vi.fn();
+    const { user } = show(<InserterKindFields
+        compact={false}
+        label="Inserter 1"
+        value={{
+            prototype: 'fast-inserter',
+            source: { type: 'machine', id: 1 },
+            sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.125 } },
+        }}
+        onChange={onChange}
+    />);
+    await user.click(screen.getByRole('combobox', { name: 'Type, Inserter 1' }));
+    const long_handed = screen.getByRole('option', { name: /Long-handed inserter/i });
+    expect(long_handed.getAttribute('aria-disabled')).toBe('true');
 });

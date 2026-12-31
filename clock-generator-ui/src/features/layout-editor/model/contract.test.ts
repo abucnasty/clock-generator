@@ -114,15 +114,20 @@ it('takes the choice of what a circuit sets, also that it is nothing', () => {
     const { entities } = seen(cableBuild());
     const number = entities.find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!.entity_number;
     const build = withCircuits(cableBuild(), number, ['filters']);
-    expect(seen(build).facts.circuit_filters.has(number)).toBe(true);
+    expect(seen(build).facts.circuit_filters.get(number)).toBe(false);
     const filtersIn = (of: LayoutBuild) => { const { stated, row } = seen(of).entityOf(number, 'inserter'); return [stated.filters, row?.filters]; };
     const before = filtersIn(build);
     const chosen = made(build, stateEdit([number], { filters: [itemRef('copper-cable')] }));
+    expect(seen(chosen).facts.circuit_filters.get(number)).toBe(true);
     expect(filtersIn(chosen)[0]).toEqual([itemRef('copper-cable')]);
-    const [stated, used] = filtersIn(made(chosen, stateEdit([number], { filters: [] })));
+    const cleared = made(chosen, stateEdit([number], { filters: [] }));
+    expect(seen(cleared).facts.circuit_filters.get(number)).toBe(true);
+    const [stated, used] = filtersIn(cleared);
     expect(stated).toEqual([]);
     expect(used ?? []).toEqual([]);
-    expect(filtersIn(made(chosen, stateEdit([number], { filters: undefined })))).toEqual(before);
+    const restored = made(chosen, stateEdit([number], { filters: undefined }));
+    expect(seen(restored).facts.circuit_filters.get(number)).toBe(false);
+    expect(filtersIn(restored)).toEqual(before);
 
     const wired = withCircuits(handMade(), MACHINE, ['recipe']);
     expect(seen(wired).facts.blockers.missing_circuit_recipes).toEqual([MACHINE]);

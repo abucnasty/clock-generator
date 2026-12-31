@@ -284,11 +284,18 @@ it('edits every inserter General and Connections field, navigates override head 
     expect(after_reset_entity.stated).not.toHaveProperty('enable_control');
 });
 
-it('copies an enable rule from another inserter and works on circuit-set filters', async () => {
+it('copies an enable rule from another inserter and preserves blueprint filter mode across circuit filter edits, clears, restores, and mixed Undo', async () => {
     const base = cableBuild();
     const first_ins = base.entities.find(e => e.kind === 'inserter' && e.use_filters)?.entity_number
         ?? base.entities.find(e => e.kind === 'inserter')!.entity_number;
-    const wired = withCircuits(base, first_ins, ['filters']);
+    // Give the wired inserter a blueprint blacklist on stone (matching import.test.ts circuit-controlled blacklist)
+    const blacklisted = setValues([first_ins], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    })(base, edit_data);
+    if (blacklisted.kind !== 'edited') throw new Error(blacklisted.reason);
+    const wired = withCircuits(blacklisted.build, first_ins, ['filters']);
     const now = await openBuild(wired);
     const inserters = now().entities.filter(e => e.kind === 'inserter');
     const [a, b] = inserters;
@@ -319,51 +326,66 @@ it('copies an enable rule from another inserter and works on circuit-set filters
         enable_control: { mode: 'CLOCKED', ranges: [{ start: 5, end: 15 }] },
     }), SLOW);
 
-    // Circuit-set filters: clearing sets [] (no filter) without restoring the blueprint item, survives reload, and Use blueprint filters restores it
+    // Circuit-set filters before any edit: blueprint fallback shows stone + Block list, and "Use blueprint filters" is NOT offered yet
     const ordinary_ins = inserters.find(e => e.entity_number !== first_ins)!.entity_number;
-    const blueprint_filters = inserterOf(now(), first_ins).stated.filters;
     await act(async () => { now().select([first_ins]); });
     expect(inSettings().getByText("A circuit sets this inserter's filters.")).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Editing slot 1 states a circuit answer while preserving the blueprint's Block list; "Use blueprint filters" now appears
     const slot = inSettings().getByRole('button', { name: /Filter 1:|Add filter 1/ });
     await click(slot);
     await pickFilterItem('copper cable', /^Copper cable$/i);
-    expect(inserterOf(now(), first_ins).stated).toMatchObject({ filters: [itemRef('copper-cable')] });
+    expect(inserterOf(now(), first_ins).stated).toMatchObject({ filters: [itemRef('copper-cable')], filter_mode: 'blacklist' });
+    expect(inSettings().getByRole('button', { name: 'Use blueprint filters' })).toBeTruthy();
 
+    // Clearing via "Clear filters" states [] without deleting the blueprint's Block list
     await click(inSettings().getByRole('button', { name: 'Clear filters' }));
-    expect(inserterOf(now(), first_ins).stated.filters).toEqual([]);
+    expect(inserterOf(now(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
     expect(inSettings().getByText('No filter (set by hand)')).toBeTruthy();
 
-    // Reload: cleared circuit filter stays [] (never reverts to blueprint filter)
+    // Reload: cleared circuit filter stays [] and blueprint Block list stays preserved
     const afterCircuitReload = await reloadPage();
-    expect(inserterOf(afterCircuitReload(), first_ins).stated.filters).toEqual([]);
+    expect(inserterOf(afterCircuitReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
     await act(async () => { afterCircuitReload().select([first_ins]); });
     expect(inSettings().getByText('No filter (set by hand)')).toBeTruthy();
 
-    // Use blueprint filters takes back the empty statement and restores the blueprint's filter
+    // "Use blueprint filters" takes back [] and restores stone WITH Block list still intact, and disappears
     await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
-    expect(inserterOf(afterCircuitReload(), first_ins).stated.filters).toEqual(blueprint_filters);
+    expect(inserterOf(afterCircuitReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
 
-    // Removing the last filter slot directly on a circuit-filtered inserter also states [] instead of restoring blueprint filters
+    // Reload after restore: stone + Block list persist
+    const afterRestoreReload = await reloadPage();
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    // Removing the last filter slot directly also states [] while preserving Block list, and restore brings back stone + Block list
+    await act(async () => { afterRestoreReload().select([first_ins]); });
     await click(inSettings().getByRole('button', { name: /Filter 1:/ }));
     const clear_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
     await click(within(clear_picker).getByRole('button', { name: 'Clear slot' }));
-    expect(inserterOf(afterCircuitReload(), first_ins).stated.filters).toEqual([]);
-    expect(inSettings().getByText('No filter (set by hand)')).toBeTruthy();
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
 
-    // Mixed selection (ordinary + circuit-filtered): clearing in one step clears ordinary to automatic and wired to [] with 1 Undo
+    // Mixed selection (ordinary blacklist + circuit-filtered blacklist): clearing in one step clears ordinary's filters+mode,
+    // sets wired to [] while keeping its blueprint Block list, and 1 Undo restores both
     await act(async () => {
-        afterCircuitReload().edit(editInOneStep([
-            setValues([ordinary_ins], { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }] }),
+        afterRestoreReload().edit(editInOneStep([
+            setValues([ordinary_ins], { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }], filter_mode: 'blacklist' }),
             setEntityAdditions([first_ins], { filters: [itemRef('copper-cable')] }),
         ]));
     });
-    await act(async () => { afterCircuitReload().select([ordinary_ins, first_ins]); });
+    await act(async () => { afterRestoreReload().select([ordinary_ins, first_ins]); });
     await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
-    expect(inserterOf(afterCircuitReload(), ordinary_ins).stated).not.toHaveProperty('filters');
-    expect(inserterOf(afterCircuitReload(), first_ins).stated.filters).toEqual([]);
-    await act(async () => { afterCircuitReload().undo(); });
-    expect(inserterOf(afterCircuitReload(), ordinary_ins).stated.filters).toEqual([itemRef('iron-plate')]);
-    expect(inserterOf(afterCircuitReload(), first_ins).stated.filters).toEqual([itemRef('copper-cable')]);
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).not.toHaveProperty('filters');
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).not.toHaveProperty('filter_mode');
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { afterRestoreReload().undo(); });
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).toMatchObject({ filters: [itemRef('iron-plate')], filter_mode: 'blacklist' });
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('copper-cable')], filter_mode: 'blacklist' });
 });
 
 it('edits many inserters at once with one Undo each, shows differing values without overwriting, and offers keeping only inserters in a mixed selection', async () => {

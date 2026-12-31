@@ -31,7 +31,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
 `entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
-`facts`, only the statements of the belts are of the build as it is now.
+`facts`, the belt statements, `has_section`, and whether a circuit-filtered inserter states an answer are of the build as it is now.
 
 `editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
 

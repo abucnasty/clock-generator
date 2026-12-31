@@ -6,7 +6,7 @@ import { editedTo } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
-import { stateEdit } from './statements';
+import { recordsIn, stateEdit } from './statements';
 
 /** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
 export interface GroundInserterEnds {
@@ -81,8 +81,8 @@ export interface BuildFacts {
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
-    /** Entity numbers of inserters whose filters a circuit sets */
-    circuit_filters: ReadonlySet<number>;
+    /** Inserters whose filters a circuit sets (from the last read); `true` when the open build states a circuit answer, `false` when using the blueprint fallback */
+    circuit_filters: ReadonlyMap<number, boolean>;
     /** Ground-pickup or ground-drop inserters left out of the clock, with their connected end when one exists */
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
@@ -125,7 +125,7 @@ function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState
     return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section'> {
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters'> & { circuit_filter_entities: readonly number[] } {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
@@ -164,7 +164,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
-        circuit_filters: new Set(read_entities.filter(entity => entity.circuit_filters !== undefined).map(entity => entity.entity_number)),
+        circuit_filter_entities: read_entities.filter(entity => entity.circuit_filters !== undefined).map(entity => entity.entity_number),
         ground_inserters: new Map(read_ground_inserters.map(({ entity_number, end, connected }) => [
             entity_number,
             { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
@@ -187,22 +187,39 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
 }
 
 const hasSectionIn = (build: LayoutBuild): boolean => (build.section?.entities?.length ?? 0) > 0 || build.section?.product !== undefined;
+const circuitFilterAnswersIn = (build: LayoutBuild): number[] =>
+    recordsIn(build).filter(record => record.circuit_set?.filters != null).map(record => record.entity_number);
+const circuitFiltersMapOf = (entities: readonly number[], answered: readonly number[]): ReadonlyMap<number, boolean> => {
+    const answered_set = new Set(answered);
+    return new Map(entities.map(number => [number, answered_set.has(number)]));
+};
 
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
-    return { ...readFactsOf(read), has_section: hasSectionIn(build), beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)) };
+    const { circuit_filter_entities, ...of_read } = readFactsOf(read);
+    return {
+        ...of_read,
+        circuit_filters: circuitFiltersMapOf(circuit_filter_entities, circuitFilterAnswersIn(build)),
+        has_section: hasSectionIn(build),
+        beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)),
+    };
 }
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
 /** `factsOf`, with the same object until something in it is new */
 export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
-    const of_read = useMemo(() => readFactsOf(read), [read]);
+    const { circuit_filter_entities, ...of_read } = useMemo(() => readFactsOf(read), [read]);
     const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
     const has_section = hasSectionIn(build);
+    const circuit_answers = useMemo(() => JSON.stringify(circuitFilterAnswersIn(build)), [build]);
+    const circuit_filters = useMemo(
+        () => circuitFiltersMapOf(circuit_filter_entities, JSON.parse(circuit_answers) as number[]),
+        [circuit_filter_entities, circuit_answers],
+    );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, has_section, beltOf }), [of_read, status, has_section, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, circuit_filters, has_section, beltOf }), [of_read, status, circuit_filters, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;

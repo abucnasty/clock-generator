@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { EnableControlMode, type ItemRef } from 'clock-generator/light';
+import { editInOneStep, EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { EnableControlModal } from '@/components/fields/EnableControlModal';
 import { InserterKindFields } from '@/components/fields/InserterKindFields';
@@ -92,8 +92,10 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const numbers = entities.map(entity => entity.entity_number);
 
     const circuit_entities = entities.filter(entity => facts.circuit_filters.has(entity.entity_number));
+    const ordinary_numbers = entities.filter(entity => !facts.circuit_filters.has(entity.entity_number)).map(entity => entity.entity_number);
+    const circuit_numbers = circuit_entities.map(entity => entity.entity_number);
     const has_circuit = circuit_entities.length > 0;
-    const circuit_stated_entities = circuit_entities.filter(entity => entity.stated.filters !== undefined);
+    const circuit_answered_entities = circuit_entities.filter(entity => facts.circuit_filters.get(entity.entity_number) === true);
 
     const shared_filters = sharedValue(entities, statedFiltersOf);
     const shared_mode = sharedValue(entities, activeFilterModeOf);
@@ -121,14 +123,26 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
 
     const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).filter_mode);
 
+    const clearFiltersEdit = () => {
+        const edits = [
+            ...(ordinary_numbers.length > 0 ? [stateEdit(ordinary_numbers, { filters: [], filter_mode: undefined })] : []),
+            // On circuit-filtered inserters, `filter_mode` is an independent blueprint setting and must stay intact.
+            ...(circuit_numbers.length > 0 ? [stateEdit(circuit_numbers, { filters: [] })] : []),
+        ];
+        return edits.length === 1 ? edits[0] : editInOneStep(edits);
+    };
+
     const applyFilterList = (next: ItemRef[] | undefined) => {
         const cleaned = next?.filter(Boolean);
         if (!cleaned || cleaned.length === 0) {
-            // `[]` clears ordinary inserters to automatic and states no filter on circuit-filtered inserters without restoring blueprint items.
-            edit(stateEdit(numbers, { filters: [], filter_mode: undefined }));
+            edit(clearFiltersEdit());
             return;
         }
-        // Preserve Block list whenever every selected inserter already shares it, even if their blocked items differ.
+        // Preserve a single circuit-filtered inserter's independent blueprint mode, or a shared Block list across all selected inserters.
+        if (is_single && has_circuit) {
+            edit(stateEdit(numbers, { filters: cleaned }));
+            return;
+        }
         const keep_blacklist = shared_mode.kind === 'same' && shared_mode.value === 'blacklist';
         edit(stateEdit(numbers, { filters: cleaned, filter_mode: keep_blacklist ? 'blacklist' : undefined }));
     };
@@ -174,7 +188,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? `A circuit sets filters on all ${countOf(entities.length, 'inserter', 'inserters')}.`
                     : `A circuit sets filters on ${circuit_entities.length} of ${entities.length} inserters.`}
         </Typography>}
-        {(all_explicit || any_explicit || circuit_stated_entities.length > 0) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 0.25 }}>
+        {(all_explicit || any_explicit || circuit_answered_entities.length > 0) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 0.25 }}>
             {all_explicit && <ToggleButtonGroup
                 size="small"
                 exclusive
@@ -189,7 +203,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             </ToggleButtonGroup>}
             {any_explicit && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
-                edit(stateEdit(numbers, { filters: [], filter_mode: undefined }));
+                edit(clearFiltersEdit());
                 announce(has_circuit
                     ? (is_single ? 'Filters cleared.' : `Filters cleared for ${countOf(entities.length, 'inserter', 'inserters')}.`)
                     : (is_single ? 'Filters follow source and destination again.' : `Automatic filters set for ${countOf(entities.length, 'inserter', 'inserters')}.`));
@@ -198,14 +212,14 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? (is_single ? 'Clear filters' : `Clear filters for ${entities.length}`)
                     : (is_single ? 'Use automatic filters' : `Use automatic filters for ${entities.length}`)}
             </Button>}
-            {circuit_stated_entities.length > 0 && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
+            {circuit_answered_entities.length > 0 && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
-                edit(stateEdit(circuit_stated_entities.map(entity => entity.entity_number), { filters: undefined, filter_mode: undefined }));
-                announce(circuit_stated_entities.length === 1
+                edit(stateEdit(circuit_answered_entities.map(entity => entity.entity_number), { filters: undefined }));
+                announce(circuit_answered_entities.length === 1
                     ? 'Blueprint filters restored.'
-                    : `Blueprint filters restored for ${countOf(circuit_stated_entities.length, 'inserter', 'inserters')}.`);
+                    : `Blueprint filters restored for ${countOf(circuit_answered_entities.length, 'inserter', 'inserters')}.`);
             }}>
-                {is_single ? 'Use blueprint filters' : `Use blueprint filters for ${circuit_stated_entities.length}`}
+                {is_single ? 'Use blueprint filters' : `Use blueprint filters for ${circuit_answered_entities.length}`}
             </Button>}
         </Box>}
         {current_mode === 'blacklist' && <Typography variant="caption" color="textSecondary">{BLACKLIST_NOTE}</Typography>}

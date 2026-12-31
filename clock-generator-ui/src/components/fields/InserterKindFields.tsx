@@ -18,32 +18,44 @@ const withPicture = (picture: React.ReactNode, name: string) =>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
     </Box>;
 
-/** An inserter's Type and Quality: Automatic leaves the field out in the form; layout_mode edits concrete entity values */
-export function InserterKindFields({
-    value,
-    label,
-    compact,
-    onChange,
-    layout_mode = false,
-    extra_prototypes = [],
-    mixed_prototype = false,
-    mixed_quality = false,
-    mixed_placeholder = 'Different values',
-    type_aria_label,
-    quality_aria_label,
-}: {
-    value: Pick<InserterFormData, 'prototype' | 'quality'> & Partial<Pick<InserterFormData, 'position' | 'source' | 'sink'>>;
+type InserterKindFieldsBaseProps = {
     label: string;
     compact: boolean;
     onChange: (updates: Partial<InserterFormData>) => void;
-    layout_mode?: boolean;
     extra_prototypes?: readonly string[];
     mixed_prototype?: boolean;
     mixed_quality?: boolean;
     mixed_placeholder?: string;
     type_aria_label?: string;
     quality_aria_label?: string;
-}) {
+};
+
+type InserterKindFieldsProps = InserterKindFieldsBaseProps & (
+    | {
+        layout_mode?: false;
+        value: Pick<InserterFormData, 'prototype' | 'quality' | 'position' | 'source' | 'sink'>;
+    }
+    | {
+        layout_mode: true;
+        value: Pick<InserterFormData, 'prototype' | 'quality'>;
+    }
+);
+
+/** An inserter's Type and Quality: Automatic leaves the field out in the form; layout_mode edits concrete entity values */
+export function InserterKindFields(props: InserterKindFieldsProps) {
+    const {
+        value,
+        label,
+        compact,
+        onChange,
+        extra_prototypes = [],
+        mixed_prototype = false,
+        mixed_quality = false,
+        mixed_placeholder = 'Different values',
+        type_aria_label,
+        quality_aria_label,
+    } = props;
+    const layout_mode = props.layout_mode === true;
     const { itemLabel } = useGameNames();
     const extra: string[] = [];
     for (const prototype of [value.prototype, ...extra_prototypes]) {
@@ -56,10 +68,7 @@ export function InserterKindFields({
         ? (mixed_prototype || value.prototype === undefined ? undefined : prototypeChoice(value.prototype))
         : (value.prototype === undefined ? AUTOMATIC : prototypeChoice(value.prototype));
     const blocked = (choice: string) =>
-        !layout_mode
-        && value.position !== undefined && value.source !== undefined && value.sink !== undefined
-        && choice !== current
-        && reachChangeBlocked({ prototype: value.prototype, position: value.position, source: value.source, sink: value.sink }, kindOf(choice));
+        !props.layout_mode && choice !== current && reachChangeBlocked(props.value, kindOf(choice));
     const kindName = (choice: string) => {
         const prototype = kindOf(choice);
         return prototype === undefined ? 'Automatic' : withPicture(<FactorioIcon name={prototype} size={16} alt="" />, itemLabel(prototype));
