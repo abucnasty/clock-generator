@@ -49,6 +49,10 @@ export function solveFlows(
     const stated_reaches = statedChestReaches(stated_chests, world, inserters, recyclers, walkLane);
     const reachedByUnsettledStated = (target: number, exclude?: number): boolean =>
         [...stated_reaches].some(([start, reached]) => start !== exclude && !settled_stated.has(start) && reached.has(target));
+    // Source strongly connected components of unsettled stated chests: loops with no unsettled stated chest upstream.
+    const sourceLoopStated = (): number[] => [...stated_chests].filter(n => !settled_stated.has(n)
+        && [...stated_chests].every(u => u === n || settled_stated.has(u)
+            || !stated_reaches.get(u)?.has(n) || stated_reaches.get(n)?.has(u)));
     /** An inserter out of an unsettled belt-fed infinity chest or stated-contents chest: nothing is read from it until the chest settles */
     const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest"
         && ((belt_chest_set.has(ins.source.entity_number) && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number))
@@ -467,12 +471,15 @@ export function solveFlows(
                 changes += 1;
             }
         }
-        // settle unsettled belt-fed infinity chests as itemless and break any loop of stated chests together.
-        // In a loop the contents at the start decide: settle all of them with what has reached them so far; a recipe
+        // settle unsettled belt-fed infinity chests as itemless, else break only the upstream loop(s) of stated chests so
+        // chests downstream of a loop still wait for items propagated out of it.
+        // In a loop the contents at the start decide: settle its members with what has reached them so far; a recipe
         // taken after that stays, and what comes in later still goes on to the takers.
         if (changes === before) {
             for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
-            for (const n of stated_chests) if (!settled_stated.has(n)) { settled_stated.add(n); changes += 1; }
+            if (changes === before && settled_stated.size < stated_chests.size) {
+                for (const n of sourceLoopStated()) { settled_stated.add(n); changes += 1; }
+            }
         }
         if (changes === before) break;
     }

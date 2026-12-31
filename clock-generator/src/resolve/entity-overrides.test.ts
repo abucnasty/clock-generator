@@ -784,4 +784,42 @@ describe("stated chest reachability settles chains from start to end", () => {
         const read = readOf(stocked);
         expect(read.build.machines.map(machine => machine.recipe.name).sort()).toEqual(["iron-plate", "steel-plate"]);
     });
+
+    it.each([
+        { label: "cars", silo_end: false, belt: false },
+        { label: "silo downstream", silo_end: true, belt: false },
+        { label: "car with belt downstream", silo_end: false, belt: true },
+    ])("does not let a loop fallback settle a stated container downstream of the loop ($label)", ({ silo_end, belt }) => {
+        // cars 51 <-> 50 form an upstream loop (both start with iron-ore), feeding furnace 2 -> container 55 (starts with iron-ore) -> [belt ->] furnace 1.
+        const c55 = silo_end
+            ? at(55, "rocket-silo", 2.5, 1.5, { recipe: "rocket-part" })
+            : at(55, "car", -0.5, 1.5, { orientation: 0 });
+        const right_arm_x = silo_end ? 7.5 : 0.5;
+        const stored = savedBlueprinted([
+            at(51, "car", -9.5, 1.5, { orientation: 0 }),
+            at(8, "stack-inserter", -8.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(7, "stack-inserter", -8.5, 0.5, { direction: 4, quality: "legendary" }),
+            at(50, "car", -6.5, 1.5, { orientation: 0 }),
+            at(9, "stack-inserter", -5.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(2, "stone-furnace", -4, 1),
+            at(12, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary" }),
+            c55,
+            at(10, "stack-inserter", right_arm_x, 1.5, { direction: 12, quality: "legendary" }),
+            ...(belt
+                ? [...belts(31, 3, right_arm_x + 1, 1.5), at(11, "stack-inserter", right_arm_x + 4, 1.5, { direction: 12, quality: "legendary" })]
+                : []),
+            at(1, "stone-furnace", belt ? (silo_end ? 12 : 5) : (silo_end ? 9 : 2), 1),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const ore_car = [{ slot: 1, item: ORE, count: 5 }];
+        const ore_end = silo_end ? [{ item: ORE, count: 5 }] : ore_car;
+        const looped = edit(edit(edit(stored, 51, { contents: ore_car }), 50, { contents: ore_car }), 55, { contents: ore_end });
+        const read = readOf(looped);
+        expect(read.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        expect(read.build.layout.not_clocked.some(machine => machine.entity_number === 1 && machine.code === "furnace:no-product")).toBe(true);
+        // Emptying or clearing container 55 lets furnace 1 infer steel-plate from furnace 2's plates.
+        expect(readOf(edit(looped, 55, { contents: [] })).build.machines.map(machine => machine.recipe.name).sort())
+            .toEqual(["iron-plate", "steel-plate"]);
+        expect(readOf(edit(looped, 55, { contents: undefined })).build.machines.map(machine => machine.recipe.name).sort())
+            .toEqual(["iron-plate", "steel-plate"]);
+    });
 });
