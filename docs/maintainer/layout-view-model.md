@@ -66,7 +66,7 @@ Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
 | `answerEdit(question, answer)` | Answers a question with a statement |
 | `recipeEdit(number, recipe, makes)` | States a recipe in the blueprint, and the item of a setpoint that has none. Where a circuit sets the recipe, use `stateEdit` |
 | `chooseSectionEdit(section)` | Uses one section (keeping only entities in the open build), or the whole build for `null` |
-| `addToSectionEdit(entities, facts)` | Adds entities to the open build's current chosen section, dropping removed ones |
+| `addToSectionEdit(entities, facts)` | Adds entities to the open build's current chosen section, dropping removed ones and leaving product-filtered choices unchanged |
 
 An edit is one step of Undo. The engine can refuse it as a whole. Then the outcome has `kind: 'refused'` and a `reason`, which is one
 sentence for the user. `editor.edit` shows it. A caller of `tryEdit` must show it itself.

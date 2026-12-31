@@ -407,4 +407,65 @@ describe('copiesCountHint', () => {
         expect(copiesCountHint(sf_seen.facts, 1, sf_seen.entities))
             .toBe('The groups are not all equal, so this build counts as 1 copy.');
     });
+
+    it('hides additions and leaves product-filtered sections unchanged on addToSectionEdit', () => {
+        const line = (x: number, n: number, recipe: string) => [
+            { entity_number: n, name: 'assembling-machine-3', recipe, position: { x, y: 1.5 } },
+            { entity_number: n + 1, name: 'stack-inserter', direction: 8, position: { x, y: 3.5 } },
+            { entity_number: n + 2, name: 'steel-chest', position: { x, y: 4.5 } },
+        ];
+        const gear = itemRef('iron-gear-wheel');
+
+        // Case 1: whole paste narrowed by product (stored section has only product, no entities)
+        const two_text = engine.encodeBlueprintFileBrowser({
+            blueprint: { item: 'blueprint', version: 562949954076673, entities: [...line(1.5, 1, 'iron-gear-wheel'), ...line(10.5, 4, 'copper-cable')] },
+        } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+        const two_inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 }, product: gear };
+        const two_pasted = engine.importBlueprint(two_text, two_inputs, factorio_data);
+        if (two_pasted.kind === 'problem') throw new Error(two_pasted.problem);
+        const two_build = engine.layoutBuildOfPaste(two_text, two_inputs, two_pasted, factorio_data, { items_per_second: 1 });
+        if ('kind' in two_build) throw new Error(two_build.problem);
+
+        const two_seen = seen(two_build);
+        expect(two_seen.facts.chosen?.product).toEqual(gear);
+        expect(two_seen.facts.chosen?.entities).toContain(1);
+        expect(two_seen.facts.chosen?.entities).not.toContain(4);
+        expect(connectedOutsideOf(two_seen.facts)).toEqual([]);
+        const cable_entity = two_seen.entities.find(entity => entity.entity_number === 4)!;
+        expect(sectionIndexOf(two_seen.entities, two_seen.facts).infoOf(cable_entity).can_add).toBe(false);
+
+        const two_after = apply(two_build, addToSectionEdit([4], two_seen.facts));
+        const two_after_seen = seen(two_after);
+        expect(two_after_seen.facts.chosen?.entities).toContain(1);
+        expect(two_after_seen.facts.chosen?.entities).not.toContain(4);
+        expect(two_after_seen.facts.chosen?.product).toEqual(gear);
+
+        // Case 2: entity selection [1, 4] narrowed to gears by sectionProduct
+        const three_text = engine.encodeBlueprintFileBrowser({
+            blueprint: {
+                item: 'blueprint',
+                version: 562949954076673,
+                entities: [...line(1.5, 1, 'iron-gear-wheel'), ...line(10.5, 4, 'copper-cable'), ...line(20.5, 7, 'pipe')],
+            },
+        } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+        const three_inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 }, selection: [1, 4], sectionProduct: gear };
+        const three_pasted = engine.importBlueprint(three_text, three_inputs, factorio_data);
+        if (three_pasted.kind === 'problem') throw new Error(three_pasted.problem);
+        const three_build = engine.layoutBuildOfPaste(three_text, three_inputs, three_pasted, factorio_data, { items_per_second: 1 });
+        if ('kind' in three_build) throw new Error(three_build.problem);
+
+        const three_seen = seen(three_build);
+        expect(three_seen.facts.chosen?.product).toEqual(gear);
+        expect(three_seen.facts.chosen?.entities).toContain(1);
+        expect(three_seen.facts.chosen?.entities).not.toContain(4);
+        expect(connectedOutsideOf(three_seen.facts)).toEqual([]);
+        const three_cable = three_seen.entities.find(entity => entity.entity_number === 4)!;
+        expect(sectionIndexOf(three_seen.entities, three_seen.facts).infoOf(three_cable).can_add).toBe(false);
+
+        const three_after = apply(three_build, addToSectionEdit([4], three_seen.facts));
+        const three_after_seen = seen(three_after);
+        expect(three_after_seen.facts.chosen?.entities).toContain(1);
+        expect(three_after_seen.facts.chosen?.entities).not.toContain(4);
+        expect(three_after_seen.facts.chosen?.product).toEqual(gear);
+    });
 });

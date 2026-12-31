@@ -219,26 +219,27 @@ export function chooseSectionEdit(section: { entities: readonly number[]; produc
 
 /**
  * Adds entities to the open build's current chosen section, reading `build.section` and `build.entities` directly so
- * chained edits before a read never lose an earlier addition or write a removed entity number.
+ * chained edits before a read never lose an earlier addition or write a removed entity number. Leaves product-filtered
+ * choices unchanged so an addition cannot silently replace the chosen product or leave the added entity excluded.
  */
 export function addToSectionEdit(to_add: readonly number[], facts?: Pick<BuildFacts, 'groups'>): LayoutEdit {
-    return ({ section: before, ...build }) => {
-        if (before === undefined) return editedTo(build);
-        const present = new Set(build.entities.map(({ entity_number }) => entity_number));
+    return (build) => {
+        const before = build.section;
+        if (before === undefined || before.product !== undefined) return editedTo(build);
+        const { section: _before, ...rest } = build;
+        void _before;
+        const present = new Set(rest.entities.map(({ entity_number }) => entity_number));
         const next = new Set([...before.entities ?? [], ...to_add].filter(number => present.has(number)));
-        if (next.size === 0 && before.product === undefined) return editedTo(build);
+        if (next.size === 0) return editedTo(rest);
         const groups = facts?.groups ?? [];
         const covers_all = groups.length > 0 && groups.every(group => {
             const live = group.entities.filter(number => present.has(number));
             return live.length === 0 || live.some(number => next.has(number));
         });
-        if (covers_all) return editedTo(build);
+        if (covers_all) return editedTo(rest);
         return editedTo({
-            ...build,
-            section: {
-                ...(next.size > 0 && { entities: [...next].sort((a, b) => a - b) }),
-                ...(before.product !== undefined && { product: before.product }),
-            },
+            ...rest,
+            section: { entities: [...next].sort((a, b) => a - b) },
         });
     };
 }

@@ -52,7 +52,7 @@ export function totalMachinesOf(facts: Pick<BuildFacts, 'sections' | 'groups'>):
 
 /** Entities in the same section(s) as the chosen selection that are not yet in `facts.chosen.entities` */
 export function connectedOutsideOf(facts: Pick<BuildFacts, 'chosen' | 'groups'>): number[] {
-    if (facts.chosen === null) return [];
+    if (facts.chosen === null || facts.chosen.product !== undefined) return [];
     const chosen_set = new Set(facts.chosen.entities);
     const section_keys = new Set(facts.chosen.sections);
     const outside = new Set<number>();
@@ -126,7 +126,7 @@ export function sectionIndexOf(entities: readonly EditorEntity[], facts: BuildFa
                 return {
                     section_index: section_of_entity.get(entity.entity_number) ?? null,
                     left_out,
-                    can_add: left_out && SECTION_MEMBER_KINDS.has(entity.kind) && unit_members.has(entity.entity_number),
+                    can_add: facts.chosen!.product === undefined && left_out && SECTION_MEMBER_KINDS.has(entity.kind) && unit_members.has(entity.entity_number),
                 };
             },
         };
