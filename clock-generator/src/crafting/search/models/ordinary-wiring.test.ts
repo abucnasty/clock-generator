@@ -58,6 +58,7 @@ describe("per-search model wiring", () => {
         expect(listed.alternatives).toEqual([better, b, overtakes]);
         expect(listed.order).toEqual([0, 2, 1]);
         expect(listed.selected_index).toBe(0);
+        expect(listed.ranking_model).toBe(reverse.version);
         expect(listed.recommendation).toBe(1);
         expect(listed.reasons).toEqual(["testSignals", "testSignals"]);
         expect(rank.recommendationOf(listed)).toBe(1);
@@ -71,7 +72,7 @@ describe("per-search model wiring", () => {
         expect(preferred.selected_index).toBe(1);
         expect(preferred.recommendation).toBeNull();
         expect(rank.combineWithModel(reverse, [], rankingOf)).toEqual({
-            alternatives: [], order: [], selected_index: 0, recommendation: null, reasons: [],
+            alternatives: [], order: [], selected_index: 0, ranking_model: reverse.version, recommendation: null, reasons: [],
         });
     });
 });

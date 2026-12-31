@@ -8,6 +8,7 @@ import { generatedConfig, readLog, scratchFolder } from './maker-log-jobs';
 import { openNativeSession } from '../../../src/node';
 import { watchNativeTicks } from '../../core/core-backend';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives/alternatives-types';
+import { ORDINARY_MODEL_VERSION } from '../../../src/crafting/search/ordinary/planner';
 
 /** The kinds of event a job gives only where its copies share a lane */
 const LANE_KINDS = ['job_lanes', 'lane_facts'];
@@ -73,7 +74,7 @@ describe('the maker log of a blast job', () => {
     it('lists the events in the order of their kinds, the job first and the seconds last', () => {
         const kinds = events.map(it => MAKER_LOG_EVENTS.indexOf(it.event as (typeof MAKER_LOG_EVENTS)[number]));
         expect(kinds).toEqual([...kinds].sort((a, b) => a - b));
-        expect(events[0]).toMatchObject({ event: 'job', format: MAKER_LOG_FORMAT, group: 'config', name: 'ACCUMULATOR_320' });
+        expect(events[0]).toMatchObject({ event: 'job', format: MAKER_LOG_FORMAT, ranking_model: ORDINARY_MODEL_VERSION, group: 'config', name: 'ACCUMULATOR_320' });
         expect(events.at(-1)!.event).toBe('seconds');
     });
 

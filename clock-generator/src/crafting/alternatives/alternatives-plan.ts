@@ -474,6 +474,7 @@ function planPrimaryAndTasks(
     const actual_definition = pass_primary?.value.definition ?? definition;
     const pass_refused = pass_result === null || refusedClockOf(config, pass_result) !== null;
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
+    if (pass === undefined || pass.wait === 0) logger.log(`Ranking model: ${model.version}`);
     warnUncalibratedBeltPickups(config, logger);
     warnLanesSharedByCopies(config, logger);
     warnSideLoadedDrops(config, logger);

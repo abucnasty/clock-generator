@@ -19,6 +19,7 @@ import { referenceMessage } from '../src/test/ordinaryReference.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
+import { ORDINARY_MODEL_VERSION } from 'clock-generator/light';
 import { readCommittedJson } from 'clock-generator/committed-data';
 import { atOnce } from './at-once.ts';
 import { BROWSER_STEPS, BUILT, DEV, readPart, stepsOfPart } from './browser-steps.ts';
@@ -662,7 +663,7 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
     });
     // One worker fixes the task order to that used for the independent reference. The normal pool and its
     // selected clock are also exercised by generateAt and the worker generation tests.
-    await page.addInitScript(() => {
+    await page.addInitScript((expectedModel) => {
         Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 });
         const freeze = value => {
             if (value === undefined) return { $type: 'undefined' };
@@ -693,7 +694,7 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
                             const { owner, key, normalized } = result.admission ?? {};
                             const input = JSON.parse(key);
                             if (owner?.request !== result.ticket.run || owner.attempt !== result.ticket.attempt
-                                || owner.stage !== result.ticket.stage || owner.planner !== 'ordinary' || owner.model !== 'ordinary-v1'
+                                || owner.stage !== result.ticket.stage || owner.planner !== 'ordinary' || owner.model !== expectedModel
                                 || !owner.data || !owner.invariant || !normalized || input.pass !== result.ticket.pass
                                 || input.run !== owner.request || !input.available || !input.verification
                                 || !/^[a-f0-9]{64}$/.test(input.engine)) console.error('Invalid ordinary worker admission');
@@ -703,7 +704,7 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
                         delete result.runId;
                         const evidence = result.resumeEvidence;
                         if (evidence) {
-                            if (!/^[a-f0-9]{64}$/.test(evidence.saved.engine) || evidence.saved.model !== 'ordinary-v1'
+                            if (!/^[a-f0-9]{64}$/.test(evidence.saved.engine) || evidence.saved.model !== expectedModel
                                 || (evidence.deeper && JSON.stringify(evidence.saved) !== JSON.stringify(evidence.deeper)))
                                 console.error('Invalid ordinary worker evidence');
                             delete result.resumeEvidence;
@@ -718,7 +719,7 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
                 return super.postMessage(message, ...args);
             }
         };
-    });
+    }, ORDINARY_MODEL_VERSION);
     try {
         await page.goto(url);
         await pickExample(page, example);
@@ -736,7 +737,8 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
         }
         if (!requests.some(request => /\.wasm(?:\?|$)/.test(request))) errors.push('the page did not request the simulator module');
         const summary = summaries.find(line => line.outcome === 'done');
-        if (!(summary?.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined) errors.push('no successful native generation summary');
+        if (!(summary?.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined
+            || summary.ranking_model !== ORDINARY_MODEL_VERSION) errors.push('no successful native generation summary');
         console.log(`  ${sample}: ${results.length} worker results and ${summary?.answered ?? 0} native answers`);
         if (server === BUILT && sample === 'chemical') finishedResult = await keptByBrowser(page);
     } catch (error) {

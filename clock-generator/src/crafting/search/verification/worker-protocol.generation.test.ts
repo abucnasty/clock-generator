@@ -6,9 +6,10 @@ import { quiet } from "../../generate-blueprint-test-helpers";
 import type { Config } from "../../../config";
 import { observeVerification, verificationRequest } from "./record";
 import { ordinaryOutputControls } from "./worker-controls";
+import { ORDINARY_MODEL_VERSION } from "..";
 import { workerProtocolFor } from "./worker-protocol";
 
-const resolve = workerProtocolFor("a".repeat(64), "ordinary-v1");
+const resolve = workerProtocolFor("a".repeat(64), ORDINARY_MODEL_VERSION);
 const options = { logger: quiet, record_proof_replay: true } as const;
 const load = () => loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
 
@@ -31,7 +32,7 @@ test("the real worker primary resolves both requests within one observation", as
         const { primary, context } = planClockAlternatives(config, options);
         const clock = primary!.alternatives[0];
         const input = { config, context, task: "primary", stage: "default",
-            signatures: [], finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
+            signatures: [], finding: false, unrestricted: false, model: ORDINARY_MODEL_VERSION, deeper: false } as const;
         const next = { ...input, stage: "improve", config: target, deeper: true } as const;
         const saved = resolve(input)!;
         const deeper = resolve(next)!;
@@ -56,7 +57,7 @@ test("empty slots still compare dispatch, proof and wait before any listing", as
     const config = await load();
     const context = { swings: 1, window_cycle_ticks: 60, primary_stable: false };
     const input = { config, context, task: "derived", stage: "find",
-        signatures: ["one"], finding: true, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
+        signatures: ["one"], finding: true, unrestricted: false, model: ORDINARY_MODEL_VERSION, deeper: false } as const;
     const next = { ...input, stage: "improve", finding: false, deeper: true,
         config: { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } } } as const;
     expect(resolve(input)).toBeUndefined();
@@ -78,7 +79,7 @@ test("a prepared wait binds its full limit and listing on Improve", async () => 
         placement: { belt: 1, tiles: 1, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } } };
     const context = { ...listing, primary_stable: true, output_swing_pass: pass };
     const input = { config, task: "primary", stage: "default", signatures: [], context, pass, listing,
-        finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
+        finding: false, unrestricted: false, model: ORDINARY_MODEL_VERSION, deeper: false } as const;
     observeVerification(() => {}, () => verificationRequest(config, options, () => {
         const next = { ...input, config: { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } },
             deeper: true, stage: "improve" } as const;
