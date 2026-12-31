@@ -6,6 +6,7 @@
 import type { Config } from "../../src/config";
 import { withMachineGameSpeed } from "../../src/config/game-speeds";
 import { withoutOutsideSupply } from "../../src/config/outside-supply";
+import { pickupLaneEnds } from "../../src/config/pickup-capture";
 import { machineFuelOf } from "../../src/config/supplied-fuel";
 import { configForSimulator } from "../../src/crafting/plan/core-config";
 import { encodeCorpus } from "../../src/crafting/plan/run-corpus";
@@ -17,7 +18,8 @@ import { buildTraits, laneFactsOfConfig } from "../../src/entities/traits/build-
 /** What the import gives for an entity, by its row, as in "belt:1 lane 2" */
 interface ImportValue {
     entity: string;
-    fact: "speed" | "productivity" | "fuel" | "stack" | "lane end" | "supply" | "hand" | "hand of an item" | "drop ticks" | "step" | "bonus step";
+    /** The judged end is the one that a pickup is looked up by among the game's recordings */
+    fact: "speed" | "productivity" | "fuel" | "stack" | "lane end" | "judged end" | "supply" | "hand" | "hand of an item" | "drop ticks" | "step" | "bonus step";
     item?: string;
     /** An item is its quality and name, an amount a second a reduced ratio, and a productivity a share: 0.4 for 40% */
     value: string | number | [numerator: number, denominator: number] | null;
@@ -49,14 +51,14 @@ function valuesOf(config: Config): ImportValue[] {
     }
     const facts = laneFactsOfConfig(config);
     for (const belt of config.belts) belt.lanes.forEach((lane, index) => {
-        const entity = `belt:${belt.id} lane ${index + 1}`, { lane_end, supply_rate } = facts.lanesOf(belt.id)[index];
-        values.push({ entity, fact: "stack", value: lane.stack_size }, { entity, fact: "lane end", value: lane_end.kind },
+        const judged = pickupLaneEnds(belt.lanes)[index], entity = `belt:${belt.id} lane ${index + 1}`, { lane_end, supply_rate } = facts.lanesOf(belt.id)[index];
+        values.push({ entity, fact: "stack", value: lane.stack_size }, { entity, fact: "lane end", value: lane_end.kind }, { entity, fact: "judged end", value: judged },
             { entity, fact: "supply", value: [supply_rate.numerator, supply_rate.denominator] });
     });
     for (const traits of Object.values(buildTraits(config))) if (traits.kind === "inserter") {
         const { entity, hand, timing } = traits;
         values.push({ entity, fact: "hand", value: hand.nominal }, ...hand.by_item.map(({ item, hand: value }) => ({ entity, fact: "hand of an item" as const, item: nameOf(item), value })));
-        if (config.inserters.some(({ id, sink }) => `inserter:${id}` === entity && sink.type === "belt")) values.push({ entity, fact: "drop ticks", value: timing.planned.drop });
+        if (config.inserters.some(({ id, sink }, index) => `inserter:${id ?? index + 1}` === entity && sink.type === "belt")) values.push({ entity, fact: "drop ticks", value: timing.planned.drop });
     }
     for (const drill of config.drills?.configs ?? []) {
         const entity = `drill:${drill.id}`, { mining_step, bonus_step } = MiningDrill.fromConfig(drill);
@@ -73,11 +75,13 @@ export function valueCaseOf(build: string, given: Config): ValueCase {
         return JSON.parse(text) as unknown;
     };
     const runOf = (run: string, config: Config, layout?: object): ValueRun => ({ run, config: textOf(configForSimulator(config)), ...(layout && { copies: textOf(layout) }), values: valuesOf(config) });
-    return { build, runs: [
+    const runs = [
         runOf("one copy", withoutOutsideSupply(given)),
         ...sharedLaneRunsOf(given, undefined, laneFeedersOfConfig(given)).readings.flatMap(({ under, layouts }, reading) =>
             layouts.map((layout, way) => runOf(`copies, reading ${reading + 1}, way ${way + 1}`, withoutOutsideSupply(under), layout))),
-    ] };
+    ];
+    if (runs.some(({ values }) => values.length === 0)) throw new Error("no entity with a value");
+    return { build, runs };
 }
 
 const listOf = (rows: readonly unknown[], open: string, close: string): string => `${open}\n${rows.map(row => typeof row === "string" ? row : JSON.stringify(row)).join(",\n")}\n${close}`;

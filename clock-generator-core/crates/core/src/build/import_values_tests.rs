@@ -7,15 +7,17 @@ use crate::belts::Stock;
 use crate::config::{config_of_input, RadiusTable};
 use crate::copies::{install_shared_lanes, twin_of, Copies};
 use crate::world::inserter::InserterPhase;
-use crate::world::{Pickup, World};
+use crate::world::{Pickup, Target, World};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
 const ENGINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../clock-generator");
 const NO_ROCKET_PARTS: &str = "a rocket silo only takes items in, and the core crafts no rocket parts";
-const NO_RATE: &str = "only a lane that copies share takes in items at a rate";
-const FACTS: [&str; 11] = ["speed", "productivity", "fuel", "stack", "lane end", "supply", "hand", "hand of an item", "drop ticks", "step", "bonus step"];
+const NO_RATE: &str = "a lane that neither copies share nor a drill fills has stock without end";
+const FED: &str = "inserters put the items onto the lane, so none come in at a rate";
+const NO_PICKUP: &str = "no inserter takes from the belt";
+const FACTS: [&str; 12] = ["speed", "productivity", "fuel", "stack", "lane end", "judged end", "supply", "hand", "hand of an item", "drop ticks", "step", "bonus step"];
 
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -139,17 +141,41 @@ fn used_by(run: &Run, data: &FactorioGameData) -> Res<Used> {
     for (bi, (id, belt)) in labels.belts.iter().zip(&world.belts.belts).enumerate() {
         for (li, &lane) in belt.lanes.iter().enumerate() {
             used.see_on(id, li, "stack", "lane of the world", json!(world.belts.lanes[lane].stack_size));
-            if !rows.contains(&(twin_of(id), li)) {
-                used.unused.insert((lane_of(id, li), "supply"), NO_RATE);
-            }
             used.see_on(id, li, "lane end", "lane of the plan", json!(plan.belt_lanes[bi].1[li].1.map(|dead_end| end_of(bi, li, dead_end))));
             used.see_on(id, li, "stack", "lane of the plan", json!(plan.belt_lane_stacks[bi].1[li].1));
         }
     }
-    for (row, (id, li)) in rows.iter().enumerate() {
-        let lane = &world.belts.shared_lanes[row];
+    // the shared lanes: a row of the copies each, or the lane that a drill fills
+    let mut shared: BTreeMap<usize, (String, usize)> = rows.into_iter().enumerate().collect();
+    for (drill, state) in build.drills.iter().zip(&world.drills) {
+        if let (Some((li, _, _)), Target::Belt { belt, lane, .. }) = (drill.belt_drop, &state.target) {
+            shared.insert(*lane, (labels.belts[*belt].clone(), li));
+        }
+    }
+    if shared.len() != world.belts.shared_lanes.len() {
+        return Err("a shared lane that belongs to no lane of a belt".into());
+    }
+    for (k, (id, li)) in &shared {
+        let lane = &world.belts.shared_lanes[*k];
         used.see_on(id, *li, "stack", "shared lane", json!(lane.stack_size));
-        used.see_on(id, *li, "supply", "shared lane", json!([lane.supply.numerator, lane.supply.denominator]));
+        if lane.feeders.is_empty() {
+            used.see_on(id, *li, "supply", "shared lane", json!([lane.supply.numerator, lane.supply.denominator]));
+        } else {
+            used.unused.insert((lane_of(id, *li), "supply"), FED);
+        }
+    }
+    let taken: BTreeSet<usize> = world.inserters.iter().filter_map(|inserter| if let Pickup::Belt { belt, .. } = &inserter.pickup { Some(*belt) } else { None }).collect();
+    for (bi, (id, belt)) in labels.belts.iter().zip(&build.belts).enumerate() {
+        for (li, lane) in belt.1.lanes.iter().enumerate() {
+            if !shared.values().any(|(belt, lane)| (twin_of(belt), *lane) == (twin_of(id), li)) {
+                used.unused.insert((lane_of(id, li), "supply"), NO_RATE);
+            }
+            if taken.contains(&bi) {
+                used.see_on(id, li, "judged end", "lookup of a pickup", json!(match lane.judged_end { Some(true) => "dead_end", Some(false) => "infinite", None => "unknown" }));
+            } else {
+                used.unused.insert((lane_of(id, li), "judged end"), NO_PICKUP);
+            }
+        }
     }
     for inserter in &world.inserters {
         let Pickup::Belt { belt, stocks, .. } = &inserter.pickup else { continue };
@@ -215,7 +241,7 @@ fn cases_in(path: &std::path::Path) -> Vec<Case> {
     serde_json::from_str(&text).unwrap_or_else(|why| panic!("{}: {why}", path.display()))
 }
 
-/// The small builds that the engine's own test keeps up to date: "calculated" and "stated"
+/// The small builds that the engine's own test keeps up to date. The first two, "calculated" and "stated", have every fact.
 fn small_builds() -> Vec<Case> {
     cases_in(&std::path::Path::new(ENGINE).join("tests/import/core-values.json"))
 }
@@ -240,6 +266,7 @@ fn compare(cases: &[Case], refusals: &BTreeMap<String, String>, data: &FactorioG
         for run in &case.runs {
             match used_by(run, data) {
                 Err(why) => refused.push(format!("the core, {}: {why}", run.run)),
+                Ok(_) if run.values.is_empty() => report.differences.push(format!("{}, {}: no value", case.build, run.run)),
                 Ok(used) => {
                     report.differences.extend(differences(&run.values, &used).into_iter().map(|difference| format!("{}, {}: {difference}", case.build, run.run)));
                     for seen in &used.seen {
@@ -286,7 +313,7 @@ fn the_simulator_runs_with_the_values_of_the_import() {
     let compared: BTreeSet<&str> = report.compared.keys().map(|(fact, _)| *fact).collect();
     assert_eq!(compared, FACTS.into(), "each fact has a place in the core");
     let unused: Vec<_> = report.unused.keys().copied().collect();
-    assert_eq!(unused, [("productivity", NO_ROCKET_PARTS), ("speed", NO_ROCKET_PARTS), ("supply", NO_RATE)], "what the core has no use of, and why");
+    assert_eq!(unused, [("judged end", NO_PICKUP), ("productivity", NO_ROCKET_PARTS), ("speed", NO_ROCKET_PARTS), ("supply", NO_RATE), ("supply", FED)], "what the core has no use of, and why");
 }
 
 /// The smallest change of a value
@@ -321,7 +348,9 @@ fn a_changed_value_of_the_import_is_a_difference() {
                 }
             }
         }
-        assert_eq!(found, FACTS.map(String::from).into(), "{}: each fact was changed", case.build);
+        if ["calculated", "stated"].contains(&case.build.as_str()) {
+            assert_eq!(found, FACTS.map(String::from).into(), "{}: each fact was changed", case.build);
+        }
     }
 }
 
@@ -329,7 +358,7 @@ fn a_changed_value_of_the_import_is_a_difference() {
 #[test]
 fn a_hand_drops_onto_a_belt_for_as_long_as_the_import_gives() {
     let data = game_data();
-    let counted = small_builds().iter().map(|case| {
+    let counted = small_builds().iter().filter(|case| case.build != "fed by a drill").map(|case| {
         let run = &case.runs[0];
         let (_, mut world, labels, _) = made(run, &data).expect("the world");
         let planned: Vec<_> = run.values.iter().filter(|one| one.fact == "drop ticks").collect();
@@ -347,8 +376,8 @@ fn a_hand_drops_onto_a_belt_for_as_long_as_the_import_gives() {
         assert_eq!(planned[0].value, json!(ticks), "{}: the import and the ticks of the world", case.build);
         ticks
     }).collect::<Vec<_>>();
-    // 16 gears in stacks of 4, and 5 gears in stacks of 1
-    assert_eq!(counted, [5, 7]);
+    // 16 gears in stacks of 4, 5 gears in stacks of 1, and one stack of 4
+    assert_eq!(counted, [5, 7, 1]);
 }
 
 #[test]
@@ -368,6 +397,9 @@ fn a_refused_build_is_not_a_comparison() {
     assert_eq!(found(&small_builds(), &[("calculated", "")]), (1, 0), "named as refused, and it is not");
     assert_eq!(found(&small_builds(), &[("elsewhere", "")]), (1, 0), "named as refused, and not there");
     assert_eq!(found(&[Case { refused: None, ..refused() }], &[]), (1, 0), "no run");
+    let mut bare = small_builds().remove(0);
+    bare.runs[0].values.clear();
+    assert_eq!(found(&[bare], &[]), (1, 0), "a run with no value");
     let folder = std::env::temp_dir().join(format!("import-values-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
     let empty = compare_folder(&folder, &data).err();

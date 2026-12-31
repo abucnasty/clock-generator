@@ -193,17 +193,18 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
 
 ## Compare the values with the core
 
-The import gives each entity a speed, a productivity, a fuel, the stack, end and supply of its lanes, a hand size, the steps of a drill and
-the time of a drop onto a belt. Two tests make sure that the simulator runs with the same values:
+The import gives the speed, productivity and fuel of a machine, and the stack size, lane end and supply of each lane. It also gives the hand
+size of an inserter, the time of its drop onto a belt and the steps of a drill. Two tests make sure that the simulator runs with the same values:
 
-- [`core-values.test.ts`](../../clock-generator/tests/import/core-values.test.ts) writes `tests/import/core-values.json`. The file has two small builds, each with the text that the
+- [`core-values.test.ts`](../../clock-generator/tests/import/core-values.test.ts) writes `tests/import/core-values.json`. The file has four small builds, each with the text that the
   simulator gets for a run and with what the import gives. The first build has only values from the import's rules. In the second one the user states them.
+  In the other two an inserter and a drill fill a lane.
 - [`import_values_tests.rs`](../../clock-generator-core/crates/core/src/build/import_values_tests.rs) makes the world and the plan of each run from that file. It compares the values there with those of the
   import. If the core has no use of a value, as of the speed of a rocket silo, the test names the reason and compares nothing.
 
 If the import gives other values now, the first test fails. Run it with `-u`, read the change in `core-values.json`, and run the second one.
 
-`CLOCK_CORE_VALUES` names a folder for more builds. Use a new one. The first test writes a file for each sample blueprint there, and the second one compares them all:
+`CLOCK_CORE_VALUES` names a folder for more builds. Use a new one. The first test writes a file for each sample blueprint and each sample configuration there, and the second one compares them all:
 
 ```sh
 export CLOCK_CORE_VALUES=$(mktemp -d)
