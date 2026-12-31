@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
+import { trackAbort } from '@/test/trackAbort';
 import type { WorkerRequest, WorkerResponse } from '@/worker/types';
 import { checkBuild } from './backwardSchedulingClient';
 
@@ -18,18 +19,6 @@ class FakeWorker {
 
 const config = {} as Config;
 const flushMicrotasks = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-function trackAbort(controller = new AbortController()) {
-    const add = vi.spyOn(controller.signal, 'addEventListener');
-    const remove = vi.spyOn(controller.signal, 'removeEventListener');
-    const expectCleaned = () => {
-        const added = add.mock.calls.filter(([type]) => type === 'abort');
-        const removed = remove.mock.calls.filter(([type]) => type === 'abort');
-        expect(added.length).toBeGreaterThan(0);
-        expect(removed).toHaveLength(added.length);
-        for (const [, listener] of added) expect(removed.some(([, item]) => item === listener)).toBe(true);
-    };
-    return { controller, signal: controller.signal, expectCleaned };
-}
 
 let workers: FakeWorker[];
 beforeEach(() => {
@@ -96,8 +85,8 @@ describe('backward scheduling worker lifecycle', () => {
         await expect(checkBuild(config, already.signal)).rejects.toBe(first_reason);
         expect(workers).toHaveLength(0);
 
-        let finish_load!: (data: string) => void;
-        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finish_load = resolve; }));
+        let finishLoad!: (data: string) => void;
+        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finishLoad = resolve; }));
         const abort = trackAbort();
         const second_reason = new Error('stopped early');
         const pending = checkBuild(config, abort.signal);
@@ -105,7 +94,7 @@ describe('backward scheduling worker lifecycle', () => {
         await expect(pending).rejects.toBe(second_reason);
         expect(workers[0].terminate).toHaveBeenCalledOnce();
         abort.expectCleaned();
-        finish_load('{}');
+        finishLoad('{}');
         await flushMicrotasks();
         expect(workers[0].postMessage).not.toHaveBeenCalled();
 
@@ -133,12 +122,12 @@ describe('backward scheduling worker lifecycle', () => {
     });
 
     it('does not post initialize if the worker crashes before data finishes loading', async () => {
-        let finish_load!: (data: string) => void;
-        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finish_load = resolve; }));
+        let finishLoad!: (data: string) => void;
+        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finishLoad = resolve; }));
         const pending = checkBuild(config, new AbortController().signal);
         workers[0].onerror?.({ message: 'early crash' });
         await expect(pending).rejects.toThrow(CHECK_TEXT.generationCrashed);
-        finish_load('{}');
+        finishLoad('{}');
         await flushMicrotasks();
         expect(workers[0].postMessage).not.toHaveBeenCalled();
     });

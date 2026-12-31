@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/browser';
 import type { WorkerRequest, WorkerResponse } from './types';
+import { trackAbort } from '@/test/trackAbort';
 import { clearTimelineRecordingCache, requestTimelineRecording } from './timelineClient';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), load: vi.fn() }));
 vi.mock('./coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
@@ -15,18 +16,6 @@ class Worker {
 const request = { config: {}, mode: 'clock', window_cycle_ticks: 100, terminal_swing_count: 1, windows: {} } as RecordTimelineRequest;
 const recording: TimelineRecording = { version: 1, mode: 'clock', start_tick: 0, end_tick: 100, window_cycle_ticks: 100, requested_ticks: 100, ticks_before_recording: 1000, ticks_per_second: 60, copies: 1, truncated: false, entities: [], events: [] };
 const flushMicrotasks = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-function trackAbort(controller = new AbortController()) {
-    const add = vi.spyOn(controller.signal, 'addEventListener');
-    const remove = vi.spyOn(controller.signal, 'removeEventListener');
-    const expectCleaned = () => {
-        const added = add.mock.calls.filter(([type]) => type === 'abort');
-        const removed = remove.mock.calls.filter(([type]) => type === 'abort');
-        expect(added.length).toBeGreaterThan(0);
-        expect(removed).toHaveLength(added.length);
-        for (const [, listener] of added) expect(removed.some(([, item]) => item === listener)).toBe(true);
-    };
-    return { controller, signal: controller.signal, expectCleaned };
-}
 async function readyForQuery(worker: Worker) {
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledWith({ type: 'initialize', factorioData: '{}', core: { module: 'test' } }));
     worker.answer({ type: 'initialized' });
@@ -48,8 +37,8 @@ describe('on-demand recording worker', () => {
         expect(workers).toHaveLength(1);
     });
     it('aborts a replaced clock with AbortError, ignores late messages and late load, and does not poison the cache', async () => {
-        let finish_load!: (data: string) => void;
-        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finish_load = resolve; }));
+        let finishLoad!: (data: string) => void;
+        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finishLoad = resolve; }));
         const abort = trackAbort();
         const answer = requestTimelineRecording(request, abort.signal);
         abort.controller.abort('caller reason');
@@ -58,7 +47,7 @@ describe('on-demand recording worker', () => {
         expect(reason).toMatchObject({ name: 'AbortError', message: 'Recording cancelled' });
         abort.expectCleaned();
         workers[0].answer({ type: 'answer', requestId: 1, answer: recording });
-        finish_load('{}');
+        finishLoad('{}');
         await flushMicrotasks();
         expect(workers[0].postMessage).not.toHaveBeenCalled();
         const next_controller = new AbortController();
@@ -138,12 +127,12 @@ describe('on-demand recording worker', () => {
         expect(await retry).toBe(recording);
     });
     it('ignores a late load resolution after the worker has ended', async () => {
-        let finish_load!: (data: string) => void;
-        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finish_load = resolve; }));
+        let finishLoad!: (data: string) => void;
+        mocks.load.mockReturnValueOnce(new Promise<string>(resolve => { finishLoad = resolve; }));
         const pending = requestTimelineRecording(request, new AbortController().signal);
         workers[0].onerror?.({ message: 'crash before load' });
         await expect(pending).rejects.toThrow('crash before load');
-        finish_load('{}');
+        finishLoad('{}');
         await flushMicrotasks();
         expect(workers[0].postMessage).not.toHaveBeenCalled();
     });
