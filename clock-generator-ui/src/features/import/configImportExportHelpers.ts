@@ -13,7 +13,12 @@ import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
-export const EDITED_MEANWHILE_MESSAGE = 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
+export function editedMeanwhileMessage(source: 'file' | 'example'): string {
+    if (source === 'example') {
+        return 'The example was not opened, because the build was changed while it was loaded. Open it again.';
+    }
+    return 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
+}
 
 export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
 
