@@ -139,6 +139,180 @@ export function inserterFilterRowsOf(build: LayoutBuild, entity_number: number):
     return { use_filters: true, counted, blocking, ignored };
 }
 
+export type CircuitFilterSource = 'answer' | 'blueprint' | 'inferred' | 'empty';
+
+/**
+ * Described filter state for a single circuit-set inserter:
+ * - answer if one is stored (including `[]`)
+ * - else counting blueprint rows
+ * - else with Allow list, the inferred items
+ * - else empty (`[]`)
+ */
+export interface CircuitFilterState {
+    shown: readonly ItemRef[];
+    source: CircuitFilterSource;
+    has_answer: boolean;
+    max_slots: number;
+    can_clear: boolean;
+    can_restore_blueprint: boolean;
+    mode: 'whitelist' | 'blacklist';
+    blocking: readonly IgnoredInserterFilterRow[];
+    ignored: readonly IgnoredInserterFilterRow[];
+}
+
+export type CircuitFilterAction =
+    | { kind: 'set'; slot: number; item: ItemRef }
+    | { kind: 'remove'; slot: number }
+    | { kind: 'clear' }
+    | { kind: 'restore_blueprint' };
+
+/** Reads the complete display/edit state for a circuit-set inserter without mixing in ordinary-row rules. */
+export function circuitFilterStateOf(
+    build: LayoutBuild,
+    entity_number: number,
+    inferred: readonly ItemRef[],
+): CircuitFilterState {
+    const record = recordOf(build, entity_number);
+    const mode: 'whitelist' | 'blacklist' = record?.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
+    const has_answer = Array.isArray(record?.circuit_set?.filters);
+    if (has_answer) {
+        const answer = record!.circuit_set!.filters as readonly ItemRef[];
+        return {
+            shown: answer,
+            source: 'answer',
+            has_answer: true,
+            max_slots: MAX_INSERTER_FILTERS,
+            can_clear: answer.length > 0,
+            can_restore_blueprint: true,
+            mode,
+            blocking: [],
+            ignored: [],
+        };
+    }
+    const rows = inserterFilterRowsOf(build, entity_number);
+    const has_counted = rows.counted.length > 0;
+    const shown: readonly ItemRef[] = has_counted
+        ? rows.counted.map(row => row.item)
+        : mode === 'whitelist' && inferred.length > 0
+            ? inferred
+            : [];
+    const source: CircuitFilterSource = has_counted
+        ? 'blueprint'
+        : shown.length > 0
+            ? 'inferred'
+            : 'empty';
+    return {
+        shown,
+        source,
+        has_answer: false,
+        max_slots: MAX_INSERTER_FILTERS,
+        can_clear: true,
+        can_restore_blueprint: false,
+        mode,
+        blocking: rows.blocking,
+        ignored: rows.ignored,
+    };
+}
+
+const sameItemList = (a: readonly ItemRef[], b: readonly ItemRef[]): boolean =>
+    a.length === b.length && a.every((item, i) => sameItem(item, b[i]));
+
+function applyCircuitAction(
+    state: CircuitFilterState,
+    action: CircuitFilterAction,
+): { answer: ItemRef[] | undefined } | { full: true; needed: number; available: number } | { noop: true } {
+    if (action.kind === 'restore_blueprint') {
+        return state.has_answer ? { answer: undefined } : { noop: true };
+    }
+    let next: ItemRef[];
+    if (action.kind === 'clear') {
+        next = [];
+    } else if (action.kind === 'set') {
+        next = [...state.shown];
+        next[Math.min(Math.max(action.slot, 0), next.length)] = action.item;
+    } else {
+        if (action.slot < 0 || action.slot >= state.shown.length) return { noop: true };
+        next = state.shown.filter((_, i) => i !== action.slot);
+    }
+    if (next.length > MAX_INSERTER_FILTERS) {
+        return { full: true, needed: next.length, available: MAX_INSERTER_FILTERS };
+    }
+    if (state.has_answer && sameItemList(state.shown, next)) {
+        return { noop: true };
+    }
+    return { answer: next };
+}
+
+/**
+ * Pure edit for a single circuit-set inserter. Writes only `circuit_set.filters` (never touches
+ * blueprint `use_filters`, `filters`, or `filter_mode`). Refuses lists longer than 5 items.
+ */
+export function editCircuitFilter(
+    target: InserterFilterTarget,
+    action: CircuitFilterAction,
+    inferred: readonly ItemRef[],
+): LayoutEdit {
+    return (build, data, placed) => {
+        const state = circuitFilterStateOf(build, target.entity_number, inferred);
+        const outcome = applyCircuitAction(state, action);
+        if ('noop' in outcome) return { kind: 'edited', build, placed: [], belt_notices: [] };
+        if ('full' in outcome) {
+            return {
+                kind: 'refused',
+                code: 'wrong-value',
+                entities: [target.entity_number],
+                reason: fullReason([{ target, needed: outcome.needed, available: outcome.available }]),
+            };
+        }
+        return setEntityAdditions([target.entity_number], { filters: outcome.answer })(build, data, placed);
+    };
+}
+
+/**
+ * Described view for the inserter filter slot bar (single circuit, single ordinary, or multi-selection).
+ * The component renders these fields directly without branching on circuit vs ordinary in its handlers.
+ */
+export interface InserterFilterView {
+    /** Passed to `FilterSlotSelector` `filters` (`undefined` when automatic/inferred). */
+    filters: ItemRef[] | undefined;
+    /** Passed to `FilterSlotSelector` `inferred_filters`. */
+    inferred_filters: ItemRef[];
+    /** Passed to `FilterSlotSelector` `max_slots`. */
+    max_slots: number;
+    /** Whether the `Clear filters` / `Use automatic filters` button is offered. */
+    can_clear: boolean;
+    /** Whether the `Use blueprint filters` button is offered. */
+    can_restore_blueprint: boolean;
+    /** Whether a single circuit-set inserter has a stored answer. */
+    circuit_has_answer: boolean;
+    /** Action to run when the user chooses or replaces an item at `slot`. */
+    onSet: (slot: number, item: ItemRef) => LayoutEdit | null;
+    /** Action to run when the user clears/removes `slot`. */
+    onRemove: (slot: number) => LayoutEdit | null;
+    /** Action to run when the user clicks `Clear filters` / `Use automatic filters`. */
+    onClear: () => LayoutEdit | null;
+}
+
+/** Builds the complete described state and handlers for a single circuit-set inserter. */
+export function singleCircuitFilterViewOf(
+    build: LayoutBuild,
+    target: InserterFilterTarget,
+    inferred: readonly ItemRef[],
+): InserterFilterView {
+    const state = circuitFilterStateOf(build, target.entity_number, inferred);
+    return {
+        filters: state.source === 'inferred' ? undefined : [...state.shown],
+        inferred_filters: state.source === 'inferred' ? [...state.shown] : [],
+        max_slots: state.max_slots,
+        can_clear: state.can_clear,
+        can_restore_blueprint: state.can_restore_blueprint,
+        circuit_has_answer: state.has_answer,
+        onSet: (slot, item) => editCircuitFilter(target, { kind: 'set', slot, item }, inferred),
+        onRemove: slot => editCircuitFilter(target, { kind: 'remove', slot }, inferred),
+        onClear: () => editCircuitFilter(target, { kind: 'clear' }, inferred),
+    };
+}
+
 function countedPlaceForItem(filters: readonly FilterRow[], item: ItemRef, occurrence: number): number | null {
     let seen = 0;
     for (const { row, place } of sortedWithPlace(filters)) {

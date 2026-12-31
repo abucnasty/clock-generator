@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { cableLayout, withCircuits } from '@/test/layoutBuild';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import {
+    circuitFilterStateOf,
+    editCircuitFilter,
     editInserterFilterRows,
     inserterFilterRowsOf,
+    type CircuitFilterAction,
     type InserterFilterOp,
     type InserterFilterTarget,
 } from './inserterFilters';
@@ -523,5 +526,189 @@ describe('many inserters filter row edits', () => {
         const with_item = inserterPair([{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }]);
         const same_replace = editInserterFilterRows([TARGET_2], new Map(), { kind: 'replace', place: 0, item: itemRef('iron-plate') })(with_item, edit_data);
         expect(same_replace.kind === 'edited' && same_replace.build === with_item).toBe(true);
+    });
+});
+
+describe('circuit-set inserter filter path (full matrix)', () => {
+    const BP_VARIANTS: readonly { name: string; use_filters?: boolean; rows: readonly FilterRow[]; counted: readonly ItemRef[] }[] = [
+        { name: 'none', use_filters: false, rows: [], counted: [] },
+        { name: 'counting', use_filters: true, rows: [{ index: 2, name: 'stone', quality: 'normal', comparator: '=' }], counted: [itemRef('stone')] },
+        { name: 'only >=', use_filters: true, rows: [{ index: 3, name: 'coal', quality: 'rare', comparator: '>=' }], counted: [] },
+        {
+            name: 'both',
+            use_filters: true,
+            rows: [
+                { index: 1, name: 'coal', quality: 'rare', comparator: '>=' },
+                { index: 4, name: 'stone', quality: 'normal', comparator: '=' },
+            ],
+            counted: [itemRef('stone')],
+        },
+    ];
+    const ANSWERS: readonly { name: string; value: readonly ItemRef[] | null }[] = [
+        { name: 'none', value: null },
+        { name: '[]', value: [] },
+        { name: 'one', value: [itemRef('copper-plate')] },
+        {
+            name: 'five',
+            value: [
+                itemRef('iron-plate'),
+                itemRef('copper-plate'),
+                itemRef('iron-gear-wheel'),
+                itemRef('electronic-circuit'),
+                itemRef('coal'),
+            ],
+        },
+    ];
+    const MODES: readonly ('whitelist' | 'blacklist')[] = ['whitelist', 'blacklist'];
+    const INFERRED: readonly { name: string; items: readonly ItemRef[] }[] = [
+        { name: 'none', items: [] },
+        { name: 'one', items: [itemRef('iron-plate')] },
+        {
+            name: 'six',
+            items: [
+                itemRef('fission-reactor-equipment'),
+                itemRef('fusion-power-cell'),
+                itemRef('tungsten-plate'),
+                itemRef('carbon-fiber'),
+                itemRef('supercapacitor'),
+                itemRef('quantum-processor'),
+            ],
+        },
+    ];
+    const ACTIONS: readonly ('choose' | 'replace' | 'remove' | 'clear')[] = ['choose', 'replace', 'remove', 'clear'];
+
+    const cases = ANSWERS.flatMap(answer =>
+        BP_VARIANTS.flatMap(bp =>
+            MODES.flatMap(mode =>
+                INFERRED.flatMap(inf =>
+                    ACTIONS.map(action => ({ answer, bp, mode, inf, action })),
+                ),
+            ),
+        ),
+    );
+
+    it('covers all 384 combinations: exact answer, refusal on >5, noop only when existing answer unchanged, blueprint untouched, exact Undo', () => {
+        expect(cases).toHaveLength(384);
+        for (const { answer, bp, mode, inf, action } of cases) {
+            const label = `ans=${answer.name} bp=${bp.name} mode=${mode} inf=${inf.name} act=${action}`;
+            const raw_build = inserterPair(bp.rows, { use_filters: bp.use_filters, filter_mode: mode, circuit: true });
+            const cloned = structuredClone(raw_build) as unknown as { entities: Record<string, unknown>[] };
+            const rec = cloned.entities.find(entity => entity.entity_number === 2)!;
+            rec.circuit_set = { filters: answer.value === null ? null : answer.value.map(item => ({ ...item })) };
+            const before = cloned as unknown as LayoutBuild;
+            const before_rec = structuredClone(recordOf(before, 2));
+
+            // Expected state directly from the ticket rule
+            const has_answer = answer.value !== null;
+            const expected_shown = has_answer
+                ? answer.value!
+                : bp.counted.length > 0
+                    ? bp.counted
+                    : mode === 'whitelist'
+                        ? inf.items
+                        : [];
+            const expected_source = has_answer
+                ? 'answer'
+                : bp.counted.length > 0
+                    ? 'blueprint'
+                    : expected_shown.length > 0
+                        ? 'inferred'
+                        : 'empty';
+            const state = circuitFilterStateOf(before, 2, inf.items);
+            expect(state.shown, label).toEqual(expected_shown);
+            expect(state.source, label).toBe(expected_source);
+            expect(state.can_clear, label).toBe(!(has_answer && answer.value!.length === 0));
+            expect(state.can_restore_blueprint, label).toBe(has_answer);
+
+            const op: CircuitFilterAction = action === 'choose'
+                ? { kind: 'set', slot: expected_shown.length, item: STEEL }
+                : action === 'replace'
+                    ? { kind: 'set', slot: 0, item: STEEL }
+                    : action === 'remove'
+                        ? { kind: 'remove', slot: 0 }
+                        : { kind: 'clear' };
+            const outcome = editCircuitFilter(TARGET_2, op, inf.items)(before, edit_data);
+
+            // Compute expected next list independently
+            let expected_next: ItemRef[] | 'noop';
+            if (action === 'clear') {
+                expected_next = [];
+            } else if (action === 'choose') {
+                expected_next = [...expected_shown, STEEL];
+            } else if (action === 'replace') {
+                expected_next = [...expected_shown];
+                expected_next[0] = STEEL;
+            } else if (expected_shown.length === 0) {
+                expected_next = 'noop';
+            } else {
+                expected_next = expected_shown.slice(1);
+            }
+
+            if (expected_next !== 'noop' && expected_next.length > 5) {
+                expect(outcome.kind, label).toBe('refused');
+                expect(recordOf(before, 2), label).toEqual(before_rec);
+                continue;
+            }
+
+            expect(outcome.kind, label).toBe('edited');
+            if (outcome.kind !== 'edited') continue;
+
+            const is_noop = expected_next === 'noop'
+                || (has_answer && answer.value!.length === expected_next.length
+                    && answer.value!.every((item, i) => item.name === expected_next[i].name && item.quality === expected_next[i].quality));
+            if (is_noop) {
+                expect(outcome.build, label).toBe(before);
+            } else {
+                const after_rec = recordOf(outcome.build, 2);
+                // Blueprint rows, use_filters, and filter_mode are NEVER changed
+                expect(after_rec.filters, label).toEqual(before_rec.filters);
+                expect(after_rec.use_filters, label).toEqual(before_rec.use_filters);
+                expect(after_rec.filter_mode, label).toEqual(before_rec.filter_mode);
+                expect(after_rec.circuit_set, label).toEqual({ filters: expected_next });
+            }
+            // Undo snapshot is byte-for-byte unchanged
+            expect(recordOf(before, 2), label).toEqual(before_rec);
+        }
+    });
+
+    it('keeps ordinary and circuit-set inserters on their own rules together in one Undo step', () => {
+        const base = makeBuild([
+            { name: 'infinity-chest', position: { x: 0.5, y: 0.5 }, infinity_settings: { filters: [{ index: 1, name: 'stone', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+            { name: 'stack-inserter', position: { x: 0.5, y: 1.5 }, direction: 0, use_filters: true, filter_mode: 'whitelist', filters: [{ index: 2, name: 'coal', quality: 'rare', comparator: '>=' }, { index: 4, name: 'stone', quality: 'normal', comparator: '=' }] },
+            { name: 'steel-chest', position: { x: 0.5, y: 2.5 } },
+            { name: 'infinity-chest', position: { x: 4.5, y: 0.5 }, infinity_settings: { filters: [{ index: 1, name: 'stone', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+            { name: 'stack-inserter', position: { x: 4.5, y: 1.5 }, direction: 0, use_filters: true, filter_mode: 'blacklist', filters: [{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }, { index: 3, name: 'stone', quality: 'normal', comparator: '=' }] },
+            { name: 'steel-chest', position: { x: 4.5, y: 2.5 } },
+        ]);
+        const before = withCircuits(base, 5, ['filters']);
+        const before_snap = structuredClone(recordsIn(before));
+        const targets: InserterFilterTarget[] = [{ entity_number: 2, label: 'Inserter 1' }, { entity_number: 5, label: 'Inserter 2' }];
+        const circuit = new Map([[5, false]]);
+
+        const added = apply(before, editInserterFilterRows(targets, circuit, { kind: 'add', item: STEEL }));
+        expect(recordOf(added, 2).filters).toEqual([
+            { index: 2, name: 'coal', quality: 'rare', comparator: '>=' },
+            { index: 4, name: 'stone', quality: 'normal', comparator: '=' },
+            { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+        ]);
+        expect(recordOf(added, 5).filters).toEqual([
+            { index: 1, name: 'coal', quality: 'rare', comparator: '>=' },
+            { index: 3, name: 'stone', quality: 'normal', comparator: '=' },
+        ]);
+        expect(recordOf(added, 5).filter_mode).toBe('blacklist');
+        expect(recordOf(added, 5).circuit_set).toEqual({ filters: [itemRef('stone'), STEEL] });
+
+        const cleared = apply(added, editInserterFilterRows(targets, circuit, { kind: 'clear_all' }));
+        expect(recordOf(cleared, 2)).not.toHaveProperty('filters');
+        expect(recordOf(cleared, 2)).not.toHaveProperty('use_filters');
+        expect(recordOf(cleared, 2)).not.toHaveProperty('filter_mode');
+        expect(recordOf(cleared, 5).filters).toEqual([
+            { index: 1, name: 'coal', quality: 'rare', comparator: '>=' },
+            { index: 3, name: 'stone', quality: 'normal', comparator: '=' },
+        ]);
+        expect(recordOf(cleared, 5).circuit_set).toEqual({ filters: [] });
+
+        // Undo snapshot unchanged
+        expect(recordsIn(before)).toEqual(before_snap);
     });
 });

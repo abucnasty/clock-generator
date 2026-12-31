@@ -1552,6 +1552,15 @@ it.each([
             await act(async () => { afterGrow().undo(); });
             await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
             expect(savedEntity(1)).toMatchObject({ prototype: 'electric-mining-drill', position: { x: 1.5, y: 1.5 } });
+            // Switch back to burner-mining-drill and verify quality and ore edits work on the burner prototype too
+            await chooseSelectOption(inSettings(), 'Drill type', /Burner mining drill/);
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            await chooseSelectOption(inSettings(), 'Quality', /Epic/);
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1).quality).toBe('epic');
+            await pickItemField(inSettings(), 'Mined resource', 'iron ore', /^Iron ore$/i);
+            await waitFor(() => expect(afterGrow().facts.read_state).toBe('current'), SLOW);
+            expect(savedEntity(1).ore).toEqual(itemRef('iron-ore'));
         },
     },
 ])('whole-panel edit check ($kind): every permitted edit updates the saved record with no unannounced blocker or config refusal', async ({ make, steps }) => {

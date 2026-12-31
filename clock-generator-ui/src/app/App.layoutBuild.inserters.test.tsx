@@ -1546,7 +1546,7 @@ it('blocks Generate for a >= filter row until removed, keeps Block list mode and
     expect(hand_label.getAttribute('data-shrink')).toBe('true');
 });
 
-it('keeps Block list mode without excluding inferred items on unanswered circuit inserters and refuses circuit answers over five slots', async () => {
+it('handles unanswered circuit inserter rules through the page: Block list excludes nothing inferred, 6-item replace refused, clearing sole auto item saves [], and Clear filters answers [] on kept >= row', async () => {
     const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
     let build = emptyLayoutForm(inputs.research)._layout!.build;
     const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
@@ -1554,8 +1554,9 @@ it('keeps Block list mode without excluding inferred items on unanswered circuit
         if (outcome.kind !== 'edited') throw new Error(outcome.reason);
         build = outcome.build;
     };
-    // Case A: electronic-circuit assembler fed by unanswered circuit-set blacklist inserter with only >= rare coal
-    // Case B: fusion-reactor-equipment assembler fed by unanswered circuit-set allow-list inserter with no saved rows and all 6 ingredients
+    // Case A (review 3 + review 4): electronic-circuit assembler fed by unanswered circuit-set blacklist inserter (2) with only >= rare coal
+    // Case B (review 3): fusion-reactor-equipment assembler fed by unanswered circuit-set allow-list inserter (5) with no saved rows and all 6 ingredients
+    // Case C (review 4): iron-gear-wheel assembler fed by unanswered circuit-set allow-list inserter (8) with only iron-plate supplied
     apply(placeEntities([
         at('infinity-chest', 0.5, 0.5),
         at('stack-inserter', 0.5, 1.5, { direction: 0 }),
@@ -1563,6 +1564,9 @@ it('keeps Block list mode without excluding inferred items on unanswered circuit
         at('infinity-chest', 8.5, 0.5),
         at('stack-inserter', 8.5, 1.5, { direction: 0 }),
         at('assembling-machine-3', 8.5, 3.5),
+        at('infinity-chest', 16.5, 0.5),
+        at('stack-inserter', 16.5, 1.5, { direction: 0 }),
+        at('assembling-machine-3', 16.5, 3.5),
     ]));
     apply(setValues([1], {
         infinity_settings: {
@@ -1593,22 +1597,40 @@ it('keeps Block list mode without excluding inferred items on unanswered circuit
         },
     }));
     apply(setValues([6], { recipe: 'fusion-reactor-equipment' }));
+    apply(setValues([7], {
+        infinity_settings: {
+            filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }],
+            remove_unfiltered_items: false,
+        },
+    }));
+    apply(setValues([8], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }],
+    }));
+    apply(setValues([9], { recipe: 'iron-gear-wheel' }));
     build = withCircuits(build, 2, ['filters']);
     build = withCircuits(build, 5, ['filters']);
+    build = withCircuits(build, 8, ['filters']);
 
     const now = await openBuild(build);
 
-    // Case A: Block list stays visible and pressed, filter_mode is NOT marked unused, and picking steel-plate writes ONLY steel-plate
+    // Case A (review 3 + review 4): Block list visible and pressed, Clear filters directly answers [], Undo restores null, picking steel-plate writes ONLY steel-plate
     await act(async () => { now().select([2]); });
     expect(document.getElementById('layout-settings')?.querySelector('[data-unused-field="filter_mode"]')).toBeNull();
     expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: [] });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: null });
     await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
     await pickFilterItem('steel plate', /^Steel plate$/i);
     expect(recordIn(savedBuild(), 2).circuit_set).toEqual({ filters: [itemRef('steel-plate')] });
     expect(recordIn(savedBuild(), 2).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
     expect(recordIn(savedBuild(), 2).filter_mode).toBe('blacklist');
 
-    // Case B: replacing automatic slot 1 with 6 inferred ingredients is refused without dropping items or changing circuit_set.filters
+    // Case B (review 3): replacing automatic slot 1 with 6 inferred ingredients is refused without dropping items or changing circuit_set.filters
     await act(async () => { now().select([5]); });
     const undo_before = now().can_undo;
     const snap_5 = structuredClone(recordIn(savedBuild(), 5));
@@ -1618,4 +1640,16 @@ it('keeps Block list mode without excluding inferred items on unanswered circuit
     expect(recordIn(savedBuild(), 5)).toEqual(snap_5);
     expect(recordIn(savedBuild(), 5).circuit_set).toEqual({ filters: null });
     expect(now().can_undo).toBe(undo_before);
+
+    // Case C (review 4): clearing the sole automatic iron-plate slot saves [], keeps >= rare coal, clears filter-comparator blocker, and Undo restores null
+    await act(async () => { now().select([8]); });
+    expect(now().facts.blockers.paste_causes.some(c => c.entity_number === 8 && c.code === 'filter-comparator')).toBe(true);
+    await click(inSettings().getByRole('button', { name: 'Filter 1: Iron plate (auto)' }));
+    const clear_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(clear_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: [] });
+    expect(recordIn(savedBuild(), 8).filters).toEqual([{ index: 1, name: 'coal', quality: 'rare', comparator: '>=' }]);
+    await waitFor(() => expect(now().facts.blockers.paste_causes.filter(c => c.entity_number === 8)).toEqual([]), SLOW);
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: null });
 });

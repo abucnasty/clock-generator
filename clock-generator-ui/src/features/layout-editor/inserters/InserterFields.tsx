@@ -21,7 +21,15 @@ import { countOf } from '@/utils/undoSnapshot';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
 import { rowsOf, type EditorEntity } from '../model/entities';
-import { editInserterFilterRows, inserterFilterRowsOf, MAX_INSERTER_FILTERS, type IgnoredInserterFilterRow, type InserterFilterOp } from '../model/inserterFilters';
+import {
+    editInserterFilterRows,
+    inserterFilterRowsOf,
+    MAX_INSERTER_FILTERS,
+    singleCircuitFilterViewOf,
+    type IgnoredInserterFilterRow,
+    type InserterFilterOp,
+    type InserterFilterView,
+} from '../model/inserterFilters';
 import { overrideFieldId } from '../model/overrides';
 import { stateEdit } from '../model/statements';
 import { useCalculatedRows } from '../useCalculatedRow';
@@ -114,47 +122,11 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     };
     const isClearable = (entity: InserterEntity): boolean =>
         facts.circuit_filters.has(entity.entity_number)
-            ? (entity.stated.filters?.length ?? 0) > 0
+            ? !isAnsweredCircuit(entity) || (entity.stated.filters?.length ?? 0) > 0
             : hasAnyRow(entity);
-    const ordinary_entities = entities.filter(entity => !facts.circuit_filters.has(entity.entity_number));
     const single_is_circuit = is_single && facts.circuit_filters.has(single.entity_number);
     const single_circuit_answered = is_single && facts.circuit_filters.get(single.entity_number) === true;
     const single_rows = filter_rows_by_number.get(single.entity_number)!;
-    // Non-counting blueprint rows matter for ordinary inserters and unanswered circuit-set inserters; answered circuit-set inserters use the user's own list.
-    const single_blocking = is_single && !single_circuit_answered ? single_rows.blocking : [];
-    const single_ignored = is_single && !single_circuit_answered ? single_rows.ignored : [];
-    const blocking_inserter_count = entities.filter(entity =>
-        facts.circuit_filters.get(entity.entity_number) !== true
-        && (filter_rows_by_number.get(entity.entity_number)?.blocking.length ?? 0) > 0,
-    ).length;
-    const ignored_inserter_count = entities.filter(entity =>
-        facts.circuit_filters.get(entity.entity_number) !== true
-        && (filter_rows_by_number.get(entity.entity_number)?.ignored.length ?? 0) > 0,
-    ).length;
-
-    const shared_filters = sharedFilters(entities);
-    const shared_mode = sharedValue(entities, entity => activeFilterModeOf(entity, hasAnyRow(entity)));
-    const all_have_mode = entities.every(hasAnyRow);
-    const any_clearable = entities.some(isClearable);
-    const items_mixed = shared_filters.kind === 'mixed';
-    const modes_mixed = shared_mode.kind === 'mixed';
-    const is_stated_empty = !items_mixed && entities.every(isStatedNoFilters);
-    const shown_filters: ItemRef[] | undefined = items_mixed
-        ? []
-        : shared_filters.value === undefined
-            ? undefined
-            : [...shared_filters.value];
-
-    const shown_counted_count = items_mixed ? 0 : (shown_filters?.length ?? 0);
-    const min_ordinary_slots = ordinary_entities.length > 0
-        ? Math.min(...ordinary_entities.map(entity => {
-            const rows = filter_rows_by_number.get(entity.entity_number)!;
-            return MAX_INSERTER_FILTERS - rows.blocking.length - rows.ignored.length;
-        }))
-        : MAX_INSERTER_FILTERS;
-    const slot_limit = ordinary_entities.length > 0
-        ? Math.max(shown_counted_count, Math.max(0, min_ordinary_slots))
-        : MAX_INSERTER_FILTERS;
 
     // Infer source items and automatic filters only for a single inserter with a read row so large selections stay fast.
     const single_row = is_single ? inserterRowOf(single, facts) : null;
@@ -172,21 +144,117 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
         return ids.length > 0 ? { label: 'From source', ids } : undefined;
     }, [is_single, single_row, read_rows, getRecipeInfo]);
 
-    const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts, hasAnyRow(entity)).filter_mode);
+    const shared_filters = sharedFilters(entities);
+    const shared_mode = sharedValue(entities, entity => activeFilterModeOf(entity, hasAnyRow(entity)));
+    const all_have_mode = entities.every(hasAnyRow);
+    const items_mixed = shared_filters.kind === 'mixed';
+    const modes_mixed = shared_mode.kind === 'mixed';
+    const current_mode: 'whitelist' | 'blacklist' | null = shared_mode.kind === 'same' ? shared_mode.value : null;
 
     const applyFilterOp = (op: InserterFilterOp) => {
         edit(editInserterFilterRows(targets, facts.circuit_filters, op));
     };
 
-    const current_mode: 'whitelist' | 'blacklist' | null = shared_mode.kind === 'same' ? shared_mode.value : null;
-    const single_is_blacklist = is_single
-        && !single_circuit_answered
-        && single.stated.filter_mode === 'blacklist'
-        && single_rows.counted.length === 0;
-    const displayed_inferred = items_mixed || is_stated_empty || single_is_blacklist ? [] : inferred;
+    // Two separate paths: a single circuit-set inserter gets its own described state from the model;
+    // ordinary inserters and multi-selections keep their existing row-by-place view.
+    const circuit_view = useMemo(
+        () => single_is_circuit ? singleCircuitFilterViewOf(build, targets[0], inferred) : null,
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- targets[0] is derived from single
+        [single_is_circuit, build, single.entity_number, single.label, inferred],
+    );
+
+    const ordinary_entities = entities.filter(entity => !facts.circuit_filters.has(entity.entity_number));
+    const single_blocking = is_single && !single_circuit_answered ? single_rows.blocking : [];
+    const single_ignored = is_single && !single_circuit_answered ? single_rows.ignored : [];
+    const blocking_inserter_count = entities.filter(entity =>
+        facts.circuit_filters.get(entity.entity_number) !== true
+        && (filter_rows_by_number.get(entity.entity_number)?.blocking.length ?? 0) > 0,
+    ).length;
+    const ignored_inserter_count = entities.filter(entity =>
+        facts.circuit_filters.get(entity.entity_number) !== true
+        && (filter_rows_by_number.get(entity.entity_number)?.ignored.length ?? 0) > 0,
+    ).length;
+
+    const is_stated_empty = circuit_view !== null
+        ? circuit_view.circuit_has_answer && (circuit_view.filters?.length ?? 0) === 0
+        : !items_mixed && entities.every(isStatedNoFilters);
+
+    const ordinaryView = (): InserterFilterView => {
+        const shown_filters: ItemRef[] | undefined = items_mixed
+            ? []
+            : shared_filters.value === undefined
+                ? undefined
+                : [...shared_filters.value];
+        const shown_counted_count = items_mixed ? 0 : (shown_filters?.length ?? 0);
+        const min_ordinary_slots = ordinary_entities.length > 0
+            ? Math.min(...ordinary_entities.map(entity => {
+                const rows = filter_rows_by_number.get(entity.entity_number)!;
+                return MAX_INSERTER_FILTERS - rows.blocking.length - rows.ignored.length;
+            }))
+            : MAX_INSERTER_FILTERS;
+        const max_slots = ordinary_entities.length > 0
+            ? Math.max(shown_counted_count, Math.max(0, min_ordinary_slots))
+            : MAX_INSERTER_FILTERS;
+        const single_is_blacklist = is_single
+            && single.stated.filter_mode === 'blacklist'
+            && single_rows.counted.length === 0;
+        const inferred_filters = items_mixed || is_stated_empty || single_is_blacklist ? [] : inferred;
+        return {
+            filters: shown_filters,
+            inferred_filters,
+            max_slots,
+            can_clear: entities.some(isClearable),
+            can_restore_blueprint: circuit_answered_entities.length > 0,
+            circuit_has_answer: false,
+            onSet: (slot, item) => {
+                if (items_mixed) return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'replace_counted', items: [item] });
+                if (is_single) {
+                    if (single_rows.counted.length > 0) {
+                        const existing = single_rows.counted[slot];
+                        return editInserterFilterRows(targets, facts.circuit_filters, existing !== undefined
+                            ? { kind: 'replace', place: existing.place, item }
+                            : { kind: 'add', item });
+                    }
+                    if (single_is_blacklist) return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'add', item });
+                    const result = setFilterSlot(undefined, inferred_filters, slot, item);
+                    return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'replace_counted', items: result.filters ?? [] });
+                }
+                if (shown_filters !== undefined && shown_filters.length > 0) {
+                    return editInserterFilterRows(targets, facts.circuit_filters, slot < shown_filters.length
+                        ? { kind: 'replace_item', item: shown_filters[slot], occurrence: filterItemOccurrence(shown_filters, slot), next: item }
+                        : { kind: 'add', item });
+                }
+                return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'add', item });
+            },
+            onRemove: slot => {
+                if (items_mixed) return null;
+                if (is_single) {
+                    if (single_rows.counted.length > 0) {
+                        const existing = single_rows.counted[slot];
+                        return existing !== undefined
+                            ? editInserterFilterRows(targets, facts.circuit_filters, { kind: 'remove', place: existing.place })
+                            : null;
+                    }
+                    if (single_is_blacklist) return null;
+                    const result = removeFilterSlot(undefined, inferred_filters, slot);
+                    if (!result.filters?.length) return null;
+                    return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'replace_counted', items: result.filters });
+                }
+                if (shown_filters !== undefined && slot < shown_filters.length) {
+                    return editInserterFilterRows(targets, facts.circuit_filters, { kind: 'remove_item', item: shown_filters[slot], occurrence: filterItemOccurrence(shown_filters, slot) });
+                }
+                return null;
+            },
+            onClear: () => editInserterFilterRows(targets, facts.circuit_filters, { kind: 'clear_all' }),
+        };
+    };
+
+    const filter_view = circuit_view ?? ordinaryView();
+    const shown_counted_count = items_mixed ? 0 : (filter_view.filters?.length ?? 0);
+    const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts, hasAnyRow(entity)).filter_mode);
     const only_ignored_single = is_single && !single_is_circuit && single_rows.counted.length === 0 && single_rows.blocking.length === 0 && single_rows.ignored.length > 0;
     const only_blocking_single = is_single && !single_is_circuit && single_rows.counted.length === 0 && single_rows.blocking.length > 0;
-    const all_slots_ignored = ordinary_entities.length > 0 && shown_counted_count === 0 && slot_limit === 0;
+    const all_slots_ignored = circuit_view === null && ordinary_entities.length > 0 && shown_counted_count === 0 && filter_view.max_slots === 0;
 
     const renderRowEntry = (entry: IgnoredInserterFilterRow) => {
         const { detail, reason } = ignoredInserterFilterDetails(entry);
@@ -215,75 +283,26 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
         </Typography>}
         {!all_slots_ignored ? <FilterSlotSelector
             first_ref={first_slot}
-            filters={shown_filters}
-            inferred_filters={displayed_inferred}
+            filters={filter_view.filters}
+            inferred_filters={filter_view.inferred_filters}
             item_names={item_names_composite}
             priority={priority}
-            max_slots={slot_limit}
+            max_slots={filter_view.max_slots}
             group_aria_label={withCount('Inserter filter slots', entities.length)}
             hide_empty_hint
             onFilterChange={(slot, item) => {
-                if (single_is_circuit) {
-                    const base = is_stated_empty || single_is_blacklist ? [] : shown_filters;
-                    const result = setFilterSlot(base, displayed_inferred, slot, item);
-                    applyFilterOp({ kind: 'replace_counted', items: result.filters ?? [] });
-                    return;
-                }
-                if (items_mixed) {
-                    applyFilterOp({ kind: 'replace_counted', items: [item] });
-                    return;
-                }
-                if (is_single) {
-                    if (single_rows.counted.length > 0) {
-                        const existing = single_rows.counted[slot];
-                        applyFilterOp(existing !== undefined
-                            ? { kind: 'replace', place: existing.place, item }
-                            : { kind: 'add', item });
-                    } else if (single_is_blacklist) {
-                        applyFilterOp({ kind: 'add', item });
-                    } else {
-                        const result = setFilterSlot(undefined, displayed_inferred, slot, item);
-                        applyFilterOp({ kind: 'replace_counted', items: result.filters ?? [] });
-                    }
-                    return;
-                }
-                if (shown_filters !== undefined && shown_filters.length > 0) {
-                    applyFilterOp(slot < shown_filters.length
-                        ? { kind: 'replace_item', item: shown_filters[slot], occurrence: filterItemOccurrence(shown_filters, slot), next: item }
-                        : { kind: 'add', item });
-                } else {
-                    applyFilterOp({ kind: 'add', item });
-                }
+                const action = filter_view.onSet(slot, item);
+                if (action !== null) edit(action);
             }}
             onRemoveFilter={slot => {
-                if (single_is_circuit) {
-                    const base = is_stated_empty || single_is_blacklist ? [] : shown_filters;
-                    const result = removeFilterSlot(base, displayed_inferred, slot);
-                    if (!result.filters?.length && !single_circuit_answered && single_rows.counted.length === 0) return;
-                    applyFilterOp({ kind: 'replace_counted', items: result.filters ?? [] });
-                    return;
-                }
-                if (items_mixed) return;
-                if (is_single) {
-                    if (single_rows.counted.length > 0) {
-                        const existing = single_rows.counted[slot];
-                        if (existing !== undefined) applyFilterOp({ kind: 'remove', place: existing.place });
-                    } else if (!single_is_blacklist) {
-                        const result = removeFilterSlot(undefined, displayed_inferred, slot);
-                        if (!result.filters?.length) return;
-                        applyFilterOp({ kind: 'replace_counted', items: result.filters });
-                    }
-                    return;
-                }
-                if (shown_filters !== undefined && slot < shown_filters.length) {
-                    applyFilterOp({ kind: 'remove_item', item: shown_filters[slot], occurrence: filterItemOccurrence(shown_filters, slot) });
-                }
+                const action = filter_view.onRemove(slot);
+                if (action !== null) edit(action);
             }}
         /> : <Typography variant="caption" color="textSecondary" data-all-slots-ignored="">
             All {MAX_INSERTER_FILTERS} filter slots are used{is_single ? ' by kept rows. Remove one below to add a filter.' : ' on at least one selected inserter. Remove a row to add a filter.'}
         </Typography>}
         {is_stated_empty && <Typography variant="caption" color="textSecondary">No filter (set by hand)</Typography>}
-        {!items_mixed && shown_filters === undefined && <Typography variant="caption" color="textSecondary">
+        {!items_mixed && filter_view.filters === undefined && <Typography variant="caption" color="textSecondary">
             {only_blocking_single
                 ? single_blocking.length === 1
                     ? 'Stops the clock until the filter row below is removed or replaced.'
@@ -327,7 +346,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? `A circuit sets filters on all ${countOf(entities.length, 'inserter', 'inserters')}.`
                     : `A circuit sets filters on ${circuit_entities.length} of ${entities.length} inserters.`}
         </Typography>}
-        {(all_have_mode || any_clearable || circuit_answered_entities.length > 0) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 0.25 }}>
+        {(all_have_mode || filter_view.can_clear || filter_view.can_restore_blueprint) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 0.25 }}>
             {all_have_mode && <ToggleButtonGroup
                 size="small"
                 exclusive
@@ -343,9 +362,10 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             {all_have_mode && modes_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filter-mode="">
                 {DIFFERENT_VALUES}: Allow list and Block list. Choose one to set all.
             </Typography>}
-            {any_clearable && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
+            {filter_view.can_clear && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
-                applyFilterOp({ kind: 'clear_all' });
+                const action = filter_view.onClear();
+                if (action !== null) edit(action);
                 announce(has_circuit
                     ? (is_single ? 'Filters cleared.' : `Filters cleared for ${countOf(entities.length, 'inserter', 'inserters')}.`)
                     : (is_single ? 'Filters follow source and destination again.' : `Automatic filters set for ${countOf(entities.length, 'inserter', 'inserters')}.`));
@@ -354,7 +374,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? (is_single ? 'Clear filters' : `Clear filters for ${entities.length}`)
                     : (is_single ? 'Use automatic filters' : `Use automatic filters for ${entities.length}`)}
             </Button>}
-            {circuit_answered_entities.length > 0 && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
+            {filter_view.can_restore_blueprint && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
                 edit(stateEdit(circuit_answered_entities.map(entity => entity.entity_number), { filters: undefined }));
                 announce(circuit_answered_entities.length === 1
