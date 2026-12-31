@@ -1,3 +1,4 @@
+import { mod } from "../data-types/fraction";
 import { CLOCK_TO_WINDOW_TICKS, expandChangeList, RecordedInserter, Recording, recordedClockWindowCycle } from "./recording";
 
 export interface RecordedTransfer {
@@ -34,7 +35,7 @@ export function windowPositions(recording: Recording): number[] {
     if (window_cycle_ticks === null) {
         return positions;
     }
-    return positions.map(position => ((position - CLOCK_TO_WINDOW_TICKS) % window_cycle_ticks + window_cycle_ticks) % window_cycle_ticks);
+    return positions.map(position => mod(position - CLOCK_TO_WINDOW_TICKS, window_cycle_ticks));
 }
 
 /** Max ticks between hand count increases that still belong to the same pickup (belt pickups fill over several ticks) */

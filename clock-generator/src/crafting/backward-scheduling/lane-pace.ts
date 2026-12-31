@@ -1,8 +1,9 @@
 import type { Config } from "../../config/schema";
+import { mod } from "../../data-types/fraction";
 import { STACK_PARTS, type BeltLane } from "./belt-lane";
 import type { InserterItem } from "./build-model";
 import { aMinute, openTicksOf, wiredPlacesOf, type Candidate, type LimitedWalks, type PeriodPlan, type WalkStart, type Windows } from "./clock-checks";
-import { merged, mod, type TickRange } from "./clock-parts";
+import { merged, type TickRange } from "./clock-parts";
 import type { CopiesModel, LaneRun } from "./copies-model";
 import { handPlanOf, placeHandsByItem, type PlacedHand } from "./place-hands";
 import type { SpareWindows } from "./spare-windows";

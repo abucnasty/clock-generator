@@ -12,7 +12,7 @@ import type { Logger } from "../../../common/logger";
 import type { ConfigOverrides } from "../../../config";
 import type { Config } from "../../../config/schema";
 import type { ExhaustDecision, ExhaustTerms } from "../../../data-types/build-plan";
-import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
+import Fraction, { fraction, lcm } from "../../../data-types/fraction";
 import { Entity, handSizeFor, Machine, ReadableEntityRegistry } from "../../../entities";
 import { EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, resultsFitContainer, exhaustFeasible, exhaustPlan, sharedHandRefusal } from "../../candidates/exhaust";
 import { destroyedTargetBalance, transfersOfBalance } from "../../sequence/cycle/cycle-transfers";
@@ -149,7 +149,7 @@ function wholeHandsFit(
             if (Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === machine.result_target?.id
                 && planned.item_transfers.some(transfer => results.has(transfer.item_name))) {
                 const denominator = planned.total_transfer_count.get_denominator;
-                cycles = cycles / gcdNumberSigned(cycles, denominator) * denominator;
+                cycles = lcm(cycles, denominator);
             }
         }
         return cycles * cycle_ticks <= EXHAUST_WINDOW_CYCLE_BUDGET_TICKS

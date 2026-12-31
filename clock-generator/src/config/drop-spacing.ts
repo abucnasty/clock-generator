@@ -1,5 +1,6 @@
 import { Belt, BeltSpeed } from '../entities/belt';
 import { freeLaneTicks, LaneTraffic } from './lane-traffic';
+import { mod } from '../data-types/fraction';
 import type { Config } from './schema';
 import { buildToNameOf } from '../crafting/names/build-names';
 import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, EPSILON, MAX_REPLAY_WINDOW_CYCLES, NO_NAMES, QUARTER_TILE, SETTLE_WINDOW_CYCLES, beltWords, capital, copyStepOf, dropLines, holds, inserterWord, inserterWords, listed, pair, partCopiesOfConfig, partUncheckedOf, partUncheckedText, partsFor, tiles, uncheckedDrops } from './drop-spacing-lines';
@@ -54,13 +55,12 @@ function handsOf(line: DropLine, starts: ReadonlyMap<number, readonly number[]>,
 /** Pairs of hands whose stretches of the lane overlap, seen from the moving belt. Hands that do not overlap do not wait */
 function overlappingPairs(hands: readonly LaneHand[], tiles_per_tick: number, window_cycle_ticks: number): [number, number][] {
     const cycle = tiles_per_tick * window_cycle_ticks;
-    const mod = (value: number) => ((value % cycle) + cycle) % cycle;
-    const frame = hands.map(hand => mod(hand.place - tiles_per_tick * hand.tick));
+    const frame = hands.map(hand => mod(hand.place - tiles_per_tick * hand.tick, cycle));
     const width = hands.map(hand => QUARTER_TILE * hand.stacks);
     const found: [number, number][] = [];
     for (let i = 0; i < hands.length; i++) {
         for (let j = i + 1; j < hands.length; j++) {
-            const behind_i = mod(frame[i] - frame[j]), behind_j = mod(frame[j] - frame[i]);
+            const behind_i = mod(frame[i] - frame[j], cycle), behind_j = mod(frame[j] - frame[i], cycle);
             if (behind_i < width[i] - EPSILON || behind_j < width[j] - EPSILON) found.push([i, j]);
         }
     }
@@ -132,8 +132,7 @@ export function collisionsOf(hands: readonly LaneHand[], speed: BeltSpeed, tiles
 export function handsFit(hands: readonly LaneHand[], speed: BeltSpeed, tiles_per_tick: number, window_cycle_ticks: number): boolean {
     if (hands.length < 2) return true;
     const cycle = tiles_per_tick * window_cycle_ticks;
-    const mod = (value: number) => ((value % cycle) + cycle) % cycle;
-    const placed = hands.map(hand => ({ at: mod(hand.place - tiles_per_tick * hand.tick), width: QUARTER_TILE * hand.stacks })).sort((a, b) => a.at - b.at);
+    const placed = hands.map(hand => ({ at: mod(hand.place - tiles_per_tick * hand.tick, cycle), width: QUARTER_TILE * hand.stacks })).sort((a, b) => a.at - b.at);
     let overlap = placed[0].width - (placed[0].at + cycle - placed[placed.length - 1].at);
     for (let i = 1; i < placed.length; i++) overlap = Math.max(overlap, placed[i].width - (placed[i].at - placed[i - 1].at));
     if (overlap <= EPSILON) return true;
@@ -443,7 +442,7 @@ export function dropRoom(config: Config, lines: readonly DropLine[], window_cycl
         return { hands: hands.length, belt_tiles: loops[index], hand_tiles: QUARTER_TILE * line.inserters[0].stacks, taken: hands.reduce((sum, hand) => sum + QUARTER_TILE * hand.stacks, 0) };
     }).find(it => it.taken > it.belt_tiles + EPSILON)).reduce((most, each) => each !== undefined && (most === undefined || each.taken > most.taken) ? each : most, undefined);
     const high = crowded !== undefined ? low - 1 : loop !== null ? low + loop - 1 : low + 2 * Math.ceil(loops[0]);
-    const gap_in_scan = loop !== null ? low + (((Math.round(gap) - low) % loop) + loop) % loop : gap;
+    const gap_in_scan = loop !== null ? low + mod(Math.round(gap) - low, loop) : gap;
     const fitsWith = (candidates: readonly DropLine[], pitch: number, starts: ReadonlyMap<number, readonly number[]>): boolean =>
         parts.every(part => candidates.every((line, index) => (line.flow === null ? [1, -1] as const : [line.flow] as const)
             .every(sense => handsFit(handsOf(line, starts, copies, { along: signs[index] * pitch, shared: true }, sense, part), speeds[index], line.tiles_per_tick, window_cycle_ticks))));

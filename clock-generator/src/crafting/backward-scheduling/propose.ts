@@ -1,7 +1,7 @@
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { WindowCycle } from "../../common/subtick-window-cycle";
 import type { Config } from "../../config/schema";
-import { fraction } from "../../data-types/fraction";
+import { fraction, mod } from "../../data-types/fraction";
 import { decimalOf, ratioOf, type Ratio } from "../../entities/traits/ratio";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
@@ -9,7 +9,7 @@ import type { WalkCount } from "./build-walk";
 import {
     ClockChecks, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
-import { DistinctClocks, duesOf, envelope, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
+import { DistinctClocks, duesOf, envelope, goesOverEnd, judgedOf, merged, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
 import { copiesModelOf } from "./copies-model";
 import { fractionalPeriodOf, onFractionalPeriod } from "./fractional-period";

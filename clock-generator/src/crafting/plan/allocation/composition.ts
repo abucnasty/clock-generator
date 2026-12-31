@@ -9,7 +9,7 @@ import { composedPeriod, exactCycleLcm } from "../../../config/setpoint-rate";
  */
 import type { Config } from "../../../config";
 import type { OverLimitAction, PlanComposition } from "../../../data-types/build-plan";
-import Fraction, { gcdNumberSigned } from "../../../data-types/fraction";
+import Fraction, { lcm } from "../../../data-types/fraction";
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
 import { carriedItemsOf } from "../../candidates/exhaust";
 import type { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
@@ -39,8 +39,6 @@ export interface CycleMeasure {
     readonly effective_lcm: number;
     readonly main_window_cycle: Fraction;
 }
-
-const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
 
 /**
  * The measure of a cycle plan over the groups; `group_of` gives the group index of each transfer.

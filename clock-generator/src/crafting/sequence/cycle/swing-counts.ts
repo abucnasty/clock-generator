@@ -3,7 +3,7 @@ import { sameItem } from "../../../data/item-ref";
 import { type ItemRef } from "../../../data/item-ref";
 import { exactCycleLcm } from "../../../config/setpoint-rate";
 import type { Ratio } from "../../../entities/traits/ratio";
-import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
+import Fraction, { fraction, lcm } from "../../../data-types/fraction";
 import { Chest, Entity, EntityId, Inserter, Machine, MiningDrill, ReadableEntityRegistry } from "../../../entities";
 import assert from "../../../common/assert";
 import { MapExtended } from "../../../data-types";
@@ -217,7 +217,7 @@ function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: ItemRe
     const denominators = ratios.map(it => it.get_denominator);
 
     if (exact) return denominators.reduce((multiple, d) => exactCycleLcm(multiple, d, exact), 1);
-    return denominators.reduce((lcm, denominator) => lcm / gcdNumberSigned(lcm, denominator) * denominator, 1);
+    return denominators.reduce((multiple, d) => lcm(multiple, d), 1);
 }
 
 function serializeTransferPlan(

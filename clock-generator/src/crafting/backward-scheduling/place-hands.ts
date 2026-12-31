@@ -1,12 +1,11 @@
 import { ConnectedComponents } from "../../common/connected-components";
 import type { Config } from "../../config/schema";
-import Fraction, { fraction } from "../../data-types/fraction";
+import Fraction, { fraction, gcdNumberSigned, mod } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { fractionOf } from "../../entities/traits/ratio";
 import type { ItemTransfer } from "../sequence/cycle/swing-counts";
 import { itemKey, mainResultOf, singleSwingPlanOf, ticksPerCraftOf, type TransfersByItem } from "./build-model";
 import type { PeriodPlan } from "./clock-checks";
-import { gcd, mod } from "./clock-parts";
 
 /** Chosen: the most crafts of ingredients that count as held in a machine, and the most takes that fill one hand */
 const MAX_HELD_CRAFTS = 100;
@@ -239,7 +238,7 @@ function periodOf({ stations: by_key, groups: planned }: HandPlan, { period_tick
 function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, machine: Station, taker: PlacedGroup): Fraction[] | null {
     if (!machine.is_machine || taker.count === 0) return null;
     const feeders = groups.filter(it => it.to === machine.key), takes_each = takes_a_hand.get(machine.key)!, takes = taker.count * takes_each;
-    const parts = feeders.flatMap(it => [...it.hands.values()].map(hands => wholeHands(hands, output_cycles))).reduce((all, count) => gcd(all, count), takes);
+    const parts = feeders.flatMap(it => [...it.hands.values()].map(hands => wholeHands(hands, output_cycles))).reduce((all, count) => gcdNumberSigned(all, count), takes);
     const part_ticks = fraction(ticks, parts), takes_a_part = takes / parts;
     const craftTicks = (count: number) => machine.ticks_per_craft.multiply(fraction(count * taker.hand, takes_each).divide(machine.per_craft).ceil());
     const lead = REACTION_TICKS + Math.max(0, ...feeders.map(it =>

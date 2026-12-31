@@ -1,5 +1,6 @@
 import { type Config } from '../../config/schema';
 import { EnableControlMode } from '../../common/enable-control-types';
+import { mod } from '../../data-types/fraction';
 import { FactorioInserterState as State } from '../../state/factorio-state-names';
 import { windowMap } from '../installation';
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from '../clock/clock';
@@ -19,8 +20,6 @@ export const MAX_TIGHTEN_CONFIRMS = 3;
 const OFF = State.DISABLED_BY_CONTROL_BEHAVIOR;
 
 const sleeps = new Set<string>([State.WAITING_FOR_SPACE_IN_DESTINATION, State.WAITING_FOR_SOURCE_ITEMS, State.WAITING_FOR_MORE_ITEMS]);
-
-export const mod = (tick: number, period: number): number => ((tick % period) + period) % period;
 
 export const endsAt = (window: ClockWindow, period: number): number => mod(window.start + window.ticks - 1, period);
 

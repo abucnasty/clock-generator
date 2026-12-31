@@ -1,6 +1,7 @@
 import { sameItem } from "../../data/item-ref";
 import { composedPeriod } from "../../config/setpoint-rate";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import { machineFactsOfEntity } from "../../entities/traits/machine-facts-of";
@@ -102,7 +103,7 @@ function swingOf(inserter: Inserter, registry: ReadableEntityRegistry): WalkSwin
 
 /** Windows in clock positions from walk ticks: each range the ticks the inserter acts in, less the latency */
 function positions(first: number, last: number, window_cycle_ticks: number): OpenRange[] {
-    const start = ((first - WINDOW_LATENCY_TICKS) % window_cycle_ticks + window_cycle_ticks) % window_cycle_ticks;
+    const start = mod(first - WINDOW_LATENCY_TICKS, window_cycle_ticks);
     const length = last - first + 1;
     if (length >= window_cycle_ticks) return [OpenRange.from(0, window_cycle_ticks - 1)];
     const end = start + length - 1;
@@ -136,13 +137,13 @@ function walkWithBatches(
             const hands = walk.hands.filter(hand => hand.id === id);
             const expected = quotas.get(id)!.reduce((sum, it) => sum + it, 0);
             const late = hands.filter(hand => !ranges.some(range => {
-                const position = ((hand.machine_tick - WINDOW_LATENCY_TICKS) % window_cycle_ticks + window_cycle_ticks) % window_cycle_ticks;
+                const position = mod(hand.machine_tick - WINDOW_LATENCY_TICKS, window_cycle_ticks);
                 return position >= range.start_inclusive && position + 1 <= range.end_inclusive;
             }));
             if (late.length === 0 && hands.length === expected) continue;
             // the window of the cycle the batch starts in runs on to the tick after its last hand is full, or a swing longer
             const longer = ranges.map(range => {
-                const ends = late.map(hand => ((hand.machine_tick - WINDOW_LATENCY_TICKS) % window_cycle_ticks + window_cycle_ticks) % window_cycle_ticks)
+                const ends = late.map(hand => mod(hand.machine_tick - WINDOW_LATENCY_TICKS, window_cycle_ticks))
                     .filter(position => position >= range.start_inclusive && position < range.start_inclusive + window_cycle_ticks / cycle_starts.length);
                 const end = ends.length > 0 ? Math.max(...ends) + 1 : range.end_inclusive + (hands.length < expected ? 4 : 0);
                 return OpenRange.from(range.start_inclusive, Math.min(end, window_cycle_ticks - 1));
