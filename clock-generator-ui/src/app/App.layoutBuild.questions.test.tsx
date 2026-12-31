@@ -657,3 +657,151 @@ it('shows a stated stack-size contradiction on copper-cable-fast belt 18 lane 2,
     });
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
 });
+
+it('shows the Items per Second problem in the bar when rate is 0 on a complete build', async () => {
+    await openBuild(cableBuild());
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '0' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(true), SLOW);
+    expect(header().queryByText('Ready')).toBeNull();
+    expect(header().getByText(/1 problem/i)).toBeTruthy();
+});
+
+it('moves focus from a bar problem or Generate to the setpoint field or issues panel in Layout and List', async () => {
+    // 1. Rate too high (validation-issue with field_target: target-rate)
+    const editor = await openBuild(cableBuild());
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '99999' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(header().getByText(/1 problem/i)).toBeTruthy(), SLOW);
+
+    // Select an entity so settings are open, then click the bar problem -> focuses Items per Second
+    const machine = editor().entities.find(entity => entity.kind === 'machine')!;
+    await act(async () => { editor().select([machine.entity_number]); });
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // Rate too high disables Generate; clicking the bar problem focuses Items per Second
+    expect(generateButton().disabled).toBe(true);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // In List view, click the bar problem -> switches to Layout and focuses Items per Second
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // Generate with a problem open that keeps Generate enabled (machine without a recipe) focuses its settings
+    const current_rate_input = document.getElementById('target-items-per-second')!;
+    await act(async () => {
+        fireEvent.change(current_rate_input, { target: { value: '1' } });
+        fireEvent.blur(current_rate_input);
+    });
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+    await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+    // 2. Refusal naming no entity (validation-issue with no field_target and no entity)
+    const refusal_build = cableBuild();
+    const real_read = worker;
+    overrideRead = async query => {
+        const res = await real_read({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (res.type !== 'answer') return null;
+        return structuredClone(res.answer);
+    };
+    const orig_validate = worker;
+    worker = async request => {
+        if (request.type === 'validate') {
+            return {
+                type: 'validation-failed',
+                requestId: request.requestId,
+                message: 'No clock can hold this build.',
+                diagnostics: [{ kind: 'refusal', problems: ['The build cannot be scheduled.'] }],
+            };
+        }
+        return orig_validate(request);
+    };
+    try {
+        await openFile(JSON.stringify(refusal_build));
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        await click(generateButton());
+        await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+        expect(generateButton().disabled).toBe(true);
+
+        // In Layout with entity settings open, clicking the refusal focuses #layout-issues
+        const m2 = editor().entities.find(entity => entity.kind === 'machine')!;
+        await act(async () => { editor().select([m2.entity_number]); });
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+        // Check only with the refusal open also focuses #layout-issues
+        await act(async () => { editor().select([m2.entity_number]); });
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+        await click(header().getByText('Check only', { selector: 'button' }));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+        // In List view, clicking the refusal opens Issues tab and focuses #layout-issues
+        await click(header().getByRole('button', { name: 'List' }));
+        await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    } finally {
+        worker = orig_validate;
+        overrideRead = null;
+    }
+});
+
+it('moves the picture camera to an out-of-view entity named by a problem in the bar', async () => {
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const editor = await openBuild(cableBuild());
+    await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    // Move camera far away so Machine 1 is out of view
+    const far = { x: -5000, y: -5000, zoom: 2 };
+    await act(async () => { editor().setCamera(far); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Choose a recipe for Machine 1/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+});
+
+it('shows open question words or a link to the question inside entity settings', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
+
+    const editor = await openBuild(build);
+    await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
+
+    // Select the belt with open lane-item questions
+    await act(async () => { editor().select([10]); });
+    const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt 1/ }), SLOW);
+    expect(settings.textContent).toMatch(/open question/i);
+    expect(within(settings).getAllByRole('button', { name: /Go to question/i }).length).toBeGreaterThan(0);
+});

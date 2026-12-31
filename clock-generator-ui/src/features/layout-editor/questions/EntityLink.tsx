@@ -1,12 +1,12 @@
 import { Fragment } from 'react';
 import { Link } from '@mui/material';
-import { mentionsIn, type NamedEntity } from '@/utils/entityMentions';
+import { mentionsIn, type Mention, type NamedEntity } from '@/utils/entityMentions';
 import { useBuildEditor, type BuildEditor } from '../editorPart';
 import { piecesOf } from '../model/entities';
 import { focusCameraOf, hullOf } from '../pictureLayers/focusCamera';
 
 /** Selects these entities and moves the picture camera to show them (in Diagram, selects only) */
-function selectAndShowEntities(editor: BuildEditor, entity_numbers: readonly number[]) {
+export function selectAndShowEntities(editor: BuildEditor, entity_numbers: readonly number[]) {
     const present = entity_numbers.filter(number => editor.entityOf(number) !== null);
     if (present.length === 0) return;
     editor.select(present);
@@ -40,20 +40,24 @@ export function EntityLinkButton({ entity_number, label, text = label, aria_labe
     </Link>;
 }
 
-/** A finished sentence whose named entities become links to the picture, falling back to plain text if gone */
-export function ProblemLinkedText({ text, names }: { text: string; names: readonly NamedEntity[] }) {
+/** Renders text with precomputed entity mention links, falling back to plain text if an entity is gone */
+export function LinkedText({ text, matches }: { text: string; matches: readonly Mention[] }) {
     const editor = useBuildEditor();
-    const mentions = mentionsIn(text, names);
-    if (mentions.length === 0) return <>{text}</>;
+    if (matches.length === 0) return <>{text}</>;
     return <>
-        {mentions.map(({ from, to, name, entity }, index) => {
+        {matches.map(({ from, to, name, entity }, index) => {
             const number = 'entity_number' in entity ? entity.entity_number : entity.line;
             const present = editor.entityOf(number) !== null;
             return <Fragment key={from}>
-                {text.slice(mentions[index - 1]?.to ?? 0, from)}
+                {text.slice(matches[index - 1]?.to ?? 0, from)}
                 {present ? <EntityLinkButton entity_number={number} label={name} text={text.slice(from, to)} /> : text.slice(from, to)}
             </Fragment>;
         })}
-        {text.slice(mentions.at(-1)?.to ?? 0)}
+        {text.slice(matches.at(-1)?.to ?? 0)}
     </>;
+}
+
+/** A finished sentence whose named entities become links to the picture, falling back to plain text if gone */
+export function ProblemLinkedText({ text, names }: { text: string; names: readonly NamedEntity[] }) {
+    return <LinkedText text={text} matches={mentionsIn(text, names)} />;
 }

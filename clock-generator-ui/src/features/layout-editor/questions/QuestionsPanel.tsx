@@ -9,7 +9,7 @@ import { mentionsIn } from '@/utils/entityMentions';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
-import { EntityLinkButton, ProblemLinkedText } from './EntityLink';
+import { EntityLinkButton, LinkedText } from './EntityLink';
 import { beltConflictHeading } from './formatConflict';
 import { QuestionCard } from './QuestionCard';
 import {
@@ -58,7 +58,11 @@ function useOpenQuestions() {
 
 function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: NonNullable<IssueItem['target']>) => void }) {
     const { entityOf } = useBuildEditor();
-    const has_mentions = mentionsIn(item.text, item.mentions).some(
+    const matches = useMemo(
+        () => mentionsIn(item.text, item.extra_mention === undefined ? item.mentions : [item.extra_mention, ...item.mentions]),
+        [item.text, item.extra_mention, item.mentions],
+    );
+    const has_mentions = matches.some(
         ({ entity }) => entityOf('entity_number' in entity ? entity.entity_number : entity.line) !== null,
     );
     const has_target_link = !has_mentions && item.target !== null && item.target.kind.startsWith('target-');
@@ -70,7 +74,7 @@ function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: 
         <Typography variant="body2" component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>
             {has_target_link && item.target !== null
                 ? <Link component="button" type="button" variant="inherit" color="inherit" sx={{ textAlign: 'left' }} onClick={() => onGoTarget(item.target!)}>{item.text}</Link>
-                : <ProblemLinkedText text={item.text} names={item.mentions} />}
+                : <LinkedText text={item.text} matches={matches} />}
         </Typography>
         {item.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
     </Box>;

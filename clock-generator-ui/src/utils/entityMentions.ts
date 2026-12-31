@@ -14,7 +14,7 @@ export interface NamedEntity {
 }
 
 /** A stretch of a message that names an entity; `name` is the whole name where the stretch is a number of a list */
-interface Mention { from: number; to: number; name: string; entity: MessageEntity }
+export interface Mention { from: number; to: number; name: string; entity: MessageEntity }
 
 const inWord = (character: string | undefined) => /[\p{L}\p{N}]/u.test(character ?? '');
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
