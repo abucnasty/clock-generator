@@ -271,13 +271,17 @@ it("leaves empty starting contents off a rocket silo's configuration while keepi
     expect(() => createEntityRegistryFromConfig(ConfigSchema.parse(items_read.config))).toThrow(/must start empty/);
 });
 
-it("lists chests filled by an input loader in loader_fed_chests", () => {
+it("lists chests filled by an input loader in loader_fed_chests and empty taken requester chests in unsupplied_requesters", () => {
     const read = readStored(buildOf([
         at(1, "turbo-transport-belt", -1.5, 0.5, { direction: 4 }),
         at(2, "turbo-loader", 0, 0.5, { direction: 4, type: "input" }),
         at(3, "steel-chest", 1.5, 0.5),
         at(4, "stack-inserter", 1.5, 1.5, { direction: 0 }),
         at(5, "assembling-machine-3", 1.5, 3.5, { recipe: "iron-gear-wheel" }),
+        at(10, "requester-chest", 12.5, 0.5),
+        at(11, "stack-inserter", 12.5, 1.5, { direction: 0 }),
+        at(12, "assembling-machine-3", 12.5, 3.5, { recipe: "iron-gear-wheel" }),
     ]));
     expect(read.loader_fed_chests).toEqual([3]);
+    expect(read.unsupplied_requesters).toEqual([10]);
 });

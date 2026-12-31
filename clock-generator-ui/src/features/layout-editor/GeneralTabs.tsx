@@ -66,6 +66,7 @@ function RequesterGeneral({ entity }: { entity: EntityOf<'chest'> }) {
     const { counted } = chestRequestRowsOf(build, entity.entity_number);
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {counted.length <= 1 ? <ItemPickerField label="Requested item" input_aria_label="Requested item" options={item_names_composite} value={counted[0]?.item ?? null}
+            no_quality="Requester chests only supply normal-quality items in this clock."
             onChange={item => {
                 if (item === null) {
                     if (counted[0] !== undefined) edit(editRequestRow(entity.entity_number, { kind: 'remove', place: counted[0].place }));

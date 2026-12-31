@@ -32,7 +32,6 @@ import {
     editRequestRow,
     editSlotFilters,
     rawRecordDisplayOf,
-    switchToRequesterEdit,
 } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
@@ -471,33 +470,25 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
 
     const requests = entity.stated.requests ?? [];
     const non_normal_inferred = inferred_buffer_item !== null && inferred_buffer_item.quality !== 'normal';
-    const can_offer_requester_switch = canSwitchToRequester(entity.prototype) && !non_normal_inferred;
-    const unsupplied_lead = is_loader_fed
-        ? 'A loader fills this chest, which is not modelled as a supply in the clock.'
-        : category === 'infinity'
-            ? 'Inserters take from it, and no filter maintains stock above 0.'
-            : 'Inserters take from it, and nothing puts items in.';
-    const unsupplied_action = can_offer_requester_switch
-        ? 'Add a supply, or switch it to a requester chest with a requested item.'
-        : canSwitchToRequester(entity.prototype) && non_normal_inferred
-            ? 'A requester chest can only request normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or switch it to an infinity chest.'
+    const unsupplied_text = is_loader_fed
+        ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+        : category === 'requester'
+            ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
             : category === 'infinity'
-                ? 'Set a stock above 0, or add an incoming supply.'
-                : 'Add an incoming inserter, drill, or recycler to supply it.';
+                ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
+                : canSwitchToRequester(entity.prototype) && !non_normal_inferred
+                    ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
+                    : canSwitchToRequester(entity.prototype) && non_normal_inferred
+                        ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
         {is_unsupplied && <Box data-unsupplied-chest="" sx={{ ...CARD_SX, borderColor: 'warning.main', display: 'grid', gap: 0.75 }}>
             <Typography variant="caption" color="textSecondary">
-                {unsupplied_lead} {unsupplied_action}
+                {unsupplied_text}
             </Typography>
-            {can_offer_requester_switch && <Box>
-                <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none' }}
-                    onClick={() => edit(switchToRequesterEdit(entity.entity_number, inferred_buffer_item, known_items))}>
-                    Switch to requester chest
-                </Button>
-            </Box>}
         </Box>}
 
         <ContainerIdentity entity={entity} unknown_quality={raw_display.unknown_quality} />
@@ -529,6 +520,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                         max_slots={20}
                         can_add_more
                         show_quantity={false}
+                        no_quality="Requester chests only supply normal-quality items in this clock."
                         onFilterChange={(slot, filter) => {
                             if (filter.item_name === null) return;
                             const existing = request_rows.counted[slot];

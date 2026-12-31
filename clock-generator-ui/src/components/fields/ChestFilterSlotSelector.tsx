@@ -22,10 +22,12 @@ interface ChestFilterSlotSelectorProps {
     can_add_more?: boolean;
     show_quantity?: boolean;
     group_aria_label?: string;
+    /** When set, restricts the item picker to normal quality and displays this explanation. */
+    no_quality?: string;
 }
 
 export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, onRemoveFilter,
-    max_slots = 10, quantity_label = 'Count', can_add_more = true, show_quantity = true, group_aria_label = 'Chest filters',
+    max_slots = 10, quantity_label = 'Count', can_add_more = true, show_quantity = true, group_aria_label = 'Chest filters', no_quality,
 }: ChestFilterSlotSelectorProps) {
     const { itemLabel } = useGameNames();
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
@@ -52,7 +54,7 @@ export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, o
         {filters.length > max_slots && <Typography variant="caption" color="textSecondary">+{filters.length - max_slots} more</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose a chest filter"
             initial_item={filters[picker.slot]?.item_name ?? null} initial_quantity={filters[picker.slot]?.quantity ?? 1}
-            quantity_label={show_quantity ? quantity_label : undefined} min_quantity={0} item_names={item_names} onClose={close}
+            quantity_label={show_quantity ? quantity_label : undefined} min_quantity={0} item_names={item_names} no_quality={no_quality} onClose={close}
             onClear={filters[picker.slot]?.item_name ? () => remove(picker.slot) : undefined}
             onApply={(item, quantity) => { onFilterChange(picker.slot, { item_name: item, quantity }); close(); }} />}
 

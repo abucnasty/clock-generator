@@ -1,10 +1,8 @@
 import {
     decodedItemRef,
-    editInOneStep,
     isActiveRequestSection,
     isItemQuality,
     requestRowStanding,
-    sameItem,
     setValues,
     slotFilterRowStanding,
     STATED_PLACES,
@@ -13,7 +11,7 @@ import {
 } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import { entityKindOf } from '@/utils/layoutSizes';
-import { recordsIn, stateEdit, type StatedRecord } from './statements';
+import { recordsIn, type StatedRecord } from './statements';
 
 /** Enough for any hand; the clock takes a requester chest as always filled. */
 const REQUEST_COUNT = 100;
@@ -243,27 +241,6 @@ export function editRequestRow(entity_number: number, op: RequestRowEdit): Layou
         return setValues([entity_number], {
             request_filters: { ...prev_rf, sections: next_sections },
         })(build, data, placed);
-    };
-}
-
-/**
- * Switches a chest to `requester-chest` in one Undo step while preserving every existing saved request row
- * byte for byte, adding `inferred_item` only when it is not already among the active counted requests.
- */
-export function switchToRequesterEdit(
-    entity_number: number,
-    inferred_item: ItemRef | null,
-    known_items?: ReadonlySet<string>,
-): LayoutEdit {
-    return (build, data, placed) => {
-        const edits: LayoutEdit[] = [stateEdit([entity_number], { prototype: 'requester-chest' })];
-        if (inferred_item !== null && inferred_item.quality === 'normal') {
-            const { counted } = chestRequestRowsOf(build, entity_number, known_items);
-            if (!counted.some(({ item }) => sameItem(item, inferred_item))) {
-                edits.push(editRequestRow(entity_number, { kind: 'add', item: inferred_item }));
-            }
-        }
-        return (edits.length === 1 ? edits[0] : editInOneStep(edits))(build, data, placed);
     };
 }
 

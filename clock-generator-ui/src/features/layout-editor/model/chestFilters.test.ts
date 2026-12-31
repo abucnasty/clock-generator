@@ -12,9 +12,8 @@ import {
     editRequestRow,
     editSlotFilters,
     rawRecordDisplayOf,
-    switchToRequesterEdit,
 } from './chestFilters';
-import { recordsIn, stateEdit, type StatedRecord } from './statements';
+import { recordsIn, type StatedRecord } from './statements';
 
 const { edit_data, inputs } = cableLayout(engine);
 
@@ -314,40 +313,6 @@ describe('placed chest filter edits preserve untouched record data byte for byte
         }]);
         const after_last = apply(single, editSlotFilters(1, { remove: [12] }));
         expect(recordOf(after_last, 1).inventory).toEqual({ bar: 10, filters: [] });
-    });
-
-    it('switchToRequesterEdit preserves existing saved requests and adds only a missing inferred item in one step', () => {
-        const req_build = makeBuild([{
-            name: 'requester-chest',
-            position: { x: 1.5, y: 1.5 },
-            request_filters: {
-                trash_not_requested: true,
-                sections: [
-                    { index: 1, group: 'saved', filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
-                ],
-            },
-        }]);
-        const build = apply(req_build, stateEdit([1], { prototype: 'steel-chest' }));
-        const with_added = apply(build, switchToRequesterEdit(1, itemRef('iron-plate')));
-        expect(recordOf(with_added, 1)).toMatchObject({
-            prototype: 'requester-chest',
-            request_filters: {
-                trash_not_requested: true,
-                sections: [
-                    {
-                        index: 1,
-                        group: 'saved',
-                        filters: [
-                            { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 },
-                            { index: 2, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 },
-                        ],
-                    },
-                ],
-            },
-        });
-        // Switching when the inferred item is already present does not duplicate it
-        const no_dup = apply(build, switchToRequesterEdit(1, itemRef('copper-plate')));
-        expect(recordOf(no_dup, 1).request_filters).toEqual(recordOf(build, 1).request_filters);
     });
 
     it('separates undecodable infinity rows and exposes unknown stored texts without throwing', () => {

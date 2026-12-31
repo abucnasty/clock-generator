@@ -171,6 +171,7 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
     };
     checkView(read.build, false);
     if (read.build.whole != null) checkView(read.build.whole, true);
+    for (const entity_number of read.unsupplied_requesters ?? []) unsupplied.add(entity_number);
     return unsupplied;
 }
 
