@@ -19,11 +19,30 @@ describe('preview-release.yml', () => {
         for (const id of ['build', 'upload']) expect(jobs[id].if, id).toContain("github.ref == 'refs/heads/master'");
     });
 
-    it('builds the branch without environment, secrets or cache', () => {
+    it('builds the branch without environment, secrets or cache saves, restoring only exact master keys', () => {
+        const expected_modules_restore = read('test.yml').steps('ui-shards').find(item => item.id === 'modules')!.with;
         expect(jobs.build.environment).toBeUndefined();
         expect(source('build').body).not.toMatch(/secrets\./);
-        expect(uses('build')).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7']);
+        expect(uses('build')).toEqual([
+            'actions/checkout@v7',
+            'actions/setup-node@v7',
+            'actions/cache/restore@v6',
+            'actions/cache/restore@v6',
+            'actions/upload-artifact@v7',
+        ]);
         expect(JSON.stringify(env)).not.toContain('secrets');
+        expect(step('build', 'Shipping WASM cache key').run).toBe('.github/scripts/preview-build.sh key');
+        const wasm_restore = step('build', 'Restore shipping WASM');
+        expect(wasm_restore.with).toEqual({
+            path: 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm',
+            key: '${{ steps.wasm-key.outputs.key }}',
+        });
+        expect(wasm_restore.with).not.toHaveProperty('restore-keys');
+        const modules_restore = step('build', 'Restore node_modules');
+        expect(modules_restore.with).toEqual(expected_modules_restore);
+        expect(modules_restore.with).not.toHaveProperty('restore-keys');
+        expect(source('build').body).not.toContain('SIMULATOR_BUILD');
+        expect(step('build', 'Build').run).toContain('PREVIEW_COMMIT="${COMMIT::7}" .github/scripts/preview-build.sh build');
     });
 
     it('uploads from master, with the files of the branch outside the checkout', () => {
