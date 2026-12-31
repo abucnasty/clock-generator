@@ -419,3 +419,25 @@ it('goes below what stands between the exit of one underground belt and the entr
     draw([1, 0], [3, 0]);
     expect(pieces().slice(4)).toEqual(['1,0>(', '3,0>)']);
 });
+
+it('takes no value from a belt that it does not replace, however far apart the build is', () => {
+    for (const far of [1000, 999_998, 1_000_000]) {
+        for (const by of ['drag', 'hand']) {
+            const made = rated([belt(0, 0), 7], ...[far - 1000, far, far + 1000].map((y, index): [NewEntity, number] => [belt(-1, y + 1), index + 1]));
+            made.editor.edit(placeEntities([chest(1)]));
+            const before = made.build();
+            if (by === 'drag') made.draw([0, 0], [2, 0]);
+            else {
+                const hand = made.take(tool('underground-belt'));
+                hand.turn();
+                hand.click(0.5, 0.5);
+            }
+            expect([far - 1000, far, far + 1000].map(y => made.ratesAt(-1, y + 1)), `${by} ${far}`).toEqual([[1], [2], [3]]);
+            expect(made.ratesAt(0)).toEqual([7]);
+            // the place where the value was stated is not in the build, and Undo has one step
+            expect(Math.max(...made.placed().map(({ position }) => position.y))).toBe(far + 1001.5);
+            made.editor.undo();
+            expect(made.build()).toBe(before);
+        }
+    }
+});

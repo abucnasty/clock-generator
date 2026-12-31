@@ -2,49 +2,44 @@ import { useEffect, useRef } from 'react';
 import { useNotify } from '@/hooks/useMessages';
 import { LANE_FACT_COPY } from '@/utils/laneFacts';
 import { useBuildEditor } from '../editorPart';
-import type { EditorEntity } from '../model/entities';
-import type { BuildFacts } from '../model/facts';
+import { isSamePlaces, joinedEnds, type Shown } from './joinedEnds';
 import { takeNews, wordsOfNotices } from './newsOfEdits';
 
-/** The last edit until its build is read: only a read knows which belts it joined */
-interface Joining { placed: ReadonlySet<number>; words: readonly string[]; before: BuildFacts }
-
-/** The ends of lanes that an edit made count for tiles that they did not count for: a stated end goes for the whole belt */
-function joinedEnds({ placed, before }: Joining, facts: BuildFacts, entities: readonly EditorEntity[]): string[] {
-    const belts = new Set(entities.flatMap(entity => facts.beltOf(entity) ?? []));
-    const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
-    return [...belts].flatMap(({ tiles, lanes }) => lanes.flatMap(({ lane, stated: { lane_end = [] } }) => lane_end.flatMap(({ value, tiles: on }) => {
-        // a copy brings what it states along
-        const is_brought = on.some(tile => placed.has(tile));
-        const isNew = (tile: number) => placed.has(tile) ? !is_brought
-            : !before.beltOf(by_number.get(tile)!)?.lanes[lane - 1].stated.lane_end?.some(one => one.value === value);
-        return tiles.some(isNew) ? [`The end of lane ${lane} is stated as "${LANE_FACT_COPY.ends[value]}". That now counts for the whole of ${by_number.get(tiles[0])?.label ?? 'the belt'}, with all that is joined to it.`] : [];
-    })));
+/** The edits since the last read: only a read knows which belts they joined */
+interface Joining {
+    placed: ReadonlySet<number>;
+    words: readonly string[];
+    /** The build before the first of them, and after each that only stated something, which the user knows of */
+    before: readonly Shown[];
 }
 
 /** Tells what an edit did to the belts beside what the user meant. It draws nothing. */
 export function BeltNews() {
-    const { build, facts, entities, entityOf } = useBuildEditor();
+    const { build, facts, scene, entities, entityOf } = useBuildEditor();
     const notify = useNotify();
     const joining = useRef<Joining | null>(null);
+    const shown = useRef<Shown | null>(null);
     useEffect(() => {
+        const now = { facts, scene, entities, entityOf }, before = shown.current;
+        shown.current = now;
         const news = takeNews(build);
-        if (news === null) return;
-        const words = [...news.words, ...wordsOfNotices(news.notices, number => {
-            const label = entityOf(number)?.label;
-            return label ? `${label.charAt(0).toLowerCase()}${label.slice(1)}` : 'the new belt';
-        })];
-        // an edit before this one can still wait for its read
-        const waiting = joining.current;
-        joining.current = { placed: new Set([...waiting?.placed ?? [], ...news.placed]), words, before: waiting?.before ?? facts };
-        if (words.length > 0) notify({ severity: 'warning', text: words.join(' ') });
-    }, [build, facts, entityOf, notify]);
-    useEffect(() => {
+        if (news !== null) {
+            const words = [...news.words, ...wordsOfNotices(news.notices, number => {
+                const label = entityOf(number)?.label;
+                return label ? `${label.charAt(0).toLowerCase()}${label.slice(1)}` : 'the new belt';
+            })];
+            const waiting = joining.current;
+            const is_statement = before !== null && isSamePlaces(before, now);
+            if (waiting !== null) joining.current = { placed: new Set([...waiting.placed, ...news.placed]), words, before: is_statement ? [...waiting.before, now] : waiting.before };
+            else if (before !== null && !is_statement) joining.current = { placed: new Set(news.placed), words, before: [before] };
+            if (words.length > 0) notify({ severity: 'warning', text: words.join(' ') });
+        }
         const last = joining.current;
-        if (last === null || last.before.questions === facts.questions) return;
+        if (last === null || last.before[0].facts.questions === facts.questions) return;
         joining.current = null;
-        const words = joinedEnds(last, facts, entities);
-        if (words.length > 0) notify({ severity: 'warning', text: [...last.words, ...words].join(' ') });
-    }, [facts, entities, notify]);
+        const joined = joinedEnds(last.before, now, last.placed).map(({ lane, value, belt }) =>
+            `The end of lane ${lane} is stated as "${LANE_FACT_COPY.ends[value]}". That now counts for the whole of ${entityOf(belt.tiles[0])?.label ?? 'the belt'}, with all that is joined to it.`);
+        if (joined.length > 0) notify({ severity: 'warning', text: [...last.words, ...joined].join(' ') });
+    }, [build, facts, scene, entities, entityOf, notify]);
     return null;
 }

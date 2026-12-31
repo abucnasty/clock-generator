@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
+import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -1328,6 +1328,33 @@ it('keeps two rates that a drag joins, and tells of an end that a turned belt jo
     for (let turn = 0; turn < 5; turn++) await pressKey('r');
     await clickPicture(now(), [-3.5, 11.5]);
     expect(message()).toContain('its entrance is left without an exit');
+});
+
+it('tells once of a stated end that counts for a belt that it did not count for before, also where both belts are replaced or moved', async () => {
+    const row = (y: number, ...xs: number[]) => xs.map(x => ({ name: BELT, position: { x, y }, direction: 4 }));
+    const now = await openBuild(pasteOf([...BESIDE, ...row(7.5, -5.5, -3.5), { name: 'steel-chest', position: { x: -4.5, y: 7.5 } }, ...row(9.5, -5.5, -4.5, -2.5), ...row(11.5, -5.5), { name: 'steel-chest', position: { x: -6.5, y: 11.5 } }]));
+    const numberAt = (x: number, y: number) => now().entities.find(({ placed: { position } }) => position.x === x && position.y === y)!.entity_number;
+    for (const [x, y] of [[-5.5, 7.5], [-2.5, 9.5], [-5.5, 11.5]]) await act(async () => { now().edit(setBeltAdditions(numberAt(x, y), { lane_1: { lane_end: 'dead_end' } })); });
+    await isRead();
+    expect(message()).toBe('');
+    const TOLD = /The end of lane 1 is stated as "Dead end"\. That now counts for the whole of Belt/g;
+    const told = async (times: number) => {
+        await waitFor(() => expect(message().match(TOLD) ?? []).toHaveLength(times), SLOW);
+        for (const close of screen.queryAllByRole('button', { name: /close|dismiss/i })) await click(close);
+    };
+    await act(async () => { now().takeTool(`place:${BELT}`); });
+    await clickPicture(now(), [-5.5, 7.5], [-3.5, 7.5]);
+    await told(1);
+    expect(now().facts.beltOf(now().entityOf(numberAt(-3.5, 7.5))!)!.lanes[0].stated.lane_end).toMatchObject([{ value: 'dead_end' }]);
+    // a belt that is moved up to one without an end
+    await act(async () => { now().takeTool(null); });
+    await act(async () => { now().edit(moveEntities([numberAt(-2.5, 9.5)], { by: { x: -1, y: 0 } })); });
+    await told(1);
+    // a belt that is moved or copied alone has only its own statement
+    await act(async () => { now().edit(moveEntities([numberAt(-5.5, 11.5)], { by: { x: 0, y: 2 } })); });
+    await act(async () => { now().edit(copyEntities([numberAt(-5.5, 13.5)], { by: { x: 0, y: 2 } })); });
+    await waitFor(() => expect(now().facts.beltOf(now().entityOf(numberAt(-5.5, 15.5))!)).not.toBeNull(), SLOW);
+    await told(0);
 });
 
 it('takes a belt with Q to draw another one like it, turns it both ways, and reverses and removes a whole belt', async () => {

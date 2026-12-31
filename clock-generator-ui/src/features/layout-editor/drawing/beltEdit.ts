@@ -18,7 +18,7 @@ function runsOf(pieces: readonly DrawnPiece[]): DrawnPiece[][] {
 }
 
 /** What a drag places, as one edit; null where all of it stands there already */
-export function editOf(pieces: readonly DrawnPiece[], { name, quality }: BeltInHand, underground: Underground | null, editor: Pick<Editor, 'facts' | 'entityOf'>): LayoutEdit | null {
+export function editOf(pieces: readonly DrawnPiece[], { name, quality }: BeltInHand, underground: Underground | null, editor: Pick<Editor, 'facts' | 'entities' | 'entityOf'>): LayoutEdit | null {
     const { entityOf } = editor;
     const isThere = ({ kind, over, way }: DrawnPiece) => kind === 'belt' && over.length === 1 && over.every(number => {
         const entity = entityOf(number);
@@ -40,5 +40,5 @@ export function editOf(pieces: readonly DrawnPiece[], { name, quality }: BeltInH
             joined: beside?.kind === 'belt' && beside.tile.x === next.x && beside.tile.y === next.y && over.every(number => (entityOf(number)?.placed.direction ?? 0) === way),
         }];
     });
-    return editInOneStep([...belts, ...(ends.length > 0 ? takePlace(editor, ends).edits : [])]);
+    return editInOneStep([...belts, ...(ends.length > 0 ? takePlace(editor, ends, pieces.map(({ tile }) => tile)).edits : [])]);
 }
