@@ -3,7 +3,8 @@ import { lowestNeighbours, sourcesEndOf, type SourcesEnd } from "../../candidate
 import { partGroups } from "../../candidates/coordinated-sources-groups";
 import type { FinishedClock, SelectedClockCheck, RatedClockLoss } from "../../trial/selected-clock-check";
 import { CHECK_SELECTED_MAKER, followChange } from "./selected-check";
-import { advance, open, PRE_TIGHTEN_MAKER, type Request, type Row, type Run, type State } from "./planner";
+import { PRE_TIGHTEN_MAKER } from "./displaced-clock";
+import { advance, open, type Request, type Row, type Run, type State } from "./planner";
 
 const COMPOSITION = "per-branch";
 const STEP = "neighbour-clocks";

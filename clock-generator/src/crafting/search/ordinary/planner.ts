@@ -3,7 +3,6 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
 import { combineWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
-import { selectableAsStable } from "../verification/eligibility";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type PrescreenedTightening, type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
@@ -14,7 +13,7 @@ import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 import { withLongerRun } from "../../explain/refused-clock";
 import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
-import { DISPLACED_CLOCK_MAKER, displacedClockOf, type ClockPlace } from "./displaced-clock";
+import { tryDisplaced, tryPreTighten, type ClockPlace, type PreDisplacedHost } from "./displaced-clock";
 import { NEIGHBOUR_CLOCKS_MAKER, neighbourClocksOf, neighbourInputOf, shippedOf, type NeighbourClocks, type NeighbourClocksInput, type NeighbourOutcome,
     type ShortenedClock } from "./neighbour-clocks";
 import type { SourcesEnd } from "../../candidates/sources-end";
@@ -125,9 +124,6 @@ export type CheckReply = { kind: "checked"; ticket: Ticket; check: SelectedClock
 export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
     | { kind: "region"; ticket: Ticket; applicable: boolean }
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
-
-export const PRE_TIGHTEN_MAKER = "pre-tighten";
-export const PRE_TIGHTEN_LABEL = "Tighten enable windows before Coordinated Sources";
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "pre_tighten", "composition", "copies", "region",
     "witness", "tighten", "check", "neighbours", "displaced", "finish"] as const;
@@ -421,97 +417,9 @@ function compositionSlot(s: State) {
     return s.slots.find(it => it.group === "composition")?.slot;
 }
 
-/**
- * Applies the same rule as `noSearchCanBeat` (`search/rank.ts`) to Coordinated Sources: when a checked tier-0 clock
- * from before composition already has 0 wakeups (directly or after shortening its enable windows), composition cannot
- * have fewer wakeups or a better tier (it could still tie at 0 wakeups and win on signals, recovery or a later key),
- * so composition is deferred unless `deeper` (`overrides.search_for_fewer_wake_ups` / Search deeper) asks for it.
- * If the 0-wakeup clock fails its longer check, `s.skip_composition` stays unset so composition runs as normal.
- */
-function tryPreTighten(s: State): boolean {
-    const q = s.request;
-    if (q.exhaustive || q.deeper || q.nested || q.stage === "find" || q.stage === "improve" || compositionSlot(s) === undefined) return true;
-    const shipped = ranked(s, false);
-    const best = shipped.alternatives[shipped.selected_index];
-    if (best === undefined || !selectableAsStable(best.ranking) || (q.output !== undefined && !qualifiesAtOutputWait(best, q.output.wait))) return true;
-    if (costKey(best.ranking) <= 0) {
-        const result = listing(s);
-        const state = checkClock(s, result, result.display);
-        if (state === "waits") return false;
-        if (state === "listed-anew") return tryPreTighten(s);
-        s.skip_composition = true;
-        return true;
-    }
-    if (s.pre_tightened === undefined) {
-        const merged = mergedWindowReplacementOf(s.runs, best);
-        const task = tightenSelectedTaskOf(best, merged?.window_merge_cost);
-        if (!task) { s.pre_tightened = null; return true; }
-        const slot = s.runs.findIndex(run => rowsOf(run).includes(best));
-        const offset = rowsOf(s.runs[slot]).indexOf(best);
-        s.pending.push({ ...job(s, PRE_TIGHTEN_MAKER, -2), pre_tighten: { slot, offset }, input: { ...task.input, output_swing_wait: q.output?.wait } });
-        return false;
-    }
-    if (s.pre_tightened === null || s.pre_tightened.run === null) return true;
-    const { place, run } = s.pre_tightened;
-    const shortened = shippedOf(run);
-    if (costKey(shortened.ranking) <= 0 && shortened.verdict === "stable" && shortened.finished !== undefined) {
-        const known = checkOf(s, shortened.finished);
-        if (known === undefined) return false;
-        if (known.answer === "holds") {
-            const change: CheckChange = { kind: "pre_tighten", ...place };
-            s.changes.push(change);
-            ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, pre_tightened: run }, change, row => row));
-            s.skip_composition = true;
-            s.pre_tightened.checked_zero = true;
-            return true;
-        }
-        s.pre_tightened = null;
-        return true;
-    }
-    return true;
-}
-
-/**
- * Shortens the best stable clock from before Coordinated Sources too, after `neighbours` has settled the winner without
- * it: whether the search goes on. Comparing against the final post-neighbours winner on the full ranking order (ties keep
- * the incumbent) guarantees the result is never worse than without this step on any ranking key.
- */
-function tryDisplaced(s: State): boolean {
-    if (!s.shortens_composition) return true;
-    const today = triesOtherClocks(s, () => listing(s));
-    if (!today) return true;
-    if (s.displaced === undefined) {
-        const before = s.runs.slice(0, compositionSlot(s));
-        const { alternatives, selected_index } = ranked(s, false, before);
-        const found = displacedClockOf(before, alternatives[selected_index], today, compositionSlot(s)!, s.request.output?.wait);
-        if (!found) s.displaced = null;
-        else {
-            const cached = s.pre_tightened && s.pre_tightened.place.slot === found.place.slot
-                && s.pre_tightened.place.offset === found.place.offset ? s.pre_tightened.prescreened : undefined;
-            if (cached !== undefined && (cached.fewest_wake_ups === null || cached.fewest_wake_ups >= found.input.fewer_wake_ups_than!)) {
-                s.displaced = null;
-                return true;
-            }
-            s.pending.push({ ...job(s, DISPLACED_CLOCK_MAKER, NEIGHBOURS_SLOT), displaced: found.place,
-                input: cached === undefined ? found.input : { ...found.input, prescreened: cached } });
-            return false;
-        }
-    }
-    if (s.displaced === null) return true;
-    const { place, clocks: { runs: [run], left, outcomes } } = s.displaced;
-    if (!left.length) return true;
-    const change: CheckChange = { kind: "displaced", ...place };
-    const follow = () => followChange({ runs: s.runs, displaced: run }, change, row => row);
-    const outcome = neighbourOutcome(s, run, () => follow().runs, today, true);
-    if (outcome === undefined) return false;
-    left.shift();
-    outcomes.push({ index: 0, wake_ups: shippedOf(run).ranking.wake_ups_per_minute, ...outcome });
-    if (outcome.outcome === "taken") {
-        s.changes.push(change);
-        ({ runs: s.runs, untightened: s.untightened } = follow());
-    }
-    return true;
-}
+const pre_displaced_host: PreDisplacedHost = {
+    ranked, listing, checkClock, checkOf, neighbourOutcome, triesOtherClocks, job, compositionSlot, neighbours_slot: NEIGHBOURS_SLOT,
+};
 
 /**
  * Tries the clocks next to the settings of Coordinated Sources once the selected clock is settled: whether the search goes on. The
@@ -568,7 +476,7 @@ function drive(s: State) {
             continue;
         }
         if (phase === "displaced" || phase === "neighbours") {
-            if (!(phase === "displaced" ? tryDisplaced(s) : tryNeighbours(s))) return;
+            if (!(phase === "displaced" ? tryDisplaced(s, pre_displaced_host) : tryNeighbours(s))) return;
             s.phase++;
             continue;
         }
@@ -583,7 +491,7 @@ function drive(s: State) {
             return;
         }
         if (phase === "pre_tighten") {
-            if (!tryPreTighten(s)) return;
+            if (!tryPreTighten(s, pre_displaced_host)) return;
             s.phase++;
             continue;
         }

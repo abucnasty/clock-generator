@@ -24,7 +24,7 @@ import type { InserterHandSeries, StockRecording } from "../wake-ups/machine-sto
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "../run-log/timetable";
 import * as unclocked from "../plan/unclocked-run";
-import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
+import { editedGroupsHoldMargin, marginOf, preTightenInPasses, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
 import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";
 import { costKey } from "../search";
 import { screenTightening } from "../search/ordinary/tightening";
@@ -1400,6 +1400,69 @@ describe("second stock pass", () => {
                 expect(result).not.toBeNull();
             } finally {
                 several.mockRestore();
+            }
+        });
+    });
+
+    describe("pre-composition tightening and prescreened reuse", () => {
+        it("returns a 0-wakeup clock directly when pre-tighten reaches 0", async () => {
+            const fixture = await machineInput(period, 0);
+            const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+            const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+                const ranges = windowRangesOf(windows)[id];
+                const wake = enabledOf(ranges) < enabledOf(original) ? 0 : 5 * enabledOf(ranges);
+                return { result: {} as checks.AsBuiltRun["result"], check: checkOf(wake, true), stock: stockFor(ranges) };
+            });
+            const margin = holdingShifts();
+            const stubs = stubExport(period, [[inserter_id]]);
+            try {
+                const out = preTightenInPasses({ config, selected: selectedOf(original, 5 * enabledOf(original)), options: {}, logger: quiet },
+                    made => made, () => undefined, () => 0);
+                expect(out.value).not.toBeNull();
+                expect(out.prescreened).toBeUndefined();
+            } finally {
+                for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+            }
+        });
+
+        it("returns prescreened checkpoints when none reaches 0, and reuses them without re-screening", async () => {
+            const fixture = await machineInput(period, 0);
+            const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+            let pass_two_holds = false;
+            const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+                const ranges = windowRangesOf(windows)[id];
+                const wake = 5 * enabledOf(ranges);
+                if (ledger.mock.calls.length > 1) pass_two_holds = true;
+                const holds = pass_two_holds || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
+                return { result: {} as checks.AsBuiltRun["result"], check: checkOf(wake, holds), stock: stockFor(ranges) };
+            });
+            const margin = holdingShifts();
+            const stubs = stubExport(period, [[inserter_id]]);
+            try {
+                const selected = selectedOf(original, 5 * enabledOf(original));
+                const pre = preTightenInPasses({ config, selected, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(pre.value).toBeNull();
+                expect(pre.prescreened).toBeDefined();
+                const fewest = pre.prescreened!.fewest_wake_ups!;
+                expect(fewest).toBeGreaterThan(0);
+
+                // When the target bound is at or below fewest_wake_ups, tightenInPasses skips with zero replay calls.
+                replay.mockClear();
+                ledger.mockClear();
+                const skipped = tightenInPasses({ config, selected: { ...selected, fewer_wake_ups_than: fewest, prescreened: pre.prescreened }, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(skipped).toBeNull();
+                expect(replay).not.toHaveBeenCalled();
+
+                // When the target bound allows it, tightenInPasses confirms directly without any stock capture or screening.
+                const confirmed = tightenInPasses({ config, selected: { ...selected, fewer_wake_ups_than: fewest + 1, prescreened: pre.prescreened }, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(confirmed).not.toBeNull();
+                expect(ledger).not.toHaveBeenCalled();
+                expect(replay.mock.calls.every(args => args[5] === trialCore.FULL_CHECK_START_PHASES)).toBe(true);
+            } finally {
+                for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
             }
         });
     });

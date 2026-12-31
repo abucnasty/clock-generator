@@ -35,10 +35,12 @@ it.each([['another strategy', voiderSample], ['Coordinated Sources', directSampl
         expect(posted).toMatchObject({ id: 'coordinated_sources', clockWindows: cli.windows });
     }, 240_000);
 
-it('the page and the command line select the same shortened clock that Coordinated Sources had displaced', async () => {
+it('the page and the command line select the same pre-shortened 0-wakeup clock and defer Coordinated Sources', async () => {
     const config = ConfigSchema.parse(JSON.parse(chemicalSample));
     const { results: [messages], selections: [page] } = await generate(config, core_assets);
-    const posted = selectedClockView((messages as TaskCompletedResponse[]).filter(message => message.taskId === 'displaced-clock'), page);
+    const task_replies = (messages as TaskCompletedResponse[]).filter(message => message.type === 'task-completed');
+    expect(task_replies.some(message => message.taskId === 'per-branch')).toBe(false);
+    const posted = selectedClockView(task_replies.filter(message => message.taskId === 'pre-tighten'), page);
     const cli = await selectedOnCommandLine(config);
     expect(page).toMatchObject(cli.listed);
     expect(posted).toMatchObject({ id: 'time_study_windows', clockWindows: cli.windows });

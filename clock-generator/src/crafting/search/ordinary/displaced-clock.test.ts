@@ -3,12 +3,13 @@ import type { SourcesEnd } from "../../candidates/sources-end";
 import type { PrescreenedTightening } from "../../generate/tighten-selected-task";
 import type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { byRank } from "../rank";
-import { advance, open, PRE_TIGHTEN_MAKER, type Request, type Row, type Run, type State } from "./planner";
+import { DISPLACED_CLOCK_MAKER, PRE_TIGHTEN_MAKER } from "./displaced-clock";
+import { advance, open, type Request, type Row, type Run, type State } from "./planner";
 import { CHECK_SELECTED_MAKER, followChange } from "./selected-check";
 
 const COMPOSITION = "per-branch";
 const TIGHTEN = "tighten-selected";
-const STEP = "displaced-clock";
+const STEP = DISPLACED_CLOCK_MAKER;
 const NEIGHBOURS = "neighbour-clocks";
 const task = (id: string, more = {}) => ({ id, label: id, only_when_needed: false, ...more });
 const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d", original: {}, effective: {}, options: {},
@@ -97,7 +98,7 @@ describe("the clock that Coordinated Sources displaced", () => {
         expect(s.result!.alternatives[s.result!.display!].ranking.signals_per_minute).toBe(50);
     });
 
-    it.each([
+    it.each<[string, Partial<Row["ranking"]>, Partial<Row["ranking"]>]>([
         ["tier (runs_fast worse)", { runs_fast: 0.0005 }, {}],
         ["wakeups (higher)", { wake_ups_per_minute: 12 }, { wake_ups_per_minute: 10 }],
         ["signals (higher)", { wake_ups_per_minute: 10, signals_per_minute: 200 }, { wake_ups_per_minute: 10, signals_per_minute: 100 }],
@@ -193,7 +194,7 @@ describe("the clock that Coordinated Sources displaced", () => {
         expect(s.status).toBe("complete");
     });
 
-    it.each([{ nested: true }, { exhaustive: true }, { deeper: true }, { stage: "improve" }, { stage: "find" }] as const)("is not tried in a search that shortens nothing or skips pre-tighten: %o", more => {
+    it.each([{ nested: true }, { exhaustive: true }, { stage: "improve" }, { stage: "find" }] as const)("is not tried in a search that shortens nothing: %o", more => {
         const s = open({ ...request, ...more });
         while (s.pending.length) {
             const [ticket] = s.pending;
@@ -203,6 +204,16 @@ describe("the clock that Coordinated Sources displaced", () => {
             else reply(s, ticket.id, ticket.id === COMPOSITION ? run("c", tightenable("sources", 20)) : run(ticket.id, tightenable("other", 30)), { sources_end: end });
         }
         expect(s.status).toBe("complete");
+    });
+
+    it("skips pre-tighten and runs Coordinated Sources when deeper is requested, even if a primary clock has 0 wakeups", () => {
+        const s = open({ ...request, deeper: true });
+        reply(s, "primary", run("p", row("other", 0)));
+        expect(pending(s)).toEqual([COMPOSITION]);
+        reply(s, COMPOSITION, run("c", row("sources", 0)), { sources_end: end });
+        expect(check(s, holds)).toBe(0);
+        expect(s.status).toBe("complete");
+        expect(s.omissions.map(it => it.id)).not.toContain(COMPOSITION);
     });
 
     it("takes no late answer after a cancel", () => {
@@ -233,9 +244,12 @@ describe("pre-composition shortening and zero-wakeup composition skip", () => {
         reply(s, PRE_TIGHTEN_MAKER, run("pt", row("other", 0)));
         expect(check(s, short)).toBe(0);
         expect(pending(s)).toEqual([COMPOSITION]);
-        expect(s.omissions).toEqual([]);
+        expect(s.omissions.map(it => it.id)).not.toContain(COMPOSITION);
         reply(s, COMPOSITION, run("c", row("sources", 5)));
         expect(check(s, holds)).toBe(5);
+        expect(pending(s)).toEqual([STEP]);
+        reply(s, STEP, null);
+        expect(s.status).toBe("complete");
         expect(selected(s)).toEqual(["sources", 5]);
     });
 
