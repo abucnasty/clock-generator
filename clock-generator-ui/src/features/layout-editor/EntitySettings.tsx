@@ -12,6 +12,7 @@ import { LookOnly } from './LookOnly';
 import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
 import { EntityOpenQuestions } from './questions/QuestionMark';
+import { OutsideSectionNote } from './sections/SectionMark';
 import { useEntityWords } from './useEntityWords';
 import { useWarnings } from './useWarnings';
 
@@ -69,6 +70,7 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
             // no field in it takes the focus there, so it does itself: the keys scroll it
             {...(view === 'diagram' && { tabIndex: 0, role: 'region', 'aria-label': `Values of ${nameOf(entity)}` })}>
             {warnings.map(text => <Typography key={text} variant="body2" sx={{ pt: 1.5, color: 'error.light', fontWeight: 600 }}>{text}</Typography>)}
+            <OutsideSectionNote entity={entity} />
             <EntityOpenQuestions entity={entity} />
             {view === 'diagram' ? <LookOnly hint="The Diagram only shows these. Change them in List or Layout.">{bodies}</LookOnly> : bodies}
         </Box>
