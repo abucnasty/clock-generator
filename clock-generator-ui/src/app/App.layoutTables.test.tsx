@@ -8,6 +8,7 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
 import { cableLayout, recordIn } from '@/test/layoutBuild';
+import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
@@ -57,6 +58,7 @@ beforeAll(async () => {
     };
 });
 beforeEach(() => {
+    pointerHits();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
