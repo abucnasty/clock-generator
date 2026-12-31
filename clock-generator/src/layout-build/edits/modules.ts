@@ -1,8 +1,11 @@
 /** The modules of an entity: what its blueprint entry requests for the module inventory */
+import { missingEntity, refused } from "../../build/edits/refusals";
+import { prototypeOf, withFields } from "../../build/edits/standing";
+import type { EditData, EditPrototype, EditRefusalCode } from "../../build/edits/types";
 import type { ItemRef } from "../../data/item-ref";
-import { entitiesByNumber, entitiesOf, missingEntity, prototypeOf, refused, unchanged, withFields, type RawEntity } from "./blueprint";
+import { entitiesByNumber, entitiesOf, unchanged, type RawEntity } from "./blueprint";
 import { editedBuild } from "./edited-build";
-import type { EditData, EditPrototype, EditRefusalCode, LayoutEdit } from "./types";
+import type { LayoutEdit } from "./types";
 
 /** A request of `items`: an item, and the slots of the inventories that it goes into */
 interface ItemRequest { id: { name: string; quality?: string }; items?: { in_inventory?: { inventory: number; stack: number; count?: number }[]; [key: string]: unknown }; [key: string]: unknown }

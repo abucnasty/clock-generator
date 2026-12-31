@@ -1,6 +1,6 @@
 /** Moving and turning a group of entities by whole tiles and quarter turns */
 import { OFF_GRID_TYPES, type BuildWorld, type Point, type Tile } from "../../import/world";
-import { directionOf, facing, prototypeOf, type RawEntity } from "./blueprint";
+import { directionOf, facing, prototypeOf, type StandingEntity } from "./standing";
 import type { EditData, TileStep } from "./types";
 
 /** The game gives these no direction. A vehicle has an `orientation` in its place. */
@@ -9,7 +9,7 @@ const NO_DIRECTION_TYPES: readonly string[] = ["container", "logistic-container"
 export const hasDirection = (type: string): boolean => !NO_DIRECTION_TYPES.includes(type);
 
 /** Vehicles are not on the grid. A locomotive has no row in the data. */
-export function isVehicle({ name, orientation }: RawEntity, data: EditData): boolean {
+export function isVehicle({ name, orientation }: StandingEntity, data: EditData): boolean {
     const type = prototypeOf(data, name)?.type;
     return type === undefined ? typeof orientation === "number" : OFF_GRID_TYPES.includes(type);
 }
@@ -18,7 +18,7 @@ export function isVehicle({ name, orientation }: RawEntity, data: EditData): boo
 const smallestSide = (at: number): [number, number] => Number.isInteger(at) ? [at - 1, 2] : [Math.floor(at), 1];
 
 /** The tiles that an entity stands on. One that the data has no size for has its smallest box, and a vehicle none. */
-export function tilesOf(entity: RawEntity, world: BuildWorld, data: EditData): Tile[] {
+export function tilesOf(entity: StandingEntity, world: BuildWorld, data: EditData): Tile[] {
     const placed = world.entity(entity.entity_number);
     if (placed === undefined || isVehicle(entity, data)) return [];
     if (placed.placed) return placed.tiles;
@@ -41,7 +41,7 @@ function turnedBox({ x, y, width, height }: Box, on_tiles: boolean): Box {
     return { x: round(x + half), y: round(y - half), width: height, height: width };
 }
 
-function turnedEntity(entity: RawEntity, quarter_turns: number, data: EditData): RawEntity {
+function turnedEntity<Entity extends StandingEntity>(entity: Entity, quarter_turns: number, data: EditData): Entity {
     const { orientation } = entity;
     const type = prototypeOf(data, entity.name)?.type;
     if (isVehicle(entity, data)) return { ...entity, orientation: ((typeof orientation === "number" ? orientation : 0) + quarter_turns / 4) % 1 };
@@ -52,7 +52,7 @@ function turnedEntity(entity: RawEntity, quarter_turns: number, data: EditData):
 export const netTurns = (quarter_turns: number): number => ((quarter_turns % 4) + 4) % 4;
 
 /** The entities turned clockwise as a group about the middle of their box, then moved */
-export function turnedGroup(entities: readonly RawEntity[], { by, quarter_turns }: { by: TileStep; quarter_turns: number }, world: BuildWorld, data: EditData): RawEntity[] {
+export function turnedGroup<Entity extends StandingEntity>(entities: readonly Entity[], { by, quarter_turns }: { by: TileStep; quarter_turns: number }, world: BuildWorld, data: EditData): Entity[] {
     const turns = netTurns(quarter_turns);
     const tiles = entities.flatMap(entity => tilesOf(entity, world, data));
     // vehicles turn about their exact middle, and with other entities about the middle of those

@@ -1,7 +1,9 @@
 /** The edits of what the blueprint cannot hold: the additions of entities and of belts */
+import { missingEntity, refused } from "../../build/edits/refusals";
+import { withFields } from "../../build/edits/standing";
 import type { EntityAddition, LayoutBuild } from "../schema";
 import { fieldsOf, removedLanes, statementsOf, tableOf } from "./belt-statements";
-import { entitiesByNumber, missingEntity, refused, unchanged, withFields } from "./blueprint";
+import { entitiesByNumber, unchanged } from "./blueprint";
 import { lineOfPiece } from "./belt-line";
 import { orNone } from "./edited-build";
 import type { BeltAdditionPatch, LayoutEdit } from "./types";

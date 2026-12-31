@@ -101,8 +101,8 @@ it("passes the real engine", () => {
 });
 
 describe("the records of a saved build", () => {
-    const records = ["src/entities/record/kind.ts", "src/entities/machine/record.ts", "src/blueprint-io/entity.ts", "src/build/format.ts"];
-    const others = ["src/config/schema.ts", "src/import/index.ts", "src/layout-build/read.ts", "src/entities/machine/machine.ts"];
+    const records = ["src/entities/record/kind.ts", "src/entities/machine/record.ts", "src/blueprint-io/entity.ts", "src/build/format.ts", "src/build/edits/values.ts"];
+    const others = ["src/config/schema.ts", "src/import/index.ts", "src/import/world.ts", "src/layout-build/read.ts", "src/entities/machine/machine.ts"];
     const engine = { ...empty(files), ...Object.fromEntries([...records, ...others].map(name => [name, "export {};"])) };
 
     it("may use the layers below them, the configuration and the game data", () => {
@@ -110,7 +110,8 @@ describe("the records of a saved build", () => {
             "src/entities/machine/record.ts": 'import "../record/kind"; import "../../config/schema";',
             "src/blueprint-io/entity.ts": 'import "../entities/machine/record";',
             "src/build/format.ts": 'import "../blueprint-io/entity"; import "../entities/record/kind"; import "../config/schema";',
-            "src/layout-build/read.ts": 'import "../build/format";',
+            "src/build/edits/values.ts": 'import "../format"; import "../../blueprint-io/entity"; import "../../import/world";',
+            "src/layout-build/read.ts": 'import "../build/format"; import "../build/edits/values";',
             "src/build/format.test.ts": 'import "../import/index";',
         })).toEqual(passes);
     });
@@ -121,6 +122,9 @@ describe("the records of a saved build", () => {
         ["src/entities/machine/record.ts", 'import type { T } from "../../import/index";'],
         ["src/blueprint-io/entity.ts", 'import "../build/format";'],
         ["src/build/format.ts", 'import "../layout-build/read";'],
+        ["src/build/format.ts", 'import type { T } from "./edits/values";'],
+        ["src/build/format.ts", 'import "../import/world";'],
+        ["src/build/edits/values.ts", 'import type { T } from "../../import/index";'],
     ])("%s may not have %s", (file, text) => {
         const { status, errors } = build({ ...engine, [file]: text });
         expect(status).toBe(1);

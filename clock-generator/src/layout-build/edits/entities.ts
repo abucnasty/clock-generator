@@ -1,12 +1,14 @@
 /** The edits of whole entities: place, remove, move, turn and copy */
+import type { Statement } from "../../build/edits/belt-statements";
+import { missingEntity, refused } from "../../build/edits/refusals";
+import { netTurns, turnedGroup } from "../../build/edits/turn";
+import type { EditData, EditRefusal, TileStep } from "../../build/edits/types";
 import type { WorldEntity } from "../../import/world";
 import { worldOf } from "../../import/world";
 import type { LayoutBuild } from "../schema";
-import type { Statement } from "./belt-statements";
-import { entitiesByNumber, entitiesOf, highestNumber, missingEntity, refused, unchanged, type RawEntity } from "./blueprint";
+import { entitiesByNumber, entitiesOf, highestNumber, unchanged, type RawEntity } from "./blueprint";
 import { editedBuild } from "./edited-build";
-import { netTurns, turnedGroup } from "./turn";
-import type { EditData, EditRefusal, LayoutEdit, TileStep } from "./types";
+import type { LayoutEdit } from "./types";
 
 /** An entity to place, by the game's own keys: the edit gives its number */
 export type NewEntity = Omit<WorldEntity, "entity_number"> & { entity_number?: never; [key: string]: unknown };

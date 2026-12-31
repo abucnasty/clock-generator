@@ -1,9 +1,12 @@
 /** The settings that the blueprint holds, by the game's own keys */
+import { missingEntity, refused } from "../../build/edits/refusals";
+import { prototypeOf, withFields } from "../../build/edits/standing";
+import type { EditData, EditRefusal } from "../../build/edits/types";
 import type { CircuitKind } from "../schema";
-import { entitiesByNumber, entitiesOf, missingEntity, prototypeOf, refused, unchanged, withFields, type RawEntity } from "./blueprint";
+import { entitiesByNumber, entitiesOf, unchanged, type RawEntity } from "./blueprint";
 import { editedBuild } from "./edited-build";
 import { heldModulesProblem } from "./modules";
-import type { EditData, EditRefusal, LayoutEdit } from "./types";
+import type { LayoutEdit } from "./types";
 
 type Rows = readonly Record<string, unknown>[];
 
