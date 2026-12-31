@@ -18,6 +18,8 @@
     "src/features/generation/index.ts": ["types"],
     // useEditor, EDITOR_PARTS and their types: only App.layoutBuild.test.tsx, which fills each slot, takes them from here
     "src/features/layout-editor/index.ts": ["exports", "types"],
+    // factsOf: only the tests of the contract read a build without a page. answerEdit and chooseSectionEdit: no tab for questions or sections yet
+    "src/features/layout-editor/model/facts.ts": ["exports"],
     // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
     "src/utils/announcer.ts": ["exports"],
     // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache

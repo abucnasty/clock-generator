@@ -6,11 +6,11 @@ import type { EditorEntity } from './model/entities';
 export function useEntityWords() {
     const { iconLabel, itemLabel, recipeLabel } = useGameNames();
     return useMemo(() => {
-        const titleOf = ({ label, entity }: EditorEntity): string => label ?? iconLabel(entity.name);
+        const titleOf = ({ label, prototype }: EditorEntity): string => label ?? iconLabel(prototype);
         const detailOf = (entity: EditorEntity): string => {
             if (entity.kind === 'machine' && entity.row?.recipe) return recipeLabel(entity.row.recipe);
             if (entity.kind === 'drill' && entity.row?.mined_item_name) return itemLabel(entity.row.mined_item_name);
-            return entity.label === null ? '' : iconLabel(entity.entity.name);
+            return entity.label === null ? '' : iconLabel(entity.prototype);
         };
         return { titleOf, detailOf, nameOf: (entity: EditorEntity) => [titleOf(entity), detailOf(entity)].filter(Boolean).join(', ') };
     }, [iconLabel, itemLabel, recipeLabel]);

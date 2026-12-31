@@ -13,6 +13,7 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
+import { useBuildFacts } from './model/facts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -62,6 +63,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const read = useLastRead(layout.read);
     const { machines, inserters, belts, chests, drills } = rows;
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
+    const facts = useBuildFacts(build, read);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
@@ -144,10 +146,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [edit]);
     const tool = held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, build, read, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, build, read, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

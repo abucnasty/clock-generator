@@ -1,6 +1,6 @@
-import { setEntityAdditions, setValues, type EntityAdditionPatch, type LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { EditorEntity, SettingsKind } from './entities';
+import { entitiesIn } from './statements';
 
 /**
  * The values that the clock generator calculates and a user can set in their place. An answer to a question of the import is
@@ -21,22 +21,15 @@ const OVERRIDES: Readonly<Partial<Record<SettingsKind, readonly OverrideInfo[]>>
     chest: [PRODUCTIVITY, SPEED],
 };
 
-const isInBlueprint = (name: OverrideName) => name === 'override_stack_size';
-
 /** The value that the user set, `undefined` where the calculated one counts */
-export function overrideValueOf(build: LayoutBuild, { entity_number, entity }: EditorEntity, name: OverrideName): unknown {
-    if (name === 'override_stack_size') return entity.override_stack_size;
-    return build.additions?.entities?.[entity_number]?.[name];
-}
+export const overrideValueOf = ({ stated }: EditorEntity, name: OverrideName): unknown => (stated as Partial<Record<OverrideName, unknown>>)[name];
 
 /** What the user set in place of a calculated value, in the order of the fields */
-export function overridesOf(build: LayoutBuild, entity: EditorEntity): readonly OverrideInfo[] {
-    return (OVERRIDES[entity.kind] ?? []).filter(({ name }) => overrideValueOf(build, entity, name) !== undefined);
-}
+export const overridesOf = (entity: EditorEntity): readonly OverrideInfo[] => (OVERRIDES[entity.kind] ?? []).filter(({ name }) => overrideValueOf(entity, name) !== undefined);
 
 /** The build with the calculated values of some entities in place of those that the user set */
 export function withoutOverrides(build: LayoutBuild, entities: readonly EditorEntity[]): LayoutBuild {
-    const changed = new Map(entities.map(entity => [entity.entity_number, new Set<string>(overridesOf(build, entity).map(({ name }) => name))]));
+    const changed = new Map(entities.map(entity => [entity.entity_number, new Set<string>(overridesOf(entity).map(({ name }) => name))]));
     const additions = Object.entries(build.additions?.entities ?? {}).flatMap(([entity_number, own]) => {
         const set = changed.get(Number(entity_number));
         if (set === undefined) return [[entity_number, own]];
@@ -45,18 +38,13 @@ export function withoutOverrides(build: LayoutBuild, entities: readonly EditorEn
     });
     return { ...build,
         additions: { ...build.additions, entities: Object.fromEntries(additions) as Record<string, unknown> },
-        blueprint: { ...build.blueprint, entities: (build.blueprint.entities as { entity_number: number; override_stack_size?: number }[]).map(raw => {
+        blueprint: { ...build.blueprint, entities: entitiesIn(build).map(raw => {
             if (raw.override_stack_size === undefined || !changed.has(raw.entity_number)) return raw;
             const { override_stack_size: _set, ...rest } = raw;
             void _set;
             return rest;
         }) },
     } as LayoutBuild;
-}
-
-/** Sets a value in place of the calculated one; `undefined` takes the calculated one again */
-export function overrideEdit(entity_number: number, name: OverrideName, value: unknown): LayoutEdit {
-    return isInBlueprint(name) ? setValues([entity_number], { [name]: value } as Parameters<typeof setValues>[1]) : setEntityAdditions([entity_number], { [name]: value } as EntityAdditionPatch);
 }
 
 /** The element of an override's field, which the count of overrides leads to */

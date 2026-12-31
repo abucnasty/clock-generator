@@ -45,7 +45,7 @@ function DrillRouteNote({ id }: { id: number }) {
 
 function DrillLead({ drill }: { drill: Drill }) {
     const { iconLabel } = useGameNames();
-    return <><EntityTile entity={drill} /><span>{iconLabel(drill.entity.name)}</span></>;
+    return <><EntityTile entity={drill} /><span>{iconLabel(drill.prototype)}</span></>;
 }
 
 const lead = { header: 'Drill', cell: (drill: Drill) => <DrillLead drill={drill} /> };

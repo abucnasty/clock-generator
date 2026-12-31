@@ -13,7 +13,7 @@ import { editorEntitiesOf } from '../model/entities';
 import { GROUP_TOOLS } from './groupTool';
 import { PALETTE } from './palette';
 
-const { build: cableBuild, edit_data } = cableLayout(engine);
+const { build: cableBuild, inputs, edit_data } = cableLayout(engine);
 const NAMES: Record<string, string> = data.names.item;
 
 /** The import reads these too, but the game has no item for them, so nobody can build them */
@@ -29,10 +29,10 @@ it('offers every entity that the import reads, but for the beacon and what the g
 });
 
 /** An editor and its picture without a page: the build, the selection and what a tool draws */
-function bench(build = emptyLayoutForm(cableBuild().research)._layout!.build) {
+function bench(build = emptyLayoutForm(inputs.research)._layout!.build) {
     let selection: ReadonlySet<string> = new Set();
     const rows = { machines: [], inserters: [], belts: [], chests: [] };
-    const sceneNow = () => entitySceneOf({ entities: editorEntitiesOf(build, rows).map(({ entity }) => entity) });
+    const sceneNow = () => entitySceneOf({ entities: editorEntitiesOf(build, rows).map(({ placed }) => placed) });
     const drawn: { items: SceneItem[]; by: { x: number; y: number } }[] = [];
     const said: string[] = [];
     const undone: (typeof build)[] = [], redone: (typeof build)[] = [];
@@ -59,7 +59,7 @@ function bench(build = emptyLayoutForm(cableBuild().research)._layout!.build) {
     return {
         editor, said, drawn,
         select: (numbers: number[]) => editor.select(numbers),
-        placed: () => editorEntitiesOf(build, rows).map(({ entity }) => entity),
+        placed: () => editorEntitiesOf(build, rows).map(({ placed }) => placed),
         take(tool: EditorTool) {
             const held = tool.start(() => editor);
             const session = held.tool.start(picture);

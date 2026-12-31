@@ -66,7 +66,7 @@ function InserterDetails({ entity: { row } }: { entity: Inserter }) {
 function InserterLead({ inserter }: { inserter: Inserter }) {
     const { itemLabel } = useGameNames();
     const { refused_inserter_ids } = useConfigurationState();
-    const labels = inserterTimingLabels({ prototype: inserter.entity.name, quality: inserter.entity.quality ?? 'normal' }, itemLabel);
+    const labels = inserterTimingLabels({ prototype: inserter.prototype, quality: inserter.quality ?? 'normal' }, itemLabel);
     return <><EntityTile entity={inserter} /><span>{labels.type}
         {inserter.row !== null && refused_inserter_ids.has(inserter.row.id) && <Box component="span" sx={{ display: 'block', fontSize: 13, color: 'error.main' }}>Refused by the last check</Box>}
     </span></>;
