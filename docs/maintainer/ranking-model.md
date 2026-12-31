@@ -188,11 +188,11 @@ Any price change requires a new minor version.
 | Part | Units | Frozen price (ns) | Other reading (ns) | Status | What it covers and conditions |
 | --- | --- | ---: | ---: | --- | --- |
 | Input wakeup (inserter filling a machine) | per minute (/ 3,600) | 85 | — | Reference | Inserter plus machine entity time, not whole update. Reference from a 77 to 95 ns measured span (not a confidence interval). Confirmed near the original save size; rises with larger saves. |
-| Output wakeup, assembling machine 3 | per minute (/ 3,600) | 308 | — | Measured | Inserter plus machine entity time. Measured on 37,120 outputs that took items on assembling machine 3. Prism applies this price to every counted wakeup from that machine, including ghost wakeups. |
-| Output wakeup, other assembling machine | per minute (/ 3,600) | 308 | — | Borrowed | Borrows the assembling machine 3 price. Marked as borrowed. Applied to every counted wakeup from that machine, including ghost wakeups. |
-| Output wakeup, foundry | per minute (/ 3,600) | 296 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on foundry. Applied to every counted wakeup from that machine, including ghost wakeups. |
-| Output wakeup, electromagnetic plant | per minute (/ 3,600) | 241 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on electromagnetic plant. Applied to every counted wakeup from that machine, including ghost wakeups. |
-| Output wakeup, any other machine | per minute (/ 3,600) | 308 | 140 | Borrowed | Borrows 308 ns so unmeasured machines are not treated as free. Marked as borrowed. Applied to every counted wakeup from that machine, including ghost wakeups. The 140 ns reading is derived (inferred from one cryogenic-plant battery group, about 139 ns). |
+| Output wakeup, assembling machine 3 | per minute (/ 3,600) | 308 | — | Measured | Inserter plus machine entity time. Measured on 37,120 outputs that took items on assembling machine 3. Prism applies this price to every counted output wakeup from that machine source, including ghost wakeups. |
+| Output wakeup, other assembling machine | per minute (/ 3,600) | 308 | — | Borrowed | Borrows the assembling machine 3 price. Marked as borrowed. Applied to every counted output wakeup from that machine source, including ghost wakeups. |
+| Output wakeup, foundry | per minute (/ 3,600) | 296 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on foundry. Applied to every counted output wakeup from that machine source, including ghost wakeups. |
+| Output wakeup, electromagnetic plant | per minute (/ 3,600) | 241 | — | Measured | Inserter plus machine entity time. Measured on 38,400 outputs that took items on electromagnetic plant. Applied to every counted output wakeup from that machine source, including ghost wakeups. |
+| Output wakeup, any other machine | per minute (/ 3,600) | 308 | 140 | Borrowed | Borrows 308 ns so unmeasured machines are not treated as free. Marked as borrowed. Applied to every counted output wakeup from that machine source, including ghost wakeups. The 140 ns reading is derived (inferred from one cryogenic-plant battery group, about 139 ns). |
 | Extra pickup at a machine or chest | per minute (/ 3,600) | 68 | 155 | Derived | Counts grabs beyond the first in a completed swing (not at a belt pickup). Residual: 376 ns whole-update wakeup with extra pickup minus 308 ns entity-time wakeup (mixes boundaries). The 155 ns reading comes from a two-term fit (335 + 155 ns; 394 + 117 ns also fits). Assumes the price holds away from assembling machine 3. |
 | Switch of an inserter (opening or closing) | per minute (/ 3,600) | 19.7 | — | Measured | Control behaviour time only (whole-update attribution roughly 15 to 25 ns). Counts real switches made by the inserter in the run, not changes of a shared signal. One wraparound enable window opens and closes once. |
 | Switch-on that finds the inserter at rest | per minute (/ 3,600) | 108.4 | — | Measured | Whole-update difference (two measured components: 73.0 ns inserter and 34.5 ns control) for openings at rest versus returning (boundary at third tick after drop). Added once on top of the switch price. |
@@ -204,10 +204,13 @@ Any price change requires a new minor version.
 
 - **Machine wakeups and ghost wakeups:** an alarm is the notification a machine sends.
   A wakeup is one time an alarm reaches an inserter in sleep.
-  The `308 ns`, `296 ns`, and `241 ns` prices were measured on wakeups that took items.
-  Prism 1.0 applies them to every counted machine wakeup at that source or sink without a pickup filter.
-  That includes ghost wakeups, where an alarm reaches a switched-off inserter that takes nothing.
-  For example, `720` ghost wakeups per minute at assembling machine 3 add `61.6 ns/tick` (`720 * 308 / 3600`).
+  Prism 1.0 prices every counted machine wakeup without a pickup filter, including ghost wakeups (where an alarm reaches a switched-off inserter that takes nothing).
+  The sink or source decides the price:
+  - Every counted **input wakeup at a machine sink** uses `85 ns`.
+    For example, `720` ghost input wakeups per minute at a machine sink add `17.0 ns/tick` (`720 * 85 / 3600`).
+  - Every counted **output wakeup at a machine source** uses the machine's output price (`308 ns`, `296 ns`, or `241 ns`).
+    Those prices were measured on wakeups that took items, but Prism 1.0 applies them to every counted output wakeup at that machine source.
+    For example, `720` ghost output wakeups per minute at an assembling machine 3 source add `61.6 ns/tick` (`720 * 308 / 3600`).
 - **Real switches:** count each transition between disabled and enabled that the inserter actually made in the counted run.
   Do not count signal changes on a shared wire that did not switch the inserter.
 - **Primary blueprint choice:** for a subtick clock listing, `prismCountsOf` reads `result.blueprint`.
