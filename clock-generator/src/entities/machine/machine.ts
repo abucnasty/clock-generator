@@ -14,7 +14,7 @@ import { CraftingMachinePrototype, EnrichedIngredient, FactorioDataService, Ingr
 import { BonusProductivityRate, CraftingRate, InsertionDuration, FuelConsumption } from "./traits";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
-import { Percentage } from "../../data-types";
+import { productivityFactorOf } from "../../data-types/productivity-percent";
 import { MachineInputs } from "./input/machine-inputs";
 import { MachineInput } from "./input/machine-input";
 import { default_logger, Logger } from "../../common/logger";
@@ -187,7 +187,7 @@ function createMachine(
     const insertion_duration_window_cycle = InsertionDuration.create(machine_output.production_rate,
         ingredientsStopAt(recipe_selection, recipe, overload_multiplier, metadata.places_results === true));
 
-    const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(metadata.productivity));
+    const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, metadata.productivity);
     // last, as the burner's fuel was before the traits: an unsupported fuel is refused after every other check above
     const energy = machineEnergy(prototype, metadata, recipe.energy_required);
     return new Machine(
@@ -267,7 +267,7 @@ export function machineCraftingRate(recipe: RecipeMetadata, crafting_speed: numb
 export function amountPerCraftOf(result: Ingredient<string | ItemRef>, productivity: number): Fraction {
     const ignored_by_productivity = amountIgnoredByProductivity(result);
     return fraction(expectedAmount(result) - ignored_by_productivity)
-        .multiply(fraction(1).add(fraction(productivity).divide(100)))
+        .multiply(productivityFactorOf(productivity))
         .add(fraction(ignored_by_productivity));
 }
 

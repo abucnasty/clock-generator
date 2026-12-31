@@ -1,4 +1,5 @@
 import { FactorioDataService } from "../data/factorio-data-service";
+import { productivityRatioOf } from "../data-types/productivity-percent";
 import { STATUS_FULL_OUTPUT, STATUS_WORKING, trueStartsOfDump } from "../crafting/rule-calls/true-starts";
 import { TrueStartMethodInput } from "../crafting/rule-calls/true-start-standing";
 import { FactorioMachineState } from "../state/factorio-state-names";
@@ -41,7 +42,7 @@ export function trueStartsOfRecordedMachine(
     }
     const method: TrueStartMethodInput = {
         machine_name: machine.name, recipe: machine.recipe,
-        delta: recorded.crafting_speed / (60 * energy), productivity_bonus: (recorded.productivity ?? 0) / 100,
+        delta: recorded.crafting_speed / (60 * energy), productivity_bonus: productivityRatioOf(recorded.productivity ?? 0),
     };
     const status = expandChangeList(machine.samples.status, n, "")
         .map(it => it === FactorioMachineState.WORKING ? STATUS_WORKING : it === "full_output" ? STATUS_FULL_OUTPUT : 0);

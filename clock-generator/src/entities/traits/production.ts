@@ -1,7 +1,6 @@
 import { type ItemRef } from "../../data/item-ref";
 import { MiningDrillConfig, MachineConfiguration } from "../../config";
 import { MiningDrillSpec, Resource } from "../../data";
-import { Percentage } from "../../data-types";
 import { drillMiningSpeed } from "../drill/mining-drill";
 import { MachineInput } from "../machine/input/machine-input";
 import { ProductionRate } from "../machine/output/production-rate";
@@ -52,7 +51,7 @@ export function machineProduction(
     main_rate: ProductionRate,
     ingredients_stop_at: number,
 ): ProductionTrait {
-    const bonus = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(config.productivity));
+    const bonus = BonusProductivityRate.fromCraftingRate(crafting_rate, config.productivity);
     return {
         kind: "recipe",
         recipe_or_resource: recipe.name,
