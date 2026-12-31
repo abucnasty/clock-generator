@@ -10,7 +10,6 @@ import { StatedItemSchema } from "../record/stated";
 
 export const INSERTER = recordKind({
     kind: "inserter",
-    types: ["inserter"],
     blueprint: {
         use_filters: value(z.boolean()),
         /** Kept also where `use_filters` is off */

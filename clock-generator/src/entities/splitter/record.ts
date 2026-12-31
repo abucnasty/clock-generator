@@ -9,7 +9,6 @@ const PRIORITY = value(z.enum(["left", "right", "none"]));
 
 export const SPLITTER = recordKind({
     kind: "splitter",
-    types: ["splitter"],
     blueprint: { input_priority: PRIORITY, output_priority: PRIORITY, filter: object({}, FILTER) },
     circuit_set: {
         schema: strictObject({ filter: z.literal(true), input_priority: z.literal(true).optional(), output_priority: z.literal(true).optional() }),
