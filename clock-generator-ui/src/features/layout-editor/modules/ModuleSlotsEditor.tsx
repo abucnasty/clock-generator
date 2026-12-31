@@ -31,6 +31,7 @@ const REASON_TEXT: Readonly<Record<UnusualRequestReason, string>> = {
     'no-slot': 'Request names no slot.',
     'not-a-module': 'Item is not a module.',
     'extra-keys': 'Contains extra blueprint keys.',
+    'slots-full': 'All module slots are already full.',
 };
 
 function describeRequest(req: UnusualModuleRequest): string {
@@ -137,10 +138,10 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
         [build, entity.entity_number, edit_data, known_modules],
     );
     if (info === null) return null;
-    const { slot_count, allowed_modules, slots, extra_slots, unusual_requests } = info;
-    if (slot_count === 0 && extra_slots.length === 0 && unusual_requests.length === 0) return null;
+    const { slot_count, allowed_modules, has_raw_blueprint_items, slots, extra_slots, unusual_requests } = info;
+    if (slot_count === 0 && extra_slots.length === 0 && unusual_requests.length === 0 && !has_raw_blueprint_items) return null;
 
-    const disabled = view === 'diagram' || edit_data === null;
+    const disabled = view === 'diagram' || edit_data === null || has_raw_blueprint_items;
     const has_picker = slot_count > 1 && allowed_modules.length > 0;
 
     return <Box component="section" aria-label={heading} data-module-slots="" sx={{ display: 'grid', gap: 1 }}>
@@ -163,6 +164,12 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                 </Button>
             )}
         </Box>
+
+        {has_raw_blueprint_items && (
+            <Typography data-raw-blueprint-items="" variant="caption" sx={{ color: 'warning.main' }}>
+                This entity has unread item requests in the blueprint. Edit its modules in Factorio so those requests are not lost.
+            </Typography>
+        )}
 
         {slots.length > 0 && (
             <Box sx={{ display: 'grid', gap: 0.75 }}>
@@ -225,7 +232,9 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                                     <Typography variant="caption" color="textSecondary" component="div">
                                         {req.reasons.map(reason => REASON_TEXT[reason]).join(' ')}
                                         {' '}
-                                        {req.counted ? 'Counted as requested module.' : 'Not counted.'}
+                                        {req.counted
+                                            ? (req.counted_count < req.count ? `${req.counted_count} of ${req.count} counted as requested module.` : 'Counted as requested module.')
+                                            : 'Not counted.'}
                                     </Typography>
                                 </Box>
                             </Box>

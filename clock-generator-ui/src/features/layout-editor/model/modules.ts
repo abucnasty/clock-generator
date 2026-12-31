@@ -28,9 +28,10 @@ interface RawItemRequest {
     blueprint_rest?: Record<string, unknown>;
 }
 
-type RecordWithItems = StatedRecord & {
+type RecordWithItems = Omit<StatedRecord, 'modules'> & {
     modules?: readonly (RawStoredModule | null)[];
     item_requests?: readonly RawItemRequest[];
+    blueprint_rest?: Readonly<Record<string, unknown>>;
 };
 
 export type UnusualRequestReason =
@@ -41,7 +42,8 @@ export type UnusualRequestReason =
     | 'slot-beyond-limit'
     | 'no-slot'
     | 'not-a-module'
-    | 'extra-keys';
+    | 'extra-keys'
+    | 'slots-full';
 
 export interface UnusualModuleRequest {
     /** Index inside `record.item_requests` (passed to `removeEntityItemRequest`). */
@@ -55,8 +57,10 @@ export interface UnusualModuleRequest {
     item: ItemRef | null;
     /** True when the item name is a module in the game data. */
     is_module: boolean;
-    /** True when `speeds.ts` counts this request as module(s) for this entity. */
+    /** True when `decode.ts` + `speeds.ts` count at least one copy of this request. */
     counted: boolean;
+    /** Exact number of copies from this request that fit within `slot_count`. */
+    counted_count: number;
     reasons: readonly UnusualRequestReason[];
 }
 
@@ -84,6 +88,8 @@ export interface EntityModulesInfo {
     slot_count: number;
     /** Allowed module prototype names from game data. */
     allowed_modules: readonly string[];
+    /** True when `blueprint_rest.items` holds malformed/unread item requests that must not be overwritten. */
+    has_raw_blueprint_items: boolean;
     /** One entry per valid slot `0 .. slot_count - 1`. */
     slots: readonly EntityModuleSlot[];
     /** Any stored non-null entries at `slot >= slot_count` so they are never hidden or dropped. */
@@ -128,6 +134,7 @@ export function entityModulesOf(
     const module_inventory = proto?.module_inventory;
     const all_modules = known_modules ?? knownModulesOf(edit_data);
     const is_silo = record.prototype === 'rocket-silo';
+    const has_raw_blueprint_items = record.blueprint_rest !== undefined && Object.hasOwn(record.blueprint_rest, 'items');
 
     const stored = record.modules ?? [];
     const makeSlot = (slot: number, out_of_range: boolean): EntityModuleSlot => {
@@ -160,6 +167,35 @@ export function entityModulesOf(
     }
 
     const raw_requests = record.item_requests ?? [];
+
+    // Mirror decode.ts:90-101 sort order and speeds.ts:modulesOf capacity cap so counted status always agrees with the read.
+    const queue: { source: 'slot' | 'request'; index: number; inventory: number; stack: number; name: string; count: number; is_module: boolean }[] = [];
+    if (module_inventory !== undefined) {
+        stored.forEach((entry, slot) => {
+            if (entry === null || entry === undefined) return;
+            const is_module = all_modules.size > 0 ? all_modules.has(entry.name) : allowed_set.has(entry.name);
+            queue.push({ source: 'slot', index: slot, inventory: module_inventory, stack: slot, name: entry.name, count: 1, is_module });
+        });
+    }
+    raw_requests.forEach((req, index) => {
+        if (req.slot === undefined || req.inventory === undefined) return;
+        const is_module = all_modules.size > 0 ? all_modules.has(req.item.name) : allowed_set.has(req.item.name);
+        const raw_count = req.count ?? 1;
+        const count = Number.isInteger(raw_count) && raw_count > 0 ? raw_count : 1;
+        queue.push({ source: 'request', index, inventory: req.inventory, stack: req.slot, name: req.item.name, count, is_module });
+    });
+    queue.sort((a, b) => (a.inventory - b.inventory) || (a.stack - b.stack) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    let remaining_slots = slot_count;
+    const counted_by_request = new Map<number, number>();
+    for (const entry of queue) {
+        if (!is_silo && (module_inventory === undefined || entry.inventory !== module_inventory)) continue;
+        if (!entry.is_module) continue;
+        if (remaining_slots <= 0) continue;
+        const used = Math.min(remaining_slots, entry.count);
+        remaining_slots -= used;
+        if (entry.source === 'request') counted_by_request.set(entry.index, used);
+    }
+
     const unusual_requests: UnusualModuleRequest[] = [];
     const slot_requests = new Map<number, UnusualModuleRequest[]>();
 
@@ -169,8 +205,9 @@ export function entityModulesOf(
         const count = req.count ?? 1;
         const is_module = all_modules.size > 0 ? all_modules.has(name) : allowed_set.has(name);
         const wrong_inv = module_inventory !== undefined && req.inventory !== module_inventory;
-        // On a rocket silo, speeds.ts reads module requests from any inventory (`inventory === null`).
-        const counted = is_module && (is_silo || !wrong_inv);
+        const has_slot = req.slot !== undefined && req.inventory !== undefined;
+        const counted_count = has_slot ? (counted_by_request.get(index) ?? 0) : 0;
+        const counted = counted_count > 0;
 
         // Non-module items in another inventory (e.g. fuel in inventory 1) are not module requests.
         if (!is_module && wrong_inv) return;
@@ -178,16 +215,17 @@ export function entityModulesOf(
         const reasons: UnusualRequestReason[] = [];
         if (wrong_inv && req.inventory !== undefined) reasons.push('wrong-inventory');
         if (!is_module) reasons.push('not-a-module');
-        if (req.slot === undefined) {
+        if (!has_slot) {
             reasons.push('no-slot');
-        } else if (req.slot < 0 || req.slot >= slot_count) {
+        } else if (req.slot! < 0 || req.slot! >= slot_count) {
             reasons.push('slot-beyond-limit');
-        } else if (!wrong_inv && stored[req.slot] !== null && stored[req.slot] !== undefined) {
+        } else if (!wrong_inv && stored[req.slot!] !== null && stored[req.slot!] !== undefined) {
             reasons.push('duplicate-slot');
         }
         if (count > 1) reasons.push('count-above-one');
         else if (!Number.isInteger(count) || count <= 0) reasons.push('count-invalid');
         if (req.blueprint_rest !== undefined) reasons.push('extra-keys');
+        if (has_slot && is_module && (is_silo || !wrong_inv) && counted_count === 0) reasons.push('slots-full');
 
         const parsed: UnusualModuleRequest = {
             index,
@@ -199,6 +237,7 @@ export function entityModulesOf(
             item: isItemQuality(quality) ? (decodedItemRef(name, quality) ?? null) : null,
             is_module,
             counted,
+            counted_count,
             reasons,
         };
         unusual_requests.push(parsed);
@@ -217,6 +256,7 @@ export function entityModulesOf(
     return {
         slot_count,
         allowed_modules,
+        has_raw_blueprint_items,
         slots: slots_with_requests,
         extra_slots,
         unusual_requests,

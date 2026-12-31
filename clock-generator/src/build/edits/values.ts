@@ -2,7 +2,7 @@
 import type { EntityRecord } from "../../entities/record/all";
 import { kindOf } from "../../entities/record/kinds";
 import { editedBuild } from "./edited-build";
-import { heldModulesProblem } from "./modules";
+import { heldModulesProblem, moduleSlotsOfPrototype } from "./modules";
 import { fieldOf, recordsByNumber, unchanged, withRecords, withSettings, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
 import { prototypeOf } from "./standing";
@@ -120,6 +120,12 @@ function nameProblem(record: EntityRecord, name: string | undefined, data: EditD
     return problem && refused(problem, [record.entity_number]);
 }
 
+function qualityShrinksModuleRoom(record: EntityRecord, data: EditData, next_quality: string | undefined): boolean {
+    const row = prototypeOf(data, record.prototype);
+    if (row === undefined) return false;
+    return moduleSlotsOfPrototype(row, next_quality) < moduleSlotsOfPrototype(row, record.quality);
+}
+
 /** Changes settings of entities that the blueprint holds */
 export function setValues(numbers: readonly number[], values: EntityValues): LayoutEdit {
     return (build, data) => {
@@ -133,7 +139,7 @@ export function setValues(numbers: readonly number[], values: EntityValues): Lay
             const next_quality = "quality" in settings ? (settings.quality as string | undefined) : record.quality;
             const problem = isRenamed(record)
                 ? nameProblem(record, name, data, next_quality)
-                : ("quality" in settings && (next_quality === undefined || typeof next_quality === "string") && next_quality !== record.quality
+                : ("quality" in settings && (next_quality === undefined || typeof next_quality === "string") && next_quality !== record.quality && qualityShrinksModuleRoom(record, data, next_quality)
                     ? (() => {
                         const code = heldModulesProblem(record, data, record.prototype, next_quality, false);
                         return code && refused(code, [record.entity_number]);

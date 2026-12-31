@@ -105,6 +105,57 @@ describe("setModuleSlots and removeItemRequest", () => {
         expect(recordEntityOf(after, 1).modules).toEqual([{ name: "speed-module-3" }]);
     });
 
+    it("refuses lossy edits when blueprint_rest.items holds unread raw requests", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-3", 1.5, 1.5, {
+                recipe: "iron-gear-wheel",
+                items: [
+                    { id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } },
+                    { id: { name: "coal" }, items: { in_inventory: [{ inventory: 1, stack: 0.5 }] } },
+                ],
+            }),
+        ]);
+        const before_rest = (recordEntityOf(base, 1).blueprint_rest as Record<string, unknown> | undefined)?.items;
+        expect(before_rest).toBeDefined();
+
+        const slot_outcome = setModuleSlots([1], [{ slot: 1, module: SPEED_3 }])(base, EDIT_DATA);
+        expect(slot_outcome).toMatchObject({ kind: "refused", code: "wrong-value", entities: [1] });
+        expect((slot_outcome as { reason: string }).reason).toMatch(/unread item requests/i);
+        expect((recordEntityOf(base, 1).blueprint_rest as Record<string, unknown>).items).toEqual(before_rest);
+
+        const remove_outcome = removeItemRequest(1, 0)(base, EDIT_DATA);
+        expect(remove_outcome).toMatchObject({ kind: "refused", code: "wrong-value", entities: [1] });
+    });
+
+    it("allows clearing a stored module on a zero-slot prototype such as assembling-machine-1", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-1", 1.5, 1.5, {
+                items: [{ id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }],
+            }),
+        ]);
+        const cleared = edited(base, setModuleSlots([1], [{ slot: 0, module: null }]));
+        expect(recordEntityOf(cleared, 1)).not.toHaveProperty("modules");
+    });
+
+    it("allows unrelated quality changes when capacity does not shrink even with duplicate requests", () => {
+        const base = buildOf([
+            at(1, "assembling-machine-2", 1.5, 1.5, {
+                items: [
+                    { id: { name: "productivity-module" }, items: { in_inventory: [{ inventory: 4, stack: 0 }, { inventory: 4, stack: 1 }] } },
+                    { id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 1, count: 2 }] } },
+                ],
+            }),
+            at(2, "beacon", 5.5, 1.5, {
+                items: [
+                    { id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 1, stack: 0 }, { inventory: 1, stack: 1 }] } },
+                    { id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 1, stack: 1, count: 2 }] } },
+                ],
+            }),
+        ]);
+        expect(setValues([1], { quality: "rare" })(base, EDIT_DATA).kind).toBe("edited");
+        expect(setValues([2], { quality: "rare" })(base, EDIT_DATA).kind).toBe("edited");
+    });
+
     it("enforces beacon quality-scaled slot counts on setModuleSlots and quality downgrades", () => {
         const custom_data = {
             ...EDIT_DATA,

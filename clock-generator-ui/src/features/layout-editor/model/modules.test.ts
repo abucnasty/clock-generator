@@ -115,9 +115,9 @@ describe('model/modules', () => {
         };
         const info = entityModulesOf(with_reqs, 1, edit_data)!;
         expect(info.unusual_requests).toHaveLength(3);
-        expect(info.unusual_requests[0]).toMatchObject({ name: 'speed-module-2', counted: false, reasons: ['wrong-inventory'] });
-        expect(info.unusual_requests[1]).toMatchObject({ name: 'productivity-module-3', counted: true, reasons: ['duplicate-slot', 'count-above-one'] });
-        expect(info.unusual_requests[2]).toMatchObject({ name: 'efficiency-module', counted: false, reasons: ['no-slot'] });
+        expect(info.unusual_requests[0]).toMatchObject({ name: 'speed-module-2', counted: false, counted_count: 0, reasons: ['wrong-inventory'] });
+        expect(info.unusual_requests[1]).toMatchObject({ name: 'productivity-module-3', counted: true, counted_count: 2, reasons: ['duplicate-slot', 'count-above-one'] });
+        expect(info.unusual_requests[2]).toMatchObject({ name: 'efficiency-module', counted: false, counted_count: 0, reasons: ['no-slot'] });
         expect(info.slots[0].requests).toHaveLength(1);
 
         const after_remove = applyEdit(with_reqs, removeEntityItemRequest(1, 2));
@@ -139,6 +139,43 @@ describe('model/modules', () => {
         };
         const info = entityModulesOf(with_req, 1, edit_data)!;
         expect(info.unusual_requests[0]).toMatchObject({ counted: true, reasons: ['wrong-inventory'] });
+    });
+
+    it('marks discarded duplicate requests as not counted when slots are full and ignores slotless silo requests', () => {
+        const asm = makeBuild([{ name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } }]);
+        const full_asm: LayoutBuild = {
+            ...asm,
+            entities: asm.entities.map(entity => entity.entity_number === 1
+                ? {
+                    ...entity,
+                    modules: [{ name: 'productivity-module' }, { name: 'productivity-module' }],
+                    item_requests: [{ item: { name: 'speed-module-3' }, inventory: 4, slot: 1, count: 1 }],
+                }
+                : entity),
+        };
+        const asm_info = entityModulesOf(full_asm, 1, edit_data)!;
+        expect(asm_info.unusual_requests[0]).toMatchObject({ counted: false, counted_count: 0, reasons: ['duplicate-slot', 'slots-full'] });
+
+        const silo = makeBuild([{ name: 'rocket-silo', position: { x: 4.5, y: 4.5 } }]);
+        const slotless_silo: LayoutBuild = {
+            ...silo,
+            entities: silo.entities.map(entity => entity.entity_number === 1
+                ? {
+                    ...entity,
+                    item_requests: [{ item: { name: 'productivity-module-3' } }],
+                }
+                : entity),
+        };
+        const silo_info = entityModulesOf(slotless_silo, 1, edit_data)!;
+        expect(silo_info.unusual_requests[0]).toMatchObject({ counted: false, counted_count: 0, reasons: ['no-slot'] });
+
+        const raw_items_build: LayoutBuild = {
+            ...asm,
+            entities: asm.entities.map(entity => entity.entity_number === 1
+                ? { ...entity, blueprint_rest: { items: [{ id: { name: 'coal' }, items: { in_inventory: [{ inventory: 1, stack: 0.5 }] } }] } }
+                : entity),
+        };
+        expect(entityModulesOf(raw_items_build, 1, edit_data)!.has_raw_blueprint_items).toBe(true);
     });
 
     it('lists beacon prototypes from edit_data', () => {

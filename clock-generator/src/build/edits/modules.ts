@@ -64,6 +64,10 @@ function withModules(record: EntityRecord, module_inventory: number, modules: re
     return changed as EntityRecord;
 }
 
+const RAW_ITEMS_REASON = "This entity has unread item requests in the blueprint. Edit its modules in Factorio so those requests are not lost.";
+const hasRawItems = (record: EntityRecord): boolean =>
+    record.blueprint_rest !== undefined && Object.hasOwn(record.blueprint_rest, "items");
+
 /** One single-slot module change: `null` clears that slot. */
 export interface ModuleSlotChange {
     slot: number;
@@ -72,7 +76,9 @@ export interface ModuleSlotChange {
 
 /**
  * Updates only the named module slots on the given entities. Untouched slots (including unknown module names,
- * unknown qualities, and explicit `count: 1`) and all `item_requests` stay byte-for-byte unchanged.
+ * unknown qualities, and explicit `count: 1`) and all `item_requests` stay byte-for-byte unchanged. Refuses without
+ * losing data when `blueprint_rest.items` holds unread raw requests, and allows clearing stored slots even on
+ * prototypes that currently have zero module slots.
  */
 export function setModuleSlots(numbers: readonly number[], changes: readonly ModuleSlotChange[]): LayoutEdit {
     return (build, data) => {
@@ -85,32 +91,31 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
                 return refused("wrong-value", numbers);
             }
         }
+        const only_clears = changes.every(({ module }) => module === null);
         const changed = withRecords(build, numbers, record => {
             const { entity_number, prototype, kind, quality } = record;
+            if (hasRawItems(record)) return refused("wrong-value", [entity_number], { reason: RAW_ITEMS_REASON });
             const row = prototypeOf(data, prototype);
-            if (row?.module_inventory === undefined || kindOf(prototype, row.type) !== kind) return refused("no-module-room", [entity_number]);
+            if (row === undefined || kindOf(prototype, row.type) !== kind) return refused("no-module-room", [entity_number]);
+            if (!only_clears && row.module_inventory === undefined) return refused("no-module-room", [entity_number]);
             const slot_count = moduleSlotsOfPrototype(row, quality);
             const allowed = row.modules ?? [];
+            const before = (record as StoredItems).modules ?? [];
             for (const { slot, module } of changes) {
                 if (module !== null) {
                     if (slot >= slot_count) return refused("no-module-room", [entity_number]);
                     if (!allowed.includes(module.name)) return refused("module-not-allowed", [entity_number]);
-                } else if (slot >= slot_count && slot >= ((record as StoredItems).modules?.length ?? 0)) {
+                } else if (slot >= slot_count && slot >= before.length) {
                     return refused("no-module-room", [entity_number]);
                 }
             }
-            const before = (record as StoredItems).modules ?? [];
             const next: (StoredModule | null)[] = before.slice();
             for (const { slot, module } of changes) {
                 while (next.length <= slot) next.push(null);
                 next[slot] = toStoredModule(module);
             }
             const held = trimTrailingNulls(next);
-            const { items: _items, ...updated } = withSettings(record, {
-                items: undefined,
-                modules: held.length === 0 ? undefined : held,
-            }) as EntityRecord & { items?: unknown };
-            return updated as EntityRecord;
+            return withSettings(record, { modules: held.length === 0 ? undefined : held });
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
     };
@@ -123,14 +128,11 @@ export function removeItemRequest(entity_number: number, index: number): LayoutE
         if (missing !== undefined) return missing;
         if (!Number.isSafeInteger(index) || index < 0) return refused("wrong-value", [entity_number]);
         const changed = withRecords(build, [entity_number], record => {
+            if (hasRawItems(record)) return refused("wrong-value", [entity_number], { reason: RAW_ITEMS_REASON });
             const existing = (record as StoredItems).item_requests ?? [];
             if (index >= existing.length) return refused("wrong-value", [entity_number]);
             const remaining = existing.filter((_, i) => i !== index);
-            const { items: _items, ...updated } = withSettings(record, {
-                items: undefined,
-                item_requests: remaining.length === 0 ? undefined : remaining,
-            }) as EntityRecord & { items?: unknown };
-            return updated as EntityRecord;
+            return withSettings(record, { item_requests: remaining.length === 0 ? undefined : remaining });
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
     };
