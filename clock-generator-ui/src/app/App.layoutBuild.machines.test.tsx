@@ -376,6 +376,25 @@ it('shows mixed-quality modules and beacons apart in Effects and names where a p
     const prod_eq = settingsEl().querySelector('[data-effects-productivity]')!;
     expect(prod_eq.textContent).toContain('330%');
     expect(prod_eq.textContent).toContain('Capped at 300%');
+
+    // Stating speed and productivity overrides must leave Effects parts and General Reset showing the calculated values
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await act(async () => { fireEvent.change(inSettings().getByLabelText('Crafting speed'), { target: { value: '9.5' } }); });
+    await act(async () => { fireEvent.change(inSettings().getByLabelText('Productivity (%)'), { target: { value: '120' } }); });
+    await waitFor(() => {
+        expect(within(document.getElementById('layout-override-crafting_speed')!).getByRole('button', { name: /Reset to 14\.66×/ })).toBeTruthy();
+        expect(within(document.getElementById('layout-override-productivity')!).getByRole('button', { name: /Reset to 300%/ })).toBeTruthy();
+    }, SLOW);
+
+    await click(inSettings().getByRole('tab', { name: 'Effects' }));
+    const calculated_box = await waitFor(() => inSettings().getByRole('region', { name: 'Calculated before overrides' }), SLOW);
+    expect(calculated_box.textContent).toContain('14.66×');
+    expect(calculated_box.textContent).toContain('Override: 9.5×');
+    expect(calculated_box.textContent).toContain('300%');
+    expect(calculated_box.textContent).toContain('Override: 120%');
+    expect(settingsEl().querySelector('[data-effects-speed]')!.textContent).toContain('= 14.66×');
+    expect(settingsEl().querySelector('[data-effects-productivity]')!.textContent).toContain('Capped at 300%');
+    expect(inSettings().getByRole('region', { name: 'From beacons' }).textContent).toContain('+548% speed');
 });
 
 it('clears a stale reveal request when a question is answered before the next read arrives so links to issues still focus', async () => {
@@ -620,7 +639,8 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
     expect(document.getElementById('layout-override-energy_consumption_bonus')).toBeNull();
     expect(inSettings().queryByRole('button', { name: /override/i })).toBeNull();
 
-    // Register rows (number tile and expanded row) must not carry an active override mark while electric
+    // Register rows (number tile and expanded row) must not carry an active override mark while electric,
+    // and #layout-issues lists both stated fuel and stated energy consumption bonus as unused
     await click(inSettings().getByRole('button', { name: 'Back' }));
     const register_rows = registerRows(/^Machine 1/);
     expect(register_rows.length).toBeGreaterThanOrEqual(1);
@@ -628,6 +648,11 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
         expect(row.querySelector('[data-override-mark]')).toBeNull();
         expect(row.getAttribute('aria-label')).not.toContain('override');
     }
+    await waitFor(() => {
+        const issues_text = document.getElementById('layout-issues')?.textContent ?? '';
+        expect(issues_text).toContain('stated fuel is not used by this build');
+        expect(issues_text).toContain('stated energy consumption bonus is not used by this build');
+    }, SLOW);
 
     // One Undo step returns to biochamber with both fuel and active energy override intact
     await click(inEditor().getByRole('button', { name: 'Undo' }));
@@ -642,6 +667,12 @@ it('keeps stated fuel and energy override saved as unused when switching a burne
     await click(within(energy_card).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(settingsEl().querySelector('[data-stated-electric-energy]')).toBeNull(), SLOW);
     expect(settingsEl().querySelector('[data-stated-electric-fuel]')).not.toBeNull();
+    await click(inSettings().getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+        const issues_text = document.getElementById('layout-issues')?.textContent ?? '';
+        expect(issues_text).toContain('stated fuel is not used by this build');
+        expect(issues_text).not.toContain('stated energy consumption bonus is not used by this build');
+    }, SLOW);
 });
 
 it('clears the explicit recipe when switching an assembler to a furnace so furnace inference works, persists on reload, and restores in one Undo', async () => {
