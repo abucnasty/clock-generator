@@ -1,6 +1,7 @@
 import { type ItemRef } from "../../data/item-ref";
 import { Ingredient } from "../../data";
 import type Fraction from "../../data-types/fraction";
+import { ProductivityPercent } from "../../data-types/productivity-percent";
 import { amountPerCraftOf, byProductOf, mainProductOf } from "../machine/machine";
 import { ProductionRate } from "../machine/output/production-rate";
 import { amountIgnoredByProductivity, isStochastic, RecipeMetadata, yieldOf } from "../machine/recipe";
@@ -55,7 +56,7 @@ function resultOf(result: Ingredient<ItemRef>, main: boolean, per_craft: Fractio
 }
 
 /** What a machine's craft yields, each result as the machine makes it (machine.ts: the main product, then the by-products) */
-export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: number): YieldTrait {
+export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: ProductivityPercent): YieldTrait {
     const byproducts = recipe.output.type === "fluid" ? recipe.outputs : recipe.outputs.slice(1);
     return {
         results: [recipe.output, ...byproducts].map((result, index) => {
@@ -70,7 +71,7 @@ export function machineYield(recipe: RecipeMetadata, crafting_rate: CraftingRate
 }
 
 /** What a drill mines: one item a craft, productivity on top (mining-drill.ts) */
-export function drillYield(item: ItemRef, crafting_rate: CraftingRate, productivity: number): YieldTrait {
+export function drillYield(item: ItemRef, crafting_rate: CraftingRate, productivity: ProductivityPercent): YieldTrait {
     const result: Ingredient<ItemRef> = { type: "item", name: item, amount: crafting_rate.amount_per_craft };
     const amount_per_craft = amountPerCraftOf(result, productivity);
     const rate = ProductionRate.fromCraftingRate(item, crafting_rate, amount_per_craft);

@@ -30,6 +30,7 @@ function expand(changes, n, map = x => x, initial = "") {
 
 const { FactorioDataService } = dist("data/factorio-data-service.js");
 const { trueStartsOfDump } = dist("crafting/rule-calls/true-starts.js");
+const { ProductivityPercent } = dist("data-types/productivity-percent.js");
 const rows = [];
 for (const file of process.argv.slice(2)) {
     const r = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -37,7 +38,7 @@ for (const file of process.argv.slice(2)) {
     for (const m of r.machines) {
         const c = r.config.machines.find(x => x.id === m.id);
         const recipe = FactorioDataService.findRecipeOrThrow(m.recipe);
-        const delta = c.crafting_speed / (60 * recipe.energy_required), pb = (c.productivity ?? 0) / 100;
+        const delta = c.crafting_speed / (60 * recipe.energy_required), pb = ProductivityPercent.of(c.productivity ?? 0).ratio;
         const fluids = recipe.ingredients.filter(it => it.type === "fluid").map(it => it.name);
         const status = expand(m.samples.status, n, s => CODES[s] ?? 999, 0);
         const method = trueStartsOfDump(status, m.samples.products_finished, delta, pb, n).start;

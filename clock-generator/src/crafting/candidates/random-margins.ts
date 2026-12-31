@@ -237,7 +237,7 @@ const MAX_COVER_TICKS = 216_000;
 
 /** The rolls of results a craft makes: one, and one more for each productivity bar paid out */
 export function rollsPerCraft(machine: Machine): number {
-    return 1 + machine.metadata.productivity / 100;
+    return 1 + machine.bonus_productivity_rate.bonus_per_craft;
 }
 
 /**
