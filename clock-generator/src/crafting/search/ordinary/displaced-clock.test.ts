@@ -4,7 +4,7 @@ import type { PrescreenedTightening } from "../../generate/tighten-selected-task
 import type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { byRank } from "../rank";
 import { DISPLACED_CLOCK_MAKER, PRE_TIGHTEN_MAKER } from "./displaced-clock";
-import { advance, open, type Request, type Row, type Run, type State } from "./planner";
+import { advance, open, ORDINARY_MODEL_VERSION, type Request, type Row, type Run, type State } from "./planner";
 import { CHECK_SELECTED_MAKER, followChange } from "./selected-check";
 
 const COMPOSITION = "per-branch";
@@ -12,7 +12,7 @@ const TIGHTEN = "tighten-selected";
 const STEP = DISPLACED_CLOCK_MAKER;
 const NEIGHBOURS = "neighbour-clocks";
 const task = (id: string, more = {}) => ({ id, label: id, only_when_needed: false, ...more });
-const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d", original: {}, effective: {}, options: {},
+const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: ORDINARY_MODEL_VERSION, data: "d", original: {}, effective: {}, options: {},
     tasks: [task(COMPOSITION, { coordinated_sources: true })], cycle: 120, deeper: false, exhaustive: false };
 const row = (id: string, wake_ups: number, more: Partial<Row> = {}): Row => ({
     id, label: id, origin: id, lineage: [], verdict: "stable", assessment: { holds: true },
