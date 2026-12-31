@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { sameItem } from 'clock-generator/light';
 import { HelpButton } from '@/controls/HelpButton';
@@ -15,7 +15,9 @@ import { isFluidSetpoint } from '@/utils/fluids';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
 import { highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
+import { useBuildEditor } from './editorPart';
 import { wholeCopiesHint } from './model/buildState';
+import { copiesCountHint } from './sections/sectionState';
 import { useTypedStep } from './useTypedStep';
 
 /** The setpoint of the build above the register, with the research beside the copies */
@@ -23,8 +25,11 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
     const { config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, setpoint_reason } = useConfigurationState();
     const { updateSetpoint } = useConfigurationActions();
     const { names } = useGameNames();
+    const { facts } = useBuildEditor();
     const rate_step = useTypedStep('rate'), copies_step = useTypedStep('copies');
     const { item, items_per_second, copies } = config.setpoint;
+    const copies_note = copiesCountHint(facts, copies);
+    const copies_note_id = useId();
     const counts = countsOf(config.setpoint);
     const fluid = isFluidSetpoint(config.setpoint);
     const made = counts === 'made';
@@ -56,8 +61,10 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
         </>}
         <Box onBlur={copies_step.endStep} sx={{ gridColumn: 'span 2', minWidth: 0 }}>
             <NumberField id={ELEMENT_IDS.targetCopies} label="Copies" size="small" required min={0} step={1} value={copies} preserve_input_on_blur
+                described_by={copies_note !== null ? copies_note_id : undefined}
                 problem={wholeCopiesHint(copies) ?? copiesProblem(copies)} onValueChange={value => updateSetpoint('copies', value ?? 0, copies_step.joins)} sx={{ minWidth: 0 }} />
         </Box>
         <Box sx={{ gridColumn: 'span 3', minWidth: 0 }}>{research}</Box>
+        {copies_note !== null && <Typography id={copies_note_id} variant="caption" color="textSecondary" data-copies-hint="" sx={{ gridColumn: '1 / -1' }}>{copies_note}</Typography>}
     </Box>;
 }

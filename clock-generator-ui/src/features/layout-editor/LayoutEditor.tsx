@@ -49,8 +49,11 @@ const isTyping = (target: EventTarget | null) => target instanceof Element && ta
 const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
     const { build_entry_ref } = useConfigurationState();
     const { entities } = useBuildEditor();
-    const notices = entriesOf(useEditorParts(), part => part.notices);
+    const parts = useEditorParts();
+    const top = entriesOf(parts, part => part.register_top);
+    const notices = entriesOf(parts, part => part.notices);
     return <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        {top.map(piece => <piece.content key={piece.key} />)}
         {notices.map(notice => <notice.content key={notice.key} />)}
         <Register filter={filter} onFilterChange={onFilterChange} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onTryExample={() => build_entry_ref.current?.openExamples()} />
         {entities.length > 0 && advanced !== null && <Box sx={{ p: 1.5 }}>{advanced}</Box>}

@@ -41,6 +41,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
         circuit_recipes: new Map(),
         unused: [],
+        groups: [],
         sections: [],
         products: [],
         chosen: null,

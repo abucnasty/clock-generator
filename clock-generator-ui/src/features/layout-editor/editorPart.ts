@@ -28,6 +28,8 @@ export interface EditorPart {
     bar_controls?: readonly EditorPiece[];
     /** Laid over the picture. The pointer goes through to the picture, but for elements that set `pointer-events: auto` */
     overlays?: readonly EditorPiece[];
+    /** Shown at the top of the register in Layout and Diagram, and above the tabs in List */
+    register_top?: readonly EditorPiece[];
     /** What stands above the register in Layout and Diagram, such as open questions, problems and notes */
     notices?: readonly EditorPiece[];
     /** Buttons at the lower edge of the picture */

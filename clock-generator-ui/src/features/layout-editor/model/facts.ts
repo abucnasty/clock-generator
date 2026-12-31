@@ -19,11 +19,24 @@ export interface BeltConflict {
 /** What the build does not show and the user can say. No clock is made while one that `blocks` is open. */
 export type BuildQuestion = (ImportQuestion | BeltConflict) & { blocks: boolean };
 
+/** A group of entities connected by inserters or drills, as the last read found it */
+export interface BuildGroup {
+    key: number;
+    /** The key of the section that holds it */
+    section: number;
+    /** Number of machines in this group */
+    machines: number;
+    /** Every entity of it, by entity number */
+    entities: readonly number[];
+}
+
 /** A number of entities that are used or left out together */
-interface BuildSection {
+export interface BuildSection {
     key: number;
     /** Every entity of it, by entity number */
     entities: readonly number[];
+    /** The groups that make up this section */
+    groups: readonly BuildGroup[];
     /** How many copies of one group it has, where they are all the same */
     copies?: number;
 }
@@ -64,6 +77,8 @@ export interface BuildFacts {
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
+    /** Every group of entities connected by inserters or drills, also when the build has only one section */
+    groups: readonly BuildGroup[];
     sections: readonly BuildSection[];
     /** What the build makes at its ends, each with the entities that this takes */
     products: readonly { item: ItemRef; entities: readonly number[]; unavailable?: 'route' | 'rate' }[];
@@ -109,8 +124,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         layout: { lines: read.build.layout.lines },
         entities: read.build.entities,
     };
-    const units_by_key = new Map(units.map(({ key, machines, drills, chests, inserters }) => [key, [...machines, ...drills, ...chests, ...inserters]]));
-    const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => units_by_key.get(key) ?? []))].sort((a, b) => a - b);
+    const groups: BuildGroup[] = units.map(({ key, part, machines, drills, chests, inserters }) => ({
+        key,
+        section: part,
+        machines: machines.length,
+        entities: [...new Set([...machines, ...drills, ...chests, ...inserters])].sort((a, b) => a - b),
+    }));
+    const groups_by_key = new Map(groups.map(group => [group.key, group]));
+    const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => groups_by_key.get(key)?.entities ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
@@ -129,7 +150,13 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
-        sections: parts.map(({ key, units: of_part, copies }) => ({ key, entities: entitiesOfUnits(of_part), ...(copies !== undefined && { copies }) })),
+        groups,
+        sections: parts.map(({ key, units: of_part, copies }) => ({
+            key,
+            entities: entitiesOfUnits(of_part),
+            groups: of_part.flatMap(unit_key => groups_by_key.get(unit_key) ?? []),
+            ...(copies !== undefined && { copies }),
+        })),
         products: products.map(({ item, units: of_product, unavailable }) => ({ item, entities: entitiesOfUnits(of_product), ...(unavailable !== undefined && { unavailable }) })),
         chosen: selection == null ? null
             : { sections: selection.parts, entities: entitiesOfUnits(selection.units), lanes: selection.lanes, ...(selection.product !== undefined && { product: selection.product }) },

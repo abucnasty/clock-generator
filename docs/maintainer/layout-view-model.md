@@ -28,7 +28,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Shared and single-item lane warnings, research bonuses | `facts.shared_lanes`, `facts.single_item_lanes`, `facts.research_bonuses` |
 | Whether the current build's read is in, running or failed | `facts.read_state`, `facts.read_error` |
 | Statements that change nothing | `facts.unused` |
-| Sections, products, and the chosen section | `facts.sections`, `facts.products`, `facts.chosen` |
+| Sections, their groups, products, and the chosen section | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen` |
 
 `entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
 `facts`, only the statements of the belts are of the build as it is now.
