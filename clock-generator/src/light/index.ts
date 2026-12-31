@@ -72,7 +72,7 @@ export { withLongerRun } from "../crafting/explain/refused-clock";
 export type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../crafting/trial/selected-clock-check";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
+export { canonicalVerificationJson, deeperVerificationSignature, verificationDigest } from "../crafting/search/verification/verification-signature";
 
 export type { SourcesEnd } from "../crafting/candidates/sources-end";
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";

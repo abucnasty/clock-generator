@@ -1,5 +1,5 @@
 import type { ClockAlternativeTask, Config } from 'clock-generator/browser';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, rebindOrdinary, smallerStudyForReuse, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested } from 'clock-generator/light';
+import { canonicalVerificationJson, verificationDigest, ORDINARY_MODEL_VERSION, rebindOrdinary, smallerStudyForReuse, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested } from 'clock-generator/light';
 import { proofClocksOf, validProofReplay, type ProofIdentity } from '@/worker/types';
 import type { TaskAssessment } from '@/worker/ordinaryTasks';
 import type { Generation, SavedResponse, PlanListing } from './simulationWorkerState';
@@ -64,8 +64,8 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         const row = evidence.saved.rows[index];
         if (!row || !row.origin || !Array.isArray(row.lineage) || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0) return false;
         const ledger = clock.assessment.proof_ledger;
-        const proof = ledger === undefined ? null : canonicalVerificationJson(replay
-            ? { identity: replay.identity, ledger, recipes: replay.recipes } : ledger);
+        const proof = ledger === undefined ? null : replay
+            ? verificationDigest({ identity: replay.identity, ledger, recipes: replay.recipes }) : canonicalVerificationJson(ledger);
         if (row.proof !== proof || (clock.proofIdentity && !row.priceable)) return false;
         if (replay) {
             if (!row.priceable || !validProofReplay(clock.id, ledger, replay.identity, replay.recipes)

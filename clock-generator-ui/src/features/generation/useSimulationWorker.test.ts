@@ -4,7 +4,7 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { canonicalVerificationJson, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -373,7 +373,7 @@ describe('priced proof replies', () => {
         const { clock, identity, sampled, primary, recipes, original, default_id } = await beforeCapturedEvidence();
         const saved = savedEvidence({
             rows: [{ origin: clock.id, ordinal: 0, lineage: [clock.id], controls: '{}', plan: 'full', priceable: true,
-                required: true, proof: canonicalVerificationJson({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
+                required: true, proof: verificationDigest({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
         // Change the attachment in transit, before the hook clones the response.
         if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
         if (field === 'recipe') recipes[1]!.request = 'another-request';

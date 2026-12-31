@@ -1,6 +1,6 @@
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { planAdmission } from './planAdmission';
-import { canonicalVerificationJson } from 'clock-generator/light';
+import { canonicalVerificationJson, verificationDigest } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -55,8 +55,8 @@ class WorkerTransport {
             const saved = { wait: prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
                 rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
                     plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
-                    proof: clock.assessment.proof_ledger === undefined ? null : canonicalVerificationJson(replays?.[ordinal]
-                        ? { ...replays[ordinal], ledger: clock.assessment.proof_ledger } : clock.assessment.proof_ledger),
+                    proof: clock.assessment.proof_ledger === undefined ? null : replays?.[ordinal]
+                        ? verificationDigest({ ...replays[ordinal], ledger: clock.assessment.proof_ledger }) : canonicalVerificationJson(clock.assessment.proof_ledger),
                     origin: clock.id, lineage: [clock.id], ordinal })) };
             data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
         }

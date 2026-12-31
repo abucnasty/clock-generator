@@ -148,8 +148,9 @@ export function completeProofs(engine: WorkerClockGenerator, response: Completed
             delete evidence.deeper;
             continue;
         }
-        // These are the recipes of the original live ledger in its exact slot order.
-        const proof = engine.canonicalVerificationJson({ identity, ledger, recipes });
+        // These are the recipes of the original live ledger in its exact slot order. The response has them too, and they can be tens of
+        // megabytes for a clock with a long period, so the evidence has only their digest.
+        const proof = engine.verificationDigest({ identity, ledger, recipes });
         row.proof = proof;
         target.proof = proof;
     }

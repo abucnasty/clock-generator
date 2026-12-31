@@ -10,7 +10,7 @@ request adds to this file.
 
 ## feature: list and rank the clocks of Backward Scheduling
 
-Every generation now also runs Backward Scheduling, as its last step, and lists and ranks its clocks with the others. 58 of the 106 builds select one of them. No verdict and no rate of a selected clock got worse and no clock got more wakeups. No clock of another strategy moved.
+Every generation of a build that makes an item now also runs Backward Scheduling, as its last step, and lists and ranks its clocks with the others. 58 of the 106 builds select one of them. No verdict and no rate of a selected clock got worse and no clock got more wakeups. No clock of another strategy moved.
 
 Selected clock, wakeups a minute and period, stable before and after:
 
