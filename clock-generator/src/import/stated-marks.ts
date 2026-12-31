@@ -24,7 +24,7 @@ import { OUTPUT_END_DEFAULT, type ImportBuild, type ImportInputs } from "./outco
 import { beltBaseOf, withStatedPhysical, type SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedRow } from "./speeds";
 
-/** Whether a stated value was used by the read, dropped as unused, or waits for an open question. */
+/** Whether a stated value was used by the read, dropped as unused, or waits for an open question or belt conflict. */
 export type StatedValueState = "used" | "unused" | "waiting";
 
 /**
@@ -34,10 +34,12 @@ export type StatedValueState = "used" | "unused" | "waiting";
  *   import states nothing here (for example an omitted `enable_control`, `supply_rate`, `export_rate`, `sharing`,
  *   `flow_direction`, `front_end_supply` or `energy_consumption_bonus`).
  * - `{ kind: "none" }`: no calculated value is known (values that come from flows such as lane `item`, `ore` and
- *   `fuel`, container `contents`, circuit answers, answers to a blocking question, or unused statements). The one
- *   exception to single-clear equality is a stated `lane_end` beside a stated `export_rate` (secondary setpoint) on
- *   the same lane: it always has `{ kind: "none" }` (carrying or held back, used or unused), because a secondary
- *   setpoint replaces the lane end on a carrying row; the calculated end shows again once `export_rate` is cleared.
+ *   `fuel`, container `contents`, circuit answers, answers to a blocking question, belt conflicts, or unused
+ *   statements). The one exception to single-clear equality is a stated `lane_end` while a secondary setpoint
+ *   (`export_rate`) of the same lane is in force (stated and agreed on by the tiles of the belt): it has
+ *   `{ kind: "none" }` (carrying or held back, used or unused), because a secondary setpoint replaces `lane_end`
+ *   on a carrying row; when joined tiles disagree on the secondary setpoint, none is in force, and the calculated
+ *   `lane_end` is named and equals the read without the stated `lane_end`.
  */
 export type CalculatedValue<T = unknown> = { kind: "calculated"; value: T | null } | { kind: "none" };
 
@@ -355,7 +357,8 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     const has_copy_offset = geometry.copy_offset.value !== null;
 
     // Single rule for `lane_end` calculated values across both belt rows and drill causes:
-    // whenever `export_rate` (secondary setpoint) is stated on the same lane, `calculated` is `{ kind: "none" }`.
+    // while `export_rate` (secondary setpoint) is in force on the same lane (stated and agreed on by the tiles),
+    // `calculated` is `{ kind: "none" }`; when joined tiles disagree on it, none is in force and the calculated end is named.
     const calculatedLaneEnd = (
         first: number,
         physical: 1 | 2,

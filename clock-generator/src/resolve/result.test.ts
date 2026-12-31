@@ -7,6 +7,7 @@ import { arm, at, belts, blueprintOf, encode, importOf, type RawEntity } from ".
 import { GEAR, GEARS, IRON, ORE, outputAt, requester, ROCKET, STICKS, wiredFoundries } from "../../tests/import/made-builds";
 import type { StoredBuild } from "../build/build";
 import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
+import { moveEntities } from "../build/edits/entities";
 import { editInOneStep } from "../build/edits/one-step";
 import type { BeltConfig } from "../config";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -1354,5 +1355,137 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         expect(readOf(editEntity(conditions[9].apply(base), 7, { productivity: 0 })).build.drills.length).toBe(1);
         expect(readOf(editEntity(conditions[7].apply(base), 7, { speed_bonus: 0 })).build.drills.length).toBe(1);
         expect(readOf(editBelt(conditions[11].apply(base), 1, { lane_2: { stack_size: 4 } })).build.drills.length).toBe(1);
+    });
+
+    it("keeps single-clear calculated equality for every agreed field B beside every joined-tile conflict A (including conflicting export_rate + lane_end)", () => {
+        const applyEdit = (b: StoredBuild, edit: Parameters<typeof editInOneStep>[0][number]): StoredBuild => {
+            const out = edit(b, EDIT_DATA);
+            if (out.kind !== "edited") throw new Error(out.reason);
+            return out.build;
+        };
+
+        // 1. Joined drill belt with conflicting export_rate (5 on tile 1, 6 on tile 2) and agreed lane_end: "infinite":
+        // no secondary setpoint is in force, so lane_end reports calculated "dead_end" and clearing only lane_end shows "dead_end".
+        let joined = drillOntoBeltLayout();
+        joined = applyEdit(joined, moveEntities([1], { by: { x: -2, y: 0 } }));
+        joined = editBelt(joined, 1, { lane_2: { item: STONE, lane_end: "infinite", export_rate: 5 } });
+        joined = editBelt(joined, 2, { lane_2: { export_rate: 6 } });
+        joined = applyEdit(joined, moveEntities([1], { by: { x: 2, y: 0 } }));
+
+        const joined_read = readOf(joined);
+        expect(joined_read.status).toBe("partial");
+        expect(joined_read.questions.some(q => q.kind === "belt-addition" && q.field === "export_rate")).toBe(true);
+        expect(findStated(joined_read, 1, "export_rate", 2)).toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+        expect(findStated(joined_read, 2, "export_rate", 2)).toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+        expect(findStated(joined_read, 1, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
+
+        const cleared_end = readOf({
+            ...joined,
+            entities: joined.entities.map(e => e.entity_number === 1 && e.kind === "belt"
+                ? { ...e, lanes: { ...e.lanes, "2": (({ lane_end: _le, ...rest }) => rest)(e.lanes!["2"]!) } }
+                : e),
+        });
+        expect(beltByLine(cleared_end, 1).lanes[1].lane_end).toEqual({ kind: "dead_end" });
+
+        // 2. Full matrix: joined tiles disagree on field A, and field B of the same lane or belt is stated and agreed,
+        // across every ordered pair (A, B) on carrying (1 & 2 copies), held-back open, and drill belts.
+        type FieldName = "flow_direction" | "item" | "stack_size" | "supply_rate" | "export_rate" | "lane_end" | "sharing";
+        const FIELDS: readonly { name: FieldName; c1: unknown; c2: unknown; agreed: unknown }[] = [
+            { name: "flow_direction", c1: 4, c2: 8, agreed: 8 },
+            { name: "item", c1: PLATE, c2: itemRef("copper-plate"), agreed: STONE },
+            { name: "stack_size", c1: 2, c2: 3, agreed: 3 },
+            { name: "supply_rate", c1: 10, c2: 20, agreed: 15 },
+            { name: "export_rate", c1: 5, c2: 6, agreed: 7 },
+            { name: "lane_end", c1: "infinite", c2: "unknown", agreed: "infinite" },
+            { name: "sharing", c1: "shared", c2: "per_copy", agreed: "per_copy" },
+        ];
+        const patchTile = (build: StoredBuild, tile: number, lane: 1 | 2, field: FieldName, value: unknown): StoredBuild => {
+            const rec_field = field === "export_rate" ? "secondary_setpoint" : field;
+            return {
+                ...build,
+                entities: build.entities.map(e => {
+                    if (e.entity_number !== tile || e.kind !== "belt") return e;
+                    if (rec_field === "flow_direction") {
+                        const next = { ...e };
+                        if (value === undefined) delete next.flow_direction;
+                        else next.flow_direction = value as 0 | 4 | 8 | 12;
+                        return next;
+                    }
+                    const lkey = String(lane) as "1" | "2";
+                    const prev_lane = { ...(e.lanes?.[lkey] ?? {}) } as Record<string, unknown>;
+                    if (value === undefined) delete prev_lane[rec_field];
+                    else prev_lane[rec_field] = value;
+                    const lanes = { ...(e.lanes ?? {}) } as Record<string, unknown>;
+                    if (Object.keys(prev_lane).length === 0) delete lanes[lkey];
+                    else lanes[lkey] = prev_lane;
+                    const next = { ...e };
+                    if (Object.keys(lanes).length === 0) delete next.lanes;
+                    else next.lanes = lanes as typeof e.lanes;
+                    return next;
+                }),
+            };
+        };
+        const beltRowVal = (read: LayoutBuildRead, line_first: number, lane: 1 | 2, field: FieldName): unknown => {
+            const line = read.build.layout.lines.find(l => l.first === line_first)!;
+            const belt = line.belt !== null
+                ? read.build.belts.find(b => b.id === line.belt)!
+                : read.build.layout.held_back.belts.find(b => b.id === line.place)!;
+            if (field === "flow_direction") return belt.flow_direction ?? null;
+            const idx = (line.lane_lines ?? [1, 2]).indexOf(lane);
+            const l = belt.lanes[idx];
+            if (field === "stack_size") return l.stack_size;
+            if (field === "supply_rate") return l.supply_rate ?? null;
+            if (field === "lane_end") return l.lane_end?.kind ?? null;
+            if (field === "sharing") return l.sharing ?? null;
+            if (field === "export_rate") return "consumption_per_second" in l ? l.consumption_per_second ?? null : null;
+            return null;
+        };
+
+        const scenarios = [
+            { label: "gears-c1", base: savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }), line: 31, t1: 31, t2: 32, lane: 1 as const },
+            { label: "gears-c2", base: savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 2 } }), line: 31, t1: 31, t2: 32, lane: 1 as const },
+            {
+                label: "sticks-open",
+                base: savedBlueprinted(STICKS.map(e => e.entity_number === 120 ? { ...e, recipe: "electronic-circuit" } : e), { setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1 } }),
+                line: 121, t1: 121, t2: 122, lane: 1 as const,
+            },
+            { label: "drill-l2", base: drillOntoBeltLayout(), line: 1, t1: 1, t2: 2, lane: 2 as const },
+            { label: "drill-l2-stone", base: patchTile(drillOntoBeltLayout(), 1, 2, "item", STONE), line: 1, t1: 1, t2: 2, lane: 2 as const },
+        ];
+
+        for (const sc of scenarios) {
+            for (const A of FIELDS) {
+                for (const B of FIELDS) {
+                    if (A.name === B.name) continue;
+                    if (sc.label === "drill-l2-stone" && (A.name === "item" || B.name === "item")) continue;
+                    const label = `${sc.label} conflict=${A.name} agreed=${B.name}`;
+                    let built = patchTile(sc.base, sc.t1, sc.lane, A.name, A.c1);
+                    built = patchTile(built, sc.t2, sc.lane, A.name, A.c2);
+                    built = patchTile(built, sc.t1, sc.lane, B.name, B.agreed);
+                    const read = readOf(built);
+                    expect(read.status, label).toBe("partial");
+                    expect(read.questions.some(q => q.kind === "belt-addition" && q.field === A.name), label).toBe(true);
+                    expect(findStated(read, sc.t1, A.name, A.name === "flow_direction" ? undefined : sc.lane), label)
+                        .toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+                    expect(findStated(read, sc.t2, A.name, A.name === "flow_direction" ? undefined : sc.lane), label)
+                        .toMatchObject({ state: "waiting", calculated: { kind: "none" } });
+
+                    const entry_b = findStated(read, sc.t1, B.name, B.name === "flow_direction" ? undefined : sc.lane);
+                    expect(entry_b, label).toBeDefined();
+                    if (B.name === "item" || entry_b?.state === "unused" || entry_b?.state === "waiting") {
+                        expect(entry_b?.calculated, label).toEqual({ kind: "none" });
+                        continue;
+                    }
+                    const cleared = readOf(patchTile(built, sc.t1, sc.lane, B.name, undefined));
+                    const asks_sharing = B.name === "sharing" && cleared.questions.some(q => q.kind === "lane-sharing" && q.subject.entity_number === sc.line);
+                    const asks_export = B.name === "export_rate" && cleared.questions.some(q => q.kind === "lane-export" && q.subject.entity_number === sc.line && q.subject.lane === sc.lane);
+                    if (asks_sharing || asks_export) {
+                        expect(entry_b?.calculated, label).toEqual({ kind: "none" });
+                        continue;
+                    }
+                    expect(entry_b?.calculated, label).toEqual({ kind: "calculated", value: beltRowVal(cleared, sc.line, sc.lane, B.name) });
+                }
+            }
+        }
     });
 });
