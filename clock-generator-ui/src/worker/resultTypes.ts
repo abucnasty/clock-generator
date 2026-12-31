@@ -1,5 +1,5 @@
 import type { RequestStats } from '../utils/nerdStats';
-import type { FinishedClock, ItemRef, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
+import type { FinishedClock, ItemRef, PrismClockCounts, PrismClockEstimate, RatedClockLoss, SelectedClockCheck, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
 import type { AlwaysOnReasons, AsBuiltStabilityCheck, BuildLane, LocalFeedEntry, CheckedLanes, ClockAssessment, ClockRanking, ClockVerdict, ClockBelt, ClockInsight, FuelLevelSeries, FuelPlan, MachineToName, ClockAlternativeRun, ClockStrategy, Config, SerializableClockWindows, PortableStateTransitionHistory, SerializableTransferHistory, SwingBackoffReport, RecordTimelineRequest } from 'clock-generator/browser';
 import type { ClockInstallFacts } from './installFacts';
 import type { TargetCounts } from '../utils/targetCounts';
@@ -88,6 +88,9 @@ export interface ShiftOptionsView {
     latest: ShiftRangeEdge | null;
 }
 
+
+/** Explicit outcome of the automatic longer stability check, stored outside assessment and ranking. */
+export type LongerCheckOutcome = SelectedClockCheck<RatedClockLoss> | { answer: 'unchecked' };
 
 /**
  * A generated clock alternative, flattened to plain data so it can be posted from the worker.
@@ -190,6 +193,12 @@ export interface ClockAlternativeView {
     swingBackoffReport: SwingBackoffReport | null;
     /** Exact independent inserter clocks exported with this alternative, including measured fuel clocks. */
     inserterClocks?: RecordTimelineRequest['inserter_clocks'];
+    /** Prism 1.0 counts over the same starts as Axiom and exported clock wiring; null when required counts are missing. */
+    prism_counts?: PrismClockCounts | null;
+    /** Prism 1.0 cost estimate in ns per tick for one copy; null when counts are missing. */
+    prism_estimate?: PrismClockEstimate | null;
+    /** Explicit outcome of the automatic longer stability check, kept outside assessment and ranking. */
+    longer_check?: LongerCheckOutcome;
     /** Whether this alternative was made for backed-up belts (its belt), not the belts the build states. */
     backedUpBelts?: boolean;
     /**

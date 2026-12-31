@@ -329,3 +329,24 @@ it('keeps the zoom, the selection and the tick while the build is in fullscreen,
     expect(shown()).toEqual({ ...before, tick: '2' });
     expect(document.querySelector('[data-compare-chip]')).toBeTruthy();
 });
+
+it('renders a workspace-supplied check action in the selected clock header controls and displays explicit longer-check outcomes', () => {
+    const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 216, rate_off_target: -24 };
+    const cases = [
+        { outcome: { answer: 'unchecked' as const }, header: 'Longer check: not checked', rail: 'Not checked' },
+        { outcome: { answer: 'holds' as const }, header: 'Longer check: passed', rail: 'Longer check: passed' },
+        { outcome: { answer: 'falls_short' as const, loss }, header: 'Longer check: unstable', rail: 'Longer check: unstable' },
+        { outcome: { answer: 'none' as const }, header: 'Longer check: no answer', rail: 'Longer check: no answer' },
+    ];
+    for (const entry of cases) {
+        const { unmount } = show(page([clockOf({ longer_check: entry.outcome })], {
+            longer_check_action: <button type="button">Run longer check</button>,
+        } as Parameters<typeof page>[1]));
+        const header = document.querySelector<HTMLElement>('[data-clock-header]')!;
+        const controls = header.querySelector<HTMLElement>('[data-clock-controls]')!;
+        expect(within(controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
+        expect(header.textContent).toContain(entry.header);
+        expect(screen.getByRole('option').textContent).toContain(entry.rail);
+        unmount();
+    }
+});

@@ -3,12 +3,25 @@ import type { ClockRanking, ClockVerdict, Config } from 'clock-generator/browser
 import { combineClockAlternativeRuns } from 'clock-generator/light';
 import { clockTableOf, heldOrderOf } from './table/clockTable';
 import {
+    defaultSelectionIndexOf,
+    displayedRecommendedIndexOf,
     pickRuleOf,
+    prismUncertaintyOf,
     rankOrderOf,
     recommendedIndexOf,
     restoredRecommendation,
     type PickRule,
 } from './recommendedClock';
+import {
+    estimatePrismClock,
+    PRISM_1_0_PRICES,
+    PRISM_1_0_UNPRICED_ITEMS,
+    PRISM_RANKING_MODEL,
+    RANKING_MODEL,
+    type PrismClockCounts,
+    type PrismPartId,
+    type PrismUnpricedItemId,
+} from 'clock-generator/light';
 import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '@/test/checkedLanesFixtures';
 
 interface Clock {
@@ -292,4 +305,59 @@ it('retains legacy table ranks and output preference without losing top-level oc
     expect(recommendedIndexOf(legacy)).toBe(0);
     const twins = legacy.map((row, index) => ({ ...row, id: 'same', occurrence: 'top-' + index }));
     expect(heldOrderOf([], twins)).toEqual(['top-1', 'top-0']);
+});
+
+describe('Prism finished-list ranking and recommendation rules', () => {
+    const countsFor = (
+        priced_overrides: Partial<Record<PrismPartId, number>> = {},
+        unpriced_overrides: Partial<Record<PrismUnpricedItemId, number>> = {},
+    ): PrismClockCounts => ({
+        priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
+        unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, unpriced_overrides[rule.id] ?? 0])) as Record<PrismUnpricedItemId, number>,
+        borrowed: [],
+        start_count: 1,
+    });
+
+    it('orders finished clocks via the engine, puts missing estimates last in group, and distinguishes uncertainty causes', () => {
+        const axiom_first = {
+            ...clock('axiom-first', { wake_ups_per_minute: 50 }),
+            prism_estimate: estimatePrismClock(countsFor({ input_wake_ups: 180, deciders: 2, counters: 1 })),
+            longer_check: { answer: 'holds' as const },
+        };
+        const prism_first = {
+            ...clock('prism-first', { wake_ups_per_minute: 200 }),
+            prism_estimate: estimatePrismClock(countsFor({ input_wake_ups: 360, deciders: 1, counters: 1 }, { belt_wake_ups: 12 })),
+            longer_check: { answer: 'unchecked' as const },
+        };
+        const missing_estimate = {
+            ...clock('no-estimate', { wake_ups_per_minute: 100 }),
+            prism_estimate: null,
+            longer_check: { answer: 'unchecked' as const },
+        };
+        const clocks = [axiom_first, missing_estimate, prism_first];
+        expect(rankOrderOf(clocks, RANKING_MODEL.short_name)).toEqual([0, 1, 2]);
+        expect(rankOrderOf(clocks, PRISM_RANKING_MODEL.short_name)).toEqual([2, 0, 1]);
+        expect(defaultSelectionIndexOf(clocks, PRISM_RANKING_MODEL.short_name)).toBe(2);
+
+        // Prism's first clock is unchecked -> not Recommended; Axiom's first clock passed -> not Recommended under Prism because it is #2.
+        expect(displayedRecommendedIndexOf(clocks, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBeNull();
+        expect(displayedRecommendedIndexOf(clocks, PRISM_RANKING_MODEL.short_name, { is_running: true })).toBeNull();
+
+        // Once Prism's first clock passes the longer check, only it becomes Recommended after generation, never while running.
+        const passed = [axiom_first, missing_estimate, { ...prism_first, longer_check: { answer: 'holds' as const } }];
+        expect(displayedRecommendedIndexOf(passed, PRISM_RANKING_MODEL.short_name, { is_running: true })).toBeNull();
+        expect(displayedRecommendedIndexOf(passed, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBe(2);
+
+        // Explicit 'none' and 'falls_short' never qualify as Recommended.
+        const unanswered = [axiom_first, missing_estimate, { ...prism_first, longer_check: { answer: 'none' as const } }];
+        expect(displayedRecommendedIndexOf(unanswered, PRISM_RANKING_MODEL.short_name, { is_running: false })).toBeNull();
+
+        // Unpriced difference (belt_wake_ups) marks pick uncertain without price uncertainty.
+        const uncertainty = prismUncertaintyOf(clocks, PRISM_RANKING_MODEL.short_name);
+        expect(uncertainty?.pick_index).toBe(2);
+        expect(uncertainty?.uncertain).toBe(true);
+        expect(uncertainty?.price_uncertain).toBe(false);
+        expect(uncertainty?.unpriced_differences.map(item => item.id)).toEqual(['belt_wake_ups']);
+        expect(prismUncertaintyOf(clocks, RANKING_MODEL.short_name)).toBeNull();
+    });
 });

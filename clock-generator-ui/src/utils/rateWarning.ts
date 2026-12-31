@@ -12,7 +12,7 @@ const MIN_SHORTFALL = 0.005;
 const COPY_BLUEPRINT_LABEL = 'Copy blueprint';
 
 /** Label for copying the best ordinary clock while a generation is still making clocks */
-const COPY_CURRENT_BEST_LABEL = 'Copy current best';
+export const COPY_CURRENT_BEST_LABEL = 'Copy current best';
 
 /** Tooltip of the Copy buttons while a generation is still making clocks */
 export const COPY_CURRENT_BEST_TOOLTIP = 'More clocks are still being made. This copies the best one so far.';

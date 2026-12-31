@@ -1,18 +1,20 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
-import { recommendedIndexOf } from '@/features/results';
+import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { captureHeldClock, reuseTask, endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, reusePlan, skippedSearchesOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
-import type { DeeperSearchSource, FinishedProof, Generation, HeldClock, ResultsView } from './simulationWorkerState';
+import type { DeeperSearchSource, FinishedProof, Generation, ResultsView } from './simulationWorkerState';
+import type { HeldClock } from './heldClock';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export interface DispatchDeps {
     endRunWithError: (message: string, except?: Worker, recovery?: RepeatedUnitsRecovery) => void;
     results_view_ref: MutableRefObject<ResultsView>;
+    display_model_ref: MutableRefObject<RankingModelId>;
     generation_ref: MutableRefObject<Generation | null>;
     deeper_source_ref: MutableRefObject<DeeperSearchSource | undefined>;
     held_clock_ref: MutableRefObject<HeldClock | undefined>;
@@ -50,7 +52,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
-        results_view_ref, generation_ref, deeper_source_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, display_model_ref, generation_ref, deeper_source_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
@@ -242,29 +244,32 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     withdrawFindPreviews(generation, 'dropped');
     setFindPreviews([]);
     const made = results_view_ref.current.alternatives;
-    const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
-    const { index: picked, pick } = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, recommended);
+    const axiom_recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
+    const default_index = defaultSelectionIndexOf(made, display_model_ref.current, axiom_recommended);
+    const { index: picked, pick } = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, default_index);
     user_selection_ref.current = pick;
     // pick_gone stays: a pick that the list lost during the run is named after it.
-    updateResults({ selected_alternative_index: picked });
+    updateResults({ selected_alternative_index: picked, axiom_default_index: axiom_recommended, has_explicit_selection: pick !== null });
     keepShown({ results: keptResultsOf(generation, false), pick });
-    const selected = made[picked];
-    const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
+    // Preserve automatic priced-proof checks on Axiom's completion selection even while viewing Prism.
+    const axiom_picked = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, axiom_recommended).index;
+    const proof_clock = made[axiom_picked];
+    const identity = proofRequested(generation.config, {}) ? proof_clock?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const recipes = owner !== undefined || identity === undefined ? undefined : generation.reused_proofs.get(identity);
-    const ledger = selected?.assessment.proof_ledger;
+    const ledger = proof_clock?.assessment.proof_ledger;
     const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
     const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);
-    const held_for_proof = captured_held !== undefined && picked === search.result.display
+    const held_for_proof = captured_held !== undefined && axiom_picked === search.result.display
         ? captured_held
         : generation.held !== undefined && search.held_slot !== undefined
-            && search.result.occurrences[picked]?.slot === search.held_slot
+            && search.result.occurrences[axiom_picked]?.slot === search.held_slot
             ? generation.held : undefined;
     endCore(generation, workers_ref.current, 'done', owner);
-    if (identity !== undefined && proof_worker !== undefined) {
+    if (identity !== undefined && proof_worker !== undefined && proof_clock !== undefined) {
         finished_proof_ref.current = {
-            worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!,
-            output: outputIdentity(selected), ...(held_for_proof !== undefined && { held: held_for_proof }),
+            worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!,
+            output: outputIdentity(proof_clock), ...(held_for_proof !== undefined && { held: held_for_proof }),
         };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
     }
