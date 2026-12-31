@@ -3,6 +3,7 @@ import { countedCore, deliver, emptyDispatchCounts, readReply, requireSynchronou
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
+import { loopMembership } from "../graph/components";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../trial/disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
@@ -471,25 +472,11 @@ function recordWork(answer: any): void {
  */
 export function historiesAskedAtOnce(config: Config): boolean {
     if (config.setpoint.counts === "destroyed") return true;
-    const machines = new Set(config.machines.map(machine => machine.id));
-    const between = config.inserters.flatMap(inserter => inserter.source.type === "machine" && inserter.sink.type === "machine"
-        ? [[inserter.source.id, inserter.sink.id] as const] : []);
-    if (between.length === 0) return false;
-    const reaches = (from: number, to: number): boolean => {
-        const seen = new Set<number>();
-        const queue = [from];
-        while (queue.length > 0) {
-            const at = queue.pop()!;
-            if (at === to) return true;
-            if (seen.has(at)) continue;
-            seen.add(at);
-            for (const [source, sink] of between) if (source === at) queue.push(sink);
-        }
-        return false;
-    };
-    const in_loops = new Set(between.filter(([source, sink]) => reaches(sink, source)).flat());
-    return config.inserters.some(inserter => inserter.source.type === "machine" && in_loops.has(inserter.source.id)
-        && inserter.sink.type === "machine" && machines.has(inserter.sink.id));
+    const machines = new Set(config.machines.map(machine => String(machine.id)));
+    const between = config.inserters.filter(({ source, sink }) => source.type === "machine" && sink.type === "machine")
+        .map(({ source, sink }) => ({ from: String(source.id), to: String(sink.id) }));
+    const loops = loopMembership(between);
+    return between.some(({ from, to }) => loops.has(from) && machines.has(to));
 }
 
 export function backendRun(config: Config, options: RunOptions, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
