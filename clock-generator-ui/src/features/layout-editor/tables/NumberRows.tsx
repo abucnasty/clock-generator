@@ -6,6 +6,7 @@ import { rateText } from '@/utils/layoutPainter';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, useBuildEditor, useEditorParts } from '../editorPart';
 import type { MachineGrid } from '../model/machineGrid';
+import { overridesOf } from '../model/overrides';
 import { useEntityWords } from '../useEntityWords';
 
 /** The mark that all machines of a line have in common while they make the same */
@@ -34,13 +35,21 @@ export function NumberRows({ grid: { recipe, lines }, open, children }: { grid: 
                     {agrees && rate_mark && <span data-line-rate=""><rate_mark.content entity={machines[0]} />{machines.length > 1 && ' each'}</span>}
                 </Box>
                 <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: `repeat(auto-fill, minmax(${least_width}px, 1fr))` }}>
-                    {machines.map((machine, at) => <ButtonBase key={machine.key} aria-label={agrees ? nameOf(machine) : `${nameOf(machine)}, ${texts[at]}`} aria-pressed={machine.key === open} data-register-row=""
-                        onClick={() => select([machine.entity_number])} onPointerEnter={() => point([machine.entity_number])} onPointerLeave={() => point([])} onFocus={() => point([machine.entity_number])} onBlur={() => point([])}
-                        sx={{ flexDirection: 'column', minHeight: 30, fontSize: 13.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', border: '1px solid var(--studio-frame)', borderRadius: '3px',
-                            '&:hover': { bgcolor: 'var(--studio-ruler)' }, '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)' },
-                            ...(machine.key === open && { '&, &:hover': { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', boxShadow: 'inset 0 0 0 1px var(--studio-pulse)' } }) }}>
-                        {machine.id}{marks.filter(({ key }) => key !== RATE || !agrees).map(mark => <mark.content key={mark.key} entity={machine} />)}
-                    </ButtonBase>)}
+                    {machines.map((machine, at) => {
+                        const overrides = overridesOf(machine);
+                        const suffix = overrides.length > 0 ? `, ${countOf(overrides.length, 'override', 'overrides')}` : '';
+                        const base_label = agrees ? nameOf(machine) : `${nameOf(machine)}, ${texts[at]}`;
+                        return <ButtonBase key={machine.key} aria-label={`${base_label}${suffix}`} aria-pressed={machine.key === open} data-register-row=""
+                            onClick={() => select([machine.entity_number])} onPointerEnter={() => point([machine.entity_number])} onPointerLeave={() => point([])} onFocus={() => point([machine.entity_number])} onBlur={() => point([])}
+                            sx={{ flexDirection: 'column', minHeight: 30, fontSize: 13.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', border: '1px solid var(--studio-frame)', borderRadius: '3px',
+                                '&:hover': { bgcolor: 'var(--studio-ruler)' }, '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)' },
+                                ...(machine.key === open && { '&, &:hover': { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', boxShadow: 'inset 0 0 0 1px var(--studio-pulse)' } }) }}>
+                            {machine.id}
+                            {overrides.length > 0 && <Box component="span" data-override-mark={machine.entity_number} title={countOf(overrides.length, 'override', 'overrides')} aria-hidden
+                                sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'info.main', flexShrink: 0 }} />}
+                            {marks.filter(({ key }) => key !== RATE || !agrees).map(mark => <mark.content key={mark.key} entity={machine} />)}
+                        </ButtonBase>;
+                    })}
                 </Box>
             </Box>;
         })}

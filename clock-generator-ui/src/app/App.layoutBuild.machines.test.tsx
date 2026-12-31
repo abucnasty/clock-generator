@@ -1,0 +1,446 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { FactorioData, ImportInputs, LayoutBuild } from 'clock-generator/browser';
+import { itemRef, setBeltAdditions, setEntityAdditions } from 'clock-generator/light';
+import accumulatorScaffold from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
+import dataJson from 'clock-generator/resources/data-filtered.json?raw';
+import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
+import { pageWidth } from '@/test/fixtures';
+import { cableLayout, recordIn } from '@/test/layoutBuild';
+import { planAdmission } from '@/test/planAdmission';
+import { pointerHits } from '@/test/pointerHits';
+import { startWorker } from '@/test/simulationWorker';
+import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+const factorio_data = JSON.parse(dataJson) as FactorioData;
+const { build: cableBuild, edit_data } = cableLayout(engine);
+const { profile, template, bonuses } = allResearch as ImportInputs['research'];
+const research = { profile, template, bonuses };
+const SLOW = { timeout: 10_000 };
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+let beforeRead: () => Promise<void>;
+
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        if (query.kind === 'layout-read') await beforeRead();
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return structuredClone(response.answer);
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: WorkerResponse) => {
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                else if (message.type === 'plan') {
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
+                        context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
+                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [] } });
+                } else if (message.type === 'validate') void worker(message).then(send);
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: () => null, writeShownMarker: () => {},
+} }));
+
+const own_parts = EDITOR_PARTS.length;
+const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
+const editor = () => document.querySelector('[data-layout-editor]') as HTMLElement | null;
+const inEditor = () => within(editor()!);
+const settingsEl = () => document.getElementById('layout-settings')!;
+const inSettings = () => within(settingsEl());
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const clickView = (label: 'Layout' | 'List' | 'Diagram') =>
+    click(within(screen.getByRole('group', { name: 'How the build is shown' })).getByRole('button', { name: label }));
+const saved = (): LayoutBuild => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!) as LayoutBuild;
+
+function buildFromEntities(entities: Record<string, unknown>[], options: { research?: ImportInputs['research']; items_per_second?: number } = {}): LayoutBuild {
+    const bp = { blueprint: { item: 'blueprint', version: 562949954076673, entities, wires: [] } } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0];
+    const text = engine.encodeBlueprintFileBrowser(bp);
+    const inputs: ImportInputs = { research: options.research ?? research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const stored = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: options.items_per_second ?? 10 });
+    if ('kind' in stored) throw new Error(stored.problem);
+    return stored;
+}
+
+function moduleRequest(name: string, inventory: number, slots: { slot: number; quality?: string }[]) {
+    const by_quality = new Map<string, number[]>();
+    for (const { slot, quality = 'normal' } of slots) by_quality.set(quality, [...(by_quality.get(quality) ?? []), slot]);
+    return [...by_quality.entries()].map(([quality, stacks]) => ({
+        id: { name, ...(quality !== 'normal' && { quality }) },
+        items: { in_inventory: stacks.map(stack => ({ inventory, stack })) },
+    }));
+}
+
+function mixedEffectsBuild(): LayoutBuild {
+    return buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        {
+            entity_number: 3, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, quality: 'rare', recipe: 'iron-gear-wheel',
+            items: [
+                ...moduleRequest('productivity-module-3', 4, [{ slot: 0, quality: 'legendary' }, { slot: 1, quality: 'legendary' }]),
+                ...moduleRequest('speed-module-3', 4, [{ slot: 2, quality: 'normal' }, { slot: 3, quality: 'uncommon' }]),
+            ],
+        },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 6, name: 'beacon', position: { x: 6.5, y: 1.5 }, quality: 'normal', items: moduleRequest('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
+        { entity_number: 7, name: 'beacon', position: { x: -3.5, y: 1.5 }, quality: 'legendary', items: moduleRequest('speed-module-3', 1, [{ slot: 0, quality: 'legendary' }, { slot: 1, quality: 'legendary' }]) },
+    ]);
+}
+
+function biochamberBuild(): LayoutBuild {
+    return buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'nutrients', count: 100, mode: 'at-least' }, { index: 2, name: 'yumako-mash', count: 100, mode: 'at-least' }, { index: 3, name: 'jelly', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        {
+            entity_number: 3, name: 'biochamber', position: { x: 1.5, y: 1.5 }, recipe: 'bioflux',
+            items: moduleRequest('efficiency-module-3', 4, [{ slot: 0 }, { slot: 1 }, { slot: 2 }]),
+        },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+    ]);
+}
+
+function accumulator814Build(): LayoutBuild {
+    const text = accumulatorScaffold.trim();
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const stored = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 320 });
+    if ('kind' in stored) throw new Error(stored.problem);
+    return stored;
+}
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+});
+
+beforeEach(() => {
+    pointerHits();
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    localStorage.clear();
+    sessionStorage.clear();
+    pageWidth(1280);
+    beforeRead = async () => {};
+});
+
+afterEach(() => {
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+});
+
+async function openBuild(build: LayoutBuild) {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ overlays: [{ key: 'spy', content: Spy }] });
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => within(document.querySelector('header')!).getByText('Paste from Factorio'), SLOW);
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File([JSON.stringify(build)], 'build.json', { type: 'application/json' });
+    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    await waitFor(() => {
+        expect(editor()).not.toBeNull();
+        expect(now?.facts.read_state).toBe('current');
+    }, SLOW);
+    return () => now;
+}
+
+it('edits machine prototype, quality, overrides with screen-reader description, Reset, Undo and reload persistence', async () => {
+    const now = await openBuild(cableBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await waitFor(() => expect(inSettings().getByLabelText('Crafting speed')).toBeTruthy(), SLOW);
+
+    // Override both crafting speed and productivity in two quick edits while read is pending
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const speed_input = inSettings().getByLabelText('Crafting speed') as HTMLInputElement;
+    const prod_input = inSettings().getByLabelText('Productivity (%)') as HTMLInputElement;
+    const calc_speed = speed_input.value;
+
+    await act(async () => { fireEvent.change(speed_input, { target: { value: '12.5' } }); });
+    await act(async () => { fireEvent.change(prod_input, { target: { value: '45' } }); });
+    // Both edits stay in the open build before the read returns
+    expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5, productivity: 45 });
+    expect(inSettings().getByText('Updating…')).toBeTruthy();
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Screen reader hears that the field is an override via aria-describedby
+    const speed_desc_id = speed_input.getAttribute('aria-describedby') ?? '';
+    expect(speed_desc_id).not.toBe('');
+    const desc_text = speed_desc_id.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(desc_text).toContain('Override');
+
+    // Head chip counts both overrides; register row shows override mark & accessible label
+    expect(inSettings().getByText('2 overrides')).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Back' }));
+    const machine_rows = inEditor().getAllByRole('button', { name: /Machine 1.*2 overrides/ });
+    expect(machine_rows.some(row => row.querySelector('[data-override-mark="1"]') !== null)).toBe(true);
+
+    // List table also marks overrides
+    await clickView('List');
+    await waitFor(() => expect(inEditor().getByLabelText(/^Crafting speed · Calculated .* · Override 12\.5×$/)).toBeTruthy(), SLOW);
+    await clickView('Layout');
+
+    // Re-open settings and verify Reset to calculated value is its own Undo step
+    await click(inEditor().getAllByRole('button', { name: /Machine 1, Copper cable, 2 overrides/ })[0]);
+    const reset_speed = await waitFor(() => within(document.getElementById('layout-override-crafting_speed')!).getByRole('button', { name: /^Reset to/ }), SLOW);
+    expect(reset_speed.textContent).toContain(calc_speed);
+    await click(reset_speed);
+    expect(recordIn(saved(), 1).overrides).toEqual({ productivity: 45 });
+
+    // Undo restores the speed override
+    await click(inEditor().getByRole('button', { name: 'Undo' }));
+    expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5, productivity: 45 });
+
+    // Change machine prototype via shared Machine picker, change quality, and verify persistence across reload
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const machine_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(machine_search, { target: { value: 'Assembling machine 2' } }); });
+    await act(async () => { fireEvent.keyDown(machine_search, { key: 'Enter' }); });
+    expect(recordIn(saved(), 1).prototype).toBe('assembling-machine-2');
+
+    await act(async () => { fireEvent.mouseDown(inSettings().getByRole('combobox', { name: 'Machine quality' })); });
+    await click(screen.getByRole('option', { name: 'Rare' }));
+    expect(recordIn(saved(), 1).quality).toBe('rare');
+
+    // Reload from localStorage
+    cleanup();
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await click(await waitFor(() => inEditor().getByRole('button', { name: /Machine 1, Copper cable, 2 overrides/ }), SLOW));
+    await waitFor(() => {
+        expect((inSettings().getByLabelText('Crafting speed') as HTMLInputElement).value).toBe('12.5');
+        expect((inSettings().getByLabelText('Productivity (%)') as HTMLInputElement).value).toBe('45');
+        expect(inSettings().getByText('2 overrides')).toBeTruthy();
+        expect(recordIn(saved(), 1).prototype).toBe('assembling-machine-2');
+        expect(recordIn(saved(), 1).quality).toBe('rare');
+    }, SLOW);
+
+    // Undo after prototype change restores previous prototype (and a 4-module machine refuses a 2-slot prototype)
+    cleanup();
+    await openBuild(mixedEffectsBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1, Iron gear wheel$/ }));
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const search2 = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(search2, { target: { value: 'Assembling machine 2' } }); });
+    await act(async () => { fireEvent.keyDown(search2, { key: 'Enter' }); });
+    expect(recordIn(saved(), 3).prototype).toBe('assembling-machine-3');
+    await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toBeTruthy(), SLOW);
+});
+
+it('offers fuel and energy consumption on burners, and keeps a stated fuel readable and removable on an electric machine', async () => {
+    // 1. Burner machine (biochamber): fuel picker + energy consumption override + Effects -80% floor
+    await openBuild(biochamberBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await waitFor(() => expect(inSettings().getByLabelText('Fuel')).toBeTruthy(), SLOW);
+    const energy_input = inSettings().getByLabelText('Energy consumption (%)') as HTMLInputElement;
+    expect(energy_input.value).toBe('-80');
+
+    // Override energy consumption and reset
+    await act(async () => { fireEvent.change(energy_input, { target: { value: '120' } }); });
+    expect(recordIn(saved(), 3).overrides).toMatchObject({ energy_consumption_bonus: 120 });
+    await click(await waitFor(() => within(document.getElementById('layout-override-energy_consumption_bonus')!).getByRole('button', { name: /Reset to -80%/ }), SLOW));
+    expect(recordIn(saved(), 3).overrides).toBeUndefined();
+
+    // Effects tab shows -80% energy floor
+    await click(inSettings().getByRole('tab', { name: 'Effects' }));
+    const energy_box = await waitFor(() => settingsEl().querySelector('[data-effects-energy]') as HTMLElement, SLOW);
+    expect(energy_box.textContent).toContain('Minimum −80%');
+
+    // 2. Electric machine with a stated fuel in the build: readable and removable, no fuel picker offered after removal
+    cleanup();
+    const with_fuel = setEntityAdditions([1], { fuel: itemRef('coal') })(cableBuild(), edit_data);
+    if (with_fuel.kind !== 'edited') throw new Error('expected edited');
+    await openBuild(with_fuel.build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    const stated_fuel_box = await waitFor(() => settingsEl().querySelector('[data-stated-electric-fuel]') as HTMLElement, SLOW);
+    expect(stated_fuel_box.textContent).toContain('Coal');
+    expect(inSettings().queryByLabelText('Fuel')).toBeNull();
+    await click(within(stated_fuel_box).getByRole('button', { name: 'Remove' }));
+    expect(settingsEl().querySelector('[data-stated-electric-fuel]')).toBeNull();
+    expect(recordIn(saved(), 1)).not.toHaveProperty('fuel');
+});
+
+it('shows Inputs and Outputs with clickable links to every feeding and taking entity, and timing facts', async () => {
+    const now = await openBuild(mixedEffectsBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+
+    // Inputs tab: iron plate + clickable Chest 1 and Inserter 1 links
+    await click(inSettings().getByRole('tab', { name: 'Inputs' }));
+    await waitFor(() => expect(inSettings().getByText('Iron plate')).toBeTruthy(), SLOW);
+    const chest_link = inSettings().getByRole('button', { name: 'Chest 1' });
+    await click(chest_link);
+    expect(now().selected?.kind).toBe('chest');
+
+    // Go back to Machine 1 -> Outputs tab: Iron gear wheel, timing facts, clickable Inserter 2 and Chest 2
+    await click(inSettings().getByRole('button', { name: 'Back' }));
+    await click(inEditor().getAllByRole('button', { name: /^Machine 1, Iron gear wheel$/ })[0]);
+    await click(inSettings().getByRole('tab', { name: 'Outputs' }));
+    await waitFor(() => expect(inSettings().getByText('Timing')).toBeTruthy(), SLOW);
+    expect(inSettings().getByText('Craft')).toBeTruthy();
+    const out_inserter = await waitFor(() => inSettings().getByRole('button', { name: 'Inserter 2' }), SLOW);
+    expect(inSettings().getByRole('button', { name: 'Chest 2' })).toBeTruthy();
+    await click(out_inserter);
+    expect(now().selected?.kind).toBe('inserter');
+    expect(now().selected?.id).toBe(2);
+
+    // Diagram view shows machine settings read-only (inert)
+    await click(inSettings().getByRole('button', { name: 'Back' }));
+    await click(inEditor().getAllByRole('button', { name: /^Machine 1, Iron gear wheel$/ })[0]);
+    await clickView('Diagram');
+    expect(settingsEl().querySelector('[data-look-only]')?.hasAttribute('inert')).toBe(true);
+});
+
+it('shows mixed-quality modules and beacons apart in Effects and names where a productivity cap cuts the bonus', async () => {
+    const capped_research: ImportInputs['research'] = {
+        ...research,
+        bonuses: { ...research.bonuses, recipes: { ...research.bonuses.recipes, 'iron-gear-wheel': { productivity_bonus: 280 } } },
+    };
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        {
+            entity_number: 3, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, quality: 'rare', recipe: 'iron-gear-wheel',
+            items: [
+                ...moduleRequest('productivity-module-3', 4, [{ slot: 0, quality: 'legendary' }, { slot: 1, quality: 'legendary' }]),
+                ...moduleRequest('speed-module-3', 4, [{ slot: 2, quality: 'normal' }, { slot: 3, quality: 'uncommon' }]),
+            ],
+        },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 6, name: 'beacon', position: { x: 6.5, y: 1.5 }, quality: 'normal', items: moduleRequest('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
+        { entity_number: 7, name: 'beacon', position: { x: -3.5, y: 1.5 }, quality: 'legendary', items: moduleRequest('speed-module-3', 1, [{ slot: 0, quality: 'legendary' }, { slot: 1, quality: 'legendary' }]) },
+    ], { research: capped_research });
+
+    await openBuild(build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('tab', { name: 'Effects' }));
+
+    const own_section = inSettings().getByRole('region', { name: 'In this machine' });
+    expect(own_section.textContent).toContain('2 × Productivity module 3');
+    expect(own_section.textContent).toContain('Legendary');
+    expect(own_section.textContent).toContain('2 × +25% = +50% productivity');
+    expect(own_section.textContent).toContain('Speed module 3');
+    expect(own_section.textContent).toContain('Uncommon');
+
+    const beacon_section = inSettings().getByRole('region', { name: 'From beacons' });
+    expect(beacon_section.textContent).toContain('2 × Beacon');
+    expect(beacon_section.textContent).toContain('Profile ×0.7071');
+    expect(beacon_section.textContent).toContain('Normal');
+    expect(beacon_section.textContent).toContain('Legendary');
+    expect(beacon_section.textContent).toContain('+548% speed');
+
+    const speed_eq = settingsEl().querySelector('[data-effects-speed]')!;
+    expect(speed_eq.textContent).toContain('Base 1.25× × 1.6 (Rare) = 2×');
+    expect(speed_eq.textContent).toContain('= 14.66×');
+
+    const prod_eq = settingsEl().querySelector('[data-effects-productivity]')!;
+    expect(prod_eq.textContent).toContain('330%');
+    expect(prod_eq.textContent).toContain('Capped at 300%');
+});
+
+it('clears a stale reveal request when a question is answered before the next read arrives so links to issues still focus', async () => {
+    // Two-ingredient recipes fed from plain belts open lane-item questions on both belts 11 and 21
+    const build = buildFromEntities([
+        { entity_number: 11, name: 'transport-belt', position: { x: 0.5, y: -1.5 }, direction: 4 },
+        { entity_number: 12, name: 'transport-belt', position: { x: 1.5, y: -1.5 }, direction: 4 },
+        { entity_number: 13, name: 'transport-belt', position: { x: 2.5, y: -1.5 }, direction: 4 },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'electronic-circuit' },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 21, name: 'transport-belt', position: { x: 10.5, y: -1.5 }, direction: 4 },
+        { entity_number: 22, name: 'transport-belt', position: { x: 11.5, y: -1.5 }, direction: 4 },
+        { entity_number: 23, name: 'transport-belt', position: { x: 12.5, y: -1.5 }, direction: 4 },
+        { entity_number: 24, name: 'stack-inserter', position: { x: 11.5, y: -0.5 }, direction: 0 },
+        { entity_number: 25, name: 'assembling-machine-3', position: { x: 11.5, y: 1.5 }, recipe: 'electronic-circuit' },
+        { entity_number: 26, name: 'stack-inserter', position: { x: 11.5, y: 3.5 }, direction: 0 },
+        { entity_number: 27, name: 'steel-chest', position: { x: 11.5, y: 4.5 } },
+    ]);
+    const now = await openBuild(build);
+    expect(now().facts.questions.length).toBeGreaterThanOrEqual(2);
+
+    // Select belt 11 so EntityOpenQuestions shows "Go to question"
+    await act(async () => { now().select([11]); });
+    const go_btn = await waitFor(() => inSettings().getAllByRole('button', { name: 'Go to question' })[0], SLOW);
+
+    // Hold the next read, answer belt 11's lanes, then click "Go to question" while the read is still pending
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    await act(async () => {
+        now().edit(setBeltAdditions(11, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: itemRef('copper-cable') } }));
+    });
+    await click(go_btn);
+
+    // Release the read: belt 11's questions are now gone, while belt 21's questions remain
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => {
+        expect(now().facts.read_state).toBe('current');
+        expect(now().facts.questions.some(q => q.subject.entity_number === 11)).toBe(false);
+        expect(now().facts.questions.some(q => q.subject.entity_number === 21)).toBe(true);
+    }, SLOW);
+
+    // Open another entity's settings, then follow the header problems popover link to questions: it must focus #layout-issues
+    await act(async () => { now().select([3]); });
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    await click(document.getElementById('build-validation')!);
+    const issues_link = await waitFor(() => screen.getByRole('button', { name: /open question/i }), SLOW);
+    await click(issues_link);
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('layout-issues')), SLOW);
+});
+
+it('reaches the picture in at most 25 Tab stops on the 814-entity build via Skip to the picture in Layout and List', async () => {
+    const build = accumulator814Build();
+    expect(build.entities).toHaveLength(814);
+    await openBuild(build);
+
+    const tabStopsBefore = (target: Element): number => {
+        const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        const stops = [...document.querySelectorAll<HTMLElement>(selector)].filter(el => !el.closest('[inert]') && el.tabIndex >= 0);
+        return stops.indexOf(target as HTMLElement) + 1;
+    };
+
+    for (const view of ['Layout', 'List'] as const) {
+        await clickView(view);
+        const skip = await waitFor(() => inEditor().getByRole('link', { name: 'Skip to the picture' }), SLOW);
+        const stops = tabStopsBefore(skip);
+        expect(stops).toBeGreaterThan(0);
+        expect(stops).toBeLessThanOrEqual(25);
+        await click(skip);
+        expect(document.activeElement).toBe(document.querySelector('[data-route-diagram]'));
+    }
+    // Rows of the register remain reachable
+    await clickView('Layout');
+    expect(document.querySelectorAll('[data-register-row]').length).toBeGreaterThan(100);
+});

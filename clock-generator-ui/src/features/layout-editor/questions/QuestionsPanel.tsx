@@ -124,9 +124,15 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const [notes_limit, setNotesLimit] = useState(NOTES_PAGE);
 
     const revealed_index = reveal === null ? -1 : open_questions.findIndex(question => question.key === reveal.key);
+    if (revealed_index >= questions_limit) setQuestionsLimit(revealed_index + 1);
     const effective_questions_limit = revealed_index >= 0 ? Math.max(questions_limit, revealed_index + 1) : questions_limit;
     useEffect(() => {
-        if (reveal === null || revealed_index < 0 || scrolled_seq.current === reveal.seq) return;
+        if (reveal === null) return;
+        if (revealed_index < 0) {
+            if (editor.facts.read_state === 'current') clearPendingReveal(reveal.seq);
+            return;
+        }
+        if (scrolled_seq.current === reveal.seq) return;
         const el = [...document.querySelectorAll<HTMLElement>('[data-layout-question]')].find(node => node.getAttribute('data-layout-question') === reveal.key);
         if (el !== undefined) {
             scrolled_seq.current = reveal.seq;
@@ -134,7 +140,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
             el.scrollIntoView({ block: 'center' });
             clearPendingReveal(reveal.seq);
         }
-    }, [reveal, revealed_index]);
+    }, [reveal, revealed_index, editor.facts.read_state]);
 
     const updating = editor.facts.read_state === 'reading' && pending_questions.length > 0;
     const total_notes = unused_notes.length + notes_and_warnings.length;
