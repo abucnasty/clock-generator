@@ -1,4 +1,4 @@
-import { withoutPastedBuild } from 'clock-generator/light';
+import { setAdvanced, withoutPastedBuild } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import { editedTo, editLayout, editLayoutSetpoint, redoLayout, undoLayout, type LayoutChange } from '@/utils/configForm/layoutForm';
@@ -49,7 +49,7 @@ export function useConfigForm(storage: BuildStorage) {
             (...args: A) => replaceConfig((prev) => fn(prev, ...args));
         return {
             reorderEntity: editUnmarked(reorderEntity),
-            /** `joins` is for a build saved as its blueprint: edits with the same one are one step of its Undo */
+            /** `joins` is for a build saved as its entities: edits with the same one are one step of its Undo */
             updateSetpoint: <Field extends keyof ConfigFormData['setpoint']>(field: Field, value: ConfigFormData['setpoint'][Field], joins?: string) => {
                 editBuild((prev, make) => {
                     const next = updateSetpoint(prev, field, value);
@@ -59,7 +59,7 @@ export function useConfigForm(storage: BuildStorage) {
             updateOverrides: (field: SettingArgs[1], value: SettingArgs[2]) => {
                 editBuild((prev, make) => {
                     const next = formEdits.updateOverrides(prev, field, value);
-                    return prev._layout ? make(prev, build => editedTo({ ...build, advanced: next.overrides })) ?? prev : next;
+                    return prev._layout ? make(prev, setAdvanced(next.overrides ?? {})) ?? prev : next;
                 });
             },
             applyResearch: editUnmarked((_prev, researched: ConfigFormData) => researched),
@@ -83,7 +83,7 @@ export function useConfigForm(storage: BuildStorage) {
         };
     }, [replaceConfig, editBuild]);
 
-    // a build saved as its blueprint: every edit of it goes through here, and an edit of its rows counts for nothing
+    // a build saved as its entities: every edit of it goes through here, and an edit of its rows counts for nothing
     const layout_state = config._layout;
     const layout_edits = useMemo(() => ({
         /** One edit, or several of `editInOneStep`, as one step. Gives the edit's own outcome: a refusal changes nothing. `joins`: as in `editLayout` */

@@ -2,9 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { arm, at, belts, buildOf, expectOneNumber, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity } from "../../tests/import/layout-builds";
+import { arm, at, belts, buildOf, expectOneNumber, inEachList, inPasteNumbers, readStored, saved, settle, takenOf, type RawEntity, type CaseBuild } from "../../tests/import/layout-builds";
 import type { StoredNumbers } from "./numbers";
-import type { LayoutBuild } from "./schema";
 
 /** A unit of gears at `x`: machine `n`, its inserters `n + 1` and `n + 2`, from the belt at y -1.5 onto the one at y 4.5 */
 const unit = (n: number, x: number): RawEntity[] => [at(n, "assembling-machine-3", x, 1.5, { recipe: "iron-gear-wheel" }), arm(n + 1, x, -0.5), arm(n + 2, x, 3.5)];
@@ -22,9 +21,7 @@ describe("the stored numbers", () => {
         expect(numbersOf(UNITS, numbers)).toEqual(numbers);
     });
 
-    it("leave out an entity that is gone or that no list can have, and give a gone number again only when it was the highest", () => {
-        // 41 is a belt and no machine, and 99 is no entity: their numbers still count for the new one
-        expect(numbersOf(UNITS, { machines: { 1: 1, 11: 2, 41: 5, 99: 6 } }).machines).toEqual({ 1: 1, 11: 2, 21: 7 });
+    it("leave out an entity that is gone, and give a gone number again only when it was the highest", () => {
         const stored = numbersOf(UNITS, {});
         const middle_gone = numbersOf(without(11, 12, 13), stored);
         expect(middle_gone.machines).toEqual({ 1: 1, 21: 3 });
@@ -146,12 +143,12 @@ describe("a number while a question is open", () => {
                     ...(drill ? [at(20, "electric-mining-drill", 40.5, 1.5, { direction: 8 })] : []), at(24, "cargo-wagon", 40.5, 6, { orientation: 0, inventory: null }),
                     arm(25, 42.5, 6.5, { direction: 12 }), at(26, "rocket-silo", 47.5, 6.5),
                 ];
-                const answers: LayoutBuild["additions"] = {
+                const answers: CaseBuild["additions"] = {
                     belts: Object.fromEntries(tiles.slice(0, 16).flatMap((there, index) => there ? [[101 + index, { lane_1: { item: IRON }, lane_2: { item: CABLE } }]] : [])),
                     ...(drill && { entities: { 20: { ore: { name: "iron-ore", quality: "normal" } } } }),
                 };
                 const machine = slots.findIndex(({ there }) => there);
-                const section: Partial<LayoutBuild> = machine < 0 ? {} : { section: { entities: [10 * machine + 11] } };
+                const section: Partial<CaseBuild> = machine < 0 ? {} : { section: { entities: [10 * machine + 11] } };
                 const stored = numbers === undefined ? {} : { numbers };
                 const reads = [stored, { ...stored, additions: answers }, { ...stored, ...section }, { ...stored, ...section, additions: answers }].map(change => readStored(buildOf(entities, change)));
                 for (const one of reads) {
@@ -193,7 +190,7 @@ it("give a sample with other numbers the same rows, but for the numbers and what
     const other = (table: Record<string, number>) => Object.fromEntries(Object.entries(table).map(([entity, id]) => [entity, 1000 - id]));
     const numbers = Object.fromEntries(Object.entries(stored.numbers!).map(([list, table]) => [list, other(table)])) as StoredNumbers;
     const read = readStored({ ...stored, numbers });
-    expect(read.numbers).toEqual(numbers);
+    expect(read.numbers).toEqual(inEachList(numbers));
 
     const { taken, renumbered } = inPasteNumbers(read.build, build);
     expect(renumbered).toEqual(["machines", "inserters", "belts", "chests"]);

@@ -1,11 +1,9 @@
 /** What the user stated in the records of a build, from and to the additions and the row numbers that the import of today reads */
-import { PLACES, SECONDARY_SETPOINT } from "../build/edits/places";
+import { LIST_OF, PLACES, SECONDARY_SETPOINT } from "../build/edits/places";
 import type { EntityRecord } from "../entities/record/all";
-import type { KindName } from "../entities/record/kinds";
 import { isRecord } from "../entities/record/refusal";
 import type { ImportList } from "../import/outcome";
-import type { BuildStatements } from "../layout-build/read";
-import type { BeltAddition, EntityAddition, LaneAddition } from "../layout-build/schema";
+import type { BeltAddition, BuildStatements, EntityAddition, LaneAddition } from "../layout-build/additions";
 
 type Json = Record<string, unknown>;
 type Additions = NonNullable<BuildStatements["additions"]>;
@@ -15,12 +13,6 @@ const LANE_FIELDS: Readonly<Record<keyof LaneAddition, string>> = {
     item: "item", supply_rate: "supply_rate", lane_end: "lane_end", sharing: "sharing", stack_size: "stack_size", export_rate: SECONDARY_SETPOINT.record,
 };
 const LANES = [["lane_1", "1"], ["lane_2", "2"]] as const;
-
-/** The list whose rows the entities of a kind can be. The number of any other entity names no row. */
-const LIST_OF: Readonly<Partial<Record<KindName, ImportList>>> = {
-    machine: "machines", drill: "drills", inserter: "inserters", chest: "chests", vehicle: "chests", "rocket-silo": "chests",
-    belt: "belts", "underground-belt": "belts", splitter: "belts", loader: "belts",
-};
 
 const definedIn = (fields: Json): Json => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 const isEmpty = (fields: object): boolean => Object.keys(fields).length === 0;

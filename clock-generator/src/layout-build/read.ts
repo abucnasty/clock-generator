@@ -1,27 +1,27 @@
 /**
- * The reader of a build that is saved as its blueprint and what the user added: it calculates the rows from the two each
- * time, by the import of a pasted blueprint. Additions that the import can read go in as answers; the others go onto its
- * rows. The format and its rules are in docs/maintainer/layout-build-format.md.
+ * The rows of a saved build: it calculates them each time from the blueprint that the records give (stored-build/read.ts) and
+ * from what the user added, by the import of a pasted blueprint. Additions that the import can read go in as answers; the
+ * others go onto its rows. The rules are in docs/maintainer/entity-records.md.
  */
 import { outputLinesAtSetpoint } from "../config/output-lines-at-setpoint";
 import type { Config } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
+import type { EntityRecord } from "../entities/record/all";
+import type { Refusal } from "../entities/record/refusal";
 import { assembleWhole, chosenPartOf } from "../import/assemble";
 import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from "../import/assemble-data";
-import type { BlueprintEntityRead } from "../import/blueprint-entities";
-import { decodeBlueprintJson, type DecodedBlueprint } from "../import/decode";
+import type { DecodedBlueprint } from "../import/decode";
 import { geometryOf } from "../import/geometry";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
 import { admitWorldEntities, worldOf } from "../import/world";
+import type { BuildStatements } from "./additions";
 import { answersOf, laneValuesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
-import { withCircuitSet } from "./circuits";
 import { rowNumbersOf } from "./numbers";
 import { additionKey, isHeldBack, isImportAdditionUsed, withAdditions } from "./rows";
-import { layoutBuildOf, type LayoutBuild, type LayoutBuildRefusal } from "./schema";
 
 /** A belt piece: the first piece of its line, the id of its belt row, null where the line has no row, and what can be on its two lanes */
 export interface BeltTile { entity_number: number; line: number; belt: number | null; lanes: BeltLanes }
@@ -29,7 +29,7 @@ export interface BeltTile { entity_number: number; line: number; belt: number | 
 /** A beacon and the entities in its supply area, by number; also those that take nothing from a beacon */
 export interface BeaconArea { entity_number: number; position: { x: number; y: number }; reaches: number[] }
 
-/** An addition that no row states and that no question took. `entity_number` is the key that it stands at. */
+/** An addition that no row states and that no question took, and the entity that it stands at */
 export interface UnusedAddition { entity_number: number; field: Addition["field"]; lane?: 1 | 2 }
 
 export interface LayoutBuildRead {
@@ -44,32 +44,11 @@ export interface LayoutBuildRead {
     /** The number of all that can be a row, to store with the build: a read with them gives the same numbers */
     numbers: ImportNumbers;
     unused: UnusedAddition[];
+    /** The records of the entities that the game data did not have when the build was saved and has now, each as its kind. The build is to store them, as `numbers`. */
+    lifted?: EntityRecord[];
 }
 
-export type LayoutBuildOutcome = LayoutBuildRead | LayoutBuildRefusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
-
-/** The first number of the build that is no entity of its blueprint, or the first addition for what the blueprint holds itself */
-function misplacedNumber({ additions, circuit_set, section }: LayoutBuild, present: ReadonlySet<number>): LayoutBuildRefusal | undefined {
-    const refused = (path: string, reason: string): LayoutBuildRefusal => ({ kind: "refused", reason, path });
-    const keys = [["additions.entities", additions?.entities], ["additions.belts", additions?.belts], ["circuit_set", circuit_set]] as const;
-    const named = [
-        ...keys.flatMap(([path, table]) => Object.keys(table ?? {}).map(key => ({ path: `${path}.${key}`, entity_number: Number(key) }))),
-        ...(section?.entities ?? []).map((entity_number, index) => ({ path: `section.entities.${index}`, entity_number })),
-    ];
-    const missing = named.find(({ entity_number }) => !present.has(entity_number));
-    if (missing !== undefined) return refused(missing.path, `The blueprint of the build has no entity ${missing.entity_number}.`);
-    for (const [key, addition] of Object.entries(additions?.entities ?? {})) {
-        for (const field of ["recipe", "filters"] as const) {
-            if (addition[field] !== undefined && circuit_set?.[Number(key)]?.includes(field) !== true) {
-                return refused(`additions.entities.${key}.${field}`, `The blueprint holds the ${field} of entity ${key}: only a recipe or filters that a circuit sets can be an addition.`);
-            }
-        }
-    }
-    return undefined;
-}
-
-/** What a build states beside its entities, whatever its format */
-export type BuildStatements = Pick<LayoutBuild, "setpoint" | "research" | "advanced" | "section" | "additions" | "numbers">;
+export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
 function inputsOf({ setpoint, research, section, additions }: BuildStatements, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers">): ImportInputs {
     const entities = Object.entries(additions?.entities ?? {});
@@ -130,20 +109,6 @@ function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: Gath
     ].sort((a, b) => a.entity_number - b.entity_number);
 }
 
-function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildOutcome {
-    const decoded = decodeBlueprintJson(layout_build.blueprint);
-    if (decoded.kind === "problem" && decoded.problem !== "no-entities") {
-        return decoded.problem === "not-a-blueprint" ? { kind: "refused", reason: "The blueprint of the build cannot be read.", path: "blueprint" } : decoded;
-    }
-    const read: readonly BlueprintEntityRead[] = decoded.kind === "blueprint" ? decoded.entities : [];
-    const misplaced = misplacedNumber(layout_build, new Set(read.map(entity => entity.entity_number)));
-    if (misplaced !== undefined) return misplaced;
-    if (decoded.kind === "problem") return decoded;
-
-    const { circuit_wires: _wires, ...blueprint } = decoded;
-    return readDecoded({ ...blueprint, entities: withCircuitSet(read, layout_build.circuit_set) }, layout_build, data);
-}
-
 /** The rows, questions and configuration of these entities, as the import sees them, with what the build states */
 export function readDecoded(blueprint: DecodedBlueprint, layout_build: BuildStatements, data: FactorioData): LayoutBuildOutcome {
     const { entities } = blueprint;
@@ -194,15 +159,4 @@ export function readDecoded(blueprint: DecodedBlueprint, layout_build: BuildStat
         numbers,
         unused: unusedOf(build, on_entities, belts, used, asks_sharing),
     };
-}
-
-/** The rows, questions and configuration of a saved build, or why there are none. It takes any value and never throws. */
-export function readLayoutBuild(value: unknown, data: FactorioData): LayoutBuildOutcome {
-    try {
-        const shaped = layoutBuildOf(value);
-        return shaped.kind === "refused" ? shaped : readShaped(shaped.build, data);
-    } catch {
-        // data nested deeper than the checks can follow
-        return { kind: "refused", reason: "The build cannot be read." };
-    }
 }

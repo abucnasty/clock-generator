@@ -15,8 +15,8 @@ import { hasUnusedFilters, statementsOf } from "./statements";
 
 export const typesIn = (data: FactorioData): TypeOf => prototype => own(data.entity_footprint, prototype)?.type;
 
-function readRecords({ head, entities: records }: StoredBuild, data: FactorioData): LayoutBuildOutcome {
-    const decoded = decodeBlueprintJson(writtenBlueprint(head, records.map(record => entityOfRecord(recordKindOf(record.kind), record))));
+function readRecords({ setpoint, research, section, advanced, tiles, wires, stock_connections, schedules, blueprint_version, blueprint_rest, entities: records }: StoredBuild, data: FactorioData): LayoutBuildOutcome {
+    const decoded = decodeBlueprintJson(writtenBlueprint({ tiles, wires, stock_connections, schedules, blueprint_version, blueprint_rest }, records.map(record => entityOfRecord(recordKindOf(record.kind), record))));
     if (decoded.kind === "problem") {
         return decoded.problem === "not-a-blueprint" ? { kind: "refused", reason: "The build has a value that the game does not write.", path: "entities" } : decoded;
     }
@@ -24,10 +24,10 @@ function readRecords({ head, entities: records }: StoredBuild, data: FactorioDat
         const set = "circuit_set" in record ? record.circuit_set ?? {} : {};
         return [[record.entity_number, CIRCUIT_FLAGS.filter(flag => flag in set)]];
     }));
-    const { setpoint, research, section, advanced: { setpoint_swing_count, ...settings } = {} } = head;
+    const { setpoint_swing_count, ...settings } = advanced ?? {};
     const read = readDecoded({ ...decoded, entities: withCircuitSet(decoded.entities, circuit_set) }, {
         setpoint, research, section, ...statementsOf(records),
-        ...(head.advanced !== undefined && { advanced: { ...settings, ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }) } }),
+        ...(advanced !== undefined && { advanced: { ...settings, ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }) } }),
     }, data);
     const unused = records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const }));
     return read.kind !== "read" || unused.length === 0 ? read : { ...read, unused: [...read.unused, ...unused].sort((a, b) => byNumber(a.entity_number, b.entity_number)) };
@@ -37,7 +37,11 @@ function readRecords({ head, entities: records }: StoredBuild, data: FactorioDat
 export function readStoredBuild(value: unknown, data: FactorioData): LayoutBuildOutcome {
     try {
         const read = readBuild(value, typesIn(data));
-        return read.kind === "refused" ? read : readRecords(read.build, data);
+        if (read.kind === "refused") return read;
+        const outcome = readRecords(read.build, data);
+        const given = (value as { entities: readonly { kind: unknown }[] }).entities;
+        const lifted = read.build.entities.filter(({ kind }, index) => kind !== given[index].kind);
+        return outcome.kind !== "read" || lifted.length === 0 ? outcome : { ...outcome, lifted };
     } catch {
         // data nested deeper than the checks can follow
         return { kind: "refused", reason: "The build cannot be read." };

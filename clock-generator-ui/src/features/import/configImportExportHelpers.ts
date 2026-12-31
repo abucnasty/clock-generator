@@ -21,7 +21,7 @@ export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Che
 
 export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
-/** The open build when it is saved as its blueprint, and the name that its file takes along; null while it has none */
+/** The open build when it is saved as its entities, and the name that its file takes along; null while it has none */
 export interface LayoutBuildFile {
     build: LayoutBuild;
     name: string | null;
@@ -89,11 +89,11 @@ export interface ConfigImportExportProps {
     /** The form's Target Output, which a paste fills in only when its recipe is empty */
     target: TargetValues;
     onImport: (config: Config, prototypeSource?: 'sample') => void;
-    /** Given while the open build is saved as its blueprint: Save and Copy then write it and not `config` */
+    /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
     /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
     onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string) => void;
-    /** Watches the open build from the choice of a file on: whether it is saved as its blueprint, and whether it was edited since */
+    /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
     onApplyPaste: (form: ConfigFormData) => void;

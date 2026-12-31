@@ -1,15 +1,14 @@
 // The edits check what they write without the schemas of the records. Here each of them is held against its schema: for every
 // field that an edit sets, with values at the limits and beyond, the edit refuses what the reader of a build refuses, and no more.
 import { describe, expect, it } from "vitest";
-import { at, buildOf, DATA } from "../../../tests/import/layout-builds";
-import { recordsOf } from "../../../tests/import/edited-builds";
+import { at, buildOf, DATA, recordsOf } from "../../../tests/import/layout-builds";
 import { recordOfEntity } from "../../blueprint-io/entity";
 import { recordKindOf, type EntityRecord } from "../../entities/record/all";
 import { isRecord } from "../../entities/record/refusal";
 import { editDataOf } from "../../stored-build/edit-data";
 import { typesIn } from "../../stored-build/read";
 import { withStatements } from "../../stored-build/statements";
-import { readBuild, writtenBuild, type StoredBuild } from "../build";
+import { readBuild, type StoredBuild } from "../build";
 import { setBeltAdditions, setEntityAdditions } from "./additions";
 import { setAdvanced } from "./head";
 import type { StatedOfEntity } from "./places";
@@ -36,7 +35,7 @@ function variantsOf(value: unknown): unknown[] {
     return [value, ...HOSTILE, ...within];
 }
 
-const opens = (build: StoredBuild): boolean => readBuild(writtenBuild(build), typeOf).kind === "build";
+const opens = (build: StoredBuild): boolean => readBuild(build, typeOf).kind === "build";
 const buildWith = (record: EntityRecord): StoredBuild => ({ ...recordsOf(buildOf([])), entities: [record] });
 
 /** Expects one decision and one record of the edit and of the reader for each variant, and both decisions at least once */
@@ -175,7 +174,7 @@ describe("what is stated for a belt", () => {
 it.each([["terminal_swing_count", 2], ["search_for_fewer_wake_ups", true], ["judged_start", "cold"]] as const)("the Advanced setting %s takes what the reader takes", (key, valid) => {
     const given = recordsOf(buildOf([]));
     expectOneDecision(given, variantsOf(valid), value => setAdvanced({ [key]: value }), value => {
-        const build = { ...given, head: { ...given.head, advanced: { [key === "terminal_swing_count" ? "setpoint_swing_count" : key]: value } } } as StoredBuild;
+        const build = { ...given, advanced: { [key === "terminal_swing_count" ? "setpoint_swing_count" : key]: value } } as StoredBuild;
         return opens(build) ? build : undefined;
     });
 });

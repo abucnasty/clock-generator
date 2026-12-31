@@ -1,7 +1,7 @@
 /** The additions that answer a question of the import: each question kind has one place among the additions, read in both directions */
 import { isItemRef } from "../data/item-ref";
 import { OUTPUT_END_ANSWERS, SHARING_ANSWERS, type ImportInputs, type QuestionKind } from "../import/outcome";
-import type { EntityAddition, LaneAddition } from "./schema";
+import type { EntityAddition, LaneAddition } from "./additions";
 
 /** An addition on its own. `at` is an entity number; for a `lane` it is a piece of the belt line, in an answer the first one. */
 export type Addition =

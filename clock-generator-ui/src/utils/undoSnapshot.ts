@@ -54,7 +54,7 @@ export function createUndoEntry(id: number, message: string, before: ConfigFormD
 
 /** Equal by value: a field that commits on blur may give a new object with the same values */
 export function sameForm(a: ConfigFormData, b: ConfigFormData): boolean {
-    // the rows of a build saved as its blueprint follow from it, and can still be on their way
+    // the rows of a build saved as its entities follow from it, and can still be on their way
     if (a._layout !== undefined || b._layout !== undefined) {
         return a._layout?.build === b._layout?.build || JSON.stringify(a._layout?.build) === JSON.stringify(b._layout?.build);
     }

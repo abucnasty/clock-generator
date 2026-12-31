@@ -9,7 +9,7 @@ import { sameItem } from "../data/item-ref";
 import type { ImportBuild, ImportList, LayoutLine } from "../import/outcome";
 import type { Addition } from "./answers";
 import type { LineAddition } from "./belt-additions";
-import type { EntityAddition, LaneAddition } from "./schema";
+import type { EntityAddition, LaneAddition } from "./additions";
 
 /** The rows of the chosen section or those of the whole paste */
 type View = Pick<ImportBuild, "machines" | "drills" | "inserters" | "belts" | "chests" | "layout" | "entities" | "fluid_topology">;

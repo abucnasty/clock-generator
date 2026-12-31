@@ -67,7 +67,7 @@ const layout_model_edits = ['setValues', 'setEntityAdditions', 'setBeltAdditions
 const layoutModelRule = {
   create(context) {
     const { getTypeAtLocation } = context.sourceCode.parserServices
-    // a build that is saved as its layout says its format and has no rows, and only a read has the tiles of the belts
+    // a build that is saved as its entities says its format and has no rows, and only a read has the tiles of the belts
     const isKept = (type) => {
       const known = (type.isUnion() ? type.types : [type]).filter(one => one.getProperties().length > 0)
       return known.length > 0 && known.every(one => (one.getProperty('format') && !one.getProperty('machines')) || one.getProperty('belt_tiles'))
@@ -75,7 +75,7 @@ const layoutModelRule = {
     // a type that names a part of a build, as Pick does, still has the fields from where the build or the read declares them
     const isFieldOfKept = (type, name) => (type.isUnion() ? type.types : [type]).some(one => (one.getProperty(name)?.declarations ?? []).some(({ parent }) => {
       const names = (parent?.members ?? []).map(member => member.name?.text)
-      return (names.includes('format') && !names.includes('machines')) || names.includes('belt_tiles')
+      return (names.includes('format') && !names.includes('machines')) || names.includes('stock_connections') || names.includes('belt_tiles')
     }))
     const report = node => context.report({ node, message: layout_model_message })
     // the kind of an outcome only tells whether there is a read

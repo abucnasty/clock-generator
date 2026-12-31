@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { inPasteNumbers, readStored, saved, settle, takenOf, withoutLabels } from "../../tests/import/layout-builds";
+import { inEachList, inPasteNumbers, readStored, saved, settle, takenOf, withoutLabels } from "../../tests/import/layout-builds";
 import type { LayoutBuildRead } from "./read";
 import type { ImportBuild, ImportInputs, ImportList, ImportNumbers } from "../import";
 
@@ -37,7 +37,7 @@ function expectSameBuild(text: string, change: Partial<ImportInputs>, known: Imp
     for (const { place, belt } of read.build.layout.lines) if (belt !== null) expect(place).toBe(belt);
     expect(read.unused).toEqual([]);
     expectItemsOfRows(read);
-    expect(read.numbers).toEqual(stored.numbers);
+    expect(read.numbers).toEqual(inEachList(stored.numbers));
     // the first table is the same without the answers, the section and the setpoint, and with none stored
     const { additions: _additions, section: _section, numbers: _numbers, ...bare } = stored;
     expect(readStored(bare).numbers).toEqual(read.numbers);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
 import { itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -9,7 +10,7 @@ import type * as Configuration from '@/features/configuration';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorEntity, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, recordIn } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { planAdmission } from '@/test/planAdmission';
 import { encodeShareLink } from '@/test/shareLink';
@@ -106,7 +107,7 @@ afterEach(() => {
 
 const header = () => within(document.querySelector('header')!);
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
-const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as unknown;
+const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
 const generateButton = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
 /** The Undo that a message offers; the bar above the picture has one of its own */
@@ -123,7 +124,7 @@ async function openFile(text: string) {
     await act(async () => { fireEvent.change(input, { target: { files: [new File([text], 'build.json')] } }); });
 }
 
-it('opens a file of a build saved as its blueprint under its name, takes it back, and writes the same file again', async () => {
+it('opens a file of a build saved as its entities under its name, takes it back, and writes the same file again', async () => {
     const blobs: Blob[] = [];
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
     const { format, ...build } = cableBuild();
@@ -156,8 +157,8 @@ it('opens a file of a build saved as its blueprint under its name, takes it back
 it('refuses a file whose build the engine does not read, and leaves the open build', async () => {
     await openPage();
     const before = saved();
-    await openFile(JSON.stringify({ ...cableBuild(), additions: { entities: { 999: { crafting_speed: 2 } } } }));
-    await waitFor(() => expect(message()).toContain('Could not open that file: The blueprint of the build has no entity 999.'), SLOW);
+    await openFile(JSON.stringify({ ...cableBuild(), section: { entities: [999] } }));
+    await waitFor(() => expect(message()).toContain('Could not open that file: The field section.entities.0 names entity 999, and the build has no entity with this number.'), SLOW);
     expect(saved()).toEqual(before);
 });
 
@@ -241,7 +242,7 @@ it('takes the name back also when the opened file holds the same build', async (
     await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
 });
 
-it.each([['saved as its blueprint', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
+it.each([['saved as its entities', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
     'does not put a file of a build %s over an edit made while the file was read', async (_kind, other) => {
         await openPage();
         await openFile(JSON.stringify(cableBuild()));
@@ -255,7 +256,8 @@ it.each([['saved as its blueprint', () => cableBuild(2)], ['saved as its rows', 
         await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
         await act(async () => { finish(JSON.stringify(other())); });
         await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
-        expect(saved()).toMatchObject({ format: 3, setpoint: { items_per_second: 4 }, additions: { entities: { 1: { crafting_speed: 12.5 } } } });
+        expect(saved()).toMatchObject({ format: '3.0', setpoint: { items_per_second: 4 } });
+        expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
     });
 
 it('does not put a file over a name given while the file was read', async () => {
@@ -281,7 +283,7 @@ it('starts a build in the Layout view or in the form, as the user chooses, and R
     expect(editor()).toBeNull();
     await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, setpoint: { item: null } });
+    expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
     expect(message()).toContain('Empty layout opened.');
 
     const openNew = async (name: string) => {
@@ -292,13 +294,13 @@ it('starts a build in the Layout view or in the form, as the user chooses, and R
     await waitFor(() => expect(editor()).toBeNull(), SLOW);
     await openNew('New build in the Layout view');
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(saved()).toMatchObject({ format: 3 });
+    expect(saved()).toMatchObject({ format: '3.0' });
 
     await openFile(JSON.stringify(cableBuild()));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await click(header().getByLabelText('More options'));
     await click(menuItem('Reset configuration'));
-    expect(saved()).toMatchObject({ format: 3, blueprint: { entities: [] }, research: cableBuild().research });
+    expect(saved()).toMatchObject({ format: '3.0', entities: [], research: cableBuild().research });
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
 });
@@ -319,7 +321,7 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     await click(edit());
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     expect(editor()).not.toBeNull();
-    expect(saved()).toMatchObject({ format: 3, blueprint: cableBuild().blueprint, setpoint: { item: cableBuild().setpoint.item } });
+    expect(saved()).toMatchObject({ format: '3.0', entities: cableBuild().entities.map(({ number: _number, ...record }) => { void _number; return record; }), setpoint: { item: cableBuild().setpoint.item } });
 
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(before), SLOW);
@@ -502,7 +504,7 @@ it('opens the settings in the place of the register, and counts, marks and takes
     const calculated = speed().value;
     await act(async () => { fireEvent.change(speed(), { target: { value: '12.5' } }); });
     expect(inEditor().getByText('1 override')).toBeTruthy();
-    expect(saved()).toMatchObject({ additions: { entities: { 1: { crafting_speed: 12.5 } } } });
+    expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
     // half-typed text stays when the read of the edit comes back
     let answer!: () => void;
     beforeRead = () => new Promise(resolve => { answer = resolve; });
@@ -612,7 +614,7 @@ it('starts the Layout view beside a build with something in it, and closes the c
     await click(header().getByLabelText('More options'));
     await click(menuItem('Getting started'));
     await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
-    await waitFor(() => expect(page.layout!.build.blueprint.entities).toEqual([]), SLOW);
+    await waitFor(() => expect(page.layout!.build.entities).toEqual([]), SLOW);
     expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(kept);
     expect(localStorage.getItem(buildKey(kept))).toBe(text);
     expect(screen.queryByText('Build in the Layout view', { selector: 'button' })).toBeNull();
@@ -1074,8 +1076,8 @@ const freeAt = (now: Editor) => {
     const { x, y, zoom } = now.picture()!.camera(), { max_x, max_y } = now.scene.bounds!, scale = zoom * LAYOUT_TILE_PX;
     return { clientX: (max_x + 20.5) * scale + x, clientY: (max_y + 20.5) * scale + y, button: 0, pointerId: 1 };
 };
-/** An entity but for its number and its place */
-const kindred = ({ prototype, quality, stated, placed }: EditorEntity) => ({ prototype, quality, stated, placed: { ...placed, entity_number: 0, position: null } });
+/** An entity but for its numbers and its place */
+const kindred = ({ prototype, quality, stated, placed }: EditorEntity) => ({ prototype, quality, stated, placed: { ...placed, entity_number: 0, number: 0, position: null } });
 
 it('takes a copy of what the pointer is on with Q, with its settings, quality and direction, and places it as one step of Undo', async () => {
     const now = await openCable();
