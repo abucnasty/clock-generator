@@ -23,7 +23,6 @@ import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { alwaysEnabledInserters, loopInserters } from "../sequence/unplanned-inserter-clock";
 import { isInternalError } from "../shared-lanes/copies-verdict";
-import { disturbanceTrialVerdictOf } from "../trial/trial";
 import { verifiedCheck } from "../trial/trial-as-built";
 import { AS_BUILT_START_PHASES } from "../trial/trial-core";
 import { LOOP_WINDOW_CHECK_TICKS } from "../trial/trial-long-run";
@@ -208,8 +207,8 @@ function withRoomForChance(clocks: readonly ProposedClock[], periods: PlannedPer
 
 /**
  * The clock of the windows, checked in the simulator. An inserter without windows is always enabled. A drill into a container gets the
- * windows of every other clock (`chestDrillWindows`); a drill into a machine gets evenly spaced windows (`machineDrillWindows`), and when
- * the clock does not hold or recover with them, tries them a tick longer and then leaves the drill always enabled. The config can set both.
+ * windows of every other clock (`chestDrillWindows`); a drill into a machine gets evenly spaced windows (`machineDrillWindows`). The config
+ * can set both. Retrying machine-drill windows happens around the complete alternative run (`alternatives-plan.ts`).
  */
 function madeClock(
     config: Config,
@@ -254,40 +253,7 @@ function madeClock(
         return { result, planned_ids: drills.planned_ids, config: run_plan.config };
     };
 
-    if (machine_drills !== undefined) {
-        return attempt(machine_drills, failed_checks).result;
-    }
-
-    const failuresOf = ({ result, config: run_config }: ReturnType<typeof attempt>): MachineDrillFallbackFailure[] => {
-        const failed: MachineDrillFallbackFailure[] = [];
-        if (!result.stability_check.holds) failed.push("holds");
-        if (disturbanceTrialVerdictOf(run_config, result, logger).disturbance_trial?.survives === false) failed.push("recovery");
-        return failed;
-    };
-    const seen_failures = new Set<MachineDrillFallbackFailure>();
-    let first: ReturnType<typeof attempt> | undefined;
-    let first_error: unknown;
-    let has_first_error = false;
-    for (const extra_ticks of [0, 1, "always enabled"] as const) {
-        try {
-            const made = attempt(extra_ticks, extra_ticks === "always enabled" ? [...seen_failures] : undefined);
-            if (extra_ticks === 0) first = made;
-            if (extra_ticks === 0 && made.planned_ids.length === 0) return made.result;
-            const failed = failuresOf(made);
-            if (failed.length === 0) return made.result;
-            failed.forEach(it => seen_failures.add(it));
-        } catch (error) {
-            if (isInternalError(error)) throw error;
-            if (!has_first_error && first === undefined) {
-                first_error = error;
-                has_first_error = true;
-            }
-            seen_failures.add("error");
-            logger.log(`Backward Scheduling drill window attempt (${extra_ticks}) failed: ${error instanceof Error ? error.message : String(error)}`);
-        }
-    }
-    if (first !== undefined) return first.result;
-    throw first_error;
+    return attempt(machine_drills ?? 0, failed_checks).result;
 }
 
 /**

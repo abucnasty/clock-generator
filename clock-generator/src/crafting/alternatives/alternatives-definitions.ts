@@ -227,16 +227,17 @@ export function backwardSchedulingDefinition(config: Config, options: GenerateCl
     const label = nameOf("backward_scheduling");
     const description = catalogRowOf({ id: "backward_scheduling", tuning_method: "calculated" }).definition;
     const has_machine_drill = hasPlannedMachineDrill(config);
-    const initial_machine_drill = has_machine_drill ? 0 : undefined;
     const clocks = () => backwardSchedulingClocks(config, options, tick_limit).map(({ is_proven, planned_on, run }, index): AlternativeDefinition => {
-        const clock: AlternativeDefinition = { id: index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`, label, description,
-            strategy: "backward_scheduling", clock_number: index + 1, ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }),
-            run: () => run(undefined, initial_machine_drill),
-            ...(has_machine_drill && { machine_drill_fallbacks: MACHINE_DRILL_FALLBACKS.map(extra => (failed_checks?: readonly MachineDrillFallbackFailure[]) => ({
-                ...clock, run: () => run(undefined, extra, failed_checks),
-            })) }) };
-        return !hasPlannedChestDrill(config) ? clock : { ...clock, chest_drill_fallbacks: CHEST_DRILL_FALLBACKS.map(drills => () =>
-            ({ ...clock, planned_on: chestDrillFallbackConfig(planned_on ?? config, drills), run: () => run(drills, initial_machine_drill) })) };
+        const id = index === 0 ? BACKWARD_SCHEDULING_ID : `${BACKWARD_SCHEDULING_ID}-${index + 1}`;
+        const makeAttempt = (extra: MachineDrillFallback | undefined, failed_checks?: readonly MachineDrillFallbackFailure[]): AlternativeDefinition => {
+            const clock: AlternativeDefinition = { id, label, description, strategy: "backward_scheduling", clock_number: index + 1,
+                ...(is_proven && { is_proven }), ...(planned_on !== undefined && { planned_on }), run: () => run(undefined, extra, failed_checks) };
+            return !hasPlannedChestDrill(config) ? clock : { ...clock, chest_drill_fallbacks: CHEST_DRILL_FALLBACKS.map(drills => () =>
+                ({ ...clock, planned_on: chestDrillFallbackConfig(planned_on ?? config, drills), run: () => run(drills, extra, failed_checks) })) };
+        };
+        const first = makeAttempt(has_machine_drill ? 0 : undefined);
+        return !has_machine_drill ? first : { ...first, machine_drill_fallbacks: MACHINE_DRILL_FALLBACKS.map(extra =>
+            (failed_checks?: readonly MachineDrillFallbackFailure[]) => makeAttempt(extra, failed_checks)) };
     });
     return { id: BACKWARD_SCHEDULING_ID, label, description, strategy: "backward_scheduling", runs_last: true, clocks, run: () => clocks()[0].run() };
 }

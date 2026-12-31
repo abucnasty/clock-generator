@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { Duration } from "../../data-types";
 import { backwardSchedulingDefinition } from "../alternatives/alternatives-definitions";
-import { runAlternativeOf } from "../alternatives/alternatives-run-one";
+import { runAlternative } from "../alternatives/alternatives-plan";
 import * as machineDrillWindowsMod from "../backward-scheduling/machine-drill-windows";
 import { CircuitReplay } from "../clock/circuit-replay";
 import { EntityRouteError } from "../clock/enable-control-router";
@@ -161,7 +161,28 @@ describe("the clocks of Backward Scheduling", () => {
     }, 120_000);
 });
 
-describe("machine-drill fallback through runAlternativeOf", () => {
+async function mixedDrillConfig(chest_mode?: typeof EnableControlMode.ALWAYS | typeof EnableControlMode.AUTO): Promise<Config> {
+    const base = withoutOutsideSupply(await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST));
+    const chest_drill = base.drills!.configs[0];
+    const machine_drill = {
+        ...chest_drill,
+        id: 2,
+        target: { type: "machine" as const, id: 2 },
+        overrides: undefined,
+    };
+    const updated_chest = chest_mode === undefined ? chest_drill : {
+        ...chest_drill,
+        overrides: { ...chest_drill.overrides, enable_control: { mode: chest_mode } },
+    };
+    const second_input = base.inserters.findIndex(it => it.source.type === "chest" && it.sink.type === "machine" && it.sink.id === 2);
+    return {
+        ...base,
+        drills: { configs: [updated_chest, machine_drill] },
+        inserters: base.inserters.filter((_, idx) => idx !== second_input),
+    };
+}
+
+describe("machine-drill fallback through runAlternative", () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
@@ -181,8 +202,7 @@ describe("machine-drill fallback through runAlternativeOf", () => {
             };
         });
         const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
-        const run = runAlternativeOf(def, config, quiet);
-        const alt = run?.alternatives[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
         expect(alt?.verdict).toBe("stable");
         expect(drillDecidersOf(alt!.result)).toEqual([]);
         expect(alt!.result.clock_windows["drill:1"]).toBeUndefined();
@@ -216,8 +236,7 @@ describe("machine-drill fallback through runAlternativeOf", () => {
             };
         });
         const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
-        const run = runAlternativeOf(def, config, quiet);
-        const alt = run?.alternatives[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
         expect(alt?.verdict).toBe("stable");
         expect(drillDecidersOf(alt!.result)).toEqual([]);
         expect(alt!.result.clock_windows["drill:1"]).toBeUndefined();
@@ -235,8 +254,7 @@ describe("machine-drill fallback through runAlternativeOf", () => {
             return real(...args);
         });
         const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
-        const run = runAlternativeOf(def, config, quiet);
-        const alt = run?.alternatives[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
         expect(alt?.verdict).toBe("stable");
         expect(drillDecidersOf(alt!.result)).toEqual([]);
         expect(alt!.result.always_on_reasons?.["drill:1"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
@@ -245,6 +263,57 @@ describe("machine-drill fallback through runAlternativeOf", () => {
         vi.spyOn(machineDrillWindowsMod, "machineDrillWindows").mockImplementation(() => {
             throw new EntityRouteError("intentional internal error");
         });
-        expect(() => runAlternativeOf(def, config, quiet)).toThrow(EntityRouteError);
+        expect(() => runAlternative(def, config, quiet)).toThrow(EntityRouteError);
+    }, 120_000);
+
+    it("keeps container drill retries when the machine drill falls back to always enabled", async () => {
+        const config = await mixedDrillConfig();
+        const real = trialMod.disturbanceTrialVerdictOf;
+        vi.spyOn(trialMod, "disturbanceTrialVerdictOf").mockImplementation((cfg, result, logger, report) => {
+            const chest_open = result.clock_windows["drill:1"]?.reduce((s, r) => s + r.end - r.start + 1, 0) ?? null;
+            const machine_has_window = result.clock_windows["drill:2"] !== undefined;
+            if (machine_has_window || chest_open === 1) {
+                return { disturbance_trial: { survives: false, window_cycle_ticks: result.simulation_duration.ticks, expected_output_items: result.stability_check.expected_output_items, losses: [], broken_by: ["injected"], recovered_after_window_cycles: null } as never };
+            }
+            return real(cfg, result, logger, report);
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(alt?.result.clock_windows["drill:2"]).toBeUndefined();
+        const chest_open = alt?.result.clock_windows["drill:1"]?.reduce((s, r) => s + r.end - r.start + 1, 0);
+        expect(chest_open).toBe(2);
+        expect(alt?.result.always_on_reasons?.["drill:2"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
+    }, 120_000);
+
+    it("tries fallbacks when the recovery trial throws an ordinary error with machine drill windows", async () => {
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const real = trialMod.disturbanceTrialVerdictOf;
+        vi.spyOn(trialMod, "disturbanceTrialVerdictOf").mockImplementation((cfg, result, logger, report) => {
+            if (result.clock_windows["drill:1"] !== undefined) {
+                throw new Error("recovery trial crashed with drill windows");
+            }
+            return real(cfg, result, logger, report);
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(alt?.result.clock_windows["drill:1"]).toBeUndefined();
+        expect(alt?.result.always_on_reasons?.["drill:1"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
+        expect(textOf(alt!.result)).toMatch(/failed/);
+    }, 120_000);
+
+    it("keeps a configured Always on container drill reason when the machine drill retries", async () => {
+        const config = await mixedDrillConfig(EnableControlMode.ALWAYS);
+        const real = machineDrillWindowsMod.machineDrillWindows;
+        vi.spyOn(machineDrillWindowsMod, "machineDrillWindows").mockImplementation((...args) => {
+            if (args[5] === 0) throw new Error("drill window attempt 0 failed");
+            return real(...args);
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const alt = runAlternative(def, config, quiet).run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(alt?.result.always_on_reasons?.["drill:1"]).toEqual({ kind: "override" });
+        expect(alt?.result.chest_drills?.find(it => it.drill_id === 1)?.always_enabled_because).toEqual({ kind: "config" });
     }, 120_000);
 });

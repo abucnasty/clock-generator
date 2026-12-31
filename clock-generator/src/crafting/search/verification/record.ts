@@ -36,6 +36,20 @@ function session(emit: (event: VerificationEvent) => void) {
 let current: ReturnType<typeof session> | undefined;
 export function recording(): ReturnType<typeof session> | undefined { return current; }
 
+/** Runs `work` with its emitted verification events held while keeping bindings intact, so a caller can replay only the winning attempt */
+export function heldVerification<T>(work: () => T): { value: T; flush: () => void } {
+    const owner = current;
+    if (owner === undefined) return { value: work(), flush: () => {} };
+    const emit = owner.emit;
+    const events: VerificationEvent[] = [];
+    owner.emit = event => events.push(event);
+    try {
+        return { value: work(), flush: () => events.forEach(event => emit(event)) };
+    } finally {
+        owner.emit = emit;
+    }
+}
+
 /** Synchronous, internal diagnostic scope. No observation crosses a generation or worker boundary. */
 export function observeVerification<T>(emit: (event: VerificationEvent) => void, run: () => T): T {
     const previous = current;
