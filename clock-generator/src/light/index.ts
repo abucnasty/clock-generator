@@ -64,7 +64,7 @@ export {
     searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
     open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
-    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, DISPLACED_CLOCK_MAKER, DISPLACED_CLOCK_LABEL, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, type NeighbourClocksInput,
+    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, DISPLACED_CLOCK_MAKER, DISPLACED_CLOCK_LABEL, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, PRE_TIGHTEN_MAKER, PRE_TIGHTEN_LABEL, type NeighbourClocksInput,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
     rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding,
 } from "../crafting/search";
@@ -167,7 +167,7 @@ export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-line
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/alternatives/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
-    type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
+    type PrescreenedTightening, type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
 
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/generate/output-swing-pass";
 

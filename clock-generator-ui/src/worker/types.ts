@@ -1,4 +1,4 @@
-import type { OrdinaryBinding, OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, PrescreenedTightening, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -148,6 +148,8 @@ export interface TightenSelectedRequest extends GenerationRequest {
     input: TightenSelectedInput;
     /** The clock is the one that Coordinated Sources displaced, not the selected one: the answer names that step */
     displaced?: true;
+    /** Screen the best pre-composition clock before Coordinated Sources, confirming only a 0-wakeup clock */
+    preTighten?: true;
 }
 
 
@@ -365,6 +367,8 @@ export interface TaskCompletedResponse extends Completion {
     cuts?: ConfirmationCutEvent[];
     /** The answer to a `check-selected` request, which makes no run */
     check?: SelectedClockCheck<RatedClockLoss>;
+    /** Plain screened checkpoints from `pre-tighten` when no 0-wakeup clock was confirmed */
+    prescreened?: PrescreenedTightening;
 }
 
 

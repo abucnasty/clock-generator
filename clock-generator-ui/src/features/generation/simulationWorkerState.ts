@@ -5,7 +5,7 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, routerRowOf, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
@@ -248,6 +248,7 @@ export interface Generation {
     waiting: ClockAlternativeTask[];
     /** The searches and fallbacks that were not run */
     skipped: ClockAlternativeTask[];
+    composition_deferred: boolean;
     region_deferred: boolean;
     /** Default progress saved before the listing or tightening can mutate its clocks. */
     capture?: DeeperSearchSource;
@@ -278,6 +279,8 @@ export interface Generation {
     neighbours?: ClockAlternativeRunView[];
     /** The clock that Coordinated Sources displaced, shortened, which the planner may take */
     displaced?: ClockAlternativeRunView | null;
+    /** The best pre-composition clock shortened to 0 wakeups before Coordinated Sources */
+    pre_tightened?: ClockAlternativeRunView | null;
     /** How many of the planner's changes `runs` has (`followChecks`) */
     followed_changes: number;
     detail?: string;
@@ -354,6 +357,7 @@ export function takeCounts(generation: Generation, worker: Worker): CoreTaskCoun
 /** The labels of the searches a generation did not run; a fallback or deferred lower swing count that was not needed is not one of them */
 export const skippedSearchesOf = (generation: Generation): string[] => [
     ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.copies_layer && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
+    ...(generation.composition_deferred ? [routerRowOf('coordinated_sources').name] : []),
     ...(generation.region_deferred ? [REGION_LAYER_LABEL] : []),
 ];
 

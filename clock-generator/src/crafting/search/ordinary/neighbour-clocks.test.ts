@@ -3,7 +3,7 @@ import { lowestNeighbours, sourcesEndOf, type SourcesEnd } from "../../candidate
 import { partGroups } from "../../candidates/coordinated-sources-groups";
 import type { FinishedClock, SelectedClockCheck, RatedClockLoss } from "../../trial/selected-clock-check";
 import { CHECK_SELECTED_MAKER, followChange } from "./selected-check";
-import { advance, open, type Request, type Row, type Run, type State } from "./planner";
+import { advance, open, PRE_TIGHTEN_MAKER, type Request, type Row, type Run, type State } from "./planner";
 
 const COMPOSITION = "per-branch";
 const STEP = "neighbour-clocks";
@@ -50,6 +50,7 @@ function own(more: Partial<Request> = {}, ends: SourcesEnd | undefined = end): S
 function beside(): State {
     const s = open(request);
     reply(s, "primary", run("p", tightenable("other", 20)));
+    reply(s, PRE_TIGHTEN_MAKER, null);
     reply(s, COMPOSITION, run("c", row("sources", 30)), { sources_end: end });
     reply(s, "tighten-selected", run("t", row("other", 10)));
     expect(check(s, holds)).toBe(10);
@@ -67,9 +68,9 @@ describe("when the settings next to Coordinated Sources are tried", () => {
     it("is not where the selected clock has no wakeups", () => {
         const s = open(request);
         reply(s, "primary", run("p", row("other", 0)));
-        reply(s, COMPOSITION, null, { sources_end: end });
         check(s, holds);
         expect(s).toMatchObject({ status: "complete", pending: [] });
+        expect(s.omissions).toContainEqual({ id: COMPOSITION, reason: "zero-wakeups", status: "deferred" });
     });
 
     it("is not where no search got to the settings of the sources", () => {

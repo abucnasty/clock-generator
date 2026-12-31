@@ -1476,13 +1476,15 @@ describe("late openings in the passes", () => {
     });
 
     it.each([
-        { windows: "far apart", start: 17, confirms: false },
-        { windows: "close enough to be merged", start: 2, confirms: true },
-    ])("with a clock to beat and windows $windows, confirms: $confirms", async ({ start, confirms }) => {
+        { windows: "far apart", start: 17, merged_cost: 0, confirms: false },
+        { windows: "close enough to be merged, but merged clock still has wakeups", start: 2, merged_cost: 120, confirms: false },
+        { windows: "close enough to be merged and merged clock reaches zero", start: 2, merged_cost: 0, confirms: true },
+    ])("with a clock to beat and windows $windows, confirms: $confirms", async ({ start, merged_cost, confirms }) => {
         const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
         const windows: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start, end: start + 12 }] };
         const ids = Object.keys(windows);
-        const costOf = (it: SerializableClockWindows) => 5 * ids.reduce((sum, id) => sum + enabledOf(it[id]), 0);
+        const costOf = (it: SerializableClockWindows) => JSON.stringify(it["inserter:6"]) === JSON.stringify(it["inserter:8"])
+            ? merged_cost : 5 * ids.reduce((sum, id) => sum + enabledOf(it[id]), 0);
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 300, rows: ids.map(id => ledgerRow(id)),
         });
@@ -1494,7 +1496,7 @@ describe("late openings in the passes", () => {
         const margin = holdingShifts();
         const stubs = stubExport(period, [[6], [8]]);
         try {
-            // no clock screens with fewer than 1; a merge after the confirmation may still give one
+            // no clock screens with fewer than 1; a merge after the confirmation may still give one if the merged clock screens below 1
             const selected = { ...coordinatedSelected(period, windows, costOf(windows), [6, 8]), fewer_wake_ups_than: 1 };
             const result = tightenInPasses({ config, selected, options: {}, logger: quiet }, made => made, () => undefined);
             expect(replay.mock.calls.some(([kind]) => kind === "screen")).toBe(true);

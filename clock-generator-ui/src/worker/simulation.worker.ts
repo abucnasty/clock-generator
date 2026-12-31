@@ -642,8 +642,14 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
-    const { runId, input, displaced } = request;
+    const { runId, input, displaced, preTighten } = request;
     return runStreaming(request, (options, config) => {
+        if (preTighten) {
+            const { run, prescreened } = clock_generator.runPreTightenTask(config, input, options);
+            return { type: 'task-completed', runId, taskId: clock_generator.PRE_TIGHTEN_MAKER,
+                run: toRunView(run, clock_generator.withoutOutsideSupply(config)),
+                ...(prescreened !== undefined && { prescreened }) };
+        }
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: displaced ? clock_generator.DISPLACED_CLOCK_MAKER : clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };

@@ -35,6 +35,7 @@ export { wakeLessFallbacksToRun, smallerAfterParent } from "./ordinary/gates";
 export { stagesFor } from "./ordinary/stages";
 export {
     open, advance, dispatchInput, listing, continuePass, signaturesOf, ORDINARY_MODEL_VERSION,
+    PRE_TIGHTEN_MAKER, PRE_TIGHTEN_LABEL,
     type State, type Ticket, type Event, type Row, type Run,
 } from "./ordinary/planner";
 export { CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, type CheckedRuns } from "./ordinary/selected-check";

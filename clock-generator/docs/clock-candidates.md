@@ -91,27 +91,24 @@ and the clock composed on 2,160 ticks, the period of the time-division windows, 
 4,320 (3.335 a minute against 6.668). Where no period gives a
 clock, the entry in `not_made` is that of the recommended clock's period.
 
+Before Coordinated Sources runs, the generator shortens the enable windows of the best stable clock made so far (or checks it
+over a longer run if it already has no wakeups). If that checked clock is in the top tier and has 0 wakeups, Coordinated Sources
+is left out as a skipped search, by the same rule as the other searches (`noSearchCanBeat` in `src/crafting/search/rank.ts`):
+composition cannot have fewer wakeups or a better tier, though it could still tie at 0 wakeups and win on signals, recovery or a
+later key, or add another clock to the list. Turning on `overrides.search_for_fewer_wake_ups` (or pressing **Search deeper** on
+the page) runs Coordinated Sources again. If the 0-wakeup clock fails its longer run, Coordinated Sources runs as normal. If the
+clock does not reach 0 wakeups, its screened candidates are kept so a later tightening or displaced step does not screen it again.
+
 ### After the enable windows are shortened
 
 The generator selects a clock by its wakeups, and only then shortens the enable windows of that clock
 ([the check of the selected clock](stability.md#the-check-of-the-selected-clock)). The first number says little about the second. So,
-when the selected clock is settled, the generator also shortens some of the other clocks. The next two sections say which.
-
-#### The clock that Coordinated Sources replaced
-
-When the clock of Coordinated Sources is the one to shorten, the generator also shortens the clock that would be selected without it: the
-best stable clock made before it (`src/crafting/search/ordinary/displaced-clock.ts`). That clock can have more wakeups before the
-shortening and fewer after it.
-
-It becomes the selected clock only if it is stable, has fewer wakeups than the selected clock, ranks before it, and passes the same longer
-run. Then the list has it with its shorter windows, and the clock of Coordinated Sources stays in the list. Otherwise the list and the
-selected clock stay as they were.
-
-This step does not run when the selected clock has no wakeups, or when a step after Coordinated Sources made it.
+when the selected clock is settled, the generator also shortens some of the other clocks. The next two sections say which, in the
+order they run.
 
 #### The clocks next to that of Coordinated Sources
 
-The settings of Coordinated Sources are ranked by the wakeups before the shortening too. So the generator then shortens clocks next to the
+The settings of Coordinated Sources are ranked by the wakeups before the shortening too. So the generator first shortens clocks next to the
 one where the search for the settings ended (`src/crafting/alternatives/neighbour-clocks-task.ts`):
 
 - **Two neighbours.** A neighbour has another setting for exactly one source. The generator takes the two with the fewest wakeups before
@@ -125,13 +122,26 @@ it, and passes the same longer run. The generator tries the clock with the fewes
 was. The new clock is in the list in the place of the clock of Coordinated Sources.
 
 The generator first gives each version of a clock with shorter windows a short check, then the best versions the full check. When no
-version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It always makes the full
-check in two cases, because the count can still become lower: the wakeups are a mean over several starts, or two inserters have almost
-the same enable windows and could share one decider.
+version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It still makes the full
+check in two cases, because the count can become lower: the wakeups are a mean over several starts, or two inserters have almost
+the same enable windows and their merged clock screens with fewer wakeups (or more than one pair could merge).
 
 This step does not run when the selected clock has no wakeups, when no source had another setting, or when the selected clock is that of
 Coordinated Sources and its enable windows could not be shortened. It does not run in a search that leaves the enable windows as they are,
 such as Improve and the setting for fewer wakeups (`overrides.search_for_fewer_wake_ups`).
+
+#### The clock that Coordinated Sources replaced
+
+After the neighbours step has settled the selected clock, when the clock of Coordinated Sources was the one to shorten, the generator
+also shortens the clock that would be selected without it: the best stable clock made before it (`src/crafting/search/ordinary/displaced-clock.ts`).
+That clock can have more wakeups before the shortening and fewer after it.
+
+It becomes the selected clock only if it is stable, ranks strictly before the post-neighbours winner on the full ranking order (ties
+keep the winner from before this step), and passes the same longer run. Running after the neighbours step guarantees the final clock
+is never worse than without this step on any ranking key, ties included. Then the list has it with its shorter windows, and the clock
+of Coordinated Sources stays in the list. Otherwise the list and the selected clock stay as they were.
+
+This step does not run when the selected clock has no wakeups, or when a step after Coordinated Sources made it.
 
 ## Shipped and explored strategies
 

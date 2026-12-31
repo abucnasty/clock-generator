@@ -3,9 +3,10 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives/alternatives-types";
 import { combineWithModel, costKey, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { selectableAsStable } from "../verification/eligibility";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../generate/output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
-    type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
+    type PrescreenedTightening, type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
 import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
 import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { canTryEveryStart } from "../../trial/every-start-limit";
@@ -77,6 +78,8 @@ export interface Ticket extends Scope {
     neighbours?: NeighbourClocksInput;
     /** Where the clock stands that this ticket shortens, if it is the one that Coordinated Sources displaced (displaced-clock.ts) */
     displaced?: ClockPlace;
+    /** Where the best stable pre-composition clock stands that this ticket shortens before Coordinated Sources */
+    pre_tighten?: ClockPlace;
 }
 export interface Occurrence extends Scope {
     slot: number;
@@ -105,7 +108,9 @@ export type Reply = { kind: "reply"; ticket: Ticket; run: Run | null; work: numb
     /** Of Coordinated Sources: the settings its search ended on, whether or not it made a clock */
     sources_end?: SourcesEnd;
     /** The answer to a ticket with `neighbours`: a run for each clock that can be selected */
-    neighbours?: Run[] };
+    neighbours?: Run[];
+    /** Plain screened checkpoints from `pre-tighten` when no 0-wakeup clock was confirmed, reused without re-screening */
+    prescreened?: PrescreenedTightening };
 /** A host may lose a worker before it has an executable ticket. */
 export interface HostFailure {
     kind: "failure";
@@ -121,8 +126,11 @@ export type Event = HostFailure | Reply | CheckReply | { kind: "preview"; ticket
     | { kind: "region"; ticket: Ticket; applicable: boolean }
     | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
 
-const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "copies", "region",
-    "witness", "tighten", "check", "displaced", "neighbours", "finish"] as const;
+export const PRE_TIGHTEN_MAKER = "pre-tighten";
+export const PRE_TIGHTEN_LABEL = "Tighten enable windows before Coordinated Sources";
+
+const phases = ["initial", "lower", "search", "fallback", "uncounted", "pre_tighten", "composition", "copies", "region",
+    "witness", "tighten", "check", "neighbours", "displaced", "finish"] as const;
 export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 /** The tickets after the whole-build steps: the two tightenings have -2 and -1, the displaced clock has this one too, the checks of the selected clock those below this one */
 const NEIGHBOURS_SLOT = -3;
@@ -176,6 +184,10 @@ export interface State {
     shortens_composition?: true;
     /** The clock that Coordinated Sources displaced, shortened, while the planner decides about it: null where there is none to shorten */
     displaced?: { place: ClockPlace; clocks: NeighbourClocks } | null;
+    /** The best stable clock from before Coordinated Sources, shortened or prescreened before composition runs */
+    pre_tightened?: { place: ClockPlace; run: Run | null; prescreened?: PrescreenedTightening; checked_zero?: boolean } | null;
+    /** Composition is deferred because a checked tier-0 clock from before it already has no wakeups */
+    skip_composition?: true;
     /** Slots made again for their full confirmation */
     confirmed_again: number[];
     /** The slot whose clock would end Find, once that clock has passed its check */
@@ -382,12 +394,12 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
 }
 
 /** The decision about a clock made after the check; undefined while its longer run is made. `place` puts its run into the runs it is listed with */
-function neighbourOutcome(s: State, run: Run, place: (run: Run) => State["runs"], { alternatives, display }: Listing): Omit<NeighbourOutcome, "index" | "wake_ups"> | undefined {
+function neighbourOutcome(s: State, run: Run, place: (run: Run) => State["runs"], { alternatives, display }: Listing, allow_tie = false): Omit<NeighbourOutcome, "index" | "wake_ups"> | undefined {
     const today = alternatives[display!];
     const clock = shippedOf(run);
     const wait = s.request.output?.wait;
     if (clock.verdict !== "stable" || clock.finished === undefined || (wait !== undefined && !qualifiesAtOutputWait(clock, wait))) return { outcome: "not_stable" };
-    if (costKey(clock.ranking) >= costKey(today.ranking)) return { outcome: "not_fewer" };
+    if (!allow_tie && costKey(clock.ranking) >= costKey(today.ranking)) return { outcome: "not_fewer" };
     // the ranking of the two alone, then of the list with the clock in it: it has to be the one selected in the end
     const pair = combineWithModel(modelOf(s), [today, clock].map((row, index) => ({ signature: String(index), alternatives: [row] })), ranking(s));
     if (pair.selected_index !== 1) return { outcome: "ranked_after", reason: pair.reasons[0] };
@@ -410,9 +422,59 @@ function compositionSlot(s: State) {
 }
 
 /**
- * Shortens the best stable clock from before Coordinated Sources too, where the clock of Coordinated Sources was the one to shorten:
- * whether the search goes on. The two were ranked by their wakeups before the shortening, which say little about those after it. The
- * shortened clock is selected as one of the neighbours is, and takes its own place in the list.
+ * Applies the same rule as `noSearchCanBeat` (`search/rank.ts`) to Coordinated Sources: when a checked tier-0 clock
+ * from before composition already has 0 wakeups (directly or after shortening its enable windows), composition cannot
+ * have fewer wakeups or a better tier (it could still tie at 0 wakeups and win on signals, recovery or a later key),
+ * so composition is deferred unless `deeper` (`overrides.search_for_fewer_wake_ups` / Search deeper) asks for it.
+ * If the 0-wakeup clock fails its longer check, `s.skip_composition` stays unset so composition runs as normal.
+ */
+function tryPreTighten(s: State): boolean {
+    const q = s.request;
+    if (q.exhaustive || q.deeper || q.nested || q.stage === "find" || q.stage === "improve" || compositionSlot(s) === undefined) return true;
+    const shipped = ranked(s, false);
+    const best = shipped.alternatives[shipped.selected_index];
+    if (best === undefined || !selectableAsStable(best.ranking) || (q.output !== undefined && !qualifiesAtOutputWait(best, q.output.wait))) return true;
+    if (costKey(best.ranking) <= 0) {
+        const result = listing(s);
+        const state = checkClock(s, result, result.display);
+        if (state === "waits") return false;
+        if (state === "listed-anew") return tryPreTighten(s);
+        s.skip_composition = true;
+        return true;
+    }
+    if (s.pre_tightened === undefined) {
+        const merged = mergedWindowReplacementOf(s.runs, best);
+        const task = tightenSelectedTaskOf(best, merged?.window_merge_cost);
+        if (!task) { s.pre_tightened = null; return true; }
+        const slot = s.runs.findIndex(run => rowsOf(run).includes(best));
+        const offset = rowsOf(s.runs[slot]).indexOf(best);
+        s.pending.push({ ...job(s, PRE_TIGHTEN_MAKER, -2), pre_tighten: { slot, offset }, input: { ...task.input, output_swing_wait: q.output?.wait } });
+        return false;
+    }
+    if (s.pre_tightened === null || s.pre_tightened.run === null) return true;
+    const { place, run } = s.pre_tightened;
+    const shortened = shippedOf(run);
+    if (costKey(shortened.ranking) <= 0 && shortened.verdict === "stable" && shortened.finished !== undefined) {
+        const known = checkOf(s, shortened.finished);
+        if (known === undefined) return false;
+        if (known.answer === "holds") {
+            const change: CheckChange = { kind: "pre_tighten", ...place };
+            s.changes.push(change);
+            ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, pre_tightened: run }, change, row => row));
+            s.skip_composition = true;
+            s.pre_tightened.checked_zero = true;
+            return true;
+        }
+        s.pre_tightened = null;
+        return true;
+    }
+    return true;
+}
+
+/**
+ * Shortens the best stable clock from before Coordinated Sources too, after `neighbours` has settled the winner without
+ * it: whether the search goes on. Comparing against the final post-neighbours winner on the full ranking order (ties keep
+ * the incumbent) guarantees the result is never worse than without this step on any ranking key.
  */
 function tryDisplaced(s: State): boolean {
     if (!s.shortens_composition) return true;
@@ -423,15 +485,24 @@ function tryDisplaced(s: State): boolean {
         const { alternatives, selected_index } = ranked(s, false, before);
         const found = displacedClockOf(before, alternatives[selected_index], today, compositionSlot(s)!, s.request.output?.wait);
         if (!found) s.displaced = null;
-        else s.pending.push({ ...job(s, DISPLACED_CLOCK_MAKER, NEIGHBOURS_SLOT), displaced: found.place, input: found.input });
-        return !found;
+        else {
+            const cached = s.pre_tightened && s.pre_tightened.place.slot === found.place.slot
+                && s.pre_tightened.place.offset === found.place.offset ? s.pre_tightened.prescreened : undefined;
+            if (cached !== undefined && (cached.fewest_wake_ups === null || cached.fewest_wake_ups >= found.input.fewer_wake_ups_than!)) {
+                s.displaced = null;
+                return true;
+            }
+            s.pending.push({ ...job(s, DISPLACED_CLOCK_MAKER, NEIGHBOURS_SLOT), displaced: found.place,
+                input: cached === undefined ? found.input : { ...found.input, prescreened: cached } });
+            return false;
+        }
     }
     if (s.displaced === null) return true;
     const { place, clocks: { runs: [run], left, outcomes } } = s.displaced;
     if (!left.length) return true;
     const change: CheckChange = { kind: "displaced", ...place };
     const follow = () => followChange({ runs: s.runs, displaced: run }, change, row => row);
-    const outcome = neighbourOutcome(s, run, () => follow().runs, today);
+    const outcome = neighbourOutcome(s, run, () => follow().runs, today, true);
     if (outcome === undefined) return false;
     left.shift();
     outcomes.push({ index: 0, wake_ups: shippedOf(run).ranking.wake_ups_per_minute, ...outcome });
@@ -511,11 +582,17 @@ function drive(s: State) {
             }
             return;
         }
+        if (phase === "pre_tighten") {
+            if (!tryPreTighten(s)) return;
+            s.phase++;
+            continue;
+        }
         if (phase === "composition" || phase === "copies" || phase === "region") {
             s.phase++;
             const t = s.slots.find(t => t.group === phase);
             if (!t) continue;
-            if (phase !== "composition" && q.nested) omit(s, t.id, "nested");
+            if (phase === "composition" && s.skip_composition) omit(s, t.id, "zero-wakeups");
+            else if (phase !== "composition" && q.nested) omit(s, t.id, "nested");
             else if (phase !== "region" && stopped) omit(s, t.id, "found");
             else if (!ranked(s, false).alternatives.length) omit(s, t.id, "no-input");
             else {
@@ -559,7 +636,10 @@ function drive(s: State) {
             const input = { ...task.input, output_swing_wait: q.output?.wait };
             if (!s.checks_steps) {
                 s.shortened = { period: input.period, clock_windows: input.clock_windows };
-                s.pending.push({ ...job(s, task.id, -2), input });
+                const cached = s.pre_tightened?.prescreened && rowsOf(s.runs[s.pre_tightened.place.slot])[s.pre_tightened.place.offset] === selected
+                    ? s.pre_tightened.prescreened : undefined;
+                if (cached !== undefined && cached.fewest_wake_ups === null) continue;
+                s.pending.push({ ...job(s, task.id, -2), input: cached === undefined ? input : { ...input, prescreened: cached } });
             }
             // no clock with a longer window cycle would be taken in the end
             else if (selected.finished && canTryEveryStart(selected.finished.counter.ticks)) {
@@ -681,6 +761,8 @@ export function advance(s: State, event: Event): boolean {
             const runs = event.run ? replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]) : s.runs;
             if (runs !== s.runs) s.untightened = s.runs;
             s.runs = runs;
+        } else if (t.pre_tighten) {
+            s.pre_tightened = { place: t.pre_tighten, run: event.run, ...(event.prescreened !== undefined && { prescreened: event.prescreened }) };
         } else if (t.displaced) {
             s.displaced = event.run && { place: t.displaced, clocks: neighbourClocksOf([event.run]) };
         } else if (t.neighbours) {

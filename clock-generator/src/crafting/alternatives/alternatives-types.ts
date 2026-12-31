@@ -332,6 +332,8 @@ export interface AlternativeDefinition {
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "strategy"> & Partial<Pick<TightenSelectedInput, "description">>;
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
     keep_merge_cost?: true;
+    /** Preliminary acceptance check before full start-phase confirmation: skips close-window merging and proof recording. */
+    skip_merge?: true;
     /** Refuses a merge of close windows that passed every other check */
     refusesMerge?: (windows: BlueprintGenerationResult["clock_windows"]) => boolean;
     run: () => BlueprintGenerationResult;

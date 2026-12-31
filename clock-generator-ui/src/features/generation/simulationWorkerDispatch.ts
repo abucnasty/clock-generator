@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
@@ -71,8 +71,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const omitted = new Set(search.omissions.map(item => item.id));
     generation.skipped = search.omissions.flatMap(item => {
         const task = generation.tasks.find(candidate => candidate.id === item.id);
-        return task && item.id !== TIGHTEN_SELECTED_MAKER ? [task] : [];
+        return task && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER ? [task] : [];
     });
+    generation.composition_deferred = search.omissions.some(item => item.reason === 'zero-wakeups'
+        && search.slots.some(slot => slot.id === item.id && slot.group === 'composition'));
     generation.region_deferred = search.omissions.some(item => item.status === 'deferred'
         && search.slots.some(slot => slot.id === item.id && slot.group === 'region'));
     generation.waiting = generation.waiting.filter(task => !issued(task.id) && !queued.has(task.id) && !omitted.has(task.id));
@@ -108,6 +110,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.done.clear();
             generation.composition_parts = [];
             generation.skipped = [];
+            generation.composition_deferred = false;
             generation.region_deferred = false;
             withdrawFindPreviews(generation, 'replaced');
             setFindPreviews(visibleFindPreviews(generation));
@@ -145,6 +148,14 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
             dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+            continue;
+        }
+        if (ticket.pre_tighten) {
+            const { slot, offset } = ticket.pre_tighten;
+            generation.tightening_target = rowsOf(generation.runs[slot])[offset];
+            const task = { id: PRE_TIGHTEN_MAKER, label: PRE_TIGHTEN_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }));
             continue;
         }
         if (ticket.displaced) {
@@ -213,7 +224,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     generation_ref.current = null;
     const deferred = generation.finding ? search.omissions
-        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
+        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
     deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
     progress_store.set(null);

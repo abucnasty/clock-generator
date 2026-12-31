@@ -1,7 +1,9 @@
 import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { BlueprintGenerationResult, FractionalSwings } from "../plan/unclocked-run-types";
 import type { StrategyRef } from "../clock/clock-strategy";
 import type { FinishedClock } from "../trial/selected-clock-check";
+import type { InserterCounters } from "../wake-ups/inserter-counters";
 
 export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
 const LABEL = "Tighten enable windows";
@@ -14,6 +16,38 @@ export interface WindowMergeCost {
     wake_ups_per_minute: number | null;
     signals_per_minute: number | null;
     inserter_signals_per_minute: number | null;
+}
+
+export interface PrescreenedCheckpoint {
+    windows: SerializableClockWindows;
+    /** Lowest cost key this checkpoint can reach (its screened cost, or its merged cost when close windows exist). */
+    min_cost: number;
+    uses_slice_three: boolean;
+}
+
+export interface PrescreenedPassData {
+    checkpoints: PrescreenedCheckpoint[];
+    counted_before: InserterCounters | undefined;
+    needs_proven_long_run: boolean;
+    best_windows?: SerializableClockWindows;
+    best_wake_ups?: number;
+    best_uses_slice_three?: boolean;
+}
+
+export interface PrescreenedBranchData {
+    first: PrescreenedPassData;
+    second?: PrescreenedPassData;
+}
+
+/**
+ * Plain structured-cloneable checkpoints screened before Coordinated Sources so a later tightening or displaced step
+ * confirms only qualifying checkpoints without re-screening, in Node and browser workers alike.
+ */
+export interface PrescreenedTightening {
+    /** Lowest achievable cost key across screened checkpoints, or null when nothing screened lower. */
+    fewest_wake_ups: number | null;
+    without?: PrescreenedBranchData;
+    with_late?: PrescreenedBranchData;
 }
 
 export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
@@ -47,6 +81,8 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
      * screens with fewer, none is confirmed (`passesOf`).
      */
     fewer_wake_ups_than?: number;
+    /** Checkpoints already screened before Coordinated Sources (`pre-tighten`), reused without re-screening. */
+    prescreened?: PrescreenedTightening;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */

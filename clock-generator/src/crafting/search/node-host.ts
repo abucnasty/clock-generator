@@ -7,6 +7,7 @@ import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { copiesLayerTaskOf } from "../alternatives/copies-layer-task";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
+import type { PrescreenedTightening } from "../generate/tighten-selected-task";
 import type { SourcesEnd } from "../candidates/sources-end";
 import { ownWindowsShort } from "../explain/own-windows-short";
 import { withLongerRun } from "../explain/refused-clock";
@@ -99,13 +100,14 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
         return { ticket, input: dispatchInput(state, ticket) };
     };
     const reply = (ticket: Ticket, run: ClockAlternativeRun | null, smaller?: ClockAlternativeRun | null,
-        more: { sources_end?: SourcesEnd; neighbours?: ClockAlternativeRun[] } = {}) => {
+        more: { sources_end?: SourcesEnd; neighbours?: ClockAlternativeRun[]; prescreened?: PrescreenedTightening } = {}) => {
         const allowance = !nested && ticket.id === "derived" && active_smaller_time_study_allowance;
         // Native work stays on the existing tick ledger. Never invent a per-ticket delta.
         send({ kind: "reply", ticket, run: project(run), work: null,
             ...(smaller !== undefined && { smaller: project(smaller) }),
             ...(more.sources_end && { sources_end: more.sources_end }),
             ...(more.neighbours && { neighbours: more.neighbours.map(it => project(it)!) }),
+            ...(more.prescreened && { prescreened: more.prescreened }),
             ...(allowance && { allowance: { decided: allowance.decided, tried: [...allowance.tried] } }) });
     };
     let followed = 0;

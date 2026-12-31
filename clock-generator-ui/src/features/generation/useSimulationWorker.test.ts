@@ -1114,16 +1114,16 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().progress_store.get()?.total).toBe(3);
 
             finish('one', [selectionClock('one', wake_ups)]);
-            expect(requested()).toEqual(['one', 'per-branch']);
+            expect(requested()).toEqual(wake_ups === 0 ? ['one'] : ['one', 'per-branch']);
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_one));
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_two));
             expect(latest().progress_store.get()?.total).toBe(3);
 
-            finish('per-branch', null);
+            if (wake_ups > 0) finish('per-branch', null);
             stop();
             const done = latest();
             expect(done.is_running).toBe(false);
-            expect(done.skipped_searches).toEqual([pendingClockName(search)]);
+            expect(done.skipped_searches).toEqual(wake_ups === 0 ? [pendingClockName(search), 'Coordinated Sources'] : [pendingClockName(search)]);
             expect(done.pending_alternatives).toEqual([]);
             expect(totals.filter(total => total !== null)).toEqual(expect.arrayContaining([3]));
             expect(totals.every(total => total === null || total === 3)).toBe(true);
@@ -1830,17 +1830,58 @@ describe('the check of the selected clock', () => {
         async function startStep() {
             await startGeneration();
             const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('slow', 40), tightenable('first', 30)] });
-            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
             const requests = () => workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id).map(request => ({ worker, request })));
-            finishTightening(requests()[0].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
+            expect(requests()[0].request).toMatchObject({ preTighten: true, input: { id: 'first' } });
+            requests()[0].worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: null });
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
+            finishTightening(requests()[1].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
             const sent = new Map<object, number>();
             expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
-            const { worker, request } = requests()[1];
+            const { worker, request } = requests()[2];
             expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_000 } });
             expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [] });
             const answer = (run: ClockAlternativeRunView | null) => worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run });
             return { run_id, sent, answer };
         }
+
+        it('defers Coordinated Sources when pre-tighten confirms a 0-wakeup clock that passes its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: ['Coordinated Sources'] });
+            expect(selected().id).toBe('first');
+            expect(selected().assessment.wake_ups_per_minute).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toEqual([]);
+        });
+
+        it('runs Coordinated Sources on the page if the pre-tightened 0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
+
+        it('runs Coordinated Sources on the page if an already-0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('first', 0)] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
 
         it('selects it shortened where it has fewer wakeups, in its own place, and keeps both in the list', async () => {
             const { run_id, sent, answer } = await startStep();
