@@ -2,8 +2,11 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import ExpandMore from '@mui/icons-material/ExpandMore';
-import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { mixTimingColors, resolveTimingColor, timingColor, timingColorWithAlpha, UNRECORDED_PAINT } from '@/theme/timingPaint';
+import { themeTokens } from '@/theme/runtimeTokens';
+import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
+import type { ChartPattern } from '@/theme/beltCharts';
 import { ChangeButtons, EnableProfile, type Overview } from './EnableOverview';
 import type { Config } from 'clock-generator/browser';
 import { PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '@/utils/tickScrub';
@@ -12,6 +15,7 @@ import { InserterChipIcon } from '@/components/NoteLine';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
+import { findBarAt, snapLaneBar, type SnappedRect } from './timingMarks';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
@@ -33,19 +37,336 @@ function Grid({ domain, step }: { domain: TickDomain; step: number }) {
 /** Why a lane is empty, written on it; the paint of an unrecorded lane says that itself, and "Always on" has a mark of its own */
 const emptyNoteOf = (row: TimingRow) => row.note === 'Always on' || (row.note === 'Not recorded' && row.recorded_end !== undefined) ? undefined : row.note;
 
-function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title, step }: {
+function traceRoundedRect(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number, radius: number) {
+    if (radius > 0 && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(left, top, width, height, radius);
+    } else if (typeof ctx.rect === 'function') {
+        ctx.rect(left, top, width, height);
+    }
+}
+
+function makePatternTile(ctx: CanvasRenderingContext2D, pattern: Exclude<ChartPattern, 'solid' | 'horizontal'>, track: string, dpr: number): CanvasPattern | null {
+    if (typeof document === 'undefined' || typeof ctx.createPattern !== 'function') return null;
+    const tile = document.createElement('canvas');
+    if (pattern === 'diagonal') {
+        const size = Math.max(1, Math.round(7 * dpr));
+        tile.width = size;
+        tile.height = size;
+        const tctx = tile.getContext('2d');
+        if (tctx) {
+            tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            tctx.fillStyle = track;
+            tctx.fillRect(5, 0, 2, 7);
+        }
+        const created = ctx.createPattern(tile, 'repeat');
+        if (created && typeof DOMMatrix !== 'undefined' && typeof created.setTransform === 'function') {
+            created.setTransform(new DOMMatrix().rotate(45));
+        }
+        return created;
+    }
+    const size = Math.max(1, Math.round(7 * dpr));
+    tile.width = size;
+    tile.height = size;
+    const tctx = tile.getContext('2d');
+    if (tctx) {
+        tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        tctx.fillStyle = track;
+        if (typeof tctx.arc === 'function') {
+            tctx.beginPath();
+            tctx.arc(3.5, 3.5, 1.2, 0, Math.PI * 2);
+            tctx.fill();
+        } else {
+            tctx.fillRect(2.3, 2.3, 2.4, 2.4);
+        }
+    }
+    const created = ctx.createPattern(tile, 'repeat');
+    return created;
+}
+
+function fillBarShape(ctx: CanvasRenderingContext2D, rect: SnappedRect, radius: number) {
+    if (radius > 0 && typeof ctx.roundRect === 'function' && typeof ctx.beginPath === 'function' && typeof ctx.fill === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
+        ctx.fill();
+    } else {
+        ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    }
+}
+
+function drawIdleBar(ctx: CanvasRenderingContext2D, rect: SnappedRect, radius: number, color: string, idle_bg: string, dpr: number) {
+    const border_px = Math.max(1, Math.round(dpr));
+    if (rect.width <= 2 * border_px || rect.height <= 2 * border_px) {
+        ctx.fillStyle = color;
+        fillBarShape(ctx, rect, radius);
+        return;
+    }
+    const stripe_w = Math.max(1, Math.round(dpr));
+    const stripe_step = Math.max(1, Math.round(4 * dpr));
+    const has_clip = typeof ctx.save === 'function' && typeof ctx.clip === 'function' && typeof ctx.beginPath === 'function';
+    if (has_clip) {
+        ctx.save();
+        ctx.beginPath();
+        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
+        ctx.clip();
+    }
+    ctx.fillStyle = idle_bg;
+    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    ctx.fillStyle = color;
+    for (let sx = 0; sx < rect.width; sx += stripe_step) {
+        ctx.fillRect(rect.left + sx, rect.top, stripe_w, rect.height);
+    }
+    if (typeof ctx.fill === 'function' && typeof ctx.beginPath === 'function') {
+        const inner_r = Math.max(0, radius - border_px);
+        ctx.beginPath();
+        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
+        traceRoundedRect(ctx, rect.left + border_px, rect.top + border_px, rect.width - 2 * border_px, rect.height - 2 * border_px, inner_r);
+        ctx.fill('evenodd');
+    }
+    if (has_clip) ctx.restore();
+}
+
+function drawSolidBar(
+    ctx: CanvasRenderingContext2D,
+    rect: SnappedRect,
+    radius: number,
+    color: string,
+    pattern: ChartPattern,
+    track: string,
+    dpr: number,
+    patterns: Map<string, CanvasPattern | null>,
+) {
+    ctx.fillStyle = color;
+    fillBarShape(ctx, rect, radius);
+    if (pattern === 'solid') return;
+    const has_clip = typeof ctx.save === 'function' && typeof ctx.clip === 'function' && typeof ctx.beginPath === 'function';
+    if (has_clip) {
+        ctx.save();
+        ctx.beginPath();
+        traceRoundedRect(ctx, rect.left, rect.top, rect.width, rect.height, radius);
+        ctx.clip();
+    }
+    if (pattern === 'horizontal') {
+        const step = Math.max(1, Math.round(5 * dpr));
+        const offset = Math.max(1, Math.round(4 * dpr));
+        const band = Math.max(1, Math.round(dpr));
+        ctx.fillStyle = track;
+        for (let sy = offset; sy < rect.height; sy += step) {
+            ctx.fillRect(rect.left, rect.top + sy, rect.width, band);
+        }
+    } else {
+        let cached = patterns.get(pattern);
+        if (cached === undefined) {
+            cached = makePatternTile(ctx, pattern, track, dpr);
+            patterns.set(pattern, cached);
+        }
+        if (cached) {
+            ctx.translate?.(rect.left, rect.top);
+            ctx.fillStyle = cached;
+            ctx.fillRect(0, 0, rect.width, rect.height);
+        }
+    }
+    if (has_clip) ctx.restore();
+}
+
+function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title, step, scroll_root, layout_key, dpr, tokens }: {
     row: TimingRow; domain: TickDomain; height: number; mode: 'fill' | 'outline' | 'ghost';
     missed?: boolean; hovered?: boolean; onSeek?(tick: number): void; label: string; title?: string; step: number;
+    scroll_root: HTMLDivElement | null; layout_key: number; dpr: number; tokens: Readonly<Record<string, string>>;
 }) {
     const span = domain.end - domain.start;
     const x = (value: number) => `${((value - domain.start) / span) * 100}%`;
-    const w = (start: number, end: number) => `max(2px, ${((end - start) / span) * 100}%)`;
     const unrecorded_from = row.recorded_end !== undefined && row.recorded_end < domain.end ? Math.max(row.recorded_end, domain.start) : null;
     const inset = mode === 'fill' ? 3 : 1;
     const scrub = useTickScrub(domain, onSeek);
     const down = useTheme().breakpoints.down('md');
+    const lane_ref = useRef<HTMLDivElement>(null);
+    const canvas_ref = useRef<HTMLCanvasElement>(null);
+    const [in_view, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
+    const [resize_count, setResizeCount] = useState(0);
+    const [restore_count, setRestoreCount] = useState(0);
+    const [hovered_title, setHoveredTitle] = useState<string | undefined>(undefined);
+
+    useEffect(() => {
+        const element = lane_ref.current;
+        if (!element || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(
+            entries => {
+                const entry = entries[entries.length - 1];
+                if (entry) setInView(entry.isIntersecting);
+            },
+            { root: scroll_root, rootMargin: '100% 0px' },
+        );
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [scroll_root]);
+
+    useEffect(() => {
+        const element = lane_ref.current;
+        if (!element || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => setResizeCount(count => count + 1));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        const onWindowResize = () => setResizeCount(count => count + 1);
+        window.addEventListener('resize', onWindowResize);
+        return () => window.removeEventListener('resize', onWindowResize);
+    }, []);
+
+    useEffect(() => {
+        const canvas = canvas_ref.current;
+        if (!canvas) return;
+        const onLost = (event: Event) => { event.preventDefault(); };
+        const onRestored = () => { setRestoreCount(count => count + 1); };
+        canvas.addEventListener('contextlost', onLost);
+        canvas.addEventListener('contextrestored', onRestored);
+        return () => {
+            canvas.removeEventListener('contextlost', onLost);
+            canvas.removeEventListener('contextrestored', onRestored);
+        };
+    }, []);
+
+    useEffect(() => {
+        const canvas = canvas_ref.current;
+        const element = lane_ref.current;
+        if (!canvas || !element) return;
+        if (!in_view) {
+            if (canvas.width !== 0) canvas.width = 0;
+            if (canvas.height !== 0) canvas.height = 0;
+            return;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const rect = element.getBoundingClientRect();
+        const border_x = element.clientLeft;
+        const border_y = element.clientTop;
+        const origin_x = rect.left + border_x;
+        const origin_y = rect.top + border_y;
+        // Prefer exact fractional border-box minus borders over integer clientWidth/clientHeight.
+        const inner_w = rect.width > 0 ? Math.max(0, rect.width - border_x * 2) : element.clientWidth;
+        const inner_h = rect.height > 0 ? Math.max(0, rect.height - border_y * 2) : element.clientHeight;
+        const scale = dpr > 0 ? dpr : 1;
+
+        if (inner_w <= 0 || inner_h <= 0 || span <= 0) {
+            canvas.width = 0;
+            canvas.height = 0;
+            return;
+        }
+
+        const origin_css_x = Math.round(origin_x);
+        const origin_css_y = Math.round(origin_y);
+        const canvas_w = Math.max(1, (Math.round(origin_x + inner_w) - origin_css_x) * scale);
+        const canvas_h = Math.max(1, (Math.round(origin_y + inner_h) - origin_css_y) * scale);
+        canvas.width = canvas_w;
+        canvas.height = canvas_h;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, canvas_w, canvas_h);
+
+        const track = resolveTimingColor('var(--studio-track)', element, tokens);
+        const other_color = resolveTimingColor('var(--studio-other)', element, tokens);
+        const miss_color = resolveTimingColor('var(--studio-miss)', element, tokens);
+        const other_fill = timingColorWithAlpha(other_color, 0.08);
+        const resolved = new Map<string, string>();
+        const idle_bgs = new Map<string, string>();
+        const patterns = new Map<string, CanvasPattern | null>();
+        const resolveColor = (raw: string) => {
+            const css_var = timingColor(raw);
+            let value = resolved.get(css_var);
+            if (value === undefined) {
+                value = resolveTimingColor(css_var, element, tokens);
+                resolved.set(css_var, value);
+            }
+            return value;
+        };
+
+        for (let i = 0; i < row.bars.length; i++) {
+            const bar = row.bars[i];
+            const snapped = snapLaneBar(bar, domain, span, inner_w, inner_h, inset, origin_x, origin_y, scale, 2);
+            if (!snapped) continue;
+            const radius = Math.min(1.5 * scale, snapped.width / 2, snapped.height / 2);
+
+            if (mode === 'outline') {
+                ctx.fillStyle = other_fill;
+                fillBarShape(ctx, snapped, radius);
+                if (typeof ctx.stroke === 'function' && typeof ctx.beginPath === 'function') {
+                    ctx.save?.();
+                    ctx.setLineDash?.([4 * scale, 3 * scale]);
+                    ctx.strokeStyle = other_color;
+                    ctx.lineWidth = 2 * scale;
+                    const half = scale;
+                    ctx.beginPath();
+                    traceRoundedRect(ctx, snapped.left + half, snapped.top + half, Math.max(0, snapped.width - 2 * half), Math.max(0, snapped.height - 2 * half), Math.max(0, radius - half));
+                    ctx.stroke();
+                    ctx.restore?.();
+                }
+                continue;
+            }
+
+            const style = bar.styles[0];
+            const color = resolveColor(style.color);
+            if (bar.idle) {
+                let idle_bg = idle_bgs.get(color);
+                if (idle_bg === undefined) {
+                    idle_bg = mixTimingColors(color, track, 0.2);
+                    idle_bgs.set(color, idle_bg);
+                }
+                drawIdleBar(ctx, snapped, radius, color, idle_bg, scale);
+            } else {
+                drawSolidBar(ctx, snapped, radius, color, style.pattern, track, scale, patterns);
+            }
+
+            if (mode === 'ghost' && typeof ctx.stroke === 'function' && typeof ctx.beginPath === 'function') {
+                ctx.save?.();
+                ctx.setLineDash?.([4 * scale, 3 * scale]);
+                ctx.strokeStyle = other_color;
+                ctx.lineWidth = 2 * scale;
+                ctx.beginPath();
+                ctx.moveTo?.(snapped.left, snapped.top + scale);
+                ctx.lineTo?.(snapped.left + snapped.width, snapped.top + scale);
+                ctx.stroke();
+                ctx.restore?.();
+            }
+
+            if (missed && typeof ctx.fill === 'function' && typeof ctx.beginPath === 'function') {
+                const offset = scale;
+                const thick = 2 * scale;
+                const outer_l = snapped.left - offset - thick;
+                const outer_t = snapped.top - offset - thick;
+                const outer_w = snapped.width + (offset + thick) * 2;
+                const outer_h = snapped.height + (offset + thick) * 2;
+                const inner_l = snapped.left - offset;
+                const inner_t = snapped.top - offset;
+                const inner_w_m = snapped.width + offset * 2;
+                const inner_h_m = snapped.height + offset * 2;
+                ctx.fillStyle = miss_color;
+                ctx.beginPath();
+                traceRoundedRect(ctx, outer_l, outer_t, outer_w, outer_h, radius + offset + thick);
+                traceRoundedRect(ctx, inner_l, inner_t, inner_w_m, inner_h_m, radius + offset);
+                ctx.fill('evenodd');
+            }
+        }
+    }, [row, domain, span, height, mode, inset, missed, in_view, dpr, tokens, resize_count, restore_count, layout_key]);
+
+    const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+        scrub?.onPointerMove(event);
+        const element = lane_ref.current;
+        if (!element || row.bars.length === 0 || span <= 0) {
+            if (hovered_title !== undefined) setHoveredTitle(undefined);
+            return;
+        }
+        const rect = element.getBoundingClientRect();
+        const width_css = rect.width > 0 ? Math.max(0, rect.width - element.clientLeft * 2) : element.clientWidth;
+        const pointer_x = event.clientX - (rect.left + element.clientLeft);
+        const bar = findBarAt(row.bars, domain, span, width_css, pointer_x, 2);
+        const next_title = bar ? barLabel(bar, bar.own) : undefined;
+        if (next_title !== hovered_title) setHoveredTitle(next_title);
+    };
+
     const detail = [row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; '), title].filter(Boolean).join('; ');
-    const lane = <Box role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined} {...scrub}
+    const lane = <Box ref={lane_ref} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
+        {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setHoveredTitle(undefined)}
         sx={{
             position: 'relative',
             height,
@@ -65,20 +386,8 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             sx={{ position: 'absolute', top: 0, bottom: 0, left: x(unrecorded_from), right: 0, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)', display: 'flex', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none' }}>
             {height >= 14 && <Typography variant="caption" sx={{ px: 0.75, bgcolor: 'var(--studio-ruler)', color: 'var(--studio-quiet)', fontSize: 11, fontFamily: MONO, whiteSpace: 'nowrap', lineHeight: 1 }}>not recorded</Typography>}
         </Box>}
-        {row.bars.map((bar, index) => {
-            const start = Math.max(bar.start, domain.start), end = Math.min(bar.end, domain.end);
-            if (end <= start) return null;
-            return <Box key={index} title={barLabel(bar, bar.own)} data-bar=""
-                sx={{
-                    position: 'absolute', top: inset, bottom: inset, left: x(start), width: w(start, end), borderRadius: '1.5px',
-                    ...(mode === 'outline' ? { border: `2px dashed ${OTHER}`, boxSizing: 'border-box', bgcolor: 'color-mix(in srgb, var(--studio-other) 8%, transparent)' }
-                        : {
-                            ...timingPaint(bar.styles[0], bar.idle),
-                            ...(mode === 'ghost' && { borderTop: `2px dashed ${OTHER}` }),
-                            ...(missed ? { outline: `2px solid ${MISS}`, outlineOffset: 1 } : {}),
-                        }),
-                }} data-idle={bar.idle ? '' : undefined} />;
-        })}
+        <canvas ref={canvas_ref} aria-hidden="true" data-lane-canvas="" title={hovered_title}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
         <Box aria-hidden sx={{
             position: 'absolute', top: -2, bottom: -2, left: 'var(--playhead)',
             zIndex: 1, ...PLAYHEAD_KEYLINE_SX,
@@ -167,18 +476,20 @@ export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
 // Between changes only the ruler and CSS playhead move. Keep the lanes and badges mounted.
 const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'legend' | 'overview'> & { enabled: string[] }) {
     const { groups, other, domain, missed, missed_b, hover, onHover, open, onToggle, label_width, note_width, tags, stacked } = props;
-    const down = useTheme().breakpoints.down('md');
-    const scroller = useRef<HTMLDivElement>(null);
+    const theme = useTheme();
+    const down = theme.breakpoints.down('md');
+    const tokens = themeTokens(theme).studio;
+    const dpr = useDevicePixelRatio();
+    const [scroll_root, setScrollRoot] = useState<HTMLDivElement | null>(null);
     const [measured, setSpace] = useState(0);
     // stacked, the rows take their content height: sizing them from their own height would feed back into itself
     const space = stacked ? 0 : measured;
     useEffect(() => {
-        const element = scroller.current;
-        if (!element) return;
+        if (!scroll_root) return;
         const observer = new ResizeObserver(([entry]) => setSpace(entry.contentRect.height));
-        observer.observe(element);
+        observer.observe(scroll_root);
         return () => observer.disconnect();
-    }, []);
+    }, [scroll_root]);
     const show_b = other !== null;
     const lane_home = new Map<string, string>();
     for (const chip of props.lanes ?? []) {
@@ -204,7 +515,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
     const step = tickGridStep(span);
     const hovered = (row: TimingRow) => hover?.rows.includes(row.id) ?? false;
 
-    return <Box ref={scroller} data-timing-rows="" sx={{
+    return <Box ref={setScrollRoot} data-timing-rows="" sx={{
             overflowY: 'auto', minHeight: 0, flex: 1, px: 1, pb: 0.75, containerType: 'inline-size',
             '@container (max-width: 740px)': {
                 '& [data-group-head]': { gap: 0.4 },
@@ -300,11 +611,13 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                         <Box sx={{ position: 'relative' }}>
                                             <Lane row={row} domain={domain} height={row_height} mode="fill" missed={Boolean(miss)} hovered={is_hovered} step={step}
                                                 onSeek={props.onSeek} title={recording || undefined}
+                                                scroll_root={scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
                                                 label={item.rows.map(it => it.label).join(', ')} />
                                             {emptyNoteOf(row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{emptyNoteOf(row)}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {other_row && <Box sx={{ mt: '2px', position: 'relative' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
                                                 title={other_recording || undefined}
+                                                scroll_root={scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
                                                 label={`${tags?.b ?? 'Other clock'}, ${row.label}`} />
                                                 {emptyNoteOf(other_row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 0, bottom: 0, display: 'flex', alignItems: 'center', color: 'var(--studio-other-text)', pointerEvents: 'none', fontFamily: MONO, fontSize: 10, lineHeight: 1 }}>{emptyNoteOf(other_row)}</Typography>}
                                             </Box>}

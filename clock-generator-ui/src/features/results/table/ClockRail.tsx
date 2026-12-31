@@ -3,6 +3,7 @@ import CompareArrows from '@mui/icons-material/CompareArrows';
 import { formatNumberText } from '@/utils/numberText';
 import { resolveTimingColor, timingColor } from '@/theme/timingPaint';
 import { themeTokens } from '@/theme/runtimeTokens';
+import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
 import { memo, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { findPreviewKey, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemMap, type ItemRef, type RankingModelId } from 'clock-generator/light';
 import type { Config, FindPreviewEntry } from 'clock-generator/browser';
@@ -35,33 +36,6 @@ const HOVER = 'var(--studio-accent)';
 const LABEL_MARGIN = 26;
 const FALLBACK_WIDTH = 300;
 const MIN_MARK_WIDTH = 1.5;
-
-function useDevicePixelRatio(): number {
-    const [dpr, setDpr] = useState(() => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1));
-    useEffect(() => {
-        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-        let media: MediaQueryList | null = null;
-        const update = () => {
-            const next = window.devicePixelRatio || 1;
-            setDpr(next);
-            watch(next);
-        };
-        const watch = (ratio: number) => {
-            try {
-                media?.removeEventListener('change', update);
-                media = window.matchMedia(`(resolution: ${ratio}dppx)`);
-                media.addEventListener('change', update);
-            } catch {
-                media = null;
-            }
-        };
-        watch(window.devicePixelRatio || 1);
-        return () => {
-            try { media?.removeEventListener('change', update); } catch { /* ignore */ }
-        };
-    }, []);
-    return dpr;
-}
 
 function makeHatchPattern(ctx: CanvasRenderingContext2D, track: string, scale: number): CanvasPattern | null {
     if (typeof document === 'undefined') return null;
@@ -109,6 +83,20 @@ const Preview = memo(function Preview({
 }: PreviewProps) {
     const canvas_ref = useRef<HTMLCanvasElement>(null);
     const [measured_width, setMeasuredWidth] = useState(0);
+    const [restore_count, setRestoreCount] = useState(0);
+
+    useEffect(() => {
+        const canvas = canvas_ref.current;
+        if (!canvas) return;
+        const onLost = (event: Event) => { event.preventDefault(); };
+        const onRestored = () => { setRestoreCount(count => count + 1); };
+        canvas.addEventListener('contextlost', onLost);
+        canvas.addEventListener('contextrestored', onRestored);
+        return () => {
+            canvas.removeEventListener('contextlost', onLost);
+            canvas.removeEventListener('contextrestored', onRestored);
+        };
+    }, []);
 
     useEffect(() => {
         if (fixed_width !== undefined) return;
@@ -187,7 +175,7 @@ const Preview = memo(function Preview({
                 }
             }
         }
-    }, [alternative, config, styles, itemLabel, known, height, labels, fixed_width, measured_width, dpr, tokens]);
+    }, [alternative, config, styles, itemLabel, known, height, labels, fixed_width, measured_width, dpr, tokens, restore_count]);
 
     return <canvas ref={canvas_ref} aria-hidden="true" width={fixed_width ?? FALLBACK_WIDTH} height={height}
         style={{ display: 'block', width: fixed_width ?? '100%', height, background: 'var(--studio-track)' }} />;
