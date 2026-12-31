@@ -3,7 +3,7 @@ export interface RevealRequest {
     seq: number;
 }
 
-type RevealListener = (request: RevealRequest) => void;
+type RevealListener = (request: RevealRequest | null) => void;
 
 let next_seq = 0;
 let pending: RevealRequest | null = null;
@@ -20,7 +20,18 @@ export const getPendingReveal = (): RevealRequest | null => pending;
 export const hasPendingReveal = (): boolean => pending !== null;
 
 export function clearPendingReveal(expected_seq: number): void {
-    if (pending?.seq === expected_seq) pending = null;
+    if (pending?.seq === expected_seq) {
+        pending = null;
+        for (const listener of listeners) listener(null);
+    }
+}
+
+/** Clears a pending reveal once a current read no longer has that question */
+export function clearStaleReveal(hasKey: (key: string) => boolean): void {
+    if (pending !== null && !hasKey(pending.key)) {
+        pending = null;
+        for (const listener of listeners) listener(null);
+    }
 }
 
 export function subscribeRevealQuestion(listener: RevealListener): () => void {

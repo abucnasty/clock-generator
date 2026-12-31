@@ -1,5 +1,6 @@
 import { Box, Link, Typography } from '@mui/material';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useEditor } from './editorPart';
 import type { EditorEntity } from './model/entities';
 import { overrideFieldId, overrideValueOf, type OverrideName } from './model/overrides';
@@ -16,7 +17,7 @@ interface OverrideFieldProps<Value extends number | string> {
     /** Whether the build can hold the value; what is typed on the way to one that it can stays in the field */
     accepts?: (value: Value) => boolean;
     /** The field itself, which is one of the shared controls */
-    children: (input: { value: Value | null; onValueChange: (value: Value | null) => void }) => ReactNode;
+    children: (input: { value: Value | null; onValueChange: (value: Value | null) => void; described_by?: string }) => ReactNode;
 }
 
 /**
@@ -26,6 +27,7 @@ interface OverrideFieldProps<Value extends number | string> {
 export function OverrideField<Value extends number | string>({ entity, name, calculated, textOf, accepts = () => true, children }: OverrideFieldProps<Value>) {
     const { edit } = useEditor();
     const { joins, endStep } = useTypedStep(name);
+    const status_id = useId();
     const set = overrideValueOf(entity, name) as Value | undefined;
     // what is in the field and is no value yet, as after it was cleared to type another
     const [draft, setDraft] = useState<{ value: Value | null } | null>(null);
@@ -53,6 +55,7 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
             }) }}>
             {children({
                 value: draft === null ? shown : draft.value,
+                described_by: is_set ? status_id : undefined,
                 onValueChange: value => {
                     if (value === null || !accepts(value)) { setDraft({ value }); return; }
                     setDraft(null);
@@ -60,7 +63,9 @@ export function OverrideField<Value extends number | string>({ entity, name, cal
                 },
             })}
             {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
-                <Typography variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>Override</Typography>
+                <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
+                    Override{calculated !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {textOf(calculated)}</Box>}
+                </Typography>
                 <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={reset}>
                     {calculated === null ? 'Reset' : `Reset to ${textOf(calculated)}`}
                 </Link>

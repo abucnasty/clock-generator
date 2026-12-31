@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { BuildView } from '@/components/BuildPanel';
 import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
 import type { Config, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useNotify } from '@/hooks/useMessages';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
@@ -60,6 +61,7 @@ function useLastRead(read: LayoutRead | null): LayoutBuildRead | null {
 export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const notify = useNotify();
+    const crafting_machines = useCraftingMachines();
     const edit_data = useEditData();
     const read = useLastRead(layout.read);
     const { machines, inserters, belts, chests, drills } = rows;
@@ -71,11 +73,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
     const rates = useMachineRates(entities, config, rate_view);
     const scene = useMemo(() => {
-        const input = entitySceneInputOf({ build, read, rates });
+        const input = entitySceneInputOf({ build, read, rates, crafting_machines });
         // the numbers of the register, which are those of the build
         const details = new Map(entities.map(({ entity_number, id }) => [entity_number, { ...input.details.get(entity_number), ...(id !== null && { number: id }) }]));
         return entitySceneOf({ ...input, details });
-    }, [build, read, entities, rates]);
+    }, [build, read, entities, rates, crafting_machines]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it

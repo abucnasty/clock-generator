@@ -3,7 +3,7 @@ import { Link } from '@mui/material';
 import { mentionsIn, type Mention, type NamedEntity } from '@/utils/entityMentions';
 import { useBuildEditor } from '../editorPart';
 import { piecesOf } from '../model/entities';
-import { selectAndShowEntities } from './selectAndShow';
+import { selectShowAndFocusSettings } from './selectAndShow';
 
 /** A link to an entity in the picture; renders plain text when that entity is no longer in the build */
 export function EntityLinkButton({ entity_number, label, text = label, aria_label }: {
@@ -20,7 +20,7 @@ export function EntityLinkButton({ entity_number, label, text = label, aria_labe
         sx={{ verticalAlign: 'baseline', textAlign: 'left', fontWeight: 600, userSelect: 'text' }}
         onPointerEnter={() => editor.point(pieces)} onPointerLeave={() => editor.point([])}
         onFocus={() => editor.point(pieces)} onBlur={() => editor.point([])}
-        onClick={() => selectAndShowEntities(editor, pieces)}>
+        onClick={() => selectShowAndFocusSettings(editor, pieces)}>
         {text}
     </Link>;
 }

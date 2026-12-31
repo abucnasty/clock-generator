@@ -43,17 +43,19 @@ function useMachineChoices(machine: Pick<MachineFormData, 'prototype' | 'quality
  * in the picker the recipe has (groups, search, an icon grid); the engine works out how it is simulated from it. A row
  * without one (an older build's) shows no machine until one is chosen.
  */
-function MachinePrototypeField({ machine, onPatch, input_aria_label, sx }: {
-    machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: SxProps<Theme>;
+export function MachinePrototypeField({ machine, onPatch, input_aria_label, show_source_tooltip = true, sx }: {
+    machine: MachineFormData; onPatch: Patch; input_aria_label: string; show_source_tooltip?: boolean; sx?: SxProps<Theme>;
 }) {
     const { itemLabel } = useGameNames();
     const { names, detailOf, data } = useMachineChoices(machine);
+    const field = <Box sx={[{ display: 'flex', minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+        <ItemPickerField kind="machine" label="Machine" input_aria_label={input_aria_label} value={machine.prototype ?? null} options={names} detailOf={detailOf}
+            icon={machine.prototype ? <MachineIcon machine={machine} size={20} /> : undefined}
+            onChange={value => { if (value) onPatch(machineChoicePatch(value, machine, data)); }} />
+    </Box>;
+    if (!show_source_tooltip) return field;
     return <Tooltip title={machine.prototype ? `${itemLabel(machine.prototype)}, ${prototypeSourceText(machine._prototype_source)}` : ''} describeChild placement="top">
-        <Box sx={[{ display: 'flex', minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-            <ItemPickerField kind="machine" label="Machine" input_aria_label={input_aria_label} value={machine.prototype ?? null} options={names} detailOf={detailOf}
-                icon={machine.prototype ? <MachineIcon machine={machine} size={20} /> : undefined}
-                onChange={value => { if (value) onPatch(machineChoicePatch(value, machine, data)); }} />
-        </Box>
+        {field}
     </Tooltip>;
 }
 
@@ -127,7 +129,7 @@ function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
  * What a burner machine burns, among its burner's fuels, in any quality. Without one, the engine burns the first of them
  * that the build brings to the machine.
  */
-function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
+export function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
     machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
 }) {
     const data = useCraftingMachines();

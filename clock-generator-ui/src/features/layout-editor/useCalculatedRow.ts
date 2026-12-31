@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { askEngine } from '@/worker/engineClient';
 import { useBuildEditor } from './editorPart';
 import { calculatedQueryOf, calculatedRowsOf } from './model/calculated';
@@ -10,7 +11,8 @@ import type { EditorEntity } from './model/entities';
  */
 export function useCalculatedRows(entities: readonly EditorEntity[]): <Entity extends EditorEntity>(entity: Entity) => Entity['row'] {
     const { build } = useBuildEditor();
-    const query = useMemo(() => calculatedQueryOf(build, entities), [build, entities]);
+    const crafting_machines = useCraftingMachines();
+    const query = useMemo(() => calculatedQueryOf(build, entities, crafting_machines), [build, entities, crafting_machines]);
     // typing another value in an overridden field gives the same query, so it is read once
     const [asked, setAsked] = useState(query);
     if (asked?.key !== query?.key) setAsked(query);
