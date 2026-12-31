@@ -1513,3 +1513,91 @@ it('opens an example in the Layout view with Undo, beside a touched form, and in
     expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
     expect(saved()).toEqual(layout_example);
 });
+
+it('warns about the example (not a file) when the build is edited while a Layout example loads', async () => {
+    const layout_example = cableBuild(2);
+    const manifest = [{
+        id: 'copper-cable',
+        file: 'copper-cable.json',
+        item: itemRef('copper-cable'),
+        items_per_second: 8,
+        copies: 1,
+        machines: 1,
+        inserters: 2,
+        belts: 2,
+        chests: 0,
+        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+    }];
+    let finish!: (text: string) => void;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(manifest) };
+        if (url === '/examples/copper-cable-layout.json') {
+            return { ok: true, status: 200, text: () => new Promise<string>(resolve => { finish = resolve; }) };
+        }
+        return { ok: false, status: 404, text: async () => '' };
+    }));
+
+    await openPage();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Try an example…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
+    await within(dialog).findByRole('button', { name: /Copper cable/ });
+    await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+    await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+    await waitFor(() => expect(finish).toBeTypeOf('function'), SLOW);
+
+    await setSpeed(12.5);
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    await act(async () => { finish(JSON.stringify(layout_example)); });
+
+    await waitFor(() => expect(message()).toContain('The example was not opened'), SLOW);
+    expect(message()).not.toMatch(/\bfile\b/i);
+    expect(message()).not.toMatch(/\breplace\b/i);
+    expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
+});
+
+it('shows the engine refusal when a Layout example is refused, and connection error only when fetch fails', async () => {
+    const refused_example = { ...cableBuild(), section: { entities: [999] } };
+    const manifest = [{
+        id: 'copper-cable',
+        file: 'copper-cable.json',
+        item: itemRef('copper-cable'),
+        items_per_second: 4,
+        copies: 1,
+        machines: 1,
+        inserters: 2,
+        belts: 2,
+        chests: 0,
+        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+    }];
+    let fail_fetch = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(manifest) };
+        if (url === '/examples/copper-cable-layout.json') {
+            if (fail_fetch) return { ok: false, status: 500, text: async () => '' };
+            return { ok: true, status: 200, text: async () => JSON.stringify(refused_example) };
+        }
+        return { ok: false, status: 404, text: async () => '' };
+    }));
+
+    const pickLayoutExample = async () => {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Try an example…'));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
+        await within(dialog).findByRole('button', { name: /Copper cable/ });
+        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+    };
+
+    await openPage();
+    await pickLayoutExample();
+    await waitFor(() => expect(message()).toContain('Could not open the example: The field section.entities.0 names entity 999, and the build has no entity with this number.'), SLOW);
+    expect(message()).not.toContain('Check your connection');
+
+    fail_fetch = true;
+    await pickLayoutExample();
+    await waitFor(() => expect(message()).toContain('Could not load the example. Check your connection and try again.'), SLOW);
+});

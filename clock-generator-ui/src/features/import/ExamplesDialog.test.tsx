@@ -53,6 +53,7 @@ describe('ExamplesDialog', () => {
         stubManifest(MANIFEST);
 
         const first = render(<ExamplesDialog onPick={onPick} onClose={vi.fn()} allow_layout />);
+        expect(screen.getByText('Pick a sample build to see how the tool works. Your current build is not lost: Undo brings it back, or the example opens beside it.')).toBeTruthy();
         const logistic_row = await screen.findByRole('button', { name: /Logistic science pack/ });
         await waitFor(() => expect(document.activeElement).toBe(logistic_row));
 

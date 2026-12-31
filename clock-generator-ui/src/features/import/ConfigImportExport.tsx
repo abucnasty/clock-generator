@@ -9,7 +9,7 @@ import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
-import { INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
+import { exampleOpenProblem, INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
 import { targetToFill } from '@/utils/pasteTarget';
 import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
@@ -28,7 +28,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, EDITED_MEANWHILE_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, editedMeanwhileMessage, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
@@ -146,7 +146,8 @@ export function ConfigImportExport({
 
     /** Check both success and refusal against the opening that asked for the file. */
     const importConfigText = useCallback(async (request: number, text: string, undo_message: string, watch: ReturnType<NonNullable<typeof watchEdits>> | undefined, prototype_source?: 'sample') => {
-        const tellEdited = () => { error_id_ref.current = notify({ severity: 'warning', text: EDITED_MEANWHILE_MESSAGE }); };
+        const source = prototype_source === 'sample' ? 'example' : 'file';
+        const tellEdited = () => { error_id_ref.current = notify({ severity: 'warning', text: editedMeanwhileMessage(source) }); };
         const value = readConfigFile(text);
         if (onOpenLayout !== undefined && isLayoutBuild(value)) {
             const { name, ...build } = value;
@@ -425,9 +426,17 @@ export function ConfigImportExport({
     const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
         const request = beginEntry();
         const watch = watchEdits?.();
+        let content: string;
         try {
-            const content = await read();
+            content = await read();
+        } catch (error) {
             if (request !== entry_request_ref.current) return;
+            console.error(example ? 'Example error:' : 'Open configuration file error:', error);
+            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+            return;
+        }
+        if (request !== entry_request_ref.current) return;
+        try {
             if (example) {
                 await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
             } else if (!isJsonText(content)) {
@@ -441,7 +450,7 @@ export function ConfigImportExport({
         } catch (error) {
             if (request !== entry_request_ref.current) return;
             console.error(example ? 'Example error:' : 'Open configuration file error:', error);
-            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+            error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
         }
     }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 

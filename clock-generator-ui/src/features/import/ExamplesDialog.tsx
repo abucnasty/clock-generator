@@ -6,7 +6,7 @@ import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { useGameNames } from '@/hooks/useGameNames';
 
-const INTRO = 'Pick a sample build to see how the tool works. It replaces your current build; Undo brings it back.';
+const INTRO = 'Pick a sample build to see how the tool works. Your current build is not lost: Undo brings it back, or the example opens beside it.';
 const UNAVAILABLE = 'Examples are not available right now.';
 
 interface ExamplesDialogProps {
