@@ -696,7 +696,7 @@ export function solveFlows(
         if (d.target.kind === "belt" && ore && !sameItem(ore.item, itemRef("stone"))) {
             const stated_ore = ore.steps.includes("answered");
             const note_reason = stated_ore ? "left out: it drops onto a belt and has a stated ore. The site takes such a drill only from a drill that mines stone." : undefined;
-            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target, ...(stated_ore && { stated_ore: true, note_reason }) });
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target, ...(stated_ore && { note_reason }) });
             continue;
         }
         drills.push({ entity_number: d.entity_number, name: d.name, target: d.target, candidates: sortedOf(d.candidates), ore });

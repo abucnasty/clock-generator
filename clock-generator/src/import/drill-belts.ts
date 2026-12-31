@@ -65,6 +65,55 @@ const FEEDS_NOTHING: ReadonlySet<string> = new Set(["small-electric-pole", "medi
 
 const isTileCentre = (value: number) => Number.isInteger(value - 0.5);
 
+type DrillCheckInputs = DrillBeltParts["inputs"];
+
+function withoutStatedCause(inputs: DrillCheckInputs, cause: DrillStatedCause): DrillCheckInputs {
+    if (cause.on === "entity") {
+        const entry = inputs.drill_overrides?.[cause.at];
+        if (entry === undefined) return inputs;
+        const { [cause.field]: _removed, ...rest } = entry;
+        return { ...inputs, drill_overrides: { ...inputs.drill_overrides, [cause.at]: rest } };
+    }
+    if (cause.on === "belt") {
+        const entry = inputs.belt_overrides?.[cause.at];
+        if (entry === undefined) return inputs;
+        const { flow_direction: _removed, ...rest } = entry;
+        return { ...inputs, belt_overrides: { ...inputs.belt_overrides, [cause.at]: rest } };
+    }
+    const key = `${cause.at}:${cause.lane}`;
+    const entry = inputs.lane_values?.[key];
+    if (entry === undefined) return inputs;
+    const { [cause.field]: _removed, ...rest } = entry;
+    return { ...inputs, lane_values: { ...inputs.lane_values, [key]: rest } };
+}
+
+interface StatedDrillFailure {
+    cause: DrillStatedCause;
+    note_reason: string;
+    bonus_what?: "speed bonus" | "productivity";
+    stack?: number;
+}
+
+interface NonStatedDrillFailure {
+    reason: "belt-bonus" | "belt-stack" | "belt-copies";
+    bonus_source?: string;
+}
+
+function combineDrillNoteReason(stated: StatedDrillFailure, non_stated: NonStatedDrillFailure): string {
+    if (stated.bonus_what !== undefined && non_stated.reason === "belt-bonus") {
+        return `left out: it drops onto a belt and has a stated ${stated.bonus_what} as well as a bonus from ${non_stated.bonus_source}. The site takes such a drill only without speed or productivity bonuses.`;
+    }
+    if (stated.stack !== undefined && non_stated.reason === "belt-stack") {
+        return `left out: it drops onto a belt whose lane 2 has a stated stack size of ${stated.stack}, and research does not give belt stacks of 4. The site takes such a drill only with belt stacks of 4.`;
+    }
+    const other = non_stated.reason === "belt-bonus"
+        ? `it has a bonus from ${non_stated.bonus_source}`
+        : non_stated.reason === "belt-stack"
+            ? "research does not give belt stacks of 4"
+            : "the build has more than one copy";
+    return `${stated.note_reason} It would also be left out because ${other}.`;
+}
+
 export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, singleItemFeeders, inputs, data }: DrillBeltParts): DrillBelts {
     const line_of = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line] as const)));
     /** What a drill or a recycler puts onto a belt line, by the entity's number */
@@ -107,17 +156,93 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
 
     const speed_of = new Map(speeds.rows.map(row => [row.entity_number, row]));
     const unread_speeds = new Set(speeds.problems.map(problem => problem.entity_number));
-    const bonusCheck = (drill: PlacedEntity): { ok: boolean; stated_speed: boolean; stated_prod: boolean } => {
+    const bonusCheck = (drill: PlacedEntity, check_inputs: DrillCheckInputs): { ok: boolean; stated_speed: boolean; stated_prod: boolean } => {
         const row = speed_of.get(drill.entity_number);
         if (row === undefined || unread_speeds.has(drill.entity_number)) return { ok: false, stated_speed: false, stated_prod: false };
-        const stated = inputs.drill_overrides?.[drill.entity_number];
+        const stated = check_inputs.drill_overrides?.[drill.entity_number];
         const speed_bonus = stated?.speed_bonus ?? row.speed_bonus?.toDecimal();
-        const productivity = stated?.productivity ?? (row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus);
+        const productivity = stated?.productivity ?? (row.productivity.toDecimal() + check_inputs.research.bonuses.mining_drill_productivity_bonus);
         return {
             ok: speed_bonus === 0 && productivity === 0,
             stated_speed: stated?.speed_bonus !== undefined && stated.speed_bonus !== 0,
             stated_prod: stated?.productivity !== undefined && stated.productivity !== 0,
         };
+    };
+    const bonusSourceText = (drill: PlacedEntity, check_inputs: DrillCheckInputs): string => {
+        const row = speed_of.get(drill.entity_number);
+        const stated = check_inputs.drill_overrides?.[drill.entity_number];
+        const has_research = stated?.productivity === undefined && check_inputs.research.bonuses.mining_drill_productivity_bonus !== 0;
+        const has_local = row !== undefined && !unread_speeds.has(drill.entity_number)
+            && ((stated?.speed_bonus === undefined && (row.speed_bonus?.toDecimal() ?? 0) !== 0)
+                || (stated?.productivity === undefined && row.productivity.toDecimal() !== 0));
+        if (has_local && has_research) return "modules, beacons or research";
+        if (has_research) return "research";
+        if (has_local) return "modules or beacons";
+        return "modules, beacons or research";
+    };
+    type DrillCheckOutcome =
+        | { ok: true; stated_causes: readonly DrillStatedCause[] }
+        | { ok: false; reason: LeftOutReason; stated_causes: readonly DrillStatedCause[]; first_stated?: StatedDrillFailure; non_stated?: NonStatedDrillFailure };
+    const evaluateDrill = (drill: PlacedEntity, line: BeltLine, check_inputs: DrillCheckInputs): DrillCheckOutcome => {
+        const number = drill.entity_number;
+        const enable_control = check_inputs.drill_overrides?.[number]?.enable_control;
+        const control_ok = enable_control === undefined || enable_control.mode === "ALWAYS";
+        const belt_failures = drillBeltStatementFailures(line.first, check_inputs.lane_values, check_inputs.belt_overrides);
+        const bonus = bonusCheck(drill, check_inputs);
+        const effective_stack = laneStackAt(singleItemFeeders, line.first, DROP.lane, check_inputs.research.bonuses, check_inputs.lane_values);
+        const stated_stack = statedStackAt(check_inputs.lane_values, line.first, DROP.lane);
+        const stack_ok = effective_stack === FULL_STACK;
+        const copies_ok = (check_inputs.setpoint?.copies ?? 1) === 1;
+
+        const stated_causes: DrillStatedCause[] = [];
+        if (!control_ok) stated_causes.push({ on: "entity", at: number, field: "enable_control" });
+        for (const failure of belt_failures) stated_causes.push(failure.cause);
+        if (bonus.stated_speed) stated_causes.push({ on: "entity", at: number, field: "speed_bonus" });
+        if (bonus.stated_prod) stated_causes.push({ on: "entity", at: number, field: "productivity" });
+        if (!stack_ok && stated_stack !== undefined) stated_causes.push({ on: "lane", at: line.first, lane: DROP.lane, field: "stack_size" });
+
+        if (!control_ok) {
+            return {
+                ok: false, reason: "onto-belt", stated_causes,
+                first_stated: {
+                    cause: { on: "entity", at: number, field: "enable_control" },
+                    note_reason: `left out: it drops onto a belt and has a stated enable control (${enable_control.mode}). The site takes such a drill only when always on.`,
+                },
+            };
+        }
+        if (belt_failures.length > 0) {
+            return { ok: false, reason: belt_failures[0].reason, stated_causes, first_stated: { cause: belt_failures[0].cause, note_reason: belt_failures[0].note_reason } };
+        }
+        if (!bonus.ok) {
+            if (bonus.stated_speed || bonus.stated_prod) {
+                const bonus_what = bonus.stated_speed ? "speed bonus" : "productivity";
+                const field = bonus.stated_speed ? "speed_bonus" : "productivity";
+                return {
+                    ok: false, reason: "belt-bonus", stated_causes,
+                    first_stated: {
+                        cause: { on: "entity", at: number, field },
+                        note_reason: `left out: it drops onto a belt and has a stated ${bonus_what}. The site takes such a drill only without speed or productivity bonuses.`,
+                        bonus_what,
+                    },
+                };
+            }
+            return { ok: false, reason: "belt-bonus", stated_causes, non_stated: { reason: "belt-bonus", bonus_source: bonusSourceText(drill, check_inputs) } };
+        }
+        if (!stack_ok) {
+            if (stated_stack !== undefined) {
+                return {
+                    ok: false, reason: "belt-stack", stated_causes,
+                    first_stated: {
+                        cause: { on: "lane", at: line.first, lane: DROP.lane, field: "stack_size" },
+                        note_reason: `left out: it drops onto a belt whose lane 2 has a stated stack size of ${stated_stack}. The site takes such a drill only with belt stacks of 4.`,
+                        stack: stated_stack,
+                    },
+                };
+            }
+            return { ok: false, reason: "belt-stack", stated_causes, non_stated: { reason: "belt-stack" } };
+        }
+        if (!copies_ok) return { ok: false, reason: "belt-copies", stated_causes, non_stated: { reason: "belt-copies" } };
+        return { ok: true, stated_causes };
     };
     /** Where the drill drops, or null where Check does not accept the shape of the drill, its belt and the belt's inserter */
     const shapeOf = (drill: PlacedEntity, { piece, lanes, line }: DirectFeed & { line: BeltLine }): DrillBeltTarget | null => {
@@ -169,50 +294,29 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
             found.set(number, { reason: "onto-belt" });
             continue;
         }
-        // Check all stated and build-level conditions so every stated value that would leave the drill out counts as used,
-        // while the note names the first condition the check meets.
-        const enable_control = inputs.drill_overrides?.[number]?.enable_control;
-        const control_ok = enable_control === undefined || enable_control.mode === "ALWAYS";
-        const belt_failures = drillBeltStatementFailures(line.first, inputs.lane_values, inputs.belt_overrides);
-        const bonus = bonusCheck(drill);
-        const effective_stack = laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values);
-        const stated_stack = statedStackAt(inputs.lane_values, line.first, DROP.lane);
-        const stack_ok = effective_stack === FULL_STACK;
-        const copies_ok = (inputs.setpoint?.copies ?? 1) === 1;
-
-        const stated_causes: DrillStatedCause[] = [];
-        if (!control_ok) stated_causes.push({ on: "entity", at: number, field: "enable_control" });
-        for (const failure of belt_failures) stated_causes.push(failure.cause);
-        if (bonus.stated_speed) stated_causes.push({ on: "entity", at: number, field: "speed_bonus" });
-        if (bonus.stated_prod) stated_causes.push({ on: "entity", at: number, field: "productivity" });
-        if (!stack_ok && stated_stack !== undefined) stated_causes.push({ on: "lane", at: line.first, lane: DROP.lane, field: "stack_size" });
-
-        const causes = stated_causes.length > 0 ? { stated_causes } : {};
-        if (!control_ok) {
-            found.set(number, {
-                reason: "onto-belt",
-                note_reason: `left out: it drops onto a belt and has a stated enable control (${enable_control.mode}). The site takes such a drill only when always on.`,
-                ...causes,
-            });
-        } else if (belt_failures.length > 0) {
-            found.set(number, { reason: belt_failures[0].reason, note_reason: belt_failures[0].note_reason, ...causes });
-        } else if (!bonus.ok) {
-            const note_reason = bonus.stated_speed
-                ? "left out: it drops onto a belt and has a stated speed bonus. The site takes such a drill only without speed or productivity bonuses."
-                : bonus.stated_prod
-                    ? "left out: it drops onto a belt and has a stated productivity. The site takes such a drill only without speed or productivity bonuses."
-                    : undefined;
-            found.set(number, { reason: "belt-bonus", ...(note_reason && { note_reason }), ...causes });
-        } else if (!stack_ok) {
-            const note_reason = stated_stack !== undefined
-                ? `left out: it drops onto a belt whose lane 2 has a stated stack size of ${stated_stack}. The site takes such a drill only with belt stacks of 4.`
-                : undefined;
-            found.set(number, { reason: "belt-stack", ...(note_reason && { note_reason }), ...causes });
-        } else if (!copies_ok) {
-            found.set(number, { reason: "belt-copies", ...causes });
-        } else {
+        // Run the single drill check, then re-run it without failing stated values so a note names a stated value alone
+        // only when the drill would pass without it (otherwise it also names the underlying research, module/beacon or copy cause).
+        const current = evaluateDrill(drill, line, inputs);
+        if (current.ok) {
             found.set(number, { target });
+            continue;
         }
+        const causes = current.stated_causes.length > 0 ? { stated_causes: current.stated_causes } : {};
+        let note_reason = current.first_stated?.note_reason;
+        if (current.first_stated !== undefined) {
+            let next_inputs = withoutStatedCause(inputs, current.first_stated.cause);
+            let next = evaluateDrill(drill, line, next_inputs);
+            while (!next.ok && next.first_stated !== undefined) {
+                const trimmed = withoutStatedCause(next_inputs, next.first_stated.cause);
+                if (trimmed === next_inputs) break;
+                next_inputs = trimmed;
+                next = evaluateDrill(drill, line, next_inputs);
+            }
+            if (!next.ok && next.non_stated !== undefined) {
+                note_reason = combineDrillNoteReason(current.first_stated, next.non_stated);
+            }
+        }
+        found.set(number, { reason: current.reason, ...(note_reason && { note_reason }), ...causes });
     }
     return found;
 }

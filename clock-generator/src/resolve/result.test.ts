@@ -22,7 +22,7 @@ import type { LayoutBuildRead, ReadyBuildRead } from "../layout-build/read";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
-import { statedValuesOf, type StatedValue } from "./result";
+import { isPasteAnswerUsed, statedValuesOf, type StatedValue } from "./result";
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -955,5 +955,159 @@ describe("sample stack-size, speed and productivity overrides on the new result,
             });
         }
         expect(readyOf(editAll(both_build, () => ({ crafting_speed: undefined, productivity: undefined }))).config).toEqual(base.config);
+    });
+
+    it("keeps whole-build paste answers on a sectioned paste (shared unfed belt and differing drill ore) and preserves rows and section clearing", () => {
+        const COPPER_PLATE = itemRef("copper-plate");
+        // 1. Gear assembler (1) + copper-cable assembler (60) both take from one unfed belt (31..38);
+        // answers state lane 1 = iron-plate, lane 2 = copper-plate, and section = [1] (gear only).
+        const shared_belt_entities: RawEntity[] = [
+            ...GEARS,
+            at(35, "turbo-transport-belt", 3.5, -1.5, { direction: 4 }),
+            at(36, "turbo-transport-belt", 4.5, -1.5, { direction: 4 }),
+            at(37, "turbo-transport-belt", 5.5, -1.5, { direction: 4 }),
+            at(38, "turbo-transport-belt", 6.5, -1.5, { direction: 4 }),
+            at(60, "assembling-machine-3", 6.5, 1.5, { recipe: "copper-cable" }),
+            arm(61, 6.5, -0.5),
+            arm(62, 6.5, 3.5),
+            ...belts(65, 3, 5.5, 4.5),
+        ];
+        const shared_text = encode(blueprintOf(shared_belt_entities));
+        const shared_inputs: ImportInputs = {
+            research: ALL_RESEARCH,
+            setpoint: { item: GEAR, copies: 1 },
+            answers: { "lane-item:31:1": PLATE, "lane-item:31:2": COPPER_PLATE },
+            selection: [1],
+        };
+        const shared_paste = importOf(shared_text, shared_inputs);
+        const saved_cut = storedBuildOfPaste(shared_text, shared_inputs, shared_paste, DATA, { items_per_second: 1 });
+        expect("kind" in saved_cut).toBe(false);
+        if ("kind" in saved_cut) throw new Error("unexpected problem");
+
+        // Both lane answers used by the whole paste must be saved on belt 31.
+        const belt31 = saved_cut.entities.find(e => e.entity_number === 31);
+        expect(belt31?.kind === "belt" ? belt31.lanes : undefined).toMatchObject({
+            "1": { item: PLATE },
+            "2": { item: COPPER_PLATE },
+        });
+
+        // Reading the saved cut produces the same belt lanes as a cut with those answers saved,
+        // and clearing the section stays ready without re-asking either lane.
+        const cut_read = readyOf(saved_cut);
+        expect(beltByLine(cut_read, 31).lanes.map(l => l.ingredient)).toEqual([PLATE, COPPER_PLATE]);
+        const { section: _drop_section, ...without_section } = saved_cut;
+        const cleared_section_read = readyOf(without_section);
+        expect(cleared_section_read.questions).toEqual([]);
+
+        // 2. Drill (20) -> electric-furnace (40) + GEARS with no setpoint: whole paste asks drill-ore:20 (answered copper-ore),
+        // while product: copper-plate lets the cut infer copper-ore without asking; saved build still keeps ore and clearing section asks nothing.
+        const drill_furnace_entities: RawEntity[] = [
+            ...GEARS,
+            at(20, "electric-mining-drill", 10.5, 4.5, { direction: 0 }),
+            at(40, "electric-furnace", 10.5, 1.5),
+            at(41, "stack-inserter", 10.5, -0.5, { direction: 0 }),
+            ...belts(42, 3, 9.5, -1.5),
+        ];
+        const ore_text = encode(blueprintOf(drill_furnace_entities));
+        const ore_whole = importOf(ore_text, { research: ALL_RESEARCH });
+        expect(ore_whole.questions.some(q => q.key === "drill-ore:20")).toBe(true);
+        const ore_inputs: ImportInputs = {
+            research: ALL_RESEARCH,
+            answers: { "drill-ore:20": COPPER_ORE },
+            product: COPPER_PLATE,
+        };
+        const ore_paste = importOf(ore_text, ore_inputs);
+        const drillRowOf = (b: ImportBuild, n: number) => {
+            const id = b.entities.find(e => e.entity_number === n)?.row?.id;
+            return id === undefined ? undefined : b.drills.find(d => d.id === id);
+        };
+        expect(drillRowOf(ore_paste, 20)?.mined_item_name).toEqual(COPPER_ORE);
+        expect(drillRowOf(ore_paste.whole!, 20)?.mined_item_name).toEqual(COPPER_ORE);
+
+        const saved_ore_cut = storedBuildOfPaste(ore_text, ore_inputs, ore_paste, DATA, { items_per_second: 1 });
+        expect("kind" in saved_ore_cut).toBe(false);
+        if ("kind" in saved_ore_cut) throw new Error("unexpected problem");
+        const drill20 = saved_ore_cut.entities.find(e => e.entity_number === 20);
+        expect(drill20?.kind === "drill" ? drill20.ore : undefined).toEqual(COPPER_ORE);
+        const saved_ore_cut_read = readOf(saved_ore_cut);
+        expect(drillRowOf(saved_ore_cut_read.build, 20)?.mined_item_name).toEqual(COPPER_ORE);
+        const { section: _drop_ore_section, ...ore_without_section } = saved_ore_cut;
+        expect(readOf(ore_without_section).questions.some(q => q.key === "drill-ore:20")).toBe(false);
+
+        // 3. Direct contrast: when whole used drill-ore:20 and chosen did not (even when 20 is NOT in removed_entities),
+        // isPasteAnswerUsed keeps the paste answer while statedValuesOf still lets chosen win ("unused").
+        const empty_marks = {
+            entity: new Map(), belt: new Map(), lane: new Map(),
+            active_lines: new Set<number>(), unpaired_entrances: new Set<number>(), paste_lane_answers: new Set<string>(),
+        };
+        const whole_ore_marks = {
+            ...empty_marks,
+            entity: new Map([["20:ore", { state: "used" as const, calculated: { kind: "none" as const } }]]),
+        };
+        const synthetic_ctx = {
+            build: { ...ore_paste, removed_entities: [] },
+            chosen_marks: empty_marks,
+            whole_marks: whole_ore_marks,
+            used_circuit_recipes: new Set<number>(),
+        };
+        expect(isPasteAnswerUsed(synthetic_ctx, { on: "entity", at: 20, field: "ore", value: COPPER_ORE })).toBe(true);
+        const synthetic_stated = statedValuesOf(synthetic_ctx, {
+            entities: [{ on: "entity", at: 20, field: "ore", value: COPPER_ORE }],
+            unused_loader_filters: [], agreed_belts: [], conflicts: [], astray_belts: [],
+        });
+        expect(synthetic_stated).toEqual([{ entity_number: 20, field: "ore", value: COPPER_ORE, state: "unused", calculated: { kind: "none" } }]);
+    });
+
+    it("names both the stated value and the underlying build cause when a belt drill would still fail after Reset", () => {
+        const base = drillOntoBeltLayout();
+        const with_prod10: StoredBuild = {
+            ...base,
+            research: { ...base.research, bonuses: { ...base.research.bonuses, mining_drill_productivity_bonus: 10 } },
+        };
+        const with_stacks3: StoredBuild = {
+            ...base,
+            research: { ...base.research, bonuses: { ...base.research.bonuses, belt_stack_size_bonus: 2 } },
+        };
+
+        // 1. Research mining productivity 10 + stated productivity 20 -> names both stated productivity and research
+        const prod_both = readOf(editEntity(with_prod10, 7, { productivity: 20 }));
+        expect(findStated(prod_both, 7, "productivity")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 10 } });
+        const prod_note = prod_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
+        expect(prod_note?.reason).toMatch(/stated productivity/i);
+        expect(prod_note?.reason).toMatch(/research/i);
+        // Resetting productivity still leaves the drill out because of research (generic note, no stated reason)
+        const prod_reset = readOf(with_prod10);
+        expect(prod_reset.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus")?.reason).toBeUndefined();
+
+        // 2. Research belt stacks 3 + lane 2 stated stack_size 2 -> names both stated stack size and research
+        const stack_both = readOf(editBelt(with_stacks3, 1, { lane_2: { stack_size: 2 } }));
+        expect(findLineStated(stack_both, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 3 } });
+        const stack_note = stack_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-stack");
+        expect(stack_note?.reason).toMatch(/stated stack size of 2/i);
+        expect(stack_note?.reason).toMatch(/research/i);
+
+        // 3. Speed module on drill + stated speed_bonus 50 (research 0) -> names both stated speed bonus and modules/beacons
+        const with_module: StoredBuild = {
+            ...base,
+            entities: base.entities.map(e => e.entity_number === 7 && e.kind === "drill"
+                ? { ...e, modules: [{ name: "speed-module", quality: "normal", count: 1 }] }
+                : e),
+        };
+        const module_both = readOf(editEntity(with_module, 7, { speed_bonus: 50 }));
+        const module_note = module_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
+        expect(module_note?.reason).toMatch(/stated speed bonus/i);
+        expect(module_note?.reason).toMatch(/modules or beacons/i);
+
+        // 4. Control: research prod 10 + stated prod 0 + stated speed_bonus 1 -> clearing speed_bonus passes, so sole cause is stated speed bonus
+        const sole_override = readOf(editEntity(with_prod10, 7, { productivity: 0, speed_bonus: 1 }));
+        const sole_note = sole_override.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
+        expect(sole_note?.reason).toMatch(/stated speed bonus/i);
+        expect(sole_note?.reason).not.toMatch(/research/i);
+
+        // 5. Cross-condition: research prod 10 + stated enable_control CLOCKED -> names both CLOCKED and research
+        const cross_both = readOf(editEntity(with_prod10, 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] } }));
+        const cross_note = cross_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt");
+        expect(cross_note?.reason).toMatch(/CLOCKED/);
+        expect(cross_note?.reason).toMatch(/research/i);
     });
 });

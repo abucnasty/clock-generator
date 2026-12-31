@@ -350,21 +350,27 @@ export function missingOf(
     return missing;
 }
 
-/** Whether a paste answer (or circuit recipe/filter) was used in the resolved build, using the same marks as a saved read. */
+/** Whether a paste answer (or circuit recipe/filter) was used in the resolved build (chosen section or whole paste). */
 export function isPasteAnswerUsed(ctx: MergeMarksContext, addition: StatedInput): boolean {
     const has_section = ctx.build.whole !== null;
+    const views = has_section ? [ctx.chosen_marks, ctx.whole_marks] : [ctx.chosen_marks];
     if (addition.on === "lane" && addition.field !== "item") {
         const key = `${addition.at}:${addition.lane}:${addition.field}`;
         const marks = !has_section || ctx.chosen_marks.active_lines.has(addition.at) ? ctx.chosen_marks : ctx.whole_marks;
         return marks.paste_lane_answers.has(key);
     }
-    const removed = new Set(ctx.build.removed_entities);
     if (addition.on === "entity") {
-        return entityMarkOf(ctx, addition.at, addition.field, has_section, removed).state === "used";
+        if (addition.field === "recipe") return ctx.used_circuit_recipes.has(addition.at);
+        const key = `${addition.at}:${addition.field}`;
+        return views.some(marks => marks.entity.get(key)?.state === "used")
+            || (ctx.build.stated_contradictions?.some(c => c.entity_number === addition.at && c.field === addition.field) ?? false);
     }
     if (addition.on === "belt") {
-        return beltMarkOf(ctx, addition.at, has_section).state === "used";
+        return views.some(marks => marks.belt.get(addition.at)?.state === "used");
     }
-    const state = laneMarkOf(ctx, addition.at, addition.lane, addition.field, has_section).state;
-    return state === "used" || state === "waiting";
+    const key = `${addition.at}:${addition.lane}:${addition.field}`;
+    return views.some(marks => {
+        const state = marks.lane.get(key)?.state;
+        return state === "used" || state === "waiting";
+    }) || (ctx.build.stated_contradictions?.some(c => c.entity_number === addition.at && c.lane === addition.lane && c.field === addition.field) ?? false);
 }

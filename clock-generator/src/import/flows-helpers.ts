@@ -139,7 +139,7 @@ export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-
     | "belt-several-drills" | "belt-other-supply" | "belt-bonus" | "belt-stack" | "belt-copies" | "belt-ore";
 
 /** `target` is there where the drill is left out for its ore alone: the ore is on that belt */
-export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef; note_reason?: string; stated_ore?: true };
+export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef; note_reason?: string };
 
 
 export type RecyclerFlow = {
