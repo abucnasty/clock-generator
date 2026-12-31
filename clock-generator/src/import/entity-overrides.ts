@@ -153,7 +153,6 @@ export function withSiloOverrides(
     chest_overrides: ImportInputs["chest_overrides"],
     data: FactorioData,
     flows_data: FlowsData,
-    unknown_feed_chests?: ReadonlySet<number>,
 ): ChestConfig[] {
     const base_chests = withStatedSiloProductivity(listed.chests ?? [], kept_chests, chest_overrides);
     const rows: ListedRows = {
@@ -163,5 +162,5 @@ export function withSiloOverrides(
         belts: listed.belts,
         chests: base_chests,
     };
-    return withStatedRemoveCargo(withEndSiloCargoRemoved(rows, kept_chests, data, flows_data, unknown_feed_chests), kept_chests, chest_overrides);
+    return withStatedRemoveCargo(withEndSiloCargoRemoved(rows, kept_chests, data, flows_data), kept_chests, chest_overrides);
 }

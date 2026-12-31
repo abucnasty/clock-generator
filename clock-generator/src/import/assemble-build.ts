@@ -492,7 +492,7 @@ export function assemble(
     const listed = withStatedPhysical(researched.build, ids, inputs);
     listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
     const suggestion_chests = chestsForSuggestion(listed.chests ?? [], kept_chests, inputs.chest_overrides);
-    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data, flows.unknown_feed_chests);
+    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),
@@ -737,7 +737,7 @@ export function assemble(
         ] : [],
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }), ...(flows.unknown_feed_chests?.size && { unknown_feed_chests: [...flows.unknown_feed_chests].sort(byNumber) }),
-        ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data, flows.unknown_feed_chests),
+        ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,
         drills: listed.drills?.configs ?? [],

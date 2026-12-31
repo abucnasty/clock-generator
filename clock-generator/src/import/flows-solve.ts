@@ -12,7 +12,8 @@ import { classifyReadLines, findSectionSupplies, laneReadPieces, sourceLoopState
 
 /**
  * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
- * earlier run, or a lane of whose belts is still asked: they give no item.
+ * earlier run, or a lane of whose belts is still asked: they give no item. `ignored_stated` holds the stated-contents
+ * chests whose incoming feed stayed unknown in an earlier run: they are solved as unstated and reported in `unused`.
  */
 export function solveFlows(
     ctx: FlowsSolveContext,
@@ -20,6 +21,7 @@ export function solveFlows(
     filled: ReadonlyMap<string, ItemRef>,
     rejected: ReadonlyMap<string, LaneFeedConflict>,
     barred: ReadonlySet<number> = new Set(),
+    ignored_stated: ReadonlySet<number> = new Set(),
 ): Solved {
     const {
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
@@ -35,7 +37,8 @@ export function solveFlows(
         next_filled: ReadonlyMap<string, ItemRef>,
         next_rejected: ReadonlyMap<string, LaneFeedConflict>,
         next_barred: ReadonlySet<number> = new Set(),
-    ): Solved => solveFlows(ctx, next_applied, next_filled, next_rejected, next_barred);
+        next_ignored_stated: ReadonlySet<number> = new Set(),
+    ): Solved => solveFlows(ctx, next_applied, next_filled, next_rejected, next_barred, next_ignored_stated);
     const recipe = new Map<number, Found>();
     // the item of each belt-fed infinity chest, once the fixed point has settled with every feed of it known and one item
     const latched = new Map<number, ItemRef>();
@@ -43,7 +46,8 @@ export function solveFlows(
     // bring none once nothing else changes. Their takers' whitelists choose, as for any chest whose items are not known
     const itemless = new Set<number>(barred);
     // a vehicle or silo with stated initial contents and incoming feeds waits until those feeds settle before its takers read it
-    const stated_chests = new Set([...incoming].filter(n => hasStatedContents(n)));
+    const statedActive = (n: number): boolean => hasStatedContents(n) && !ignored_stated.has(n);
+    const stated_chests = new Set([...incoming].filter(statedActive));
     const settled_stated = new Set<number>();
     // A furnace or a stated chest is decided only when no undecided stated chest lies upstream of it.
     const stated_reaches = statedChestReaches(stated_chests, world, inserters, recyclers, walkLane);
@@ -153,23 +157,10 @@ export function solveFlows(
         for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
         return set.size > 0 ? set : null;
     };
-    let unknown_feed_cache = new Map<number, boolean>();
-    const hasUnknownFeed = (n: number, seen: Set<number> = new Set()): boolean => {
-        if (seen.size === 0 && unknown_feed_cache.has(n)) return unknown_feed_cache.get(n)!;
-        if (seen.has(n)) return false;
-        seen.add(n);
-        const found = inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && !waitsOnChest(ins)
-            && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && handItems(ins, seen) === null)));
-        seen.delete(n);
-        if (seen.size === 0) unknown_feed_cache.set(n, found);
-        return found;
-    };
-    const isSettledUnknownFeed = (n: number, seen?: Set<number>): boolean =>
-        hasStatedContents(n) && (!stated_chests.has(n) || settled_stated.has(n)) && hasUnknownFeed(n, seen);
-    const chestOfferOf = (n: number, seen?: Set<number>) => chestOffer(
-        slotFilters(n), chest.get(n), hasStatedContents(n) ? statedContents(n) : undefined, isSettledUnknownFeed(n, seen),
+    const chestOfferOf = (n: number) => chestOffer(
+        slotFilters(n), chest.get(n), statedActive(n) ? statedContents(n) : undefined,
     );
-    const sourceItems = (ins: Inserter, seen?: Set<number>): ItemSet | null => {
+    const sourceItems = (ins: Inserter): ItemSet | null => {
         const src = ins.source;
         if (!src) return null;
         if (src.target === "machine") return products(src.entity_number);
@@ -183,7 +174,7 @@ export function solveFlows(
                 const item = latched.get(src.entity_number);
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
-            return chestOfferOf(src.entity_number, seen).items;
+            return chestOfferOf(src.entity_number).items;
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -249,16 +240,19 @@ export function solveFlows(
         return need;
     };
     /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
-    const handItems = (ins: Inserter, seen?: Set<number>): ItemSet | null => {
+    const handItems = (ins: Inserter): ItemSet | null => {
         if (waitsOnChest(ins)) return null;
         let candidates: ItemSet | null = null;
         const from_requester = requesterPickup(ins);
-        for (const part of [from_requester ? null : whitelist(ins.n), sourceItems(ins, seen), sinkAccepts(ins)]) {
+        for (const part of [from_requester ? null : whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
             if (part === null) continue;
             candidates = candidates === null ? new ItemSet(part) : intersect(candidates, part);
         }
         return from_requester || candidates === null ? candidates : new ItemSet([...candidates].filter((x) => lets(ins, x)));
     };
+    const hasUnknownFeed = (n: number): boolean => inserters.some(ins =>
+        ins.sink?.target === "chest" && ins.sink.entity_number === n
+        && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && handItems(ins) === null)));
 
     /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
     const internalItems = (): ItemSet => {
@@ -365,7 +359,6 @@ export function solveFlows(
 
     for (;;) {
         const before = changes;
-        unknown_feed_cache = new Map();
         // drops onto belts: an inserter puts its hand items on the drop lane only when they are one item
         for (const ins of inserters) {
             if (!ins.sink || ins.sink.target !== "belt") continue;
@@ -411,7 +404,7 @@ export function solveFlows(
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
             }
-            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && (!hasStatedContents(source.entity_number) || isSettledUnknownFeed(source.entity_number))) {
+            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && !statedActive(source.entity_number)) {
                 const wl = whitelist(ins.n);
                 const accepts = sinkAccepts(ins);
                 if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);
@@ -484,7 +477,7 @@ export function solveFlows(
         const found = beltChestItem(n);
         return found.kind !== "item" || !sameItem(found.item, item);
     }).map(([n]) => n);
-    if (broken.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...broken]));
+    if (broken.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...broken]), ignored_stated);
 
     // the furnaces with no recipe: those that several recipes fit offer their ingredients to the lanes they take from;
     // those that none fits, or whose output says nothing, are named
@@ -685,7 +678,7 @@ export function solveFlows(
     };
     const open = [...latched.keys()].filter((n) => beltArmsInto(n).some((ins) => open_lines.has(line_at.get(ins.source!.entity_number)?.first ?? -1)
         || unreadAt(ins.source!.entity_number)));
-    if (open.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...open]));
+    if (open.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...open]), ignored_stated);
 
     const drills: DrillFlow[] = [];
     const left_out: LeftOutDrill[] = [];
@@ -753,7 +746,11 @@ export function solveFlows(
         requester_arms.set(ins.n, sortedOf(items));
         used_requesters.add(ins.source!.entity_number);
     }
-    const unknown_feed_chests = new Set([...stated_chests].filter(n => hasUnknownFeed(n)));
+    // A stated chest with an unknown incoming feed behaves as unstated in every respect (including solve order):
+    // re-run with it dropped from stated chests until no active stated chest still has an unknown feed.
+    const found_unknown_feed = [...stated_chests].filter(n => hasUnknownFeed(n));
+    if (found_unknown_feed.length > 0) return solve(applied, filled, rejected, barred, new Set([...ignored_stated, ...found_unknown_feed]));
+    const unknown_feed_chests = ignored_stated;
     const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0)
         .map(([n, set]) => ({ entity_number: n, items: sortedOf(set) }));
     for (const n of used_requesters) chests.push({ entity_number: n, items: sortedOf(requester_stock.get(n)!), requester: true });

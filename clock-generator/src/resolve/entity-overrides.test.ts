@@ -1163,4 +1163,84 @@ describe("shared unknown-feed rule table", () => {
             expect(stated.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
         }
     });
+
+    it.each([
+        ["direct", [at(1, "stone-furnace", 5, -2)]],
+        ["belt", [...belts(31, 3, 4.5, -1.5), at(11, "stack-inserter", 7.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 9, -2)]],
+        ["unstated-car", [at(55, "car", 5.5, -1.5, { orientation: 0 }), at(11, "stack-inserter", 6.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 8, -2)]],
+    ] as const)("matches the cleared build for both inserter orders when unused contents sit beside two separate feeds (%s)", (_kind, end_entities) => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const arm_x = _kind === "direct" ? 5.5 : _kind === "belt" ? 9.5 : 8.5;
+        for (const [ore_arm, first_item, second_item, expected_recipes] of [
+            [63, "iron-ore", "iron-plate", ["steel-plate"]],
+            [63, "iron-plate", "iron-ore", ["iron-plate"]],
+            [3, "iron-ore", "iron-plate", _kind === "belt" ? ["steel-plate"] : []],
+        ] as const) {
+            const stored = savedBlueprinted([
+                at(60, "steel-chest", -3.5, -1.5),
+                at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+                stock(62, 0.5, -4.5, first_item),
+                arm(ore_arm, 0.5, -3.5),
+                at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+                at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+                stock(70, arm_x, -4.5, second_item),
+                arm(71, arm_x, -3.5),
+                ...end_entities,
+            ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+            const unstated = readOf(stored);
+            const stated = readOf(edit(stored, 50, { contents: [] }));
+            expect(unstated.build.machines.map(machine => machine.recipe.name)).toEqual(expected_recipes);
+            expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+            expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        }
+    });
+
+    it("handles barred belt-fed infinity chests and ignored stated contents in the same read", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const base_entities = [
+            // Stated wagon with unknown feed plus two separate feeds (needs ignored_stated re-run).
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            stock(62, 0.5, -4.5, "iron-ore"),
+            arm(63, 0.5, -3.5),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            stock(70, 5.5, -4.5, "iron-plate"),
+            arm(71, 5.5, -3.5),
+            at(1, "stone-furnace", 5, -2),
+            // Separate belt-fed infinity chest fed on both lanes by known ore (latches iron-ore without arm 84).
+            stock(79, 0.5, 4.5, "iron-ore"),
+            arm(80, 0.5, 5.5),
+            stock(78, 0.5, 8.5, "iron-ore"),
+            arm(77, 0.5, 7.5, { direction: 8 }),
+            ...belts(90, 3, 0.5, 6.5),
+            arm(81, 2.5, 7.5),
+            at(82, "infinity-chest", 2.5, 8.5, { infinity_settings: { remove_unfiltered_items: false } }),
+            arm(85, 3.5, 8.5, { direction: 12 }),
+            at(86, "stone-furnace", 5, 8),
+        ];
+        // Without the unknown drop onto belt 91, chest 82 latches iron-ore and furnace 86 picks iron-plate.
+        const latched = readOf(savedBlueprinted(base_entities, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }));
+        expect(latched.build.machines.find(m => m.id === latched.numbers.machines[86])?.recipe.name).toBe("iron-plate");
+
+        // Adding the unknown drop triggers `open` -> `barred` for chest 82 alongside `ignored_stated` for wagon 50.
+        const stored = savedBlueprinted([
+            ...base_entities,
+            at(83, "steel-chest", 1.5, 4.5),
+            arm(84, 1.5, 5.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const unstated = readOf(stored);
+        const stated = readOf(edit(stored, 50, { contents: [] }));
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(stated.build.unknown_feed_chests).toEqual([50]);
+        expect(stated.build.machines.find(m => m.id === stated.numbers.machines[86])).toBeUndefined();
+        expect(stated.questions).toEqual([]);
+    });
 });
