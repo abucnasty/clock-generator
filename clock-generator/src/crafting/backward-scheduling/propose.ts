@@ -7,7 +7,7 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { balance, flowsOf, modelOf } from "./build-model";
 import type { WalkCount } from "./build-walk";
 import {
-    ClockChecks, isDrill, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
+    ClockChecks, lastCyclesOf, LimitedWalks, TickLimitError, type Candidate, type PeriodPlan, type Place, type Windows, type WorkSize,
 } from "./clock-checks";
 import { DistinctClocks, duesOf, envelope, goesOverEnd, judgedOf, merged, mod, terminalsOf, type TickRange } from "./clock-parts";
 import { CopiesChecks } from "./copies-checks";
@@ -219,7 +219,7 @@ function compareCandidates(a: Candidate, b: Candidate): number {
 
 /** The windows that open in a tick on average. Inserters with the same windows count once, since they share a signal. A window over the end opens once, one of the whole cycle never. */
 function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
-    const different = new Set(Object.entries(windows).filter(([id]) => !isDrill(id)).map(([, ranges]) => JSON.stringify(ranges)));
+    const different = new Set(Object.values(windows).map(ranges => JSON.stringify(ranges)));
     return [...different].reduce((sum, key) => {
         const ranges = JSON.parse(key) as TickRange[];
         return sum + ranges.length - Number(goesOverEnd(ranges, window_cycle_ticks));
@@ -231,7 +231,7 @@ function openingsOf({ windows, window_cycle_ticks }: Candidate): number {
  * and be woken again and again. One that is switched off asleep is woken once at the most until it is switched on again.
  */
 function openTimeOf({ windows, window_cycle_ticks }: Candidate): number {
-    return Object.entries(windows).filter(([id]) => !isDrill(id)).flatMap(([, ranges]) => ranges)
+    return Object.values(windows).flat()
         .reduce((sum, [first, last]) => sum + last - first + 1, 0) / window_cycle_ticks;
 }
 
@@ -369,8 +369,8 @@ function withRarerSpare(offered: Offered[], checks: ClockChecks, copies: CopiesC
 
 /** The clock over several of its window cycles */
 function repeated({ windows, window_cycle_ticks: ticks, is_proven, refused_for }: Offered, times: number): ProposedClock {
-    return { window_cycle_ticks: times * ticks, is_proven, refused_for, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id, isDrill(id) ? [[0, times * ticks - 1]]
-        : merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * ticks, last + cycle * ticks])).flat())])) };
+    return { window_cycle_ticks: times * ticks, is_proven, refused_for, windows: Object.fromEntries(Object.entries(windows).map(([id, ranges]) => [id,
+        merged(Array.from({ length: times }, (_, cycle) => ranges.map(([first, last]): TickRange => [first + cycle * ticks, last + cycle * ticks])).flat())])) };
 }
 
 /**

@@ -165,8 +165,7 @@
    "cause": "few_stops_tried",
    "kind": "verdict",
    "clocks": {
-    "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT": 2,
-    "variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS": 2
+    "config-LOGISTIC_SCIENCE_240_DIRECT_INSERT": 2
    }
   },
   {
