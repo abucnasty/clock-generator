@@ -1,39 +1,204 @@
 import { describe, expect, it, vi } from 'vitest';
-import { busyWorkersOf, crashOutcome, replaceWorkers } from './pool';
+import { crashOutcome, WorkerPlaces } from './pool';
 
-const fakeWorker = (name: string) => ({ name, terminate: vi.fn() });
-const workers = (...names: string[]) => names.map((name) => fakeWorker(name));
+interface FakeWorker {
+    name: string;
+    terminate: ReturnType<typeof vi.fn<() => void>>;
+}
 
-it('retires task owners and the actual planner in pool order, including a later pass on another worker', () => {
-    const pool = workers('idle', 'planner', 'first', 'second');
-    const [, planner, first, second] = pool;
-    const running = new Map([[second, 'b'], [first, 'a']]);
-    expect(busyWorkersOf(pool, { running, planner })).toEqual([planner, first, second]);
-    expect(busyWorkersOf(pool, { running })).toEqual([first, second]);
-    expect(busyWorkersOf(pool, { running: new Map() })).toEqual([]);
-});
+const makeFactory = () => {
+    let count = 0;
+    const created: FakeWorker[] = [];
+    const start = vi.fn((): FakeWorker => {
+        const worker: FakeWorker = { name: `w${++count}`, terminate: vi.fn<() => void>() };
+        created.push(worker);
+        return worker;
+    });
+    return { start, created };
+};
 
-describe('replaceWorkers', () => {
-    it('terminates exactly the busy workers and starts one in each of their places', () => {
-        const pool = workers('a', 'b', 'c');
-        let started = 0;
-        const start = vi.fn(() => fakeWorker(`new${++started}`));
-        const next = replaceWorkers(pool, [pool[0], pool[2]], start);
-        expect(pool[0].terminate).toHaveBeenCalledOnce();
-        expect(pool[1].terminate).not.toHaveBeenCalled();
-        expect(pool[2].terminate).toHaveBeenCalledOnce();
+describe('WorkerPlaces', () => {
+    it('tracks free, starting, idle and busy transitions without overlapping states', () => {
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(start, 2);
+        expect(places.capacity).toBe(2);
+        expect(places.hasAvailable()).toBe(true);
+        expect(places.snapshot()).toEqual([{ status: 'free' }, { status: 'free' }]);
+
+        const planner = places.beginGenerationPlan()!;
         expect(start).toHaveBeenCalledTimes(2);
-        expect(next.map((worker) => worker.name)).toEqual(['new1', 'b', 'new2']);
-        expect(next[1]).toBe(pool[1]);
+        expect(places.isPlanner(planner)).toBe(true);
+        expect(places.snapshot()).toEqual([
+            { status: 'busy', worker: planner, work: { kind: 'plan' }, ready: false },
+            { status: 'starting', worker: expect.objectContaining({ name: 'w2' }) },
+        ]);
+
+        const live: FakeWorker[] = [];
+        places.forEachLive(worker => live.push(worker));
+        expect(live.map(worker => worker.name)).toEqual(['w1', 'w2']);
+
+        places.markReady(planner);
+        places.markReady(live[1]);
+        expect(places.isReady(planner)).toBe(true);
+        expect(places.snapshot()).toEqual([
+            { status: 'busy', worker: planner, work: { kind: 'plan' }, ready: true },
+            { status: 'idle', worker: live[1] },
+        ]);
+
+        places.release(planner);
+        expect(places.isPlanner(planner)).toBe(false);
+        expect(places.snapshot()).toEqual([
+            { status: 'idle', worker: planner },
+            { status: 'idle', worker: live[1] },
+        ]);
     });
 
-    it('keeps the same workers when none is busy', () => {
-        const pool = workers('a', 'b');
-        const start = vi.fn(() => fakeWorker('new'));
-        const next = replaceWorkers(pool, [], start);
-        expect(next).toEqual(pool);
-        expect(start).not.toHaveBeenCalled();
-        pool.forEach((worker) => expect(worker.terminate).not.toHaveBeenCalled());
+    it('treats free places as capacity, starts a worker on demand, and reports none only when no worker can start', () => {
+        let allow_start = true;
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(() => (allow_start ? start() : undefined), 2);
+
+        expect(places.hasAvailable()).toBe(true);
+        const first = places.acquireForTask('a')!;
+        expect(first.name).toBe('w1');
+        expect(places.hasAvailable()).toBe(true);
+        expect(places.taskOf(first)).toBe('a');
+
+        // Free place still exists, but start refuses -> returns undefined and place stays free.
+        allow_start = false;
+        expect(places.acquireForTask('b')).toBeUndefined();
+        expect(places.snapshot()[0]).toEqual({ status: 'free' });
+
+        // Once start succeeds again, the free place starts on demand.
+        allow_start = true;
+        const second = places.acquireForTask('b')!;
+        expect(second.name).toBe('w2');
+        expect(places.hasAvailable()).toBe(false);
+        expect(places.runningTasks()).toEqual(['a', 'b']);
+
+        // Capacity 0 has no available places and starts nothing.
+        const empty = new WorkerPlaces<FakeWorker, string>(start, 0);
+        expect(empty.hasAvailable()).toBe(false);
+        expect(empty.acquireForTask('c')).toBeUndefined();
+        expect(empty.acquireForCheck()).toBeUndefined();
+        expect(empty.beginGenerationPlan()).toBeUndefined();
+    });
+
+    it('preserves pool-order and LIFO idle dispatch order across tasks and passes', () => {
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(start);
+        places.initialize(3, () => ({ worker: start(), ready: Promise.resolve() }));
+        const initial: FakeWorker[] = [];
+        places.forEachLive(worker => {
+            places.markReady(worker);
+            initial.push(worker);
+        });
+        const [w1, w2, w3] = initial;
+
+        expect(places.beginGenerationPlan()).toBe(w1);
+        places.resetAvailableOrder();
+        // Highest pool index first (matches previous idle.pop()).
+        expect(places.acquireForTask('t1')).toBe(w3);
+        expect(places.acquireForTask('t2')).toBe(w2);
+        expect(places.runningTasks()).toEqual(['t1', 't2']);
+        expect(places.hasAvailable()).toBe(false);
+
+        // Most recently released worker is picked next (LIFO).
+        places.release(w1);
+        places.release(w3);
+        expect(places.acquireForTask('t3')).toBe(w3);
+        expect(places.acquireForNextPassPlan()).toBe(w1);
+        expect(places.isPlanner(w1)).toBe(true);
+    });
+
+    it('frees failed startups without retrying and drops them from live notifications', () => {
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(start);
+        places.initialize(2, () => ({ worker: start(), ready: Promise.resolve() }));
+        const live: FakeWorker[] = [];
+        places.forEachLive(worker => live.push(worker));
+        const [w1, w2] = live;
+        places.markReady(w1);
+
+        expect(places.crashInfo(w1)).toEqual({ started: true });
+        expect(places.crashInfo(w2)).toEqual({ started: false });
+
+        expect(places.freeFailedStart(w2)).toBe(true);
+        expect(w2.terminate).toHaveBeenCalledOnce();
+        expect(places.owns(w2)).toBe(false);
+        expect(places.crashInfo(w2)).toBeNull();
+        expect(start).toHaveBeenCalledTimes(2);
+
+        const notified: FakeWorker[] = [];
+        places.forEachLive(worker => notified.push(worker));
+        expect(notified).toEqual([w1]);
+        // Free place still counts as capacity and starts on demand.
+        expect(places.hasAvailable()).toBe(true);
+        expect(places.acquireForTask('retry')).toBe(w1);
+        const respawned = places.acquireForTask('second')!;
+        expect(respawned.name).toBe('w3');
+    });
+
+    it('replaces generation-busy workers, releases an excepted worker, and preserves idle ones', () => {
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(start);
+        places.initialize(3, () => ({ worker: start(), ready: Promise.resolve() }));
+        const live: FakeWorker[] = [];
+        places.forEachLive(worker => {
+            places.markReady(worker);
+            live.push(worker);
+        });
+        const [w1, w2, w3] = live;
+
+        places.beginGenerationPlan();
+        places.resetAvailableOrder();
+        const runner = places.acquireForTask('t1')!;
+        expect(runner).toBe(w3);
+
+        places.replaceGenerationBusy(runner);
+        expect(w1.terminate).toHaveBeenCalledOnce();
+        expect(w2.terminate).not.toHaveBeenCalled();
+        expect(w3.terminate).not.toHaveBeenCalled();
+        expect(places.owns(w1)).toBe(false);
+        expect(places.owns(w2)).toBe(true);
+        expect(places.owns(w3)).toBe(true);
+        expect(places.taskOf(w3)).toBeUndefined();
+        expect(places.hasBusyTasks()).toBe(false);
+        expect(places.checkWorker()?.name).toBe('w4');
+    });
+
+    it('assigns manual longer checks from the back without colliding with proof unless only one place exists', () => {
+        const { start } = makeFactory();
+        const multi = new WorkerPlaces<FakeWorker, string>(start);
+        multi.initialize(2, () => ({ worker: start(), ready: Promise.resolve() }));
+        const two: FakeWorker[] = [];
+        multi.forEachLive(worker => {
+            multi.markReady(worker);
+            two.push(worker);
+        });
+        multi.markProof(two[1]);
+        expect(multi.acquireForLongerCheck()).toBe(two[0]);
+        multi.finishLongerCheck(two[0]);
+        expect(multi.snapshot()[0]).toEqual({ status: 'idle', worker: two[0] });
+        expect(multi.snapshot()[1]).toEqual({ status: 'busy', worker: two[1], work: { kind: 'proof' }, ready: true });
+
+        // Single-worker pool shares the proof worker and restores proof state when longer check ends first.
+        const single = new WorkerPlaces<FakeWorker, string>(start);
+        single.initialize(1, () => ({ worker: start(), ready: Promise.resolve() }));
+        const only = single.checkWorker()!;
+        single.markReady(only);
+        single.markProof(only);
+        expect(single.acquireForLongerCheck()).toBe(only);
+        expect(single.snapshot()[0]).toEqual({
+            status: 'busy',
+            worker: only,
+            work: { kind: 'longer-check', with_proof: true },
+            ready: true,
+        });
+        single.finishLongerCheck(only);
+        expect(single.snapshot()[0]).toEqual({ status: 'busy', worker: only, work: { kind: 'proof' }, ready: true });
+        single.finishProof(only);
+        expect(single.snapshot()[0]).toEqual({ status: 'idle', worker: only });
     });
 });
 

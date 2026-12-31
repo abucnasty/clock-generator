@@ -2691,6 +2691,32 @@ describe('ordinary worker ownership', () => {
         expect(generation.search?.unknown).toBe(true);
     });
 
+    it('reports no simulation worker available only when a free place cannot start a replacement', async () => {
+        const engine_client = await import('@/worker/engineClient');
+        await startGeneration();
+        const run_id = answerPlan(two_tasks);
+        call(hook => hook.cancel());
+        const [first, second] = workers.slice(2);
+        first.send({ type: 'initialized' });
+        generate();
+        second.crash();
+        await flush();
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBe(CHECK_TEXT.generationCrashed);
+        // Slot 0 was replaced during the failed run, slot 1 is now free. Make slot 0 fail too so all places are free,
+        // then refuse new worker creation so no worker can be started.
+        const current_slot0 = workers.at(-1)!;
+        current_slot0.crash();
+        await flush();
+        vi.mocked(engine_client.createSimulationWorker).mockImplementation(() => {
+            throw new Error('worker blocked');
+        });
+        generate();
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBe('No simulation worker available');
+        expect(run_id).toBeGreaterThan(0);
+    });
+
     it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
         await startGeneration();
         const run_id = answerPlan(two_tasks);
@@ -3008,7 +3034,15 @@ describe('Search deeper starts over', () => {
             expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
         }
         call(hook => hook.cancel());
-        expect(latest()).toMatchObject({ is_running: false, stopped_early: false, last_stop: { kept: 'previous' } });
+        const late_task = phase === 'last-step' ? last_step.id : remaining.id;
+        finishTask(deeper_id, late_task, runOf(selectionClock('late', 0), true));
+        expect(latest()).toMatchObject({
+            is_running: false,
+            stopped_early: false,
+            last_stop: { kept: 'previous' },
+            skipped_searches: [pendingClockName(search_step)],
+            searched_deeper: false,
+        });
         expect(shownIds()).toEqual(['primary', 'early']);
         expect(latest().selected_alternative_index).toBe(0);
     });

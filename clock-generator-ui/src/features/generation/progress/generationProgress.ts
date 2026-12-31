@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { GenerationProgress } from 'clock-generator/browser';
+import type { ClockAlternativeTask, GenerationProgress } from 'clock-generator/browser';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { Generation } from '../simulationWorkerState';
 
@@ -31,11 +31,11 @@ export function useGenerationProgress(store: GenerationProgressStore): Generatio
     return useSyncExternalStore(store.subscribe, store.get);
 }
 
-type ProgressSource = Pick<Generation, 'running' | 'primary_pending' | 'context' | 'detail' | 'completed' | 'tasks' | 'waiting' | 'skipped'>;
+type ProgressSource = Pick<Generation, 'primary_pending' | 'context' | 'detail' | 'completed' | 'tasks' | 'waiting' | 'skipped'>;
 
 /** What the progress row shows for a generation */
-function progressOf(generation: ProgressSource): GenerationProgress {
-    const running = Array.from(generation.running.values(), pendingClockName);
+function progressOf(generation: ProgressSource, running_tasks: readonly ClockAlternativeTask[]): GenerationProgress {
+    const running = running_tasks.map(pendingClockName);
     if (generation.primary_pending) running.unshift(PRIMARY_STEP);
     return {
         step: generation.context ? running.join(', ') : PRIMARY_STEP,
@@ -47,6 +47,6 @@ function progressOf(generation: ProgressSource): GenerationProgress {
 }
 
 /** Shows the generation's progress now; a listener may cancel or replace the run before this returns */
-export function reportProgress(store: GenerationProgressStore, generation: ProgressSource): void {
-    store.set(progressOf(generation));
+export function reportProgress(store: GenerationProgressStore, generation: ProgressSource, running_tasks: readonly ClockAlternativeTask[]): void {
+    store.set(progressOf(generation, running_tasks));
 }
