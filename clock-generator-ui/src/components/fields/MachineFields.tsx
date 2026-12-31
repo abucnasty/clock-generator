@@ -133,9 +133,7 @@ export function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
     machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
 }) {
     const data = useCraftingMachines();
-    const options = fuelsOf(machine, data);
-    const listed = machine.fuel !== undefined && !options.includes(machine.fuel.name) ? [...options, machine.fuel.name] : options;
-    return <ItemPickerField label={SELECT_NAMES.machineFuel} input_aria_label={input_aria_label} value={machine.fuel ?? null} options={listed}
+    return <ItemPickerField label={SELECT_NAMES.machineFuel} input_aria_label={input_aria_label} value={machine.fuel ?? null} options={fuelsOf(machine, data)}
         placeholder="Automatic" onChange={fuel => onPatch({ fuel: fuel ?? undefined })} sx={sx} />;
 }
 

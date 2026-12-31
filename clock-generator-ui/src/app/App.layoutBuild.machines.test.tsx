@@ -6,6 +6,7 @@ import { itemRef, setBeltAdditions, setEntityAdditions } from 'clock-generator/l
 import accumulatorScaffold from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
+import moltenFixture from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -443,4 +444,55 @@ it('reaches the picture in at most 25 Tab stops on the 814-entity build via Skip
     // Rows of the register remain reachable
     await clickView('Layout');
     expect(document.querySelectorAll('[data-register-row]').length).toBeGreaterThan(100);
+});
+
+it('keeps fluid outputs after route summaries arrive and shows both ingredient and fuel contributions when shared', async () => {
+    // 1. Foundry making molten-iron: item transfer summary arrives with empty results, fluid product must stay visible
+    const foundry_text = engine.encodeBlueprintFileBrowser({ blueprint: moltenFixture.blueprint } as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const foundry_inputs: ImportInputs = { research: moltenFixture.research as ImportInputs['research'], answers: {}, setpoint: { copies: 1 } };
+    const foundry_pasted = engine.importBlueprint(foundry_text, foundry_inputs, factorio_data);
+    if (foundry_pasted.kind !== 'build') throw new Error(`foundry paste failed: ${foundry_pasted.problem}`);
+    const foundry_build = engine.layoutBuildOfPaste(foundry_text, foundry_inputs, foundry_pasted, factorio_data, { items_per_second: 93.75 });
+    if ('kind' in foundry_build) throw new Error(`foundry layout failed: ${foundry_build.problem}`);
+
+    await openBuild(foundry_build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('tab', { name: 'Outputs' }));
+    await waitFor(() => expect(inSettings().queryByText('Checking output routes…')).toBeNull(), SLOW);
+    await waitFor(() => expect(settingsEl().textContent).toContain('93.75 fluid/s'), SLOW);
+    expect(settingsEl().textContent).toContain('Molten iron');
+    expect(settingsEl().textContent).toContain('750/craft');
+    expect(settingsEl().textContent).toContain('By pipe');
+    expect(settingsEl().textContent).not.toContain('No known outputs.');
+
+    cleanup();
+
+    // 2. Normal biochamber making pentapod-egg (speed 2, no modules): nutrients is both ingredient (4/s) and fuel (0.25/s)
+    const egg_build_raw = buildFromEntities([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'nutrients', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 0.5, y: -0.5 }, direction: 0 },
+        { entity_number: 3, name: 'infinity-chest', position: { x: 2.5, y: -1.5 }, infinity_settings: { filters: [{ index: 1, name: 'pentapod-egg', count: 20, mode: 'at-least' }], remove_unfiltered_items: false } },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 2.5, y: -0.5 }, direction: 0 },
+        { entity_number: 5, name: 'biochamber', position: { x: 1.5, y: 1.5 }, recipe: 'pentapod-egg' },
+        { entity_number: 6, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 7, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+    ], { items_per_second: 1 / 6 });
+    const egg_build: LayoutBuild = { ...egg_build_raw, setpoint: { ...egg_build_raw.setpoint, item: itemRef('pentapod-egg') } };
+
+    await openBuild(egg_build);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('tab', { name: 'Inputs' }));
+    const nutrients_section = await waitFor(() => inSettings().getByRole('region', { name: 'Nutrients' }), SLOW);
+    await waitFor(() => expect(nutrients_section.textContent).toContain('4.25/s'), SLOW);
+    expect(nutrients_section.textContent).toContain('(ingredient + fuel)');
+    expect(nutrients_section.textContent).toContain('Ingredient: 30/craft');
+    expect(nutrients_section.textContent).toContain('4/s');
+    expect(nutrients_section.textContent).toContain('Fuel: 1.875/craft · 0.25/s');
+    expect(within(nutrients_section).getAllByRole('button', { name: /^Inserter 1$/ })).toHaveLength(1);
+
+    // At target (half of 1/3 eggs/s max -> share = 0.5): ingredient 2/s + fuel 0.125/s = 2.125/s (2.13/s)
+    await click(inEditor().getByRole('button', { name: 'At target' }));
+    await waitFor(() => expect(nutrients_section.textContent).toContain('2.13/s'), SLOW);
+    expect(nutrients_section.textContent).toContain('2/s');
+    expect(nutrients_section.textContent).toContain('0.13/s');
 });

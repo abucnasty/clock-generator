@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import LocalFireDepartmentOutlined from '@mui/icons-material/LocalFireDepartmentOutlined';
 import { Alert, Box, Typography } from '@mui/material';
-import { entityLabel, infinityBeltVerdict, ItemMap, ItemSet, sameItem, type ItemRef } from 'clock-generator/light';
+import { entityLabel, infinityBeltVerdict, ItemSet, sameItem, type ItemRef } from 'clock-generator/light';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
@@ -11,11 +11,11 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { isInfinityChest } from '@/utils/configForm/formData';
 import { entityLabelIn } from '@/utils/entityLabel';
 import { productKindOf } from '@/utils/fluids';
-import { sourceItemsOf } from '@/utils/inferInserterItems';
+import { collectInputRoutes } from '@/utils/inputRoutes';
 import { craftingMachineOf, fuelsOf } from '@/utils/machinePrototype';
 import { formatNumberText, formatRateText, TICK_DECIMALS } from '@/utils/numberText';
 import { useBuildEditor } from '../editorPart';
-import type { EntityOf, RowRef } from '../model/entities';
+import type { EntityOf } from '../model/entities';
 import { sectionIndexOf } from '../sections/sectionState';
 import { Facts } from '../tables/cells';
 import { useMachineFigures } from '../tables/useMachineFigures';
@@ -23,15 +23,6 @@ import { useReadBuild } from '../tables/useReadBuild';
 import { RowEntityLink } from './MachineEntityLink';
 
 type Machine = EntityOf<'machine'>;
-
-interface IncomingRoute {
-    item: ItemRef | null;
-    kind: 'inserter' | 'direct' | 'drill';
-    source: RowRef;
-    source_label: string;
-    inserter_id?: number;
-    note?: string;
-}
 
 /** Shared status message when a machine has no calculated row (reading, outside section, no recipe, or left out). */
 function NoRowMessage({ entity, direction }: { entity: Machine; direction: 'inputs' | 'outputs' }) {
@@ -84,95 +75,16 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
         ...machine_facts?.inputs.map(({ item_name }) => item_name) ?? recipe?.ingredients ?? [],
         ...(machine_facts?.fuel ? [machine_facts.fuel.item_name] : []),
     ])];
-    const known_items = new ItemSet(input_items);
-    const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
-    const incoming_inserters = build.inserters.filter(ins => ins.sink.type === 'machine' && ins.sink.id === row.id);
-    const missing_machine_summary = incoming_inserters.some(ins => ins.source.type === 'machine'
-        && !(output_transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === ins.source.id));
-    const relevant_summaries = (output_transfers ?? []).filter(summary => summary.physical_target?.type === 'machine' && summary.physical_target.id === row.id
-        || incoming_inserters.some(ins => ins.source.type === 'machine' && summary.source.type === 'machine' && summary.source.id === ins.source.id));
-    let unavailable = output_transfers === null || missing_machine_summary || relevant_summaries.some(summary => summary.status === 'unavailable');
-
-    const rows = new ItemMap<IncomingRoute[]>();
-    const unassigned: IncomingRoute[] = [];
-    const addRoute = (route: IncomingRoute) => {
-        if (route.item === null || !known_items.has(route.item)) { unassigned.push(route); return; }
-        const list = rows.get(route.item) ?? [];
-        list.push(route);
-        rows.set(route.item, list);
-    };
-
-    for (const summary of output_transfers ?? []) {
-        if (summary.physical_target?.type !== 'machine' || summary.physical_target.id !== row.id) continue;
-        if (summary.mechanism !== 'result-placement' && summary.mechanism !== 'mining-drop') continue;
-        for (const result of summary.results) if (result.direct === 'accepted') {
-            addRoute({
-                item: result.item_name,
-                kind: summary.mechanism === 'mining-drop' ? 'drill' : 'direct',
-                source: summary.source,
-                source_label: entityLabel(summary.source.type, summary.source.id),
-            });
-        }
-    }
-
-    const routes_asked = output_transfers === null && output_transfers_loading;
-    for (const machine of build.machines) if (machine.result_target?.type === 'machine' && machine.result_target.id === row.id
-        && !(output_transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === machine.id)) {
-        unavailable = true;
-        if (!routes_asked) unassigned.push({
-            item: null, kind: 'direct', source: { type: 'machine', id: machine.id },
-            source_label: entityLabel('machine', machine.id), note: 'Direct output acceptance unavailable',
-        });
-    }
-    for (const drill of build.drills) if (drill.target.type === 'machine' && drill.target.id === row.id
-        && !(output_transfers ?? []).some(summary => summary.source.type === 'drill' && summary.source.id === drill.id)) {
-        unavailable = true;
-        if (!routes_asked) unassigned.push({
-            item: null, kind: 'drill', source: { type: 'drill', id: drill.id },
-            source_label: entityLabel('drill', drill.id), note: 'Drill drop acceptance unavailable',
-        });
-    }
-
-    for (const ins of incoming_inserters) {
-        if (ins.source.type === 'machine') {
-            const summary = (output_transfers ?? []).find(candidate => candidate.source.type === 'machine' && candidate.source.id === ins.source.id);
-            if (summary) {
-                let found = false;
-                for (const result of summary.results) if (result.inserters.some(route => route.inserter_id === ins.id && route.target.type === 'machine' && route.target.id === row.id)) {
-                    found = true;
-                    addRoute({ item: result.item_name, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id });
-                }
-                if (!found) unassigned.push({
-                    item: null, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id,
-                    note: summary.status === 'unavailable' ? 'Other item routes unavailable' : 'No item route reported',
-                });
-                continue;
-            }
-            if (!routes_asked) unassigned.push({
-                item: null, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id,
-                note: 'Item route unavailable',
-            });
-            continue;
-        }
-        const source = sourceItemsOf(ins.source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
-        if (source.length === 0) {
-            unassigned.push({ item: null, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id, note: 'Source items unavailable or none inferred' });
-            continue;
-        }
-        const items = source.filter(item => !ins.filters?.length || (ins.filter_mode === 'blacklist'
-            ? !ins.filters.some(entry => sameItem(entry, item)) : ins.filters.some(entry => sameItem(entry, item))));
-        if (items.length === 0) {
-            unassigned.push({ item: null, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id, note: 'Excluded by inserter filters' });
-            continue;
-        }
-        for (const item of items) {
-            if (known_items.has(item)) addRoute({ item, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id });
-            else unassigned.push({ item, kind: 'inserter', source: ins.source, source_label: labelTarget(ins.source), inserter_id: ins.id, note: 'Not in known inputs' });
-        }
-    }
-
-    const shown_unassigned = unassigned.filter(route => route.item === null || !mayBeFuel(route.item));
-    const share = figures?.load ?? 1;
+    const { rows, unassigned: shown_unassigned, unavailable } = collectInputRoutes({
+        machine_id: row.id,
+        build,
+        getRecipeInfo,
+        inputs: input_items,
+        mayBeFuel,
+        transfers: output_transfers,
+        loading: output_transfers_loading,
+    });
+    const share = figures?.at_target?.crafting_share ?? 1;
     const target_unavailable = rate_view === 'target' && figures?.at_target === undefined;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -189,29 +101,40 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
 
         {input_items.length === 0 ? <Typography variant="body2" color="textSecondary">No known inputs.</Typography> : input_items.map(item => {
             const routes = rows.get(item) ?? [];
-            const is_fuel = machine_facts?.fuel !== undefined && sameItem(machine_facts.fuel.item_name, item)
-                && !machine_facts.inputs.some(input => sameItem(input.item_name, item));
             const input_fact = machine_facts?.inputs.find(input => sameItem(input.item_name, item));
-            const fuel_fact = is_fuel ? machine_facts?.fuel : undefined;
+            const fuel_fact = machine_facts?.fuel !== undefined && sameItem(machine_facts.fuel.item_name, item) ? machine_facts.fuel : undefined;
+            const is_fuel_only = fuel_fact !== undefined && input_fact === undefined;
+            const is_shared_fuel = fuel_fact !== undefined && input_fact !== undefined;
             const kind = productKindOf(item);
-            const rate_value = input_fact ? input_fact.consumption_rate_per_second * share
-                : fuel_fact ? fuel_fact.consumption_rate_per_second * share : undefined;
+            const input_rate = input_fact ? input_fact.consumption_rate_per_second * share : undefined;
+            const fuel_rate = fuel_fact ? fuel_fact.consumption_rate_per_second * share : undefined;
+            const rate_value = input_rate !== undefined && fuel_rate !== undefined ? input_rate + fuel_rate : (input_rate ?? fuel_rate);
             return <Box key={`${item.name}:${item.quality}`} component="section" aria-label={itemLabel(item)}
                 sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
                     <ItemIcon item={item} size={24} alt="" />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            {is_fuel && <LocalFireDepartmentOutlined aria-hidden sx={{ fontSize: 15, color: 'text.secondary' }} />}
+                            {fuel_fact !== undefined && <LocalFireDepartmentOutlined aria-hidden sx={{ fontSize: 15, color: 'text.secondary' }} />}
                             <GameName id={item} with_quality_pip />
-                            {is_fuel && <Typography component="span" variant="caption" color="textSecondary">(fuel)</Typography>}
+                            {is_fuel_only && <Typography component="span" variant="caption" color="textSecondary">(fuel)</Typography>}
+                            {is_shared_fuel && <Typography component="span" variant="caption" color="textSecondary">(ingredient + fuel)</Typography>}
                         </Typography>
-                        {input_fact && <Typography variant="caption" color="textSecondary">
-                            {formatNumberText(input_fact.amount_per_craft)}/craft · limit {input_fact.automated_insertion_limit}
-                        </Typography>}
-                        {fuel_fact && <Typography variant="caption" color="textSecondary">
-                            {formatNumberText(fuel_fact.amount_per_craft, { max_decimals: TICK_DECIMALS })}/craft
-                        </Typography>}
+                        {is_shared_fuel ? <Box sx={{ display: 'grid', gap: 0.25 }}>
+                            <Typography variant="caption" color="textSecondary" component="div">
+                                Ingredient: {formatNumberText(input_fact.amount_per_craft)}/craft · limit {input_fact.automated_insertion_limit} · {formatRateText(input_rate!, { product_kind: kind })}
+                            </Typography>
+                            <Typography variant="caption" color="textSecondary" component="div">
+                                Fuel: {formatNumberText(fuel_fact.amount_per_craft, { max_decimals: TICK_DECIMALS })}/craft · {formatRateText(fuel_rate!, { product_kind: kind })}
+                            </Typography>
+                        </Box> : <>
+                            {input_fact && <Typography variant="caption" color="textSecondary" component="div">
+                                {formatNumberText(input_fact.amount_per_craft)}/craft · limit {input_fact.automated_insertion_limit}
+                            </Typography>}
+                            {fuel_fact && <Typography variant="caption" color="textSecondary" component="div">
+                                {formatNumberText(fuel_fact.amount_per_craft, { max_decimals: TICK_DECIMALS })}/craft
+                            </Typography>}
+                        </>}
                     </Box>
                     {rate_value !== undefined && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                         {formatRateText(rate_value, { product_kind: kind })}
@@ -284,7 +207,12 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
         && infinityBeltVerdict({ inserters: build.inserters, belts: build.belts }, target_chest) === null;
     const load = figures?.load ?? null;
     const target_unavailable = rate_view === 'target' && figures?.at_target === undefined;
-    const items = summary ? summary.results.map(result => result.item_name) : (output_facts.length > 0 ? output_facts.map(out => out.item_name) : (recipe?.results ?? []));
+    // Keep products from machine facts even when item-transfer summaries omit fluids.
+    const items = [...new ItemSet([
+        ...output_facts.map(out => out.item_name),
+        ...(summary?.results.map(result => result.item_name) ?? []),
+        ...(output_facts.length === 0 && (summary?.results.length ?? 0) === 0 ? (recipe?.results ?? []) : []),
+    ])];
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 0.75 }}>
@@ -319,6 +247,7 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
             const fact = output_facts.find(candidate => sameItem(candidate.item_name, item));
             const planned_rate = rate_view === 'target'
                 ? figures?.at_target?.outputs?.find(candidate => sameItem(candidate.item_name, item))?.rate_per_second
+                    ?? (machine_facts && sameItem(machine_facts.output_item, item) ? figures?.at_target?.output_rate_per_second : undefined)
                 : undefined;
             const rate_value = planned_rate ?? fact?.rate_per_second;
             const kind = fact?.product_kind ?? productKindOf(item);
