@@ -16,7 +16,7 @@ import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
-import { answersOf, drillOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
+import { answersOf, chestOverridesOf, drillOverridesOf, inserterOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
@@ -49,7 +49,7 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_overrides" | "machine_fuels" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_overrides" | "machine_fuels" | "inserter_overrides" | "chest_overrides" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
@@ -132,22 +132,20 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     const machine_additions = records.filter(record => record.kind === "machine").flatMap(additionsOn);
     const machine_overrides = machineOverridesOf(machine_additions);
     const machine_fuels = machineFuelsOf(machine_additions);
-    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_overrides, machine_fuels, numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const inserter_overrides = inserterOverridesOf(records.filter(record => record.kind === "inserter").flatMap(additionsOn));
+    const chest_overrides = chestOverridesOf(records.filter(record => record.kind === "vehicle" || record.kind === "rocket-silo").flatMap(additionsOn));
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_overrides, machine_fuels, inserter_overrides, chest_overrides, numbers, circuit_recipes, inserterFilters: inserter_filters });
     const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first
         : resolve(context, { ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(setpoint.item !== null && { item: setpoint.item }) } }, data);
     if ("kind" in resolved) return resolved;
     const { whole, chosen: imported } = resolved;
-    const record_of = new Map(records.map(record => [record.entity_number, record]));
     const used = new Set<string>();
-    const with_rows = {
-        ...withAdditions(imported, record_of, lines, used),
-        whole: imported.whole && withAdditions(imported.whole, record_of, lines, used),
+    const build = {
+        ...withAdditions(imported, lines, used),
+        whole: imported.whole && withAdditions(imported.whole, lines, used),
     };
-    // a supply that the user states is not assumed
-    const build = { ...with_rows, notes: with_rows.notes.filter(({ code, entity_number }) =>
-        code !== "default:front-end-supply" || !used.has(additionKey(entity_number, "front_end_supply"))) };
     const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
     const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));

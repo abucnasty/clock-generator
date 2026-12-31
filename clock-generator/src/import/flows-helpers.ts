@@ -29,6 +29,8 @@ export type FlowsData = {
      * with a burner the items it burns (`burner-fuels.ts`)
      */
     crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly ItemRef[] }>>;
+    /** Fixed recipe name for each rocket silo prototype, for filtering silo input ingredients from initial contents. */
+    rocket_silo_recipes?: Readonly<Record<string, string>>;
     /** The item catalog, also used to check outside-fed lane answers */
     items: readonly string[];
 };
@@ -58,6 +60,8 @@ export type FlowsInputs = {
     lane_values?: ImportInputs["lane_values"];
     /** What a saved build states as the fuel of a machine, by blueprint entity number. */
     machine_fuels?: ImportInputs["machine_fuels"];
+    /** What a saved build states for a vehicle or rocket silo, by blueprint entity number. */
+    chest_overrides?: ImportInputs["chest_overrides"];
 };
 
 
@@ -178,6 +182,8 @@ export type BuildFlows = {
     machines: MachineRecipe[];
     /** Each chest with items, by entity number */
     chests: ChestFlow[];
+    /** Stated-contents chests that still have an unknown incoming inserter feed. */
+    unknown_feed_chests?: ReadonlySet<number>;
     /** The known normal items each retained requester pickup can carry. */
     requester_arms?: ReadonlyMap<number, ItemRef[]>;
     /** The drills that have a target, by entity number */

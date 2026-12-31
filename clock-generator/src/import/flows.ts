@@ -15,6 +15,7 @@ import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
+import { extractableChestContents } from './chest-offer';
 import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
@@ -105,6 +106,28 @@ export function flowsOf(
         const quality = ITEM_QUALITIES.find(value => value === read?.recipe_quality) ?? "normal";
         blueprint_recipes.set(e.entity_number, { recipe, how: "blueprint", ...(quality !== "normal" && { quality }) });
     }
+    const hasStatedContents = (n: number): boolean => {
+        const contents = inputs.chest_overrides?.[n]?.contents;
+        if (contents === undefined) return false;
+        const proto = protoOf(n);
+        const is_silo = proto === "rocket-silo";
+        return (is_silo || proto === "car" || proto === "cargo-wagon") && contents.every(entry => ("slot" in entry) === !is_silo);
+    };
+    const statedContents = (n: number): ItemSet => {
+        if (!hasStatedContents(n)) return new ItemSet();
+        const contents = inputs.chest_overrides![n].contents!;
+        if (contents.length === 0) return new ItemSet();
+        const is_silo = protoOf(n) === "rocket-silo";
+        let ingredients: ItemRef[] = [];
+        if (is_silo) {
+            const placed = world.entity(n);
+            const found = blueprint_recipes.get(n);
+            const fixed = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
+            const quality = found?.quality ?? ITEM_QUALITIES.find(value => value === ofKind(reads.get(n), "rocket-silo")?.recipe_quality) ?? "normal";
+            if (fixed !== undefined) ingredients = [...itemsOf(fixed, "ingredients", quality)];
+        }
+        return new ItemSet(extractableChestContents(contents, ingredients));
+    };
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
@@ -383,7 +406,7 @@ export function flowsOf(
     const solve_ctx: FlowsSolveContext = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
+        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
