@@ -110,7 +110,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
     return <>
         <ReadStatusNotice />
         {narrow && (
-            <Box role="group" aria-label="Picture controls" data-picture-strip=""
+            <Box key="picture-strip" role="group" aria-label="Picture controls" data-picture-strip=""
                 sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1, py: 0.5, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
                 <Box ref={setZoomSlot} sx={{ display: 'inline-flex', alignItems: 'center', '& button': { p: 0.5 }, '& svg': { fontSize: 20 } }} />
                 {buttons.length > 0 && (
@@ -122,7 +122,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
             </Box>
         )}
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
-        <Box ref={setFrame} data-layout-picture=""
+        <Box key="picture-box" ref={setFrame} data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}

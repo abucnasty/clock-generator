@@ -45,7 +45,7 @@ export const ListTables = memo(function ListTables({ chosen, onChoose, register 
         </Box>
         {open && can_add && adding && <AddEntityTray tools={added} />}
         {narrow && open && <Typography variant="caption" color="textSecondary" data-wider-screen-note="" sx={{ display: 'block', px: 1.5, py: 0.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>{WIDER_SCREEN_MESSAGE}</Typography>}
-        <ReadStatusNotice />
-        {Table ? <Box data-list-table={open.key} sx={{ flex: 1, minHeight: 0, minWidth: 0, maxWidth: '100%', maxHeight: { xs: '45dvh', md: 'none' }, overflow: 'auto' }}><Table /></Box> : register}
+        <ReadStatusNotice key="read-status" />
+        {Table ? <Box key="list-table" data-list-table={open.key} sx={{ flex: 1, minHeight: 0, minWidth: 0, maxWidth: '100%', maxHeight: { xs: '45dvh', md: 'none' }, overflow: 'auto' }}><Table /></Box> : register}
     </>;
 });

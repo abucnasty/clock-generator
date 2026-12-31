@@ -29,7 +29,7 @@ function touchTargetComponents(parent: Theme): Components<Omit<Theme, 'component
  * Nests a ThemeProvider that raises interactive controls to 40 px below `md` (900 px),
  * extending the parent theme's component overrides without global CSS.
  * React context passes through MUI portals, so menus and dialogs opened inside are covered.
- * When `active` is false, children render untouched.
+ * Always renders the same provider tree so toggling `active` never remounts children.
  */
 export function TouchTargets({ active = true, children }: { active?: boolean; children: ReactNode }) {
     const parent = useTheme();
@@ -37,9 +37,8 @@ export function TouchTargets({ active = true, children }: { active?: boolean; ch
         () => (active ? createTheme(parent, { components: touchTargetComponents(parent) }) : parent),
         [active, parent],
     );
-    if (!active) return children;
     return (
-        <TouchTargetsContext value={true}>
+        <TouchTargetsContext value={active}>
             <ThemeProvider theme={theme}>{children}</ThemeProvider>
         </TouchTargetsContext>
     );
