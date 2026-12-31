@@ -4,7 +4,7 @@ import { configuredPickupLaneLength } from '../common/belt-pickup-layout';
 import type { FactorioData } from '../data/factorio-data-types';
 import { sameItem, type ItemRef } from '../data/item-ref';
 import { mergedOf, own } from './assemble-data';
-import { buildEntitiesOf, type EntityInput } from './build-entity';
+import { entitiesByNumber, type BuildEntity } from './build-entity';
 import { withExports } from './export-lanes';
 import { filterLetsThrough, type BuildFlows, type InserterFilter } from './flows-helpers';
 import { laneEndsAtHeadOf, type Based, type BuildGeometry, type PlaceOnPath } from './geometry-paths';
@@ -47,7 +47,7 @@ export function beltRowOf({ geometry, paths, copies, answers, lane_values, shari
             const line = b.lane_lines?.[index] ?? null;
             const stated = line === null ? undefined : lane_values?.[`${b.first_line}:${line}`];
             const ingredient = stated?.item === undefined ? lane.ingredient : stated.item;
-            const out: Record<string, unknown> = { ingredient, stack_size: 1 };
+            const out: Record<string, unknown> = { ingredient, stack_size: stated?.stack_size ?? 1 };
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
@@ -84,7 +84,7 @@ interface SharedLaneContext {
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
-    entities: readonly EntityInput[];
+    entities: readonly BuildEntity[];
     data: FactorioData;
     filters: ReadonlyMap<number, InserterFilter>;
     paths: ReadonlyMap<number, PlaceOnPath>;
@@ -110,7 +110,7 @@ function chestTakes(chest: ChestConfig | undefined, item: ItemRef): boolean {
  */
 export function withSharedLaneTiles(belts: readonly BeltConfig[], context: SharedLaneContext): BeltConfig[] {
     const { world, geometry, flows, entities, data, filters, paths, copies, belt_ids, inserters, inserter_ids, chests } = context;
-    const build_entities = [...buildEntitiesOf(world, entities).values()];
+    const build_entities = [...entitiesByNumber(entities).values()];
     const pickup_of = new Map(geometry.pickups.map(pickup => [pickup.inserter, pickup]));
     const chest_of = new Map(chests.map(chest => [chest.id, chest]));
     return belts.map((belt, belt_index) => {

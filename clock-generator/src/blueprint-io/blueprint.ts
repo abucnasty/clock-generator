@@ -90,14 +90,14 @@ export function readBlueprint(blueprint: unknown): BlueprintRead | Refusal {
     return { kind: "blueprint", head: splitHead(kept).head, entities, repeated, wrong: [...wrong, ...missing] };
 }
 
-/** The blueprint as the game reads it, of the head and the entities that `entityOfRecord` gives */
-export function writtenBlueprint<Entity>({ blueprint_version, blueprint_rest, ...lists }: BlueprintHead, entities: Entity[]): Json & { entities: Entity[] } {
+/** The keys of the blueprint as the game reads them, but for its entities, which `entityOfRecord` gives */
+export function writtenHead({ blueprint_version, blueprint_rest, ...lists }: BlueprintHead): Json {
     const blueprint: Json = { ...blueprint_rest, ...writtenKeys(OWNED, { ...lists, version: blueprint_version }) };
     for (const key of LISTS) {
         const wrong_rows = blueprint_rest?.[key];
         if (lists[key] !== undefined && isList(wrong_rows)) blueprint[key] = [...blueprint[key] as unknown[], ...wrong_rows];
     }
-    return { ...blueprint, entities };
+    return blueprint;
 }
 
 /** The path of the first key that stands in a `blueprint_rest` of the head though the build owns it. A circuit wire has no place there either. */

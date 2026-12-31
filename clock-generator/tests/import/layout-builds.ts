@@ -10,19 +10,20 @@ import { encodeBlueprintFileBrowser } from "../../src/blueprints/serde-browser";
 import type { FactorioData } from "../../src/data/factorio-data-types";
 import { followRowNumbers } from "../../src/config/row-numbers";
 import { importBlueprint, type ImportBuild, type ImportInputs, type ImportList } from "../../src/import";
-import { readBlueprint, writtenBlueprint } from "../../src/blueprint-io/blueprint";
+import { readBlueprint, writtenHead } from "../../src/blueprint-io/blueprint";
 import { entityOfRecord, recordOfEntity } from "../../src/blueprint-io/entity";
 import type { StoredBuild } from "../../src/build/build";
+import { LIST_OF } from "../../src/build/edits/places";
 import { BUILD_FORMAT } from "../../src/build/format";
 import { readRecord } from "../../src/build/read-record";
 import { recordKindOf, type EntityRecord } from "../../src/entities/record/all";
 import { kindOf } from "../../src/entities/record/kinds";
-import type { BuildStatements } from "../../src/layout-build/additions";
+import { entityAdditionOf, withAdditionsOn, type BeltAddition, type EntityAddition } from "../../src/layout-build/additions";
+import type { Addition } from "../../src/layout-build/answers";
 import type { PasteChoices } from "../../src/layout-build/of-paste";
 import type { LayoutBuildRead } from "../../src/layout-build/read";
 import { storedBuildOfPaste } from "../../src/stored-build/of-paste";
 import { readStoredBuild, typesIn } from "../../src/stored-build/read";
-import { statementsOf, withStatements } from "../../src/stored-build/statements";
 
 const ENGINE = path.resolve(__dirname, "../..");
 export const DATA = JSON.parse(fs.readFileSync(path.join(ENGINE, "resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -33,8 +34,15 @@ export type Raw = Record<string, unknown>;
 export type RawEntity = Raw & { entity_number: number; name: string };
 export type Blueprint = Raw & { entities: readonly RawEntity[]; wires?: number[][] };
 
-/** A build in the terms of the tests. `circuit_set`: what circuits set on an entity, by its number. */
-export interface CaseBuild extends BuildStatements { blueprint: Raw; circuit_set?: Record<number, readonly CircuitSet[]> }
+/** A build in the terms of the tests: what a record has is here in tables by entity number. `circuit_set`: what circuits set on an entity. */
+export interface CaseBuild extends Pick<StoredBuild, "name" | "setpoint" | "research" | "section"> {
+    blueprint: Raw;
+    circuit_set?: Record<number, readonly CircuitSet[]>;
+    /** By the names of a configuration */
+    advanced?: PasteChoices["advanced"];
+    additions?: { entities?: Record<number, EntityAddition>; belts?: Record<number, BeltAddition> };
+    numbers?: Partial<Record<ImportList, Record<number, number>>>;
+}
 const CIRCUIT_SETS = ["recipe", "filters", "requests", "enabled"] as const;
 export type CircuitSet = (typeof CIRCUIT_SETS)[number];
 
@@ -58,7 +66,8 @@ export function recordsOf({ blueprint, additions, numbers, circuit_set, advanced
         const { name } = raw as { name: string }, outcome = recordOfEntity(recordKindOf(kindOf(name, typeOf(name))), raw, { wired: false });
         if (outcome.kind === "refused") throw new Error(outcome.reason);
         const { entity_number, kind } = outcome.record, set = circuitSetOf(kind, circuit_set?.[entity_number] ?? []);
-        const record = withStatements({ ...outcome.record, ...(set && { circuit_set: set }) } as EntityRecord, { additions: { entities: additions?.entities }, numbers });
+        const list = LIST_OF[kind], stated = Object.entries(additions?.entities?.[entity_number] ?? {}).map(([field, value]) => ({ on: "entity", at: entity_number, field, value }) as Addition);
+        const record = withAdditionsOn({ ...outcome.record, ...(set && { circuit_set: set }) } as EntityRecord, stated, list && numbers?.[list]?.[entity_number]);
         const { flow_direction, lane_1, lane_2 } = additions?.belts?.[entity_number] ?? {};
         const lanes = orNone({ ...(lane_1 && { 1: renamed(lane_1, "export_rate", "secondary_setpoint") }), ...(lane_2 && { 2: renamed(lane_2, "export_rate", "secondary_setpoint") }) });
         return { ...record, ...(flow_direction !== undefined && { flow_direction }), ...(lanes && { lanes }) } as EntityRecord;
@@ -76,15 +85,20 @@ export function inCaseTerms({ format: _format, entities, name, setpoint, researc
         const addition = orNone({ flow_direction, lane_1: lanes?.[1] && renamed(lanes[1], "secondary_setpoint", "export_rate"), lane_2: lanes?.[2] && renamed(lanes[2], "secondary_setpoint", "export_rate") });
         return addition === undefined ? [] : [[entity_number, addition]];
     });
-    const { additions, numbers } = statementsOf(entities);
+    const additions = Object.fromEntries(entities.map(record => [record.entity_number, entityAdditionOf(record)] as const).filter(([, addition]) => Object.keys(addition).length > 0));
+    const numbers: NonNullable<CaseBuild["numbers"]> = {};
+    for (const { kind, entity_number, number } of entities) {
+        const list = LIST_OF[kind];
+        if (list !== undefined && number !== undefined) (numbers[list] ??= {})[entity_number] = number;
+    }
     const circuit_set = Object.fromEntries(entities.flatMap(record => {
         const set = "circuit_set" in record ? record.circuit_set ?? {} : {}, kinds = CIRCUIT_SETS.filter(kind => kind in set);
         return kinds.length === 0 ? [] : [[record.entity_number, kinds]];
     }));
     return withoutUndefined({
         name, setpoint, research, section, advanced: advanced && renamed(advanced, "setpoint_swing_count", "terminal_swing_count"),
-        blueprint: writtenBlueprint(of_blueprint, entities.map(record => entityOfRecord(recordKindOf(record.kind), record))),
-        additions: orNone({ entities: orNone(additions?.entities ?? {}), belts: orNone(Object.fromEntries(belts)) }), numbers: orNone(numbers ?? {}), circuit_set: orNone(circuit_set),
+        blueprint: { ...writtenHead(of_blueprint), entities: entities.map(record => entityOfRecord(recordKindOf(record.kind), record)) },
+        additions: orNone({ entities: orNone(additions), belts: orNone(Object.fromEntries(belts)) }), numbers: orNone(numbers), circuit_set: orNone(circuit_set),
     }) as CaseBuild;
 }
 

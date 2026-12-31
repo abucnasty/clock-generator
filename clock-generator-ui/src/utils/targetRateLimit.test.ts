@@ -57,8 +57,8 @@ describe('machinesMaxOf', () => {
             { why: 'goes by the output item, not the recipe: a recipe named otherwise is made by no machine', target: 'advanced-oil-processing',
                 machines: [{ id: 1, facts: facts('heavy-oil', 10) }], max: null },
             { why: 'is unknown while a machine\'s facts are, whatever it makes', machines: [gears(1, 10), { id: 2, facts: undefined }], max: null },
-            { why: 'leaves out a machine whose facts could not be worked out', machines: [gears(1, 10), { id: 2, facts: null }], max: { machine_ids: [1], per_copy: 10 } },
-            { why: 'is null when no machine makes the target', machines: [{ id: 2, facts: null }], max: null },
+            { why: 'is unknown when a machine\'s facts could not be worked out', machines: [gears(1, 10), { id: 2, facts: null }], max: null },
+            { why: 'is null when no machine makes the target', machines: [{ id: 2, facts: facts('iron-plate', 99) }], max: null },
             { why: 'is null without machines', machines: [], max: null },
             { why: 'is null without a target', target: '', machines: [gears(1, 10)], max: null },
             // unsupported arithmetic leaves the most unknown, for the worker's check to report, rather than a numeric estimate
@@ -104,7 +104,7 @@ describe('machinesMaxOf for a target that counts the item destroyed', () => {
                 { id: 3, facts: recycler(100), comes_back: true },
             ], max: { machine_ids: [1, 3], per_copy: 405 + 75 } },
             { why: 'is null when no machine takes the item in', machines: [{ id: 2, facts: { output_item: fixtureItem("iron-ore"), output_rate_per_second: 99 } }], max: null },
-            { why: 'leaves out a machine whose facts could not be worked out', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: null }], max: { machine_ids: [1], per_copy: 540 } },
+            { why: 'is unknown when a machine\'s facts could not be worked out', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: null }], max: null },
             { why: 'is unknown while a machine\'s facts are', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: undefined }], max: null },
             { why: 'is unknown when the facts do not say what a craft gives', machines: [{ id: 1, facts: { ...recycler(540), output_per_craft: undefined } }], max: null },
         ];

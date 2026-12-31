@@ -2368,6 +2368,21 @@ if (part === 'main') describe('a pasted blueprint', () => {
         expect(engine.plannedOutputLinesOf(config)?.evidence).toBe('preflight');
     });
 
+    it('plans the output lines for a config file round-tripped through the form with undefined members', async () => {
+        const engine = await import('clock-generator/browser');
+        const without = JSON.parse(ironSample);
+        delete without.output_belt;
+        const file_config = await openFile({ ...without, output_lines: JSON.parse(ironLines) });
+        const from_form = formDataToConfig(configToFormData(file_config));
+        // Confirm the form path produces undefined object members that triggered the refusal.
+        expect(Object.hasOwn(from_form.machines[0], 'energy_consumption_bonus')).toBe(true);
+        expect(from_form.machines[0].energy_consumption_bonus).toBeUndefined();
+        const through_json = engine.outputLinesEligibilityOf(JSON.parse(JSON.stringify(from_form)));
+        expect(engine.outputLinesEligibilityOf(from_form)).toEqual(through_json);
+        expect(through_json?.map(row => row.eligible)).toEqual(['graph', 'graph']);
+        expect(engine.plannedOutputLinesOf(from_form)?.evidence).toBe('preflight');
+    });
+
     it('gives the units, the parts, the selection and the whole paste of a selection, its lists checked as the cut\'s are', async () => {
         const research = JSON.parse(allResearchJson) as ImportInputs['research'];
         const answers = {};
@@ -2625,6 +2640,30 @@ if (part === 'main') describe('the lane roles query', () => {
         const form = automationForm();
         form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
         expect(await queryWorker(7, { kind: 'lane-roles', config: formDataToConfig(form) })).toMatchObject({ type: 'query-failed' });
+    });
+});
+
+if (part === 'main') describe('a draft with a negative productivity on one of its machines', () => {
+    // machines 1, 2, 4 and 5 make grenades at 8.8 a second each, and machine 3 makes their iron plates; machine 4 is at -10 %
+    const draft = () => {
+        const config = JSON.parse(grenadeSample) as Config;
+        config.machines.find(machine => machine.id === 4)!.productivity = -10;
+        return config;
+    };
+
+    it('keeps the roles of the lanes', async () => {
+        expect(await ask({ kind: 'lane-roles', config: draft() }))
+            .toMatchObject([{ belt_id: 1, lane: 1, role: 'output' }, { belt_id: 1, lane: 2, role: 'output' }]);
+    });
+
+    it('keeps the rates of every machine at the setpoint', async () => {
+        const rates = await ask({ kind: 'machine-target-rates', config: draft() });
+        // 240 a second for 7 copies is 34.29 of the 34.32 that the machines of one copy make
+        expect(rates.map(rate => [rate.machine_id, Number(rate.crafting_share.toFixed(3))])).toEqual([[1, 0.999], [2, 0.999], [3, 0.783], [4, 0.999], [5, 0.999]]);
+    });
+
+    it('counts that machine in the most of the setpoint', async () => {
+        expect((await ask({ kind: 'target-rate-max', config: draft() }))?.per_copy_per_second).toBeCloseTo(3 * 8.8 + 0.9 * 8.8, 1);
     });
 });
 

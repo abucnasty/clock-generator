@@ -5,9 +5,10 @@ import { at, buildOf, DATA, recordsOf } from "../../../tests/import/layout-build
 import { recordOfEntity } from "../../blueprint-io/entity";
 import { recordKindOf, type EntityRecord } from "../../entities/record/all";
 import { isRecord } from "../../entities/record/refusal";
+import { withAdditionsOn } from "../../layout-build/additions";
+import type { Addition } from "../../layout-build/answers";
 import { editDataOf } from "../../stored-build/edit-data";
 import { typesIn } from "../../stored-build/read";
-import { withStatements } from "../../stored-build/statements";
 import { readBuild, type StoredBuild } from "../build";
 import { setBeltAdditions, setEntityAdditions } from "./additions";
 import { setAdvanced } from "./head";
@@ -120,7 +121,7 @@ describe("what only the user states", () => {
         const plain = recordsOf(buildOf([at(1, name, 0.5, 0.5)]));
         const given = buildWith({ ...plain.entities[0], ...(circuit_set && { circuit_set }) } as EntityRecord);
         expectOneDecision(given, valid.flatMap(variantsOf).filter(value => !hasNoQuality(value)), value => setEntityAdditions([1], { [field]: value }), value => {
-            const build = buildWith(withStatements(given.entities[0], { additions: { entities: { 1: { [field]: value } } } } as never));
+            const build = buildWith(withAdditionsOn(given.entities[0], [{ on: "entity", at: 1, field, value } as Addition], undefined));
             return opens(build) ? build : undefined;
         });
     });

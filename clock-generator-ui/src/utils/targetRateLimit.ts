@@ -113,15 +113,15 @@ export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_ta
 /**
  * The most the machines making the target can make together, from each one's max rate. They are picked as the engine's
  * check picks them (`planOutputCycle`): the machines whose output item is named as the target recipe. Null when none
- * makes it, or while a machine's facts are not known yet: it might make the target, and a sum without it would be too
- * low, and find a problem where there is none.
+ * makes it, or when any machine has no facts (not yet worked out or could not be worked out): it might make or destroy
+ * the target, and a sum without it would be too low, and find a problem where there is none.
  *
  * For a target that counts the item destroyed, the machines that count are those that take the item as an ingredient,
  * and the most each destroys is its crafts a second times what a craft uses of the item, less what it gives back of the
  * item into itself (`comesBack`).
  */
 export function machinesMaxOf(target_item: ItemRef | null, machines: MachineWithFacts[], counts: TargetCounts = 'made'): MachinesMax | null {
-    if (!target_item || machines.some((machine) => machine.facts === undefined)) {
+    if (!target_item || machines.some((machine) => machine.facts === undefined || machine.facts === null)) {
         return null;
     }
     if (counts === 'destroyed') {

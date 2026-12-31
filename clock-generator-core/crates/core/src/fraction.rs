@@ -23,9 +23,24 @@ fn is_safe_integer(x: f64) -> bool {
     x.fract() == 0.0 && x.abs() <= MAX_SAFE
 }
 
-fn gcd_number(a: f64, b: f64) -> f64 {
+/// The greatest common divisor, never negative: `gcd(0, x)` and `gcd(x, 0)` are `|x|`. The remainder of doubles is
+/// exact, so whole numbers past 2^53 and fractions keep their own divisor.
+pub(crate) fn gcd(a: f64, b: f64) -> f64 {
     let (mut a, mut b) = (a.abs(), b.abs());
     while b != 0.0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// The least common multiple of two whole numbers above 0, divided first so that the product stays small
+pub(crate) fn lcm(a: f64, b: f64) -> f64 {
+    a / gcd(a, b) * b
+}
+
+/// The greatest common divisor of whole ticks. Its sign is what the remainder leaves: callers give no negative number.
+pub(crate) fn gcd_ticks(mut a: i64, mut b: i64) -> i64 {
+    while b != 0 {
         (a, b) = (b, a % b);
     }
     a
@@ -118,7 +133,7 @@ impl Fraction {
         if d == 0.0 {
             return Err("Denominator cannot be zero".into());
         }
-        let divisor = gcd_number(n, d);
+        let divisor = gcd(n, d);
         let (mut num, mut den) = (n / divisor, d / divisor);
         if den < 0.0 {
             num = -num;
@@ -230,6 +245,61 @@ impl Fraction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gcd_of_doubles_is_never_negative() {
+        for (a, b, divisor) in [
+            (12.0, 18.0, 6.0),
+            (-6.0, 4.0, 2.0),
+            (6.0, -4.0, 2.0),
+            (-6.0, -4.0, 2.0),
+            (1.5, 1.0, 0.5),
+            (-1.5, 1.0, 0.5),
+        ] {
+            assert_eq!(gcd(a, b), divisor, "{a}, {b}");
+        }
+        for (a, b, divisor) in [
+            (0.0, 5.0, 5.0),
+            (5.0, 0.0, 5.0),
+            (-5.0, 0.0, 5.0),
+            (0.0, -5.0, 5.0),
+            (-0.0, 0.0, 0.0),
+        ] {
+            assert_eq!(gcd(a, b).to_bits(), f64::to_bits(divisor), "{a}, {b}");
+        }
+        // 3 * 2^53 and 2^54: past the safe integers
+        assert_eq!(
+            gcd(27021597764222976.0, 18014398509481984.0),
+            9007199254740992.0
+        );
+    }
+
+    #[test]
+    fn the_lcm_of_doubles() {
+        for (a, b, multiple) in [
+            (1.0, 7.0, 7.0),
+            (4.0, 6.0, 12.0),
+            (0.0, 6.0, 0.0),
+            (1.5, 1.0, 3.0),
+            (9007199254740991.0, 9007199254740991.0, 9007199254740991.0),
+        ] {
+            assert_eq!(lcm(a, b), multiple, "{a}, {b}");
+        }
+    }
+
+    #[test]
+    fn the_gcd_of_ticks_keeps_the_sign_of_the_remainder() {
+        for (a, b, divisor) in [
+            (64, 24, 8),
+            (0, 5, 5),
+            (5, 0, 5),
+            (0, 0, 0),
+            (-6, 4, -2),
+            (6, -4, 2),
+        ] {
+            assert_eq!(gcd_ticks(a, b), divisor, "{a}, {b}");
+        }
+    }
 
     /// Vectors of the TypeScript's Fraction (data-types/fraction.ts), each line a parse or an operation and its result,
     /// every number by bit pattern; and how many take the exact path, reach the rounding, and hold a member or product

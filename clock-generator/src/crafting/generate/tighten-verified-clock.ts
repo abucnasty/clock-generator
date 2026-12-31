@@ -3,6 +3,7 @@ import { planningPeriodOf, type PlanningConfig } from '../../config/planning-per
 import type { Config } from '../../config/schema';
 import { isFluidSetpoint } from '../../config/setpoint-check';
 import { OpenRange } from '../../data-types';
+import { mod } from '../../data-types/fraction';
 import type { Logger } from '../../common/logger';
 import { laneHandRoomTicks, rotateRanges, type SerializableClockWindows } from '../clock/clock';
 import type { InserterCounters } from '../wake-ups/inserter-counters';
@@ -19,7 +20,7 @@ import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from 
 import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { deciderGroupsOf, hasCloseWindows, keepsDeciderGroups, windowMap } from '../installation';
-import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
+import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from '../search/ordinary/tightening';
 

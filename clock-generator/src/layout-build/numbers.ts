@@ -1,9 +1,11 @@
 /**
  * The number of each machine, drill, inserter, chest and belt of a saved build. A number depends only on the blueprint and on
- * the stored table: no answer, chosen section or setpoint is read here. So "Inserter 5" stays the same inserter, also while a
+ * the stored numbers: no answer, chosen section or setpoint is read here. So "Inserter 5" stays the same inserter, also while a
  * question is open. The rules are in docs/maintainer/entity-records.md.
  */
 import type { FactorioData } from "../data/factorio-data-types";
+import { LIST_OF } from "../build/edits/places";
+import type { EntityRecord } from "../entities/record/all";
 import { HIGHEST_ROW_NUMBER } from "../entities/record/common";
 import { DRILL_TYPES, idsDataOf, own } from "../import/assemble-data";
 import type { BuildGeometry } from "../import/geometry-paths";
@@ -11,9 +13,6 @@ import { numbersMachine } from "../import/ids";
 import type { ImportList, ImportNumbers } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import type { BuildWorld, PlacedEntity } from "../import/world";
-
-/** A table as a build stores it: a list or an entity can be missing */
-export type StoredNumbers = Readonly<Partial<Record<ImportList, Readonly<Record<number, number>>>>>;
 
 /** The entity numbers of what gets one number: one entity, or the pieces of a belt line */
 type Numbered = readonly number[];
@@ -66,20 +65,21 @@ function beltLinesOf(world: BuildWorld, geometry: BuildGeometry): Numbered[] {
     return [...placesOf(world, geometry, DRILL_TYPES).belt_places.keys()].map(first => pieces_of.get(first)!);
 }
 
-/** The completed table: each entity that can be a row, or a piece of one, has its number, also while it has no row */
-export function rowNumbersOf(world: BuildWorld, geometry: BuildGeometry, data: FactorioData, stored: StoredNumbers = {}): ImportNumbers {
+/** The numbers of the records, completed: each entity that can be a row, or a piece of one, has its number, also while it has no row */
+export function rowNumbersOf(world: BuildWorld, geometry: BuildGeometry, data: FactorioData, records: readonly EntityRecord[] = []): ImportNumbers {
     const { crafting_machines } = idsDataOf(data);
     const isMachine = ({ kind, name, prototype }: PlacedEntity) => {
         const row = own(crafting_machines, name);
         return kind === "machine" && prototype !== null && row !== undefined && numbersMachine({ ...row, type: prototype });
     };
+    const storedIn = (list: ImportList) => Object.fromEntries(records.flatMap(({ kind, entity_number, number }) => LIST_OF[kind] === list && number !== undefined ? [[entity_number, number]] : []));
     const single = (list: ImportList, belongs: (entity: PlacedEntity) => boolean) =>
-        completed(world.entities.filter(belongs).map(({ entity_number }) => [entity_number]), stored[list] ?? {});
+        completed(world.entities.filter(belongs).map(({ entity_number }) => [entity_number]), storedIn(list));
     return {
         machines: single("machines", isMachine),
         drills: single("drills", ({ prototype }) => prototype !== null && DRILL_TYPES.includes(prototype)),
         inserters: single("inserters", ({ prototype }) => prototype === "inserter"),
-        belts: completed(beltLinesOf(world, geometry), stored.belts ?? {}),
+        belts: completed(beltLinesOf(world, geometry), storedIn("belts")),
         chests: single("chests", ({ kind }) => kind === "chest"),
     };
 }

@@ -1,0 +1,307 @@
+import { describe, expect, it, vi } from 'vitest';
+import { itemRef } from 'clock-generator/light';
+import type { ImportNote } from 'clock-generator/browser';
+import type { Editor } from '../editorPart';
+import type { EditorEntity } from '../model/entities';
+import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
+import { beltConflictHeading, conflictValueText, unusedFieldLabel } from './formatConflict';
+import { questionsLayerOf } from './questionsLayer';
+import {
+    allQuestionsOf, collectIssues, groundPickupNotesOf, partitionQuestions, snapshotQuestions,
+} from './questionState';
+
+const itemLabel = (item: { name: string; quality?: string } | string) =>
+    typeof item === 'string' ? item : item.quality && item.quality !== 'normal' ? `${item.quality} ${item.name}` : item.name;
+
+function makeEntity(overrides: Partial<EditorEntity> & { entity_number: number; kind: EditorEntity['kind'] }): EditorEntity {
+    const id = overrides.id ?? overrides.entity_number;
+    return {
+        key: `entity:${overrides.entity_number}`,
+        label: overrides.label ?? `${overrides.kind[0].toUpperCase()}${overrides.kind.slice(1)} ${id}`,
+        id,
+        prototype: overrides.prototype ?? (overrides.kind === 'belt' ? 'turbo-transport-belt' : overrides.kind === 'inserter' ? 'bulk-inserter' : 'assembling-machine-3'),
+        placed: { entity_number: overrides.entity_number, name: overrides.prototype ?? 'assembling-machine-3', position: { x: 0.5, y: 0.5 } },
+        row: null,
+        stated: {},
+        ...overrides,
+    } as EditorEntity;
+}
+
+function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
+    return {
+        questions: [],
+        notes: [],
+        ignored: [],
+        note_context: null,
+        shared_lanes: [],
+        single_item_lanes: [],
+        research_bonuses: null,
+        read_state: 'current',
+        read_error: null,
+        blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+        circuit_recipes: new Map(),
+        unused: [],
+        sections: [],
+        products: [],
+        chosen: null,
+        reaches: new Map(),
+        reached_by: new Map(),
+        speedPartsOf: () => null,
+        beltOf: () => null,
+        ...overrides,
+    };
+}
+
+describe('questionState ordering, pending transitions, and read errors', () => {
+    const output_q: BuildQuestion = {
+        kind: 'output-end', key: 'output-end:10', subject: { label: 'Belt 2', entity_number: 10 },
+        candidates: ['drain', 'shut'], default_answer: 'drain', blocks: false,
+    };
+    const drill_q: BuildQuestion = {
+        kind: 'drill-ore', key: 'drill-ore:20', subject: { label: 'Drill 1', entity_number: 20 },
+        candidates: [itemRef('iron-ore')], blocks: true,
+    };
+    const belt_q: BuildQuestion = {
+        kind: 'lane-item', key: 'lane-item:30:1', subject: { label: 'Belt 1', entity_number: 30, lane: 1 },
+        candidates: [itemRef('iron-plate')], blocks: true,
+    };
+
+    it('orders blocking questions before non-blocking defaults so Show more never hides a blocker', () => {
+        const entities = [
+            makeEntity({ entity_number: 10, kind: 'belt' }),
+            makeEntity({ entity_number: 20, kind: 'drill' }),
+            makeEntity({ entity_number: 30, kind: 'belt' }),
+            makeEntity({ entity_number: 40, kind: 'machine' }),
+        ];
+        const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
+        const facts = makeFacts({
+            questions: [output_q, drill_q, belt_q],
+            blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            circuit_recipes: new Map([[40, ['iron-gear-wheel']]]),
+        });
+        const ordered = allQuestionsOf(facts, n => by_number.get(n) ?? null);
+        expect(ordered.map(q => q.key)).toEqual(['drill-ore:20', 'lane-item:30:1', 'circuit-recipe:40', 'output-end:10']);
+        expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false]);
+    });
+
+    it('moves answered questions to pending while reading, restores them on Undo or failed/refused read, and brings back feed conflicts', () => {
+        const drill_unanswered = makeEntity({ entity_number: 20, kind: 'drill', stated: {} });
+        const drill_answered = makeEntity({ entity_number: 20, kind: 'drill', stated: { ore: itemRef('iron-ore') } });
+        const facts_current = makeFacts({ questions: [drill_q], read_state: 'current' });
+        const snapshot = snapshotQuestions([drill_q], n => n === 20 ? drill_unanswered : null, facts_current.beltOf);
+
+        // while next read is in flight, answered question is pending (not open)
+        const while_reading = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_answered : null, snapshot);
+        expect(while_reading.open).toEqual([]);
+        expect(while_reading.pending.map(q => q.key)).toEqual(['drill-ore:20']);
+
+        // Undo before read arrives restores it to open immediately
+        const after_undo = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_unanswered : null, snapshot);
+        expect(after_undo.open.map(q => q.key)).toEqual(['drill-ore:20']);
+        expect(after_undo.pending).toEqual([]);
+
+        // If the read fails or is refused after an answer, Updating must NOT remain standing
+        for (const read_state of ['failed', 'refused', 'problem'] as const) {
+            const after_fail = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), n => n === 20 ? drill_answered : null, snapshot);
+            expect(after_fail.pending).toEqual([]);
+            expect(after_fail.open.map(q => q.key)).toEqual(['drill-ore:20']);
+        }
+
+        // If a later current read returns the same question with a feed conflict, refreshing the snapshot shows it open again
+        const belt_entity = makeEntity({ entity_number: 30, kind: 'belt' });
+        const conflict_q: BuildQuestion = { ...belt_q, feed_conflict: { entity_number: 99, item: itemRef('copper-plate'), source: 'inserter' } };
+        const beltOf: BuildFacts['beltOf'] = () => ({
+            tiles: [30], flow_direction: [],
+            lanes: [{ lane: 1, at: 0, stated: { item: [{ value: itemRef('iron-plate'), tiles: [30] }] } }, { lane: 2, at: 1, stated: {} }],
+        });
+        const next_facts = makeFacts({ questions: [conflict_q], read_state: 'current', beltOf });
+        const next_snapshot = snapshotQuestions([conflict_q], n => n === 30 ? belt_entity : null, beltOf);
+        const reopened = partitionQuestions([conflict_q], next_facts, n => n === 30 ? belt_entity : null, next_snapshot);
+        expect(reopened.open.map(q => q.key)).toEqual(['lane-item:30:1']);
+        expect(reopened.pending).toEqual([]);
+    });
+
+    it('drops a question immediately if its entity was deleted before the read completes', () => {
+        const snapshot = new Map([['drill-ore:20', 'null']]);
+        const result = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), () => null, snapshot);
+        expect(result.open).toEqual([]);
+        expect(result.pending).toEqual([]);
+    });
+});
+
+describe('collectIssues, ground pickups, unused statements, and future stated blockers', () => {
+    it('collects read errors, blockers, stated blockers, ground pickup notes, unused statements, and missing-entity fallbacks', () => {
+        const inserter = makeEntity({ entity_number: 5, kind: 'inserter', id: 2, label: 'Inserter 2' });
+        const belt = makeEntity({ entity_number: 10, kind: 'belt', id: 1, label: 'Belt 1' });
+        const by_number = new Map([[5, inserter], [10, belt]]);
+        const notes: ImportNote[] = [
+            { code: 'inserter-left-out:ground-pickup', entity_number: 5, please_check: false },
+            { code: 'inserter:spoiled-first', entity_number: 5, please_check: false },
+            // entity 999 was removed in the latest edit
+            { code: 'machine:no-recipe', entity_number: 999, please_check: false },
+        ];
+        const facts = makeFacts({
+            notes,
+            read_state: 'refused',
+            read_error: 'The build could not be checked.',
+            blockers: {
+                missing_circuit_recipes: [],
+                requester_blockers: [{ entity_number: 77, reason: 'circuit' }], // entity 77 no longer in entities
+                silo_blockers: [],
+                paste_causes: [],
+                stated_contradictions: [{
+                    entity_number: 10, lane: 1, field: 'stack_size', value: 4,
+                    reason: 'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
+                }],
+            },
+            unused: [{ entity_number: 10, field: 'secondary_setpoint', lane: 1 }],
+        });
+        const issues = collectIssues({
+            entities: [inserter, belt],
+            entityOf: n => by_number.get(n) ?? null,
+            facts,
+            validation_issues: [],
+            setpoint: { copies: 1 },
+            itemLabel,
+        });
+        expect(issues.problems.map(p => p.text)).toEqual([
+            'The build could not be checked.',
+            expect.stringContaining('Requester chest 77'),
+            'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
+        ]);
+        // Requester chest 77 is gone, so it has no entity link target or mentions
+        expect(issues.problems[1].entity_number).toBeNull();
+        expect(issues.problems[1].mentions).toEqual([]);
+        // Stated blocker for Belt 1 keeps its entity link
+        expect(issues.problems[2].entity_number).toBe(10);
+        // Ground pickup is non-blocking and present in ground_notes
+        expect(issues.ground_notes).toHaveLength(1);
+        expect(issues.ground_notes[0]).toMatchObject({ entity_number: 5, end: 'pickup' });
+        // Unused statement is surfaced cleanly
+        expect(issues.unused_notes).toHaveLength(1);
+        expect(issues.unused_notes[0].text).toContain('Belt 1, lane 1: stated secondary setpoint is not used');
+        // Non-blocking note is in notes_and_warnings
+        expect(issues.notes_and_warnings.map(n => n.text)).toContain('Inserter 2: it takes spoiled items first. The clock does not model spoiling.');
+    });
+
+    it('surfaces ignored unknown mod entities, unread:* notes with context, and field_target setpoint navigation', () => {
+        const belt = makeEntity({ entity_number: 10, kind: 'belt', id: 1, label: 'Belt 1' });
+        const machine = makeEntity({ entity_number: 20, kind: 'machine', id: 1, label: 'Machine 1' });
+        const inserter = makeEntity({ entity_number: 30, kind: 'inserter', id: 1, label: 'Inserter 1' });
+        const by_number = new Map([[10, belt], [20, machine], [30, inserter]]);
+        const facts = makeFacts({
+            ignored: [{ name: 'a-mod-machine', count: 1 }, { name: 'a-mod-inserter', count: 2 }],
+            note_context: {
+                copy_offset: { x: 10, y: 0 },
+                belts: [{
+                    id: 1,
+                    flow_direction: 4,
+                    lanes: [
+                        { ingredient: itemRef('iron-plate'), stack_size: 4, lane_end: { kind: 'dead_end' }, sharing: 'per_copy' },
+                        { ingredient: itemRef('iron-plate'), stack_size: 4, lane_end: { kind: 'unknown' }, sharing: 'shared' },
+                    ],
+                }],
+                inserters: [{ id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }],
+                chests: [],
+                layout: { lines: [{ first: 10, belt: 1, lane_lines: [1, 2] }] as unknown as NonNullable<BuildFacts['note_context']>['layout']['lines'] },
+                entities: [
+                    { entity_number: 10, row: { list: 'belts', id: 1 } },
+                    { entity_number: 20, row: { list: 'machines', id: 1 } },
+                    { entity_number: 30, row: { list: 'inserters', id: 1 } },
+                ],
+            },
+            notes: [
+                { code: 'world:unknown-name', entity_number: 60, please_check: false },
+                { code: 'unread:copy-offset', entity_number: 0, please_check: true },
+                { code: 'unread:flow-direction', entity_number: 10, please_check: true },
+                { code: 'unread:lane-end', entity_number: 10, lane: 1, please_check: true },
+                { code: 'unread:lane-end', entity_number: 10, lane: 1, please_check: true }, // duplicate deduped
+                { code: 'unread:sharing', entity_number: 10, lane: 1, please_check: true },
+                { code: 'unread:inserter-ends', entity_number: 30, please_check: true },
+            ],
+        });
+        const issues = collectIssues({
+            entities: [belt, machine, inserter],
+            entityOf: n => by_number.get(n) ?? null,
+            facts,
+            validation_issues: [{
+                id: 'field:setpoint.items_per_second',
+                source: 'field',
+                text: 'Items per Second must be more than 0.',
+                severity: 'error',
+                blocks_generation: true,
+                target: { kind: 'validation-issue', id: 'field:setpoint.items_per_second' },
+                field_target: { kind: 'target-rate' },
+            }],
+            setpoint: { copies: 2 },
+            itemLabel,
+        });
+
+        expect(issues.problems).toHaveLength(1);
+        expect(issues.problems[0].target).toEqual({ kind: 'target-rate' });
+
+        const note_texts = issues.notes_and_warnings.map(n => n.text);
+        expect(note_texts).toEqual([
+            'Not read: 1 × a-mod-machine, 2 × a-mod-inserter.',
+            'The next copy stands 10 tiles east. Check Next copy stands in Configure.',
+            'Belt 1: items flow east. Check Flow direction in the Layout view.',
+            'Belt 1: lane 1 has a dead end. Check Lane end in the Layout view.',
+            'Belt 1: each copy has its own lane 1. Check Sharing in the Layout view.',
+            'Inserter 1: takes from Belt 1 and drops into Machine 1. Check Source and Destination in the Layout view.',
+        ]);
+        // unread:inserter-ends carries mentions for Inserter 1, Belt 1, and Machine 1
+        expect(issues.notes_and_warnings[5].mentions.map(m => m.name)).toEqual(expect.arrayContaining(['Inserter 1', 'Belt 1', 'Machine 1']));
+    });
+
+    it('paints a distinct blue dashed ground-pickup mark and circular i badge in questionsLayerOf', () => {
+        const inserter = makeEntity({ entity_number: 5, kind: 'inserter', id: 2, label: 'Inserter 2' });
+        const facts = makeFacts({ notes: [{ code: 'inserter-left-out:ground-pickup', entity_number: 5, please_check: false }] });
+        expect(groundPickupNotesOf(facts.notes, n => n === 5 ? inserter : null)).toHaveLength(1);
+        const rect = { min_x: 0, min_y: 0, max_x: 1, max_y: 1 };
+        const editor = {
+            facts,
+            entities: [inserter],
+            entityOf: (n: number) => n === 5 ? inserter : null,
+            scene: { by_key: new Map([[inserter.key, { key: inserter.key, rect }]]) },
+        } as unknown as Editor;
+        const layer = questionsLayerOf(editor);
+        expect(layer).not.toBeNull();
+        const setLineDash = vi.fn(), fillText = vi.fn(), stroke = vi.fn(), fill = vi.fn();
+        const ctx = {
+            setLineDash, fillText, stroke, fill,
+            beginPath: vi.fn(), arc: vi.fn(), rect: vi.fn(), roundRect: vi.fn(),
+            strokeStyle: '', fillStyle: '', lineWidth: 0, font: '', textAlign: '', textBaseline: '',
+        } as unknown as CanvasRenderingContext2D;
+        layer!.paint({
+            ctx, scale: 32, width: 400, height: 300, now: 0,
+            scene: editor.scene, camera: { x: 0, y: 0, zoom: 1 },
+            at: p => p, boxOf: (r, pad = 0) => ({ x: r.min_x * 32 - pad, y: r.min_y * 32 - pad, width: 32 + 2 * pad, height: 32 + 2 * pad }),
+            inView: () => [], icon: () => null, drawItems: () => {},
+        });
+        expect(setLineDash).toHaveBeenCalledWith([4, 3]);
+        expect(fillText).toHaveBeenCalledWith('i', expect.any(Number), expect.any(Number));
+    });
+});
+
+describe('formatConflict', () => {
+    it('formats every belt conflict field and value in plain words', () => {
+        const conflict: BeltConflict = {
+            kind: 'belt-conflict', key: 'belt-addition:1:1:item',
+            subject: { label: 'Belt 1', entity_number: 1, lane: 1 },
+            field: 'item', values: [{ value: itemRef('iron-plate'), tiles: [1] }, { value: null, tiles: [2] }],
+        };
+        expect(beltConflictHeading(conflict)).toBe('Belt 1, lane 1: joined belts disagree on item');
+        expect(conflictValueText('item', itemRef('iron-plate'), itemLabel)).toBe('iron-plate');
+        expect(conflictValueText('item', null, itemLabel)).toBe('Nothing');
+        expect(conflictValueText('supply_rate', 30, itemLabel)).toBe('30 a second');
+        expect(conflictValueText('supply_rate', 1.001, itemLabel)).toBe('1.001 a second');
+        expect(conflictValueText('supply_rate', 1.002, itemLabel)).toBe('1.002 a second');
+        expect(conflictValueText('secondary_setpoint', 12.5, itemLabel)).toBe('12.5 a second');
+        expect(conflictValueText('secondary_setpoint', { numerator: 10, denominator: 3 }, itemLabel)).toBe('10/3 a second');
+        expect(conflictValueText('lane_end', 'dead_end', itemLabel)).toBe('Dead end');
+        expect(conflictValueText('sharing', 'per_copy', itemLabel)).toBe('No, each copy has its own');
+        expect(conflictValueText('stack_size', 4, itemLabel)).toBe('Stack size 4');
+        expect(conflictValueText('flow_direction', 4, itemLabel)).toBe('East');
+        expect(unusedFieldLabel('front_end_supply')).toBe('front-end supply');
+    });
+});

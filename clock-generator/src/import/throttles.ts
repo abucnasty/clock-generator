@@ -10,7 +10,7 @@
  * than a throttle takes from that lane downstream of it, on the same line. Where the line downstream cannot be
  * followed to its end, the inserter is not a throttle.
  */
-import { buildEntitiesOf, ofKind, type EntityInput } from "./build-entity";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BeltPickup, BuildGeometry } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
 
@@ -56,10 +56,10 @@ function downstreamOf(world: BuildWorld, start: BeltPiece): Set<number> | null {
 export function throttlesOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly EntityInput[],
+    entities: readonly BuildEntity[],
     laneLinesOf: (line: number) => readonly (1 | 2)[],
 ): Throttle[] {
-    const read = buildEntitiesOf(world, entities);
+    const read = entitiesByNumber(entities);
     const line_of_piece = new Map<number, number>();
     for (const line of geometry.lines) for (const piece of line.pieces) line_of_piece.set(piece, line.first);
     const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));

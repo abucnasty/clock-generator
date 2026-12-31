@@ -3,8 +3,8 @@
  * the check's own key (`sharedLaneJudgedKeyOf`, shared-lane-trial.ts), which is the run memo's key of the check wherever the run
  * memo keeps one. So two rows with one hash ran the same check: the same judged config (its output swings among them), the same
  * feeders, the same order of the window deciders (its wiring), the same windows and the same window cycle. Where the key cannot be
- * built, there is no hash, and the row says why (`judged_config_unavailable`): two different checks never share one. Plain
- * TypeScript with no Node import (common/sha256.ts), so the browser's worker gives the same hash. It runs no simulator: 0 ticks.
+ * built, there is no hash, and the row says why (`judged_config_unavailable`): two different checks never share one. The
+ * browser's worker gives the same hash as Node (common/sha256.ts). It runs no simulator: 0 ticks.
  */
 import type { Config } from "../../config";
 import { sha256 } from "../../common/sha256";

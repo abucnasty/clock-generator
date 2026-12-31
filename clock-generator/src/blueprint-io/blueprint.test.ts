@@ -6,7 +6,7 @@ import { isCombinator } from "../entities/other/record";
 import { recordKindOf } from "../entities/record/all";
 import { kindOf } from "../entities/record/kinds";
 import { decodeBlueprint, isCircuitWire } from "../import/decode";
-import { readBlueprint, writtenBlueprint, type BlueprintRead } from "./blueprint";
+import { readBlueprint, writtenHead, type BlueprintRead } from "./blueprint";
 import { recordOfEntity } from "./entity";
 
 const recordKindFor = (raw: RawEntity) => recordKindOf(kindOf(raw.name, typeOf(raw)));
@@ -19,7 +19,7 @@ function read(blueprint: unknown): BlueprintRead {
 /** The blueprint after a save, with the entities as they were */
 function written(blueprint: Raw): Raw {
     const { head, entities } = read(blueprint);
-    return writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw }) => raw));
+    return { ...writtenHead(JSON.parse(JSON.stringify(head))), entities: entities.map(({ raw }) => raw) };
 }
 
 describe("a blueprint of the samples", () => {
@@ -29,7 +29,7 @@ describe("a blueprint of the samples", () => {
         for (const { file, blueprint } of samples) {
             const { head, entities, repeated, wrong } = read(blueprint);
             expect([repeated, wrong], file).toEqual([[], []]);
-            const back = writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw, wired }) => throughRecord(recordKindFor(raw as RawEntity), raw, wired)));
+            const back = { ...writtenHead(JSON.parse(JSON.stringify(head))), entities: entities.map(({ raw, wired }) => throughRecord(recordKindFor(raw as RawEntity), raw, wired)) };
             expect({ ...back, entities: back.entities.map(entity => comparable(entity as Raw)) }, file).toEqual({
                 ...blueprint, entities: blueprint.entities.filter(({ name }) => !isCombinator(name)).map(comparable),
                 ...(blueprint.wires && { wires: blueprint.wires.filter(wire => !isCircuitWire(wire)) }),

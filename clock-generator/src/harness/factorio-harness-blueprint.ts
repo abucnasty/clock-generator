@@ -1,3 +1,4 @@
+import { ConnectedComponents } from '../common/connected-components';
 import { itemLabel } from '../data/item-ref';
 import { ItemSet, compareItems } from '../data/item-ref';
 import type { ClockGeneratorTags } from '../blueprints/components';
@@ -493,18 +494,13 @@ function machinesOfBuildOwnGroups(
     other_machines: Map<number, string>,
     config_recipes: Set<string>,
 ): Set<number> {
-    const group_of = new Map<number, number>(Array.from(other_machines.keys()).map(unit_number => [unit_number, unit_number]));
-    const root = (unit_number: number): number => {
-        let at = unit_number;
-        while (group_of.get(at) !== at) at = group_of.get(at)!;
-        return at;
-    };
+    const connected = new ConnectedComponents(other_machines.keys());
     const joined_to_config = new Set<number>();
     for (const { pickup, drop } of inserters) {
         const ends = [pickup?.unit_number, drop?.unit_number];
         const [a, b] = ends.map(unit_number => unit_number !== undefined && other_machines.has(unit_number) ? unit_number : undefined);
         if (a !== undefined && b !== undefined) {
-            group_of.set(root(a), root(b));
+            connected.join(a, b);
         }
         const to_config = ends.some(unit_number => unit_number !== undefined && config_machines.has(unit_number));
         for (const end of [a, b]) {
@@ -513,11 +509,12 @@ function machinesOfBuildOwnGroups(
     }
     const groups = new Map<number, { machines: number[]; own_recipe: boolean; joined: boolean }>();
     for (const [unit_number, recipe] of other_machines) {
-        const group = groups.get(root(unit_number)) ?? { machines: [], own_recipe: false, joined: false };
+        const first = connected.find(unit_number);
+        const group = groups.get(first) ?? { machines: [], own_recipe: false, joined: false };
         group.machines.push(unit_number);
         group.own_recipe ||= recipe !== undefined && recipe !== "" && !config_recipes.has(recipe);
         group.joined ||= joined_to_config.has(unit_number);
-        groups.set(root(unit_number), group);
+        groups.set(first, group);
     }
     return new Set(Array.from(groups.values()).filter(group => group.own_recipe && !group.joined).flatMap(group => group.machines));
 }

@@ -14,7 +14,7 @@ import { CraftingMachinePrototype, EnrichedIngredient, FactorioDataService, Ingr
 import { BonusProductivityRate, CraftingRate, InsertionDuration, FuelConsumption } from "./traits";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
-import { Percentage } from "../../data-types";
+import { ProductivityPercent } from "../../data-types/productivity-percent";
 import { MachineInputs } from "./input/machine-inputs";
 import { MachineInput } from "./input/machine-input";
 import { default_logger, Logger } from "../../common/logger";
@@ -160,7 +160,8 @@ function createMachine(
     );
 
     const crafting_rate = machineCraftingRate(recipe, metadata.crafting_speed);
-    const { amount_per_craft, production_rate } = mainProductOf(recipe, crafting_rate, metadata.productivity);
+    const productivity_percent = ProductivityPercent.of(metadata.productivity);
+    const { amount_per_craft, production_rate } = mainProductOf(recipe, crafting_rate, productivity_percent);
 
     const output_rate = {
         item_name: recipe.output.name,
@@ -172,11 +173,11 @@ function createMachine(
         : { ...output_rate, ingredient: recipe.output, output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
     const item_outputs = recipe.outputs.map((result, index): MachineOutput => {
-        if (index > 0) return createByProductOutput(result, crafting_rate, metadata.productivity, productOutputBlock(recipe_selection, recipe, overload_multiplier, result));
+        if (index > 0) return createByProductOutput(result, crafting_rate, productivity_percent, productOutputBlock(recipe_selection, recipe, overload_multiplier, result));
         if (machine_output.output_block !== null) return machine_output;
         return {
             item_name: result.name,
-            ...byProductOf(result, crafting_rate, metadata.productivity),
+            ...byProductOf(result, crafting_rate, productivity_percent),
             ingredient: result,
             output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier),
         };
@@ -187,7 +188,7 @@ function createMachine(
     const insertion_duration_window_cycle = InsertionDuration.create(machine_output.production_rate,
         ingredientsStopAt(recipe_selection, recipe, overload_multiplier, metadata.places_results === true));
 
-    const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(metadata.productivity));
+    const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, productivity_percent);
     // last, as the burner's fuel was before the traits: an unsupported fuel is refused after every other check above
     const energy = machineEnergy(prototype, metadata, recipe.energy_required);
     return new Machine(
@@ -264,15 +265,15 @@ export function machineCraftingRate(recipe: RecipeMetadata, crafting_speed: numb
  * What a craft makes of a result with productivity: productivity multiplies its expected amount except for the part
  * the recipe ignores for it (1 of the 2 pentapod eggs)
  */
-export function amountPerCraftOf(result: Ingredient<string | ItemRef>, productivity: number): Fraction {
+export function amountPerCraftOf(result: Ingredient<string | ItemRef>, productivity: ProductivityPercent): Fraction {
     const ignored_by_productivity = amountIgnoredByProductivity(result);
     return fraction(expectedAmount(result) - ignored_by_productivity)
-        .multiply(fraction(1).add(fraction(productivity).divide(100)))
+        .multiply(productivity.factor)
         .add(fraction(ignored_by_productivity));
 }
 
 /** The main product's amount per craft with productivity, and the rate a machine makes it at on its crafting rate */
-export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
+export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRate, productivity: ProductivityPercent): { amount_per_craft: Fraction; production_rate: ProductionRate } {
     const amount_per_craft = amountPerCraftOf(recipe.output, productivity);
     return {
         amount_per_craft,
@@ -284,7 +285,7 @@ export function mainProductOf(recipe: RecipeMetadata, crafting_rate: CraftingRat
  * A by-product's amount per craft and rate: its expected amount per craft, a probable result counted by its
  * probability, which productivity multiplies except for the part of the amount the recipe ignores for productivity
  */
-export function byProductOf(result: Ingredient<ItemRef>, crafting_rate: CraftingRate, productivity: number): { amount_per_craft: Fraction; production_rate: ProductionRate } {
+export function byProductOf(result: Ingredient<ItemRef>, crafting_rate: CraftingRate, productivity: ProductivityPercent): { amount_per_craft: Fraction; production_rate: ProductionRate } {
     const amount_per_craft = amountPerCraftOf(result, productivity);
     return {
         amount_per_craft,
@@ -309,7 +310,7 @@ function fuelOf(energy: EnergyTrait): [FuelConsumption | undefined, FuelSlot | u
 }
 
 /** A by-product's output: its amount and rate as byProductOf gives them, and its own output block */
-function createByProductOutput(result: EnrichedIngredient, crafting_rate: CraftingRate, productivity: number, output_block: OutputBlock): MachineOutput {
+function createByProductOutput(result: EnrichedIngredient, crafting_rate: CraftingRate, productivity: ProductivityPercent, output_block: OutputBlock): MachineOutput {
     const { amount_per_craft, production_rate } = byProductOf(result, crafting_rate, productivity);
     return {
         item_name: result.name,

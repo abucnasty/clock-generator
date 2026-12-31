@@ -8,11 +8,11 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
-import { buildEntitiesOf, endTypeOf, type EntityInput } from "./build-entity";
+import { endTypeOf, type BuildEntity } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
-import type { ImportBuild, ImportInputs } from "./outcome";
+import { isBlockingQuestion, type ImportBuild, type ImportInputs } from "./outcome";
 import { laneStackAt, type SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedResult } from "./speeds";
 import { isCombinator } from "./stored-blueprint";
@@ -45,10 +45,10 @@ export const drillTargetRow = (target: DrillTargetId): MiningDrillConfig["target
 interface DrillBeltParts {
     world: BuildWorld;
     geometry: BuildGeometry;
-    entity_of: ReadonlyMap<number, EntityInput>;
+    entity_of: ReadonlyMap<number, BuildEntity>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
-    inputs: Pick<ImportInputs, "research" | "setpoint">;
+    inputs: Pick<ImportInputs, "research" | "setpoint" | "lane_values" | "drill_overrides">;
     data: FactorioData;
 }
 
@@ -78,7 +78,6 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     }
     const found = new Map<number, DrillBelt>();
     if (![...results.values()].some(({ drill }) => drill)) return found;
-    const entity_of = buildEntitiesOf(world, entities.values());
 
     const supplied = new Set<BeltLine>();
     const supply = (piece: number | undefined) => {
@@ -90,7 +89,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     const unknown = world.entities.filter(entity => !FEEDS_NOTHING.has(entity.name) && !isCombinator(entity)).filter(entity => entity.prototype === null || without_data.has(entity.entity_number)
         || (entity.prototype === "mining-drill" && own(data["mining-drill"], entity.name) === undefined)).map(entity => tileOf(entity.position));
     for (const entity of world.entities) {
-        const feed = loaderFeed(world, entity, endTypeOf(entity_of.get(entity.entity_number)));
+        const feed = loaderFeed(world, entity, endTypeOf(entities.get(entity.entity_number)));
         if (feed !== null && feed.lanes.length > 0) supply(feed.piece.entity_number);
     }
     for (const piece of world.pieces) {
@@ -106,8 +105,11 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     const unread_speeds = new Set(speeds.problems.map(problem => problem.entity_number));
     const hasNoBonus = (drill: PlacedEntity): boolean => {
         const row = speed_of.get(drill.entity_number);
-        return row !== undefined && !unread_speeds.has(drill.entity_number) && row.speed_bonus?.toDecimal() === 0
-            && row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus === 0;
+        if (row === undefined || unread_speeds.has(drill.entity_number)) return false;
+        const stated = inputs.drill_overrides?.[drill.entity_number];
+        const speed_bonus = stated?.speed_bonus ?? row.speed_bonus?.toDecimal();
+        const productivity = stated?.productivity ?? (row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus);
+        return speed_bonus === 0 && productivity === 0;
     };
     /** Where the drill drops, or null where Check does not accept the shape of the drill, its belt and the belt's inserter */
     const shapeOf = (drill: PlacedEntity, { piece, lanes, line }: DirectFeed & { line: BeltLine }): DrillBeltTarget | null => {
@@ -135,7 +137,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
         if (pickup?.piece !== last.entity_number || pickup.problem.value !== null || pickup.supply_problem.value !== null
             || pickup.pickup_layout.value !== "side-straight" || pickup.pickup_length.value !== 1 || pickup.near_lane.value !== 2
             || !ends?.every(end => end.value === "dead_end")) return null;
-        const arm = entity_of.get(inserter), read = entity_of.get(drill.entity_number);
+        const arm = entities.get(inserter), read = entities.get(drill.entity_number);
         if (arm === undefined || read === undefined || world.entity(inserter)?.direction !== 0) return null;
         const from = read.position, to = arm.position;
         if (to.x - from.x !== TILES_AFTER_DROP || to.y !== from.y - 2 || ![from.x, from.y, to.x, to.y].every(isTileCentre)) return null;
@@ -147,11 +149,13 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
         const { line } = result;
         const drill = world.entity(number)!;
         const target = shapeOf(drill, result);
+        const enable_control = inputs.drill_overrides?.[number]?.enable_control;
+        const control_ok = enable_control === undefined || enable_control.mode === "ALWAYS";
         found.set(number, (makers_on.get(line) ?? 0) > 1 ? { reason: "belt-several-drills" }
             : supplied.has(line) ? { reason: "belt-other-supply" }
-                : target === null ? { reason: "onto-belt" }
+                : target === null || !control_ok ? { reason: "onto-belt" }
                     : !hasNoBonus(drill) ? { reason: "belt-bonus" }
-                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses) !== FULL_STACK ? { reason: "belt-stack" }
+                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values) !== FULL_STACK ? { reason: "belt-stack" }
                             : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
                                 : { target });
     }
@@ -164,7 +168,7 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
  */
 export function refusedBeltDrills(build: ImportBuild, copies = 1): number[] {
     const onto_belts = build.drills.filter(drill => drill.target.type === "belt");
-    if (onto_belts.length === 0 || build.questions.length > 0) return [];
+    if (onto_belts.length === 0 || build.questions.some(isBlockingQuestion)) return [];
     const { belts, inserters } = build;
     // each drill alone, as a problem can name the belt or the inserter instead of the drill
     const refused = new Set(onto_belts.filter(drill => drillBeltProblems({ belts, inserters, drills: { configs: [drill] }, setpoint: { copies } }).length > 0)

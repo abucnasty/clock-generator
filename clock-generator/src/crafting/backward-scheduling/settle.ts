@@ -1,5 +1,6 @@
+import { mod } from "../../data-types/fraction";
 import { lastCyclesOf, type LimitedWalks, type PeriodPlan, type WorkSize } from "./clock-checks";
-import { answersOf, mod } from "./clock-parts";
+import { answersOf } from "./clock-parts";
 import type { HandTake } from "./place-hands";
 import type { WalkResult } from "./walk-state";
 

@@ -1,3 +1,5 @@
+import { ConnectedComponents } from "../../common/connected-components";
+import { groupBy, pushTo } from "../../common/group-by";
 import { sameItem } from "../../data/item-ref";
 /**
  * The copied regions of a build: parts of one planner group that are copies of one another about one machine they share.
@@ -114,10 +116,8 @@ function cutGraphOf(
     const out = new Map<string, Relation[]>();
     const into = new Map<string, Relation[]>();
     const relate = (from: string, to: string, rel: string) => {
-        if (!out.has(from)) out.set(from, []);
-        if (!into.has(to)) into.set(to, []);
-        out.get(from)!.push({ to, label: rel });
-        into.get(to)!.push({ to: from, label: rel });
+        pushTo(out, from, { to, label: rel });
+        pushTo(into, to, { to: from, label: rel });
     };
     const inside = (node: string) => members.has(node) && node !== anchor;
     const nameOf = (node: string) => node === anchor ? ANCHOR : node;
@@ -183,22 +183,12 @@ function initialColours(g: CutGraph): Map<string, number> {
 
 /** The connected parts of the group's nodes without the anchor, joined by an edge with both ends in them */
 function partsOf(graph: PlannerGraph, members: ReadonlySet<string>, anchor: string): string[][] {
-    const parent = new Map<string, string>();
-    const find = (node: string): string => { let root = node; while (parent.get(root) !== root) root = parent.get(root)!; return root; };
-    const join = (a: string, b: string) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(y, x); };
-    const nodes = [...members].filter(node => node !== anchor);
-    nodes.forEach(node => parent.set(node, node));
+    const connected = new ConnectedComponents([...members].filter(node => node !== anchor));
     for (const edge of graph.edges) {
-        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => parent.has(node));
-        for (const end of ends.slice(1)) join(ends[0], end);
+        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => connected.has(node));
+        for (const end of ends.slice(1)) connected.join(ends[0], end);
     }
-    const parts = new Map<string, string[]>();
-    for (const node of nodes) {
-        const root = find(node);
-        if (!parts.has(root)) parts.set(root, []);
-        parts.get(root)!.push(node);
-    }
-    return [...parts.values()];
+    return connected.groups();
 }
 
 /** The takers of a machine that hands one item to two or more machines that make the target, in the maker's turn order */
@@ -312,12 +302,7 @@ export function regionOrbitsOf(
         });
         const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
         const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
-        const by_invariant = new Map<string, typeof with_arms>();
-        for (const part of with_arms) {
-            const key = invariant(part);
-            if (!by_invariant.has(key)) by_invariant.set(key, []);
-            by_invariant.get(key)!.push(part);
-        }
+        const by_invariant = groupBy(with_arms, invariant);
         const orbits = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(part => machines(part) >= REGION_MIN_MACHINES));
         if (orbits.length === 0) return null;
         const out: FoundOrbit[] = [];
@@ -423,33 +408,24 @@ export interface JoinedRegions {
  */
 function partsWithoutDropLanes(graph: PlannerGraph, members: ReadonlySet<string>, anchor: string, kinds: ReadonlyMap<string, string>):
     { parts: string[][]; joining: string[] } {
-    const parent = new Map<string, string>();
-    const find = (node: string): string => { let root = node; while (parent.get(root) !== root) root = parent.get(root)!; return root; };
-    const join = (a: string, b: string) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(y, x); };
     const nodes = [...members].filter(node => node !== anchor);
-    nodes.forEach(node => parent.set(node, node));
+    const connected = new ConnectedComponents(nodes);
     const drops = (lane: string) => graph.edges.filter(edge => edge.via === "inserter" && nodeOf(edge.to) === lane);
     const left_out = new Set(nodes.filter(node => kinds.get(node) === "lane" && drops(node).length > 0
         && !graph.edges.some(edge => edge.via === "inserter" && [nodeOf(edge.from), ...edge.from_ports.map(nodeOf)].includes(node) && members.has(nodeOf(edge.to)))));
     for (const edge of graph.edges) {
-        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => parent.has(node) && !left_out.has(node));
-        for (const end of ends.slice(1)) join(ends[0], end);
+        const ends = [...edge.from_ports.map(nodeOf), nodeOf(edge.to)].filter(node => connected.has(node) && !left_out.has(node));
+        for (const end of ends.slice(1)) connected.join(ends[0], end);
     }
-    const joining: string[] = [];
+    // each stays joined to nothing, so it is alone in a group, which is not one of the parts
+    const joining = new Set<string>();
     for (const lane of left_out) {
         const sources = new Set(drops(lane).flatMap(edge => [nodeOf(edge.from), ...edge.from_ports.map(nodeOf)])
-            .filter(node => parent.has(node) && !left_out.has(node)).map(find));
-        if (sources.size >= 2) { joining.push(lane); parent.delete(lane); continue; }
-        if (sources.size === 1) join([...sources][0], lane);
+            .filter(node => connected.has(node) && !left_out.has(node)).map(node => connected.find(node)));
+        if (sources.size >= 2) joining.add(lane);
+        else if (sources.size === 1) connected.join([...sources][0], lane);
     }
-    const parts = new Map<string, string[]>();
-    for (const node of nodes) {
-        if (!parent.has(node)) continue;
-        const root = find(node);
-        if (!parts.has(root)) parts.set(root, []);
-        parts.get(root)!.push(node);
-    }
-    return { parts: [...parts.values()], joining };
+    return { parts: connected.groups().filter(([first]) => !joining.has(first)), joining: [...joining] };
 }
 
 /**
@@ -484,7 +460,7 @@ export function joinedRegionsOf(facts: PlannerFacts, graph: PlannerGraph, sides:
             const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
             const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
             const by_invariant = new Map<string, string[][]>();
-            for (const part of with_arms) by_invariant.set(invariant(part), [...by_invariant.get(invariant(part)) ?? [], part.nodes]);
+            for (const part of with_arms) pushTo(by_invariant, invariant(part), part.nodes);
             const repeated = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(nodes => machines({ nodes }) >= REGION_MIN_MACHINES));
             if (repeated.length === 0) continue;
             const part_of = new Map(repeated.flat().flatMap((nodes, index) => nodes.map(node => [node, index] as const)));

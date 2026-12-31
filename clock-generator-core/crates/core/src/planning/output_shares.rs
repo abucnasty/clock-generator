@@ -1,5 +1,5 @@
 //! Whole-hand output allocation, mirrored by sequence/cycle/output-shares.ts.
-use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, exact_period, gcd, lcm_of, parse, per_craft, safe_positive};
+use super::{Fraction, MadeBalance, PlanBuild, PlanMachine, PlanOverrides, Res, exact_period, lcm, lcm_of, parse, per_craft, safe_positive};
 use crate::execution::{repeat::subtick_period, run::SIMULATION_BUDGET_TICKS};
 use crate::RecipeRef;
 use std::collections::HashMap;
@@ -99,10 +99,6 @@ struct HandLimit<'a, 'b> {
     cap: f64,
     path: String,
     quantum: f64,
-}
-
-fn lcm(a: f64, b: f64) -> f64 {
-    a / gcd(a, b) * b
 }
 
 fn limit_of<'a, 'b>(machine: &'b OutputMachine<'a>, period: &Fraction, hand: f64) -> Res<HandLimit<'a, 'b>> {

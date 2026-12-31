@@ -17,6 +17,7 @@ import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-
  */
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import type { SerializableClockWindows } from "../clock/clock";
 import type { Logger } from "../../common/logger";
 import type { AlwaysOnReason } from "../clock/enable-control-router";
@@ -38,7 +39,6 @@ import { windowMap } from "../installation";
 
 const entityOf = (node: string): string => node.split("/")[0];
 const endKey = (end: { type: string; id: number }): string => `${end.type}:${end.id}`;
-const mod = (value: number, by: number) => ((value % by) + by) % by;
 const quiet: Logger = { log: () => { }, info: () => { }, warn: () => { }, error: () => { }, debug: () => { } } as unknown as Logger;
 
 /** What a lift did: `lifted`; `no_drill_map` where a drill with windows has no partner; `anchor_unmapped` where an anchor arm has none */

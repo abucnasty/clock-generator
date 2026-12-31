@@ -8,6 +8,7 @@ import fs from "fs";
 import * as pako from "pako";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { itemRef, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "./assemble-data";
@@ -93,7 +94,7 @@ function askedOf(build: Tier1Build): Asked {
     if (decoded.kind !== "blueprint") throw new Error(`${build.name}: not a blueprint`);
     const entities = decoded.entities;
     const world = worldOf(entities, worldDataOf(DATA));
-    const geometry = geometryOf(world, entities, geometryDataOf(DATA));
+    const geometry = geometryOf(world, byKind(entities), geometryDataOf(DATA));
     const source = JSON.parse(read(build.read_kind === "config" ? path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json")) : path.join(FIXTURES, build.read))) as ReadFile;
     const t = build.frame.translation;
     const at = (n: number) => entities.find((e) => e.entity_number === n)?.position;
@@ -209,7 +210,7 @@ describe("the inserters of the layout", () => {
             const decoded = decodeBlueprint(asked.text);
             if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
             const world = worldOf(decoded.entities, worldDataOf(DATA));
-            const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
+            const geometry = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA));
             for (const [round, outcome] of asked.rounds.entries()) {
                 const name = `${asked.build.name} round ${round}`;
                 const row_of = new Map(outcome.entities.flatMap((e) => (e.row ? [[e.entity_number, e.row] as const] : [])));
@@ -263,7 +264,7 @@ describe("the pieces of the layout", () => {
         for (const asked of ASKED) {
             const entities = decodedOf(asked);
             const world = worldOf(entities, worldDataOf(DATA));
-            const geometry = geometryOf(world, entities, geometryDataOf(DATA));
+            const geometry = geometryOf(world, byKind(entities), geometryDataOf(DATA));
             const reached = new Set(geometry.ends.flatMap((e) => [e.source, e.sink]).flatMap((end) => (end && end.target === "belt" ? [end.entity_number] : [])));
             const listed = new Set<number>();
             for (const line of asked.settled.layout.lines) {
@@ -550,10 +551,10 @@ describe("route_pieces and omitRouteGeometry", () => {
             ...base_world,
             entity: (n: number) => n === 2 ? { ...base_world.entity(2)!, placed: false, tiles: [] } : base_world.entity(n),
         };
-        const geometry = geometryOf(base_world, [
+        const geometry = geometryOf(base_world, byKind([
             { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
             { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
-        ], geometryDataOf(DATA));
+        ]), geometryDataOf(DATA));
         const places = placesOf(synthetic_world, geometry, ["mining-drill"]);
         const layout = questionLayoutOf({
             world: synthetic_world,

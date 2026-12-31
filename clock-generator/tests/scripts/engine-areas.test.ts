@@ -131,3 +131,26 @@ describe("the records of a saved build", () => {
         expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
     });
 });
+
+describe("the one way from the entities of a build to its rows", () => {
+    const engine = { ...empty(files), ...Object.fromEntries(["src/resolve/resolve.ts", "src/import/index.ts", "src/import/assemble.ts", "src/layout-build/read.ts", "src/stored-build/read.ts"].map(name => [name, "export {};"])) };
+
+    it("is between the steps of the import and what a paste and a saved build come in by", () => {
+        expect(build({ ...engine,
+            "src/resolve/resolve.ts": 'import "../import/assemble";',
+            "src/import/index.ts": 'import "../resolve/resolve";',
+            "src/layout-build/read.ts": 'import "../resolve/resolve";',
+        })).toEqual(passes);
+    });
+
+    it.each([
+        ["src/resolve/resolve.ts", 'import type { T } from "../layout-build/read";'],
+        ["src/resolve/resolve.ts", 'import "../stored-build/read";'],
+        ["src/resolve/resolve.ts", 'import type { T } from "../import/index";'],
+        ["src/import/assemble.ts", 'import type { T } from "../resolve/resolve";'],
+    ])("%s may not have %s", (file, text) => {
+        const { status, errors } = build({ ...engine, [file]: text });
+        expect(status).toBe(1);
+        expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
+    });
+});

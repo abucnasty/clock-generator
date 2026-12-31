@@ -1,5 +1,6 @@
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 import { InserterStatus } from "../../state";
 import { positionStep, rotateRanges, windowOfTicks, windowTicks, withWindowTicksUpToTheEnd } from "../clock/clock";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
@@ -256,7 +257,7 @@ export function busyDeciderRanges(
             next++;
         }
         if (INSERTER_BUSY_STATUSES.has(status)) {
-            busy[(((tick - CIRCUIT_LATENCY_TICKS) % ticks) + ticks) % ticks] = true;
+            busy[mod(tick - CIRCUIT_LATENCY_TICKS, ticks)] = true;
         }
     }
 

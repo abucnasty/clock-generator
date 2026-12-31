@@ -1,4 +1,5 @@
 import { Duration } from "./duration";
+import { mod } from "./fraction";
 
 export class OpenRange {
 
@@ -12,7 +13,7 @@ export class OpenRange {
 
     /** Inclusive ticks from a modulo-normalized start, split at most once at the span boundary. */
     public static wrappedFromStartAndDuration(start: number, ticks: number, span: number): OpenRange[] {
-        const first = ((start % span) + span) % span;
+        const first = mod(start, span);
         const last = first + ticks - 1;
         return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
     }
@@ -44,34 +45,6 @@ export class OpenRange {
         return reduced_ranges;
     }
 
-    public static inverse(ranges: OpenRange[], total_range: OpenRange): OpenRange[] {
-        const reduced_ranges = OpenRange.reduceRanges(ranges);
-        const inverse_ranges: OpenRange[] = [];
-        let current_start = total_range.start_inclusive;
-
-        for (const range of reduced_ranges) {
-            if (current_start < range.start_inclusive) {
-                inverse_ranges.push(new OpenRange(current_start, range.start_inclusive - 1));
-            }
-            current_start = range.end_inclusive + 1;
-        }
-
-        if (current_start <= total_range.end_inclusive) {
-            inverse_ranges.push(new OpenRange(current_start, total_range.end_inclusive));
-        }
-
-        return inverse_ranges;
-    }
-
-    public static merge(ranges: OpenRange[]): OpenRange {
-        if (ranges.length === 0) {
-            throw new Error("Cannot merge empty range list");
-        }
-        const start = Math.min(...ranges.map(r => r.start_inclusive));
-        const end = Math.max(...ranges.map(r => r.end_inclusive));
-        return new OpenRange(start, end);
-    }
-
     constructor(
         public readonly start_inclusive: number,
         public readonly end_inclusive: number,
@@ -83,10 +56,6 @@ export class OpenRange {
 
     public contains(value: number): boolean {
         return value >= this.start_inclusive && value <= this.end_inclusive;
-    }
-
-    public overlaps(other: OpenRange): boolean {
-        return this.start_inclusive <= other.end_inclusive && other.start_inclusive <= this.end_inclusive;
     }
 
     public toString(): string {

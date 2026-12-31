@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
-import { Entity, EntityId, type Machine } from "../../entities";
+import { Entity, EntityId, type Inserter, type Machine } from "../../entities";
 import { fraction } from "../../data-types/fraction";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -233,6 +233,14 @@ describe("pure primitive grouped construction", () => {
         const feeder = { entity_id: EntityId.forInserter(1), source: { entity_id: EntityId.forMachine(2) }, sink: { entity_id: EntityId.forMachine(1) } };
         expect(() => assertAcyclicGroupedDependencies({ getAll: () => [machine(1, 2), machine(2), feeder] })).toThrow(RoundRobinPollingNotApplicable);
         expect(() => assertAcyclicGroupedDependencies({ getAll: () => [machine(1, 2), machine(2)] })).not.toThrow();
+        // a machine that places into itself, two loops joined one way, and two ways to the same machine
+        expect(() => assertAcyclicGroupedDependencies({ getAll: () => [machine(1, 1)] })).toThrow(RoundRobinPollingNotApplicable);
+        const inserter = (id: number, source: number, sink: number) => ({ entity_id: EntityId.forInserter(id),
+            source: { entity_id: EntityId.forMachine(source) }, sink: { entity_id: EntityId.forMachine(sink) } }) as Inserter;
+        expect(() => assertAcyclicGroupedDependencies({ getAll: () => [machine(1, 2), machine(2, 3), machine(3, 4), machine(4),
+            inserter(1, 2, 1), inserter(2, 4, 3)] })).toThrow(RoundRobinPollingNotApplicable);
+        expect(() => assertAcyclicGroupedDependencies({ getAll: () => [machine(1, 2), machine(2, 4), machine(3, 4), machine(4),
+            inserter(1, 1, 3)] })).not.toThrow();
     });
 
     it("retains ordinary grouped windows exactly when no new route composition is needed", async () => {

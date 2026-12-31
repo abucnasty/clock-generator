@@ -1,8 +1,9 @@
+import { pushTo } from '../../common/group-by';
 import { itemLabel } from '../../data/item-ref';
 import { ItemMap, sameItem, sameRecipe, type RecipeRef } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { exactCycleLcm } from '../../config/setpoint-rate';
-import { gcdNumberSigned } from '../../data-types/fraction';
+import { lcm, mod } from '../../data-types/fraction';
 import type { Ratio } from '../../entities/traits/ratio';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from '../../entities';
@@ -230,7 +231,7 @@ function openingTick(ranges: readonly OpenRange[], window_cycle_ticks: number): 
  * after that hand, and what it made since the window closed. A hand out takes what the machine made since the hand before.
  */
 export function heldAtTurn(machine: Machine, turn_start: number, hand_starts: readonly number[], window_cycle_ticks: number): number {
-    const since = Math.min(...hand_starts.map(start => (((turn_start - start) % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks));
+    const since = Math.min(...hand_starts.map(start => mod(turn_start - start, window_cycle_ticks)));
     return machine.output.production_rate.amount_per_tick.toDecimal() * since;
 }
 
@@ -317,7 +318,7 @@ function wholeHands(count: number, cycles: number): number {
  * rounding them up (rule F, below), so they set nothing. Null where the plan has no such inserter.
  */
 export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry, swing_counts: EntityTransferCountMap, composition?: RoundRobinPollingComposition, rate?: Ratio): number | null {
-    let lcm = 1;
+    let cycles = 1;
     let found = false;
     const transfers = new Map(Array.from(swing_counts.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
     const inserters = entity_registry.getAll().filter(Entity.isInserter);
@@ -332,9 +333,9 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
         found = true;
         // the hands of the inserter in all, not each lane's or item's part: an export onto two lanes at 1/2 + 1/2 is one hand
         const denominator = transfer.total_transfer_count.get_denominator;
-        lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcdNumberSigned(lcm, denominator) * denominator;
+        cycles = rate ? exactCycleLcm(cycles, denominator, rate) : lcm(cycles, denominator);
     }
-    return found ? lcm : null;
+    return found ? cycles : null;
 }
 
 
@@ -643,7 +644,7 @@ export function roundRobinPollingPlan(
             const starts = new Map<number, number[]>();
             for (const output of outputs) {
                 const start = Math.round(dealt.get(output.source.entity_id.id)! * window_cycle_ticks / groups);
-                starts.set(output.entity_id.number, [...(starts.get(output.entity_id.number) ?? []), start]);
+                pushTo(starts, output.entity_id.number, start);
             }
             return drop_tie_break.collisions(starts);
         };

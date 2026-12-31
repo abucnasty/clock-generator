@@ -177,12 +177,6 @@ interface ScaffoldBuild {
      */
     wake_ups_open?: string;
     /**
-     * Inserters the simulator moves another amount through than the game does, and why that is left: a known
-     * difference that changes no verdict and no selection (GOALS.md, "Working Rules"), with its line in the samples
-     * README. What the build moves in every window cycle is held all the same, and so is every other inserter and machine.
-     */
-    moved_open?: { inserter_ids: number[]; why: string };
-    /**
      * Machines whose crafts a window cycle the simulator counts otherwise than the game, and why that is left: a known difference
      * with its issue and its line in the samples README. What the build moves in every window cycle is held all the same, and so is
      * every inserter and every other machine.
@@ -377,21 +371,12 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // One block of four chemical science assemblers, four engine assemblers and one foundry casting the pipes of all four
     // engines, all legendary with legendary modules and 40 legendary beacons. The sample is this block as one copy at 480/11 a second
     // (5.5 copies of it make 240 a second). The build was given. Without a clock it makes 44.0 a second, a hair over the 43.636 the target asks of one
-    // block; with the selected clock, 256 in each of 11 window cycles of 352 ticks,.
+    // block; with the selected clock, 256 in each of 11 window cycles of 352 ticks, and no wakeup.
     "chemical science with a shared foundry": {
         scaffold: path.join(SAMPLES, "science", "chemical", "chemical-240-shared-foundry.scaffold"),
         config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         seed: [],
         warmup_ticks: 3600,
-        wake_ups_open: "the simulator starts a science machine's craft on the first tick its belt inserter waits for space, and the game one tick later: "
-            + "the four belt inserters of the science machines are woken once a period in the game and never in the simulator, "
-            + "122.7 wake-ups a minute against 82.2 on 2026-10-15 (samples README, Chemical science with a shared foundry)",
-        moved_open: {
-            inserter_ids: [6, 8, 14, 16],
-            why: "the recording merges the block's north and south supply belts into one belt each, so the four south-side inserters "
-                + "are matched to the other lane and read as nearest to sulfur or gears; the config matches the scaffold, and every "
-                + "inserter moves the same items in the game and the simulator",
-        },
     },
     // abucnasty's whole chemical science build, as he gave it: both mirrored sides, 22 science and 22 engine
     // machines and 6 pipe foundries on the centre line 18 tiles apart, 5 whole blocks of the config and a half block at the east
@@ -970,9 +955,8 @@ describe("the selected clock holds the target rate in Factorio", { concurrent: f
             }
 
             // the simulator against the game, entity by entity (compared above)
-            const known = [...(build.moved_open?.inserter_ids ?? []).map(id => `Inserter ${id} (`),
-                ...(build.crafts_open?.machine_ids ?? []).map(id => `Machine ${id} (`)];
-            // an issue names its inserter at its start or, for one about how the config describes the build, after a sentence
+            const known = (build.crafts_open?.machine_ids ?? []).map(id => `Machine ${id} (`);
+            // an issue names its machine at its start or, for one about how the config describes the build, after a sentence
             const issues = compared!.issues.filter(issue => !known.some(name => issue.startsWith(name) || issue.includes(`. ${name}`)));
             expect(issues, "the simulator moves what the game moved, through every inserter and machine").toEqual(build.staged_start?.open_issues ?? []);
         }, TEST_TIMEOUT_MS);

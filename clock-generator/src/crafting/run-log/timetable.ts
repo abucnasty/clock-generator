@@ -1,5 +1,6 @@
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { OpenRange } from "../../data-types";
+import { mod } from "../../data-types/fraction";
 
 /**
  * The timetable of a run for the maker log (scripts/blast/MAKER-LOG.md): for each inserter and each of its windows, the
@@ -182,7 +183,7 @@ export function clockWindowsOf(ranges: readonly WindowRange[], window_cycle_tick
         const tail = blocks.pop()!;
         blocks.push([tail[0], head[1] + T]);
     }
-    return blocks.map(([start, end]) => ({ start: ((start % T) + T) % T, ticks: Math.min(T, end - start + 1) }));
+    return blocks.map(([start, end]) => ({ start: mod(start, T), ticks: Math.min(T, end - start + 1) }));
 }
 
 /** The windows of a run as the timetable reads them */
@@ -240,8 +241,6 @@ export interface TimetableLine {
     no_window: string[];
     errors: string[];
 }
-
-const mod = (value: number, by: number) => ((value % by) + by) % by;
 
 /** The open ticks from the opening after a cut at `tick` up to the tick the hand leaves for the sink; null where it does not in the record */
 function ticksToSwing(record: InserterTimetableRecord, tick: number): number | null {

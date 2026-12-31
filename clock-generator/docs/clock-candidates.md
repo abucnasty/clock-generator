@@ -93,10 +93,26 @@ clock, the entry in `not_made` is that of the recommended clock's period.
 
 ### After the enable windows are shortened
 
-The settings are ranked by the wakeups of a clock before its enable windows are shortened, and only the selected clock is shortened
+The generator selects a clock by its wakeups, and only then shortens the enable windows of that clock
 ([the check of the selected clock](stability.md#the-check-of-the-selected-clock)). The first number says little about the second. So,
-when the selected clock is settled, the generator also shortens clocks next to the one where the search for the settings ended
-(`src/crafting/alternatives/neighbour-clocks-task.ts`):
+when the selected clock is settled, the generator also shortens some of the other clocks. The next two sections say which.
+
+#### The clock that Coordinated Sources replaced
+
+When the clock of Coordinated Sources is the one to shorten, the generator also shortens the clock that would be selected without it: the
+best stable clock made before it (`src/crafting/search/ordinary/displaced-clock.ts`). That clock can have more wakeups before the
+shortening and fewer after it.
+
+It becomes the selected clock only if it is stable, has fewer wakeups than the selected clock, ranks before it, and passes the same longer
+run. Then the list has it with its shorter windows, and the clock of Coordinated Sources stays in the list. Otherwise the list and the
+selected clock stay as they were.
+
+This step does not run when the selected clock has no wakeups, or when a step after Coordinated Sources made it.
+
+#### The clocks next to that of Coordinated Sources
+
+The settings of Coordinated Sources are ranked by the wakeups before the shortening too. So the generator then shortens clocks next to the
+one where the search for the settings ended (`src/crafting/alternatives/neighbour-clocks-task.ts`):
 
 - **Two neighbours.** A neighbour has another setting for exactly one source. The generator takes the two with the fewest wakeups before
   the shortening among those that hold the long run. Of equals it takes the first in the order of the sources, then of their settings.

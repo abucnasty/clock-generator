@@ -115,7 +115,7 @@ export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTask
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
 export { runCheckSelectedTask } from '../crafting/alternatives/selected-check-task';
 export { runNeighbourClocksTask } from '../crafting/alternatives/neighbour-clocks-task';
-export { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER } from '../crafting/search';
+export { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER } from '../crafting/search';
 export { finishedClockOf } from '../crafting/trial/selected-clock-check';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
@@ -248,7 +248,6 @@ export {
     ConsoleLogger,
     CollectingLogger,
     StreamingLogger,
-    CompositeLogger,
     LogMessage,
     default_logger as defaultLogger,
 } from '../common/logger';

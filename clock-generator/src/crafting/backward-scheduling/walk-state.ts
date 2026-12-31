@@ -1,7 +1,8 @@
+import { pushTo } from "../../common/group-by";
+import { mod } from "../../data-types/fraction";
 import type { MachineNode, OutputBlockFacts } from "../../data-types/planner-facts";
 import type { BeltLane } from "./belt-lane";
 import { itemKey, type BuildModel, type InserterItem, type ModelInserter, type ModelPlacement } from "./build-model";
-import { mod } from "./clock-parts";
 import { WakeCount } from "./wake-count";
 
 /** The amounts are sums of fractions, so a comparison of amounts allows for this much rounding */
@@ -277,15 +278,15 @@ function slotsOf(node: MachineNode, cold: boolean): Slot[] {
 
 function outputsOf(node: MachineNode, placements: readonly ModelPlacement[]): Output[] {
     const placed = new Map(placements.filter(it => it.placer === node.entity).map(it => [it.item, it]));
-    const { productivity } = node.production;
+    const bonus_per_craft = node.production.bonus_per_craft!;
     return node.yield.results.filter(result => result.product_kind !== "fluid").map(result => {
         const key = itemKey(result.item);
         const is_whole = result.probability === 1 && !(result.extra_count_fraction > 0);
         return {
             key, is_main: result.main, amount: result.amount, is_whole,
             // a part of the amount can be left out of productivity, so the bonus is worked out from the average
-            bonus_amount: productivity > 0 && is_whole
-                ? Math.round((result.expected_per_craft - result.amount) / (productivity / 100)) : result.amount,
+            bonus_amount: bonus_per_craft > 0 && is_whole
+                ? Math.round((result.expected_per_craft - result.amount) / bonus_per_craft) : result.amount,
             average: result.probability * (result.amount + result.extra_count_fraction),
             fraction: 0,
             expected_per_craft: result.expected_per_craft,
@@ -318,7 +319,7 @@ function machineOf(node: MachineNode, placements: readonly ModelPlacement[], col
     return {
         key: node.key, slots, slot_by_item: new Map(slots.map(it => [it.key, it])),
         outputs, output_by_item: new Map(outputs.map(it => [it.key, it])), main: outputs.find(it => it.is_main) ?? null,
-        energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.productivity / 100,
+        energy_required: node.production.energy_required, speed: node.production.speed, bonus_per_craft: node.production.bonus_per_craft!,
         progress: 0, bonus_bar: 0, pending: 0, is_blocked: false, is_just_opened: false, has_started: false, has_paid: false,
     };
 }
@@ -389,11 +390,7 @@ function walkItemOf(item: InserterItem, machines: MachinesByKey, buffers: Buffer
 /** The indexes of the latched starts by their tick. Several can have the same one, and each asks for a hand. */
 function startsByTick(starts: readonly number[], cycle_ticks: number): Map<number, number[]> {
     const by_tick = new Map<number, number[]>();
-    starts.forEach((start, index) => {
-        const tick = mod(start, cycle_ticks), same = by_tick.get(tick);
-        if (same) same.push(index);
-        else by_tick.set(tick, [index]);
-    });
+    starts.forEach((start, index) => pushTo(by_tick, mod(start, cycle_ticks), index));
     return by_tick;
 }
 

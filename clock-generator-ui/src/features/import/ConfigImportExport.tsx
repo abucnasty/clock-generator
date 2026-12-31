@@ -28,7 +28,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, EDITED_MEANWHILE_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, EDITED_MEANWHILE_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
@@ -573,7 +573,7 @@ export function ConfigImportExport({
             return;
         }
         retireEntry();
-        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts));
+        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts), leftOutOverridesNotice(overrides, opened.advanced));
     };
 
     const handleCancelImport = retireEntry;
