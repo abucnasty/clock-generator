@@ -17,7 +17,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
-import { buildKey, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, SAVED_AGAIN_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -903,19 +903,55 @@ it('keeps a half-typed rate while the settings or the List take its place, and a
     expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: { numerator: 7, denominator: 2 }, counts: 'destroyed' });
 });
 
-/** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */
-it('takes the message of a build deleted in another tab away when an edit saves the build again', async () => {
-    const now = await openCable();
-    const message = () => document.querySelector('[data-message]')?.textContent;
-    const key = buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!), text = localStorage.getItem(key);
+/** Another tab deletes the open build: its text and its line in the list */
+function deleteElsewhere() {
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id), text = localStorage.getItem(key);
+    const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
     localStorage.removeItem(key);
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...index, builds: index.builds.filter(build => build.id !== id) }));
     act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, oldValue: text, newValue: null })); });
     expect(message()).toContain(DELETED_ELSEWHERE_MESSAGE);
+    return { id, key };
+}
+const listedBuild = (id: string) => (JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; name: string | null }[] }).builds.find(build => build.id === id);
+
+it('takes the message of a build deleted in another tab away when an edit saves the build again', async () => {
+    const now = await openCable();
+    const { id } = deleteElsewhere();
     act(() => { now().edit(removeEntities([cableBuild().entities[0].entity_number])); });
     await waitFor(() => expect(message()).toContain(SAVED_AGAIN_MESSAGE), SLOW);
     expect(saved().entities).toHaveLength(cableBuild().entities.length - 1);
+    expect(listedBuild(id)).toBeDefined();
 });
 
+it.each([
+    ['an edit', 'its text'], ['an edit', 'the list'], ['a new name', 'its text'], ['a new name', 'the list'],
+])('after a deletion in another tab, warns when %s cannot save %s, and the next one saves the build again', async (by, part) => {
+    const now = await openCable();
+    const { id, key } = deleteElsewhere();
+    let speed = 2;
+    const change = () => act(async () => {
+        if (by === 'an edit') now().edit(setEntityAdditions([1], { crafting_speed: speed++ }));
+        else page.renameBuild!('Cable kept');
+    });
+    const full_key = part === 'the list' ? LIBRARY_KEY : key;
+    const setItem = localStorage.setItem.bind(localStorage);
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
+        if (name === full_key) throw new Error('quota exceeded');
+        setItem(name, value);
+    });
+    await change();
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    // the list never names a build whose text is not saved
+    expect(listedBuild(id)).toBeUndefined();
+    full.mockRestore();
+    await change();
+    await waitFor(() => expect(message()).toContain(SAVED_AGAIN_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(listedBuild(id)).toMatchObject({ name: by === 'an edit' ? null : 'Cable kept' });
+});
+
+/** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */
 async function reload() {
     cleanup();
     await openPage();
