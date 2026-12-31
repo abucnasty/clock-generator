@@ -15,7 +15,7 @@
     },
     "chemical science with a shared foundry": {
       "config": "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY",
-      "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd"
+      "clock_sha256": "e1213a6907d0578ffa0dc7c63e28c9b1d310fecdefa5702ca3084a591a4e5426"
     },
     "electromagnetic science": {
       "config": "ELECTROMAGNETIC_SCIENCE_330",
