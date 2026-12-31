@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## perf: pre-shorten clocks before Coordinated Sources and defer composition at zero wakeups
+
+Before Coordinated Sources runs, the generator now shortens the enable windows of the best stable clock made so far and defers Coordinated Sources when a checked top-tier clock already has 0 wakeups (still available through `overrides.search_for_fewer_wake_ups` and Search deeper). The displaced-clock step now also runs after the neighbour clocks step so it compares against the final winner on every ranking key. Two builds select a better clock at 0 wakeups with fewer signals and fewer combinators, three omit a non-selected Coordinated Sources clock with more wakeups, and one leaves a non-selected clock unshortened. No selected clock got worse, and no verdict, proof or rate moved.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK and variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP: selected `coordinated_sources` -> `round_robin_polling_swings_6`, 0 -> 0 wakeups a minute, 550 -> 500 signals a minute, 10 -> 9 combinators, the same period of 72 ticks and the same recovery of 216 ticks (3 window cycles, 6 on copies), proved. Pre-shortening reaches 0 wakeups on `round_robin_polling_swings_6` and defers Coordinated Sources.
+- config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY and variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP: `time_study_windows` stays selected at 0 wakeups a minute, 368.18 signals a minute, 9 combinators. Non-selected `coordinated_sources` (81.818 wakeups, 9 combinators) is deferred because pre-shortening already reaches 0 wakeups.
+- config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT: `time_study_windows` stays selected at 0 wakeups a minute, 53.57 signals a minute, 7 combinators. Non-selected `coordinated_sources` (32.143 wakeups, 6 combinators) is deferred because `time_study_windows` already reaches 0 wakeups, and comes back with `overrides.search_for_fewer_wake_ups` or Search deeper.
+- config-MILITARY_SCIENCE_240: `coordinated_sources` stays selected at 270 wakeups a minute. Non-selected `round_robin_polling` stays at 765 wakeups a minute (previously shortened to 360) because the displaced-clock step now runs after the neighbour clocks step, where the selected clock is already at 270.
+
 ## feature: shorten the clock that Coordinated Sources displaced
 
 The generator shortened the enable windows of the selected clock only. Where that clock is one of Coordinated Sources, it now also shortens the clock that was best before Coordinated Sources ran, and selects it where it has fewer wakeups. One build, with its variant, selects another clock. No clock got worse, and no verdict and no rate moved.
