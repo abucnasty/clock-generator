@@ -2,6 +2,17 @@
  * Pure beacon geometry and quality-scaling helpers shared between the import's speed calculation and the layout editor's
  * edits and reach preview. Keeping one copy here ensures placed and in-hand beacons use the exact same rules.
  */
+import { MiningDrillType } from "./entity-types";
+
+const BEACON_DRILL_NAMES: readonly string[] = Object.values(MiningDrillType);
+
+/** Whether a beacon can change this entity's speed, productivity or energy (same rule as `speeds.ts`). */
+export function beaconReceiverKind(prototype_type: string | undefined, name: string): "machine" | "silo" | "drill" | undefined {
+    if (prototype_type === "assembling-machine" || prototype_type === "furnace") return "machine";
+    if (prototype_type === "rocket-silo") return "silo";
+    if (prototype_type === "mining-drill" && BEACON_DRILL_NAMES.includes(name)) return "drill";
+    return undefined;
+}
 
 export interface BeaconDistanceData {
     supply_area_distance: number;

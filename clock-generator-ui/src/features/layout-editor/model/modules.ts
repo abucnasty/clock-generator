@@ -1,4 +1,5 @@
 import {
+    beaconReceiverKind,
     decodedItemRef,
     isItemQuality,
     moduleSlotsOfPrototype,
@@ -74,6 +75,10 @@ export interface EntityModuleSlot {
     explicit_count: boolean;
     /** True when this slot is beyond the entity's current `slot_count`. */
     out_of_range: boolean;
+    /** Index in `record.item_requests` when this slot's single regular entry is stored as a request rather than in `record.modules`. */
+    source_request_index?: number;
+    /** True when an unusual `item_requests` entry targets this slot while `record.modules[slot]` is empty. */
+    has_unusual_request: boolean;
 }
 
 export interface EntityModulesInfo {
@@ -113,6 +118,10 @@ export function beaconPrototypesOf(edit_data: EditData | null): readonly string[
     return found.length > 0 ? found : ['beacon'];
 }
 
+/** Whether a beacon can change this entity (machines, drills and silos, by the engine's own rule). */
+export const isBeaconReceiver = (edit_data: EditData | null, entity: { prototype: string }): boolean =>
+    edit_data !== null && beaconReceiverKind(edit_data[entity.prototype]?.type, entity.prototype) !== undefined;
+
 /** Builds a full module-slot view of one entity directly from the open build and `edit_data`. */
 export function entityModulesOf(
     build: LayoutBuild,
@@ -131,10 +140,15 @@ export function entityModulesOf(
     const has_raw_blueprint_items = record.blueprint_rest !== undefined && Object.hasOwn(record.blueprint_rest, 'items');
 
     const stored: readonly (RawStoredModule | null)[] = record.modules ?? [];
-    const makeSlot = (slot: number, out_of_range: boolean): EntityModuleSlot => {
-        const entry = stored[slot] ?? null;
+    const buildEntry = (
+        slot: number,
+        entry: RawStoredModule | null,
+        out_of_range: boolean,
+        source_request_index?: number,
+        has_unusual_request = false,
+    ): EntityModuleSlot => {
         if (entry === null) {
-            return { slot, item: null, raw: null, unknown_module: false, unknown_quality: false, explicit_count: false, out_of_range };
+            return { slot, item: null, raw: null, unknown_module: false, unknown_quality: false, explicit_count: false, out_of_range, has_unusual_request };
         }
         const quality = entry.quality ?? 'normal';
         const unknown_quality = !isItemQuality(quality);
@@ -146,16 +160,18 @@ export function entityModulesOf(
             raw: { name: entry.name, quality, ...(entry.count !== undefined && { count: entry.count }) },
             unknown_module,
             unknown_quality,
-            explicit_count: entry.count !== undefined,
+            explicit_count: entry.count !== undefined || source_request_index !== undefined,
             out_of_range,
+            ...(source_request_index !== undefined && { source_request_index }),
+            has_unusual_request,
         };
     };
 
-    const slots: EntityModuleSlot[] = Array.from({ length: slot_count }, (_, slot) => makeSlot(slot, false));
+    const slots: EntityModuleSlot[] = Array.from({ length: slot_count }, (_, slot) => buildEntry(slot, stored[slot] ?? null, false));
     const extra_slots: EntityModuleSlot[] = [];
     for (let slot = slot_count; slot < stored.length; slot += 1) {
         if (stored[slot] !== null && stored[slot] !== undefined) {
-            extra_slots.push(makeSlot(slot, true));
+            extra_slots.push(buildEntry(slot, stored[slot]!, true));
         }
     }
 
@@ -195,6 +211,16 @@ export function entityModulesOf(
         if (count > 1) reasons.push('count-above-one');
         else if (!Number.isInteger(count) || count <= 0) reasons.push('count-invalid');
         if (req.blueprint_rest !== undefined) reasons.push('extra-keys');
+
+        if (reasons.length === 0 && has_slot && req.slot! >= 0 && req.slot! < slot_count) {
+            // A regular request left in `item_requests` (e.g. after clearing the colliding slot entry) belongs in that slot.
+            slots[req.slot!] = buildEntry(req.slot!, { name, quality, count: 1 }, false, index);
+            return;
+        }
+
+        if (has_slot && !wrong_inv && req.slot! >= 0 && req.slot! < slot_count && slots[req.slot!].raw === null) {
+            slots[req.slot!] = { ...slots[req.slot!], has_unusual_request: true };
+        }
 
         unusual_requests.push({
             index,

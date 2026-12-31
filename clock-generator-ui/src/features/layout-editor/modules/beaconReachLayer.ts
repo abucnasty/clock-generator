@@ -3,6 +3,7 @@ import { entityKey } from '@/utils/layoutEntityScene';
 import type { TileRect } from '@/utils/layoutRouteScene';
 import type { PictureLayer } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
+import { isBeaconReceiver } from '../model/modules';
 import { paintBeaconReach } from './beaconReachPaint';
 
 interface CachedLayer {
@@ -50,7 +51,11 @@ export function beaconReachLayerOf(editor: Editor): PictureLayer | null {
                     quality: selected.quality,
                 })?.rect ?? null;
             const reached_rects = (facts.reaches.get(selected.entity_number) ?? [])
-                .flatMap(number => scene.by_key.get(entityKey(number))?.rect ?? []);
+                .flatMap(number => {
+                    const target = entityOf(number);
+                    if (target === null || !isBeaconReceiver(edit_data, target)) return [];
+                    return scene.by_key.get(entityKey(number))?.rect ?? [];
+                });
             if (area !== null || reached_rects.length > 0) {
                 layer = {
                     key: 'beacon-reach',

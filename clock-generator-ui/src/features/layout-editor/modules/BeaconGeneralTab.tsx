@@ -10,7 +10,7 @@ import { EntityIcon } from '../EntityIcon';
 import { MachineEntityLink } from '../machines/MachineEntityLink';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity, EntityOf } from '../model/entities';
-import { beaconPrototypesOf } from '../model/modules';
+import { beaconPrototypesOf, isBeaconReceiver } from '../model/modules';
 import { stateEdit } from '../model/statements';
 import { ModuleSlotsEditor } from './ModuleSlotsEditor';
 
@@ -37,8 +37,8 @@ function BeaconGeneralBody({ entity }: { entity: EntityOf<'beacon'> }) {
     const reached_entities = useMemo(
         () => (facts.reaches.get(entity.entity_number) ?? [])
             .map(entityOf)
-            .filter((found): found is EditorEntity => found !== null),
-        [facts.reaches, entity.entity_number, entityOf],
+            .filter((found): found is EditorEntity => found !== null && isBeaconReceiver(edit_data, found)),
+        [facts.reaches, entity.entity_number, entityOf, edit_data],
     );
 
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
@@ -108,12 +108,12 @@ function BeaconGeneralBody({ entity }: { entity: EntityOf<'beacon'> }) {
 
         <ModuleSlotsEditor entity={entity} />
 
-        <Box component="section" aria-label="Entities in range" data-beacon-reaches="" sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
+        <Box component="section" aria-label="Machines in range" data-beacon-reaches="" sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
             <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>
-                Entities in range ({reached_entities.length})
+                Machines in range ({reached_entities.length})
             </Typography>
             {reached_entities.length === 0 ? (
-                <Typography variant="body2" color="textSecondary">No entities in range.</Typography>
+                <Typography variant="body2" color="textSecondary">No machines in range.</Typography>
             ) : (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                     {reached_entities.map(target => <MachineEntityLink key={target.key} entity={target} />)}

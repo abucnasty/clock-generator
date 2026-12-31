@@ -257,20 +257,20 @@ describe("setModuleSlots and removeItemRequest", () => {
 });
 
 describe("beaconReachIn and beaconSupplyArea", () => {
-    it("matches readStoredBuild beacons.reaches for edge-touching and out-of-range entities", () => {
+    it("matches readStoredBuild beacons.reaches for edge-touching receivers and excludes chests, inserters, and out-of-range entities", () => {
         // Beacon 3x3 at (1.5, 1.5) occupies tiles [0..2] x [0..2].
         // With supply_area_distance 3, area is [-3..5] x [-3..5] (rect -3,-3 -> 6,6).
         const base = buildOf([
             at(1, "assembling-machine-3", 7.5, 1.5), // occupies x: 6..8 -> outside [-3, 6)
             at(2, "assembling-machine-3", 6.5, 1.5), // occupies x: 5..7 -> edge tile x=5 is inside [-3, 6)
             at(3, "steel-chest", -3.5, -3.5),        // tile (-4, -4) -> 1 tile outside
-            at(4, "steel-chest", -2.5, -2.5),        // tile (-3, -3) -> exact top-left corner inside
-            arm(5, 5.5, 5.5),                        // tile (5, 5) -> exact bottom-right corner inside
+            at(4, "steel-chest", -2.5, -2.5),        // chest inside corner -> ignored by beaconReachIn
+            arm(5, 5.5, 5.5),                        // inserter inside corner -> ignored by beaconReachIn
         ]);
         const reach = beaconReachIn(base, EDIT_DATA, { name: "beacon", position: { x: 1.5, y: 1.5 } });
         expect(reach).toEqual({
             rect: { min_x: -3, min_y: -3, max_x: 6, max_y: 6 },
-            reaches: [2, 4, 5],
+            reaches: [2],
             supply_area_distance: 3,
         });
         expect(beaconSupplyArea(EDIT_DATA, { name: "beacon", position: { x: 1.5, y: 1.5 } }))
@@ -279,13 +279,15 @@ describe("beaconReachIn and beaconSupplyArea", () => {
         const placed = edited(base, placeEntities([{ name: "beacon", position: { x: 1.5, y: 1.5 } }]));
         const read = readStored(placed);
         expect(read.beacons).toHaveLength(1);
-        expect(read.beacons[0].reaches).toEqual(reach!.reaches);
+        // The reader still records every entity in the supply area; beaconReachIn keeps only machines, drills, and silos.
+        expect(read.beacons[0].reaches).toEqual([2, 4, 5]);
     });
 
     it("excludes moved beacon from its old position when given `without`", () => {
         const base = buildOf([
             at(1, "beacon", 1.5, 1.5),
-            at(2, "steel-chest", 4.5, 1.5),
+            at(2, "electric-mining-drill", 5.5, 1.5),
+            at(3, "steel-chest", 4.5, 1.5),
         ]);
         const moving = beaconReachIn(base, EDIT_DATA, { name: "beacon", position: { x: 3.5, y: 1.5 } }, new Set([1]));
         expect(moving?.reaches).toEqual([2]);
@@ -306,7 +308,7 @@ describe("beaconReachIn and beaconSupplyArea", () => {
                 },
             },
         };
-        const base = buildOf([at(1, "steel-chest", 10.5, 1.5)]); // tile x=10, y=1
+        const base = buildOf([at(1, "assembling-machine-3", 11.5, 1.5)]); // occupies x: 10..12
         expect(beaconReachIn(base, custom_data, { name: "beacon", position: { x: 1.5, y: 1.5 }, quality: "normal" })?.reaches).toEqual([]);
         expect(beaconReachIn(base, custom_data, { name: "beacon", position: { x: 1.5, y: 1.5 }, quality: "legendary" })?.reaches).toEqual([1]);
         expect(beaconQualityInfo(custom_data.beacon, "mod-unknown-quality")?.supply_area_distance).toBe(3);

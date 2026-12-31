@@ -194,6 +194,7 @@ export { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities
 export type { GroupMove, NewEntity } from "../build/edits/entities";
 export { setAdvanced, withWholeSection } from "../build/edits/head";
 export { inserterEndsIn, type InserterEndsInBuild } from "../build/edits/inserter-ends";
+export { beaconReceiverKind } from "../common/beacon-area";
 export { beaconQualityInfo, beaconReachIn, beaconSupplyArea, type BeaconReachInBuild } from "../build/edits/beacon-reach";
 export { moduleSlotsOfPrototype, removeItemRequest, setModules, setModuleSlots, type ModuleSlotChange } from "../build/edits/modules";
 export { withReadRecords } from "../build/edits/of-read";

@@ -21,8 +21,7 @@
  * All other arithmetic is exact, on numbers read from their shortest decimal string. The numbers that leave this module are fractions.
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
-import { MiningDrillType } from "../common/entity-types";
-import { beaconAreaRect, beaconDistributionEfficiency, beaconModuleSlots, beaconSupplyDistance, entitiesInBeaconArea } from "../common/beacon-area";
+import { beaconAreaRect, beaconDistributionEfficiency, beaconModuleSlots, beaconReceiverKind, beaconSupplyDistance, entitiesInBeaconArea } from "../common/beacon-area";
 import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BuildWorld, PlacedEntity } from "./world";
 
@@ -241,9 +240,6 @@ const isDropped = (effect: SpeedEffect, value: number, allowed: readonly SpeedEf
 
 /** Whether an entity with these allowed effects takes a module with this effect */
 export const takesModule = (effect: EffectRow, allowed: readonly SpeedEffect[]): boolean => !EFFECTS.some(name => isDropped(name, effect[name] ?? 0, allowed));
-
-/** The drills that the configuration knows */
-const DRILL_NAMES: readonly string[] = Object.values(MiningDrillType);
 
 // ---------------------------------------------------------------- exact numbers
 
@@ -705,10 +701,7 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
 
 /** What kind of receiver a placed entity is: a crafting machine, a rocket silo, a mining drill that the configuration knows, or none */
 function receiverKind(entity: PlacedEntity): "machine" | "silo" | "drill" | undefined {
-    if (entity.prototype === "assembling-machine" || entity.prototype === "furnace") return "machine";
-    if (entity.prototype === "rocket-silo") return "silo";
-    if (entity.prototype === "mining-drill" && DRILL_NAMES.includes(entity.name)) return "drill";
-    return undefined;
+    return beaconReceiverKind(entity.prototype ?? undefined, entity.name);
 }
 
 const distinct = <T>(values: readonly T[]): T[] => [...new Set(values)];

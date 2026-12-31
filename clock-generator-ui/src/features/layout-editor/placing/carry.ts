@@ -155,7 +155,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
         if (reason !== null) return reason;
         if (carried.words !== undefined) return carried.words;
         if (ends !== null) return `From ${namesOf(ends.from, editor())} to ${namesOf(ends.to, editor())}`;
-        if (beacon_reach !== null) return beacon_reach.reaches.length === 0 ? 'Reaches no entities' : `Reaches ${countOf(beacon_reach.reaches.length, 'entity', 'entities')}`;
+        if (beacon_reach !== null) return beacon_reach.reaches.length === 0 ? 'Reaches no machine' : `Reaches ${countOf(beacon_reach.reaches.length, 'machine', 'machines')}`;
         return null;
     };
     return {

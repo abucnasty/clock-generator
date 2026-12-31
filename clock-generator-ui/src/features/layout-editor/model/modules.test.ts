@@ -218,6 +218,33 @@ describe('model/modules', () => {
         ]);
     });
 
+    it('places a remaining regular item_requests entry into its slot instead of unusual_requests after clearing a collision', () => {
+        const base = makeBuild([{ name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }]);
+        const colliding: LayoutBuild = {
+            ...base,
+            entities: base.entities.map(entity => entity.entity_number === 1
+                ? {
+                    ...entity,
+                    modules: [{ name: 'speed-module-3' }],
+                    item_requests: [{ item: { name: 'productivity-module-3' }, inventory: 4, slot: 0, count: 1 }],
+                }
+                : entity),
+        };
+        expect(entityModulesOf(colliding, 1, edit_data)!.has_unusual).toBe(true);
+
+        const after_clear = applyEdit(colliding, editModuleSlot(1, 0, null));
+        const info = entityModulesOf(after_clear, 1, edit_data)!;
+        expect(info.has_unusual).toBe(false);
+        expect(info.unusual_requests).toEqual([]);
+        expect(info.slots[0]).toMatchObject({
+            slot: 0,
+            item: itemRef('productivity-module-3'),
+            explicit_count: true,
+            source_request_index: 0,
+            has_unusual_request: false,
+        });
+    });
+
     it('lists beacon prototypes from edit_data', () => {
         expect(beaconPrototypesOf(edit_data)).toEqual(['beacon']);
     });

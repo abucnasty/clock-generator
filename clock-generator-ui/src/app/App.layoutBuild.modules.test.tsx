@@ -247,6 +247,20 @@ it('edits modules on machine, drill, silo, and beacon through the page, checking
     // Machine 1: set slot 1 (productivity 3), fill all slots (speed 3 rare), clear slot 2
     await selectEntity(now, 1);
     await openTab('Effects');
+    // Empty slot picker says "Choose a module" with no dead clear button; Fill all slots says "Fill all 4 module slots" with no dead clear button
+    await click(inSettings().getByRole('button', { name: 'Module slot 1' }));
+    const single_dialog = await screen.findByRole('dialog');
+    expect(within(single_dialog).getByText('Choose a module')).toBeTruthy();
+    expect(within(single_dialog).queryByRole('button', { name: /Clear/i })).toBeNull();
+    await act(async () => { fireEvent.keyDown(single_dialog, { key: 'Escape' }); });
+
+    await click(inSettings().getByRole('button', { name: 'Fill all slots' }));
+    const fill_dialog = await screen.findByRole('dialog');
+    expect(within(fill_dialog).getByText('Fill all 4 module slots')).toBeTruthy();
+    expect(within(fill_dialog).queryByText('Set the filter')).toBeNull();
+    expect(within(fill_dialog).queryByRole('button', { name: /Clear/i })).toBeNull();
+    await act(async () => { fireEvent.keyDown(fill_dialog, { key: 'Escape' }); });
+
     let prev = savedEntity(1);
     await pickInDialog(inSettings().getByRole('button', { name: 'Module slot 1' }), /Productivity module 3/i);
     await waitFor(() => expect(savedEntity(1).modules).toEqual([{ name: 'productivity-module-3' }]), SLOW);
@@ -479,12 +493,18 @@ it('preserves unknown modules, unknown qualities, blueprint_rest keys, and unusu
     expect(savedEntity(1).blueprint_rest).toEqual({ modules: ['extra'], item_requests: ['keep'], custom_keep: 42 });
     expect(blockingCount(savedBuild())).toBe(base_blockers);
 
-    // Unusual beacon has no speed row, so "The clock counts:" says not known.
+    // Unusual beacon tells the user where the modules that count show
     await selectEntity(now, 3);
     expect(settingsEl().querySelector('[data-unusual-module-notice]')?.textContent).toContain('This entity has unusual module requests.');
-    expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toContain('The clock counts: not known.');
+    expect(settingsEl().querySelector('[data-clock-counts-modules]')?.textContent).toContain('The modules that count show under Effects of the machines it reaches.');
 
-    // Unknown quality beacon renders cleanly without throwing
+    // Unknown quality beacon renders cleanly without throwing and ties slot status note via aria-describedby
+    await selectEntity(now, 1);
+    await openTab('Effects');
+    const slot1_btn = inSettings().getByRole('button', { name: 'Module slot 1' });
+    const described_ids = (slot1_btn.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    expect(described_ids.map(id => document.getElementById(id)?.textContent ?? '').join(' ')).toContain('Unknown or disallowed module');
+
     await selectEntity(now, 2);
     expect(settingsEl().querySelector('[data-unknown-beacon-quality]')?.textContent).toContain('mod-beacon-quality');
     prev = savedEntity(2);
@@ -497,36 +517,45 @@ it('preserves unknown modules, unknown qualities, blueprint_rest keys, and unusu
 it('places, moves, and removes a beacon through the page, matching paste speeds, staying read-only in Diagram, and making zero reads on camera pan', async () => {
     const start = makeBuild([
         at('assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at('steel-chest', 3.5, 3.5),
+        at('stack-inserter', 3.5, 2.5, { direction: 0 }),
     ]);
     const now = await openBuild(start);
     const machine_speed_base = readBuild(savedBuild()).build.machines[0].crafting_speed;
 
-    // Open Add entity -> Beacons group -> Beacon tool and place a beacon via the tool's edit
+    // Open Add entity -> Beacons group is last (after Drills) -> Beacon tool
     await click(within(document.querySelector('[data-layout-editor]')!).getByRole('button', { name: 'Add entity' }));
     const add_group = within(screen.getByRole('group', { name: 'Add entity' }));
+    const group_labels = add_group.getAllByRole('button').map(button => button.textContent?.trim());
+    expect(group_labels.at(-1)).toBe('Beacons');
+    expect(group_labels.indexOf('Beacons')).toBeGreaterThan(group_labels.indexOf('Drills'));
     await click(add_group.getByRole('button', { name: 'Beacons' }));
     await click(within(screen.getByRole('group', { name: 'Beacons' })).getByRole('button', { name: 'Beacon' }));
     expect(now().tool).toBe('place:beacon');
 
     // Place beacon through the active Add entity -> Beacons -> Beacon tool by clicking the picture
+    // Chest and inserter inside the supply area are NOT counted or listed.
     const reach_at_near = beaconReachIn(now().build, now().edit_data!, { name: 'beacon', position: { x: 5.5, y: 1.5 } });
     expect(reach_at_near?.reaches).toEqual([1]);
     await clickPicture(now(), [5.5, 1.5]);
-    await waitFor(() => expect(savedBuild().entities.some(e => e.entity_number === 2)).toBe(true), SLOW);
+    await waitFor(() => expect(savedBuild().entities.some(e => e.entity_number === 4)).toBe(true), SLOW);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    expect(now().facts.reaches.get(2)).toEqual(reach_at_near!.reaches);
 
-    await selectEntity(now, 2);
+    await selectEntity(now, 4);
+    expect(settingsEl().querySelector('[data-beacon-reaches]')?.textContent).toContain('Machines in range (1)');
+    expect(settingsEl().querySelector('[data-beacon-reaches]')?.textContent).not.toMatch(/chest|inserter/i);
     await pickInDialog(inSettings().getByRole('button', { name: 'Fill all slots' }), /Speed module 3/i);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     const placed_paste = buildFromPaste([
         { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
-        { entity_number: 2, name: 'beacon', position: { x: 5.5, y: 1.5 }, items: bpItem('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
+        { entity_number: 2, name: 'steel-chest', position: { x: 3.5, y: 3.5 } },
+        { entity_number: 3, name: 'stack-inserter', position: { x: 3.5, y: 2.5 }, direction: 0 },
+        { entity_number: 4, name: 'beacon', position: { x: 5.5, y: 1.5 }, items: bpItem('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
     ]);
     expect(readBuild(savedBuild()).build.speeds).toEqual(readBuild(placed_paste).build.speeds);
     expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBeGreaterThan(machine_speed_base);
 
-    // Entities in range link focuses #layout-settings and selects the machine
+    // Machines in range link focuses #layout-settings and selects the machine
     await click(within(settingsEl().querySelector('[data-beacon-reaches]')!).getByRole('button', { name: /Machine 1/i }));
     await waitFor(() => expect(now().selected?.entity_number).toBe(1), SLOW);
     expect(document.activeElement).toBe(settingsEl());
@@ -541,36 +570,40 @@ it('places, moves, and removes a beacon through the page, matching paste speeds,
 
     // Diagram mode is read-only
     await clickView('Diagram');
-    await selectEntity(now, 2);
+    await selectEntity(now, 4);
     expect(inSettings().getByRole('button', { name: 'Fill all slots' })).toHaveProperty('disabled', true);
     await clickView('Layout');
 
     // Move beacon out of range (to x = 15.5) via the toolbar Move tool -> reaches nothing, speed returns to base, matches paste
-    const reach_at_far = beaconReachIn(now().build, now().edit_data!, { name: 'beacon', position: { x: 15.5, y: 1.5 } }, new Set([2]));
+    const reach_at_far = beaconReachIn(now().build, now().edit_data!, { name: 'beacon', position: { x: 15.5, y: 1.5 } }, new Set([4]));
     expect(reach_at_far?.reaches).toEqual([]);
-    await selectEntity(now, 2);
+    await selectEntity(now, 4);
     await click(within(document.querySelector('[data-layout-editor]')!).getByRole('button', { name: /^Move$/ }));
     expect(now().tool).toBe('move');
     await clickPicture(now(), [15.5, 1.5]);
-    await waitFor(() => expect(savedEntity(2).position).toEqual({ x: 15.5, y: 1.5 }), SLOW);
+    await waitFor(() => expect(savedEntity(4).position).toEqual({ x: 15.5, y: 1.5 }), SLOW);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    expect(now().facts.reaches.get(2)).toEqual([]);
+    expect(settingsEl().querySelector('[data-beacon-reaches]')?.textContent).toContain('Machines in range (0)');
     expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBe(machine_speed_base);
     const moved_paste = buildFromPaste([
         { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
-        { entity_number: 2, name: 'beacon', position: { x: 15.5, y: 1.5 }, items: bpItem('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
+        { entity_number: 2, name: 'steel-chest', position: { x: 3.5, y: 3.5 } },
+        { entity_number: 3, name: 'stack-inserter', position: { x: 3.5, y: 2.5 }, direction: 0 },
+        { entity_number: 4, name: 'beacon', position: { x: 15.5, y: 1.5 }, items: bpItem('speed-module-3', 1, [{ slot: 0 }, { slot: 1 }]) },
     ]);
     expect(readBuild(savedBuild()).build.speeds).toEqual(readBuild(moved_paste).build.speeds);
 
     // Remove beacon via toolbar Remove button -> beacon gone, machine unaffected, matches paste
-    await selectEntity(now, 2);
+    await selectEntity(now, 4);
     await click(within(document.querySelector('[data-layout-editor]')!).getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(savedBuild().entities.some(e => e.entity_number === 2)).toBe(false), SLOW);
+    await waitFor(() => expect(savedBuild().entities.some(e => e.entity_number === 4)).toBe(false), SLOW);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    expect(now().facts.reaches.has(2)).toBe(false);
+    expect(now().facts.reaches.has(4)).toBe(false);
     expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBe(machine_speed_base);
     const removed_paste = buildFromPaste([
         { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 2, name: 'steel-chest', position: { x: 3.5, y: 3.5 } },
+        { entity_number: 3, name: 'stack-inserter', position: { x: 3.5, y: 2.5 }, direction: 0 },
     ]);
     expect(readBuild(savedBuild()).build.speeds).toEqual(readBuild(removed_paste).build.speeds);
 });
@@ -629,4 +662,37 @@ it('handles malformed blueprint_rest.items, zero-slot clear, and quality changes
     await openTab('General');
     await chooseSelectOption(inSettings(), 'Machine quality', /Rare/);
     await waitFor(() => expect(savedEntity(3).quality).toBe('rare'), SLOW);
+});
+
+it('moves a remaining regular request into its slot after clearing a colliding slot entry', async () => {
+    const start = buildFromPaste([
+        {
+            entity_number: 1,
+            name: 'assembling-machine-3',
+            position: { x: 1.5, y: 1.5 },
+            recipe: 'iron-gear-wheel',
+            items: [
+                { id: { name: 'speed-module-3' }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+                { id: { name: 'productivity-module-3' }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+            ],
+        },
+    ]);
+    const now = await openBuild(start);
+    await selectEntity(now, 1);
+    await openTab('Effects');
+    expect(settingsEl().querySelector('[data-unusual-module-notice]')).not.toBeNull();
+    expect(inSettings().getAllByRole('button', { name: /^Remove request/ })).toHaveLength(1);
+
+    await click(inSettings().getByRole('button', { name: 'Clear Module slot 1' }));
+    await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('modules'), SLOW);
+    expect(settingsEl().querySelector('[data-unusual-module-notice]')).toBeNull();
+    expect(settingsEl().querySelector('[data-unusual-module-requests]')).toBeNull();
+    const slot1_btn = inSettings().getByRole('button', { name: 'Module slot 1' }) as HTMLTextAreaElement;
+    expect(slot1_btn.value).toContain('Productivity module 3');
+    expect(settingsEl().querySelector('[data-module-requested]')?.textContent).toContain('Requested');
+
+    // Clearing that slot removes the regular item_requests entry itself
+    await click(inSettings().getByRole('button', { name: 'Clear Module slot 1' }));
+    await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('item_requests'), SLOW);
+    expect(slot1_btn.value).toBe('');
 });

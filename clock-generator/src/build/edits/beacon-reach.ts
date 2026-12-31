@@ -1,5 +1,5 @@
 /** What a beacon would cover and reach in a saved build, for the page's main thread. */
-import { beaconAreaRect, entitiesInBeaconArea, type TileRect } from "../../common/beacon-area";
+import { beaconAreaRect, beaconReceiverKind, entitiesInBeaconArea, type TileRect } from "../../common/beacon-area";
 import { worldOf, type Point } from "../../import/world";
 import type { StoredBuild } from "../build";
 import { standingOf } from "./records";
@@ -73,5 +73,10 @@ export function beaconReachIn(
     if (placed === undefined || !placed.placed) return null;
     const area = entitiesInBeaconArea(placed.tiles, info.supply_area_distance, synthetic_number, world.entityAt);
     if (area === null) return null;
-    return { ...area, supply_area_distance: info.supply_area_distance };
+    const by_number = new Map(others.map(entity => [entity.entity_number, entity]));
+    const reaches = area.reaches.filter(number => {
+        const target = by_number.get(number);
+        return target !== undefined && beaconReceiverKind(prototypeOf(data, target.name)?.type, target.name) !== undefined;
+    });
+    return { rect: area.rect, reaches, supply_area_distance: info.supply_area_distance };
 }

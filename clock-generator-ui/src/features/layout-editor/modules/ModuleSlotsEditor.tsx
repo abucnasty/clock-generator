@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
-import type { ItemRef } from 'clock-generator/light';
+import { editInOneStep, type ItemRef } from 'clock-generator/light';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { FilterItemPicker } from '@/controls/FilterItemPicker';
 import { GameName } from '@/controls/GameName';
@@ -80,10 +80,14 @@ function ModuleSlotRow({
             <ItemPickerField
                 label={`Slot ${slot.slot + 1}`}
                 input_aria_label={label}
+                input_describedby={described_parts.length > 0 ? status_id : undefined}
+                picker_title="Choose a module"
+                clear_label="Clear module"
+                hide_clear_when_empty
                 options={allowed_modules}
                 value={slot.item}
                 read_only={disabled}
-                placeholder={slot.raw !== null ? raw_text : 'Empty'}
+                placeholder={slot.raw !== null ? raw_text : slot.has_unusual_request ? 'See unusual requests below' : 'Empty'}
                 clearable={!disabled}
                 onChange={onEdit}
                 sx={{ flex: 1, minWidth: 0 }}
@@ -177,18 +181,22 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                     This entity has unusual module requests.
                 </Typography>
                 <Typography data-clock-counts-modules="" variant="caption" color="textSecondary">
-                    The clock counts:{' '}
-                    {!clock_counts_known
-                        ? 'not known.'
-                        : own_modules.length === 0
-                            ? 'none.'
-                            : own_modules.map((group, index) => (
-                                <Box component="span" key={`${group.item.name}:${group.item.quality}`}>
-                                    {index > 0 ? ', ' : ''}
-                                    {group.count} × <GameName id={group.item} with_quality_pip />
-                                    {group.item.quality !== 'normal' ? ` (${qualityLabel(group.item.quality)})` : ''}
-                                </Box>
-                            ))}
+                    {entity.kind === 'beacon'
+                        ? 'The modules that count show under Effects of the machines it reaches.'
+                        : <>
+                            The clock counts:{' '}
+                            {!clock_counts_known
+                                ? 'not known.'
+                                : own_modules.length === 0
+                                    ? 'none.'
+                                    : own_modules.map((group, index) => (
+                                        <Box component="span" key={`${group.item.name}:${group.item.quality}`}>
+                                            {index > 0 ? ', ' : ''}
+                                            {group.count} × <GameName id={group.item} with_quality_pip />
+                                            {group.item.quality !== 'normal' ? ` (${qualityLabel(group.item.quality)})` : ''}
+                                        </Box>
+                                    ))}
+                        </>}
                 </Typography>
             </Box>
         )}
@@ -203,7 +211,18 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                         allowed_modules={allowed_modules}
                         show_requested={!has_unusual}
                         disabled={disabled}
-                        onEdit={next => edit(editModuleSlot(entity.entity_number, slot.slot, next))}
+                        onEdit={next => {
+                            if (slot.source_request_index === undefined) {
+                                edit(editModuleSlot(entity.entity_number, slot.slot, next));
+                            } else if (next === null) {
+                                edit(removeEntityItemRequest(entity.entity_number, slot.source_request_index));
+                            } else {
+                                edit(editInOneStep([
+                                    removeEntityItemRequest(entity.entity_number, slot.source_request_index),
+                                    editModuleSlot(entity.entity_number, slot.slot, next),
+                                ]));
+                            }
+                        }}
                     />
                 ))}
             </Box>
@@ -279,6 +298,8 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
             <FilterItemPicker
                 anchor={fill_anchor}
                 label={`Fill all ${slot_count} module slots`}
+                title={`Fill all ${slot_count} module slots`}
+                hide_clear
                 item_names={allowed_modules}
                 onClose={() => setFillAnchor(null)}
                 onApply={item => {
