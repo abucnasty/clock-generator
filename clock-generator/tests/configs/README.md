@@ -57,6 +57,8 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   removes all. The in-line drops onto the underground entrance and exit of each row are stated with `drop_tile`, as the sample states them.
   The [lithium plate replay](../core/replays/lithium-output-replay.test.ts) runs two clocks recorded in the game on it.
   It compares which clock falls short and which makes its plates in every period.
+- `circuit-two-chests.ts` (`sample`): the sample of two electronic circuits a second whose iron belt ends straight in front of the
+  inserter, read anew at each call, so that a test may change it.
 - `gear-row.ts` (`gearRow`): a row of gear assemblers on one dead-end turbo belt of iron plate that four chest feeders keep full,
   as the scaffolds of `tests/game/mechanics/input-lane-gap/fixtures/` hold it and the Sidecar exports it. The game test of
   that family builds its clock from it, and `src/crafting/shared-lanes/lane-check-from-positions.test.ts` checks the input lane of the row from the

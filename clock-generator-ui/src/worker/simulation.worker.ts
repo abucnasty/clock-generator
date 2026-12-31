@@ -1,6 +1,5 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
-import { verifyComparison, type KeplerOpen } from './keplerSession';
-import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
+import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
 import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -574,7 +573,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
                 const copies = clock_generator.isFluidSetpoint(config) ? null : clock_generator.copiesLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
                 postResponse({ type: 'planned', runId, ...ticketOf(request), ...(admission && { admission }), context,
-                    ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: [...tasks, ...(copies ? [copies] : []), ...(can_cut ? [region] : [])], primarySignature: primary_signature,
+                    tasks: [...tasks, ...(copies ? [copies] : []), ...(can_cut ? [region] : [])], primarySignature: primary_signature,
                     assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
             }, pass);
             return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView(config.chests)),
@@ -695,32 +694,8 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
     }
 }
 
-// A comparison owns a fresh worker from its first message through termination.
-let comparison: KeplerOpen | undefined;
-let started = false;
-ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRequest>) => {
+ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const request = event.data;
-    if (!started && request.type === 'kepler-open') {
-        started = true;
-        comparison = request;
-        await handleInitialize(request.factorio_data, request.core);
-        return;
-    }
-    started = true;
-    if (comparison || request.type === 'kepler-open' || request.type === 'kepler-compare') {
-        if (!comparison || request.type !== 'kepler-compare') return;
-        ctx.onmessage = null;
-        try {
-            await gate.whenOpen();
-            ctx.postMessage(await verifyComparison(clock_generator, comparison, request, withCore));
-        } catch {
-            ctx.postMessage({ type: 'kepler-failed' });
-        } finally {
-            dropCoreJob();
-            comparison = undefined;
-        }
-        return;
-    }
     if (request.type === 'initialize') {
         await handleInitialize(request.factorioData, request.core);
         return;

@@ -3,9 +3,8 @@ import * as path from "path";
 import { describe, expect, it } from "vitest";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioBlueprintFile } from "../blueprints/blueprint";
-import { sample } from "../../tests/configs/kepler-chest";
+import { sample } from "../../tests/configs/circuit-two-chests";
 import { ChestType } from "../common/entity-types";
-import { proposeChest } from "../crafting/kepler/propose";
 import { findRepeatedUnits } from "./copies-validator";
 import { parseConfig } from "./loader";
 import { planRepeatedUnitConversion } from "./repeated-unit-conversion";
@@ -63,12 +62,6 @@ describe("a configuration file with a pasted blueprint", () => {
         build.chests[0].entity_number = entity_number;
         expect(await read(build)).toEqual(plain);
     });
-});
-
-it("the Kepler clock of a build is the same with a pasted blueprint", () => {
-    const build = sample();
-    expect(proposeChest({ ...numbered(build), pasted_build: { blueprint } })).toEqual(proposeChest(build));
-    expect(proposeChest(build).kind).toBe("proposal");
 });
 
 describe("repeated copies with entity numbers", () => {
