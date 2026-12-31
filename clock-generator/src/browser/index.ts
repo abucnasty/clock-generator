@@ -418,9 +418,3 @@ export type {
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/trial/priced-proof";
 export { clockHash } from "../crafting/clock/clock-identity";
-
-export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
-export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";
-export type { Versions as KeplerVersions, PlainExport as KeplerExport } from "../crafting/kepler/occurrence";
-export type { ComparisonCost as KeplerCost } from "../crafting/kepler/ledger";
-export { proposeChest } from "../crafting/kepler/propose";

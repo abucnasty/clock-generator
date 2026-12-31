@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { sample } from "../../../tests/configs/kepler-chest";
+import { sample } from "../../../tests/configs/circuit-two-chests";
+import type { Config } from "../../config";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { encodeBlueprintFile } from "../../blueprints/serde";
 import { CollectingLogger } from "../../common/logger";
@@ -7,9 +8,7 @@ import { readFileSync } from "node:fs";
 import { parseBundledData } from "../../data/bundled-data";
 import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../node";
 import { generateClockAlternatives } from "../alternatives/alternatives";
-import { assessKepler } from "../kepler/isolated";
-import { proposeChest } from "../kepler/propose";
-import { completeProof } from "../kepler/verify";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
 import { clockFromWindows } from "./unclocked-run";
 import { withRunMemo } from "./run-memo";
 import { canonicalKey } from "./canonical-key";
@@ -326,6 +325,17 @@ test("a forced digest collision cannot reuse another verification judgement", ()
     });
 });
 
+/** One clock of the sample with given windows: eight pickups of cables, each followed by one of circuits, in 480 ticks */
+function givenClock(config: Config, logger: CollectingLogger) {
+    const starts = [0, 56, 112, 168, 224, 280, 336, 392];
+    const windows = { "inserter:1": [{ start: 0, end: 7 }], "inserter:3": starts.map(start => ({ start, end: start + 3 })),
+        "inserter:4": starts.map(start => ({ start: start + 68, end: start + 71 })) };
+    const [clock] = runAlternativeOf({ id: "takt_batches", strategy: "takt_batches", label: "Given windows", description: "",
+        run: () => clockFromWindows(config, windows, 480, logger) }, config, logger)!.alternatives;
+    expect(clock.verdict).toBe("stable");
+    return clock;
+}
+
 test("ordinary and synthetic work match isolated sessions in both orders and after cancellation", () => {
     const previous = currentRunBackend();
     function capture(synthetic: boolean) {
@@ -336,14 +346,7 @@ test("ordinary and synthetic work match isolated sessions in both orders and aft
                 const logger = new CollectingLogger();
                 const ordinary = synthetic ? undefined : generateClockAlternatives(config, { logger });
                 const selected = ordinary?.selected_index ?? 0;
-                const clock = ordinary ? ordinary.alternatives[selected] : (() => {
-                    const proposal = proposeChest(config);
-                    if (proposal.kind !== "proposal") throw Error(proposal.reason);
-                    const found = assessKepler(config, logger, () =>
-                        clockFromWindows(config, proposal.windows, proposal.periodTicks, logger))!.alternatives[0];
-                    expect(completeProof(found, proposal, config)).toBe(true);
-                    return found;
-                })();
+                const clock = ordinary ? ordinary.alternatives[selected] : givenClock(config, logger);
                 const { answered, panics, proof_cache } = runBackendCounts()!;
                 expect(answered.seam).toBeGreaterThan(0);
                 const listings = (ordinary?.alternatives ?? [clock]).map(item => ({

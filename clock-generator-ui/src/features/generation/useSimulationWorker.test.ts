@@ -2,7 +2,7 @@
 import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, storage, taskRequests, workers, type WorkerTransport } from '@/test/simulationWorkerHarness';
 import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import { canonicalVerificationJson, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
@@ -214,8 +214,6 @@ describe('priced proof replies', () => {
     });
 
     it('publishes the sample, then merges only the selected ledger after Search deeper', async () => {
-        vi.stubEnv('VITE_KEPLER_COMPARE', '1');
-        onTestFinished(() => { vi.unstubAllEnvs(); });
         await startGeneration('deeper');
         const run_id = planSelection([target(), selectionClock('other', 20)]);
         expect(latest().is_running).toBe(false);
@@ -223,12 +221,10 @@ describe('priced proof replies', () => {
         expect(requests).toEqual([{ type: 'priced-proof', runId: run_id, identity: target().proofIdentity }]);
         const index = latest().selected_alternative_index;
         const before = latest().alternatives;
-        call(hook => hook.kepler!.compare());
         expect(statusOf(before[index]).proof?.status).toBe('sampled');
         workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: { ...target().proofIdentity, clock_sha256: 'other-hash' }, proof });
         expect(latest().alternatives).toBe(before);
         workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: target().proofIdentity, proof });
-        expect(latest().kepler?.status).toBe('pending');
         expect(latest().selected_alternative_index).toBe(index);
         expect(latest().alternatives[1]).toBe(before[1]);
         expect(latest().alternatives[index]).toEqual({ ...before[index], assessment: { ...before[index].assessment, ...proof } });
@@ -840,6 +836,23 @@ describe('a pick that is no longer in the list', () => {
         expect(latest().pick_gone).toBeNull();
         expect(latest().selected_alternative_index).toBe(1);
     });
+});
+
+it.each(['load', 'replace'] as const)('leaves out a kept result with a clock of the removed comparison (%s)', async mode => {
+    const store = createMemoryResultsStore('host');
+    vi.spyOn(storage, 'open').mockResolvedValue(store);
+    await startGeneration();
+    planSelection([selectionClock('recommended', 1)]);
+    const key = latest().generated_for!.key;
+    await store.touch(key, 1);
+    const kept = (await store.get(key))!;
+    vi.spyOn(store, 'get').mockResolvedValueOnce({ ...kept, alternatives: [...kept.alternatives, selectionClock('kepler_chest_v1', 2)] });
+    call(hook => hook.clearResults());
+    expect(await act(() => latest().restoreResultsFor(key, mode))).toBe(false);
+    expect(shownIds()).toEqual([]);
+    expect(latest().error).toBeNull();
+    expect(await act(() => latest().restoreResultsFor(key, mode))).toBe(true);
+    expect(shownIds()).toEqual(['recommended']);
 });
 
 describe('tasks alongside the primary alternative', () => {
@@ -2329,46 +2342,6 @@ describe('smaller Time Study slot placement', () => {
         const run_id2 = answerPlan([derived_task], { signature: 'primary-new', alternatives: [unqualifying_primary] });
         const next_gen_derived = allRequests('task').find(m => m.runId === run_id2 && m.taskId === 'derived')!;
         expect(next_gen_derived.smallerTimeStudyAllowance).toBeUndefined();
-    });
-});
-
-describe('Kepler publication', () => {
-    beforeEach(() => { vi.stubEnv('VITE_KEPLER_COMPARE', '1'); });
-    afterEach(() => vi.unstubAllEnvs());
-
-    it('offers only the final qualified result after tightening and withdraws on deeper search', async () => {
-        await startGeneration();
-        const clock = selectionClock('winner', 10);
-        const run_id = planSelection([{ ...clock, tightenInput: { id: clock.id, period: 72, wake_ups: 10,
-            as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> }]);
-        expect(latest().kepler).toBeNull();
-        const owner = workers.find(w => w.requests('tighten-selected').length)!;
-        finishTightening(owner, run_id, { signature: 'after', alternatives: [selectionClock(clock.id, 4)] });
-        expect(latest().kepler?.ordinary.wakesPerMinute).toBe(4);
-        call(hook => hook.kepler!.compare());
-        expect(latest().kepler?.status).toBe('pending');
-        expect(workers.flatMap(w => w.messages).some(m => String(m.type) === 'kepler-compare')).toBe(false);
-        generate(config, true);
-        expect(latest().kepler).toBeNull();
-    });
-
-    it('withdraws a completed result on initialize', async () => {
-        await startGeneration();
-        planSelection([selectionClock('winner', 4)]);
-        expect(latest().kepler).not.toBeNull();
-        call(hook => { void hook.initialize(); });
-        expect(latest().kepler).toBeNull();
-    });
-
-    it('requires opt-in and qualification', async () => {
-        vi.stubEnv('VITE_KEPLER_COMPARE', '0');
-        await startGeneration();
-        planSelection([selectionClock('winner', 1)]);
-        expect(latest().kepler).toBeNull();
-        vi.stubEnv('VITE_KEPLER_COMPARE', '1');
-        generate();
-        planSelection([{ ...selectionClock('miss', 1), qualification: { qualifies: false, labels: [] } }]);
-        expect(latest().kepler).toBeNull();
     });
 });
 
