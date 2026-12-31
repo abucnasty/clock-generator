@@ -110,8 +110,24 @@ export function ruleCopySourcesOf(all_entities: readonly EditorEntity[], exclude
     return sources;
 }
 
-/** Stated filter list for comparison across inserters, keeping `undefined` (unset) distinct from `[]` (no filter). */
-export const statedFiltersOf = (entity: InserterEntity): readonly ItemRef[] | undefined => entity.stated.filters;
+/**
+ * Compares inserter filter lists by item, quality, and multiplicity independent of slot order,
+ * keeping `undefined` (unset) distinct from `[]` (explicitly empty) and retaining the first list's display order.
+ */
+export function sharedFilters(
+    entities: readonly InserterEntity[],
+): { kind: 'same'; value: readonly ItemRef[] | undefined } | { kind: 'mixed' } {
+    const keyOf = (items: readonly ItemRef[] | undefined): string => {
+        if (items === undefined) return 'undefined';
+        return JSON.stringify(items.map(item => `${item.name}\0${item.quality}`).sort());
+    };
+    const first = entities[0].stated.filters;
+    const first_key = keyOf(first);
+    for (let index = 1; index < entities.length; index++) {
+        if (keyOf(entities[index].stated.filters) !== first_key) return { kind: 'mixed' };
+    }
+    return { kind: 'same', value: first };
+}
 
 /** True when an inserter explicitly states no filters (`[]`), distinct from unset (`undefined`). */
 export const isStatedNoFilters = (entity: InserterEntity): boolean =>

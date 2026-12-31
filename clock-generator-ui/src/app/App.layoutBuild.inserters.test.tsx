@@ -1306,3 +1306,87 @@ it('handles many inserters with non-counting rows, a full inserter, and unanswer
         { index: 4, name: 'steel-plate', quality: 'normal', comparator: '=' },
     ]);
 });
+
+it('keeps editing by item when two inserters hold the same counting filters in different slot orders', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    apply(placeEntities([
+        at('infinity-chest', 0.5, 0.5),
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }),
+        at('steel-chest', 0.5, 2.5),
+        at('infinity-chest', 4.5, 0.5),
+        at('stack-inserter', 4.5, 1.5, { direction: 0 }),
+        at('steel-chest', 4.5, 2.5),
+    ]));
+    apply(setValues([1, 4], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    // Entity 2 has iron-plate at index 1; entity 5 has iron-plate at index 4
+    apply(setValues([2], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }],
+    }));
+    apply(setValues([5], {
+        use_filters: true,
+        filters: [{ index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' }],
+    }));
+
+    const now = await openBuild(build);
+    await act(async () => { now().select([2, 5]); });
+
+    // Add copper-plate -> lands at index 2 on entity 2 and index 1 on entity 5 (different index orders!)
+    await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+    await pickFilterItem('copper plate', /^Copper plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'copper-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // Panel still treats them as the same counting filters (NOT "Different values") and shows both slots
+    expect(inSettings().queryByText(/Different values/)).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Filter 1: Iron plate' })).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Filter 2: Copper plate' })).toBeTruthy();
+
+    // Replacing copper-plate with steel-plate keeps iron-plate at index 1 on entity 2 and index 4 on entity 5
+    await click(inSettings().getByRole('button', { name: 'Filter 2: Copper plate' }));
+    await pickFilterItem('steel plate', /^Steel plate$/i);
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // Removing steel-plate leaves iron-plate at index 1 on entity 2 and index 4 on entity 5
+    await click(inSettings().getByRole('button', { name: 'Filter 2: Steel plate' }));
+    const picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(picker).getByRole('button', { name: 'Clear slot' }));
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+    ]);
+
+    // One Undo restores steel-plate at index 2 on entity 2 and index 1 on entity 5
+    await act(async () => { now().undo(); });
+    expect(recordIn(savedBuild(), 2).filters).toEqual([
+        { index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 2, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+    expect(recordIn(savedBuild(), 5).filters).toEqual([
+        { index: 4, name: 'iron-plate', quality: 'normal', comparator: '=' },
+        { index: 1, name: 'steel-plate', quality: 'normal', comparator: '=' },
+    ]);
+});

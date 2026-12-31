@@ -44,8 +44,8 @@ import {
     isStatedNoFilters,
     parseHandSizeText,
     ruleCopySourcesOf,
+    sharedFilters,
     sharedValue,
-    statedFiltersOf,
     unusedInserterFieldsOf,
     type FrontEndSupply,
     type InserterEntity,
@@ -116,7 +116,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
         && (filter_rows_by_number.get(entity.entity_number)?.ignored.length ?? 0) > 0,
     ).length;
 
-    const shared_filters = sharedValue(entities, statedFiltersOf);
+    const shared_filters = sharedFilters(entities);
     const shared_mode = sharedValue(entities, activeFilterModeOf);
     const any_explicit = entities.some(entity => (entity.stated.filters?.length ?? 0) > 0);
     const all_explicit = entities.every(entity => (entity.stated.filters?.length ?? 0) > 0);

@@ -491,10 +491,14 @@ describe('many inserters filter row edits', () => {
         expect(recordOf(changed, 11).filters).toEqual([{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }]);
         expect(recordOf(changed, 11).circuit_set).toEqual({ filters: [PLASTIC] });
 
-        // Remove the only counting row from full Inserter 3 -> 5 ignored? No, 4 ignored. Replace with 2 items -> refuses!
-        const four_ignored = apply(before, editInserterFilterRows([TARGETS[2]], new Map(), { kind: 'remove_item', item: itemRef('iron-plate'), occurrence: 0 }));
-        expect(inserterFilterRowsOf(four_ignored, 8).ignored).toHaveLength(4);
-        const refused = editInserterFilterRows([TARGETS[0], TARGETS[2]], new Map(), { kind: 'replace_counted', items: [STEEL, PLASTIC] })(four_ignored, edit_data);
+        // Five non-counting rows on Inserter 3: replacing counting filters with a single item is refused naming Inserter 3
+        const five_ignored = apply(before, editInserterFilterRows([TARGETS[2]], new Map(), { kind: 'replace', place: 0, item: STEEL }));
+        const full_ignored = structuredClone(five_ignored) as unknown as { entities: Record<string, unknown>[] };
+        const rec8 = full_ignored.entities.find(entity => entity.entity_number === 8)!;
+        (rec8.filters as Record<string, unknown>[])[0] = { index: 1, name: 'iron-plate', quality: 'rare', comparator: '>=' };
+        const five_ignored_build = full_ignored as unknown as LayoutBuild;
+        expect(inserterFilterRowsOf(five_ignored_build, 8).ignored).toHaveLength(5);
+        const refused = editInserterFilterRows([TARGETS[0], TARGETS[2]], new Map(), { kind: 'replace_counted', items: [STEEL] })(five_ignored_build, edit_data);
         expect(refused.kind).toBe('refused');
         if (refused.kind === 'refused') {
             expect(refused.reason).toContain('Inserter 3');

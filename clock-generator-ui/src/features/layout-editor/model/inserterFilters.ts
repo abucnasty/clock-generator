@@ -252,27 +252,37 @@ export function editInserterFilterRows(
 ): LayoutEdit {
     return (build, data, placed) => {
         const full_targets: InserterFilterTarget[] = [];
-        const ordinary_edits: LayoutEdit[] = [];
-        const circuit_edits: LayoutEdit[] = [];
+        const ordinary_groups = new Map<string, { numbers: number[]; values: EntityValues }>();
+        const circuit_groups = new Map<string, { numbers: number[]; filters: ItemRef[] }>();
 
         for (const target of targets) {
             const record = recordOf(build, target.entity_number);
             if (record === undefined) {
-                ordinary_edits.push(setValues([target.entity_number], {}));
+                const key = '{}';
+                const group = ordinary_groups.get(key) ?? { numbers: [], values: {} };
+                group.numbers.push(target.entity_number);
+                ordinary_groups.set(key, group);
                 continue;
             }
             if (circuit_filters.has(target.entity_number)) {
                 const current = Array.isArray(record.circuit_set?.filters)
                     ? record.circuit_set.filters
                     : inserterFilterRowsOf(build, target.entity_number).counted.map(row => row.item);
-                circuit_edits.push(setEntityAdditions([target.entity_number], { filters: applyCircuitItems(current, op) }));
+                const next = applyCircuitItems(current, op);
+                const key = JSON.stringify(next);
+                const group = circuit_groups.get(key) ?? { numbers: [], filters: next };
+                group.numbers.push(target.entity_number);
+                circuit_groups.set(key, group);
                 continue;
             }
             const outcome = applyOrdinary(record, op);
             if ('full' in outcome) {
                 full_targets.push(target);
             } else if (!('noop' in outcome)) {
-                ordinary_edits.push(setValues([target.entity_number], outcome.values));
+                const key = JSON.stringify(outcome.values, (_, value: unknown) => value === undefined ? null : value);
+                const group = ordinary_groups.get(key) ?? { numbers: [], values: outcome.values };
+                group.numbers.push(target.entity_number);
+                ordinary_groups.set(key, group);
             }
         }
 
@@ -285,7 +295,10 @@ export function editInserterFilterRows(
             };
         }
 
-        const edits = [...ordinary_edits, ...circuit_edits];
+        const edits: LayoutEdit[] = [
+            ...[...ordinary_groups.values()].map(({ numbers, values }) => setValues(numbers, values)),
+            ...[...circuit_groups.values()].map(({ numbers, filters }) => setEntityAdditions(numbers, { filters })),
+        ];
         if (edits.length === 0) return { kind: 'edited', build, placed: [], belt_notices: [] };
         return (edits.length === 1 ? edits[0] : editInOneStep(edits))(build, data, placed);
     };

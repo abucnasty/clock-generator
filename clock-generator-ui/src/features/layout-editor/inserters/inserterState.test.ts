@@ -18,8 +18,8 @@ import {
     parseHandSizeText,
     ruleCopySourcesOf,
     selectionInserterSummary,
+    sharedFilters,
     sharedValue,
-    statedFiltersOf,
     unusedInserterFieldsOf,
     type InserterEntity,
 } from './inserterState';
@@ -110,10 +110,15 @@ describe('inserterState', () => {
         expect(isStatedNoFilters(unset)).toBe(false);
         expect(isStatedNoFilters(empty)).toBe(true);
         expect(isStatedNoFilters(explicit)).toBe(false);
-        expect(sharedValue([unset, inserter(4)], statedFiltersOf)).toEqual({ kind: 'same', value: undefined });
-        expect(sharedValue([empty, inserter(5, { stated: { filters: [] } })], statedFiltersOf)).toEqual({ kind: 'same', value: [] });
-        expect(sharedValue([unset, empty], statedFiltersOf)).toEqual({ kind: 'mixed' });
-        expect(sharedValue([empty, explicit], statedFiltersOf)).toEqual({ kind: 'mixed' });
+        expect(sharedFilters([unset, inserter(4)])).toEqual({ kind: 'same', value: undefined });
+        expect(sharedFilters([empty, inserter(5, { stated: { filters: [] } })])).toEqual({ kind: 'same', value: [] });
+        expect(sharedFilters([unset, empty])).toEqual({ kind: 'mixed' });
+        expect(sharedFilters([empty, explicit])).toEqual({ kind: 'mixed' });
+        const iron_copper = inserter(6, { stated: { filters: [itemRef('iron-plate'), itemRef('copper-plate')] } });
+        const copper_iron = inserter(7, { stated: { filters: [itemRef('copper-plate'), itemRef('iron-plate')] } });
+        const dup_iron = inserter(8, { stated: { filters: [itemRef('iron-plate'), itemRef('iron-plate'), itemRef('copper-plate')] } });
+        expect(sharedFilters([iron_copper, copper_iron])).toEqual({ kind: 'same', value: [itemRef('iron-plate'), itemRef('copper-plate')] });
+        expect(sharedFilters([iron_copper, dup_iron])).toEqual({ kind: 'mixed' });
     });
 
     it('calculates researched hand sizes when no row is available and returns null for burner inserter', () => {
