@@ -50,7 +50,7 @@ function checkRecords(from, to) {
 }
 
 // A paste and a saved build take one way to their rows, src/resolve/. It knows neither what reads a saved build nor the entry of
-// the import, and of the import only that entry asks it, so no step can call back into it. docs/maintainer/entity-records.md has the way.
+// the import, and of the import only that entry asks it, so no step can call back into it. docs/maintainer/resolved-build.md has the way.
 function checkResolve(from, to) {
     const above = /^src\/resolve\//.test(from) && /^src\/(?:layout-build|stored-build|browser|light)\/|^src\/import\/index\.ts$/.test(to);
     const below = /^src\/import\/(?!index\.ts$)/.test(from) && /^src\/resolve\//.test(to);

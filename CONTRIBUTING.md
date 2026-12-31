@@ -212,7 +212,8 @@ how to rank them. Keep ranking and scheduling inside Search.
 The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and installs the host.
 Keep it out of browser, light, worker and coordinator graphs. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
-dependencies for cycles. The page's types lint (`npm run lint:types`) checks resolved engine imports, including types.
+dependencies for cycles. [The resolved build](docs/maintainer/resolved-build.md) says who may import the steps that
+make rows from a blueprint or a saved build. The page's types lint (`npm run lint:types`) checks resolved engine imports, including types.
 
 A new file of `src/crafting/` goes into the folder of the part of the engine that it belongs to, and a test goes into the
 folder of the code that it checks. The build fails when a file lies directly in `src/crafting/`:
