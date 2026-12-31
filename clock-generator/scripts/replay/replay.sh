@@ -15,10 +15,10 @@
 #                     <replay>/check-<HEAD>[-dirty] and compares; exits 1 when a job differs or is missing
 #   replay.sh compare <base-results> <results>
 #   replay.sh explain <job-key> <run> <period> <worktree-base> <worktree-now> [--base DIR]
-#                     the per-tick dump of one period of one run (asbuilt, plan, speed or losses) on both worktrees,
+#                     the per-tick dump of one period of one run (asbuilt, plan, fuel, speed or losses) on both worktrees,
 #                     and the first tick and signal at which they differ
 #
-# A job runs in a process of its own (node replay.js), N at a time (default: nproc - 1), so that none meets what an
+# A job runs in a process of its own (node replay.js), N at a time (default: all cores but one), so that none meets what an
 # earlier job left in the engine's memory; its heap may grow to REPLAY_HEAP_MB (default 6144: the as-built run of the former sample
 # processing units with a belt export, 4 periods of 116,160 ticks recorded, peaks near 3.6 GB RSS). Results are resumable: a job whose result exists is not run again (delete the
 # folder to start over). Each run also records its milliseconds, ticks per second and scavenges (V8's GC profiler); the
@@ -58,14 +58,15 @@ replay_all() {
   local count; count=$(echo -n "$list" | grep -c . || true)
   say "replaying $count jobs into $out with $N processes"
   local started=$SECONDS
+  # the key is an argument of its own: macOS's xargs puts nothing into an argument longer than 255 bytes
   echo -n "$list" | grep . | xargs -P "$N" -I{} sh -c \
-    'node --max-old-space-size=$5 "$0" --engine "$1" --input "$2/{}.json" --output "$3/{}.json" $4 2> "$3/.{}.err" && rm -f "$3/.{}.err" || echo "replay.sh: {} failed (see $3/.{}.err)" >&2' \
-    "$HERE/replay.js" "$E" "$inputs" "$out" "$extra" "${REPLAY_HEAP_MB:-6144}"
+    'node --max-old-space-size=$5 "$0" --engine "$1" --input "$2/$6.json" --output "$3/$6.json" $4 2> "$3/.$6.err" && rm -f "$3/.$6.err" || echo "replay.sh: $6 failed (see $3/.$6.err)" >&2' \
+    "$HERE/replay.js" "$E" "$inputs" "$out" "$extra" "${REPLAY_HEAP_MB:-6144}" {}
   say "replayed in $((SECONDS - started)) s"
 }
 
 cmd=${1:-}; shift || true
-N=$(( $(nproc) > 1 ? $(nproc) - 1 : 1 )); LOSSES=""; OUT=""; BASE=""; ONLY=""; NOBUILD=0
+CORES=$(getconf _NPROCESSORS_ONLN); N=$(( CORES > 1 ? CORES - 1 : 1 )); LOSSES=""; OUT=""; BASE=""; ONLY=""; NOBUILD=0
 POS=()
 while [ $# -gt 0 ]; do
   case "$1" in
