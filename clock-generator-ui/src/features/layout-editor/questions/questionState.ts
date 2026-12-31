@@ -287,7 +287,7 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         const text = IMPORT_CAUSE_WORDS.paste(said, itemLabel);
         const name = pasteCauseName(said);
         addProblem({
-            key: `paste:${cause.code}:${cause.entity_number}`, text, severity: 'error', blocks: true,
+            key: `paste:${cause.code}:${cause.entity_number}${'index' in cause ? `:${cause.index}` : ''}`, text, severity: 'error', blocks: true,
             target: entity ? { kind: 'layout-entity', entity_number: cause.entity_number } : null,
             entity_number: entity ? cause.entity_number : null,
             mentions: entity ? [{ name, entity: { entity_number: cause.entity_number } }] : [],

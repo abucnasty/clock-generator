@@ -40,6 +40,29 @@ it('puts the items that stand for a circuit in the place of the own ones, and ke
     expect(filtersOf(stone, [])).toBeUndefined();
 });
 
+it('shows only counting blueprint inserter filters in index order, matching the engine rule', () => {
+    const build = withRecord(withModules(), 2, {
+        use_filters: true,
+        filter_mode: 'whitelist',
+        filters: [
+            { index: 5, name: 'copper-plate', quality: 'normal', comparator: '=' },
+            { index: 2, name: 'iron-plate', quality: 'rare', comparator: '>=' },
+            { index: 3, name: 'coal', quality: 'quality-unknown', comparator: '=' },
+            { index: 4, comparator: '=' },
+            { index: 1, name: 'iron-gear-wheel', quality: 'uncommon', comparator: '=' },
+        ],
+    });
+    expect(entitySceneInputOf({ build, read: null }).details.get(2)?.filters).toEqual({
+        items: [itemRef('iron-gear-wheel', 'uncommon'), itemRef('copper-plate')],
+    });
+    const only_ignored = withRecord(withModules(), 2, {
+        use_filters: true,
+        filter_mode: 'blacklist',
+        filters: [{ index: 1, name: 'iron-plate', quality: 'rare', comparator: '>=' }],
+    });
+    expect(entitySceneInputOf({ build: only_ignored, read: null }).details.get(2)?.filters).toBeUndefined();
+});
+
 it('adds the numbers, the speeds, the hands, the reach of a beacon and what is on each lane from the read', () => {
     const build = withModules();
     const read = readOf(build);
