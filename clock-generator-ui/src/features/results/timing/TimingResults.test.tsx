@@ -426,6 +426,27 @@ it('keeps the same number of page elements on a clock card and its larger previe
     expect(elementCount(2000)).toEqual(elementCount(2));
 });
 
+it('draws dense card rows on whole device pixels at full height and 1x resolution', () => {
+    const original_dpr = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    try {
+        const dense_windows = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`inserter:${i + 1}`, [{ start: 0, end: 119 }]]));
+        const clock = clockOf({ clockWindows: dense_windows });
+        show(page([clock]));
+        const card = document.querySelector(`[data-rail-clock="${clock.id}"]`)!;
+        const card_canvas = card.querySelector('canvas')!;
+        const rects = barRects(card_canvas);
+        expect(rects).toHaveLength(14);
+        for (const rect of rects) {
+            expect(Number.isInteger(rect.y)).toBe(true);
+            expect(Number.isInteger(rect.h)).toBe(true);
+            expect(rect.h).toBeGreaterThanOrEqual(1);
+        }
+    } finally {
+        Object.defineProperty(window, 'devicePixelRatio', { value: original_dpr, configurable: true });
+    }
+});
+
 it('scales the minimum visible width with a responsive card width and keeps the fixed preview at 1.5', () => {
     const original_dpr = window.devicePixelRatio;
     const resize_callbacks = new Map<Element, ResizeObserverCallback>();

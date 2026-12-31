@@ -63,6 +63,20 @@ function useDevicePixelRatio(): number {
     return dpr;
 }
 
+function rowBandOf(row_index: number, row_count: number, height: number, scale: number): { y: number; height: number } {
+    const count = Math.max(1, row_count);
+    const height_px = Math.max(1, Math.round(height * scale));
+    const slot_top = Math.round(row_index * height_px / count);
+    const slot_end = Math.round((row_index + 1) * height_px / count);
+    const top_px = Math.min(height_px - 1, slot_top);
+    const slot_px = Math.max(1, Math.min(height_px, slot_end) - top_px);
+    const gap_css = row_count > 12 ? 0.35 : 0.9;
+    // Only leave a vertical gap when it is close to a whole device pixel so dense bands stay opaque.
+    const gap_px = Math.min(slot_px - 1, Math.floor(gap_css * scale + 0.25));
+    const band_px = Math.max(1, slot_px - gap_px);
+    return { y: top_px / scale, height: band_px / scale };
+}
+
 function makeHatchPattern(ctx: CanvasRenderingContext2D, track: string, scale: number): CanvasPattern | null {
     if (typeof document === 'undefined') return null;
     const tile = document.createElement('canvas');
@@ -144,7 +158,6 @@ const Preview = memo(function Preview({
         const domain = { start: 0, end: Math.ceil(period) };
         const rows = tiledRows(rowsOf('windows', config, alternative, styles, null, itemLabel, known), period, domain);
         const pitch = height / Math.max(1, rows.length);
-        const band = Math.max(0.7, pitch - (rows.length > 12 ? 0.35 : 0.9));
         const muted = labels ? resolveTimingColor('var(--studio-muted)', canvas, tokens) : '';
         const resolved = new Map<string, string>();
         let hatch: CanvasPattern | null = null;
@@ -157,10 +170,10 @@ const Preview = memo(function Preview({
 
         for (let r = 0; r < rows.length; r++) {
             const row = rows[r];
-            const y = r * pitch;
+            const band = rowBandOf(r, rows.length, height, scale);
             if (labels) {
                 ctx.fillStyle = muted;
-                ctx.fillText(String(row.number), 3, y + pitch * 0.78);
+                ctx.fillText(String(row.number), 3, r * pitch + pitch * 0.78);
             }
             const marks = marksOf({
                 bars: row.bars,
@@ -178,12 +191,12 @@ const Preview = memo(function Preview({
                     resolved.set(mark.paint, fill);
                 }
                 ctx.fillStyle = fill;
-                ctx.fillRect(left + mark.x, y, mark.width, band);
+                ctx.fillRect(left + mark.x, band.y, mark.width, band.height);
                 if (row.note === 'Always on') {
                     hatch ??= makeHatchPattern(ctx, track, scale);
                     if (hatch) {
                         ctx.fillStyle = hatch;
-                        ctx.fillRect(left + mark.x, y, mark.width, band);
+                        ctx.fillRect(left + mark.x, band.y, mark.width, band.height);
                     }
                 }
             }
