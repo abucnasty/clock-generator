@@ -325,7 +325,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let belt = &belts[bi].1;
             let shared = shared_lanes.len();
             producer_lanes[bi] = Some((lane, end, shared));
-            shared_lanes.push(crate::shared_lane::SharedLane::empty_from_producer(speed_units(belt), belt.lanes[lane].stack, end));
+            shared_lanes.push(crate::shared_lane::SharedLane::empty_from_producer(speed_units(belt), belt.lanes[lane].stack.items(), end));
         }
     }
     let mut parts: Vec<Vec<LaneParts>> = belts
@@ -391,11 +391,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     (Stock::Fed { stacks: vec![], speed, length, dead_end, tick: 0, seeded_at: 0, last_take_tick: f64::NEG_INFINITY }, 0)
                 } else if dead_end {
                     let n = (length / 64.0).ceil() as usize + 1;
-                    let stock = (0..n).map(|i| (i as f64 * 64.0, lane.stack)).collect();
-                    (Stock::Backpressure { stock, speed, length, stack_size: lane.stack, head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY }, n)
+                    let stock = (0..n).map(|i| (i as f64 * 64.0, lane.stack.items())).collect();
+                    (Stock::Backpressure { stock, speed, length, stack_size: lane.stack.items(), head_offset: 0.0, tick: 0, last_take_tick: f64::NEG_INFINITY }, n)
                 } else {
                     let cap = (length / 64.0).ceil() as usize + 2;
-                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack, phase: src.moving_start(li), last_take_tick: f64::NEG_INFINITY }, cap)
+                    (Stock::Moving { remaining: vec![], speed, length, stack_size: lane.stack.items(), phase: src.moving_start(li), last_take_tick: f64::NEG_INFINITY }, cap)
                 };
                 parts[bi][li].pickups.push((k, stock, cap));
             }
@@ -425,8 +425,8 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             let it = lane.item.as_ref().map(item);
             if let Some(it) = it {
                 match inventory.records.iter_mut().find(|(i, _)| *i == it) {
-                    Some(r) => r.1 += lane.stack * 4.0,
-                    None => inventory.records.push((it, lane.stack * 4.0)),
+                    Some(r) => r.1 += lane.stack.items() * 4.0,
+                    None => inventory.records.push((it, lane.stack.items() * 4.0)),
                 }
             }
             let shared = traffics.len();
@@ -463,7 +463,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             lane_indices.push(lanes.len());
             lanes.push(Lane {
                 item: it,
-                stack_size: lane.stack,
+                stack_size: lane.stack.items(),
                 shared,
                 motion: Motion { tracked: tracked[bi][li], speed: speed_units(b), gap: 0.0, moving: false, at: 0 },
             });
@@ -801,7 +801,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                             && a.hands.iter().all(|&hand| hand == 16.0)
                             && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| !silo.input_items.contains(item))).count() == 1
                             && b.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| a.items.contains(item)))
-                                .all(|lane| lane.stack == 4.0 && lane.judged_end == Some(true));
+                                .all(|lane| lane.stack.items() == 4.0 && lane.judged_end == Some(true));
                         if !recorded {
                             return Err(format!("{}: This belt pickup into rocket cargo is not supported.", a.id));
                         }

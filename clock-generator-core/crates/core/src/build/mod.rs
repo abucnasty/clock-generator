@@ -13,6 +13,7 @@ pub use controls::WindowCycle;
 pub(crate) use world::world_on_period;
 
 use crate::contracts::config::{BeltConfig, ChestConfig, Config, DrillConfig, DropSpot, EnableControl, End, InserterConfig, LaneConfig, MachineConfig, SplitterFeed};
+use crate::contracts::stated_lane::{end_giver, BeltStackSize, StatedEnd};
 use crate::fraction::Fraction;
 use crate::game_data::{mined_item, recipe_items, recipe_of, FactorioGameData, Recipe};
 use crate::contracts::config::ChestFilters;
@@ -475,7 +476,7 @@ fn chest_of(data: &FactorioGameData, c: &ChestConfig) -> Res<Chest> {
 /// its end, which `ends_of_roles` sets)
 struct BeltLaneOf {
     item: Option<ItemRef>,
-    stack: f64,
+    stack: BeltStackSize,
     dead_end: Option<bool>,
     /// The end a pickup is judged by (`judged_lane_ends`), which no rebuild with other lane ends changes
     judged_end: Option<bool>,
@@ -489,14 +490,11 @@ struct BeltLaneOf {
 /// pickup-capture.ts): the stated one; without one an infinite end for a lane with a consumption, the end of the other
 /// lane for an empty lane beside a lane with an item, else a dead end
 pub(crate) fn judged_lane_ends(lanes: &[LaneConfig]) -> Vec<Option<bool>> {
-    let own = |l: &LaneConfig| match &l.lane_end {
-        Some(end) if end.kind == "unknown" => None,
-        Some(end) => Some(end.kind == "dead_end"),
-        None => Some(l.consumption_per_second.is_none()),
-    };
-    lanes.iter().enumerate().map(|(k, l)| {
-        let inherits = l.ingredient.is_none() && l.lane_end.is_none() && l.consumption_per_second.is_none();
-        own(lanes.get(k ^ 1).filter(|other| inherits && other.ingredient.is_some()).unwrap_or(l))
+    (0..lanes.len()).map(|k| match lanes[end_giver(lanes, k)].stated_end() {
+        Ok(StatedEnd::NotStated | StatedEnd::DeadEnd) => Some(true),
+        Ok(StatedEnd::Unknown) => None,
+        // a word that is no end is refused where the belt is built (`belt_of`)
+        Ok(StatedEnd::Infinite | StatedEnd::SecondarySetpoint) | Err(_) => Some(false),
     }).collect()
 }
 
@@ -523,14 +521,11 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
     if b.lanes.len() != 2 {
         return Err(format!("{id}: {} lanes", b.lanes.len()));
     }
+    let mut stacks = Vec::with_capacity(b.lanes.len());
     for l in &b.lanes {
-        if ![1.0, 2.0, 3.0, 4.0].contains(&l.stack_size) {
-            return Err(format!("Invalid stack size: {}", l.stack_size));
-        }
+        stacks.push(l.belt_stack_size()?);
         // Shared-lane runs apply the stated entry rate in copies::lane_args.
-        if l.supply_rate.as_ref().is_some_and(|rate| !rate.as_f64().is_some_and(|n| n.is_finite() && n > 0.0)) {
-            return Err(format!("{id}: a lane's supply_rate must be a positive number"));
-        }
+        l.supply_rate().map_err(|why| format!("{id}: {why}"))?;
         // LaneSharing (schema.ts 603): read only above the run (which lanes the check lays out as a copies run's rows,
         // shared-lane-lanes.ts 79); a copies run's rows come in its request. Nothing on the run's path reads it.
         if l.sharing.as_ref().is_some_and(|s| s.scalar() != "shared" && s.scalar() != "per_copy") {
@@ -543,29 +538,21 @@ fn belt_of(b: &BeltConfig, switch_stated: bool) -> Res<Belt> {
             return Err(format!("{id}: a lane's supply_tiles that is no positive number"));
         }
     }
-    // consumes (lane-facts.ts): an export lane that states no end has an infinite end, whatever its role or the switch
-    let consumes = |l: &LaneConfig| l.consumption_per_second.is_some();
-    // laneFactsOf: a stated end as it is; a lane with no item and no end has the other lane's end where the config does
-    // not state the switch; any other lane without an end has the end its role gives (None until `ends_of_roles`)
-    let stated: Vec<Option<bool>> = b.lanes.iter().map(|l| l.lane_end.as_ref().map(|e| e.kind == "dead_end").or(consumes(l).then_some(false))).collect();
-    for l in b.lanes.iter().filter_map(|l| l.lane_end.as_ref()) {
-        if !["dead_end", "infinite", "unknown"].contains(&l.kind.as_str()) {
-            return Err(format!("{id}: a lane end {}", l.kind));
-        }
-    }
+    let ends = b.lanes.iter().map(|l| l.stated_end().map_err(|word| format!("{id}: a lane end {word}"))).collect::<Res<Vec<_>>>()?;
     let judged = judged_lane_ends(&b.lanes);
     let lanes = b
         .lanes
         .iter()
         .enumerate()
         .map(|(k, l)| {
-            let other = b.lanes.get(1 - k);
-            let dead_end = if l.ingredient.is_none() && l.lane_end.is_none() && !consumes(l) && !switch_stated && other.is_some_and(|o| o.ingredient.is_some()) {
-                stated[1 - k]
-            } else {
-                stated[k]
+            // laneFactsOf: a stated end as it is; a lane with no item and no end has the other lane's end where the config does
+            // not state the switch; any other lane without an end has the end its role gives (None until `ends_of_roles`)
+            let dead_end = match ends[if switch_stated { k } else { end_giver(&b.lanes, k) }] {
+                StatedEnd::NotStated => None,
+                StatedEnd::DeadEnd => Some(true),
+                StatedEnd::Infinite | StatedEnd::Unknown | StatedEnd::SecondarySetpoint => Some(false),
             };
-            BeltLaneOf { item: l.ingredient.clone(), stack: l.stack_size, dead_end, judged_end: judged[k], stated_unknown: l.lane_end.as_ref().is_some_and(|e| e.kind == "unknown"), consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
+            BeltLaneOf { item: l.ingredient.clone(), stack: stacks[k], dead_end, judged_end: judged[k], stated_unknown: ends[k] == StatedEnd::Unknown, consumption: l.consumption_per_second.as_ref().and_then(Value::as_f64) }
         })
         .collect();
     Ok(Belt { id, speed, lanes })
@@ -924,7 +911,7 @@ fn inserter_of(data: &FactorioGameData, index: usize, c: &InserterConfig, machin
                 // without a drop spot the lane that carries the item comes first
                 let own = lanes.iter().find(|l| c.sink.drop.is_none() && l.item.as_ref() == Some(item));
                 let lane = own.unwrap_or_else(|| drop_lane_of(lanes, c.sink.drop, &items));
-                let put = libm::fminimum(lane.stack, max_belt_stack);
+                let put = libm::fminimum(lane.stack.items(), max_belt_stack);
                 if capacity < put {
                     capacity
                 } else {
@@ -1552,7 +1539,7 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
             belt_speed: b.speed,
             layout: &src.layout,
             near_lane: src.near_lane,
-            lanes: b.lanes.iter().zip(&src.lane_ended).map(|(l, ended)| (l.item.as_ref().filter(|_| !ended), l.stack, l.judged_end)).collect(),
+            lanes: b.lanes.iter().zip(&src.lane_ended).map(|(l, ended)| (l.item.as_ref().filter(|_| !ended), l.stack.items(), l.judged_end)).collect(),
             unknown: b.lanes.iter().map(|l| l.stated_unknown).collect(),
             physical_lines: src.physical_lines.as_deref(),
             items: a.items.iter().zip(a.hands.iter().copied()).collect(),
@@ -1630,7 +1617,7 @@ impl Build {
             Some(k) => a.hands[k],
             None => a.hands.iter().fold(a.stack_size, |m, &h| libm::fminimum(m, h)),
         };
-        crate::plan::belt_drop_ticks(belt.speed, libm::fminimum(lane.stack, a.max_belt_stack), hand)
+        crate::plan::belt_drop_ticks(belt.speed, libm::fminimum(lane.stack.items(), a.max_belt_stack), hand)
     }
 
     /// The facts the plan reads (planning/plan.rs), in the config's orders: the entity registry's and the planner graph's
@@ -1720,7 +1707,7 @@ impl Build {
                 })
                 .collect(),
             belt_lanes: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.dead_end)).collect())).collect(),
-            belt_lane_stacks: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.stack)).collect())).collect(),
+            belt_lane_stacks: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.stack.items())).collect())).collect(),
             belt_lane_exports: self.belts.iter().map(|(_, b)| (b.id.clone(), b.lanes.iter().map(|l| (l.item.clone(), l.consumption)).collect())).collect(),
             drills: self
                 .drills
@@ -1733,6 +1720,8 @@ impl Build {
 
 #[cfg(test)]
 mod import_values_tests;
+#[cfg(test)]
+mod lane_texts_tests;
 #[cfg(test)]
 mod moving_start_tests;
 #[cfg(test)]

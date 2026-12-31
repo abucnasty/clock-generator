@@ -1,5 +1,6 @@
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
+import { endGiverOf, statedEndOf } from "../../config/stated-lane";
 import { fraction } from "../../data-types/fraction";
 import { beltSpeedOf, laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
 import { LaneRole, LaneRolesOfBuild } from "./lane-role";
@@ -83,18 +84,11 @@ function laneCapacityOf(belt: Config["belts"][number], lane: number): Ratio {
     return ratioOf(laneItemsPerSecond(beltSpeedOf(belt.type), laneStackFor(belt, lane)));
 }
 
-/** Whether an export lane states what entities outside the config take off it */
-function consumes(stated: LaneConfig): boolean {
-    return "consumption_per_second" in stated && stated.consumption_per_second !== undefined;
-}
-
 /**
- * The end of a lane that states none. An export lane has an infinite end: what leaves it is its consumption. Else the
- * lane's role gives it: an input or a buffer lane is a dead end, an output lane, or a lane with no role, has an infinite
+ * The end that the role of a lane gives it, where the lane states neither an end nor a consumption: an input or a buffer lane is a dead end, an output lane, or a lane with no role, has an infinite
  * end. Both lanes stop where an inserter takes from the front of a straight belt end. Never an unknown end.
  */
-function defaultEndOf(stated: LaneConfig, role: LaneRole | null, at_front: boolean): LaneEnd {
-    if (consumes(stated)) return { kind: "infinite" };
+function defaultEndOf(role: LaneRole | null, at_front: boolean): LaneEnd {
     return at_front || role === "input" || role === "buffer" ? { kind: "dead_end" } : { kind: "infinite" };
 }
 
@@ -113,14 +107,12 @@ export function laneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild): L
         const listed: readonly LaneConfig[] = belt.lanes;
         const roles_of_belt = listed.map((_, index) => roles.of(belt.id, index + 1 as 1 | 2));
         const at_front = config.inserters?.some(({ source }) => source.type === "belt" && source.id === belt.id && source.pickup_layout === "front-straight-end") ?? false;
-        const own_ends = listed.map((stated, index): LaneEnd => stated.lane_end !== undefined ? { kind: stated.lane_end.kind }
-            : defaultEndOf(stated, roles_of_belt[index], at_front));
-        // a lane with no item that states no end has the end of the other lane, where that lane has an item; a lane with a
-        // consumption keeps its infinite end
-        const ends = listed.map((stated, index): LaneEnd => {
-            const other = listed[1 - index];
-            return stated.ingredient === null && stated.lane_end === undefined && !consumes(stated) && other !== undefined
-                && other.ingredient !== null ? own_ends[1 - index] : own_ends[index];
+        // an empty lane that takes the other lane's end takes the end of that lane's role with it
+        const ends = listed.map((_, index): LaneEnd => {
+            const giver = endGiverOf(listed, index);
+            const end = statedEndOf(listed[giver]);
+            // an export lane's end is infinite: what leaves it is its consumption
+            return end === "not_stated" ? defaultEndOf(roles_of_belt[giver], at_front) : { kind: end === "secondary_setpoint" ? "infinite" : end };
         });
         by_belt.set(belt.id, listed.map((stated, index) => {
             const capacity = laneCapacityOf(belt, index + 1);

@@ -7,10 +7,10 @@ import { withoutPastedBuild } from "../../config/pasted-build";
 import { isSiloWithoutCargo, withBeltBuffers, type SiloWithoutCargo } from "../../config/modelled-chest";
 import { filterRowsOf } from "../../config/belt-buffer";
 import { modeledFluidProducts } from "../../config/setpoint-refusal";
+import { statedEndOf } from "../../config/stated-lane";
 
 type Lane = Config["belts"][number]["lanes"][number];
-const needsEnd = (lane: Lane) => lane.lane_end === undefined &&
-    !("consumption_per_second" in lane && lane.consumption_per_second !== undefined);
+const needsEnd = (lane: Lane) => statedEndOf(lane) === "not_stated";
 
 /**
  * The run consumes pickup geometry. The core knows no pasted blueprint. The research profile describes how the build values were obtained. An infinity

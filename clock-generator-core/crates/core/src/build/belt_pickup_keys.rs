@@ -205,7 +205,7 @@ pub(super) fn bend_refusal(kind: &str, quality: &str, hand: f64, hands: &[f64], 
         }
     }
     let carried: Vec<_> = belt.lanes.iter().filter(|lane| lane.item.as_ref().is_some_and(|item| items.contains(item))).collect();
-    if carried.iter().any(|lane| lane.stack != 4.0) {
+    if carried.iter().any(|lane| lane.stack.items() != 4.0) {
         return Err("This bend pickup requires belt stacks of four.".into());
     }
     if layout.ends_with("-terminal") && carried.iter().any(|lane| lane.judged_end != Some(true)) {
