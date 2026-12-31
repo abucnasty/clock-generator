@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import type { Config } from 'clock-generator/browser';
-import { askEngine } from '../worker/engineClient';
 import type { LiveCoverage } from '../worker/types';
+import { useDelayedEngineQuery } from './useDelayedEngineQuery';
 
 /**
  * Only routes, carried items, recipes and fuel can change connection coverage; an inserter's kind and filter mode can put
@@ -31,28 +31,13 @@ function coverageKey(config: Config): string {
 }
 
 /** Check connections after edits settle; never display results belonging to different routes/settings. */
-export function useInserterValidation(
-    config: Config,
-    is_initialized: boolean,
-): LiveCoverage | null {
+export function useInserterValidation(config: Config, is_initialized: boolean): LiveCoverage | null {
     const key = useMemo(() => coverageKey(config), [config]);
-    const latest_config = useRef(config);
-    const [result, setResult] = useState<{ key: string; coverage: LiveCoverage } | null>(null);
-    useEffect(() => { latest_config.current = config; }, [config]);
-
-    useEffect(() => {
-        if (!is_initialized) return;
-        let current = true;
-        const timer = setTimeout(() => {
-            askEngine({ kind: 'inserter-coverage', config: latest_config.current }).then(
-                found => {
-                    if (current) setResult(previous => previous?.key === key && JSON.stringify(previous.coverage) === JSON.stringify(found) ? previous : { key, coverage: found });
-                },
-                error => { if (current) console.error('Failed to check inserter coverage:', error); },
-            );
-        }, 200);
-        return () => { current = false; clearTimeout(timer); };
-    }, [is_initialized, key]);
-
-    return result?.key === key ? result.coverage : null;
+    return useDelayedEngineQuery({
+        key, delay_ms: 200, enabled: is_initialized,
+        buildQuery: () => ({ kind: 'inserter-coverage', config }),
+        isEqual: (previous, found) => JSON.stringify(previous) === JSON.stringify(found),
+        onError: error => console.error('Failed to check inserter coverage:', error),
+        keep_on_error: true,
+    }).answer;
 }

@@ -1,4 +1,3 @@
-import { KeplerComparison } from '@/components/KeplerComparison';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert, useMediaQuery } from '@mui/material';
@@ -101,7 +100,6 @@ function App() {
         restoreResultsFor,
         results_store_ready,
         getRecipeInfo,
-        kepler, invalidateKepler,
     } = simulation;
 
     const {
@@ -346,7 +344,6 @@ function App() {
     );
 
     // the clocks on screen are for the build as it was when Generate was pressed
-    useLayoutEffect(() => invalidateKepler?.(), [context_form_key, config_key, library.current_id, replaced_count, invalidateKepler]);
     const results_are_stale = isStale(generated_for, config_key);
     const stale_for = results_are_stale ? generated_for : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
@@ -710,7 +707,6 @@ function App() {
                         </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
-                            {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
                             {IS_PREVIEW_BUILD && comparison.is_on && <BackwardSchedulingComparison config={engine_config} build_key={`${library.current_id} ${config_key}`}
                                 page_is_busy={page_is_busy} blocked_by={(note ?? problems.at(0))?.text ?? null} onRunningChange={comparison.setComparing} />}
                             <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout}

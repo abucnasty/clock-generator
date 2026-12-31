@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { sample } from "../../../tests/configs/kepler-chest";
+import { sample } from "../../../tests/configs/circuit-two-chests";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession, useNativeSimulator } from "../../node";
 import { withQuietSampledStarts, withRunMemo } from "./run-memo";

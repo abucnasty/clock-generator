@@ -421,12 +421,6 @@ export type {
 export { hasPricedProof, priceClockLedger } from "../crafting/trial/priced-proof";
 export { clockHash } from "../crafting/clock/clock-identity";
 
-export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
-export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";
-export type { Versions as KeplerVersions, PlainExport as KeplerExport } from "../crafting/kepler/occurrence";
-export type { ComparisonCost as KeplerCost } from "../crafting/kepler/ledger";
-export { proposeChest } from "../crafting/kepler/propose";
-
 // a build that is saved as one record for each entity
 export { readStoredBuild as readLayoutBuild } from "../stored-build/read";
 export { storedBuildOfPaste as layoutBuildOfPaste } from "../stored-build/of-paste";

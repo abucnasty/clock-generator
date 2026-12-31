@@ -1,25 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { sample } from "../../../../tests/configs/kepler-chest";
+import { sample } from "../../../../tests/configs/circuit-two-chests";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { OpenRange } from "../../../data-types";
-import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { runCoordinatedSourcesTask } from "../../alternatives/alternatives-tasks";
 import { quiet, sharedPlan } from "../../candidates/coordinated-sources-groups";
 import type { CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import * as finished from "../../candidates/finished-clock";
 import type { SerializableClockWindows } from "../../clock/clock";
-import { proposeChest } from "../../kepler/propose";
 import { withMakerLog, type MakerLogEvent } from "../../run-log/maker-log";
-
-it("keeps the comparison out of the ordinary task plan even on the supported chest build", () => {
-    const build = parseConfigFromObject(sample());
-    expect(proposeChest(build).kind).toBe("proposal");
-    const plan = planClockAlternatives(build, { logger: quiet, explore_strategies: true });
-    expect(plan.tasks.length).toBeGreaterThan(0);
-    expect(plan.tasks.map(task => task.id)).not.toContain("kepler_chest_v1");
-    expect(plan.primary?.alternatives.length).toBeGreaterThan(0);
-    expect(plan.primary?.alternatives.map(clock => clock.strategy.id) ?? []).not.toContain("kepler_chest_v1");
-});
 
 it("checks the two short cable allocations together and drops them despite both complete parents holding", () => {
     // Split the eight pickups between two identical arms supplied by independent chests.

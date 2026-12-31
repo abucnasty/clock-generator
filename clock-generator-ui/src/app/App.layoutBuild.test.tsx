@@ -60,7 +60,7 @@ vi.mock('@/worker/engineClient', () => ({
                 };
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 else if (message.type === 'plan') {
-                    send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary', admission: planAdmission(message),
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
                         context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
                     send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [clock()] } });
                 } else if (message.type === 'validate') void worker(message).then(send);

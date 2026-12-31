@@ -15,6 +15,7 @@ export type Listing = Pick<ClockAlternativeView, 'id'> & {
 // Historical records predate the planner tag. An unknown tag cannot inherit that compatibility.
 export const ordinaryPlanner = (planner: unknown) => planner === undefined || planner === 'ordinary';
 
+// `kepler_chest_v1` was the clock of a comparison that is gone. A saved result or pick that names it is left out.
 export function ordinaryListing(clock: Listing): boolean {
     return !!clock && typeof clock.id === 'string' && clock.id !== 'kepler_chest_v1'
         && ordinaryPlanner(clock.planner)

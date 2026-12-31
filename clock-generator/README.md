@@ -756,7 +756,6 @@ src/
 │   ├── candidates/         # Clocks built from another clock or search
 │   ├── sequence/           # Cycle counts, transfer and state history serializers
 │   ├── graph/              # Component and build-region graphs
-│   ├── kepler/             # Optimization-model comparison
 │   └── facts/              # Planner facts
 ├── entities/               # Machine, inserter, belt, chest and drill models and traits; `record.ts` of a kind is its record in a saved build
 ├── state/                  # Entity states, status categories and the reason table of recorded histories

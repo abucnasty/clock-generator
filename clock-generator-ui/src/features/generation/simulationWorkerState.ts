@@ -39,8 +39,6 @@ export type ValidationState =
 
 
 export interface UseSimulationWorkerResult {
-    kepler: import('@/hooks/useKepler').KeplerCard | null;
-    invalidateKepler: () => void;
     run_stats: RunStats | undefined;
     generation_assumptions: GenerationAssumptions | null;
     is_initialized: boolean;
@@ -228,8 +226,6 @@ export interface Generation {
     data_revision: string;
     tickets: Map<Worker, { ticket: DispatchTicket; planned: boolean }>;
     search?: OrdinaryState;
-    comparison_config?: Config;
-    onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
     assumptions: GenerationAssumptions | null;
     run_id: number;
     finding?: boolean;
@@ -498,7 +494,6 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     if (generation.search) generation.search.status = 'advanced';
     generation.search = search;
     generation.assumptions = { ...response.assumptions, complete: false };
-    generation.comparison_config = response.comparisonConfig;
     generation.context = response.context;
     const tasks = generation.search.slots.map(({ slot, group, ...task }) => {
         void slot;

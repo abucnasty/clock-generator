@@ -65,10 +65,14 @@
     "src/crafting/trial/trial.ts": ["exports"],
     // wasCut: tests and scripts/blast/blast.blastrun.ts (copied under tests/ by blast.sh, so no entry)
     "src/blueprints/components/player-description.ts": ["exports"],
-    // clockIdentity: tests, src/crafting/kepler/ and the per-job checks
+    // clockIdentity: tests and the per-job checks
     "src/crafting/clock/clock-identity.ts": ["exports"],
     // observeFills: tests and blast.blastrun.ts, which loads it by path
     "src/crafting/generate/fill-report.ts": ["exports"],
+    // runAlternativeOf: only tests call it, with a definition of their own
+    "src/crafting/alternatives/alternatives-run-one.ts": ["exports"],
+    // tickLedgerOn: only tests read it
+    "src/crafting/run-log/tick-ledger.ts": ["exports"],
     // MAKER_LOG_EVENTS: only tests read it
     "src/crafting/run-log/maker-log.ts": ["exports"],
     // game harness: matchBuiltInserters and CachedHarnessSession, only tests read them
