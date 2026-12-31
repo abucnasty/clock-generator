@@ -428,24 +428,27 @@ describe("named repair 1: stated values that take a belt drill out count as used
         expect(note?.reason).toMatch(reason_pattern);
     });
 
-    it("marks both causes as used when two stated values take the same drill out, and clearing the first names the second", () => {
+    it("marks both causes as used and names both in the note when two stated values take the same drill out", () => {
         const stored = drillOntoBeltLayout();
 
-        // Pair 1: enable_control + speed_bonus (enable_control checked first)
+        // Pair 1: enable_control + speed_bonus -> both used and both named on the first read
         const both_a = editEntity(stored, 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] }, speed_bonus: 1 });
         const read_a = readOf(both_a);
         expect(findStated(read_a, 7, "enable_control")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(findStated(read_a, 7, "speed_bonus")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 0 } });
         expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "enable_control" });
         expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "speed_bonus" });
-        expect(read_a.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated enable control/i);
+        const reason_a = read_a.build.notes.find(n => n.entity_number === 7)?.reason;
+        expect(reason_a).toMatch(/stated enable control/i);
+        expect(reason_a).toMatch(/stated speed bonus/i);
 
         const after_clear_a = readOf(editEntity(both_a, 7, { enable_control: undefined }));
         expect(findStated(after_clear_a, 7, "speed_bonus")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 0 } });
         expect(after_clear_a.build.notes.find(n => n.entity_number === 7)?.code).toBe("drill:belt-bonus");
         expect(after_clear_a.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated speed bonus/i);
+        expect(after_clear_a.build.notes.find(n => n.entity_number === 7)?.reason).not.toMatch(/stated enable control/i);
 
-        // Pair 2: speed_bonus + lane 2 stack_size (speed_bonus checked before stack_size)
+        // Pair 2: speed_bonus + lane 2 stack_size -> both used and both named on the first read
         const both_b = editSteps(stored, [
             setEntityAdditions([7], { speed_bonus: 1 }),
             setBeltAdditions(1, { lane_2: { stack_size: 3 } }),
@@ -453,12 +456,15 @@ describe("named repair 1: stated values that take a belt drill out count as used
         const read_b = readOf(both_b);
         expect(findStated(read_b, 7, "speed_bonus")?.state).toBe("used");
         expect(findStated(read_b, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
-        expect(read_b.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated speed bonus/i);
+        const reason_b = read_b.build.notes.find(n => n.entity_number === 7)?.reason;
+        expect(reason_b).toMatch(/stated speed bonus/i);
+        expect(reason_b).toMatch(/stated stack size/i);
 
         const after_clear_b = readOf(editEntity(both_b, 7, { speed_bonus: undefined }));
         expect(findStated(after_clear_b, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
         expect(after_clear_b.build.notes.find(n => n.entity_number === 7)?.code).toBe("drill:belt-stack");
         expect(after_clear_b.build.notes.find(n => n.entity_number === 7)?.reason).toMatch(/stated stack size/i);
+        expect(after_clear_b.build.notes.find(n => n.entity_number === 7)?.reason).not.toMatch(/stated speed bonus/i);
     });
 
     it("names stated lane items or stated empty lanes when they leave out a drill, belt or inserter", () => {
@@ -471,7 +477,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         expect(findLineStated(lane1_stone, 1, "item", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
         expect(lane1_stone.unused).toEqual([]);
         expect(lane1_stone.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt")?.reason)
-            .toMatch(/lane 1 has a stated item/i);
+            .toMatch(/stated item on lane 1/i);
 
         // 2. Belt 1 lane 2 stated iron-ore -> removes drill 7, lane 2 item is used, note names stated lane 2 item
         const lane2_iron = readOf(editBelt(stored, 1, { lane_2: { item: ORE } }));
@@ -479,7 +485,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         expect(findLineStated(lane2_iron, 1, "item", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
         expect(lane2_iron.unused).toEqual([]);
         expect(lane2_iron.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt")?.reason)
-            .toMatch(/lane 2 has a stated item/i);
+            .toMatch(/stated item on lane 2/i);
 
         // 3. Belt 1 lane 2 stated empty -> belt 1, drill 7, and its belt inserter notes name stated empty lanes
         const lane2_empty = readOf(editBelt(stored, 1, { lane_2: { item: null } }));
@@ -1038,7 +1044,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         // isPasteAnswerUsed keeps the paste answer while statedValuesOf still lets chosen win ("unused").
         const empty_marks = {
             entity: new Map(), belt: new Map(), lane: new Map(),
-            active_lines: new Set<number>(), unpaired_entrances: new Set<number>(), paste_lane_answers: new Set<string>(),
+            active_lines: new Set<number>(), paste_lane_answers: new Set<string>(),
         };
         const whole_ore_marks = {
             ...empty_marks,
@@ -1058,56 +1064,171 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         expect(synthetic_stated).toEqual([{ entity_number: 20, field: "ore", value: COPPER_ORE, state: "unused", calculated: { kind: "none" } }]);
     });
 
-    it("names both the stated value and the underlying build cause when a belt drill would still fail after Reset", () => {
+    it("names every failing cause alone and across every pair of stage-1 and stage-2 drill conditions, and admits the drill once all named causes are removed", () => {
         const base = drillOntoBeltLayout();
-        const with_prod10: StoredBuild = {
-            ...base,
-            research: { ...base.research, bonuses: { ...base.research.bonuses, mining_drill_productivity_bonus: 10 } },
+        type Cond = {
+            id: string;
+            apply: (b: StoredBuild) => StoredBuild;
+            clear: (b: StoredBuild) => StoredBuild;
+            pattern: RegExp;
+            stated?: { entity_number: number; field: string; lane?: 1 | 2 };
         };
-        const with_stacks3: StoredBuild = {
-            ...base,
-            research: { ...base.research, bonuses: { ...base.research.bonuses, belt_stack_size_bonus: 2 } },
+        const stage1: Cond[] = [
+            {
+                id: "enable_control",
+                apply: b => editEntity(b, 7, { enable_control: { mode: "AUTO" } }),
+                clear: b => editEntity(b, 7, { enable_control: undefined }),
+                pattern: /stated enable control \(AUTO\)/i,
+                stated: { entity_number: 7, field: "enable_control" },
+            },
+            {
+                id: "supply_rate",
+                apply: b => editBelt(b, 1, { lane_2: { supply_rate: 10 } }),
+                clear: b => editBelt(b, 1, { lane_2: { supply_rate: undefined } }),
+                pattern: /stated supply rate on lane 2/i,
+                stated: { entity_number: 1, field: "supply_rate", lane: 2 },
+            },
+            {
+                id: "flow_direction",
+                apply: b => editBelt(b, 1, { flow_direction: 8 }),
+                clear: b => editBelt(b, 1, { flow_direction: undefined }),
+                pattern: /stated flow direction/i,
+                stated: { entity_number: 1, field: "flow_direction" },
+            },
+            {
+                id: "lane_end",
+                apply: b => editBelt(b, 1, { lane_2: { lane_end: "infinite" } }),
+                clear: b => editBelt(b, 1, { lane_2: { lane_end: undefined } }),
+                pattern: /stated lane end on lane 2/i,
+                stated: { entity_number: 1, field: "lane_end", lane: 2 },
+            },
+            {
+                id: "export_rate",
+                apply: b => editBelt(b, 1, { lane_2: { export_rate: 5 } }),
+                clear: b => editBelt(b, 1, { lane_2: { export_rate: undefined } }),
+                pattern: /stated secondary setpoint on lane 2/i,
+                stated: { entity_number: 1, field: "export_rate", lane: 2 },
+            },
+            {
+                id: "stated_speed",
+                apply: b => editEntity(b, 7, { speed_bonus: 1 }),
+                clear: b => editEntity(b, 7, { speed_bonus: undefined }),
+                pattern: /stated speed bonus/i,
+                stated: { entity_number: 7, field: "speed_bonus" },
+            },
+            {
+                id: "module_speed",
+                apply: b => ({
+                    ...b,
+                    entities: b.entities.map(e => e.entity_number === 7 && e.kind === "drill"
+                        ? { ...e, modules: [{ name: "speed-module", quality: "normal", count: 1 }] }
+                        : e),
+                }),
+                clear: b => ({
+                    ...b,
+                    entities: b.entities.map(e => e.entity_number === 7 && e.kind === "drill"
+                        ? (({ modules: _m, ...rest }) => rest)(e)
+                        : e),
+                }),
+                pattern: /speed bonus from modules or beacons/i,
+            },
+            {
+                id: "stated_prod",
+                apply: b => editEntity(b, 7, { productivity: 20 }),
+                clear: b => editEntity(b, 7, { productivity: undefined }),
+                pattern: /stated productivity/i,
+                stated: { entity_number: 7, field: "productivity" },
+            },
+            {
+                id: "research_prod",
+                apply: b => ({ ...b, research: { ...b.research, bonuses: { ...b.research.bonuses, mining_drill_productivity_bonus: 10 } } }),
+                clear: b => ({ ...b, research: { ...b.research, bonuses: { ...b.research.bonuses, mining_drill_productivity_bonus: 0 } } }),
+                pattern: /productivity bonus from research/i,
+            },
+            {
+                id: "stated_stack",
+                apply: b => editBelt(b, 1, { lane_2: { stack_size: 2 } }),
+                clear: b => editBelt(b, 1, { lane_2: { stack_size: undefined } }),
+                pattern: /stated stack size of 2 on lane 2/i,
+                stated: { entity_number: 1, field: "stack_size", lane: 2 },
+            },
+            {
+                id: "research_stack",
+                apply: b => ({ ...b, research: { ...b.research, bonuses: { ...b.research.bonuses, belt_stack_size_bonus: 2 } } }),
+                clear: b => ({ ...b, research: { ...b.research, bonuses: { ...b.research.bonuses, belt_stack_size_bonus: 3 } } }),
+                pattern: /research belt stacks of 3/i,
+            },
+            {
+                id: "copies",
+                apply: b => ({ ...b, setpoint: { ...b.setpoint, copies: 2 } }),
+                clear: b => ({ ...b, setpoint: { ...b.setpoint, copies: 1 } }),
+                pattern: /more than one copy/i,
+            },
+        ];
+
+        const checkGroup = (active: readonly Cond[], universe: readonly Cond[], label: string) => {
+            let built = base;
+            for (const c of active) built = c.apply(built);
+            const read = readOf(built);
+            expect(read.build.drills, label).toEqual([]);
+            const note = read.build.notes.find(n => n.entity_number === 7 && n.code.startsWith("drill:"));
+            expect(note, label).toBeDefined();
+            const has_stated = active.some(c => c.stated !== undefined);
+            if (!has_stated) {
+                expect(note?.reason, label).toBeUndefined();
+            } else {
+                for (const c of universe) {
+                    if (active.includes(c)) expect(note?.reason, `${label} missing ${c.id}`).toMatch(c.pattern);
+                    else expect(note?.reason, `${label} unexpected ${c.id}`).not.toMatch(c.pattern);
+                }
+                for (const c of active) {
+                    if (!c.stated) continue;
+                    const entry = findStated(read, c.stated.entity_number, c.stated.field, c.stated.lane);
+                    expect(entry?.state, `${label} stated ${c.id}`).toBe("used");
+                    expect(read.unused, `${label} unused ${c.id}`).not.toContainEqual(expect.objectContaining(c.stated));
+                }
+            }
+            let cleared = built;
+            for (const c of active) cleared = c.clear(cleared);
+            expect(readOf(cleared).build.drills.length, `${label} after clear`).toBe(1);
         };
 
-        // 1. Research mining productivity 10 + stated productivity 20 -> names both stated productivity and research
-        const prod_both = readOf(editEntity(with_prod10, 7, { productivity: 20 }));
-        expect(findStated(prod_both, 7, "productivity")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 10 } });
-        const prod_note = prod_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
-        expect(prod_note?.reason).toMatch(/stated productivity/i);
-        expect(prod_note?.reason).toMatch(/research/i);
-        // Resetting productivity still leaves the drill out because of research (generic note, no stated reason)
-        const prod_reset = readOf(with_prod10);
-        expect(prod_reset.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus")?.reason).toBeUndefined();
+        // Every stage-1 condition alone
+        for (const c of stage1) checkGroup([c], stage1, `stage1:${c.id}`);
+        // Every compatible pair of stage-1 conditions (export_rate beats lane_end on a carrying lane)
+        for (let i = 0; i < stage1.length; i++) {
+            for (let j = i + 1; j < stage1.length; j++) {
+                const a = stage1[i], b = stage1[j];
+                if ((a.id === "lane_end" && b.id === "export_rate") || (a.id === "export_rate" && b.id === "lane_end")) continue;
+                checkGroup([a, b], stage1, `stage1:${a.id}+${b.id}`);
+            }
+        }
+        // Triple: AUTO + stated productivity 20 + research productivity 10 -> names all three
+        checkGroup([stage1[0], stage1[7], stage1[8]], stage1, "stage1:AUTO+stated_prod+research_prod");
 
-        // 2. Research belt stacks 3 + lane 2 stated stack_size 2 -> names both stated stack size and research
-        const stack_both = readOf(editBelt(with_stacks3, 1, { lane_2: { stack_size: 2 } }));
-        expect(findLineStated(stack_both, 1, "stack_size", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 3 } });
-        const stack_note = stack_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-stack");
-        expect(stack_note?.reason).toMatch(/stated stack size of 2/i);
-        expect(stack_note?.reason).toMatch(/research/i);
+        // Stated values that repair failing calculated values admit the drill (no cause)
+        expect(readOf(editEntity(stage1[8].apply(base), 7, { productivity: 0 })).build.drills.length).toBe(1);
+        expect(readOf(editEntity(stage1[6].apply(base), 7, { speed_bonus: 0 })).build.drills.length).toBe(1);
+        expect(readOf(editBelt(stage1[10].apply(base), 1, { lane_2: { stack_size: 4 } })).build.drills.length).toBe(1);
 
-        // 3. Speed module on drill + stated speed_bonus 50 (research 0) -> names both stated speed bonus and modules/beacons
-        const with_module: StoredBuild = {
-            ...base,
-            entities: base.entities.map(e => e.entity_number === 7 && e.kind === "drill"
-                ? { ...e, modules: [{ name: "speed-module", quality: "normal", count: 1 }] }
-                : e),
-        };
-        const module_both = readOf(editEntity(with_module, 7, { speed_bonus: 50 }));
-        const module_note = module_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
-        expect(module_note?.reason).toMatch(/stated speed bonus/i);
-        expect(module_note?.reason).toMatch(/modules or beacons/i);
-
-        // 4. Control: research prod 10 + stated prod 0 + stated speed_bonus 1 -> clearing speed_bonus passes, so sole cause is stated speed bonus
-        const sole_override = readOf(editEntity(with_prod10, 7, { productivity: 0, speed_bonus: 1 }));
-        const sole_note = sole_override.build.notes.find(n => n.entity_number === 7 && n.code === "drill:belt-bonus");
-        expect(sole_note?.reason).toMatch(/stated speed bonus/i);
-        expect(sole_note?.reason).not.toMatch(/research/i);
-
-        // 5. Cross-condition: research prod 10 + stated enable_control CLOCKED -> names both CLOCKED and research
-        const cross_both = readOf(editEntity(with_prod10, 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] } }));
-        const cross_note = cross_both.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt");
-        expect(cross_note?.reason).toMatch(/CLOCKED/);
-        expect(cross_note?.reason).toMatch(/research/i);
+        // Stage 2 (refusedBeltDrills): lane 1 stated item, lane 2 stated item, and both together
+        const stage2: Cond[] = [
+            {
+                id: "lane1_item",
+                apply: b => editBelt(b, 1, { lane_1: { item: STONE } }),
+                clear: b => editBelt(b, 1, { lane_1: { item: undefined } }),
+                pattern: /stated item on lane 1/i,
+                stated: { entity_number: 1, field: "item", lane: 1 },
+            },
+            {
+                id: "lane2_item",
+                apply: b => editBelt(b, 1, { lane_2: { item: ORE } }),
+                clear: b => editBelt(b, 1, { lane_2: { item: undefined } }),
+                pattern: /stated item on lane 2/i,
+                stated: { entity_number: 1, field: "item", lane: 2 },
+            },
+        ];
+        for (const c of stage2) checkGroup([c], stage2, `stage2:${c.id}`);
+        checkGroup(stage2, stage2, "stage2:lane1_item+lane2_item");
     });
 });

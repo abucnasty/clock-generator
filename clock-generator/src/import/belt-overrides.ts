@@ -21,7 +21,7 @@ export type DrillStatedCause =
 
 export interface DrillBeltStatementFailure {
     reason: LeftOutReason;
-    note_reason: string;
+    text: string;
     cause: DrillStatedCause;
 }
 
@@ -44,40 +44,40 @@ export function drillBeltStatementFailures(
     if (lane2_carries && lane2?.supply_rate !== undefined) {
         failures.push({
             reason: "belt-other-supply",
-            note_reason: "left out: it drops onto a belt whose lane 2 has a stated supply rate. The site takes a belt that only the drill supplies.",
+            text: "a stated supply rate on lane 2",
             cause: { on: "lane", at: line_first, lane: 2, field: "supply_rate" },
         });
     }
     if (flow !== undefined && flow !== 4) {
         failures.push({
             reason: "onto-belt",
-            note_reason: "left out: it drops onto a belt with a stated flow direction. The site takes a turbo belt running east.",
+            text: "a stated flow direction on its belt",
             cause: { on: "belt", at: line_first, field: "flow_direction" },
         });
     }
     if (lane2_carries && lane2?.export_rate !== undefined) {
         failures.push({
             reason: "onto-belt",
-            note_reason: "left out: it drops onto a belt whose lane 2 has a stated secondary setpoint. The site takes a belt with dead ends.",
+            text: "a stated secondary setpoint on lane 2",
             cause: { on: "lane", at: line_first, lane: 2, field: "export_rate" },
         });
     } else if (lane2?.lane_end !== undefined && lane2.lane_end !== "dead_end") {
         failures.push({
             reason: "onto-belt",
-            note_reason: "left out: it drops onto a belt whose lane 2 has a stated lane end. The site takes a belt with dead ends.",
+            text: "a stated lane end on lane 2",
             cause: { on: "lane", at: line_first, lane: 2, field: "lane_end" },
         });
     }
     if (lane1_carries && lane1?.export_rate !== undefined) {
         failures.push({
             reason: "onto-belt",
-            note_reason: "left out: it drops onto a belt whose lane 1 has a stated secondary setpoint. The site takes a belt with dead ends.",
+            text: "a stated secondary setpoint on lane 1",
             cause: { on: "lane", at: line_first, lane: 1, field: "export_rate" },
         });
     } else if (lane1?.lane_end !== undefined && lane1.lane_end !== "dead_end") {
         failures.push({
             reason: "onto-belt",
-            note_reason: "left out: it drops onto a belt whose lane 1 has a stated lane end. The site takes a belt with dead ends.",
+            text: "a stated lane end on lane 1",
             cause: { on: "lane", at: line_first, lane: 1, field: "lane_end" },
         });
     }

@@ -63,8 +63,6 @@ export interface AssemblyMarks {
     lane: ReadonlyMap<string, StatedMark>;
     /** Belt lines active in this view (have a belt row, held-back row, arm, cut lane, drill belt, walked lane, or used stated lane). */
     active_lines: ReadonlySet<number>;
-    /** Unpaired output underground entrances walked in this view. */
-    unpaired_entrances: ReadonlySet<number>;
     /** Paste lane-answer keys (`${first}:${lane}:${field}`) accepted on rows (or asked sharing on a rowless line) in this view. */
     paste_lane_answers: ReadonlySet<string>;
 }
@@ -341,8 +339,7 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     });
 
     // ------------------------------------------------ unpaired output underground entrances
-    const unpaired_set = new Set(unpaired_entrances);
-    for (const entrance of unpaired_set) {
+    for (const entrance of unpaired_entrances) {
         setEntity(entrance, "output_end", "used", calculatedOf(OUTPUT_END_DEFAULT));
     }
 
@@ -500,5 +497,5 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         }
     }
 
-    return { entity, belt, lane, active_lines, unpaired_entrances: unpaired_set, paste_lane_answers };
+    return { entity, belt, lane, active_lines, paste_lane_answers };
 }
