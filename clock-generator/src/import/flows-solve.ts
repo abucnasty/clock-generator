@@ -1,10 +1,10 @@
 import { ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { ofKind } from './build-entity';
-import { soleFuelOf } from './burner-fuels';
+import { canBurnFuel, soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
-import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, sortedOf, splitterLetsThrough, walkBeltLane } from './flows-helpers';
+import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, own, sortedOf, splitterLetsThrough, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
@@ -25,7 +25,7 @@ export function solveFlows(
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, fuel_takers, machineFuels, statedFuel, walkLane, silo_takers, wired_reach,
+        drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
     } = ctx;
     type Inserter = FlowInserter;
@@ -388,11 +388,11 @@ export function solveFlows(
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
                 if (wl) give = give === null ? wl : intersect(give, wl);
                 if (give !== null) {
-                    const stated = statedFuel(sink.entity_number, sink.name);
+                    const fuels = hasStatedFuel(sink.entity_number) ? listOf(own(data.crafting_machines, sink.name)?.burner_fuels) : [];
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();
                     for (const item of give) {
                         if (!lets(ins, item)) continue;
-                        if (stated !== undefined && sameItem(stated, item) && furnaceRecipes(sink.name, item).length === 0) continue;
+                        if (fuels.length > 0 && canBurnFuel(fuels, item) && furnaceRecipes(sink.name, item).length === 0) continue;
                         offered.add(item);
                     }
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);

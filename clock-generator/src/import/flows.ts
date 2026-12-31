@@ -10,7 +10,7 @@
  * Tiles, directions and lanes are as in `world.ts`.
  */
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
-import { effectiveBurnerFuels, statedBurnerFuelOf } from './burner-fuels';
+import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
@@ -316,10 +316,7 @@ export function flowsOf(
     const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
     const machineFuels = (entity_number: number, machine_name: string): readonly ItemRef[] =>
         effectiveBurnerFuels(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
-    const statedFuel = (entity_number: number, machine_name: string): ItemRef | undefined => {
-        const stated = statedBurnerFuelOf(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
-        return stated?.valid ? stated.fuel : undefined;
-    };
+    const hasStatedFuel = (entity_number: number): boolean => inputs.machine_fuels?.[entity_number] !== undefined;
 
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
@@ -388,7 +385,7 @@ export function flowsOf(
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, line_takers, fuel_takers, machineFuels, statedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
+        drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>

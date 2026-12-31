@@ -385,7 +385,7 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(burner_coal.build.machines[0].fuel).toEqual(COAL);
         expect(burner_coal.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
 
-        const electric_nutrients = edit(edit(furnace_base, setBeltAdditions(10, { lane_1: { item: null }, lane_2: { item: ORE } })), setEntityAdditions([1], { fuel: NUTRIENTS }));
+        const electric_nutrients = edit(electric_coal, setEntityAdditions([1], { fuel: NUTRIENTS }));
         expect(readOf(electric_nutrients).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
         const burner_nutrients = readOf(asBurner(electric_nutrients));
         expect(burner_nutrients.config).toBeNull();
@@ -397,6 +397,17 @@ describe("stated burner fuels count in the flows without proving supply", () => 
             value: NUTRIENTS,
             reason: "Machine 1 cannot burn nutrients.",
         }]);
+
+        // Stating wood or legendary coal on the same normal-coal/iron-ore belt keeps the iron-plate furnace and reports missing fuel.
+        for (const wanted of [itemRef("wood"), LEGENDARY_COAL]) {
+            const read_wanted = readOf(asBurner(edit(electric_coal, setEntityAdditions([1], { fuel: wanted }))));
+            expect(read_wanted.config).not.toBeNull();
+            expect(read_wanted.unused).toEqual([]);
+            expect(read_wanted.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+            expect(read_wanted.build.machines[0].fuel).toEqual(wanted);
+            expect(validateInserterCoverage(read_wanted.config!).filter(issue => issue.is_fuel))
+                .toMatchObject([{ kind: "missing_input_inserter", item_name: wanted, is_fuel: true }]);
+        }
     });
 
     it("ignores burner fuel when inferring a furnace recipe from its input belt", () => {

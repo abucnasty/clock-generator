@@ -44,7 +44,7 @@ export interface FlowsSolveContext {
     line_takers: ReadonlyMap<number, FlowInserter[]>;
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     machineFuels: (entity_number: number, machine_name: string) => readonly ItemRef[];
-    statedFuel: (entity_number: number, machine_name: string) => ItemRef | undefined;
+    hasStatedFuel: (entity_number: number) => boolean;
     walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void;
     outside_paths: ReadonlySet<string>;
     unproven_lanes: ReadonlySet<string>;
