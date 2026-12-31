@@ -1,5 +1,5 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
-import type { ItemRef, RecipeRef } from "../data/item-ref";
+import type { ItemQuality, ItemRef, RecipeRef } from "../data/item-ref";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -337,10 +337,58 @@ export interface ImportEntity {
     circuit_filters?: ItemRef[];
 }
 
+/** Effective bonus of one kind of module at one quality, in percent per module. */
+export interface ImportModuleEffect {
+    item: ItemRef;
+    count: number;
+    speed: number;
+    productivity: number;
+    energy: number;
+}
+
+/** One distinct beacon configuration (prototype, quality and module loadout) reaching an entity. */
+export interface ImportBeaconGroup {
+    prototype: string;
+    quality: ItemQuality;
+    count: number;
+    /** Distribution effectivity at this beacon's quality */
+    efficiency: number;
+    /** Modules in each beacon of this group, grouped by item and quality, in percent per module */
+    modules: ImportModuleEffect[];
+    /** Bonus transmitted by one beacon of this group before the beacon-count profile, in percent */
+    passed: { speed: number; productivity: number; energy: number };
+}
+
+/** All beacons of one prototype reaching an entity, with their profile multiplier and post-profile bonus in percent. */
+export interface ImportBeaconPrototype {
+    prototype: string;
+    count: number;
+    profile: number;
+    groups: ImportBeaconGroup[];
+    given: { speed: number; productivity: number; energy: number };
+}
+
+/** Effect bonus parts in percent (`base + modules + beacons`, floored at `min`). */
+export interface ImportEffectBonus {
+    base: number;
+    modules: number;
+    beacons: number;
+    min: number;
+    total: number;
+}
+
+/** Crafting speed breakdown for a machine or rocket silo. */
+export interface ImportCraftingSpeed extends ImportEffectBonus {
+    base_speed: number;
+    quality_multiplier: number;
+    quality_speed: number;
+    crafting_speed: number;
+}
+
 /**
- * What a machine's, a drill's or a rocket silo's values are made of, for the dialog to show beside them. Productivity is in
- * percent: the prototype's own effect, what its modules and the beacons in reach give, and what the research gives; the
- * value written is their sum, held to `cap` (null for a drill, which has none).
+ * What a machine's, a drill's or a rocket silo's values are made of, for the dialog and layout editor to show beside them.
+ * Productivity is in percent: the prototype's own effect, what its modules and the beacons in reach give, and what the
+ * research gives; the value written is their sum, held to `cap` (null for a drill, which has none).
  */
 export interface ImportSpeed {
     list: "machines" | "drills" | "chests";
@@ -349,7 +397,25 @@ export interface ImportSpeed {
     beacons: number;
     /** The modules in its own slots */
     modules: number;
-    productivity: { base: number; modules: number; research: number; cap: number | null };
+    productivity: {
+        base: number;
+        /** Own modules plus beacons */
+        modules: number;
+        own_modules?: number;
+        beacons?: number;
+        research: number;
+        cap: number | null;
+    };
+    /** Crafting speed parts for machines and rocket silos */
+    speed?: ImportCraftingSpeed;
+    /** Speed bonus parts in percent for mining drills */
+    speed_bonus?: ImportEffectBonus;
+    /** Energy consumption bonus parts in percent for nutrient-burning machines */
+    energy?: ImportEffectBonus;
+    /** Own modules grouped by item and quality */
+    own_modules?: ImportModuleEffect[];
+    /** Beacons in reach grouped by prototype, then quality and module loadout */
+    beacon_prototypes?: ImportBeaconPrototype[];
 }
 
 /**

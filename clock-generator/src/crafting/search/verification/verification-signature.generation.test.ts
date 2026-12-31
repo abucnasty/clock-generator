@@ -20,12 +20,14 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("request-local duplicate verification", () => {
     it.each([
-        // asked again while the primary windows are chosen: all four of copper cable are windows made by arithmetic or shaped against ghost wakeups
-        { build: "COPPER_CABLE_FAST", repeats: 4, by: "chosen" },
+        // asked again while the primary windows are chosen, and again by later steps: all six of copper cable are windows made by arithmetic or shaped against ghost wakeups
+        { build: "COPPER_CABLE_FAST", repeats: 6, by: "chosen" },
         // asked again by Coordinated Sources, for the clocks it composes around
-        { build: "STONE_BRICK_120_DRILL_DIRECT_INSERT", repeats: 2, by: "kept" },
+        { build: "STONE_BRICK_120_DRILL_DIRECT_INSERT", repeats: 3, by: "kept" },
     ] as const)("assesses a matching clock of $build only once and still supplies a valid run for dependency checks", async ({ build, repeats, by }) => {
-        const config = await loadConfigFromFile(config_paths[build]);
+        const sample = await loadConfigFromFile(config_paths[build]);
+        // both builds reach 0 wakeups without Coordinated Sources, which runs then only where the build asks for it
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } };
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
         const generated = generateClockAlternatives(config, {logger: quiet});
         const keys = recovery.mock.calls.map(([asked, result]) => signature(asked, result));

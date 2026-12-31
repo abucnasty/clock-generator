@@ -129,6 +129,56 @@ type Unread = { field: SpeedField; reason: UnreadReason };
  * - `energy_consumption_bonus`: percent; only for a machine that burns nutrients
  * - `unread`: sorted by field and reason; empty where every value has a game read
  */
+export type SpeedEffectParts = {
+    base: Fraction;
+    modules: Fraction;
+    beacons: Fraction;
+    /** Minimum allowed total in percent (-80 for speed and consumption) */
+    min: number;
+    /** Effective total in percent after the minimum */
+    total: Fraction;
+};
+
+export type ModuleEffectPart = {
+    item: string;
+    quality: string;
+    count: number;
+    /** Effective per-module bonus in percent (0 when ignored or disallowed) */
+    speed: Fraction;
+    productivity: Fraction;
+    energy: Fraction;
+};
+
+export type BeaconGroupPart = {
+    prototype: string;
+    quality: string;
+    count: number;
+    efficiency: Fraction;
+    modules: ModuleEffectPart[];
+    /** Bonus transmitted by one beacon before the beacon-count profile, in percent */
+    passed: { speed: Fraction; productivity: Fraction; energy: Fraction };
+};
+
+export type BeaconPrototypePart = {
+    prototype: string;
+    count: number;
+    profile: number;
+    groups: BeaconGroupPart[];
+    /** Effective bonus of all beacons of this prototype after profile rounding, in percent */
+    given: { speed: Fraction; productivity: Fraction; energy: Fraction };
+};
+
+export type SpeedParts = {
+    base_speed?: Fraction;
+    quality_multiplier?: Fraction;
+    quality_speed?: Fraction;
+    speed: SpeedEffectParts;
+    productivity: Omit<SpeedEffectParts, "min">;
+    energy?: SpeedEffectParts;
+    own_modules: ModuleEffectPart[];
+    beacon_prototypes: BeaconPrototypePart[];
+};
+
 export type SpeedRow = {
     entity_number: number;
     beacons: number[];
@@ -136,6 +186,7 @@ export type SpeedRow = {
     speed_bonus?: Fraction;
     productivity: Fraction;
     energy_consumption_bonus?: Fraction;
+    parts: SpeedParts;
     unread: Unread[];
 };
 
@@ -264,11 +315,15 @@ type Modules = { items: { item: string; quality: string }[]; bad: boolean };
 /** Each effect in whole 1/10000 */
 type Effects = Record<SpeedEffect, number>;
 
+type BeaconModuleGroup = { item: string; quality: string; count: number; speed: number; productivity: number; energy: number };
+
 type BeaconInfo = {
     entity: PlacedEntity;
     row: BeaconRow;
     quality: QualityInfo;
+    efficiency: Fraction;
     modules: Modules;
+    module_groups: BeaconModuleGroup[];
     speed_module_of_pair: Modules["items"][number] | undefined;
     /** A module of this beacon has an effect that the beacon's own list of allowed effects drops (not a negative quality or pollution effect) */
     drops_an_effect: boolean;
@@ -368,8 +423,10 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
         const modules = modulesOf(read, slots, MODULE_INVENTORY.beacon);
         const allowed = allowedEffectsOf(row, "beacon");
         const efficiency = row.distribution_effectivity + (row.distribution_effectivity_bonus_per_quality_level ?? 0) * quality.level;
+        const exact_efficiency = toFraction(add(decimal(row.distribution_effectivity), multiply(decimal(row.distribution_effectivity_bonus_per_quality_level ?? 0), ratio(BigInt(quality.level)))));
         const passed = zeroEffects();
         let drops_an_effect = false;
+        const module_group_map = new Map<string, BeaconModuleGroup>();
         for (const held of modules.items) {
             const module_quality = qualityOf(entity.entity_number, held.quality);
             const effects = effectsOfModule(held.item, module_quality);
@@ -378,7 +435,17 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
                 if (allowed.includes(effect)) passed[effect] += effects[effect];
                 else if (isDropped(effect, effects[effect], allowed)) drops_an_effect = true;
             }
+            const key = `${held.item}\0${held.quality}`;
+            const existing = module_group_map.get(key);
+            if (existing) existing.count += 1;
+            else module_group_map.set(key, {
+                item: held.item, quality: held.quality, count: 1,
+                speed: allowed.includes("speed") ? effects.speed : 0,
+                productivity: allowed.includes("productivity") ? effects.productivity : 0,
+                energy: allowed.includes("consumption") ? effects.consumption : 0,
+            });
         }
+        const module_groups = [...module_group_map.values()].sort((a, b) => a.item.localeCompare(b.item) || a.quality.localeCompare(b.quality));
         for (const effect of EFFECTS) passed[effect] = beaconEffect(passed[effect], efficiency);
         const distance = row.supply_area_distance + (row.quality_affects_supply_area_distance ? (quality.row?.beacon_supply_area_distance_bonus ?? Math.min(64, Math.max(0, quality.level))) : 0);
         const left = Math.min(...entity.tiles.map(tile => tile.x));
@@ -394,7 +461,7 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
             ? modules.items.find((_, index) => categories[index] === "speed")
             : undefined;
         const has_speed = modules.items.some(held => (rowOf(data.module, held.item)?.effect.speed ?? 0) !== 0);
-        beacons.push({ entity, row, quality, modules, speed_module_of_pair, drops_an_effect, passed, area, counter: row.beacon_counter ?? "total", slots, efficiency_only, has_speed });
+        beacons.push({ entity, row, quality, efficiency: exact_efficiency, modules, module_groups, speed_module_of_pair, drops_an_effect, passed, area, counter: row.beacon_counter ?? "total", slots, efficiency_only, has_speed });
     }
 
     // the machines, silos and drills each beacon reaches
@@ -479,21 +546,33 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
         }
 
         // the effects: the base, the own modules, and the beacons
+        const percentShare = (whole: number) => toFraction(share(whole, EFFECT_SCALE / 100));
         const base = zeroEffects();
         for (const effect of EFFECTS) base[effect] = nearest((flags.base_effect?.[effect] ?? 0) * EFFECT_SCALE);
         const from_own = zeroEffects();
-        if (use_modules) {
-            own.items.forEach((_, i) => {
-                const effects = own_effects[i];
+        const own_group_map = new Map<string, ModuleEffectPart>();
+        own.items.forEach((held, i) => {
+            const effects = own_effects[i];
+            if (use_modules) {
                 const dropped = EFFECTS.filter(effect => effects[effect] !== 0 && !allowed.includes(effect));
                 for (const effect of EFFECTS) {
                     if (effects[effect] === 0) continue;
                     if (allowed.includes(effect)) from_own[effect] += effects[effect];
                     if (dropped.length > 0) markEffect(effect, "allowed-effects");
                 }
+            }
+            const key = `${held.item}\0${held.quality}`;
+            const existing = own_group_map.get(key);
+            if (existing) existing.count += 1;
+            else own_group_map.set(key, {
+                item: held.item, quality: held.quality, count: 1,
+                speed: percentShare(use_modules && allowed.includes("speed") ? effects.speed : 0),
+                productivity: percentShare(use_modules && allowed.includes("productivity") ? effects.productivity : 0),
+                energy: percentShare(use_modules && allowed.includes("consumption") ? effects.consumption : 0),
             });
-        }
+        });
         const from_beacons = zeroEffects();
+        const beacon_prototypes: BeaconPrototypePart[] = [];
         // a beacon counts with those of its own prototype, or with all that count together
         const counted = new Map<string, number>();
         const prototypes = new Map<string, BeaconInfo[]>();
@@ -502,22 +581,54 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
             counted.set(counterOf(beacon), (counted.get(counterOf(beacon)) ?? 0) + 1);
             prototypes.set(beacon.entity.name, [...(prototypes.get(beacon.entity.name) ?? []), beacon]);
         }
-        if (use_beacons) {
-            for (const alike of prototypes.values()) {
-                const profile = alike[0].row.profile ?? [1];
-                const entry = profile.length === 0 ? 1 : profileEntry(profile[Math.min(counted.get(counterOf(alike[0])) ?? 1, profile.length) - 1]);
+        const takes = (effect: SpeedEffect) => use_beacons && allowed.includes(effect);
+        for (const [prototype, alike] of [...prototypes.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+            const profile = alike[0].row.profile ?? [1];
+            const entry = profile.length === 0 ? 1 : profileEntry(profile[Math.min(counted.get(counterOf(alike[0])) ?? 1, profile.length) - 1]);
+            const proto_given = zeroEffects();
+            if (use_beacons) {
                 for (const effect of EFFECTS) {
                     const given = prototypeEffect(alike.reduce((sum, beacon) => sum + beacon.passed[effect], 0), entry);
                     if (given === 0) continue;
-                    if (allowed.includes(effect)) from_beacons[effect] += given;
-                    else markEffect(effect, "allowed-effects");
+                    if (allowed.includes(effect)) {
+                        from_beacons[effect] += given;
+                        proto_given[effect] = given;
+                    } else markEffect(effect, "allowed-effects");
                 }
             }
-            if (in_reach.some(beacon => beacon.drops_an_effect)) {
-                mark(speed_field, "allowed-effects");
-                mark("productivity", "allowed-effects");
-                mark(has_consumption_field ? "energy_consumption_bonus" : undefined, "allowed-effects");
+            const group_map = new Map<string, { level: number; group: BeaconGroupPart }>();
+            for (const beacon of alike) {
+                const key = `${beacon.quality.name}\0${beacon.module_groups.map(m => `${m.item}@${m.quality}x${m.count}`).join(",")}`;
+                const existing = group_map.get(key);
+                if (existing) existing.group.count += 1;
+                else group_map.set(key, {
+                    level: beacon.quality.level,
+                    group: {
+                        prototype, quality: beacon.quality.name, count: 1, efficiency: beacon.efficiency,
+                        modules: beacon.module_groups.map(m => ({
+                            item: m.item, quality: m.quality, count: m.count,
+                            speed: percentShare(takes("speed") ? m.speed : 0),
+                            productivity: percentShare(takes("productivity") ? m.productivity : 0),
+                            energy: percentShare(takes("consumption") ? m.energy : 0),
+                        })),
+                        passed: {
+                            speed: percentShare(takes("speed") ? beacon.passed.speed : 0),
+                            productivity: percentShare(takes("productivity") ? beacon.passed.productivity : 0),
+                            energy: percentShare(takes("consumption") ? beacon.passed.consumption : 0),
+                        },
+                    },
+                });
             }
+            beacon_prototypes.push({
+                prototype, count: alike.length, profile: entry,
+                groups: [...group_map.entries()].sort(([ka, a], [kb, b]) => a.level - b.level || ka.localeCompare(kb)).map(([, entry_group]) => entry_group.group),
+                given: { speed: percentShare(proto_given.speed), productivity: percentShare(proto_given.productivity), energy: percentShare(proto_given.consumption) },
+            });
+        }
+        if (use_beacons && in_reach.some(beacon => beacon.drops_an_effect)) {
+            mark(speed_field, "allowed-effects");
+            mark("productivity", "allowed-effects");
+            mark(has_consumption_field ? "energy_consumption_bonus" : undefined, "allowed-effects");
         }
         const total = (effect: SpeedEffect) => base[effect] + from_own[effect] + from_beacons[effect];
 
@@ -527,20 +638,38 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
             return Math.max(EFFECT_LOW, effect_total);
         };
         const speed_effect = limited("speed", speed_field);
+        const energy_effect = has_consumption_field ? limited("consumption", "energy_consumption_bonus") : undefined;
+        const machine_factor = add(ONE, multiply(decimal(QUALITY_STEP), ratio(BigInt(quality.level))));
+        const base_speed_ratio = decimal(row.crafting_speed ?? 0);
+        const quality_speed_ratio = multiply(base_speed_ratio, machine_factor);
+        const parts: SpeedParts = {
+            ...(kind !== "drill" && {
+                base_speed: toFraction(base_speed_ratio),
+                quality_multiplier: toFraction(machine_factor),
+                quality_speed: toFraction(quality_speed_ratio),
+            }),
+            speed: { base: percentShare(base.speed), modules: percentShare(from_own.speed), beacons: percentShare(from_beacons.speed), min: EFFECT_LOW / 100, total: percentShare(speed_effect) },
+            productivity: { base: percentShare(base.productivity), modules: percentShare(from_own.productivity), beacons: percentShare(from_beacons.productivity), total: percentShare(total("productivity")) },
+            ...(energy_effect !== undefined && {
+                energy: { base: percentShare(base.consumption), modules: percentShare(from_own.consumption), beacons: percentShare(from_beacons.consumption), min: EFFECT_LOW / 100, total: percentShare(energy_effect) },
+            }),
+            own_modules: [...own_group_map.values()],
+            beacon_prototypes,
+        };
         const result: SpeedRow = {
             entity_number: entity.entity_number,
             beacons: in_reach.map(beacon => beacon.entity.entity_number),
             productivity: toFraction(share(total("productivity"), EFFECT_SCALE / 100)),
+            parts,
             unread: [],
         };
         if (kind === "drill") {
             result.speed_bonus = toFraction(share(speed_effect, EFFECT_SCALE));
         } else {
-            const machine_factor = add(ONE, multiply(decimal(QUALITY_STEP), ratio(BigInt(quality.level))));
-            result.crafting_speed = toFraction(multiply(multiply(decimal(row.crafting_speed ?? 0), machine_factor), share(EFFECT_SCALE + speed_effect, EFFECT_SCALE)));
+            result.crafting_speed = toFraction(multiply(quality_speed_ratio, share(EFFECT_SCALE + speed_effect, EFFECT_SCALE)));
         }
-        if (has_consumption_field) {
-            result.energy_consumption_bonus = toFraction(share(limited("consumption", "energy_consumption_bonus"), EFFECT_SCALE / 100));
+        if (energy_effect !== undefined) {
+            result.energy_consumption_bonus = toFraction(share(energy_effect, EFFECT_SCALE / 100));
         }
 
         // the beacons that differ

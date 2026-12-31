@@ -1,116 +1,26 @@
-import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
+import { entityLabel } from 'clock-generator/light';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import { Box, Button, Typography } from '@mui/material';
-import type { OutputTransferSummary } from 'clock-generator/browser';
-import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
-import { sourceItemsOf } from '../utils/inferInserterItems';
-import type { ResultTargetBuild } from '../utils/resultTarget';
-import { entityLabelIn } from '../utils/entityLabel';
+import { collectInputRoutes, type CollectInputRoutesArgs } from '../utils/inputRoutes';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 
-interface InputRoutesPanelProps {
-    machine_id: number;
-    build: ResultTargetBuild;
-    getRecipeInfo?: RecipeLookup;
-    /** Recipe ingredients plus fuel, when known. */
-    inputs: readonly ItemRef[];
-    /** While the machine's fuel is not known: whether it can be this item, which is then not called unassigned */
-    mayBeFuel?: (item: ItemRef) => boolean;
-    /** Null means route evidence has not been provided; an unavailable summary stays unavailable. */
-    transfers: readonly OutputTransferSummary[] | null;
-    loading?: boolean;
+interface InputRoutesPanelProps extends CollectInputRoutesArgs {
     onEditInserter?: (id: number) => void;
 }
 
-type Route = { item: ItemRef | null; label: string; detail: string; inserter_id?: number; inferred?: boolean };
-
 export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, mayBeFuel, transfers, loading = false, onEditInserter }: InputRoutesPanelProps) {
     const { itemLabel } = useGameNames();
-    const labelTarget = (target: { type: 'machine' | 'belt' | 'chest'; id: number }) => entityLabelIn(build.chests, target.type, target.id);
-    const known_items = new ItemSet(inputs);
-    const incoming_inserters = build.inserters.filter(row => row.sink.type === 'machine' && row.sink.id === machine_id);
-    const missing_machine_source_summary = incoming_inserters.some(inserter => inserter.source.type === 'machine'
-        && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === inserter.source.id));
-    const relevant_summaries = (transfers ?? []).filter(summary => summary.physical_target?.type === 'machine' && summary.physical_target.id === machine_id
-        || incoming_inserters.some(inserter => inserter.source.type === 'machine' && summary.source.type === 'machine' && summary.source.id === inserter.source.id));
-    let unavailable = transfers === null || missing_machine_source_summary || relevant_summaries.some(summary => summary.status === 'unavailable');
-    const rows = new ItemMap<Route[]>();
-    const unassigned: Route[] = [];
-    const add = (route: Route) => {
-        if (route.item === null || !known_items.has(route.item)) { unassigned.push(route); return; }
-        const routes = rows.get(route.item) ?? [];
-        routes.push(route);
-        rows.set(route.item, routes);
-    };
-
-    // Direct machine delivery and drill drops are incoming only when the engine explicitly accepted them.
-    for (const summary of transfers ?? []) {
-        if (summary.physical_target?.type !== 'machine' || summary.physical_target.id !== machine_id) continue;
-        if (summary.mechanism !== 'result-placement' && summary.mechanism !== 'mining-drop') continue;
-        for (const result of summary.results) if (result.direct === 'accepted') {
-            add({ item: result.item_name, label: summary.mechanism === 'mining-drop' ? 'Drill drop' : 'Direct machine output', detail: entityLabel(summary.source.type, summary.source.id) });
-        }
-    }
-
-    // While the engine is asked for the routes, a connection whose route only it can name is not called unassigned.
-    const routes_asked = transfers === null && loading;
-
-    // Configured physical output/drop targets remain visible when their evidence DTO is absent, but are never treated
-    // as accepted routes without an engine result saying so.
-    for (const machine of build.machines) if (machine.result_target?.type === 'machine' && machine.result_target.id === machine_id
-        && !(transfers ?? []).some(summary => summary.source.type === 'machine' && summary.source.id === machine.id)) {
-        unavailable = true;
-        if (!routes_asked) unassigned.push({ item: null, label: 'Configured direct output', detail: `${entityLabel('machine', machine.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
-    }
-    for (const drill of build.drills) if (drill.target.type === 'machine' && drill.target.id === machine_id
-        && !(transfers ?? []).some(summary => summary.source.type === 'drill' && summary.source.id === drill.id)) {
-        unavailable = true;
-        if (!routes_asked) unassigned.push({ item: null, label: 'Configured drill drop', detail: `${entityLabel('drill', drill.id)} → ${entityLabel('machine', machine_id)} · acceptance unavailable` });
-    }
-
-    // Engine route facts are authoritative for machine-output sources. Other configured sources are visibly inferred
-    // from their source contents, inserter filters, and receiving-machine inputs.
-    for (const inserter of incoming_inserters) {
-        if (inserter.source.type === 'machine') {
-            const summary = (transfers ?? []).find(candidate => candidate.source.type === 'machine' && candidate.source.id === inserter.source.id);
-            if (summary) {
-                let found = false;
-                for (const result of summary.results) if (result.inserters.some(route => route.inserter_id === inserter.id && route.target.type === 'machine' && route.target.id === machine_id)) {
-                    found = true;
-                    add({ item: result.item_name, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)}`, inserter_id: inserter.id });
-                }
-                if (!found) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · ${summary.status === 'unavailable' ? 'other item routes unavailable' : 'no item route reported'}`, inserter_id: inserter.id });
-                continue;
-            }
-            if (!routes_asked) unassigned.push({ item: null, label: 'Configured machine inserter', detail: `${entityLabel('machine', inserter.source.id)} → ${entityLabel('machine', machine_id)} · item route unavailable`, inserter_id: inserter.id });
-            continue;
-        }
-        const source = sourceItemsOf(inserter.source, build.machines, build.belts, build.chests, getRecipeInfo, build.inserters, build.drills);
-        if (source.length === 0) {
-            unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · source items unavailable or none inferred`, inserter_id: inserter.id });
-            continue;
-        }
-        const items = source.filter(item => !inserter.filters?.length || (inserter.filter_mode === 'blacklist'
-            ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item))));
-        if (items.length === 0) {
-            unassigned.push({ item: null, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · all inferred items excluded by inserter filters`, inserter_id: inserter.id });
-            continue;
-        }
-        for (const item of items) {
-            if (known_items.has(item)) add({ item, label: 'From', detail: labelTarget(inserter.source), inserter_id: inserter.id });
-            else if (!known_items.has(item)) unassigned.push({ item, label: 'Configured source connection', detail: `${labelTarget(inserter.source)} → ${entityLabel('machine', machine_id)} · item not in known inputs`, inserter_id: inserter.id, inferred: true });
-        }
-    }
-
-    const shown_unassigned = unassigned.filter(route => route.item === null || !mayBeFuel?.(route.item));
+    const { rows, unassigned: shown_unassigned, unavailable, has_unavailable_summary } = collectInputRoutes({
+        machine_id, build, getRecipeInfo, inputs, mayBeFuel, transfers, loading,
+    });
 
     return <Box>
         <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.5 }}>Configured connections; timing and throughput are checked separately.</Typography>
         {loading && <Typography variant="body2" color="textSecondary">Checking input routes…</Typography>}
         {transfers === null && !loading && <Typography variant="body2" color="textSecondary">Input route details unavailable</Typography>}
-        {relevant_summaries.some(summary => summary.status === 'unavailable') && <Typography variant="body2" color="textSecondary">Some input route details unavailable</Typography>}
+        {has_unavailable_summary && <Typography variant="body2" color="textSecondary">Some input route details unavailable</Typography>}
         {inputs.length === 0 ? <Typography variant="body2" color="textSecondary">No known inputs</Typography> : inputs.map((item, index) => {
             const routes = rows.get(item) ?? [];
             return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>

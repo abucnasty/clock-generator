@@ -125,7 +125,7 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     recipe: {
         read: record => record.recipe === undefined ? beside('recipe').read(record) : { name: record.recipe, quality: (record.recipe_quality ?? 'normal') as ItemQuality },
         // beside a recipe of the blueprint a circuit's cannot be chosen: the edit of the blueprint says so
-        write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && recipe === undefined ? { additions: { recipe: value } }
+        write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && (recipe === undefined || value === undefined) ? { additions: { recipe: value } }
             : { values: { recipe: value?.name, recipe_quality: qualityOf(value?.quality) } },
     },
     fuel: beside('fuel'),
@@ -218,11 +218,21 @@ export function stateEdit(entity_numbers: readonly number[], patch: StatedPatch)
             groups.set(key, group);
             group.numbers.push(number);
         }
-        const edits = [...groups.values()].flatMap(({ numbers, change: { values = {}, additions, modules } }) => [
-            ...(Object.keys(values).length > 0 ? [setValues(numbers, values)] : []),
-            ...(additions === undefined ? [] : [setEntityAdditions(numbers, additions)]),
-            ...(modules === undefined ? [] : [setModules(numbers, modules)]),
-        ]);
+        const edits = [...groups.values()].flatMap(({ numbers, change: { values = {}, additions, modules } }) => {
+            const clear_recipe_first = values.name !== undefined && 'recipe' in values && values.recipe === undefined;
+            const after_clear = Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'recipe' && key !== 'recipe_quality'));
+            const value_edits = clear_recipe_first
+                ? [
+                    setValues(numbers, { recipe: undefined, ...('recipe_quality' in values && { recipe_quality: undefined }) }),
+                    ...(Object.keys(after_clear).length > 0 ? [setValues(numbers, after_clear)] : []),
+                ]
+                : Object.keys(values).length > 0 ? [setValues(numbers, values)] : [];
+            return [
+                ...value_edits,
+                ...(additions === undefined ? [] : [setEntityAdditions(numbers, additions)]),
+                ...(modules === undefined ? [] : [setModules(numbers, modules)]),
+            ];
+        });
         return (edits.length === 1 ? edits[0] : editInOneStep(edits))(build, data, placed);
     };
 }

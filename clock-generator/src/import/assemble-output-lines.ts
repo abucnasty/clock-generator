@@ -6,14 +6,14 @@ import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLin
 import type { BeltConfig } from '../config/schema';
 import type { InserterConfig } from '../config';
 import type { FactorioData } from '../data/factorio-data-types';
-import type { ItemRef } from '../data/item-ref';
+import { itemRef, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { outputLineDropKey, outputLineOf } from '../entities/belt/join/output-line';
 import { BELT_TYPES, SPEED_LISTS, own, readKindOf } from './assemble-data';
 import { ofKind, type BuildEntity } from './build-entity';
 import type { BuildFlows } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId, BuildIds } from './ids';
-import type { ImportInputs, ImportNote, ImportSpeed, ReadKind } from './outcome';
+import type { ImportBeaconPrototype, ImportEffectBonus, ImportInputs, ImportModuleEffect, ImportNote, ImportSpeed, ReadKind } from './outcome';
 import type { OutputWalk } from './output-walk';
 import type { SpeedResult } from './speeds';
 import type { BuildWorld } from './world';
@@ -258,9 +258,61 @@ export function buildImportSpeeds(
         .reduce((sum, r) => sum + (Number.isInteger(r.count) && (r.count as number) > 0 ? (r.count as number) : 1), 0);
     const baseEffect = (row: { effect_receiver?: { base_effect?: { productivity?: number } } } | undefined) => 100 * (row?.effect_receiver?.base_effect?.productivity ?? 0);
     const capOf = (recipe: string) => 100 * (own(data.recipe, recipe)?.maximum_productivity ?? 3);
+    const effectBonus = (part: NonNullable<SpeedResult["rows"][number]["parts"]["energy"]>): ImportEffectBonus => ({
+        base: part.base.toDecimal(),
+        modules: part.modules.toDecimal(),
+        beacons: part.beacons.toDecimal(),
+        min: part.min,
+        total: part.total.toDecimal(),
+    });
+    const moduleEffect = (m: SpeedResult["rows"][number]["parts"]["own_modules"][number]): ImportModuleEffect => ({
+        item: itemRef(m.item, m.quality as ItemQuality),
+        count: m.count,
+        speed: m.speed.toDecimal(),
+        productivity: m.productivity.toDecimal(),
+        energy: m.energy.toDecimal(),
+    });
+    const beaconPrototype = (p: SpeedResult["rows"][number]["parts"]["beacon_prototypes"][number]): ImportBeaconPrototype => ({
+        prototype: p.prototype,
+        count: p.count,
+        profile: p.profile,
+        groups: p.groups.map((g) => ({
+            prototype: g.prototype,
+            quality: g.quality as ItemQuality,
+            count: g.count,
+            efficiency: g.efficiency.toDecimal(),
+            modules: g.modules.map(moduleEffect),
+            passed: { speed: g.passed.speed.toDecimal(), productivity: g.passed.productivity.toDecimal(), energy: g.passed.energy.toDecimal() },
+        })),
+        given: { speed: p.given.speed.toDecimal(), productivity: p.given.productivity.toDecimal(), energy: p.given.energy.toDecimal() },
+    });
     const speedRow = (list: ImportSpeed["list"], id: number, n: number, base: number, research: number, cap: number | null): ImportSpeed => {
-        const total = percent(speed_of.get(n)?.productivity);
-        return { list, id, beacons: speed_of.get(n)?.beacons.length ?? 0, modules: modulesIn(entityOf(n)), productivity: { base, modules: total - base, research, cap } };
+        const row = speed_of.get(n);
+        const total = percent(row?.productivity);
+        const parts = row?.parts;
+        return {
+            list, id, beacons: row?.beacons.length ?? 0, modules: modulesIn(entityOf(n)),
+            productivity: {
+                base, modules: total - base,
+                ...(parts && { own_modules: parts.productivity.modules.toDecimal(), beacons: parts.productivity.beacons.toDecimal() }),
+                research, cap,
+            },
+            ...(parts && row?.crafting_speed !== undefined && parts.base_speed !== undefined && parts.quality_multiplier !== undefined && parts.quality_speed !== undefined && {
+                speed: {
+                    ...effectBonus(parts.speed),
+                    base_speed: parts.base_speed.toDecimal(),
+                    quality_multiplier: parts.quality_multiplier.toDecimal(),
+                    quality_speed: parts.quality_speed.toDecimal(),
+                    crafting_speed: row.crafting_speed.toDecimal(),
+                },
+            }),
+            ...(parts && list === "drills" && { speed_bonus: effectBonus(parts.speed) }),
+            ...(parts?.energy && { energy: effectBonus(parts.energy) }),
+            ...(parts && {
+                own_modules: parts.own_modules.map(moduleEffect),
+                beacon_prototypes: parts.beacon_prototypes.map(beaconPrototype),
+            }),
+        };
     };
     return [
         ...ids.machines.map((m) => {

@@ -407,10 +407,24 @@ describe("the 8 builds with reads, each held to its read", () => {
             const silos = outcome.chests.filter((c) => c.type === "rocket-silo").length;
             expect(outcome.speeds.length, run.build.name).toBe(outcome.machines.length + outcome.drills.length + silos);
             for (const row of outcome.speeds) {
-                const { base, modules, research, cap } = row.productivity;
+                const { base, modules, own_modules = 0, beacons = 0, research, cap } = row.productivity;
+                expect(own_modules + beacons, `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(modules, 9);
                 const sum = Math.max(0, base + modules + research);
                 expect(written(row.list, row.id), `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(cap === null ? sum : Math.min(cap, sum), 9);
                 expect(row.beacons).toBeGreaterThanOrEqual(0);
+                if (row.speed !== undefined) {
+                    const { quality_speed, base: sb, modules: sm, beacons: sbc, min, total, crafting_speed } = row.speed;
+                    expect(total).toBeCloseTo(Math.max(min, sb + sm + sbc), 9);
+                    expect(crafting_speed).toBeCloseTo(quality_speed * (100 + total) / 100, 9);
+                    const actual_speed = row.list === "machines" ? outcome.machines.find((m) => m.id === row.id)!.crafting_speed
+                        : (outcome.chests.find((c) => c.id === row.id) as { crafting_speed?: number }).crafting_speed;
+                    expect(actual_speed, `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(crafting_speed, 9);
+                }
+                if (row.speed_bonus !== undefined) {
+                    const { base: sb, modules: sm, beacons: sbc, min, total } = row.speed_bonus;
+                    expect(total).toBeCloseTo(Math.max(min, sb + sm + sbc), 9);
+                    expect(outcome.drills.find((d) => d.id === row.id)!.speed_bonus).toBeCloseTo(total / 100, 9);
+                }
             }
             for (const m of outcome.machines) {
                 const base = 100 * (DATA.crafting_machine[m.prototype!]?.effect_receiver?.base_effect?.productivity ?? 0);
