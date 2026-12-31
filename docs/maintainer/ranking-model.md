@@ -15,12 +15,17 @@ The model that led the search and the model that orders the displayed list are s
 Generation logs and records continue to name `axiom-1-0`.
 When a caller or user views the list under Prism 1.0, the displayed order names `prism-1-0`.
 
-The single typed source for the current identity on `master` is `RANKING_MODEL` in
-[`clock-generator/src/crafting/search/models/ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts)
-(`name`: `"Axiom 1.0"`, `short_name`: `"axiom-1-0"`, `version`: `"1.0.0"`).
-Prism 1.0 (`name`: `"Prism 1.0"`, `short_name`: `"prism-1-0"`, `version`: `"1.0.0"`) is documented below as the
-approved specification.
-Its engine registration and final code links are verified when the engine change lands.
+The single typed source for both published model identities is
+[`clock-generator/src/crafting/search/models/ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts):
+- `RANKING_MODEL`: `name` `"Axiom 1.0"`, `short_name` `"axiom-1-0"`, `version` `"1.0.0"` (default).
+- `PRISM_RANKING_MODEL`: `name` `"Prism 1.0"`, `short_name` `"prism-1-0"`, `version` `"1.0.0"` (experimental).
+
+`RANKING_MODELS` lists both identities with Axiom first.
+`isKnownRankingModel` accepts both short names, and `rankingModelOf` returns the matching identity.
+The finished-list sorter `rankFinishedList` lives in
+[`clock-generator/src/crafting/search/models/prism.ts`](../../clock-generator/src/crafting/search/models/prism.ts).
+Only the engine ranking API is on `master`.
+The results page does not yet expose a model selector.
 
 ## Published model: Axiom 1.0 (`axiom-1-0`)
 
@@ -123,11 +128,16 @@ Every numeric key is compared with `<` and `>`, never subtracted, so two `Infini
 ## Experimental model: Prism 1.0 (`prism-1-0`)
 
 `prism-1-0` is an experimental optimization model that orders a finished list of clocks by estimated update cost.
+Its frozen prices, unpriced items, estimator, and sorter live in
+[`prism.ts`](../../clock-generator/src/crafting/search/models/prism.ts).
+Its counter collector lives in
+[`prism-counts.ts`](../../clock-generator/src/crafting/alternatives/prism-counts.ts).
 It never changes search, early cuts, clock identity, or the default order.
 
 ### Comparison order and ties
 
-Steps 1 through 5 stay identical to Axiom 1.0:
+Steps 1 through 5 stay identical to Axiom 1.0 (shared through `compareListedGroup` in
+[`ordinary.ts`](../../clock-generator/src/crafting/search/models/ordinary.ts)):
 
 1. Preferred output wait (`preferredWait`)
 2. Tier (`tier`)
@@ -138,10 +148,13 @@ Steps 1 through 5 stay identical to Axiom 1.0:
 A cheaper estimate never lets a clock jump ahead of a clock in a better group.
 Inside the same group, `prism-1-0` then applies these rules:
 
-1. **Estimated cost (`ns/tick`):** lowest estimate first, with no dead band.
+1. **Estimated cost (`ns/tick`):** lowest exact rational estimate first, with no dead band.
+   Counts and estimate parts store reduced exact fractions as JSON-safe `[numerator, denominator]` string tuples
+   ([`exact-rational.ts`](../../clock-generator/src/common/exact-rational.ts)).
+   Copies and JSON round-trips preserve exact comparisons with no floating-point rounding drift.
 2. **Missing estimates:** a clock without an estimate stays in its group after every clock with an estimate.
    A missing count is never treated as zero.
-3. **Tie rule:** equal estimates follow Axiom 1.0 steps 6 through 12.
+3. **Tie rule:** equal exact estimates follow Axiom 1.0 steps 6 through 12.
    Two clocks without an estimate also follow those steps.
 
 ### Units, formula, and multiple starts
@@ -158,7 +171,14 @@ estimate (ns/tick) =
 ```
 
 Where Axiom 1.0 ranks by the mean across multiple starts, Prism 1.0 takes the mean of all its counts across those same starts.
-If any required count is missing (for example, behind a feed gate without a matching split), the clock receives no estimate.
+In `prismCountsOf` ([`prism-counts.ts`](../../clock-generator/src/crafting/alternatives/prism-counts.ts)) and
+`estimatePrismClock` ([`prism.ts`](../../clock-generator/src/crafting/search/models/prism.ts)), the clock receives no estimate (`null`) when:
+
+- the build has feed gates,
+- counters, source machines, or part-hand wait counts are missing,
+- the blueprint has no tagged main counter,
+- any required count is negative or non-finite, or
+- a rounded clock was not tried on its exported period (`tried_on_its_window_cycle === false`).
 
 ### Frozen prices (`1.0.0`)
 
@@ -184,12 +204,21 @@ Any price change requires a new minor version.
 
 - **Real switches:** count each transition between disabled and enabled that the inserter actually made in the counted run.
   Do not count signal changes on a shared wire that did not switch the inserter.
-- **Wired inserters:** count each inserter connected to the blueprint of the clock.
-- **Other combinators:** any arithmetic or decider combinator of the clock other than the counter uses the decider price (`8.4 ns/tick`, other reading `31 ns/tick`).
+- **Primary blueprint choice:** for a subtick clock listing, `prismCountsOf` reads `result.blueprint`.
+  For other listings, it calls `primaryExportBlueprint`
+  ([`blueprint-export.ts`](../../clock-generator/src/crafting/installation/blueprint-export.ts)),
+  which picks `result.modulo_blueprint` when present and otherwise `result.blueprint`.
+  That matches the first blueprint (`blueprints[0]`) inside a blueprint book (`primaryBlueprintInExport`).
+- **Wired inserters:** count each inserter connected to that blueprint of the clock.
+- **Counters and other combinators:** the tagged main counter counts as a counter (`10.8 ns/tick`, other reading `31 ns/tick`).
+  A non-window decider combinator with self-feedback also counts as a counter, such as a separate fuel clock.
+  Self-feedback means a wire from its own input to its own output on the same color (red `1` to `3`, or green `2` to `4`).
+  Every remaining arithmetic or decider combinator uses the decider price (`8.4 ns/tick`, other reading `31 ns/tick`).
   Constant combinators cost `0 ns/tick`.
 - **Unmeasured machines:** other assembling machines borrow `308 ns` with no second reading.
   Any other unmeasured machine (chemical plant, furnace, or cryogenic plant) borrows `308 ns` with a second reading of `140 ns`.
   Both cases are marked as borrowed.
+  The assembling-machine estimate part sets `borrowed: true` when any non-`assembling-machine-3` assembling machine has nonzero output wakeups.
 - **Avoid double counting:**
   - Do not add the 379 ns extra-pickup slope to the 308 ns output wakeup. That slope already includes the wakeup.
   - Do not add whole-window bundle figures (such as 146.9 ns per switch-on) to the separate switch prices.
@@ -208,55 +237,68 @@ Any price change requires a new minor version.
 ### Unpriced costs and comparison list
 
 Prism 1.0 never adds unpriced items to the `ns/tick` sum and never treats them as free.
-Differences in these seven unpriced items trigger uncertainty in the separate unpriced comparison:
+Differences in these seven items (`PRISM_1_0_UNPRICED_ITEMS` in
+[`prism.ts`](../../clock-generator/src/crafting/search/models/prism.ts))
+trigger uncertainty in the separate unpriced comparison:
 
-- **Clocked mining drills:** count of clocked mining drills.
-- **Drill openings:** drill enable openings per minute.
+- **Clocked mining drills (`clocked_drills`, count):** count of clocked mining drills.
+- **Drill openings (`drill_openings`, per minute):** drill enable openings per minute.
   No timed contrast prices running ticks, wired ticks, or switching for mining drills.
-- **Waits with items in hand:** enabled ticks per minute that an inserter waits at its source while holding items in its hand.
+- **Waits with items in hand (`part_hand_wait_ticks`, per minute):** enabled ticks per minute that an inserter waits at its source while holding items in its hand.
   Counted separately from partial swings.
-- **Wakeups at a container:** wakeups per minute at a chest, car, tank, cargo wagon, or other container.
+- **Wakeups at a container (`container_wake_ups`, per minute):** wakeups per minute at a chest, car, tank, cargo wagon, or other container.
   No machine wakeup price applies to containers.
-- **Pickups from a belt:** pickups per minute taken from a belt.
+- **Pickups from a belt (`belt_pickups`, per minute):** pickups per minute taken from a belt.
   Belt pickups are not extra machine or chest grabs.
-- **Belt wakeups:** wakeups per minute delivered by a belt.
+- **Belt wakeups (`belt_wake_ups`, per minute):** wakeups per minute delivered by a belt.
   Counted separately from belt waits.
   Axiom 1.0 includes belt wakeups in its wakeup total, but Prism 1.0 leaves them unpriced.
-- **Belt waits:** enabled ticks per minute that an inserter waits at a belt source.
+- **Belt waits (`belt_wait_ticks`, per minute):** enabled ticks per minute that an inserter waits at a belt source or sink.
   Counted separately from belt wakeups.
   A dense moving belt with unwanted items was measured at 135.8 ns/tick.
   Empty and stationary belts were at most 0.21 ns/tick.
   Sparse, mixed, and productive belts have no price, so Prism 1.0 leaves all belt waits unpriced.
 
 **Distinction from partial swings:** partial swings (swings per minute that leave with fewer items than a full hand) are counted separately from waits with items in hand.
-Partial swings are not a separate trigger in the unpriced comparison rule.
-
-The exact field names of the unpriced list in code are verified against the engine implementation before merge.
+Partial swings are not in `PRISM_1_0_UNPRICED_ITEMS` and are not a separate trigger in the unpriced comparison rule.
 
 ### Uncertainty rules
 
-A first-ranked clock in a group is marked **uncertain** when either the price-combination test or the unpriced comparison rule triggers.
+A first-ranked clock `W` in a group is marked **uncertain** (`uncertain: true`) when either cause is true:
+
+1. **Price uncertainty (`price_uncertain`):** another estimated clock in the same group can beat or tie-break `W` under some combination of the two readings.
+2. **Unpriced differences (`unpriced_differences`):** `W` differs from the comparison clock on at least one of the seven unpriced items.
+
+The engine reports both causes separately so a reader can tell whether the doubt comes from disputed prices, unpriced work, or both.
 
 #### All price combinations (worst-case bounds)
 
-Five parameters have two readings:
+Five parameters (`PrismDisputedPartId` in
+[`prism.ts`](../../clock-generator/src/crafting/search/models/prism.ts)) have two readings:
 
-1. Output wakeup, any other machine (`308` or `140` ns)
-2. Extra pickup at a machine or chest (`68` or `155` ns)
-3. Wired inserter (`3.2` or `5.9` ns/tick)
-4. Decider / other combinator (`8.4` or `31` ns/tick)
-5. Counter of the clock (`10.8` or `31` ns/tick)
+1. `output_wake_ups_other_machine`: Output wakeup, any other machine (`308` or `140` ns)
+2. `extra_pickups`: Extra pickup at a machine or chest (`68` or `155` ns)
+3. `wired_inserters`: Wired inserter (`3.2` or `5.9` ns/tick)
+4. `deciders`: Decider or other combinator (`8.4` or `31` ns/tick)
+5. `counters`: Counter of the clock (`10.8` or `31` ns/tick)
 
-Prism 1.0 compares the first-ranked clock `W` against every rival `R` in its group (steps 1 through 5).
-It tests all `2^5 = 32` combinations of the two readings for each parameter.
+Prism 1.0 compares `W` against every estimated rival `R` in its group (steps 1 through 5).
+It tests all `2^5 = 32` combinations of the two readings for each parameter, using exact rational arithmetic.
 Because the estimate is a linear sum, the worst case does not need a loop over all 32 combinations.
 For each disputed parameter `p` with frozen price `base_p`, second reading `other_p`, and per-tick count difference `delta_p = count_p(W) - count_p(R)`:
 
 - If `delta_p * (other_p - base_p) > 0`, choose `other_p` (it raises `W - R`).
 - Otherwise, choose `base_p`.
 
-If the resulting worst-case `estimate(W) - estimate(R) > 0`, then `R` is cheaper under at least one combination of readings.
-Prism 1.0 marks `W` uncertain and names the disputed prices that matter.
+Let `total_shift` be the sum of those positive shifts, and let `lead = estimate(R) - estimate(W)`.
+Rival `R` turns `W` when:
+
+- `total_shift > lead` (so `R` becomes strictly cheaper than `W`), or
+- `total_shift === lead`, `total_shift > 0`, and `R` wins the Axiom 1.0 tie-break (or has an earlier listing index on a full tie).
+
+When `R` turns `W`, Prism 1.0 sets `price_uncertain: true`.
+It records the minimal turning parameter sets in `turning_rivals[].parts` and `disputed_prices`.
+It records any single parameter that turns `R` alone in `turning_rivals[].alone_enough`.
 Testing each price alone is not enough, because two disputed prices can reverse the order only when both move together.
 
 #### Separate unpriced comparison rule
@@ -266,24 +308,25 @@ Independently of the `ns/tick` sum, Prism 1.0 compares `W` with one comparison c
 - Axiom 1.0's first-ranked clock, when the two models disagree on rank 1.
 - Prism 1.0's second-ranked clock, when both models agree on rank 1.
 
-Compare both clocks on the seven items in the unpriced comparison list:
+The comparison runs only if that clock is in the same group and has an estimate.
+Compare both clocks on the seven items in `PRISM_1_0_UNPRICED_ITEMS`:
 
-- clocked mining drills,
-- drill openings,
-- waits with items in hand,
-- wakeups at a container,
-- pickups from a belt,
-- belt wakeups,
-- belt waits.
+- `clocked_drills` (clocked mining drills),
+- `drill_openings` (drill openings),
+- `part_hand_wait_ticks` (waits with items in hand),
+- `container_wake_ups` (wakeups at a container),
+- `belt_pickups` (pickups from a belt),
+- `belt_wake_ups` (belt wakeups),
+- `belt_wait_ticks` (belt waits).
 
-If any item differs, Prism 1.0 marks `W` uncertain and names each differing item.
+If any item differs by more than `1e-6`, Prism 1.0 marks `W` uncertain and names each differing item in `unpriced_differences`.
 Partial swings are not a separate trigger in this comparison.
 
 #### Missing estimates and uncertainty
 
 A clock without an estimate does not mark `W` uncertain.
-It is never treated as a rival that can overturn `W`.
-That clock stays in its group after all clocks with an estimate.
+It is never treated as a rival in either check.
+If `W` itself has no estimate, Prism 1.0 sets `has_estimate: false`, `uncertain: false`, and skips both checks.
 
 ### Measurement conditions and limits
 
@@ -429,4 +472,7 @@ The short name stays `axiom-1-0` or `prism-1-0`, because the published rules did
 A version states that the model's rules are fixed and published, not that a benchmark has proven them; what is measured and what is not is stated beside the model.
 A newer version is not recommended because its number is higher: which version is recommended is a decision of its own.
 
-The fixed-set ranking test in [`ordinary.test.ts`](../../clock-generator/src/crafting/search/models/ordinary.test.ts) pins the total order of `axiom-1-0` (`1.0.0`) so that a silent ordering change fails unit tests.
+The fixed-set ranking test in [`ordinary.test.ts`](../../clock-generator/src/crafting/search/models/ordinary.test.ts) pins the total order of `axiom-1-0` (`1.0.0`).
+The tests in [`prism.test.ts`](../../clock-generator/src/crafting/search/models/prism.test.ts) and
+[`prism.generation.test.ts`](../../clock-generator/src/crafting/search/models/prism.generation.test.ts)
+pin the order, exact rational ties, copy stability, and hand-calculated costs of `prism-1-0` (`1.0.0`).
