@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: shorten the clock that Coordinated Sources displaced
+
+The generator shortened the enable windows of the selected clock only. Where that clock is one of Coordinated Sources, it now also shortens the clock that was best before Coordinated Sources ran, and selects it where it has fewer wakeups. One build, with its variant, selects another clock. No clock got worse, and no verdict and no rate moved.
+
+- config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY and variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP: selected `coordinated_sources` -> `time_study_windows`, 81.818 -> 0 wakeups a minute, stable at 43.636 a second, the same period of 352 ticks. Both clocks have 81.818 before the windows are shortened. Those of Coordinated Sources cannot be shortened, those of the other clock can. `coordinated_sources` stays in the list as it was.
+- config-MILITARY_SCIENCE_240: only a clock that is not selected: `round_robin_polling` 765 -> 360 wakeups a minute, stable. It was the best clock before Coordinated Sources, and it is shortened now. `coordinated_sources` stays selected with 270.
+
 ## feature: plan one of several equal copies and check its clock on the whole build
 
 Where a build is several equal copies written out one by one, the generator now also plans one copy, puts its clocks on every copy and checks each on the whole build. One recorded build is written that way and lists one clock more. No selected clock and no verdict moved.
