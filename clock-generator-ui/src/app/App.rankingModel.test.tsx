@@ -22,8 +22,8 @@ import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { planAdmission } from '@/test/planAdmission';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
-import { build, inserter, machine } from '@/test/fixtures';
-import { buildKey } from '@/utils/buildLibrary';
+import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
+import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
 import { COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -39,7 +39,12 @@ const VALIDATION: ConfigValidation = {
 
 const sample_build = build({
     machines: [machine(1)],
-    inserters: [inserter(1)],
+    belts: [belt(1)],
+    chests: [infinityChest(1)],
+    inserters: [
+        inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }),
+        inserter(2),
+    ],
 });
 
 function countsFor(
@@ -82,6 +87,8 @@ function makeClock(base: ClockAlternativeView, overrides: {
 let queryWorker: (query: EngineQuery) => Promise<unknown>;
 let active_store = createMemoryResultsStore();
 let shown_marker: string | null = null;
+let coverageDone = () => {};
+let coverage_settled = new Promise<void>(resolve => { coverageDone = resolve; });
 const posted_requests: WorkerRequest[] = [];
 const pending_replies: { send: (override?: WorkerResponse) => void; request: WorkerRequest }[] = [];
 let primary_clocks: ClockAlternativeView[] = [];
@@ -104,20 +111,30 @@ vi.mock('@/worker/engineClient', () => ({
             void _format;
             return { problem: null, form };
         }
-        if (query.kind === 'lookups' || query.kind === 'inserter-coverage') return queryWorker(query);
+        if (query.kind === 'lookups') return queryWorker(query);
+        if (query.kind === 'inserter-coverage') {
+            const answer = await queryWorker(query);
+            coverageDone();
+            return answer;
+        }
         return new Promise(() => {});
     },
     createSimulationWorker: () => {
+        let terminated = false;
         const port = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void),
             onerror: null,
-            terminate() {},
+            terminate() {
+                terminated = true;
+                port.onmessage = null;
+            },
             postMessage(message: WorkerRequest) {
+                if (terminated) return;
                 posted_requests.push(message);
                 const send = (data: WorkerResponse) => {
                     if (message.type === 'plan' && data.type === 'planned') data.admission = planAdmission(message);
                     if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
-                    queueMicrotask(() => port.onmessage?.({ data }));
+                    queueMicrotask(() => { if (!terminated) port.onmessage?.({ data }); });
                 };
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
@@ -187,19 +204,22 @@ beforeAll(async () => {
         vi.unstubAllGlobals();
     }
     await port.onmessage!({ data: { type: 'initialize', factorioData } });
+    let next_query_id = 0;
     queryWorker = async (query: EngineQuery) => {
-        responses.clear();
-        await port.onmessage!({ data: { type: 'query', requestId: 1, query } });
-        const reply = responses.get(1);
+        const key = --next_query_id;
+        await port.onmessage!({ data: { type: 'query', requestId: key, query } });
+        const reply = responses.get(key);
+        responses.delete(key);
         if (reply?.type !== 'answer') throw new Error(`Unexpected reply: ${reply?.type}`);
         return reply.answer;
     };
 });
 
 beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
-    localStorage.setItem(buildKey('default'), serializeConfig(sample_build));
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(sample_build));
     active_store = createMemoryResultsStore();
     shown_marker = null;
     posted_requests.length = 0;
@@ -213,13 +233,17 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
 
 async function openApp() {
+    coverage_settled = new Promise<void>(resolve => { coverageDone = resolve; });
     const user = userEvent.setup();
     render(<MessageProvider><App /></MessageProvider>);
     await screen.findByRole('button', { name: /^Generate$/ });
+    await coverage_settled;
+    await act(async () => {});
     return user;
 }
 
@@ -318,6 +342,7 @@ describe('ranking model selector on the results page', () => {
         const requests_before_reopen = posted_requests.length;
         const user2 = await openApp();
         const writeTextReopened = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        await screen.findByRole('button', { name: 'Copy blueprint' });
         await user2.click(screen.getByRole('button', { name: /^Results$/ }));
         const reopened_selector = await screen.findByRole('combobox', { name: 'Ranking model' });
         expect(reopened_selector.textContent).toBe('Axiom 1.0');
@@ -399,7 +424,7 @@ describe('ranking model selector on the results page', () => {
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
         const prism_copy = screen.getByRole('button', { name: 'Copy blueprint' });
         await user.hover(prism_copy);
-        await new Promise(resolve => setTimeout(resolve, 200));
+        await act(async () => {});
         expect(screen.queryByText(COPY_CURRENT_BEST_TOOLTIP)).toBeNull();
         await user.click(prism_copy);
         expect(writeText).toHaveBeenLastCalledWith('bp-windows');
