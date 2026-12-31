@@ -12,7 +12,7 @@ import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/feature
 import { applyManualLongerCheck, type LongerCheckRun, type PendingLongerCheck } from '../manualLongerCheck';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, ValidationState } from '../simulationWorkerState';
-import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
+import { continueGeneration, dispatchGenerationTasks, type DispatchDeps, type GenerationPlaces } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
 
 // Browser generation owns every pool reply: a check settles by worker and number, a proof by run and occurrence,
@@ -33,7 +33,7 @@ export interface ResponseDeps extends DispatchDeps {
 
 // Even an error or a progress message must belong to the current dispatch.
 // Plan and primary are two ordered replies to the same request.
-function ownsReply(fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: DispatchTicket }): boolean {
+function ownsReply(places: GenerationPlaces, fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: DispatchTicket }): boolean {
     const active = generation.tickets.get(worker);
     const got = response.ticket;
     if (!active || !got) return false;
@@ -46,14 +46,14 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
         || !advanceOrdinary(generation.search, { kind: 'preview', ticket: got }))) return false;
     switch (response.type) {
         case 'planned':
-            if (worker !== generation.planner || active.planned) return false;
+            if (!places.isPlanner(worker) || active.planned) return false;
             active.planned = true;
             return true;
         case 'primary-completed':
-            if (worker !== generation.planner || !active.planned) return false;
+            if (!places.isPlanner(worker) || !active.planned) return false;
             break;
         case 'task-completed':
-            if (response.taskId !== expected.id || worker === generation.planner) return false;
+            if (response.taskId !== expected.id || places.isPlanner(worker)) return false;
             break;
         case 'core-counts': {
             if (generation.counted.has(worker)) return false;
@@ -92,13 +92,14 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
     const {
         finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, setShown, user_selection_ref,
         setValidation, pending_checks, longer_check_ref, setLongerCheckRun, persistLongerCheck, generation_ref, progress_store,
-        setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
+        setError, setErrorRecovery, setFindPreviews, setLogs, places,
         proof_owners_ref, endRunWithError,
     } = deps;
     if (response.type === 'longer-check-completed' || response.type === 'longer-check-failed') {
         const active = longer_check_ref.current;
         if (!active || active.worker !== worker || active.request_id !== response.requestId) return;
         longer_check_ref.current = null;
+        places.finishLongerCheck(worker);
         if (response.type === 'longer-check-failed') {
             setLongerCheckRun({
                 status: 'failed',
@@ -157,6 +158,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         if (finished?.worker !== worker || finished.run_id !== response.runId || run_id_ref.current !== response.runId
             || !sameProofIdentity(finished.identity, response.identity)) return;
         finished_proof_ref.current = null;
+        places.finishProof(worker);
         const view = results_view_ref.current;
         // the user can have selected another clock while the proof ran
         const index = view.alternatives.findIndex(clock => sameProofIdentity(clock.proofIdentity, finished.identity)
@@ -230,10 +232,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const config = pending_checks.settle(worker, response.requestId, response.type === 'validated'
             ? { kind: 'valid', validation: response.validation }
             : { kind: 'invalid', message: response.message, recovery: response.recovery });
-        if (config) setValidation(response.type === 'validated'
-            ? { status: 'valid', config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
-            : { status: 'invalid', config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
-                ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
+        if (config) {
+            places.finishCheck(worker);
+            setValidation(response.type === 'validated'
+                ? { status: 'valid', config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
+                : { status: 'invalid', config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
+                    ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
+        }
         return;
     }
     // queries go to the query worker (see askEngine), not to the pool
@@ -249,7 +254,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         }
         return;
     }
-    if (!generation || response.runId !== generation.run_id || !ownsReply(endRunWithError, generation, worker, response)) return;
+    if (!generation || response.runId !== generation.run_id || !ownsReply(places, endRunWithError, generation, worker, response)) return;
     switch (response.type) {
         // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
         case 'core-counts':
@@ -258,7 +263,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             break;
         case 'find-preview': {
             const { preview } = response;
-            const expected = generation.running.get(worker)?.id ?? (worker === generation.planner ? 'primary' : undefined);
+            const expected = places.taskOf(worker)?.id ?? (places.isPlanner(worker) ? 'primary' : undefined);
             if (preview.id.pass !== generation.find_pass || preview.id.task !== expected) break;
             if (preview.type === 'promoted') {
                 const promotions = generation.find_promotions.get(worker) ?? [];
@@ -282,10 +287,10 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             setLogs(previous => [...previous, ...response.messages]);
             break;
         case 'progress': {
-            const task = generation.running.get(worker);
+            const task = places.taskOf(worker);
             const label = task ? pendingClockName(task) : undefined;
             generation.detail = label ? `${label}: ${response.detail}` : response.detail;
-            reportProgress(progress_store, generation);
+            reportProgress(progress_store, generation, places.runningTasks());
             break;
         }
         case 'planned': {
@@ -295,8 +300,8 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 endRunWithError(error instanceof Error ? error.message : String(error));
                 return;
             }
-            // the planning worker goes on with the primary alternative
-            generation.idle = workers_ref.current.filter(it => it !== worker);
+            // the planning worker stays busy with the primary alternative; all other non-busy places follow pool order
+            places.resetAvailableOrder();
             dispatchGenerationTasks(deps, generation);
             break;
         }

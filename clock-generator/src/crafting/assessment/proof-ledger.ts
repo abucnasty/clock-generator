@@ -106,7 +106,7 @@ export function proofRequested(config: Config, options: Pick<GenerateClockOption
     return options.prove_selected_clock === true || config.overrides?.search_for_fewer_wake_ups === true;
 }
 
-/** The proof recipe for each row, in ledger order, so a reused clock can be priced on another worker. */
+/** The proof recipe for each row, in ledger order, for pricing a ledger in another worker. */
 export type ClockProofReplay = readonly (SpanRecipe | LossRecipe | null)[];
 
 export function clockProofReplayOf(ledger: readonly ProofLedgerRow[]): ClockProofReplay {

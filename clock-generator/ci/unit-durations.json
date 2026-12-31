@@ -229,7 +229,6 @@
  "src/crafting/search/verification/verification-facts.test.ts": 1.4,
  "src/crafting/search/verification/verification-signature.test.ts": 2.8,
  "src/crafting/search/verification/worker-controls.test.ts": 0.0,
- "src/crafting/search/verification/worker-rounded.test.ts": 0.0,
  "src/crafting/sequence/compact-history.test.ts": 0.0,
  "src/crafting/sequence/container-output.test.ts": 0.1,
  "src/crafting/sequence/cycle/destroyed-target.test.ts": 0.1,

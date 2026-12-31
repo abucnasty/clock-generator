@@ -79,7 +79,6 @@
  "src/crafting/search/verification/live-evidence.generation.test.ts": 24,
  "src/crafting/search/verification/verification-protocol.generation.test.ts": 16.6,
  "src/crafting/search/verification/verification-signature.generation.test.ts": 8.3,
- "src/crafting/search/verification/worker-protocol.generation.test.ts": 0.7,
  "src/crafting/shared-lanes/lane-check-observer.generation.test.ts": 6.8,
  "src/crafting/shared-lanes/shared-lane-trial.generation.test.ts": 8.4,
  "src/crafting/shared-lanes/shared-lane-verdict.generation.test.ts": 8.6,

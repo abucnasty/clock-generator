@@ -6,6 +6,10 @@ import { generateClockAlternatives } from "../../alternatives/alternatives";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged } from "../../alternatives/staged";
 import * as checks from "../../trial/trial-as-built";
+import { config_paths } from "../../../config/config-paths";
+import { loadConfigFromFile } from "../../../config/loader";
+import { planClockAlternatives } from "../../alternatives/alternatives-plan";
+import { ordinaryOutputControls } from "./worker-controls";
 import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-scheduling-test-helpers";
 
 // these tests are of the strategies that run before it
@@ -80,4 +84,16 @@ test("the ordinary generator binds its original checks, reused starts, losses an
     expect(match.facts.starts?.trace?.requested_phases).toBe(112);
     expect(match.facts.events.wake_ups?.first_tick).toEqual(expect.any(Number));
     expect(match.comparison?.span).toBe("long_run");
+});
+
+test("a really generated clock keeps its routes and windows in ordinary output controls outside diagnostics", async () => {
+    const config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
+    const clock = planClockAlternatives(config, { logger: quiet }).primary!.alternatives[0];
+    const controls = ordinaryOutputControls(clock, config);
+    expect(controls.routes.length).toBeGreaterThan(0);
+    expect(controls.timed).toMatchObject({ windows: clock.result.clock_windows, fuel: clock.result.fuel_hand_room_ticks });
+    expect(JSON.parse(JSON.stringify(controls))).toStrictEqual(controls);
+    expect(clock).not.toHaveProperty("routes");
+    expect(() => ordinaryOutputControls({ ...clock, result: { ...clock.result } }, config)).toThrow();
+    expect(() => ordinaryOutputControls(structuredClone(clock), config)).toThrow();
 });
