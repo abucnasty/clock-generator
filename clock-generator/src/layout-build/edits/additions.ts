@@ -1,8 +1,9 @@
 /** The edits of what the blueprint cannot hold: the additions of entities and of belts */
+import { appliedBeltStatements } from "../../build/edits/belt-statements";
 import { missingEntity, refused } from "../../build/edits/refusals";
 import { withFields } from "../../build/edits/standing";
 import type { EntityAddition, LayoutBuild } from "../schema";
-import { fieldsOf, removedLanes, statementsOf, tableOf } from "./belt-statements";
+import { statementsOf, tableOf } from "./belt-statements";
 import { entitiesByNumber, unchanged } from "./blueprint";
 import { lineOfPiece } from "./belt-line";
 import { orNone } from "./edited-build";
@@ -40,12 +41,7 @@ export function setBeltAdditions(piece: number, patch: BeltAdditionPatch): Layou
     return (build, data) => {
         const found = lineOfPiece(build, data, piece);
         if ("kind" in found) return found;
-        const line = new Set(found.line);
-        const fields = fieldsOf(patch);
-        const lanes = removedLanes(patch);
-        const others = statementsOf(build.additions?.belts).filter(({ at, lane, field }) =>
-            !line.has(at) || !(lanes.includes(lane) || fields.some(one => one.lane === lane && one.field === field)));
-        const stated = fields.filter(({ value }) => value !== undefined).map(field => ({ at: piece, ...field }));
-        return { ...unchanged(build), build: withAdditionTable(build, { belts: tableOf([...others, ...stated]) }) };
+        const statements = appliedBeltStatements(statementsOf(build.additions?.belts), new Set(found.line), piece, patch);
+        return { ...unchanged(build), build: withAdditionTable(build, { belts: tableOf(statements) }) };
     };
 }

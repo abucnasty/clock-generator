@@ -134,7 +134,8 @@ game data in `EditData`. It gives a new build with what the page must tell the u
 | File | Edits |
 | --- | --- |
 | `values.ts`, `modules.ts` | What the blueprint holds: `setValues` and `setModules` |
-| `additions.ts` | What only the user states: `setEntityAdditions`. `places.ts` says where a record has each field |
+| `additions.ts` | What only the user states: `setEntityAdditions` and `setBeltAdditions`. `places.ts` says where a record has each field |
+| `belt-line.ts`, `draw-belt.ts` | Whole belts and dragged belts: `setBeltLine`, `removeBeltLine` and `drawBelt`. `belt-changes.ts` holds what both formats share |
 | `entities.ts` | `placeEntities`, `removeEntities`, `moveEntities`, `turnEntities` and `copyEntities` |
 | `head.ts` | `setAdvanced` and `withWholeSection` |
 | `one-step.ts` | `editInOneStep`: several edits as one step of Undo |
@@ -147,7 +148,6 @@ game data in `EditData`. It gives a new build with what the page must tell the u
 - The edits load no Zod. `takers.ts` says which values a field can have, and `takers.test.ts` compares each of them with the schema of the
   record. When you change the schema of a field that an edit sets, change its taker too.
 - A wrong value is refused as `wrong-value`, with a sentence that says what to enter where the general one does not help.
-- The edits of belts are only in `src/layout-build/edits/`.
 
 The cases of the tests run on both formats: `FORMATS` in `tests/import/edited-builds.ts`.
 
