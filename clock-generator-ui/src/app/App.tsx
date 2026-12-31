@@ -237,7 +237,7 @@ function App() {
     const { requestFocus } = configuration_focus;
     // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
     const layout_editor_ref = useRef<LayoutEditorHandle>(null);
-    const validation_issues_ref = useRef<readonly { id: string; field_target?: FocusTarget }[]>([]);
+    const validation_issues_ref = useRef<readonly { id: string; field_target?: FocusTarget; blocks_generation: boolean; target: FocusTarget | null }[]>([]);
     const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
         if (is_layout_build) {

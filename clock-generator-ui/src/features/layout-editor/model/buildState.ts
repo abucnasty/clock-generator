@@ -1,7 +1,7 @@
 import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import { chestLabel } from '@/utils/entityLabel';
-import type { Problem } from '@/utils/firstProblem';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
 import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS } from '@/utils/blueprintPaste';
 import { countOf } from '@/utils/undoSnapshot';

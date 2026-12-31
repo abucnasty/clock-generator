@@ -17,7 +17,7 @@ import { ListTables } from './ListTables';
 import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
-import { selectAndShowEntities } from './questions/EntityLink';
+import { selectAndShowEntities } from './questions/selectAndShow';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -41,8 +41,8 @@ const COLUMN = { display: 'flex', flexDirection: 'column', minWidth: 0, minHeigh
 
 const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height) - var(--preview-bar-height, 0px))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' } as const;
 
-/** Where a key belongs to what is typed in, or to a dialog over the page */
-const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
+/** Where a key belongs to what is typed in, a picker, or a dialog over the page */
+const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="combobox"], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
 /** The register with the Advanced settings under it. It can be long, and is not drawn again while the picture moves. */
 const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
@@ -83,7 +83,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         if (!active) return;
         const keys = entriesOf(EDITOR_PARTS, part => part.keys, ({ key, ctrl, shift }) => `${ctrl ?? false}:${shift ?? false}:${key}`);
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || isTyping(event.target)) return;
+            if (event.defaultPrevented || event.altKey || isTyping(event.target)) return;
             const found = keys.find(({ key, ctrl = false, shift = false }) => key === event.key.toLowerCase() && ctrl === (event.ctrlKey || event.metaKey) && shift === event.shiftKey);
             if (found !== undefined && found.run(editor) !== false) event.preventDefault();
         };

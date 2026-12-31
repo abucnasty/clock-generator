@@ -50,9 +50,10 @@ const PAN_MARGIN = 24, RING_ROOM = 6;
 /** A press that moves less than this many pixels is a click */
 const DRAG_FROM_PX = 4;
 const SELECT_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, with Shift it adds or removes it. Shift and one of these keys add the next one. '
-    + 'Ctrl and A selects all, Escape selects none. Plus and minus zoom, Home fits the build.';
-const SELECT_ONE_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, Escape selects none. Plus and minus zoom, Home fits the build.';
-const CURSOR_GUIDE = 'Arrow keys move the tile cursor, with Shift by five tiles. Enter or Space uses the tool. Plus and minus zoom, Home fits the build.';
+    + 'Ctrl and A selects all, Escape selects none. Plus and minus zoom, Home fits the build. Press ? for all keys. Tab leaves the picture.';
+const SELECT_ONE_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, Escape selects none. Plus and minus zoom, Home fits the build. Press ? for all keys. Tab leaves the picture.';
+const CURSOR_GUIDE = 'Arrow keys move the tile cursor, with Shift by five tiles. Enter or Space uses the tool, or starts and places a belt. Plus and minus zoom, Home fits the build. Press ? for all keys. Tab leaves the picture.';
+const CURSOR_SAY_MS = 250;
 const OPPOSITE: Record<string, string> = { ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
 const STEP: Record<string, readonly [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
@@ -122,16 +123,50 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     const [focus_key, setFocusKey] = useState<string | null>(null);
     const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
     const [by_keys, setByKeys] = useState(false);
-    const focus = focus_key === null ? null : scene.by_key.get(focus_key) ?? null;
-    const ring = useMemo(() => !by_keys ? null : walks ? focus?.rect ?? null : cursor === null ? null : footprintOf({ ...cursor, width: 1, height: 1 }), [by_keys, walks, focus, cursor]);
+    const [prev_tool, setPrevTool] = useState(tool);
+    if (tool !== prev_tool) {
+        setPrevTool(tool);
+        if (prev_tool !== null && tool === null && by_keys && selection.size > 0) {
+            const first = [...selection].find(key => scene.by_key.has(key));
+            if (first !== undefined) setFocusKey(first);
+        }
+    }
     const stops = useMemo(() => scene.items.map((item, order) => ({ key: item.key, order, ...centreOf(item.rect) })), [scene]);
+    /** Every entity in reading order: some entity can have no arrow that leads to it, and these steps pass all of them */
+    const reading_order = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
+    // keep focus on a live entity after a removal or Undo without needing an effect
+    const focus = (focus_key !== null ? scene.by_key.get(focus_key) : undefined)
+        ?? ([...selection].map(key => scene.by_key.get(key)).find(item => item !== undefined))
+        ?? (focus_key !== null && reading_order.length > 0 ? scene.by_key.get(reading_order[0].key) ?? null : null);
+    const ring = useMemo(() => !by_keys ? null : walks ? focus?.rect ?? null : cursor === null ? null : footprintOf({ ...cursor, width: 1, height: 1 }), [by_keys, walks, focus, cursor]);
+    const cursor_say_timer = useRef<number | null>(null);
+    const defer_say = useRef(false);
+    const clearCursorSay = useCallback(() => {
+        if (cursor_say_timer.current !== null) {
+            window.clearTimeout(cursor_say_timer.current);
+            cursor_say_timer.current = null;
+        }
+    }, []);
+    useEffect(() => clearCursorSay, [clearCursorSay]);
     /** The arrow presses since the focus was put somewhere, so that the opposite one goes back, and the selection they left */
     const trail = useRef<{ presses: { from: string; arrow: string }[]; selection: ReadonlySet<string> }>({ presses: [], selection });
 
     // what the handle, the session and a repaint read: always the last picture on the page
     const shown = useRef({ scene, selection, camera, size, layers, ring, options, spoken });
-    /** Has a screen reader read this. The words that are on the page already would change nothing there, and not be read: they get a space at the end */
-    const say = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
+    /** Has a screen reader read this. Words repeated immediately get a trailing space; during cursor hover they wait until movement stops. */
+    const sayNow = useCallback((text: string) => setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text), []);
+    const say = useCallback((text: string) => {
+        if (!defer_say.current) {
+            clearCursorSay();
+            sayNow(text);
+            return;
+        }
+        clearCursorSay();
+        cursor_say_timer.current = window.setTimeout(() => {
+            cursor_say_timer.current = null;
+            sayNow(text);
+        }, CURSOR_SAY_MS);
+    }, [clearCursorSay, sayNow]);
     const session = useRef<ToolSession>({});
     /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
     const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);
@@ -329,8 +364,6 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     // ---- the keyboard
-    /** Every entity in reading order: some entity can have no arrow that leads to it, and these steps pass all of them */
-    const reading_order = useMemo(() => [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order), [stops]);
     const pageTo = (by: 1 | -1) => {
         trail.current.presses = [];
         const from = focus === null ? -1 : reading_order.findIndex(stop => stop.key === focus.key);
@@ -381,12 +414,19 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             // the first arrow shows the cursor where it is
             const to = cursor === null ? from : { x: from.x + step[0] * far, y: from.y + step[1] * far };
             setCursor(to);
+            // wait until cursor movement pauses and merge tool status so screen readers do not talk at every tile
             const under = handle.itemAt(to);
-            say(`${Math.floor(to.x)}, ${Math.floor(to.y)}${under === null ? '' : `: ${labelOf(under)}`}`);
-            pointCursor('hover', to, event);
+            defer_say.current = true;
+            try {
+                say(`${Math.floor(to.x)}, ${Math.floor(to.y)}${under === null ? '' : `: ${labelOf(under)}`}`);
+                pointCursor('hover', to, event);
+            } finally {
+                defer_say.current = false;
+            }
             return true;
         }
         if (event.key !== 'Enter' && event.key !== ' ') return false;
+        clearCursorSay();
         setCursor(from);
         pointCursor('down', from, event);
         pointCursor('up', from, event);
@@ -433,7 +473,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onLeave={() => setByKeys(false)} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, !walks ? CURSOR_GUIDE : used.selects_one ? SELECT_ONE_GUIDE : SELECT_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}

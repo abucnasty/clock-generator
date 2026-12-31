@@ -719,13 +719,13 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
 
     // 2. Refusal naming no entity (validation-issue with no field_target and no entity)
     const refusal_build = cableBuild();
-    const real_read = worker;
+    const realRead = worker;
     overrideRead = async query => {
-        const res = await real_read({ type: 'query', requestId: 1, query: structuredClone(query) });
+        const res = await realRead({ type: 'query', requestId: 1, query: structuredClone(query) });
         if (res.type !== 'answer') return null;
         return structuredClone(res.answer);
     };
-    const orig_validate = worker;
+    const origValidate = worker;
     worker = async request => {
         if (request.type === 'validate') {
             return {
@@ -735,7 +735,7 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
                 diagnostics: [{ kind: 'refusal', problems: ['The build cannot be scheduled.'] }],
             };
         }
-        return orig_validate(request);
+        return origValidate(request);
     };
     try {
         await openFile(JSON.stringify(refusal_build));
@@ -765,7 +765,7 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
         await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
         await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
     } finally {
-        worker = orig_validate;
+        worker = origValidate;
         overrideRead = null;
     }
 });

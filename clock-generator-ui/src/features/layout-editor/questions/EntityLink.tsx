@@ -1,24 +1,9 @@
 import { Fragment } from 'react';
 import { Link } from '@mui/material';
 import { mentionsIn, type Mention, type NamedEntity } from '@/utils/entityMentions';
-import { useBuildEditor, type BuildEditor } from '../editorPart';
+import { useBuildEditor } from '../editorPart';
 import { piecesOf } from '../model/entities';
-import { focusCameraOf, hullOf } from '../pictureLayers/focusCamera';
-
-/** Selects these entities and moves the picture camera to show them (in Diagram, selects only) */
-export function selectAndShowEntities(editor: BuildEditor, entity_numbers: readonly number[]) {
-    const present = entity_numbers.filter(number => editor.entityOf(number) !== null);
-    if (present.length === 0) return;
-    editor.select(present);
-    if (editor.view === 'diagram') return;
-    const camera = editor.picture()?.camera() ?? null;
-    if (camera === null) return;
-    const rect = hullOf(present.flatMap(number => {
-        const entity = editor.entityOf(number);
-        return entity === null ? [] : editor.scene.by_key.get(entity.key)?.rect ?? [];
-    }));
-    if (rect !== null) editor.setCamera(focusCameraOf(rect, camera.zoom, editor.picture_size));
-}
+import { selectAndShowEntities } from './selectAndShow';
 
 /** A link to an entity in the picture; renders plain text when that entity is no longer in the build */
 export function EntityLinkButton({ entity_number, label, text = label, aria_label }: {

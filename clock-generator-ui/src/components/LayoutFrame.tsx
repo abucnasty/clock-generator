@@ -74,7 +74,8 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
         <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
             <Box ref={setFrame} tabIndex={0} role="application" aria-roledescription="interactive layout" aria-label="The layout of the build" aria-describedby={`${spoken_id} ${guide_id}`}
                 onKeyDown={onKeyDown} onBlur={({ target, currentTarget }) => { if (target === currentTarget) onLeave?.(); }} data-route-diagram=""
-                sx={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none', '&:focus-visible': { outline: `3px solid ${FOCUS_OUTLINE}`, outlineOffset: '-3px' } }}>
+                sx={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none',
+                    '&:focus-visible::after': { content: '""', position: 'absolute', inset: 0, pointerEvents: 'none', outline: `3px solid ${FOCUS_OUTLINE}`, outlineOffset: '-3px', zIndex: 5 } }}>
                 <div data-route-surface="" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor, userSelect: 'none' }} {...surface}>
                     <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
                     {children}

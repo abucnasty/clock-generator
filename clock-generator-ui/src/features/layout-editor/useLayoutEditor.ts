@@ -11,6 +11,7 @@ import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
+import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { useBuildFacts } from './model/facts';
@@ -109,11 +110,27 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     // what a tool in hand, the keys and the buttons call long after the render that gave it to them
     const current = useRef<Editor>(null!);
     const { focusSelection, following, setFollowing, showWhole } = usePictureCamera(current, selection, setCamera);
+    const keepFocus = useCallback(() => {
+        queueMicrotask(() => {
+            const active = document.activeElement;
+            if (active === null || active === document.body || !active.isConnected) {
+                document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+            }
+        });
+    }, []);
     const [held, setHeld] = useState<{ key: string; tool: HeldTool } | null>(null);
     const tools = useMemo(() => entriesOf(parts, part => part.tools), [parts]);
     const takeTool = useCallback((key: string | null) => {
         const taken = tools.find(tool => tool.key === key);
         setHeld(taken === undefined ? null : { key: taken.key, tool: taken.start(() => current.current) });
+        if (taken !== undefined) {
+            queueMicrotask(() => {
+                const active = document.activeElement;
+                if (active === null || active === document.body || active.closest('[data-layout-editor]') !== null) {
+                    document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+                }
+            });
+        }
     }, [tools]);
 
     const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
@@ -139,17 +156,38 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [edit_data, throughParts, passEditsThrough, notify]);
     const turn = useCallback(() => {
         if (held !== null) held.tool.turn?.();
-        else if (current.current.selection.size > 0) edit(turnEntities([...current.current.selection], 1));
+        else if (current.current.selection.size > 0) {
+            const count = current.current.selection.size;
+            const outcome = edit(turnEntities([...current.current.selection], 1));
+            if (outcome?.kind === 'edited') picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} turned`);
+        }
     }, [held, edit]);
     const remove = useCallback(() => {
-        if (current.current.selection.size > 0) edit(removeEntities([...current.current.selection]));
-    }, [edit]);
+        if (current.current.selection.size > 0) {
+            const count = current.current.selection.size;
+            const outcome = edit(removeEntities([...current.current.selection]));
+            if (outcome?.kind === 'edited') {
+                picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} removed`);
+                keepFocus();
+            }
+        }
+    }, [edit, keepFocus]);
+    const undoWithFocus = useCallback(() => {
+        undo();
+        picture_ref.current?.say('Undone');
+        keepFocus();
+    }, [undo, keepFocus]);
+    const redoWithFocus = useCallback(() => {
+        redo();
+        picture_ref.current?.say('Redone');
+        keepFocus();
+    }, [redo, keepFocus]);
     const tool = held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
         view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point,
-        edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

@@ -12,8 +12,9 @@ import { tellOf } from './newsOfEdits';
 import { itemsOn, keyOf, planBelt, rectOf, undergroundOf, type BeltPlan, type DrawnPiece, type Underground } from './beltPlan';
 import { dragTo, startDrag, stepped, stepsOf, turnDrag, turned, type Drag, type Tile, type Way } from './dragWay';
 
-const HINT = `Drag to draw a belt, and turn it with R, or Shift and R, while you drag. It goes below what is in its way. ${PICK_HINT}`;
+const HINT = `Drag to draw a belt (with keys: Enter starts and places it), and turn it with R, or Shift and R, while you drag. It goes below what is in its way. ${PICK_HINT}`;
 const LOADING = 'The game data is still loading.';
+const WAY_NAME: Readonly<Record<Way, string>> = { 0: 'north', 4: 'east', 8: 'south', 12: 'west' };
 
 const tileAt = ({ x, y }: { x: number; y: number }): Tile => ({ x: Math.floor(x), y: Math.floor(y) });
 
@@ -59,11 +60,16 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
             const hand: BeltInHand = { name, ...(like?.quality !== undefined && { quality: like.quality }) };
             let way = ((like?.placed.direction ?? 0) - (like?.placed.direction ?? 0) % 4) as Way;
             let drag: Drag | null = null;
+            let key_dragging = false;
+            let just_started = false;
+            let last_trouble: string | null = null;
             let redraw = () => {};
+            let announceTurn: ((text: string) => void) | null = null;
             const turn = (quarters: 1 | -1) => {
                 if (drag === null) way = turned(way, quarters);
                 else drag = turnDrag(drag, quarters);
                 redraw();
+                announceTurn?.(`Facing ${WAY_NAME[drag?.way ?? way]}`);
             };
             return {
                 turn: () => turn(1),
@@ -71,6 +77,7 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                     key, cursor: 'crosshair', guide: `${label} is in hand. ${HINT} Escape gives up the drag, then puts it away.`,
                     start(picture: PictureHandle): ToolSession {
                         redraw = picture.redraw;
+                        announceTurn = text => picture.say(text);
                         const turnBack = () => turn(-1);
                         turnLeft = turnBack;
                         let last: Pick<ToolPointer, 'by' | 'x' | 'y'> | null = null;
@@ -121,6 +128,49 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                         return {
                             pointer({ phase, x, y, by }) {
                                 last = { by, x, y };
+                                if (by === 'keys') {
+                                    if (phase === 'down') {
+                                        if (!key_dragging) {
+                                            const pressed = dragNow();
+                                            if (pressed === null) return;
+                                            drag = pressed;
+                                            key_dragging = true;
+                                            just_started = true;
+                                            last_trouble = null;
+                                            picture.say(`Belt started at ${Math.floor(x)}, ${Math.floor(y)}. Move with arrows, R turns, Enter places, Escape cancels.`);
+                                            picture.redraw();
+                                            return true;
+                                        }
+                                        just_started = false;
+                                        return true;
+                                    }
+                                    if (phase === 'up') {
+                                        if (just_started) {
+                                            just_started = false;
+                                            return true;
+                                        }
+                                        if (!key_dragging) return;
+                                        const made = drag === null ? null : dragNow();
+                                        drag = null;
+                                        key_dragging = false;
+                                        last_trouble = null;
+                                        if (made === null) return;
+                                        ({ way } = made);
+                                        place(made);
+                                        queueMicrotask(() => { if (!ended) picture.redraw(); });
+                                        return;
+                                    }
+                                    const shown = dragNow();
+                                    picture.redraw();
+                                    if (shown !== null && key_dragging) {
+                                        const next_trouble = see(shown).trouble?.reason ?? null;
+                                        if (next_trouble !== last_trouble) {
+                                            last_trouble = next_trouble;
+                                            picture.say(next_trouble ?? 'Clear');
+                                        }
+                                    }
+                                    return true;
+                                }
                                 if (phase === 'down') {
                                     const pressed = dragNow();
                                     if (pressed === null) return;
@@ -137,18 +187,19 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                                     return;
                                 }
                                 // each place counts, also between two frames
-                                const shown = dragNow();
+                                dragNow();
                                 picture.redraw();
-                                if (shown !== null && by === 'keys' && phase === 'hover') {
-                                    const { trouble } = see(shown);
-                                    picture.say(`${Math.floor(x)}, ${Math.floor(y)}: ${trouble?.reason ?? 'free'}`);
-                                }
                                 return true;
                             },
                             cancel() {
                                 if (drag !== null) {
+                                    const was_key = key_dragging;
                                     drag = null;
+                                    key_dragging = false;
+                                    just_started = false;
+                                    last_trouble = null;
                                     picture.redraw();
+                                    if (was_key) picture.say('Belt cancelled');
                                     return true;
                                 }
                                 // the picture also cancels a tool that it puts down itself, which must not take the next one away
@@ -181,6 +232,10 @@ export function beltTool(name: string, group: EditorTool['group']): EditorTool {
                             },
                             end() {
                                 ended = true;
+                                announceTurn = null;
+                                key_dragging = false;
+                                just_started = false;
+                                last_trouble = null;
                                 if (turnLeft === turnBack) turnLeft = null;
                             },
                         };
