@@ -1,7 +1,7 @@
 import { isItemRef, itemLabel as labelItem, retiredPeriodSettingsOf, retiredPeriodSettingsSentence, sameItem, type ItemRef } from 'clock-generator/light';
 import { isLayoutBuild } from './configForm/layoutForm';
 import { sentenceStart } from './entityLabel';
-import { formatProblemOf, formatSentenceOfText } from './formatProblem';
+import { formatProblemOf, formatSentenceOfText, type FormatProblem } from './formatProblem';
 
 /**
  * Your builds: every build kept in this browser, each saved under its own localStorage key, and an index of them.
@@ -365,17 +365,20 @@ export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new bu
 export const OPENED_BESIDE_MESSAGE = `Opened as a new build. The one before it stays in ${BUILDS_HEADING}.`;
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
-/** A saved build the site does not read, for its format or for a setting it removed, as Your configurations lists it */
-export const REFUSED_BUILD_LABELS = {
+/** Why a saved build is not read: its format, or a setting this version removed (`retired`) */
+export type SavedBuildProblem = FormatProblem | 'retired';
+
+/** The general words for a saved build the site does not read, for its format or for a setting it removed */
+export const REFUSED_BUILD_LABELS: Readonly<Partial<Record<SavedBuildProblem, string>>> = {
     old: `no longer supported (made ${OLD_BUILD_CUTOFF})`,
     newer: 'made by a newer version of the site',
-    draft: 'a draft from a preview of the Layout view',
-    wrong: 'has a format that no version writes',
     retired: 'uses a setting this version removed',
-} as const;
+};
 
-/** Why a saved build is not read: its format, or a setting this version removed (`retired`) */
-export type SavedBuildProblem = keyof typeof REFUSED_BUILD_LABELS;
+/** What Your configurations says below such a build, which it cannot open: the sentence of this build, or else the general words */
+export function refusedBuildText({ problem, text }: { problem: SavedBuildProblem; text: string }): string | undefined {
+    return formatSentenceOfText(text) ?? REFUSED_BUILD_LABELS[problem];
+}
 
 /** What the user can do with a saved build that states a removed setting: it is listed, not opened */
 const RETIRED_BUILD_ACTIONS = `${BUILDS_HEADING} lets you download it to edit its file, or remove it.`;

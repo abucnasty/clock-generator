@@ -129,7 +129,7 @@ it('keeps the draft that a tab had open through an edit, a reload and another bu
     expect(screen.getByText(`${DRAFT} Your configurations lets you download or remove it.`)).toBeTruthy();
 
     const menu = await buildsMenu('Build gears');
-    expect(menu.getByText('a draft from a preview of the Layout view')).toBeTruthy();
+    expect(menu.getByText(DRAFT)).toBeTruthy();
     await click(menu.getByLabelText('Download Build draft'));
     expect(new Uint8Array(await blobs[0].arrayBuffer())).toEqual(new TextEncoder().encode(draft_text));
     expect(localStorage.getItem(buildKey('draft'))).toBe(draft_text);
@@ -146,6 +146,14 @@ it('keeps a newer build in the library and names both versions', async () => {
     await act(async () => { await page.form!.library.openBuild('later'); });
     expect(screen.getByText(`${NEWER} Reload the page to open it, or download it from Your configurations.`)).toBeTruthy();
     expect(localStorage.getItem(buildKey('later'))).toBe(newer_text);
+});
+
+it('says in the list why a draft and a newer build that were not open last are refused', async () => {
+    saveBuilds(['gears', gears_text], ['draft', draft_text], ['later', newer_text]);
+    await openPage();
+    const menu = await buildsMenu('Build gears');
+    expect(menu.getByText(DRAFT)).toBeTruthy();
+    expect(menu.getByText(NEWER)).toBeTruthy();
 });
 
 it.each([
