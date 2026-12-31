@@ -211,9 +211,9 @@ function markWindows(marks: Uint8Array, { hands, parts }: InserterStarts, length
 
 /**
  * The windows that let each inserter start on its ticks. An inserter at a belt gets a window as long as its swing less 2
- * ticks, every other one a window of `length` ticks. A drill that fills a machine or a container is always on.
+ * ticks, every other one a window of `length` ticks. Drills get none (see `madeClock`).
  */
-export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pick<BuildModel, "nodes" | "inserters" | "placements">,
+export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pick<BuildModel, "inserters">,
     cycle_ticks: number, length: number): Record<string, TickRange[]> {
     const windows: Record<string, TickRange[]> = {};
     for (const { id, items, source } of model.inserters) {
@@ -229,9 +229,6 @@ export function windowsOf(starts: ReadonlyMap<string, InserterStarts>, model: Pi
             else ranges.push([tick, tick]);
         }
         if (ranges.length) windows[id] = ranges;
-    }
-    for (const { placer, to } of model.placements) {
-        if (placer.startsWith("drill") && model.nodes.get(to)?.kind !== "lane") windows[placer] = [[0, cycle_ticks - 1]];
     }
     return windows;
 }

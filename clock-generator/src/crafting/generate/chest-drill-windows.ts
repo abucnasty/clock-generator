@@ -561,11 +561,15 @@ export function hasPlannedChestDrill(config: Config): boolean {
     return chestDrillsOf(config).some(it => it.mode === "AUTO" && it.plan.always_enabled_because === undefined);
 }
 
+/** What a clock is made again with when it is not stable with the fewest windows of its drills into chests, in the order they are tried */
+export const CHEST_DRILL_FALLBACKS = ["one tick longer", "always enabled"] as const;
+export type ChestDrillFallback = (typeof CHEST_DRILL_FALLBACKS)[number];
+
 /**
  * The config a fallback runs a clock on when the fewest windows of its drills into chests do not hold it: each such
  * drill's windows a tick longer, or the drill always enabled, as before the drill had windows
  */
-export function chestDrillFallbackConfig(config: Config, fallback: "one tick longer" | "always enabled"): Config {
+export function chestDrillFallbackConfig(config: Config, fallback: ChestDrillFallback): Config {
     return {
         ...config,
         drills: config.drills === undefined ? undefined : {
