@@ -165,8 +165,13 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
         case "item": return views.some(view => statesItem(view, addition));
         case "fuel": return views.some(view => sameItem(machineAt(view, at)?.fuel, addition.value));
         case "ore": return views.some(view => statesOre(view, addition));
-        case "stack_size": return views.some(view => laneAt(view, at, addition.lane)?.lane?.stack_size === addition.value
-            || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true);
+        case "stack_size": return views.some(view => {
+            const found = laneAt(view, at, addition.lane);
+            const matches = found?.lane !== undefined
+                ? found.lane.stack_size === addition.value
+                : found !== undefined && found.belt.lanes.length > 0 && found.belt.lanes.every(lane => lane.stack_size === addition.value);
+            return matches || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true;
+        });
         case "speed_bonus": return views.some(view => drillAt(view, at)?.speed_bonus === addition.value);
         case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value);
         case "enable_control": return views.some(view => {

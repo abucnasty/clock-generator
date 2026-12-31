@@ -560,12 +560,14 @@ export function assemble(
         if (Number.isInteger(entrance) && choice !== undefined) output_end_answers.set(entrance, choice);
     }
     const walked_stacks = new Set<string>();
+    const walked_items = new Set<string>();
     const walked = walkOutputLines({
         world, geometry, flows, read: entity_of, geometry_data: geometryDataOf(data), target: walk_target,
         stackOf: ({ belt, lane, physical }, piece) => {
-            const row = listed.belts.find(item => item.id === belt);
-            if (row !== undefined) return row.lanes[(lane ?? 0) - 1]?.stack_size ?? laneStack(inputs.research.bonuses);
             const first = piece === undefined ? undefined : line_of_piece.get(piece);
+            if (first !== undefined && inputs.lane_values?.[`${first}:${physical}`]?.item !== undefined) walked_items.add(`${first}:${physical}`);
+            const row = listed.belts.find(item => item.id === belt);
+            if (row !== undefined) return row.lanes[(lane ?? 1) - 1]?.stack_size ?? laneStack(inputs.research.bonuses);
             if (first === undefined) return laneStack(inputs.research.bonuses);
             if (statedStackAt(inputs.lane_values, first, physical) !== undefined) walked_stacks.add(`${first}:${physical}`);
             return laneStackAt(singleItemFeeders, first, physical, inputs.research.bonuses, inputs.lane_values);
@@ -759,6 +761,7 @@ export function assemble(
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
             ...(walked_stacks.size > 0 && { walked_stack_lanes: [...walked_stacks].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
+            ...(walked_items.size > 0 && { walked_item_lanes: [...walked_items].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
         },
         ...(single_item_lanes.length > 0 && { single_item_lanes }),
         entities: import_entities,

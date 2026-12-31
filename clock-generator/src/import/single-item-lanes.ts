@@ -127,7 +127,12 @@ export function withStatedPhysical<T extends { belts: BeltConfig[]; drills?: { c
 ): T {
     const belts = inputs.lane_values === undefined ? build.belts : build.belts.map((belt, index) => {
         const { first_line, lane_lines } = ids.belts[index];
-        if (lane_lines === null) return belt;
+        if (lane_lines === null) {
+            const one = statedStackAt(inputs.lane_values, first_line, 1);
+            const two = statedStackAt(inputs.lane_values, first_line, 2);
+            if (one === undefined || one !== two || belt.lanes.every(lane => lane.stack_size === one)) return belt;
+            return { ...belt, lanes: belt.lanes.map(lane => ({ ...lane, stack_size: one })) } as BeltConfig;
+        }
         let changed = false;
         const lanes = belt.lanes.map((lane, place) => {
             const physical = lane_lines[place];

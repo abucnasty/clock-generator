@@ -37,10 +37,11 @@ export function statedContradictionsOf(
     if (lane_values !== undefined) {
         const held_ids = new Set(build.layout.held_back.belts.map(({ id }) => id));
         const walked_stacks = new Set((build.layout.walked_stack_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
+        const walked_items = new Set((build.layout.walked_item_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
         const rejected_lanes = new Set(build.questions.filter(q => q.kind === "lane-item" && q.feed_conflict !== undefined).map(q => q.key));
         for (const line of build.layout.lines) {
-            const has_stack_row = (line.belt !== null && line.lane_lines !== null) || held_ids.has(line.place);
-            const in_section = line.belt !== null || held_ids.has(line.place) || line.pieces.length > 0;
+            const has_stack_row = line.belt !== null || held_ids.has(line.place);
+            const in_section = has_stack_row || line.pieces.length > 0;
             for (const lane of [1, 2] as const) {
                 const key = `${line.first}:${lane}`;
                 if (has_stack_row || walked_stacks.has(key)) {
@@ -69,7 +70,7 @@ export function statedContradictionsOf(
                         }
                     }
                 }
-                if (!in_section || rejected_lanes.has(`lane-item:${key}`)) continue;
+                if ((!in_section && !walked_items.has(key)) || rejected_lanes.has(`lane-item:${key}`)) continue;
                 const stated_item = lane_values[key]?.item;
                 if (stated_item === undefined) continue;
                 const proven = whole.proven_lane_feeds.get(key);

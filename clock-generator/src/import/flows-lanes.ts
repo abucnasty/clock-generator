@@ -377,6 +377,15 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             }
         }
     }
+    const read_line_set = new Set(read_lines.map(line => line.first));
+    for (const line of ctx.geometry.lines) {
+        if (read_line_set.has(line.first)) continue;
+        for (const l of PHYSICAL_LANES) {
+            if (line.pieces.some(p => wired_reach.has(laneKey(p, l)))) continue;
+            const proven = new ItemSet(line.pieces.flatMap(p => [...(proven_feeds.get(laneKey(p, l)) ?? [])]));
+            if (proven.size > 0) proven_lane_feeds.set(`${line.first}:${l}`, sortedOf(proven));
+        }
+    }
     return { fills, conflicts, lanes, unread, questions, mixed_lanes, proven_lane_feeds, settled_lanes, settled_outlets };
 }
 

@@ -95,6 +95,61 @@ describe("stated lane items count in the flows", () => {
         expect(cleared.questions).toEqual(base_read.questions);
     });
 
+    it("propagates stated items downstream through unfiltered priority splitters, filtered splitters and undergrounds", () => {
+        // Belt 31-35 (with gear assembler pickup from GEARS) feeds unfiltered priority splitter 60 -> belt 61-63 -> electric furnace 70 -> output belt 80-82.
+        const priority_split_layout: RawEntity[] = [
+            ...GEARS,
+            at(35, "turbo-transport-belt", 3.5, -1.5, { direction: 4 }),
+            at(60, "turbo-splitter", 4.5, -1, { direction: 4, input_priority: "left", output_priority: "left" }),
+            ...belts(61, 3, 5.5, -1.5),
+            at(70, "electric-furnace", 7.5, 1.5),
+            arm(71, 7.5, -0.5),
+            arm(72, 7.5, 3.5),
+            ...belts(80, 3, 6.5, 4.5),
+        ];
+        const base = storedOf(priority_split_layout, { setpoint: { item: GEAR, copies: 1 } });
+        const control = readOf(storedOf([
+            ...priority_split_layout,
+            at(90, "infinity-chest", -0.5, -3.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(91, -0.5, -2.5),
+        ], { setpoint: { item: GEAR, copies: 1 } }));
+        expect(control.build.machines.find(m => m.prototype === "electric-furnace")?.recipe).toEqual(recipeRef("iron-plate"));
+        expect(control.questions).toEqual([]);
+
+        const stated = readOf(edit(base, setBeltAdditions(31, { lane_1: { item: null }, lane_2: { item: ORE } })));
+        expect(stated.questions).toEqual([]);
+        expect(stated.build.machines.find(m => m.prototype === "electric-furnace")?.recipe).toEqual(recipeRef("iron-plate"));
+        expect(stated.build.belts.find(b => b.id === stated.numbers.belts[61])?.lanes.map(l => l.ingredient)).toEqual([null, ORE]);
+        expect(stated.build.belts.find(b => b.id === stated.numbers.belts[80])?.lanes[1].ingredient).toEqual(IRON);
+
+        // Filtered priority splitter + underground belt: iron-ore goes left through underground to furnace 20, copper-ore goes right to furnace 30.
+        const COPPER_ORE = itemRef("copper-ore");
+        const filtered_and_under: RawEntity[] = [
+            ...belts(10, 2, 0.5, 0.5),
+            at(15, "turbo-splitter", 2.5, 1, { direction: 4, output_priority: "left", filter: { name: "iron-ore", quality: "normal", comparator: "=" } }),
+            at(16, "turbo-underground-belt", 3.5, 0.5, { direction: 4, type: "input" }),
+            at(17, "turbo-underground-belt", 5.5, 0.5, { direction: 4, type: "output" }),
+            at(18, "turbo-transport-belt", 6.5, 0.5, { direction: 4 }),
+            at(20, "electric-furnace", 6.5, -2.5),
+            arm(21, 6.5, -0.5, { direction: 8 }),
+            arm(22, 6.5, -4.5, { direction: 8 }),
+            ...belts(25, 2, 6.5, -5.5),
+            ...belts(31, 3, 3.5, 1.5),
+            at(35, "electric-furnace", 5.5, 4.5),
+            arm(36, 5.5, 2.5),
+            arm(37, 5.5, 6.5),
+            ...belts(40, 2, 5.5, 7.5),
+        ];
+        const split_base = storedOf(filtered_and_under, { setpoint: { item: IRON, copies: 1 } });
+        const split_stated = readOf(edit(split_base, setBeltAdditions(10, { lane_1: { item: ORE }, lane_2: { item: COPPER_ORE } })));
+        expect(split_stated.questions).toEqual([]);
+        const recipes = Object.fromEntries(split_stated.build.machines.map(m => [
+            split_stated.build.entities.find(e => e.row?.list === "machines" && e.row.id === m.id)!.entity_number,
+            m.recipe.name,
+        ]));
+        expect(recipes).toEqual({ 20: "iron-plate", 35: "copper-plate" });
+    });
+
     it("drives chest contents and a belt-fed infinity chest from a stated item, and closes a paired-lane question", () => {
         // Belt 10-12 (closed mouth) feeds a belt-fed infinity chest (23) and a steel chest (25).
         const chest_build = storedOf([
@@ -273,13 +328,75 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(validateInserterCoverage(no_coal.config!)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: COAL, is_fuel: true }));
     });
 
-    it("accepts a fuel stated on an electric machine and lists it as unused", () => {
+    it("accepts a fuel stated on an electric machine and lists it as unused, and applies or blocks when changed to a burner", () => {
         const base = storedOf(GEARS, { setpoint: { item: GEAR, copies: 1 } });
-        const read = readOf(edit(base, setEntityAdditions([1], { fuel: COAL })));
-        expect(read.config).not.toBeNull();
+        const base_read = readOf(base);
+        const with_fuel = edit(base, setEntityAdditions([1], { fuel: COAL }));
+        const read = readOf(with_fuel);
+        expect(read.config).toEqual(base_read.config);
+        expect(read.build.machines).toEqual(base_read.build.machines);
         expect(read.build.stated_contradictions).toBeUndefined();
-        expect(read.build.machines[0]).not.toHaveProperty("fuel");
         expect(read.unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+
+        // Changing an electric furnace with stated fuel to a stone-furnace makes valid coal count again and blocks impossible nutrients.
+        const furnace_base = storedOf([
+            at(1, "electric-furnace", 5, 3),
+            ...belts(10, 5, 1.5, 0.5),
+            arm(22, 4.5, 1.5, { direction: 0 }),
+            arm(23, 4.5, 4.5, { direction: 0 }),
+            ...belts(30, 3, 4.5, 5.5),
+        ], { setpoint: { item: IRON, copies: 1 } });
+        const electric_coal = edit(edit(furnace_base, setBeltAdditions(10, { lane_1: { item: COAL }, lane_2: { item: ORE } })), setEntityAdditions([1], { fuel: COAL }));
+        expect(readOf(electric_coal).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+        const asBurner = (build: StoredBuild): StoredBuild => ({
+            ...build,
+            entities: build.entities.map(entity => entity.entity_number === 1 ? { ...entity, prototype: "stone-furnace" } : entity),
+        });
+        const burner_coal = readOf(asBurner(electric_coal));
+        expect(burner_coal.config).not.toBeNull();
+        expect(burner_coal.unused).toEqual([]);
+        expect(burner_coal.build.machines[0].fuel).toEqual(COAL);
+        expect(burner_coal.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+
+        const electric_nutrients = edit(electric_coal, setEntityAdditions([1], { fuel: NUTRIENTS }));
+        expect(readOf(electric_nutrients).unused).toEqual([{ entity_number: 1, field: "fuel" }]);
+        const burner_nutrients = readOf(asBurner(electric_nutrients));
+        expect(burner_nutrients.config).toBeNull();
+        expect(burner_nutrients.unused).toEqual([]);
+        expect(burner_nutrients.build.machines[0].fuel).toEqual(NUTRIENTS);
+        expect(burner_nutrients.build.stated_contradictions).toEqual([{
+            entity_number: 1,
+            field: "fuel",
+            value: NUTRIENTS,
+            reason: "Machine 1 cannot burn nutrients.",
+        }]);
+    });
+
+    it("ignores burner fuel when inferring a furnace recipe from its input belt", () => {
+        // Stone furnace fed only by belt 10-14 (no chest or downstream assembler) dropping onto eastbound output belt 30-32 at y=5.5.
+        const bare_furnace = storedOf([
+            at(1, "stone-furnace", 5, 3),
+            ...belts(10, 5, 1.5, 0.5),
+            arm(22, 4.5, 1.5, { direction: 0 }),
+            arm(23, 4.5, 4.5, { direction: 0 }),
+            ...belts(30, 3, 4.5, 5.5),
+        ], { setpoint: { item: IRON, copies: 1 } });
+        const with_empty_lane1 = edit(
+            edit(bare_furnace, setEntityAdditions([1], { fuel: COAL })),
+            setBeltAdditions(10, { lane_1: { item: null }, lane_2: { item: ORE } }),
+        );
+        const empty_read = readOf(with_empty_lane1);
+        expect(empty_read.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+        expect(empty_read.questions).toEqual([]);
+
+        // Changing lane 1 from empty to coal keeps iron-plate, leaves both output lanes settled, and uses fuel: coal.
+        const with_coal_lane1 = readOf(edit(with_empty_lane1, setBeltAdditions(10, { lane_1: { item: COAL } })));
+        expect(with_coal_lane1.questions).toEqual([]);
+        expect(with_coal_lane1.unused).toEqual([]);
+        expect(with_coal_lane1.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+        expect(with_coal_lane1.build.machines[0].fuel).toEqual(COAL);
+        expect(with_coal_lane1.build.belts.find(b => b.id === with_coal_lane1.numbers.belts[30])?.lanes[1].ingredient).toEqual(IRON);
+        expect(validateInserterCoverage(with_coal_lane1.config!).filter(issue => issue.is_fuel)).toEqual([]);
     });
 });
 

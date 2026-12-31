@@ -304,6 +304,8 @@ export interface ImportLayout {
     unpaired_output_entrances?: number[];
     /** Rowless lines (such as splitters or belts past a splitter) whose stated stack size was read by the output-line walk; omitted when empty. */
     walked_stack_lanes?: { line: number; lane: 1 | 2 }[];
+    /** Lines walked for output lines that have a stated lane item; omitted when empty. */
+    walked_item_lanes?: { line: number; lane: 1 | 2 }[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */
