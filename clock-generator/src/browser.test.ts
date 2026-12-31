@@ -159,6 +159,7 @@ describe("the light entry", () => {
             "crafting/run-log/tick-ledger.ts",
             "crafting/search/index.ts",
             "crafting/search/models/ordinary.ts",
+            "crafting/search/ordinary/displaced-clock.ts",
             "crafting/search/ordinary/gates.ts",
             "crafting/search/ordinary/neighbour-clocks.ts",
             "crafting/search/ordinary/planner.ts",

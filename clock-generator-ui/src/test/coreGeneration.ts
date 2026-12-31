@@ -186,7 +186,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
                 : ticket.neighbours ? { type: 'neighbour-clocks', runId: run_id, config, streamLogs: false, input: ticket.neighbours }
                 : ticket.input
-                ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
+                ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input, ...(ticket.displaced && { displaced: true as const }) }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
                     assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
             take(answer);

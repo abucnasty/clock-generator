@@ -682,10 +682,10 @@
   },
   "chemical-science-240-shared-foundry": {
    "recorded": {
-    "commit": "dde66446",
-    "frozen_head": "dde66446",
-    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
-    "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
+    "commit": "e533d5a5ecba0e17f35ff115f5fb745ce5a29232",
+    "frozen_head": "e533d5a5ecba0e17f35ff115f5fb745ce5a29232",
+    "note": "recorded once under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
+    "clock_sha256": "e1213a6907d0578ffa0dc7c63e28c9b1d310fecdefa5702ca3084a591a4e5426",
     "clock_basis": "capture"
    },
    "native": {
@@ -708,8 +708,8 @@
       "ticks": 3520,
       "items": 2560,
       "expected": 2559.9999998222224,
-      "stock_start": 32,
-      "stock_end": 32,
+      "stock_start": 48,
+      "stock_end": 48,
       "net": 2560
      }
     },
@@ -717,23 +717,23 @@
      {
       "kind": "cut sulfur",
       "start": 10720,
-      "drop": 10817,
-      "release": 10817,
-      "recovered": 15095
+      "drop": 11038,
+      "release": 11038,
+      "recovered": 15777
      },
      {
       "kind": "block output",
-      "start": 15095,
-      "drop": 15570,
-      "release": 15570,
-      "recovered": 19671
+      "start": 15777,
+      "drop": 16318,
+      "release": 16318,
+      "recovered": 21057
      },
      {
       "kind": "cut advanced-circuit",
-      "start": 19671,
-      "drop": 19827,
-      "release": 19827,
-      "recovered": 23895
+      "start": 21057,
+      "drop": 21246,
+      "release": 21246,
+      "recovered": 25985
      }
     ],
     "stock": {
@@ -742,27 +742,27 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 23895
+    "ended": 25985
    },
    "generation": {
     "period": 352,
     "expected": 256,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "time_study_windows",
      "holds": true,
      "rate": 43.63636363636363,
      "supply": "backed_up"
     },
-    "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd"
+    "clock_sha256": "e1213a6907d0578ffa0dc7c63e28c9b1d310fecdefa5702ca3084a591a4e5426"
    }
   },
   "chemical-science-240-shared-foundry-backed-up": {
    "recorded": {
-    "commit": "dde66446",
-    "frozen_head": "dde66446",
-    "note": "recorded again on the one-copy clock under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
-    "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd",
+    "commit": "e533d5a5ecba0e17f35ff115f5fb745ce5a29232",
+    "frozen_head": "e533d5a5ecba0e17f35ff115f5fb745ce5a29232",
+    "note": "recorded once under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
+    "clock_sha256": "e1213a6907d0578ffa0dc7c63e28c9b1d310fecdefa5702ca3084a591a4e5426",
     "clock_basis": "capture"
    },
    "native": {
@@ -785,8 +785,8 @@
       "ticks": 3520,
       "items": 2560,
       "expected": 2559.9999998222224,
-      "stock_start": 32,
-      "stock_end": 32,
+      "stock_start": 48,
+      "stock_end": 48,
       "net": 2560
      }
     },
@@ -794,23 +794,23 @@
      {
       "kind": "cut sulfur",
       "start": 10720,
-      "drop": 10817,
-      "release": 10817,
-      "recovered": 15095
+      "drop": 11038,
+      "release": 11038,
+      "recovered": 15777
      },
      {
       "kind": "block output",
-      "start": 15095,
-      "drop": 15570,
-      "release": 15570,
-      "recovered": 19671
+      "start": 15777,
+      "drop": 16318,
+      "release": 16318,
+      "recovered": 21057
      },
      {
       "kind": "cut advanced-circuit",
-      "start": 19671,
-      "drop": 19827,
-      "release": 19827,
-      "recovered": 23895
+      "start": 21057,
+      "drop": 21246,
+      "release": 21246,
+      "recovered": 25985
      }
     ],
     "stock": {
@@ -819,19 +819,19 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 23895
+    "ended": 25985
    },
    "generation": {
     "period": 352,
     "expected": 256,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "time_study_windows",
      "holds": true,
      "rate": 43.63636363636363,
      "supply": "backed_up"
     },
-    "clock_sha256": "e8b740d30a17a6d6c0de71996c6faae1f915506f383300a24c19f9bb039ecabd"
+    "clock_sha256": "e1213a6907d0578ffa0dc7c63e28c9b1d310fecdefa5702ca3084a591a4e5426"
    }
   },
   "electric-furnace-20": {
