@@ -44,6 +44,7 @@ export function flowsOf(
     proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
     offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     used_stated_lanes: ReadonlySet<string>;
+    used_drill_ores: ReadonlySet<number>;
     applied_lanes: ReadonlyMap<string, ItemRef | null>;
     rejected_lanes: ReadonlySet<string>;
     settled_lanes: ReadonlySet<string>;
@@ -491,6 +492,7 @@ export function flowsOf(
                 proven_lane_feeds: solved.proven_lane_feeds,
                 offered_lane_answers: solved.offered_lane_answers,
                 used_stated_lanes: solved.used_stated_lanes,
+                used_drill_ores: solved.used_drill_ores,
                 applied_lanes: new Map([...applied].filter(([key]) => key.startsWith("lane-item:")).map(([key, value]) => [key.slice("lane-item:".length), value])),
                 rejected_lanes: new Set([...rejected.keys()].filter(key => key.startsWith("lane-item:")).map(key => key.slice("lane-item:".length))),
                 settled_lanes: solved.settled_lanes,

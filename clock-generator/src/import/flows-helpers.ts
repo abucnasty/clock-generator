@@ -331,6 +331,8 @@ export type Solved = {
     offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     /** Stated `<line>:<lane>` keys whose item propagated downstream onto a read line */
     used_stated_lanes: ReadonlySet<string>;
+    /** Drill entity numbers whose stated `ore` was applied or matched the inferred ore */
+    used_drill_ores: ReadonlySet<number>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;

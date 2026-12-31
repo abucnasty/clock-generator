@@ -1,5 +1,5 @@
 /** The belt lanes that carry single items: all that feeds them in the blueprint lays one item at a time */
-import type { BeltConfig, MiningDrillConfig } from '../config';
+import type { BeltConfig } from '../config';
 import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
@@ -105,7 +105,7 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
 }
 
 /** The belts of the research base, with the lanes that no research gives stacks */
-export function beltBaseOf(belts: readonly BeltId[], feeders: SingleItemFeeders): ResearchBase['belts'] {
+export function beltBaseOf(belts: readonly Pick<BeltId, 'id' | 'lines' | 'lane_lines'>[], feeders: SingleItemFeeders): ResearchBase['belts'] {
     return belts.map(({ id, lines, lane_lines }) => {
         const single_item_lanes = (lane_lines ?? []).flatMap((lane, index) => lines.every(line => feeders(line, lane) !== null) ? [index + 1] : []);
         return { id, ...(single_item_lanes.length > 0 && { single_item_lanes }) };
@@ -121,7 +121,7 @@ export const laneStackAt = (feeders: SingleItemFeeders, line: number, lane: 1 | 
     statedStackAt(lane_values, line, lane) ?? (feeders(line, lane) === null ? laneStack(bonuses) : 1);
 
 /** Replaces researched lane stack sizes and drill productivities with values stated in the inputs, keeping the research base untouched. */
-export function withStatedPhysical<T extends { belts: BeltConfig[]; drills?: { configs: MiningDrillConfig[] } }>(
+export function withStatedPhysical<D extends { productivity: number }, T extends { belts: BeltConfig[]; drills?: { configs: D[] } }>(
     build: T, ids: { belts: readonly Pick<BeltId, 'first_line' | 'lane_lines'>[]; drills: readonly { entity_number: number }[] },
     inputs: Pick<ImportInputs, 'lane_values' | 'drill_overrides'>,
 ): T {

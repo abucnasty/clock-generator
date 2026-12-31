@@ -2,7 +2,6 @@ import { compareItems, isItemRef, ItemSet, recipeRef, sameItem, type ItemQuality
 import * as O from 'fp-ts/Option';
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from '../config';
 import type { OutputLines } from '../config/output-lines';
-import type { ResearchBase } from '../config/research-block';
 import { laneStack, MAX_BELT_STACK_SIZE } from '../config/research-values';
 import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
 import { terminalFluidProducts, unsupportedFluidRefusalOf } from '../config/setpoint-check';
@@ -24,13 +23,13 @@ import { isFilledByBuild } from './front-end-supply';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { laneAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
-import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
+import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutHeldBack, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
-import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, statedStackAt, withStatedPhysical, type SingleItemFeeders } from './single-item-lanes';
+import { laneStackAt, singleItemFeedersOf, singleItemLanesOf, statedStackAt, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type BeaconReach, type SpeedData, type SpeedResult } from './speeds';
 import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
@@ -45,7 +44,7 @@ import { machineSpeedFields, withStatedMachineProductivity } from './machine-ove
 import { chestContentsField, chestsForSuggestion, frontEndSupplyOf, siloCraftingSpeedField, withInserterEnableControl, withSiloOverrides } from './entity-overrides';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
-import { collectAssemblyMarks, researchedValuesOf, type AssemblyMarks, type FrontEndMark } from './stated-marks';
+import { collectAssemblyMarks, researchRows, type AssemblyMarks, type FrontEndMark } from './stated-marks';
 
 /** Where the entities stand, and what follows from that alone. That of a section is without the others, but for what they drop onto its belts. */
 export interface Placed { world: BuildWorld; geometry: BuildGeometry }
@@ -186,7 +185,7 @@ export function assemble(
 
     // ------------------------------------------------ drills (g)
     const drill_flow = new Map(flows.drills.map((d) => [d.entity_number, d]));
-    const drillDraft = (d: DrillId, with_stated_productivity = false) => {
+    const drillDraft = (d: DrillId) => {
         const e = entity_of.get(d.entity_number)!;
         const row = speed_of.get(d.entity_number);
         const stated = inputs.drill_overrides?.[d.entity_number];
@@ -196,7 +195,7 @@ export function assemble(
             type: e.prototype as MiningDrillConfig["type"],
             mined_item_name: item,
             speed_bonus: stated?.speed_bonus ?? row?.speed_bonus?.toDecimal() ?? 0,
-            productivity: (with_stated_productivity ? stated?.productivity : undefined) ?? percent(row?.productivity),
+            productivity: percent(row?.productivity),
             target: drillTargetRow(d.target),
             ...(stated?.enable_control !== undefined && { overrides: { enable_control: stated.enable_control } }),
             position: position(e),
@@ -454,31 +453,18 @@ export function assemble(
         notes.add(code, entity_number);
     }
 
-    // ------------------------------------------------ research (h): the base, then the profile's numbers on it
-    const base: ResearchBase = {
-        machines: machine_base,
-        drills: drills.map((d) => ({ id: d.id, productivity: d.productivity })),
-        silos: chests.flatMap((c) => {
-            if (c.type !== "rocket-silo") return [];
-            const e = entity_of.get(kept_chests.find((x) => x.id === c.id)!.entity_number)!;
-            const recipe = ofKind(e, "rocket-silo")?.recipe ?? own(data.rocket_silo, e.prototype)?.fixed_recipe ?? "";
-            return [{ id: c.id, recipe, productivity: c.productivity ?? 0 }];
-        }),
-        inserters: kept_inserters.map((i) => {
-            const override = ofKind(entity_of.get(i.entity_number), "inserter")?.override_stack_size;
-            return { id: i.id, ...(override !== undefined && override > 0 && { stack_size: override }) };
-        }),
-        belts: beltBaseOf(ids.belts, singleItemFeeders),
-    };
-    const researched = applyResearch({ machines, drills: { configs: drills }, inserters, belts, chests }, base, inputs.research, data);
+    // ------------------------------------------------ research (h): the base, then the profile's numbers and stated physical overrides
+    const { base, researched, applied: listed, calculated: listed_calc } = researchRows({
+        machines, machine_base, machine_ids: ids.machines, drills, drill_ids: ids.drills,
+        inserters, inserter_ids: kept_inserters, belts, belt_ids: ids.belts, chests, chest_ids: kept_chests,
+        entity_of, singleItemFeeders, inputs, data,
+    });
     base.inserters.forEach(({ stack_size: wanted }, index) => {
         const hand = researched.build.inserters[index].stack_size;
         if (wanted !== undefined && hand !== undefined && wanted > hand) notes.add("inserter:hand-capped", kept_inserters[index].entity_number, { value: hand });
     });
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
-    const researched_values = researchedValuesOf(researched.build, ids, kept_chests);
-    const listed = withStatedPhysical(researched.build, ids, inputs);
     listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
     const suggestion_chests = chestsForSuggestion(listed.chests ?? [], kept_chests, inputs.chest_overrides);
     const { chests: silo_chests, auto_remove_cargo } = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
@@ -667,10 +653,22 @@ export function assemble(
     for (const { entity_number, code, reason } of left_out_drills) notes.add(code, entity_number, reason === undefined ? {} : { reason });
     const unlisted = new Notes();
     const held_belt_ids = numbered.held.belts.map(b => ({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] as (1 | 2)[] }));
-    const held_back = {
-        belts: held_belt_ids.map(beltRow),
-        inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted, true)),
-        drills: numbered.held.drills.map(drill => drillDraft(drill, true)),
+    const held_researched = researchRows({
+        drills: numbered.held.drills.map(drillDraft), drill_ids: numbered.held.drills,
+        inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted, true)), inserter_ids: numbered.held.inserters,
+        belts: held_belt_ids.map(beltRow), belt_ids: held_belt_ids,
+        entity_of, singleItemFeeders, inputs, data,
+    });
+    const held_back: LayoutHeldBack = {
+        belts: held_researched.applied.belts,
+        inserters: held_researched.applied.inserters,
+        drills: held_researched.applied.drills?.configs ?? [],
+    };
+    const researched_values = {
+        machines: listed_calc.machines,
+        drills: new Map([...listed_calc.drills, ...held_researched.calculated.drills]),
+        silos: listed_calc.silos,
+        belt_stacks: new Map([...listed_calc.belt_stacks, ...held_researched.calculated.belt_stacks]),
     };
 
     // ------------------------------------------------ each entity by its number, and the row of the lists it is

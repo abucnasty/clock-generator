@@ -500,33 +500,146 @@ describe("named repair 1: stated values that take a belt drill out count as used
             .toMatch(/stated as empty/i);
     });
 
-    it("reports pre-research calculated values on held-back belt and drill drafts matching clearing only that override", () => {
-        // 1. Drill fixture with setpoint item null: belt 1 is held back; lane 1 stack 3 clears to 1 (not 4)
-        const open_drill: StoredBuild = { ...drillOntoBeltLayout(), setpoint: { ...drillOntoBeltLayout().setpoint, item: null } };
-        const with_stack = editBelt(open_drill, 1, { lane_1: { stack_size: 3 } });
-        const stack_read = readOf(with_stack);
-        const cleared_stack = readOf(editBelt(with_stack, 1, { lane_1: { stack_size: undefined } }));
-        expect(stack_read.status).toBe("partial");
-        expect(cleared_stack.build.layout.held_back.belts[0].lanes[0].stack_size).toBe(1);
-        expect(findLineStated(stack_read, 1, "stack_size", 1)).toMatchObject({
-            state: "used",
-            calculated: { kind: "calculated", value: 1 },
-        });
+    it("matches clearing only that statement across listed, held-back, drill-refusal and listed<->held transitions", () => {
+        /** Reads an override field's actual value from whichever list holds the row (listed or held_back). */
+        const rowValueOf = (read: LayoutBuildRead, at_n: number, field: string, lane?: 1 | 2): unknown => {
+            if (lane !== undefined || field === "flow_direction") {
+                const line = read.build.layout.lines.find(l => l.first === at_n)!;
+                const belt = line.belt !== null
+                    ? read.build.belts.find(b => b.id === line.belt)!
+                    : read.build.layout.held_back.belts.find(b => b.id === line.place)!;
+                if (field === "flow_direction") return belt.flow_direction ?? null;
+                const idx = (line.lane_lines ?? [1, 2]).indexOf(lane!);
+                const l = belt.lanes[idx];
+                if (field === "stack_size") return l.stack_size;
+                if (field === "supply_rate") return l.supply_rate ?? null;
+                if (field === "lane_end") return l.lane_end?.kind ?? null;
+                if (field === "sharing") return l.sharing ?? null;
+                if (field === "export_rate") return "consumption_per_second" in l ? l.consumption_per_second ?? null : null;
+            }
+            const drill_place = read.build.layout.drills.find(d => d.entity_number === at_n);
+            if (drill_place !== undefined) {
+                const drill = drill_place.drill !== null
+                    ? read.build.drills.find(d => d.id === drill_place.drill)
+                    : read.build.layout.held_back.drills.find(d => d.id === drill_place.place);
+                if (drill !== undefined) {
+                    if (field === "speed_bonus") return drill.speed_bonus;
+                    if (field === "productivity") return drill.productivity;
+                    if (field === "enable_control") return drill.overrides?.enable_control ?? null;
+                }
+            }
+            const ins_line = read.build.layout.inserter_lines.find(i => i.entity_number === at_n);
+            if (ins_line !== undefined) {
+                const ins = ins_line.held_back
+                    ? read.build.layout.held_back.inserters.find(i => i.id === ins_line.id)!
+                    : read.build.inserters.find(i => i.id === ins_line.id)!;
+                if (field === "enable_control") return ins.overrides?.enable_control ?? null;
+                if (field === "front_end_supply") return ins.source.type === "belt" ? ins.source.front_end_supply ?? null : null;
+            }
+            throw new Error(`no row for entity ${at_n} field ${field}`);
+        };
 
-        // 2. ROCKET with ore unanswered and mining productivity bonus 10: drill 20 productivity 50 clears to 0 (not 10)
+        const open_drill: StoredBuild = { ...drillOntoBeltLayout(), setpoint: { ...drillOntoBeltLayout().setpoint, item: null } };
         const rocket_open = savedBlueprinted(ROCKET, {
             research: { ...NO_RESEARCH, bonuses: { ...NO_RESEARCH.bonuses, mining_drill_productivity_bonus: 10 } },
             setpoint: { item: PLATE, items_per_second: 1, copies: 1 },
         });
-        const with_prod = editEntity(rocket_open, 20, { productivity: 50 });
-        const prod_read = readOf(with_prod);
-        const cleared_prod = readOf(editEntity(with_prod, 20, { productivity: undefined }));
-        expect(prod_read.status).toBe("partial");
-        expect(cleared_prod.build.layout.held_back.drills[0].productivity).toBe(0);
-        expect(findStated(prod_read, 20, "productivity")).toMatchObject({
-            state: "waiting",
-            calculated: { kind: "calculated", value: 0 },
-        });
+        const drill_r3: StoredBuild = {
+            ...drillOntoBeltLayout(),
+            research: { ...drillOntoBeltLayout().research, bonuses: { ...drillOntoBeltLayout().research.bonuses, belt_stack_size_bonus: 2 } },
+        };
+        const drill_prod10: StoredBuild = {
+            ...drillOntoBeltLayout(),
+            research: { ...drillOntoBeltLayout().research, bonuses: { ...drillOntoBeltLayout().research.bonuses, mining_drill_productivity_bonus: 10 } },
+        };
+        const sticks_open = savedBlueprinted(
+            STICKS.map(e => e.entity_number === 1 ? { ...e, recipe: "electronic-circuit" } : e),
+            { setpoint: { item: itemRef("electronic-circuit"), items_per_second: 1, copies: 1 } },
+        );
+
+        type Case = {
+            label: string;
+            build: StoredBuild;
+            clear: (b: StoredBuild) => StoredBuild;
+            at: number;
+            field: string;
+            lane?: 1 | 2;
+            expected: unknown;
+            check_row?: boolean;
+        };
+        const cases: Case[] = [
+            // Held back by an open question (research applies to held_back belts, drills, inserters)
+            { label: "held belt lane 1 stack_size (open ore)", build: editBelt(open_drill, 1, { lane_1: { stack_size: 3 } }), clear: b => editBelt(b, 1, { lane_1: { stack_size: undefined } }), at: 1, field: "stack_size", lane: 1, expected: 4, check_row: true },
+            { label: "held belt lane 2 stack_size (open ore)", build: editBelt(open_drill, 1, { lane_2: { stack_size: 3 } }), clear: b => editBelt(b, 1, { lane_2: { stack_size: undefined } }), at: 1, field: "stack_size", lane: 2, expected: 4, check_row: true },
+            { label: "held belt flow_direction (open ore)", build: editBelt(open_drill, 1, { flow_direction: 8 }), clear: b => editBelt(b, 1, { flow_direction: undefined }), at: 1, field: "flow_direction", expected: 4, check_row: true },
+            { label: "held belt lane_end (open ore)", build: editBelt(open_drill, 1, { lane_2: { lane_end: "infinite" } }), clear: b => editBelt(b, 1, { lane_2: { lane_end: undefined } }), at: 1, field: "lane_end", lane: 2, expected: "dead_end", check_row: true },
+            { label: "held drill productivity (open ore, bonus 10)", build: editEntity(rocket_open, 20, { productivity: 50 }), clear: b => editEntity(b, 20, { productivity: undefined }), at: 20, field: "productivity", expected: 10, check_row: true },
+            { label: "held drill speed_bonus (open ore)", build: editEntity(rocket_open, 20, { speed_bonus: 2 }), clear: b => editEntity(b, 20, { speed_bonus: undefined }), at: 20, field: "speed_bonus", expected: 0, check_row: true },
+            { label: "held drill enable_control (open ore)", build: editEntity(rocket_open, 20, { enable_control: { mode: "ALWAYS" } }), clear: b => editEntity(b, 20, { enable_control: undefined }), at: 20, field: "enable_control", expected: null, check_row: true },
+            { label: "held inserter enable_control (open lane)", build: editEntity(sticks_open, 125, { enable_control: { mode: "ALWAYS" } }), clear: b => editEntity(b, 125, { enable_control: undefined }), at: 125, field: "enable_control", expected: null, check_row: true },
+            { label: "held inserter front_end_supply (open lane)", build: editEntity(sticks_open, 125, { front_end_supply: "moving" }), clear: b => editEntity(b, 125, { front_end_supply: undefined }), at: 125, field: "front_end_supply", expected: "kept_fed", check_row: true },
+            // Drill left out by THIS value (clearing moves drill & belt from left-out/held -> listed)
+            { label: "drill left out by speed_bonus", build: editEntity(drillOntoBeltLayout(), 7, { speed_bonus: 1 }), clear: b => editEntity(b, 7, { speed_bonus: undefined }), at: 7, field: "speed_bonus", expected: 0, check_row: true },
+            { label: "drill left out by productivity", build: editEntity(drillOntoBeltLayout(), 7, { productivity: 10 }), clear: b => editEntity(b, 7, { productivity: undefined }), at: 7, field: "productivity", expected: 0, check_row: true },
+            { label: "drill left out by enable_control", build: editEntity(drillOntoBeltLayout(), 7, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] } }), clear: b => editEntity(b, 7, { enable_control: undefined }), at: 7, field: "enable_control", expected: null, check_row: true },
+            { label: "drill left out by lane 2 stack_size", build: editBelt(drillOntoBeltLayout(), 1, { lane_2: { stack_size: 3 } }), clear: b => editBelt(b, 1, { lane_2: { stack_size: undefined } }), at: 1, field: "stack_size", lane: 2, expected: 4, check_row: true },
+            { label: "drill left out by belt flow_direction", build: editBelt(drillOntoBeltLayout(), 1, { flow_direction: 8 }), clear: b => editBelt(b, 1, { flow_direction: undefined }), at: 1, field: "flow_direction", expected: 4, check_row: true },
+            { label: "drill left out by lane 2 supply_rate", build: editBelt(drillOntoBeltLayout(), 1, { lane_2: { supply_rate: 10 } }), clear: b => editBelt(b, 1, { lane_2: { supply_rate: undefined } }), at: 1, field: "supply_rate", lane: 2, expected: null, check_row: true },
+            { label: "drill left out by lane 2 lane_end", build: editBelt(drillOntoBeltLayout(), 1, { lane_2: { lane_end: "infinite" } }), clear: b => editBelt(b, 1, { lane_2: { lane_end: undefined } }), at: 1, field: "lane_end", lane: 2, expected: "dead_end", check_row: true },
+            { label: "drill left out by lane 2 export_rate", build: editBelt(drillOntoBeltLayout(), 1, { lane_2: { export_rate: 5 } }), clear: b => editBelt(b, 1, { lane_2: { export_rate: undefined } }), at: 1, field: "export_rate", lane: 2, expected: null, check_row: true },
+            // Drill left out by ANOTHER value (clearing keeps drill left out and belt in held_back with researched stack)
+            { label: "belt stack_size while drill refused by speed_bonus", build: editSteps(drillOntoBeltLayout(), [setEntityAdditions([7], { speed_bonus: 1 }), setBeltAdditions(1, { lane_2: { stack_size: 3 } })]), clear: b => editBelt(b, 1, { lane_2: { stack_size: undefined } }), at: 1, field: "stack_size", lane: 2, expected: 4, check_row: true },
+            { label: "belt flow_direction while drill refused by speed_bonus", build: editSteps(drillOntoBeltLayout(), [setEntityAdditions([7], { speed_bonus: 1 }), setBeltAdditions(1, { flow_direction: 8 })]), clear: b => editBelt(b, 1, { flow_direction: undefined }), at: 1, field: "flow_direction", expected: 4, check_row: true },
+            { label: "belt lane_end while drill refused by speed_bonus", build: editSteps(drillOntoBeltLayout(), [setEntityAdditions([7], { speed_bonus: 1 }), setBeltAdditions(1, { lane_2: { lane_end: "infinite" } })]), clear: b => editBelt(b, 1, { lane_2: { lane_end: undefined } }), at: 1, field: "lane_end", lane: 2, expected: "dead_end", check_row: true },
+            // Clear moves row from LISTED -> HELD BACK (research 3 + stated 4 clears to held 3; research prod 10 + stated 0 clears drill out)
+            { label: "listed belt (research 3, stated 4) clears to held stack 3", build: editBelt(drill_r3, 1, { lane_2: { stack_size: 4 } }), clear: b => editBelt(b, 1, { lane_2: { stack_size: undefined } }), at: 1, field: "stack_size", lane: 2, expected: 3, check_row: true },
+            { label: "listed drill (research prod 10, stated 0) reports calculated 10", build: editEntity(drill_prod10, 7, { productivity: 0 }), clear: b => editEntity(b, 7, { productivity: undefined }), at: 7, field: "productivity", expected: 10, check_row: false },
+        ];
+
+        for (const c of cases) {
+            const stated_read = readOf(c.build);
+            const entry = c.lane !== undefined || c.field === "flow_direction"
+                ? findLineStated(stated_read, c.at, c.field, c.lane)
+                : findStated(stated_read, c.at, c.field);
+            expect(entry?.calculated, c.label).toEqual({ kind: "calculated", value: c.expected });
+            if (c.check_row) {
+                const cleared = readOf(c.clear(c.build));
+                expect(rowValueOf(cleared, c.at, c.field, c.lane), c.label).toEqual(c.expected);
+            }
+        }
+    });
+
+    it("marks agreeing unasked ore, lane item, and burner fuel as used, while disagreeing unasked ore stays unused", () => {
+        // Agreeing unasked drill ore (inferred stone from stone-brick setpoint) -> used; disagreeing -> unused
+        const drill_base = drillOntoBeltLayout();
+        const matching_ore = readyOf(editEntity(drill_base, 7, { ore: STONE }));
+        expect(findStated(matching_ore, 7, "ore")).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(matching_ore.unused).toEqual([]);
+        const wrong_ore = readyOf(editEntity(drill_base, 7, { ore: COPPER_ORE }));
+        expect(findStated(wrong_ore, 7, "ore")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
+        expect(wrong_ore.unused).toContainEqual({ entity_number: 7, field: "ore" });
+
+        // Agreeing unasked lane items (taker-inferred belt 31 lane 1 and proven drop belt 41 lane 2) -> used
+        const gears = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const matching_items = readyOf(editSteps(gears, [
+            setBeltAdditions(31, { lane_1: { item: PLATE } }),
+            setBeltAdditions(41, { lane_2: { item: GEAR } }),
+        ]));
+        expect(findLineStated(matching_items, 31, "item", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(findLineStated(matching_items, 41, "item", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(matching_items.unused).toEqual([]);
+
+        // Agreeing unasked burner fuel (coal supplied by infinity chest) -> used
+        const coal_furnace = savedBlueprinted([
+            at(1, "stone-furnace", 3, 2, { recipe: "iron-plate" }),
+            at(2, "infinity-chest", 2.5, -0.5, { infinity_settings: { filters: [{ index: 1, name: "coal", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(3, 2.5, 0.5, { direction: 0 }),
+            at(4, "infinity-chest", 3.5, -0.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
+            arm(5, 3.5, 0.5, { direction: 0 }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const matching_fuel = readyOf(editEntity(coal_furnace, 1, { fuel: COAL }));
+        expect(findStated(matching_fuel, 1, "fuel")).toMatchObject({ state: "used", calculated: { kind: "none" } });
+        expect(matching_fuel.unused).toEqual([]);
     });
 });
 
@@ -557,7 +670,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
             researched: { machines: new Map(), drills: new Map(), silos: new Map(), belt_stacks: new Map() },
             auto_remove_cargo: new Map(), front_end_marks: new Map(), speed_of: new Map(), entity_of: new Map(), ends_of: new Map(),
             drill_belts: new Map(),
-            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set(), applied_lanes: new Map(), rejected_lanes: new Set() },
+            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set(), used_drill_ores: new Set(), applied_lanes: new Map(), rejected_lanes: new Set() },
             geometry, paths: new Map(), copies: 2, arm_lines: [], asks_sharing_lines: new Set(), asksRate: () => false,
             by_products: new Set(), singleItemFeeders: () => null, walked_stacks: new Set(), walked_items: new Set(),
             unpaired_entrances: [], cut_lane_lines: new Set(),

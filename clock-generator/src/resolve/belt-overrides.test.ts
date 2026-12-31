@@ -809,7 +809,7 @@ describe("swapped lane_lines ([2, 1]) resolves every lane field and calculated_b
             researched: { machines: new Map(), drills: new Map(), silos: new Map(), belt_stacks: new Map() },
             auto_remove_cargo: new Map(), front_end_marks: new Map(), speed_of: new Map(), entity_of: new Map(), ends_of: new Map(),
             drill_belts: new Map(),
-            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set(), applied_lanes: new Map(), rejected_lanes: new Set() },
+            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [], used_stated_lanes: new Set(), used_drill_ores: new Set(), applied_lanes: new Map(), rejected_lanes: new Set() },
             geometry, paths: new Map(), copies: 2, arm_lines: [31], asks_sharing_lines: new Set(), asksRate: () => false,
             by_products: new Set(), singleItemFeeders: () => null, walked_stacks: new Set(), walked_items: new Set(),
             unpaired_entrances: [], cut_lane_lines: new Set(),
