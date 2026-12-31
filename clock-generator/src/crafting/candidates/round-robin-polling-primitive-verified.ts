@@ -1,6 +1,7 @@
 import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
+import { pushTo } from "../../common/group-by";
 import { default_logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { Entity } from "../../entities";
@@ -99,7 +100,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     const finals = [...new Set(output_paths.flatMap(outputPartsOf).map(it => it.inserter.entity_id.id))];
     assert(canonicalVerificationJson(finals) === canonicalVerificationJson(construction.final_output_inserter_ids), "primitive final-output identities changed");
     const direct_sources = new Map<string, string[]>();
-    for (const edge of construction.direct_dependencies) direct_sources.set(edge.target, [...(direct_sources.get(edge.target) ?? []), edge.source]);
+    for (const edge of construction.direct_dependencies) pushTo(direct_sources, edge.target, edge.source);
     const seen = new Set<string>();
     const holding: BlueprintGenerationResult[] = [];
     report.outcome = "failed";

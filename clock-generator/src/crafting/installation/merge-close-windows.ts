@@ -1,4 +1,5 @@
 import type { Config } from "../../config";
+import { pushTo } from "../../common/group-by";
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { Logger } from "../../common/logger";
 import type { OpenRange } from "../../data-types";
@@ -25,7 +26,7 @@ export function deciderGroupsOf(windows: SerializableClockWindows, wired: readon
         const ranges = windows[id];
         if (ranges === undefined || unplanned?.[id] !== undefined) continue;
         const key = JSON.stringify([...ranges].sort((x, y) => x.start - y.start));
-        groups.set(key, [...(groups.get(key) ?? []), id]);
+        pushTo(groups, key, id);
     }
     return [...groups.values()];
 }

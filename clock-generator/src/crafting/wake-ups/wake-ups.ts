@@ -1,3 +1,4 @@
+import { pushTo } from '../../common/group-by';
 import { ItemMap, sameItem, type ItemRef } from '../../data/item-ref';
 import { FactorioInserterState } from '../../state/factorio-state-names';
 import { stockSeriesOf, type StockRecording } from './machine-stock';
@@ -149,9 +150,7 @@ function handsAt(inserters: readonly WatchingInserter[], endOf: (inserter: Watch
     for (const inserter of inserters) {
         const end = endOf(inserter);
         if (!end || inserter.held === undefined) continue;
-        const list = hands.get(end) ?? [];
-        list.push({ inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item, ...switchOnPlacesOf(inserter) });
-        hands.set(end, list);
+        pushTo(hands, end, { inserter_id: inserter.inserter_id, held: inserter.held, held_item: inserter.held_item, ...switchOnPlacesOf(inserter) });
     }
     return hands;
 }

@@ -1,4 +1,5 @@
 import { ConnectedComponents } from "../../common/connected-components";
+import { groupBy, pushTo } from "../../common/group-by";
 import { sameItem } from "../../data/item-ref";
 /**
  * The copied regions of a build: parts of one planner group that are copies of one another about one machine they share.
@@ -115,10 +116,8 @@ function cutGraphOf(
     const out = new Map<string, Relation[]>();
     const into = new Map<string, Relation[]>();
     const relate = (from: string, to: string, rel: string) => {
-        if (!out.has(from)) out.set(from, []);
-        if (!into.has(to)) into.set(to, []);
-        out.get(from)!.push({ to, label: rel });
-        into.get(to)!.push({ to: from, label: rel });
+        pushTo(out, from, { to, label: rel });
+        pushTo(into, to, { to: from, label: rel });
     };
     const inside = (node: string) => members.has(node) && node !== anchor;
     const nameOf = (node: string) => node === anchor ? ANCHOR : node;
@@ -303,12 +302,7 @@ export function regionOrbitsOf(
         });
         const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
         const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
-        const by_invariant = new Map<string, typeof with_arms>();
-        for (const part of with_arms) {
-            const key = invariant(part);
-            if (!by_invariant.has(key)) by_invariant.set(key, []);
-            by_invariant.get(key)!.push(part);
-        }
+        const by_invariant = groupBy(with_arms, invariant);
         const orbits = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(part => machines(part) >= REGION_MIN_MACHINES));
         if (orbits.length === 0) return null;
         const out: FoundOrbit[] = [];
@@ -466,7 +460,7 @@ export function joinedRegionsOf(facts: PlannerFacts, graph: PlannerGraph, sides:
             const invariant = (part: { nodes: string[]; arms: string[] }) => [...part.nodes, ...part.arms].map(node => colours.get(node)!).sort((a, b) => a - b).join(",");
             const machines = (part: { nodes: string[] }) => part.nodes.filter(node => kinds.get(node) === "machine").length;
             const by_invariant = new Map<string, string[][]>();
-            for (const part of with_arms) by_invariant.set(invariant(part), [...by_invariant.get(invariant(part)) ?? [], part.nodes]);
+            for (const part of with_arms) pushTo(by_invariant, invariant(part), part.nodes);
             const repeated = [...by_invariant.values()].filter(same => same.length >= 2 && same.every(nodes => machines({ nodes }) >= REGION_MIN_MACHINES));
             if (repeated.length === 0) continue;
             const part_of = new Map(repeated.flat().flatMap((nodes, index) => nodes.map(node => [node, index] as const)));

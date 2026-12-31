@@ -1,3 +1,4 @@
+import { pushTo } from "../../../common/group-by";
 import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref";
 /**
  * The demand of the feasibility pass (P3 design 3.2): what a build must make, bring in and carry a second at its target,
@@ -122,12 +123,6 @@ export interface BuildView {
 
 /** The node of a vertex: a machine or drill is its node, a port belongs to the node before its `#` */
 export const nodeKeyOf = (vertex: string): string => vertex.split("#")[0];
-
-export const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
-    const list = map.get(key);
-    if (list === undefined) map.set(key, [value]);
-    else list.push(value);
-};
 
 /**
  * The results of a producer with a positive yield, in the recipe's order. What a craft makes is the facts' float, read

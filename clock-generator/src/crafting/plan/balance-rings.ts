@@ -2,10 +2,11 @@
  * The inserters of a ring of containers and belts that pass an item around: which of them only bring back what the ring
  * gave. The balance (balance.ts) gives these no share.
  */
+import { pushTo } from "../../common/group-by";
 import { ItemMap, sameItem, type ItemRef } from "../../data/item-ref";
 import type { PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
-import { isConstantSupplyOf, nodeKeyOf, pushTo } from "./feasibility/demand";
+import { isConstantSupplyOf, nodeKeyOf } from "./feasibility/demand";
 
 /** What fills what in a build */
 export interface FillerView {

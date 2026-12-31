@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { ItemMap, type ItemRef } from "../../data/item-ref";
 import { computeSimulationMode, SimulationMode } from "./simulation-mode";
 import { InventoryTransfer } from "./inventory-transfer";
@@ -262,7 +263,7 @@ function deduplicateTransfers<T>(transfers: ReadonlyMap<EntityId, T[]>, signatur
         } else {
             // duplicate found, skip adding this entity
             const kept = seen_transfer_signatures.get(signature)!;
-            merged_entities.set(kept.id, (merged_entities.get(kept.id) ?? []).concat(entity_id));
+            pushTo(merged_entities, kept.id, entity_id);
         }
     });
 

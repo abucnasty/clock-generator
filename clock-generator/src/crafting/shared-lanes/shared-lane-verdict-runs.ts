@@ -1,6 +1,7 @@
 import { ItemMap, ItemSet, sameItem } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { outputLinesEvidenceOf, queuedHandsOf, type OutputLinesEvidence, type OutputLinesRouting } from '../plan/core-result';
+import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
@@ -294,7 +295,7 @@ function missedSwingStops(taker: TakerStops, before: readonly TakerStops[], alon
     const stopped = new Map<number, StoppedTick[]>();
     for (const it of taker.stopped) {
         const k = cycleOf(it.tick, window_cycle_ticks);
-        if (k >= first_cycle && k < end_cycle) stopped.set(k, [...stopped.get(k) ?? [], it]);
+        if (k >= first_cycle && k < end_cycle) pushTo(stopped, k, it);
     }
     const fromBefore = (it: StoppedTick) => before.some(other => (other.pickups.get(it.item) ?? []).some(pickup => Math.abs(it.tick - pickup - travel_ticks) <= reach_ticks));
     const found: MissedSwingStops = { missed: 0, lane_empty: 0, gap_from_copy_before: 0, machine_full: 0, both: 0, neither: 0, lane_items: [], gap_items: [] };
@@ -583,7 +584,7 @@ export function targetRatesOf(config: Config, ends: OutputEnds): TargetRates | n
             if (!Entity.isInserter(transfer.entity)) continue;
             const machine = source_machines.get(transfer.entity.entity_id.id);
             if (machine !== undefined) {
-                takers.set(machine, [...takers.get(machine) ?? [], { inserter_id: transfer.entity.entity_id.id, transfers: transfer.total_transfer_count.toDecimal() }]);
+                pushTo(takers, machine, { inserter_id: transfer.entity.entity_id.id, transfers: transfer.total_transfer_count.toDecimal() });
             }
             if (!ends.inserter_ids.has(number)) continue;
             const of_target = transfer.item_transfers.find(it => sameItem(it.item_name, ends.item));
