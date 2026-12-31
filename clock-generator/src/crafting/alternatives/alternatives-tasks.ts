@@ -1,4 +1,4 @@
-import { openOrdinaryModel, clockCost, listWithModel, costKey, signaturesOf, type PreferenceModel } from '../search';
+import { openOrdinaryModel, clockCost, listWithModel, costKey, type PreferenceModel } from '../search';
 import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from '../assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from '../generate/output-swing-pass';
 import { rateDecimal, rateText } from '../../config/setpoint-rate';
@@ -11,7 +11,7 @@ import type { InserterCounters } from '../wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { default_logger, type Logger } from '../../common/logger';
 import { isFluidSetpoint } from '../../config/setpoint-check';
-import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart, type CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
+import { type CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from '../candidates/coordinated-sources';
 import { checkedSwingsOf } from '../candidates/round-robin-polling-primitive-policy';
 import type { SourcesEnd } from '../candidates/sources-end';
@@ -39,6 +39,7 @@ import { withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
+import { noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { entityNamesInSentence } from '../names/build-names';
 import { beltBufferChestIdsOf } from '../../config/belt-buffer';
@@ -47,11 +48,12 @@ import { inFindMaker, withdrawFindMaker } from '../run-log/find-production-previ
 import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
-import { isExplored, type ExploredNotMade } from './explore';
-import { withEntityNames } from '../names/entity-keys-in-text';
-import { inStagedSlot, noteStagedSlot } from './staged-capture';
-import type { VerificationAssessment } from './alternatives-definitions';
-import { regressesAgainst, runAlternative } from './alternatives-plan';
+import { regressesAgainst } from './alternatives-plan';
+
+/** A row of a staged generation's manifest (`staged-capture.ts`): never a cut group's own slot inside the region step */
+export function noteSlot(slot: string, status: Parameters<typeof noteStagedSlot>[1], reason: string | null, made?: boolean): void {
+    if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedSlot(slot, status, reason, made);
+}
 
 /**
  * Makes the per-branch clock (candidates/coordinated-sources.ts) from the parts of the runs before it and the clock they recommend
@@ -563,56 +565,4 @@ export function whyNotStableOf(
         belt_buffer_chests: beltBufferChestIdsOf(config),
         ...(untaken_cargo !== "" && { untaken_cargo }),
     });
-}
-
-/**
- * Makes the clocks of the explored strategies (`STRATEGY_STATUS`), each one whether or not a shipped run would have waited for it: an
- * explore generation is asked for to see them. They are made after every shipped run and read what those made, so that nothing they make
- * reaches a shipped run; a clock a shipped run made too is not assessed again.
- */
-export function exploredRuns(model: PreferenceModel, input: {
-    config: Config;
-    logger: Logger;
-    report: (detail?: string) => void;
-    definitions: AlternativeDefinition[];
-    shipped: (ClockAlternativeRun | null)[];
-    refused_parts: (CheckedGroupedPart[] | undefined)[];
-    /** The ids of the shipped runs' clocks in the selection's order, the one they recommend first, which Coordinated Sources composes from when it is explored */
-    ranked_ids: readonly string[];
-    verification_cache: Map<string, VerificationAssessment>;
-    settle_unstable: boolean;
-    options: GenerateClockOptions;
-}): { runs: (ClockAlternativeRun | null)[]; same_as_shipped: string[]; not_made: ExploredNotMade[] } {
-    const { config, logger, report, options } = input;
-    // a copy: what an explored run learns about a clock is not looked up by a shipped run
-    const verification_cache = new Map(input.verification_cache);
-    const shipped_signatures = signaturesOf(input.shipped);
-    const same_as_shipped: string[] = [];
-    const not_made: ExploredNotMade[] = [];
-    const runs: (ClockAlternativeRun | null)[] = [];
-    const made = (id: string, run: ClockAlternativeRun | null) => {
-        if (run !== null && run.alternatives.length === 0) same_as_shipped.push(id);
-        runs.push(run);
-    };
-    for (const definition of input.definitions) {
-        report(definition.label);
-        // the shipped runs' list of clocks not made says why the selected clock is not stable, so these have a list of their own
-        const run = inStagedSlot(definition.id, () =>
-            runAlternative(definition, config, logger, report, new Set(shipped_signatures), verification_cache,
-                ({ id, reason: sentence }, { code }) => { not_made.push({ id, code, sentence: withEntityNames(sentence, config.chests) }); }, input.settle_unstable, model).run);
-        noteSlot(definition.id, "attempted", null, run !== null);
-        made(definition.id, run);
-    }
-    if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
-        report(COORDINATED_SOURCES_LABEL);
-        const run = inStagedSlot(COORDINATED_SOURCES_MAKER, () => runCoordinatedSourcesOnBuild(model, config,
-            coordinatedSourcesInputOfWithModel(model, input.shipped, input.ranked_ids, input.refused_parts), { ...options, onProgressDetail: report, onNotMade: undefined }, shipped_signatures));
-        noteSlot(COORDINATED_SOURCES_MAKER, "attempted", null, run !== null);
-        made(COORDINATED_SOURCES_MAKER, run);
-    }
-    return { runs, same_as_shipped, not_made };
-}
-
-function noteSlot(id: string, status: "attempted", reason: null, made: boolean): void {
-    noteStagedSlot(id, status, reason, made);
 }

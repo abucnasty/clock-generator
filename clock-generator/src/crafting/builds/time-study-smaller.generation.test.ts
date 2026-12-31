@@ -24,6 +24,10 @@ import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import * as rank from "../search";
 import * as searchRank from "../search/rank";
 import * as trial from "../trial/trial";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const maker = "time_study_smaller";
 const expected_id = "time_study_windows_lcm_2";

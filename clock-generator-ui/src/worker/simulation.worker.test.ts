@@ -601,7 +601,8 @@ if (part === 'main') it('keeps unpriced proof recipes from a real default run fo
     const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
     const replay = captured.completed.proofReplays?.[slot];
     const ledger = clocks[slot]?.assessment.proof_ledger;
-    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.any(String) });
+    // the digest: the recipes themselves are in proofReplays, and a clock with a long period has tens of megabytes of them
+    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
     expect(replay?.recipes).toHaveLength(ledger!.length);
 

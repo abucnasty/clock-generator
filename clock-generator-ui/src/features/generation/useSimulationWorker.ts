@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -25,7 +25,8 @@ import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
 
-export function useSimulationWorker(storage: ResultsStorage, find = false): UseSimulationWorkerResult {
+/** `without_last_step` leaves out the strategy that runs after all the others */
+export function useSimulationWorker(storage: ResultsStorage, find = false, without_last_step = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
     // A ref, so that a read of the kept clocks that began before the workers were ready is not started again.
     const initialized_ref = useRef(false);
@@ -147,7 +148,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     }, [storage]);
 
     const publishAlternatives = useCallback((generation: Generation, use_merged_windows = false) => {
-        const combined = rankedGeneration(generation, use_merged_windows);
+        // every other clock is complete when the strategy that runs last starts, so its merged windows do not wait for that strategy
+        const others_are_complete = generation.search !== undefined && inLastStep(generation.search);
+        const combined = rankedGeneration(generation, use_merged_windows || others_are_complete);
         const insight = generation.output_swing_report === undefined ? [] : outputSwingLimitInsights(generation.output_swing_report);
         const wait = generation.output_swing_report?.wait;
         const run_stats = runStatsOf(generation.core, performance.now());
@@ -512,7 +515,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, tasks: [], waiting: [], skipped: [], composition_deferred: false, region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,
-            previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper,
+            previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
             capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
             resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
             core: newCoreTally(performance.now()),
@@ -526,7 +529,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [find, replace, generation_deps, prepareWorkers, progress_store, updateResults]);
+    }, [find, without_last_step, replace, generation_deps, prepareWorkers, progress_store, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -597,8 +600,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     const keepPick = useCallback((pick: KeptPick) => {
         restore_token_ref.current = null;
         user_selection_ref.current = pick;
+        const generation = generation_ref.current;
+        if (generation) generation.pick_in_last_step = generation.search && inLastStep(generation.search) ? pick : null;
         const shown = shown_ref.current;
-        if (!generation_ref.current && shown) {
+        if (!generation && shown) {
             setShown({ ...shown, pick });
             void store_ref.current?.setPick(shown.results.generatedFor.key, pick);
         }

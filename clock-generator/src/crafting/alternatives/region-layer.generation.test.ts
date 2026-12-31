@@ -21,6 +21,10 @@ import { twoFoundries } from "../../../tests/configs/foundry-takers";
 import { once } from "../../../tests/crafting/once";
 import { tracePlanner } from "../../../tests/crafting/planner-trace";
 import { captureTightenSelectedInput, expectWorkerParityOn, selectedBeforeTightening } from "../../../tests/crafting/tighten-worker-parity";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 /** The first orbit of a detection that is not refused */
 const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefined =>

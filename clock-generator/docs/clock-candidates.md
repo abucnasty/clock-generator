@@ -152,8 +152,9 @@ the configuration, not in a share link and not on the site) makes the explored s
 `explored`: the clocks of the explored strategies, the best of them by the ranking that selects, and whether that clock beats the selected
 one. Without the option the generator does what it does when every strategy is shipped, and the result has no `explored`.
 
-To promote a strategy, change its value in `STRATEGY_STATUS` to `shipped`. To demote it, change the value to `explored`. Nothing else
-changes. The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
+All strategies are shipped now. To demote a strategy, change its value in `STRATEGY_STATUS` to `explored`. To promote it, change the value to
+`shipped`. A shipped strategy runs with the others, and the searches after it can use its clocks. If its definition has `runs_last`, it runs
+after all of them ([When it runs](#when-it-runs)). The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
 
 `blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock, whether it wins, and the reason of
 each explored strategy that made no clock.
@@ -162,14 +163,28 @@ each explored strategy that made no clock.
 
 ### When it runs
 
-Backward Scheduling (`backward_scheduling`) is an explored strategy. It runs only on request, and the generator never selects its clock.
-There are two ways to run it:
+Backward Scheduling (`backward_scheduling`) is a shipped strategy. It runs in every generation of an item, and its best clock can become
+the selected clock. It is the last step of the generation: `runs_last` in its definition.
 
-- The option `explore_strategies` runs it after the shipped strategies. The result gives its clocks in `explored`. If the strategy makes no
-  clock, `explored.not_made` has the reason: the id, its code and a sentence. It also has an entry for each clock that the strategy
-  accepted and that the simulator does not find stable.
-- A preview of the site can compare it with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs the
-  generator first and then this strategy alone. The site of the users does not have this item.
+- It starts when all other clocks are made, the selected clock is tightened and that clock passed its longer check. Thus it changes none of
+  the other clocks. Coordinated Sources does not use its clocks, and a clock from it does not stop a search.
+- All its clocks go into the list. The ranking is the same for all clocks.
+- If one of its clocks ranks first, that clock gets the same longer check. If the clock falls short there, the next clock in the list is
+  selected. The generator does not tighten a clock of this strategy.
+- It calculates the whole build. It does not run in the generation of one of several equal copies or of one repeated group. It also does not
+  run in the exhaustive search.
+- Its calculation has a limit in ticks. If another clock is stable, the limit is 200 million ticks
+  (`TICK_LIMIT_BESIDE_STABLE_CLOCK` in `src/crafting/candidates/backward-scheduling.ts`). If none is stable, it is 1,500 million.
+- If the strategy makes no clock, `not_made` has the reason. The site shows that reason below the list of clocks.
+
+On the site, the other clocks are complete while this step runs, with their merged windows. **Cancel** keeps them, but if the results of a
+complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
+that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
+calculates them again only if another strategy now has one of them, or no longer has one that was left out, or if there was no stable
+clock before and there is one now (or the opposite).
+
+A preview of the site can compare the strategy with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs
+the generator without this step first, and then this strategy alone. The site of the users does not have this item.
 
 ### What it does
 
@@ -263,8 +278,9 @@ These values are chosen, not derived. The code marks each of them with "Chosen".
 | 2,400 ticks | `LONG_PERIOD` | The whole-hand period above which each transfer can get one, for clocks that are not at the pace of the lanes |
 | 1,800 ticks | `MAX_STOP_TICKS` | The most ticks for a build to fill or to become empty in a stop. A stop is one whole-hand period longer |
 | 1,500 million ticks | `DEFAULT_TICK_LIMIT` | The calculated ticks of one build, over all its clocks, after which no new calculation starts |
+| 200 million ticks | `TICK_LIMIT_BESIDE_STABLE_CLOCK` | The same if another strategy has a stable clock |
 
-The last calculation can go above the limit of 1,500 million ticks. At the limit, the strategy gives only the clocks that it accepted until
+The last calculation can go above the limit. At the limit, the strategy gives only the clocks that it accepted until
 then. If there are none, it gives the reason `walk_limit`.
 
 ### What it does not clock

@@ -25,9 +25,10 @@ it("checks the clock on the build without its outside supply, in a generation an
     });
     const { alternatives, selected_index } = generateClockAlternatives(given, { logger: quiet });
     const clock = check.finishedClockOf(alternatives[selected_index])!;
-    expect(calls).toMatchObject([{ clock, answer: { answer: "holds" } }]);
-    expect(runCheckSelectedTask(given, clock, { logger: quiet })).toEqual(calls[0].answer);
-    expect(calls.map(it => it.config)).toEqual([clocked, clocked]);
+    // the clock selected before Backward Scheduling, then the one selected with its clocks
+    expect(calls).toMatchObject([{ answer: { answer: "holds" } }, { clock, answer: { answer: "holds" } }]);
+    expect(runCheckSelectedTask(given, clock, { logger: quiet })).toEqual(calls[1].answer);
+    expect(calls.map(it => it.config)).toEqual([clocked, clocked, clocked]);
     // feeders set around the check do not reach its runs
     const counted = () => {
         const ledgers: TickLedgerCount[] = [];

@@ -5,7 +5,7 @@ import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } f
 import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
 import { TIGHTEN_SELECTED_MAKER } from "../../generate/tighten-selected-task";
 
-/** Full canonical values. A null proof explicitly records absence. */
+/** Full canonical values, and for a proof with its replay the digest of them. A null proof explicitly records absence. */
 export interface Evidence {
     origin: string;
     lineage: string[];

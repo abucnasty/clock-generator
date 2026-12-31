@@ -4,25 +4,23 @@ import { rateDecimal } from "../../../../src/config/setpoint-rate";
 // run on every alternative of every job, so the over-the-hood fixtures have no check of their own.
 import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
+import { selectedBeforeLastStep } from '../../../crafting/backward-scheduling-test-helpers';
 import { readControls, runHolds, type RunControls } from '../clock-controls';
 import { BELT_PICKUP_GENERATED } from '../belt-pickup-clock-cases';
 import { FRONT_GENERATED } from '../front-clock-cases';
 import { pickupClockSpeedCases } from '../pickup-clock-speed-coverage';
 
-/** The selected alternative of a generation */
-const selectedOf = (generated: { alternatives: { [index: number]: any }; selected_index: number }) => generated.alternatives[generated.selected_index];
-
 function beltPickupChecks(family: 'electromagnetic' | 'same-item', name: string): JobCheck[] {
     const variant = pickupClockSpeedCases(family).find(it => it.name === name)!;
     return [{
-        name: 'the selection agrees with the pin and the game run: cause, expected output, and a stable clock only where the run holds',
+        name: 'the selection before Backward Scheduling agrees with the pin and the game run: cause, expected output, and a stable clock only where the run holds',
         run: ({ config, generated }) => {
             const controls = readControls<RunControls>('pickup-clock-controls.json').cases;
             const native = controls[name]?.native;
             const pin = controls[name]?.generation;
             expect(native, 'every ordinary speed/layout/supply combination has a native control').toBeDefined();
             expect(pin, 'and a pin of the selection its native summary was recorded on').toBeDefined();
-            const selected = selectedOf(generated);
+            const selected = selectedBeforeLastStep(generated);
             const window_cycle = selected.result.subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
             expect(generated.why_not_stable?.cause).toBe(pin!.why_not_stable);
             expect(Math.round(rateDecimal(config.setpoint.items_per_second) * window_cycle / 60 * 1e6) / 1e6).toBe(pin!.expected);

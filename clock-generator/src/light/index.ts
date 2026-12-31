@@ -62,7 +62,7 @@ export {
     byRank, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
     periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, findContextOf, confirmationIncumbent, recommendationOf,
     searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
-    open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
+    open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput, inLastStep,
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
     CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, DISPLACED_CLOCK_MAKER, DISPLACED_CLOCK_LABEL, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, PRE_TIGHTEN_MAKER, PRE_TIGHTEN_LABEL, type NeighbourClocksInput,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
@@ -72,7 +72,7 @@ export { withLongerRun } from "../crafting/explain/refused-clock";
 export type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../crafting/trial/selected-clock-check";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "../crafting/generate/fill-report";
 export { REGION_LAYER_LABEL } from "../crafting/alternatives/region-layer-task";
-export { canonicalVerificationJson, deeperVerificationSignature } from "../crafting/search/verification/verification-signature";
+export { canonicalVerificationJson, deeperVerificationSignature, verificationDigest } from "../crafting/search/verification/verification-signature";
 
 export type { SourcesEnd } from "../crafting/candidates/sources-end";
 export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-sources-parts";

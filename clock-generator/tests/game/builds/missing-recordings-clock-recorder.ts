@@ -12,11 +12,12 @@ import {matchCopies} from "../../../src/verification/entity-copies";
 import {composeProbeSource} from "../helpers/probe-source";
 import {judgeAfterLoss} from "../helpers/run-judgement";
 import {clockHash} from "../../../src/crafting/clock/clock-identity";
-import {expectedNativeSummary, readRecordJob, type AnyNativeSummary} from "./clock-controls";
+import {expectedNativeSummary, readRecordJob, recordedSelectionsOf, type AnyNativeSummary} from "./clock-controls";
 import {CONTROLS_FILE, scaffoldFile, type MissingRecordingCase} from "./missing-recordings-clock-fixtures";
 import {captureRow3, ROW3} from "./missing-recordings-clock-row3";
 import {captureRow2, ROW2} from "./missing-recordings-clock-row2";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
+import {selectedBeforeLastStep} from "../../crafting/backward-scheduling-test-helpers";
 
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 /** Ticks the run goes on after its last loss is recovered (or after it fails), and of them the last minute judged, whole clock cycles of it */
@@ -44,12 +45,11 @@ export async function recordMissingRecording(item: MissingRecordingCase, {factor
     const loaded = await loadConfigFromFile(config_paths[item.config]);
     const config = item.variant ? item.variant(loaded) : loaded;
     const generated = generateClockAlternatives(config, {logger: quiet});
-    const selected = generated.alternatives[generated.selected_index];
+    const selected = selectedBeforeLastStep(generated);
     const exported = selected.result.subtick ?? selected.result;
     const period = selected.result.subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
-    const made = readRecordJob(item.job)!;
-    const base = made.alternatives.find(alternative => alternative.id === made.selected)!;
-    expect(clockHash(exported), `the selected clock (${selected.id}) is the one the record selects for ${item.job}`).toBe(base.clock_sha256);
+    const base = recordedSelectionsOf(readRecordJob(item.job)!).find(alternative => alternative.id === selected.id);
+    expect(clockHash(exported), `the selected clock (${selected.id}) is the one of the record for ${item.job}`).toBe(base?.clock_sha256);
 
     const job_copies = config.setpoint.copies ?? 1;
     const per_copy = rateDecimal(config.setpoint.items_per_second) / job_copies;

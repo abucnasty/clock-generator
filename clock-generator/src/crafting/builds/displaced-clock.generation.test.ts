@@ -40,11 +40,12 @@ it("pre-shortens the leading clock to 0 wakeups and defers Coordinated Sources",
 }, 120_000);
 
 it("keeps the clock of Coordinated Sources where pre-screening shows the displaced clock cannot beat it", async () => {
-    const { selected, wakeUps, pre_shortened, shortened } = await generated("ACCUMULATOR_320");
+    const { alternatives, wakeUps, pre_shortened, shortened } = await generated("ACCUMULATOR_320");
     expect(pre_shortened).toEqual(["time_division_windows"]);
     expect(shortened).toEqual([["coordinated_sources", undefined]]);
-    expect(selected).toMatchObject({ id: "coordinated_sources", verdict: "stable" });
-    expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(44.444);
+    const sources = alternatives.find(it => it.id === "coordinated_sources");
+    expect(sources).toMatchObject({ id: "coordinated_sources", verdict: "stable" });
+    expect(sources!.assessment.wake_ups_per_minute).toBeCloseTo(44.444);
     // listed with the windows it had
     expect(wakeUps("time_division_windows")).toBeCloseTo(918.519);
 }, 120_000);

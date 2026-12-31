@@ -24,7 +24,8 @@ import { withStartPhaseProof } from '../trial/trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from '../assessment';
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
-import { exploredClocksOf, isExplored } from './explore';
+import { exploredClocksOf, isExplored } from "./explore";
+import { exploredRuns } from './explored-runs';
 import { closedWindowsRefusal, type NotMadeClock } from '../explain/why-not-stable';
 import { errorWithEntityNames, withEntityNames } from '../names/entity-keys-in-text';
 import { currentLaneFeeders, isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
@@ -53,8 +54,7 @@ import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
 import { checkSelectedOnBuild } from './selected-check-task';
-import { exploredRuns, preTightenSelectedOnBuild, runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
-
+import { noteSlot, preTightenSelectedOnBuild, runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
     + "each group's inserters with the enable windows of the matching inserters of that group.";
@@ -71,11 +71,6 @@ interface LiftStep {
     lists: (verdict: ClockAlternative["verdict"]) => boolean;
     /** The clocks of the part; null where it is refused, and the whole build's clocks then stand */
     generate: (made: CutToLift, options: GenerateClockOptions) => ClockAlternativesResult | null;
-}
-
-/** A row of a staged generation's manifest (`staged-capture.ts`): never a cut group's own slot inside the region step */
-function noteSlot(slot: string, status: Parameters<typeof noteStagedSlot>[1], reason: string | null, made?: boolean): void {
-    if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedSlot(slot, status, reason, made);
 }
 
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
@@ -465,7 +460,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const every_definition = alternativeDefinitions(config, plan.context, quiet);
     const all_definitions = runnable(every_definition, options);
     // the explored ones are made after every shipped one and take no part in choosing what is made or selected (see exploredRuns)
-    const definitions = all_definitions.filter(definition => !isExplored(definition.strategy));
+    const definitions = all_definitions.filter(definition => !isExplored(definition.strategy) && definition.runs_last !== true);
     // a staged generation's manifest (staged-capture.ts): the slots this build has no definition for, and those it leaves out
     if (stagedCaptureOn()) {
         for (const definition of every_definition) {
@@ -616,7 +611,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const found_before_composition = finding && state.found !== undefined;
     let region_input: ReturnType<typeof regionLayerInputOfWithModel> = null;
     // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
-    for (let next; (next = state.pending.find(t => t.slot > 0));) {
+    // The step that runs last can be asked for already where no step between makes a ticket
+    const isLast = (ticket: { slot: number }) => state.slots.some(slot => slot.slot === ticket.slot && slot.group === "last");
+    for (let next; (next = state.pending.find(t => t.slot > 0 && !isLast(t)));) {
         if (next.kind === "region-input") {
             region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
             send({ kind: "region", ticket: next, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
@@ -737,6 +734,32 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         withoutFindPreview(() => reportClockArrival(clock, onArrival));
         // the search may have ended on a clock that is not listed, and now a clock of Coordinated Sources is
         not_made.splice(0, not_made.length, ...not_made.filter(it => it.id !== COORDINATED_SOURCES_MAKER));
+    }
+
+    // the strategy that runs last, once nothing that it makes can change what the others make
+    const last_task = state.pending.find(isLast);
+    if (last_task !== undefined) {
+        const { ticket, input } = dispatch(last_task.id, last_task.slot);
+        const last_context = { ...plan.context, ...(input.has_stable_clock && { has_stable_clock: input.has_stable_clock }) };
+        const definition = alternativeDefinitions(config, last_context, quiet).find(it => it.id === last_task.id)!;
+        current_step = definition.label;
+        total++;
+        report();
+        const make = () => {
+            const { run } = timedMaker(definition.id, () => runAlternative(definition, config, logger, report, new Set(input.assessed_signatures),
+                verification_cache, onNotMade, !plan.context.primary_stable, model));
+            runs = [...runs, run];
+            untightened = untightened && [...untightened, run];
+            run_slots.push(definition.id);
+            ran.add(runs.length - 1);
+            arrive(runs.length - 1);
+            return run;
+        };
+        reply(ticket, finding ? make() : withoutFindPreview(make));
+        completed++;
+        settle();
+    } else if (open) {
+        for (const { id } of every_definition.filter(it => it.runs_last)) noteSlot(id, "excluded", "layer 1 made its clocks, and nothing that layer 2 opens changes them");
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only

@@ -13,6 +13,10 @@ import { OpenRange } from "../../data-types";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { buildAsBuiltConfig, runClockOnBuild, withExportedWiring, type WindowsCutAway } from "../trial/trial-core";
 import { stockSeriesOf } from "../wake-ups/machine-stock";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 type End = `${"chest" | "machine"} ${number}`;
 const at = (end: End) => ({ type: end.split(" ")[0], id: Number(end.split(" ")[1]) });

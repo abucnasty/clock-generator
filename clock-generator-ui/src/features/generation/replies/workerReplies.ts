@@ -10,10 +10,16 @@ import { pendingClockName } from '@/utils/strategyNames';
 import type { ShownResults } from '@/features/results/storage/keptResults';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
-import type { Generation, ValidationState } from '../simulationWorkerState';
+import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
 import { sameProofIdentity } from '../workerReplay';
+
+/** A copy that no change of the listed clocks reaches. Nothing changes the evidence and the proof replays, which can be most of a response, so these stay shared. */
+function keptResponse<Response extends SavedResponse>(response: Response): Response {
+    const { resumeEvidence, proofReplays, ...rest } = response;
+    return { ...structuredClone(rest), ...(resumeEvidence && { resumeEvidence }), ...(proofReplays && { proofReplays }) } as Response;
+}
 
 // Browser generation owns every pool reply: a check settles by worker and number, a proof by run and occurrence,
 // and a generation reply only through the ticket its worker holds now.
@@ -198,7 +204,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             withRequestStats(response.primary, counts, { planning: true });
             const find_confirmation = takeFindConfirmation(generation, worker, [response.primary]);
             const kept = generation.capture?.passes.get(generation.plan_wait);
-            if (kept !== undefined) kept.primary = { response: structuredClone(response), find_confirmation };
+            if (kept !== undefined) kept.primary = { response: keptResponse(response), find_confirmation };
             acceptPrimary(generation, response);
             finishFindPreview(generation, worker, [response.primary]);
             continueGeneration(deps, generation, worker);
@@ -240,7 +246,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 task_runs.forEach(run => withRequestStats(run, counts));
                 const assessment = generation.task_assessments.get(response.taskId);
                 if (assessment !== undefined) generation.capture?.passes.get(generation.plan_wait)?.tasks.set(response.taskId,
-                    { assessment, response: structuredClone(response), find_confirmation });
+                    { assessment, response: keptResponse(response), find_confirmation });
                 acceptTask(generation, response);
                 followChecks(generation);
                 finishFindPreview(generation, worker, task_runs);

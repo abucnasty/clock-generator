@@ -1,5 +1,3 @@
-import fs from "fs";
-import path from "path";
 import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
@@ -7,6 +5,7 @@ import { itemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { judgeProvenCycle } from "../assessment/long-run";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { windowMap } from "../installation";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { StockDetail } from "../wake-ups/machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "../run-log/maker-log";
@@ -18,17 +17,12 @@ import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, s
 import type { InserterTimetableRecord } from "../run-log/timetable";
 import { wakeUpsAndCountersOfStock } from "../wake-ups/inserter-counters";
 import { longRunCounts, wakeCountOver } from "../wake-ups/wake-count";
+import { clockOfAnotherStrategyOf } from "../../../tests/configs/recorded-clock";
 
-interface JobRecord { selected: string; selected_windows: Record<string, string>; alternatives: { id: string; window_cycle_ticks: number }[] }
-
-/** The selected clock of a job of the record */
+/** The clock that a job of the record selects without Backward Scheduling: these tests are about what its long run does */
 function recordedClock(name: string) {
-    const record = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../../record/config-${name}.json`), "utf8")) as JobRecord;
-    const windows = new Map(Object.entries(record.selected_windows).map(([id, ranges]) => [id, ranges.split(",").map(range => {
-        const [start, end] = range.split("-").map(Number);
-        return OpenRange.from(start, end);
-    })]));
-    return { windows, period: record.alternatives.find(clock => clock.id === record.selected)!.window_cycle_ticks };
+    const { windows, window_cycle_ticks } = clockOfAnotherStrategyOf(`config-${name}`);
+    return { windows: windowMap(windows), period: window_cycle_ticks };
 }
 
 describe("the rates and wake-ups of a long run that repeats", () => {

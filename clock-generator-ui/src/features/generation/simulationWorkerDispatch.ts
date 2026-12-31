@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
-import { outputIdentity, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
+import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
@@ -233,17 +233,18 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         generation.assumptions = { ...generation.assumptions, complete: true };
         updateResults({ generation_assumptions: generation.assumptions });
     }
-    // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
+    // A completed generation opens its new recommendation, also after a clock was inspected mid-run. A clock that was picked while only
+    // the strategy that runs last was left stays open: that step can take long, and the reader can be at work on it.
     publishAlternatives(generation, true);
     withdrawFindPreviews(generation, 'dropped');
     setFindPreviews([]);
     const made = results_view_ref.current.alternatives;
-    user_selection_ref.current = null;
     const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
-    const picked = selectionAfterRun(made, null, recommended).index;
+    const { index: picked, pick } = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, recommended);
+    user_selection_ref.current = pick;
     // pick_gone stays: a pick that the list lost during the run is named after it.
     updateResults({ selected_alternative_index: picked });
-    keepShown({ results: keptResultsOf(generation, false), pick: null });
+    keepShown({ results: keptResultsOf(generation, false), pick });
     const selected = made[picked];
     const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);

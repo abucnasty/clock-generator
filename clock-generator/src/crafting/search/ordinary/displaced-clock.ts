@@ -106,11 +106,11 @@ export function tryDisplaced(s: State, h: PreDisplacedHost): boolean {
     if (!s.shortens_composition) return true;
     const today = h.triesOtherClocks(s, () => h.listing(s));
     if (!today) return true;
+    const neighbour_won = s.neighbours?.outcomes.some(it => it.outcome === "taken") ?? false;
     if (s.displaced === undefined) {
         const slot = h.compositionSlot(s)!;
         const before = s.runs.slice(0, slot);
         const { alternatives, selected_index } = h.ranked(s, false, before);
-        const neighbour_won = s.neighbours?.outcomes.some(it => it.outcome === "taken") ?? false;
         const found = displacedClockOf(before, alternatives[selected_index], today, slot, s.request.output?.wait, neighbour_won);
         const cached = found ? prescreenedFor(s.pre_tightened, found.place) : undefined;
         const limit = found?.input.fewer_wake_ups_than;
@@ -127,7 +127,8 @@ export function tryDisplaced(s: State, h: PreDisplacedHost): boolean {
     if (!left.length) return true;
     const change: CheckChange = { kind: "displaced", ...place };
     const follow = () => followChange({ runs: s.runs, displaced: run }, change, row => row);
-    const outcome = h.neighbourOutcome(s, run, () => follow().runs, today, true);
+    const allow_tie = neighbour_won || !selectableAsStable(today.alternatives[today.display!].ranking);
+    const outcome = h.neighbourOutcome(s, run, () => follow().runs, today, allow_tie);
     if (outcome === undefined) return false;
     left.shift();
     outcomes.push({ index: 0, wake_ups: shippedOf(run).ranking.wake_ups_per_minute, ...outcome });
@@ -141,8 +142,9 @@ export function tryDisplaced(s: State, h: PreDisplacedHost): boolean {
 /**
  * What to shorten: `best`, the clock ranked first in the runs `before` Coordinated Sources. Null where it is not stable or gives no
  * shortening, where the selected clock has no wakeups without a neighbour having taken the lead, and where a step after
- * Coordinated Sources has the selected clock. Uses `costKey + 1` on tier-0 incumbents so a contender tying on wakeups is not
- * pruned before comparing signals, recovery, period or window count; omits the cutoff when the incumbent is outside tier 0.
+ * Coordinated Sources has the selected clock. Uses strict `< costKey` when no neighbour took the lead (matching
+ * `neighbour-clocks`), uses `costKey + 1` when a neighbour won so a contender tying that neighbour on wakeups is not pruned before
+ * comparing signals, recovery, period or window count, and omits the cutoff when the incumbent is outside tier 0.
  */
 function displacedClockOf(before: readonly (Run | null)[], best: Row | undefined, { alternatives, occurrences, display }: Listing,
     composition_slot: number, output_swing_wait: number | undefined, neighbour_won: boolean): { place: ClockPlace; input: TightenSelectedInput } | null {
@@ -150,7 +152,7 @@ function displacedClockOf(before: readonly (Run | null)[], best: Row | undefined
     const incumbent = alternatives[display].ranking;
     const incumbent_cost = costKey(incumbent);
     if (incumbent_cost <= 0 && !neighbour_won) return null;
-    const fewer_wake_ups_than = selectableAsStable(incumbent) ? incumbent_cost + 1 : undefined;
+    const fewer_wake_ups_than = selectableAsStable(incumbent) ? incumbent_cost + Number(neighbour_won) : undefined;
     const task = tightenSelectedTaskOf(best, mergedWindowReplacementOf(before, best)?.window_merge_cost);
     if (!task) return null;
     const slot = before.findIndex(run => rowsOf(run).includes(best));

@@ -203,6 +203,8 @@ export interface TaskRequest extends GenerationRequest, FindObservationRequest {
     smallerTimeStudyAllowance?: SmallerTimeStudyAllowanceState;
     /** For the `derived` task: clock IDs already listed by earlier runs in this pass, for ID-collision checks. */
     listedIds?: string[];
+    /** For the strategy that runs last: another one has a stable clock on the list, so its calculation gets a lower limit */
+    hasStableClock?: true;
     findContext?: ReturnType<typeof import('clock-generator/light').findContextOf>;
     /** Asks for the task's cuts in its answer (`TaskCompletedResponse.cuts`); the page never sets it */
     reportCuts?: true;

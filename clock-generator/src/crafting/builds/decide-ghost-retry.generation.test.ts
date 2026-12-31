@@ -13,6 +13,10 @@ import type { GenerateClockOptions, GenerationProgress } from "../plan/unclocked
 import { observeFills, type FillReport } from "../generate/fill-report";
 import { withRunMemo } from "../plan/run-memo";
 import { withTickLedger, type TickLedgerCount } from "../run-log/tick-ledger";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const shiftedWorkOf = (ledger: TickLedgerCount) => ledger.rows
     .filter(row => row.purpose === "start_phase")
@@ -102,7 +106,7 @@ it("reports every shifted start to a callback supplied by the options object", a
         },
     });
     generateClockAlternatives(config, options);
-    expect(reports.filter(it => it.step !== CHECK_SELECTED_LABEL)).toHaveLength(36);
+    expect(reports.filter(it => it.step !== CHECK_SELECTED_LABEL)).toHaveLength(37);
     expect(reports.filter(it => it.step === CHECK_SELECTED_LABEL)).toHaveLength(1);
     expect(reports.filter(it => isGhostRound(it) && it.detail!.endsWith("Checking clock-only output, clock start 2/12"))).toHaveLength(1);
     expect(reports.at(-1)?.step).toBe("Done");

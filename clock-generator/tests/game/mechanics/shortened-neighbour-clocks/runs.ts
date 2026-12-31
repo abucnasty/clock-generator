@@ -11,7 +11,7 @@ import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {builtCopies} from "../../../../src/harness/factorio-harness-blueprint";
 import {outputInserters, outputPerWindowCycle, recipesMaking} from "../../../../src/harness/recording-output";
 import {writeCommitted} from "../../../committed-data.cjs";
-import {readRecordJob} from "../../builds/clock-controls";
+import {readRecordJob, recordedSelectionsOf} from "../../builds/clock-controls";
 import {captureOreVoider, oreVoiderCases} from "../../builds/iron-ore-voider-400-clock-fixtures";
 import {MISSING_RECORDING_CASES} from "../../builds/missing-recordings-clock-fixtures";
 import {recordMissingRecording} from "../../builds/missing-recordings-clock-recorder";
@@ -19,6 +19,7 @@ import {capturePickupClockScenario, type PickupClockScenario} from "../../builds
 import {composeProbeSource} from "../../helpers/probe-source";
 import {lossesOf} from "../chest-chain-clock/losses";
 import type {ScaffoldOutput} from "./scaffold-limits";
+import {selectedBeforeLastStep} from "../../../crafting/backward-scheduling-test-helpers";
 
 /** The clocks the runs are for (clockHash), by the record's job that selects each */
 export const CLOCKS = {
@@ -34,10 +35,8 @@ type Job = keyof typeof CLOCKS;
 
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 
-export function selectedInRecord(job: Job) {
-    const record = readRecordJob(job)!;
-    return record.alternatives.find(it => it.id === record.selected)!.clock_sha256;
-}
+/** Whether the record has the clock of a job as its selection, or as one that Backward Scheduling came before */
+export const isRecordedSelection = (job: Job) => recordedSelectionsOf(readRecordJob(job)!).some(it => it.clock_sha256 === CLOCKS[job]);
 
 /** Every JSON file the recorder left in the case's folder but the recording itself, by its name, and the game's own report. Undefined where the game gave none */
 export function keptOf(directory: string, report: string) {
@@ -56,7 +55,7 @@ async function play(name: string, job: Job, run: (kept: string, factorio: string
     const kept = process.env.SHORTENED_CLOCKS_CAPTURE_DIR, factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     expect(kept, "SHORTENED_CLOCKS_CAPTURE_DIR names the folder the recording is kept in").toBeTruthy();
     if (!factorio || !save || !fs.existsSync(save)) throw new Error("Factorio harness is not configured");
-    expect(selectedInRecord(job), `the clock ${job} selects is the one the run is for`).toBe(CLOCKS[job]);
+    expect(isRecordedSelection(job), `${job} makes the clock the run is for`).toBe(true);
     const folder = path.resolve(kept!), directory = path.join(folder, name);
     if (fs.existsSync(directory)) throw new Error(`The case was run in ${folder} already: no run is repeated`);
     let result: any;
@@ -123,7 +122,7 @@ export function playMilitaryScaffold() {
         const directory = path.join(kept, SCAFFOLD_RUN), file = config_paths.MILITARY_SCIENCE_240;
         fs.mkdirSync(directory, {recursive: true});
         const config = await loadConfigFromFile(file), copies = config.setpoint.copies!;
-        const generated = generateClockAlternatives(config, {logger: quiet}), {result, verdict, assessment} = generated.alternatives[generated.selected_index];
+        const generated = generateClockAlternatives(config, {logger: quiet}), {result, verdict, assessment} = selectedBeforeLastStep(generated);
         const rate = rateDecimal(config.setpoint.items_per_second);
         expect(verdict).toBe("stable");
         expect(assessment.items_per_second).toBeCloseTo(rate, 6);

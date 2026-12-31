@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {describe, expect, test} from "vitest";
 import {config_paths} from "../../../src/config/config-paths";
-import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
+import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, recordedSelectionsOf, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
 import {cold_start} from "./pickup-clock-cold-start-runs";
 import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
@@ -291,7 +291,7 @@ describe("the record", () => {
                 const made = readRecordJob(job);
                 if (made === undefined) { found.push(`${name}: ${job} has no result in the record`); continue; }
                 const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (selected.clock_sha256 !== pin.clock_sha256) found.push(`${name}: the pin names clock ${pin.clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
+                if (!recordedSelectionsOf(made).some(it => it.clock_sha256 === pin.clock_sha256)) found.push(`${name}: the pin names clock ${pin.clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
                 if (pin.previous) {
                     const earlier = made.alternatives.find(it => it.id === pin.previous!.id);
                     expect(pin.previous.why.trim(), `${name}: why the earlier clock is kept`).not.toBe("");
@@ -317,7 +317,7 @@ describe("the record", () => {
                 if (made === undefined) { found.push(`${name}: record job ${job} has no result`); continue; }
                 linked++;
                 const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (selected.clock_sha256 !== cold_start.clocks[run.clock].clock_sha256) {
+                if (!recordedSelectionsOf(made).some(it => it.clock_sha256 === cold_start.clocks[run.clock].clock_sha256)) {
                     found.push(`${name}: the run was recorded on clock ${cold_start.clocks[run.clock].clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
                 }
             }

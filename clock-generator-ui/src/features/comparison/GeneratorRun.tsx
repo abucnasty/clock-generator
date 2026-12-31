@@ -24,9 +24,9 @@ export interface GeneratorRunProps {
     onFail: (message: string) => void;
 }
 
-/** One run of the page's own Generate on new workers, which end when this unmounts. Shows nothing. */
+/** One run of the page's own Generate without Backward Scheduling, which the comparison runs alone. Its workers are new and end when this unmounts. Shows nothing. */
 export function GeneratorRun({ config, onStart, onClocks, onEnd, onFail }: GeneratorRunProps) {
-    const { initialize, is_initialized, runSimulation, is_running, generated_for, alternatives, selected_alternative_index, output_wait, error } = useSimulationWorker(nothing_kept);
+    const { initialize, is_initialized, runSimulation, is_running, generated_for, alternatives, selected_alternative_index, output_wait, error } = useSimulationWorker(nothing_kept, false, true);
     const is_asked_ref = useRef(false);
 
     useEffect(() => { initialize(); }, [initialize]);

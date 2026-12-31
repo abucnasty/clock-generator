@@ -58,7 +58,7 @@ function displaced(primary: Run = run("p", tightenable("other", 30)), more: Part
 describe("the clock that Coordinated Sources displaced", () => {
     it.each(["node", "browser"] as const)("is selected after neighbours where it ends with fewer wakeups, on %s, and both stay listed", host => {
         const s = displaced(undefined, { host });
-        expect(s.pending).toMatchObject([{ id: STEP, displaced: { slot: 0, offset: 0 }, input: { wake_ups: 30, fewer_wake_ups_than: 10_001 } }]);
+        expect(s.pending).toMatchObject([{ id: STEP, displaced: { slot: 0, offset: 0 }, input: { wake_ups: 30, fewer_wake_ups_than: 10_000 } }]);
         reply(s, STEP, run("d", row("other", 0)));
         expect(pending(s)).toEqual([CHECK_SELECTED_MAKER]);
         expect(check(s, holds)).toBe(0);
@@ -167,23 +167,24 @@ describe("the clock that Coordinated Sources displaced", () => {
     });
 
     it.each([
-        ["signals (fewer)", { wake_ups_per_minute: 10, signals_per_minute: 50 }, { wake_ups_per_minute: 10, signals_per_minute: 100 }],
-        ["recovery_ticks (faster)", { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 100 }, { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 200 }],
-        ["legacy recovery_window_cycles (faster)", { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_window_cycles: 1 }, { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_window_cycles: 3 }],
-        ["period (shorter)", { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 60 }, { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120 }],
-        ["window_count (fewer)", { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120, window_count: 1 }, { wake_ups_per_minute: 10, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120, window_count: 4 }],
-    ])("takes displaced when it strictly improves %s over the post-neighbours winner", (_name, displaced_patch, incumbent_patch) => {
+        ["signals (fewer)", { wake_ups_per_minute: 5, signals_per_minute: 50 }, { wake_ups_per_minute: 5, signals_per_minute: 100 }],
+        ["recovery_ticks (faster)", { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 100 }, { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 200 }],
+        ["legacy recovery_window_cycles (faster)", { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_window_cycles: 1 }, { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_window_cycles: 3 }],
+        ["period (shorter)", { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 60 }, { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120 }],
+        ["window_count (fewer)", { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120, window_count: 1 }, { wake_ups_per_minute: 5, signals_per_minute: 100, recovery_ticks: 200, window_cycle_ticks: 120, window_count: 4 }],
+    ])("takes displaced when it ties a winning neighbour on wakeups and strictly improves %s", (_name, displaced_patch, incumbent_patch) => {
         const s = open(request);
         reply(s, "primary", run("p", tightenable("other", 30)));
         reply(s, PRE_TIGHTEN_MAKER, null);
         reply(s, COMPOSITION, run("c", tightenable("sources", 20)), { sources_end: end });
-        const inc = row("sources", 10, { ranking: { ...row("sources", 10).ranking, ...incumbent_patch } });
-        reply(s, TIGHTEN, run("t", inc));
+        reply(s, TIGHTEN, run("t", row("sources", 10)));
         check(s, holds);
-        reply(s, NEIGHBOURS, null, { neighbours: [] });
-        const cand = row("other", 10, { ranking: { ...row("other", 10).ranking, ...displaced_patch } });
+        const nb = row("sources", 5, { ranking: { ...row("sources", 5).ranking, ...incumbent_patch } });
+        reply(s, NEIGHBOURS, null, { neighbours: [run("n", nb)] });
+        check(s, holds);
+        const cand = row("other", 5, { ranking: { ...row("other", 5).ranking, ...displaced_patch } });
         reply(s, STEP, run("d", cand));
-        expect(check(s, holds)).toBe(10);
+        expect(check(s, holds)).toBe(5);
         expect(s.result!.alternatives[s.result!.display!].id).toBe("other");
     });
 
@@ -204,7 +205,7 @@ describe("the clock that Coordinated Sources displaced", () => {
         reply(s, TIGHTEN, null);
         expect(check(s, short)).toBe(20);
         expect(check(s, holds)).toBe(30);
-        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 30_001 } }]);
+        expect(s.pending).toMatchObject([{ id: STEP, input: { fewer_wake_ups_than: 30_000 } }]);
         reply(s, STEP, run("d", row("other", 5)));
         check(s, holds);
         expect(selected(s)).toEqual(["other", 5]);

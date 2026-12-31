@@ -7,6 +7,7 @@ import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/res
 import type { PlannedResponse, PrimaryCompletedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import { generate } from './coreGeneration';
 import { core_assets } from './coreWasm';
+import { isOfAnotherStrategy, selectedBeforeLastStep } from './lowerCounts';
 
 type Send = (data: WorkerRequest) => Promise<WorkerResponse>;
 type Engine = typeof import('clock-generator/browser');
@@ -66,12 +67,12 @@ export function generatedClocks(messages: readonly unknown[], include_tightening
 }
 
 /**
- * Generates `config` in one worker and tightens its selected clock in a fresh one: the result is the clock the CLI selects. Tightening
+ * Generates `config` in one worker and tightens the clock selected before Backward Scheduling in a fresh one: the result is the clock the CLI has then. Tightening
  * saves wake-ups where `tightens`, and else gives no clock.
  */
 export async function expectRebuiltSelection(loadEngine: () => Promise<Engine>, config: Config, selected_id: string, tightens: boolean) {
     const { results: [generation] } = await generate(config, core_assets);
-    const { selected } = generation.at(-1) as { selected: string };
+    const selected = (generation.at(-1) as { order: string[] }).order.find(id => isOfAnotherStrategy({ id }))!;
     expect(selected).toBe(selected_id);
     const before = generatedClocks(generation, false).find(clock => clock.id === selected)!;
     expect(before.tightenInput).toBeDefined();
@@ -82,8 +83,7 @@ export async function expectRebuiltSelection(loadEngine: () => Promise<Engine>, 
     expect(tighten_reply).toMatchObject({ run: tightened });
     const rebuilt = tightened?.alternatives[0] ?? before;
     const expected = await withCoreBackend(loadEngine, engine => {
-        const cli = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
-        return cli.alternatives[cli.selected_index];
+        return selectedBeforeLastStep(engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } }));
     });
     expect(rebuilt).toMatchObject({ id: expected.id, clockWindows: expected.result.clock_windows,
         assessment: { wake_ups_per_minute: expected.assessment.wake_ups_per_minute } });

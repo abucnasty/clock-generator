@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import type {Config} from "../../../src/config/schema";
 import {recipeRef} from "../../../src/data/item-ref";
+import {isOfAnotherStrategy} from "../../crafting/backward-scheduling-test-helpers";
 import {runHolds as judgedRunHolds} from "../helpers/run-judgement";
 
 /** The config captured with the lane-phase control, before recipe quality was part of a recipe reference. */
@@ -347,6 +348,14 @@ export function readRecordJob(job: string): RecordJob | undefined {
     return read.error === undefined ? read : undefined;
 }
 
+/**
+ * The alternatives of a job that a game recording of "the selection" may be of: the selected one. No clock of Backward Scheduling has a game
+ * recording yet, so where it selects one of these, any clock of another strategy is one too, and the pin stays on the clock that was recorded.
+ */
+export function recordedSelectionsOf({alternatives, selected}: RecordJob): RecordAlternative[] {
+    return alternatives.filter(it => it.id === selected || !isOfAnotherStrategy({id: selected}) && isOfAnotherStrategy(it));
+}
+
 /** How a family's entries meet the record: the job of an entry, which of them are alternatives the generator offers and does not select, and the supply a run was made under */
 export interface RecordLink {
     /** The record job of the entry `name`, or undefined for a pin that has no job (the list of those is kept by the test) */
@@ -401,7 +410,7 @@ export function recordMismatches(cases: Record<string, ClockControl>, link: Reco
         const pinned = shape(pin.period, pin.verdict, pin.selection);
         if (JSON.stringify(as_pinned) !== JSON.stringify(pinned)) found.push(`${name}: the pin (${JSON.stringify(pinned)}) and ${where} (${JSON.stringify(as_pinned)}) differ`);
         const offered = link.offered?.includes(name) ?? false;
-        if (!offered && made.selected !== pin.selection.id) {
+        if (!offered && !recordedSelectionsOf(made).includes(alternative)) {
             found.push(`${name}: the pin is of ${pin.selection.id} and ${job} selects ${made.selected}: record the selection in the game, or list the entry as an alternative the generator makes and does not select`);
         }
         if (offered && made.selected === pin.selection.id) found.push(`${name}: is listed as not selected and ${job} selects ${pin.selection.id}: take it off the list`);
