@@ -32,6 +32,7 @@ import {
     STRAIGHT_LINE_LENGTH, TILE_MIDDLE, TUNNEL_LINE_LENGTH_A_TILE, UNDERGROUND_END_LINE_LENGTH, dropSpotOn,
 } from "../entities/belt/join/join-rules";
 import type { BlueprintEntityRead } from "./blueprint-entities";
+import { buildEntitiesOf } from "./build-entity";
 import type { BuildFlows } from "./flows-helpers";
 import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry-paths";
 import type { OutputLineSource, OutputLinesWalk } from "./assemble-output-lines";
@@ -124,7 +125,8 @@ interface Line {
 
 /** The lines of each piece and where each goes on */
 function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
-    const { world, read, geometry_data } = inputs;
+    const { world, geometry_data } = inputs;
+    const read = buildEntitiesOf(world, inputs.read.values());
     const lines = new Map<string, Line>();
     const add = (piece: number, line: number, length: number, next: Next) => lines.set(lineId(piece, line), { id: lineId(piece, line), piece, line, length, next });
     const tileOf = (p: BeltPiece) => world.entity(p.entity_number)!.tiles[0];

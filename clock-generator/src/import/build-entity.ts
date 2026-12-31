@@ -1,10 +1,11 @@
 /**
  * An entity as the calculation of a build takes it: by its kind, with only what the import reads of that kind, and with none
- * of the raw blueprint. The steps of the import still take `BlueprintEntityRead`. They change to this type one after the
- * other, and until all have, `buildEntityOf` is the one way from the old type to the new one.
+ * of the raw blueprint. The steps of the import change from `BlueprintEntityRead` to this type one after the other. Until all
+ * have, a step that has changed takes both: it calls `buildEntitiesOf` at its start and works with this type alone.
  */
 import { EDITOR_LOADER, kindOf, type KindName } from "../entities/record/kinds";
 import type { BlueprintEntityRead } from "./blueprint-entities";
+import type { BuildWorld } from "./world";
 
 type ReadKey = keyof BlueprintEntityRead;
 
@@ -20,7 +21,8 @@ const OF_KIND = {
     drill: ["requests"],
     beacon: ["requests"],
     chest: ["bar", "infinity", "request_filters", "requests"],
-    vehicle: ["orientation", "inventory", "requests"],
+    // a tank has logistic requests
+    vehicle: ["orientation", "inventory", "request_filters", "requests"],
     "rocket-silo": ["recipe", "recipe_quality", "use_transitional_requests", "requests"],
     // the import counts each entity of type "output" as a source of its belt, also one that the game data does not have
     other: ["orientation", "type"],
@@ -56,6 +58,36 @@ function circuitSettingsOf(kind: KindName, { name, control_behavior, wired }: Bl
 export function buildEntityOf(read: BlueprintEntityRead, type: string | undefined): BuildEntity {
     const kind = kindOf(read.name, type);
     const circuit_set = circuitSettingsOf(kind, read);
-    const kept = [...EVERY_KIND, ...OF_KIND[kind]].flatMap(key => read[key] === undefined ? [] : [[key, read[key]]]);
-    return { kind, prototype: read.name, ...Object.fromEntries(kept), ...(circuit_set && { circuit_set }) } as BuildEntity;
+    // each step does this for each entity of a paste, so it makes no lists
+    const entity: Record<string, unknown> = { kind, prototype: read.name };
+    for (const key of EVERY_KIND) entity[key] = read[key];
+    for (const key of OF_KIND[kind]) if (read[key] !== undefined) entity[key] = read[key];
+    if (circuit_set !== undefined) entity.circuit_set = circuit_set;
+    return entity as BuildEntity;
 }
+
+/** What a step takes that has changed to `BuildEntity`: also the entities of a caller that has not */
+export type EntityInput = BuildEntity | BlueprintEntityRead;
+
+export const isBuildEntity = (entity: EntityInput): entity is BuildEntity => "kind" in entity;
+
+/** The entity by its kind. `type` is as in `buildEntityOf`. */
+export const byKind = (entity: EntityInput, type: string | undefined): BuildEntity => isBuildEntity(entity) ? entity : buildEntityOf(entity, type);
+
+/** The entities of a world by their number, each by its kind. Of two with one number the first counts, as in the world. */
+export function buildEntitiesOf(world: BuildWorld, entities: Iterable<EntityInput>): ReadonlyMap<number, BuildEntity> {
+    const by_number = new Map<number, BuildEntity>();
+    for (const entity of entities) {
+        const { entity_number } = entity;
+        if (by_number.has(entity_number)) continue;
+        by_number.set(entity_number, byKind(entity, world.entity(entity_number)?.prototype ?? undefined));
+    }
+    return by_number;
+}
+
+/** The entity if it is of one of these kinds, so that a step reads only settings that the kinds have */
+export const ofKind = <Kind extends KindName>(entity: BuildEntity | undefined, ...kinds: readonly Kind[]): Extract<BuildEntity, { kind: Kind }> | undefined =>
+    entity !== undefined && (kinds as readonly KindName[]).includes(entity.kind) ? entity as Extract<BuildEntity, { kind: Kind }> : undefined;
+
+/** `input` or `output` of an entity that has it. One that the game data does not have can be a loader of a mod. */
+export const endTypeOf = (entity: BuildEntity | undefined): string | undefined => ofKind(entity, "loader", "underground-belt", "other")?.type;

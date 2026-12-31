@@ -1,4 +1,4 @@
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { endTypeOf, isBuildEntity, ofKind, type BuildEntity, type EntityInput } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
@@ -337,15 +337,18 @@ export interface InserterFilter {
 
 
 export function resolveInserterFilters(
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly EntityInput[],
     edits?: Readonly<Record<number, readonly ItemRef[]>>,
 ): ReadonlyMap<number, InserterFilter> {
     const resolved = new Map<number, InserterFilter>();
     for (const e of entities) {
         if (resolved.has(e.entity_number)) continue;
-        const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
-        const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
-        const mode = e.filter_mode === "blacklist" ? "blacklist" : "whitelist";
+        // only an inserter or a loader has filters
+        const read = isBuildEntity(e) ? ofKind(e, "inserter", "loader") : e;
+        const by_circuit = isBuildEntity(e) ? e.circuit_set?.filters !== undefined : e.control_behavior?.circuit_set_filters === true;
+        const saved = read?.use_filters ? [...read.filters].sort((a, b) => a.index - b.index) : [];
+        const edited = by_circuit ? edits?.[e.entity_number] : undefined;
+        const mode = read?.filter_mode === "blacklist" ? "blacklist" : "whitelist";
         const causes: PasteFilterCause[] = [];
         const items = edited === undefined ? saved.flatMap(row => {
             if (!row.item) return [];
@@ -382,9 +385,9 @@ export function allowedBurnerFuels(fuels: readonly ItemRef[], filter: InserterFi
 }
 
 
-export function requestsOf(chest: BlueprintEntityRead, item_names: ReadonlySet<string>): ItemSet | RequesterBlocker {
+export function requestsOf(chest: Extract<BuildEntity, { kind: "chest" }>, item_names: ReadonlySet<string>): ItemSet | RequesterBlocker {
     const entity_number = chest.entity_number;
-    if (chest.wired && chest.control_behavior?.set_requests === true) return { entity_number, reason: "circuit" };
+    if (chest.circuit_set?.requests?.wired) return { entity_number, reason: "circuit" };
     const items = new ItemSet();
     for (const section of chest.request_filters?.sections ?? []) {
         if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
@@ -420,10 +423,10 @@ export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [B
 
 
 /** The splitter routes the planner can link to upstream supply inserters. */
-export function allowsSplitterFeed(piece: BeltPiece, read: BlueprintEntityRead | undefined): boolean {
+export function allowsSplitterFeed(piece: BeltPiece, read: BuildEntity | undefined): boolean {
     const splitter = piece.splitter;
     return splitter === null || (piece.name === "turbo-splitter" && splitter.input_priority === "none"
-        && splitter.output_priority === "none" && read?.filter === undefined);
+        && splitter.output_priority === "none" && ofKind(read, "splitter")?.filter === undefined);
 }
 
 
@@ -439,11 +442,11 @@ const QUALITY_TESTS: Readonly<Record<string, (item: number, filter: number) => b
  * matches the filter leaves only at that output, and all else only at the other one. Without one the game does not read the
  * filter. A filter that a circuit can change, or whose quality test is not known, holds nothing back.
  */
-export function splitterLetsThrough(piece: BeltPiece, read: BlueprintEntityRead | undefined, next: BeltPiece, item: ItemRef): boolean {
+export function splitterLetsThrough(piece: BeltPiece, read: BuildEntity | undefined, next: BeltPiece, item: ItemRef): boolean {
     const { splitter } = piece;
-    const filter = read?.filter;
+    const filter = ofKind(read, "splitter")?.filter;
     if (splitter === null || filter === undefined || (splitter.output_priority !== "left" && splitter.output_priority !== "right")
-        || (read?.wired && read.control_behavior !== undefined)) return true;
+        || read?.circuit_set?.filter?.wired) return true;
     const quality = ITEM_QUALITIES.findIndex(value => value === filter.quality);
     const test = own(QUALITY_TESTS, filter.comparator ?? "=");
     if (quality < 0 || test === undefined) return true;
@@ -617,7 +620,7 @@ export function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string
  * a belt, and an inserter whose place of drop is not known. An entity with no game data is left out: most are electric poles
  */
 export function directFeedsOf(
-    world: BuildWorld, ends: BuildGeometry["ends"], reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, ends: BuildGeometry["ends"], reads: ReadonlyMap<number, BuildEntity>,
     resultDrop: (entity: PlacedEntity) => Point | null,
 ): DirectFeed[] {
     const feeds: DirectFeed[] = [];
@@ -626,7 +629,7 @@ export function directFeedsOf(
         if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES, source: end.source?.entity_number });
     }
     for (const entity of world.entities) {
-        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {
+        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, endTypeOf(reads.get(entity.entity_number)))]) {
             if (feed !== null) feeds.push(feed);
         }
     }
@@ -639,7 +642,7 @@ export function directFeedsOf(
  * recycler or a loader beside the belt, an entity with no game data, an inserter whose place or lane of drop is not known
  */
 export function unprovenLanes(
-    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BuildEntity>,
     resultDrop: (entity: PlacedEntity) => Point | null,
 ): ReadonlySet<string> {
     const unproven = new Set<string>();
@@ -658,7 +661,7 @@ export function unprovenLanes(
 
 /** Finds open upstream paths without treating any possible in-paste feed as a source of a known item. */
 export function outsideFeedPaths(
-    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BuildEntity>,
     lines: BuildGeometry["lines"], resultDrop: (entity: PlacedEntity) => Point | null,
 ): ReadonlySet<string> {
     if (lines.length === 0) return new Set();
@@ -700,7 +703,7 @@ export function outsideFeedPaths(
         const ends = loaderEndsOf(world, entity);
         if (ends === null) continue;
         const direction = entity.direction;
-        const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
+        const output = (loader?.end ?? endTypeOf(reads.get(entity.entity_number))) === "output";
         if (output) {
             const feed = loaderFeed(world, entity, "output");
             if (feed === null || feed.lanes.length === 0) continue;

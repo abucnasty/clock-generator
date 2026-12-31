@@ -1,4 +1,5 @@
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { EDITOR_LOADER } from "../entities/record/kinds";
+import { buildEntitiesOf, endTypeOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import { tileOf, turnedVector, type BuildWorld, type PlacedEntity } from "./world";
 
@@ -7,15 +8,16 @@ import { tileOf, turnedVector, type BuildWorld, type PlacedEntity } from "./worl
  * mirrored into a hidden chest. Only the common item is evidence here. Keep the
  * loader out of the physical graph, which models a separate chest and belt end.
  */
-export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>) {
+export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, EntityInput>) {
     const items = new Map<number, string>();
-    if (![...reads.values()].some(e => e.name === "ee-infinity-loader")) return items;
+    const reads = buildEntitiesOf(world, entities.values());
+    if (![...reads.values()].some(e => e.prototype === EDITOR_LOADER)) return items;
     const lines = new Map<number, BeltLine>();
     for (const line of geometry.lines) for (const n of line.pieces) lines.set(n, line);
     const drops = new Set(geometry.drops.map(d => d.piece));
     // Unknown outputs are absent from the belt graph. Count them as competing
     // sources even if their filters or direction would not qualify for inference.
-    const sources = new Map<BeltLine, { loader: BlueprintEntityRead; start: PlacedEntity } | null>();
+    const sources = new Map<BeltLine, { loader: BuildEntity; start: PlacedEntity } | null>();
     const occupied = new Set<string>();
     const overlaps = new Set<string>();
     for (const e of reads.values()) {
@@ -23,7 +25,7 @@ export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, re
         const key = `${x},${y}`;
         if (occupied.has(key)) overlaps.add(key);
         occupied.add(key);
-        if (e.type !== "output" || world.piece(e.entity_number) || ![0, 4, 8, 12].includes(e.direction)) continue;
+        if (endTypeOf(e) !== "output" || world.piece(e.entity_number) || ![0, 4, 8, 12].includes(e.direction)) continue;
         const step = turnedVector({ x: 0, y: -1 }, e.direction);
         const start = world.entityAt(tileOf({ x: x + step.x, y: y + step.y }));
         if (!start) continue;
@@ -33,8 +35,9 @@ export function editorLoaderItems(world: BuildWorld, geometry: BuildGeometry, re
     }
     for (const [line, source] of sources) {
         if (!source) continue;
-        const { loader: e, start } = source;
-        if (e.name !== "ee-infinity-loader" || e.filter_mode !== "whitelist" || e.control_behavior || e.mirror
+        const { start } = source;
+        const e = ofKind(source.loader, "loader");
+        if (e?.prototype !== EDITOR_LOADER || e.filter_mode !== "whitelist" || e.circuit_set?.enabled || e.mirror
             || e.filters.length !== 2 || !e.explicit_filter_qualities) continue;
         const [a, b] = e.filters;
         if (a.index !== 1 || b.index !== 2 || !a.item || a.item !== b.item || a.quality !== "normal"

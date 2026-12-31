@@ -1,7 +1,7 @@
-import type { BlueprintEntityRead } from './blueprint-entities';
 import { ItemMap, ItemSet, isItemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
+import type { BuildEntity } from './build-entity';
 import type { LaneFeedConflict, MixedLaneCause } from './outcome';
 import type { BeltPiece, BuildWorld, PlacedEntity, Point } from './world';
 import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, soleOutlet, sortedOf, walkBeltLane } from './flows-helpers';
@@ -14,7 +14,7 @@ export interface FlowsSolveContext {
     world: BuildWorld;
     geometry: BuildGeometry;
     data: FlowsData;
-    reads: ReadonlyMap<number, BlueprintEntityRead>;
+    reads: ReadonlyMap<number, BuildEntity>;
     answers: Record<string, unknown>;
     filters: ReadonlyMap<number, InserterFilter>;
     protoOf: (n: number) => string | null;
@@ -126,7 +126,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             const f = fuelOf(ins);
             if (!empty && f !== null) return null;
             if (!empty) continue;
-            if (f === null || reads.get(ins.n)?.control_behavior?.circuit_set_filters === true
+            if (f === null || reads.get(ins.n)?.circuit_set?.filters !== undefined
                 || !lets(ins, f) || (fuel !== null && !sameItem(f, fuel))) return null;
             fuel = f;
             takers.push(ins);

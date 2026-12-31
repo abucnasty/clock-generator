@@ -6,7 +6,7 @@ import { removedCargoProblem } from '../config/removed-cargo';
 import type { FactorioData } from '../data/factorio-data-types';
 import { itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { own } from './assemble-data';
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { byKind, ofKind, type EntityInput } from './build-entity';
 import type { FlowsData } from './flows-helpers';
 import type { ImportBuild, SiloBlocker } from './outcome';
 
@@ -25,9 +25,10 @@ function recipeItems(data: FlowsData, recipe: { name: string; quality: ItemQuali
  * where there is none.
  */
 export function siloBlockersOf(rows: ListedRows, chests: readonly SiloId[],
-    entity_of: ReadonlyMap<number, BlueprintEntityRead>, data: FactorioData, flows_data: FlowsData): { silo_blockers?: SiloBlocker[] } {
+    entity_of: ReadonlyMap<number, EntityInput>, data: FactorioData, flows_data: FlowsData): { silo_blockers?: SiloBlocker[] } {
     const automatic = chests.flatMap(({ id, entity_number, name }) => {
-        const read = entity_of.get(entity_number);
+        const entity = entity_of.get(entity_number);
+        const read = entity && ofKind(byKind(entity, own(flows_data.entity_types, name)), "rocket-silo");
         const recipe = own(data.rocket_silo, name)?.fixed_recipe;
         if (recipe === undefined || read?.use_transitional_requests !== true) return [];
         return [{ id, entity_number, ingredients: recipeItems(flows_data, { name: recipe, quality: (read.recipe_quality ?? "normal") as ItemQuality }, "ingredients") }];

@@ -10,7 +10,7 @@
  * than a throttle takes from that lane downstream of it, on the same line. Where the line downstream cannot be
  * followed to its end, the inserter is not a throttle.
  */
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { buildEntitiesOf, ofKind, type EntityInput } from "./build-entity";
 import type { BeltPickup, BuildGeometry } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
 
@@ -56,10 +56,10 @@ function downstreamOf(world: BuildWorld, start: BeltPiece): Set<number> | null {
 export function throttlesOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly EntityInput[],
     laneLinesOf: (line: number) => readonly (1 | 2)[],
 ): Throttle[] {
-    const read = new Map(entities.map((e) => [e.entity_number, e]));
+    const read = buildEntitiesOf(world, entities);
     const line_of_piece = new Map<number, number>();
     for (const line of geometry.lines) for (const piece of line.pieces) line_of_piece.set(piece, line.first);
     const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));
@@ -76,11 +76,11 @@ export function throttlesOf(
     }
 
     const voids = (chest: number): boolean => {
-        const settings = read.get(chest)?.infinity;
+        const settings = ofKind(read.get(chest), "chest")?.infinity;
         return world.entity(chest)?.prototype === "infinity-container" && settings !== undefined && settings.filters.length === 0 && settings.remove_unfiltered_items;
     };
     const unfiltered = (inserter: number): boolean => {
-        const e = read.get(inserter);
+        const e = ofKind(read.get(inserter), "inserter");
         return e !== undefined && !e.use_filters && e.filters.length === 0;
     };
 

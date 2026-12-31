@@ -8,7 +8,7 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { buildEntitiesOf, endTypeOf, type EntityInput } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
@@ -45,7 +45,7 @@ export const drillTargetRow = (target: DrillTargetId): MiningDrillConfig["target
 interface DrillBeltParts {
     world: BuildWorld;
     geometry: BuildGeometry;
-    entity_of: ReadonlyMap<number, BlueprintEntityRead>;
+    entity_of: ReadonlyMap<number, EntityInput>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
     inputs: Pick<ImportInputs, "research" | "setpoint">;
@@ -61,7 +61,7 @@ const FEEDS_NOTHING: ReadonlySet<string> = new Set(["small-electric-pole", "medi
 
 const isTileCentre = (value: number) => Number.isInteger(value - 0.5);
 
-export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFeeders, inputs, data }: DrillBeltParts): DrillBelts {
+export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, singleItemFeeders, inputs, data }: DrillBeltParts): DrillBelts {
     const line_of = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line] as const)));
     /** What a drill or a recycler puts onto a belt line, by the entity's number */
     const results = new Map<number, DirectFeed & { line: BeltLine; drill: boolean }>();
@@ -78,6 +78,7 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
     }
     const found = new Map<number, DrillBelt>();
     if (![...results.values()].some(({ drill }) => drill)) return found;
+    const entity_of = buildEntitiesOf(world, entities.values());
 
     const supplied = new Set<BeltLine>();
     const supply = (piece: number | undefined) => {
@@ -89,7 +90,7 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
     const unknown = world.entities.filter(entity => !FEEDS_NOTHING.has(entity.name) && !isCombinator(entity)).filter(entity => entity.prototype === null || without_data.has(entity.entity_number)
         || (entity.prototype === "mining-drill" && own(data["mining-drill"], entity.name) === undefined)).map(entity => tileOf(entity.position));
     for (const entity of world.entities) {
-        const feed = loaderFeed(world, entity, entity_of.get(entity.entity_number)?.type);
+        const feed = loaderFeed(world, entity, endTypeOf(entity_of.get(entity.entity_number)));
         if (feed !== null && feed.lanes.length > 0) supply(feed.piece.entity_number);
     }
     for (const piece of world.pieces) {
