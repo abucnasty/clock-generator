@@ -100,8 +100,8 @@ export interface BuildFacts {
     reaches: ReadonlyMap<number, readonly number[]>;
     /** The beacons whose area each entity is in */
     reached_by: ReadonlyMap<number, readonly number[]>;
-    /** What the speed and the productivity of a machine, a drill or a silo are made of; null for all else, and where it has no row */
-    speedPartsOf: (entity: EditorEntity) => Pick<ImportSpeed, 'modules' | 'beacons' | 'productivity'> | null;
+    /** What the speed, speed bonus, productivity and energy of a machine, a drill or a silo are made of; null for all else, and where it has no row */
+    speedPartsOf: (entity: EditorEntity) => Omit<ImportSpeed, 'list' | 'id'> | null;
     /** The whole belt that an entity is a tile of */
     beltOf: (entity: EditorEntity) => StatedBelt | null;
 }

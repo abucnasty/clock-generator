@@ -1,13 +1,16 @@
 import { useMemo, type ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { BeltLanePreview } from '@/components/BeltLanePreview';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { countOf } from '@/utils/undoSnapshot';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { isRow, listedOf, piecesOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
 import { machineGridOf, type MachineGrid } from './model/machineGrid';
+import { overridesOf } from './model/overrides';
 import { sectionAccessibleSuffix, sectionIndexOf } from './sections/sectionState';
 import { NumberRows } from './tables/NumberRows';
 import { useEntityWords } from './useEntityWords';
@@ -20,7 +23,10 @@ function RegisterRow({ entity, lead, indent = false, children }: { entity: Edito
     const pieces = piecesOf(entities, entity);
     const is_selected = pieces.some(entity_number => selection.has(entity_number));
     const section_index = useMemo(() => sectionIndexOf(entities, facts), [entities, facts]);
-    const label = `${nameOf(entity)}${sectionAccessibleSuffix(section_index.infoOf(entity))}`;
+    const crafting_machines = useCraftingMachines();
+    const overrides = overridesOf(entity, crafting_machines);
+    const override_suffix = overrides.length > 0 ? `, ${countOf(overrides.length, 'override', 'overrides')}` : '';
+    const label = `${nameOf(entity)}${sectionAccessibleSuffix(section_index.infoOf(entity))}${override_suffix}`;
     return <ButtonBase component="div" role="button" aria-label={label} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}
         onPointerEnter={() => point(pieces)} onPointerLeave={() => point([])} onFocus={() => point(pieces)} onBlur={() => point([])}
         sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', textAlign: 'left', gap: 1, minHeight: indent ? 31 : 37, pl: 1.5, pr: 2, py: 0.5, fontSize: 14,
@@ -29,6 +35,8 @@ function RegisterRow({ entity, lead, indent = false, children }: { entity: Edito
             ...(is_selected && { '&, &:hover': { bgcolor: 'var(--studio-head)', borderLeftColor: 'var(--studio-pulse)' } }) }}>
         <Box component="span" sx={{ minWidth: 22, textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{lead}</Box>
         <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}>{children}</Box>
+        {overrides.length > 0 && <Box component="span" data-override-mark={entity.entity_number} title={countOf(overrides.length, 'override', 'overrides')} aria-hidden
+            sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'info.main', flexShrink: 0 }} />}
         {marks.map(mark => <mark.content key={mark.key} entity={entity} />)}
     </ButtonBase>;
 }

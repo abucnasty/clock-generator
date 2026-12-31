@@ -6,6 +6,7 @@ import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
 import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
@@ -18,8 +19,9 @@ import { ListTables } from './ListTables';
 import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
+import { allQuestionsOf } from './questions/questionState';
 import { selectAndShowEntities, showEntities } from './questions/selectAndShow';
-import { hasPendingReveal } from './questions/revealBus';
+import { clearStaleReveal, hasPendingReveal } from './questions/revealBus';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -45,6 +47,28 @@ const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-h
 
 /** Where a key belongs to what is typed in, a picker, or a dialog over the page */
 const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="combobox"], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
+
+/** First keyboard stop of the register column in Layout and List, visible while focused, jumping straight to the picture. */
+function SkipToPicture() {
+    return <Box component="a" href="#layout-picture" data-skip-to-picture=""
+        onClick={event => {
+            event.preventDefault();
+            document.querySelector<HTMLElement>('[data-route-diagram]')?.focus();
+        }}
+        sx={{
+            '&:not(:focus)': VISUALLY_HIDDEN,
+            '&:focus': {
+                position: 'absolute', top: 4, left: 4, zIndex: 10,
+                px: 1.5, py: 0.75, borderRadius: 1,
+                bgcolor: 'var(--studio-head)', color: 'text.primary',
+                fontSize: 13.5, fontWeight: 700, textDecoration: 'none',
+                outline: '2px solid var(--studio-pulse)', outlineOffset: 0,
+                boxShadow: 3,
+            },
+        }}>
+        Skip to the picture
+    </Box>;
+}
 
 /** The register with the Advanced settings under it. It can be long, and is not drawn again while the picture moves. */
 const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
@@ -96,12 +120,23 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [active, editor]);
 
+    // Clear a stale reveal request once a current read no longer carries that question.
+    useEffect(() => {
+        if (editor.facts.read_state !== 'current') return;
+        const open_keys = new Set(allQuestionsOf(editor.facts, editor.entityOf).map(question => question.key));
+        clearStaleReveal(key => open_keys.has(key));
+    }, [editor.facts, editor.entityOf]);
+
     const { closeSettings } = state;
     useImperativeHandle(ref, () => ({
         show(target) {
             const entity = entityOfTarget(target, editor.entities, validation_issues);
             const issue = target.kind === 'validation-issue' ? validation_issues.find(({ id }) => id === target.id) : undefined;
             if (target.kind === 'layout-issues') {
+                if (editor.facts.read_state === 'current') {
+                    const open_keys = new Set(allQuestionsOf(editor.facts, editor.entityOf).map(question => question.key));
+                    clearStaleReveal(key => open_keys.has(key));
+                }
                 const revealing = hasPendingReveal();
                 flushSync(() => {
                     if (view === 'list') setTable('issues');
@@ -156,7 +191,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const setpoint = <SetpointBar research={research} rate_draft={rate_draft} />;
     if (view === 'list') return <FieldDraftsProvider><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
-            <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
+            <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}><SkipToPicture /><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
             <Box sx={COLUMN}>
                 <Box sx={{ ...COLUMN, flex: '0 0 45%', minHeight: 260 }}><EditorPicture state={state} /></Box>
                 {editor.selected !== null ? <EntitySettings entity={editor.selected} /> : state.selected_many !== null && <MultiEntitySettings entities={state.selected_many} />}
@@ -165,7 +200,8 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     </EditorContext></BuildEditorContext></FieldDraftsProvider>;
     return <FieldDraftsProvider><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
-            <Box sx={{ ...COLUMN, borderRight: { md: '1px solid var(--studio-frame)' } }}>
+            <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}>
+                {!looks_only && <SkipToPicture />}
                 {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} />
                     : state.settings_many !== null ? <MultiEntitySettings entities={state.settings_many} onBack={state.closeSettings} />
                         : <>{looks_only ? <Box sx={{ '& > p': { px: 1.5 } }}><LookOnly hint="The Diagram only shows these. Change them in Layout.">{setpoint}</LookOnly></Box> : setpoint}{register}</>}

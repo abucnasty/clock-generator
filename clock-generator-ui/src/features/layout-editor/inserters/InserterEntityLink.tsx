@@ -3,7 +3,7 @@ import { useBuildEditor } from '../editorPart';
 import { EntityIcon } from '../EntityIcon';
 import { isRow, piecesOf, type EditorEntity, type RowRef } from '../model/entities';
 import { useEntityWords } from '../useEntityWords';
-import { selectShowAndFocusSettings } from './frameBridge';
+import { selectShowAndFocusSettings } from '../questions/selectAndShow';
 
 /** Clickable link button that selects an entity (all pieces for a belt), highlights it, and focuses `#layout-settings`. */
 function InserterEntityLink({ entity }: { entity: EditorEntity }) {

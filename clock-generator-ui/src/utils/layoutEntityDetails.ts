@@ -1,8 +1,10 @@
 import { isItemRef, itemRef, type ItemRef } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { CraftingMachineData } from '../worker/types';
 import type { EntityDetails, EntitySceneInput, PlacedEntity } from './layoutEntityScene';
 import type { RoutePiece, SceneBox, SceneLine } from './layoutRouteScene';
 import { entityKindOf, moduleSlotsOf } from './layoutSizes';
+import { burnsFuel } from './machinePrototype';
 
 interface NamedItem { name?: string; quality?: string }
 /** The record of an entity: what the picture shows of it. A part that a mod wrote otherwise is not here */
@@ -69,13 +71,15 @@ interface BuildPictureInput {
     read: LayoutBuildRead | null;
     /** Items per second of the product of each machine, by entity number */
     rates?: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
+    /** Machine prototypes so unused burner-only overrides on electric machines are not marked as active */
+    crafting_machines?: CraftingMachineData;
 }
 
 /**
  * What `entitySceneOf` draws of a layout build: its entities as they are now, so that an edit shows at once, and what the
  * last read says of each: numbers, recipes, speeds, the reach of the beacons, the belts and what can be on their lanes.
  */
-export function entitySceneInputOf({ build, read, rates }: BuildPictureInput): Required<EntitySceneInput> {
+export function entitySceneInputOf({ build, read, rates, crafting_machines }: BuildPictureInput): Required<EntitySceneInput> {
     const records: readonly PicturedRecord[] = build.entities;
     const entities = records.map(placedOf);
     const details = new Map(records.map(record => [record.entity_number, ownDetailsOf(record)]));
@@ -103,8 +107,10 @@ export function entitySceneInputOf({ build, read, rates }: BuildPictureInput): R
             if (hand !== undefined) add(entity_number, { hand });
         }
     }
-    for (const { entity_number, overrides: { crafting_speed: speed, productivity, ...others } = {} } of records) {
-        const overridden = [...(speed === undefined ? [] : ['speed' as const]), ...(productivity === undefined ? [] : ['productivity' as const]), ...(OTHER_OVERRIDES.some(field => others[field] !== undefined) ? ['other' as const] : [])];
+    for (const { entity_number, prototype, overrides: { crafting_speed: speed, productivity, ...others } = {} } of records) {
+        const has_other = OTHER_OVERRIDES.some(field => others[field] !== undefined && (field !== 'energy_consumption_bonus'
+            || crafting_machines === undefined || crafting_machines.machines.length === 0 || burnsFuel({ prototype }, crafting_machines)));
+        const overridden = [...(speed === undefined ? [] : ['speed' as const]), ...(productivity === undefined ? [] : ['productivity' as const]), ...(has_other ? ['other' as const] : [])];
         if (overridden.length > 0) add(entity_number, { overridden, ...(speed !== undefined && { speed }), ...(productivity !== undefined && { productivity }) });
     }
     for (const { entity_number, reaches } of read.beacons) add(entity_number, { reaches });
