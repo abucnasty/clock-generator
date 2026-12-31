@@ -1,6 +1,6 @@
 // compare.js: the replay check's verdict (scripts/replay/replay.sh). Lays the results of a replay (one JSON per job,
-// replay.js's) against the base's and says, per job, equal or where it first differs: the run (asbuilt, plan, speed,
-// losses, in that order; the losses only where both sides ran them), the first window cycle whose hash differs and the signals that differ in it (or the figures, or an
+// replay.js's) against the base's and says, per job, equal or where it first differs: the run (asbuilt, plan, fuel,
+// speed, losses, in that order; the losses only where both sides ran them), the first window cycle whose hash differs and the signals that differ in it (or the figures, or an
 // error that is new, gone or changed). Then the speed figures: the median job's ticks per second of the speed run against
 // the base's, and the scavenges per million ticks. Exits 1 when a job differs or is missing.
 //
@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const RUN_ORDER = ['asbuilt', 'plan', 'speed', 'losses'];
+const RUN_ORDER = ['asbuilt', 'plan', 'fuel', 'speed', 'losses'];
 const SHOWN = 8;
 
 function load(dir) {
