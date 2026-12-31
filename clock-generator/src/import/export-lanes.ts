@@ -1,4 +1,5 @@
 import assert from '../common/assert';
+import { BeltStrategy } from '../common/entity-types';
 import type { BeltConfig, InserterConfig } from '../config';
 import { byProductRuleOf } from '../config/by-product-lanes';
 import { isItemRef, type ItemRef } from '../data/item-ref';
@@ -35,7 +36,8 @@ export function byProductLanesOf(listed: Listed, layout: QuestionLayout, flows: 
  * lane into `by_products`, both by `<line>:<lane>`; neither is asked.
  */
 export function askExportRates(lanes: readonly (readonly [number, 1 | 2])[], build: {
-    flows: BuildFlows; answers: ImportInputs["answers"]; belt_places: ReadonlyMap<number, number>; isByProduct: ReturnType<typeof byProductLanesOf>;
+    flows: BuildFlows; answers: ImportInputs["answers"]; lane_values?: ImportInputs["lane_values"];
+    belt_places: ReadonlyMap<number, number>; isByProduct: ReturnType<typeof byProductLanesOf>;
 }, rates: Map<string, number>, by_products: Set<string>): ImportQuestion[] {
     return lanes.flatMap(([first, lane]): ImportQuestion[] => {
         const item = knownLaneItem(build.flows, first, lane);
@@ -45,6 +47,11 @@ export function askExportRates(lanes: readonly (readonly [number, 1 | 2])[], bui
             return [];
         }
         const key = `lane-export:${first}:${lane}`;
+        const stated = build.lane_values?.[`${first}:${lane}`]?.export_rate;
+        if (stated !== undefined) {
+            rates.set(`${first}:${lane}`, stated);
+            return [];
+        }
         const text = own(build.answers, key);
         const answer = !isItemRef(text) && typeof text === "string" ? Number(text) : NaN;
         if (Number.isFinite(answer) && answer > 0) {
@@ -55,13 +62,28 @@ export function askExportRates(lanes: readonly (readonly [number, 1 | 2])[], bui
     });
 }
 
-/** A belt row with the answered rates of its lanes, as an export, and the infinite end of its by-products' lanes; both by `<line>:<lane>` */
-export function withExports(belt: BeltConfig, { lines, lane_lines }: BeltId, rates: ReadonlyMap<string, number>, by_products: ReadonlySet<string>): BeltConfig {
+/**
+ * A belt row with stated and answered secondary setpoints, stated lane ends, and the infinite end of its by-products'
+ * lanes; all by `<line>:<lane>`. A carrying secondary setpoint wins over a stated lane end and sets strategy `export`.
+ */
+export function withExports(
+    belt: BeltConfig,
+    { lines, first_line, lane_lines }: Pick<BeltId, "lines" | "first_line" | "lane_lines">,
+    rates: ReadonlyMap<string, number>,
+    by_products: ReadonlySet<string>,
+    lane_values?: ImportInputs["lane_values"],
+): BeltConfig {
     const lanes = belt.lanes.map((lane, index) => {
-        const keys = lines.map(first => `${first}:${lane_lines?.[index]}`);
-        const rate = keys.map(key => rates.get(key)).find(it => it !== undefined);
-        if (rate !== undefined && lane.ingredient !== null) return { ...lane, consumption_per_second: rate };
+        const physical = lane_lines?.[index];
+        const stated = physical === undefined ? undefined : lane_values?.[`${first_line}:${physical}`];
+        const keys = physical === undefined ? [] : lines.map(first => `${first}:${physical}`);
+        const rate = stated?.export_rate ?? keys.map(key => rates.get(key)).find(it => it !== undefined);
+        if (rate !== undefined && lane.ingredient !== null) {
+            const { lane_end: _end, ...rest } = lane;
+            return { ...rest, consumption_per_second: rate };
+        }
+        if (stated?.lane_end !== undefined) return { ...lane, lane_end: { kind: stated.lane_end } };
         return keys.some(key => by_products.has(key)) ? { ...lane, lane_end: { kind: "infinite" } } : lane;
     });
-    return { ...belt, lanes, ...(lanes.some(lane => "consumption_per_second" in lane) && { strategy: "export" }) } as BeltConfig;
+    return { ...belt, lanes, ...(lanes.some(lane => "consumption_per_second" in lane) && { strategy: BeltStrategy.EXPORT }) } as BeltConfig;
 }

@@ -8,6 +8,7 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
+import { drillBeltStatementReason } from "./belt-overrides";
 import { endTypeOf, type BuildEntity } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
@@ -48,7 +49,7 @@ interface DrillBeltParts {
     entity_of: ReadonlyMap<number, BuildEntity>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
-    inputs: Pick<ImportInputs, "research" | "setpoint" | "lane_values" | "drill_overrides">;
+    inputs: Pick<ImportInputs, "research" | "setpoint" | "lane_values" | "belt_overrides" | "drill_overrides">;
     data: FactorioData;
 }
 
@@ -151,13 +152,15 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
         const target = shapeOf(drill, result);
         const enable_control = inputs.drill_overrides?.[number]?.enable_control;
         const control_ok = enable_control === undefined || enable_control.mode === "ALWAYS";
+        const statement_reason = target === null ? null : drillBeltStatementReason(line.first, inputs.lane_values, inputs.belt_overrides);
         found.set(number, (makers_on.get(line) ?? 0) > 1 ? { reason: "belt-several-drills" }
             : supplied.has(line) ? { reason: "belt-other-supply" }
                 : target === null || !control_ok ? { reason: "onto-belt" }
-                    : !hasNoBonus(drill) ? { reason: "belt-bonus" }
-                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values) !== FULL_STACK ? { reason: "belt-stack" }
-                            : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
-                                : { target });
+                    : statement_reason !== null ? { reason: statement_reason }
+                        : !hasNoBonus(drill) ? { reason: "belt-bonus" }
+                            : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses, inputs.lane_values) !== FULL_STACK ? { reason: "belt-stack" }
+                                : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
+                                    : { target });
     }
     return found;
 }

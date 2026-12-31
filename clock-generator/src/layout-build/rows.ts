@@ -1,75 +1,31 @@
 /**
- * The additions on the rows that the import gives, where they win over what it calculated, and whether the import used an
- * addition that answers a question. The rules are those of the site's form: a lane with an export rate has no lane end, its
- * belt has the strategy `export`, and a lane that is an export or that each copy has to itself states no supply length.
+ * Checks whether the import used a stated addition on a finished or held-back row, and whether a paste's lane answer
+ * appears on the chosen build's rows. All stated values are now applied inside the import itself.
  */
-import { BeltStrategy } from "../common/entity-types";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import { sameItem } from "../data/item-ref";
-import type { ImportBuild, LayoutLine } from "../import/outcome";
+import type { ImportBuild } from "../import/outcome";
 import type { Addition } from "./answers";
-import type { LineAddition } from "./belt-additions";
-import type { LaneAddition } from "./additions";
 
 /** The rows of the chosen section or those of the whole paste */
 type View = Pick<ImportBuild, "machines" | "drills" | "inserters" | "belts" | "chests" | "layout" | "entities" | "fluid_topology">;
-type Used = (field: keyof LaneAddition | "flow_direction", lane?: 1 | 2) => void;
 type Lane = BeltConfig["lanes"][number] & { consumption_per_second?: number };
 
-function withLaneAddition(row: Lane, addition: LaneAddition, used: Used, number: 1 | 2): Lane {
-    const { supply_rate, sharing, export_rate, lane_end } = addition;
-    const lane = { ...row };
-    // no item comes onto an empty lane or leaves it
-    const carries = lane.ingredient !== null;
-    if (sharing !== undefined) { lane.sharing = sharing; used("sharing", number); }
-    if (supply_rate !== undefined && carries) { lane.supply_rate = supply_rate; used("supply_rate", number); }
-    if (export_rate !== undefined && carries) { lane.consumption_per_second = export_rate; used("export_rate", number); }
-    if (lane.consumption_per_second !== undefined) delete lane.lane_end;
-    else if (lane_end !== undefined) { lane.lane_end = { kind: lane_end }; used("lane_end", number); }
-    if (lane.consumption_per_second !== undefined || lane.sharing === "per_copy") {
-        delete lane.supply_tiles;
-        delete lane.underground_entrances;
-    }
-    return lane;
-}
-
-function withBeltAdditions(row: BeltConfig, additions: readonly LineAddition[], { lane_lines }: LayoutLine, used: Used): BeltConfig {
-    const belt = { ...row };
-    for (const addition of additions) if (addition.on === "belt") { belt.flow_direction = addition.value as BeltConfig["flow_direction"]; used("flow_direction"); }
-    const lanes = belt.lanes.map((lane, index) => {
-        const number = lane_lines?.[index];
-        const stated = additions.filter(addition => addition.on === "lane" && addition.lane === number);
-        return number === undefined || stated.length === 0 ? lane
-            : withLaneAddition(lane, Object.fromEntries(stated.map(({ field, value }) => [field, value])), used, number);
-    });
-    return { ...belt, lanes, ...(lanes.some(lane => "consumption_per_second" in lane) && { strategy: BeltStrategy.EXPORT }) } as BeltConfig;
-}
-
-/** The key of an addition in the set of those that a view used */
-export const additionKey = (at: number, field: string, lane?: 1 | 2) => `${at}:${lane ?? 0}:${field}`;
-
-/** The view with the belt additions on its rows. `used` gets the key of each addition that a row states. `lines` are at the first piece of their line. */
-export function withAdditions<Part extends View>(view: Part, lines: readonly LineAddition[], used: Set<string>): Part {
-    const line_of = new Map(view.layout.lines.map(line => [line.belt, line]));
-    return {
-        ...view,
-        belts: view.belts.map(row => {
-            const line = line_of.get(row.id);
-            const stated = lines.filter(addition => addition.at === line?.first);
-            return line === undefined || stated.length === 0 ? row : withBeltAdditions(row, stated, line, (field, lane) => used.add(additionKey(line.first, field, lane)));
-        }),
-    };
-}
-
-/** The belt and the lane of a line as the view has them: its row, or the row that an open question holds back. Undefined for a line with none. */
-function laneAt(view: View, first: number, number: 1 | 2): { lane?: Lane; belt: BeltConfig } | undefined {
+/** The belt of a line as the view has it: its row, or the row that an open question holds back. Undefined for a line with none. */
+function beltAt(view: View, first: number): { belt: BeltConfig; held: boolean; lane_lines: (1 | 2)[] | null } | undefined {
     const line = view.layout.lines.find(line => line.first === first);
     if (line === undefined) return undefined;
     const held = line.belt === null;
     const belt = held ? view.layout.held_back.belts.find(row => row.id === line.place) : view.belts.find(row => row.id === line.belt);
-    if (belt === undefined) return undefined;
-    const index = (held ? [1, 2] : line.lane_lines ?? []).indexOf(number);
-    return { belt, ...(index >= 0 && { lane: belt.lanes[index] }) };
+    return belt === undefined ? undefined : { belt, held, lane_lines: line.lane_lines };
+}
+
+/** The belt and the lane of a line as the view has them: its row, or the row that an open question holds back. Undefined for a line with none. */
+function laneAt(view: View, first: number, number: 1 | 2): { lane?: Lane; belt: BeltConfig } | undefined {
+    const found = beltAt(view, first);
+    if (found === undefined) return undefined;
+    const index = (found.held ? [1, 2] : found.lane_lines ?? []).indexOf(number);
+    return { belt: found.belt, ...(index >= 0 && { lane: found.belt.lanes[index] }) };
 }
 
 function statesItem(view: View & { notes?: ImportBuild["notes"] }, { at, lane: number, value }: Extract<Addition, { field: "item" }>): boolean {
@@ -116,13 +72,18 @@ function siloAt(view: View, entity_number: number): Extract<ChestConfig, { type:
     return chest?.type === "rocket-silo" ? chest : undefined;
 }
 
-/** Whether the import used an addition that it reads itself; false for one that only `withAdditions` puts on a row */
+/** Whether the import used an addition on the finished or held-back rows */
 export function isImportAdditionUsed(build: ImportBuild, addition: Addition): boolean {
     const views = [build, ...(build.whole ? [build.whole] : [])];
     const { at } = addition;
     if (build.stated_contradictions?.some(c => c.entity_number === at && c.field === addition.field
         && (addition.on !== "lane" || c.lane === addition.lane))) return true;
     switch (addition.field) {
+        case "flow_direction": return views.some(view => beltAt(view, at)?.belt.flow_direction === addition.value);
+        case "sharing": return views.some(view => laneAt(view, at, addition.lane)?.lane?.sharing === addition.value);
+        case "supply_rate": return views.some(view => laneAt(view, at, addition.lane)?.lane?.supply_rate === addition.value);
+        case "export_rate": return views.some(view => laneAt(view, at, addition.lane)?.lane?.consumption_per_second === addition.value);
+        case "lane_end": return views.some(view => laneAt(view, at, addition.lane)?.lane?.lane_end?.kind === addition.value);
         case "item": return views.some(view => statesItem(view, addition));
         case "fuel": return views.some(view => sameItem(machineAt(view, at)?.fuel, addition.value));
         case "ore": return views.some(view => statesOre(view, addition));

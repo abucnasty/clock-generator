@@ -23,6 +23,8 @@ interface BeltRowContext {
     answers: ImportInputs["answers"];
     /** What a saved build states for a lane, by `<line>:<lane>` */
     lane_values: ImportInputs["lane_values"];
+    /** What a saved build states for a belt line, by its first piece */
+    belt_overrides?: ImportInputs["belt_overrides"];
     /** The answer to the sharing question of a line, by its first piece */
     sharing_answer: ReadonlyMap<number, (typeof SHARING_ANSWERS)[number]>;
     cut_lanes: readonly CutLaneRole[];
@@ -34,7 +36,7 @@ interface BeltRowContext {
 }
 
 /** Makes the row of a belt. A belt that an open question holds back comes with its place as the id. */
-export function beltRowOf({ geometry, paths, copies, answers, lane_values, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates, by_products }: BeltRowContext): (belt: BeltId) => BeltConfig {
+export function beltRowOf({ geometry, paths, copies, answers, lane_values, belt_overrides, sharing_answer, cut_lanes, supplied_lanes, asksRate, rates, by_products }: BeltRowContext): (belt: BeltId) => BeltConfig {
     const line_of = new Map(geometry.lines.map((line) => [line.first, line]));
     return (b) => {
         const lines = b.lines.map((n) => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
@@ -42,7 +44,7 @@ export function beltRowOf({ geometry, paths, copies, answers, lane_values, shari
         const pickups = lines.flatMap((l) => l.pickups);
         const flows_of_lines = lines.map((l) => l.flow_direction).filter((f): f is Based<number | null> => f !== null);
         const flow_values = flows_of_lines.map((f) => f.value);
-        const flow = flow_values.length > 0 ? mergedOf<number | null>(flow_values, null) : null;
+        const flow = belt_overrides?.[b.first_line]?.flow_direction ?? (flow_values.length > 0 ? mergedOf<number | null>(flow_values, null) : null);
         const lanes = b.lanes.map((lane, index) => {
             const line = b.lane_lines?.[index] ?? null;
             const stated = line === null ? undefined : lane_values?.[`${b.first_line}:${line}`];
@@ -50,11 +52,15 @@ export function beltRowOf({ geometry, paths, copies, answers, lane_values, shari
             const out: Record<string, unknown> = { ingredient, stack_size: stated?.stack_size ?? 1 };
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
-            // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
-            // empty lane, nor one whose item the selected pickup's filters block
-            if (takes && ingredient !== null && supplied_lanes.has(`${takes.line}:${takes.lane}`)) {
-                const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
-                if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
+            if (ingredient !== null) {
+                if (stated?.supply_rate !== undefined) {
+                    out.supply_rate = stated.supply_rate;
+                } else if (takes && supplied_lanes.has(`${takes.line}:${takes.lane}`)) {
+                    // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
+                    // empty lane, nor one whose item the selected pickup's filters block
+                    const supply = Number(own(answers, `lane-supply:${takes.line}:${takes.lane}`));
+                    if (Number.isFinite(supply) && supply > 0) out.supply_rate = supply;
+                }
             }
             if (pickups.length > 0 && !asked) {
                 // a lane that no pickup reaches was held back by a hood before the first of them
@@ -76,7 +82,7 @@ export function beltRowOf({ geometry, paths, copies, answers, lane_values, shari
             type: first.belt_type.value,
             ...(flow !== null && { flow_direction: flow }),
             lanes,
-        } as unknown as BeltConfig, b, rates, by_products);
+        } as unknown as BeltConfig, b, rates, by_products, lane_values);
     };
 }
 

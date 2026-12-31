@@ -42,7 +42,16 @@ export interface ImportInputs {
     /** The numbers of a saved build (layout-build/numbers.ts). Without them the ids count up in the order of the entity numbers. */
     numbers?: ImportNumbers;
     /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
-    lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number]; stack_size?: number }>>;
+    lane_values?: Readonly<Record<string, {
+        item?: ItemRef | null;
+        sharing?: (typeof SHARING_ANSWERS)[number];
+        stack_size?: number;
+        supply_rate?: number;
+        export_rate?: number;
+        lane_end?: "dead_end" | "infinite" | "unknown";
+    }>>;
+    /** What a saved build states for a belt line, by its first piece entity number. */
+    belt_overrides?: Readonly<Record<number, { flow_direction?: BeltConfig["flow_direction"] }>>;
     /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
     drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
     /** What a saved build states for a machine, by blueprint entity number. `productivity` is the total, including research. */
@@ -293,6 +302,21 @@ export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left
  */
 export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode };
 
+/**
+ * Calculated values of a belt line that has a stated direction, lane end, carrying secondary setpoint or sharing,
+ * for Reset in the layout editor. Keyed by `LayoutLine.first`; omitted from `ImportLayout` when empty.
+ */
+export interface CalculatedBeltValues {
+    /** First piece of the belt line (`LayoutLine.first`) */
+    line: number;
+    /** Calculated `flow_direction` (null when geometry gives none); present when `flow_direction` is stated */
+    flow_direction?: BeltConfig["flow_direction"] | null;
+    /** Calculated `lane_end` kind by physical lane (null when none is written on the row); present when `lane_end` or carrying `export_rate` is stated */
+    lane_end?: Partial<Record<1 | 2, "dead_end" | "infinite" | "unknown" | null>>;
+    /** Calculated `sharing` by physical lane (null when none is written on the row); present when `sharing` is stated */
+    sharing?: Partial<Record<1 | 2, (typeof SHARING_ANSWERS)[number] | null>>;
+}
+
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
     /** By inserter */
@@ -320,6 +344,8 @@ export interface ImportLayout {
     walked_stack_lanes?: { line: number; lane: 1 | 2 }[];
     /** Lines walked for output lines that have a stated lane item; omitted when empty. */
     walked_item_lanes?: { line: number; lane: 1 | 2 }[];
+    /** Calculated direction, lane ends and sharing beside stated ones, sorted by `line`; omitted when empty. */
+    calculated_belts?: CalculatedBeltValues[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */
