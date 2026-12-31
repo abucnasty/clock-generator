@@ -7,6 +7,7 @@ import { itemRef, recipeRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../import";
 import { storedBuildOfPaste } from "./of-paste";
 import { readStoredBuild } from "./read";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const BURNER = [
     at(130, "stone-furnace", 75, 1),
@@ -133,9 +134,9 @@ describe("a paste with what the user added", () => {
         ["the secondary setpoint of a lane", 33, { lanes: { 1: { secondary_setpoint: 2 } } }, row => ({ ...laneWith({ consumption_per_second: 2 }, ["lane_end", "supply_tiles", "underground_entrances"])(row), strategy: "export" })],
         ["a lane that each copy has to itself", 33, { lanes: { 1: { sharing: "per_copy" } } }, laneWith({ sharing: "per_copy" }, ["supply_tiles", "underground_entrances"])],
     ])("has %s on its row, and all else as the paste gives it", (_, entity_number, fields, valuesOf) => {
-        const { build, unused } = readJson(withFields(json, entity_number, fields));
-        expect(rowsOf(build)).toEqual(pasteWith(entity_number, valuesOf));
-        expect(unused).toEqual([]);
+        const read = readJson(withFields(json, entity_number, fields));
+        expect(rowsOf(read.build)).toEqual(pasteWith(entity_number, valuesOf));
+        expect(unusedOf(read)).toEqual([]);
     });
 
     it("has the settings of the head in the configuration", () => {
@@ -167,12 +168,12 @@ describe("a paste with what the user added", () => {
     });
 
     it("keeps the numbers that it was saved with, and names each statement that nothing uses", () => {
-        const { build, unused } = readJson(withFields(withFields(withFields(json, 1, { number: 7, fuel: itemRef("coal") }), 25, { front_end_supply: "moving" }), 76, { circuit_set: { enabled: true } }));
-        expect(build.entities.find(({ entity_number }) => entity_number === 1)?.row).toEqual({ list: "machines", id: 7 });
-        expect(unused).toEqual([{ entity_number: 1, field: "fuel" }, { entity_number: 25, field: "front_end_supply" }]);
+        const read = readJson(withFields(withFields(withFields(json, 1, { number: 7, fuel: itemRef("coal") }), 25, { front_end_supply: "moving" }), 76, { circuit_set: { enabled: true } }));
+        expect(read.build.entities.find(({ entity_number }) => entity_number === 1)?.row).toEqual({ list: "machines", id: 7 });
+        expect(unusedOf(read)).toEqual([{ entity_number: 1, field: "fuel" }, { entity_number: 25, field: "front_end_supply" }]);
         const with_loader = blueprintOf([...GEARS, at(60, "turbo-loader", 31, 1.5, { direction: 4, type: "input" })]);
         const stored = storedJson(encode(with_loader), { research: RESEARCH, answers: {} }, importOf(encode(with_loader)));
-        expect(readJson(withFields(stored, 60, { circuit_set: { filters: [ORE] } })).unused).toEqual([{ entity_number: 60, field: "filters" }]);
+        expect(unusedOf(readJson(withFields(stored, 60, { circuit_set: { filters: [ORE] } })))).toEqual([{ entity_number: 60, field: "filters" }]);
     });
 });
 

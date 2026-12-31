@@ -438,7 +438,7 @@ export type { EntityRecord } from "../entities/record/all";
 export type { BeltLanes, LaneItems } from "../layout-build/belt-lanes";
 export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, PartialBuildRead, ReadyBuildRead } from "../layout-build/read";
 export type { PasteChoices } from "../layout-build/of-paste";
-export type { BeltAdditionQuestion, ReadMissing, StatedEntityField, StatedField, StatedLaneField, StatedValue, UnusedAddition } from "../resolve/result";
+export type { BeltAdditionQuestion, ReadMissing, StatedEntityField, StatedField, StatedLaneField, StatedValue } from "../resolve/result";
 export type { CalculatedValue, StatedValueState } from "../import/stated-marks";
 // what the edits of the light entry need of the game data
 export { editDataOf } from "../stored-build/edit-data";

@@ -25,6 +25,7 @@ import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
 import { isPasteAnswerUsed, statedValuesOf, type StatedValue } from "./result";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -237,7 +238,7 @@ describe("calculated value of every override equals reading the build without th
             setEntityAdditions([2], { crafting_speed: 3 }),
         ]);
         const read = readyOf(all_stated);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
 
         // Without crafting_speed on machine 1 (keeping productivity, energy_consumption_bonus, fuel, and neighbour 2)
         const without_speed = readyOf(editEntity(all_stated, 1, { crafting_speed: undefined }));
@@ -286,7 +287,7 @@ describe("calculated value of every override equals reading the build without th
             setEntityAdditions([26], { crafting_speed: 5, productivity: 15, remove_cargo: false }),
         ]);
         const rocket_read = readyOf(rocket_stated);
-        expect(rocket_read.unused).toEqual([]);
+        expect(unusedOf(rocket_read)).toEqual([]);
 
         const no_drill_speed = readyOf(editEntity(rocket_stated, 20, { speed_bonus: undefined }));
         expect(findStated(rocket_read, 20, "speed_bonus")).toMatchObject({
@@ -356,7 +357,7 @@ describe("calculated value of every override equals reading the build without th
             setBeltAdditions(41, { flow_direction: 8, lane_2: { stack_size: 2 } }),
         ]);
         const read = readyOf(all_stated);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
 
         const without_flow = readyOf(editBelt(all_stated, 31, { flow_direction: undefined }));
         expect(findLineStated(read, 31, "flow_direction")).toMatchObject({
@@ -424,7 +425,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         expect(read.build.drills).toEqual([]);
         const entry = findStated(read, target.entity_number, target.field, target.lane);
         expect(entry?.state).toBe("used");
-        expect(read.unused).not.toContainEqual(expect.objectContaining(target));
+        expect(unusedOf(read)).not.toContainEqual(expect.objectContaining(target));
         const note = read.build.notes.find(n => n.entity_number === 7 && n.code === expected_code);
         expect(note).toBeDefined();
         expect(note?.reason).toMatch(reason_pattern);
@@ -438,8 +439,8 @@ describe("named repair 1: stated values that take a belt drill out count as used
         const read_a = readOf(both_a);
         expect(findStated(read_a, 7, "enable_control")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(findStated(read_a, 7, "speed_bonus")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 0 } });
-        expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "enable_control" });
-        expect(read_a.unused).not.toContainEqual({ entity_number: 7, field: "speed_bonus" });
+        expect(unusedOf(read_a)).not.toContainEqual({ entity_number: 7, field: "enable_control" });
+        expect(unusedOf(read_a)).not.toContainEqual({ entity_number: 7, field: "speed_bonus" });
         const reason_a = read_a.build.notes.find(n => n.entity_number === 7)?.reason;
         expect(reason_a).toMatch(/stated enable control/i);
         expect(reason_a).toMatch(/stated speed bonus/i);
@@ -477,7 +478,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         expect(lane1_stone.status).toBe("ready");
         expect(lane1_stone.build.drills).toEqual([]);
         expect(findLineStated(lane1_stone, 1, "item", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
-        expect(lane1_stone.unused).toEqual([]);
+        expect(unusedOf(lane1_stone)).toEqual([]);
         expect(lane1_stone.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt")?.reason)
             .toMatch(/stated item on lane 1/i);
 
@@ -485,7 +486,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         const lane2_iron = readOf(editBelt(stored, 1, { lane_2: { item: ORE } }));
         expect(lane2_iron.build.drills).toEqual([]);
         expect(findLineStated(lane2_iron, 1, "item", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
-        expect(lane2_iron.unused).toEqual([]);
+        expect(unusedOf(lane2_iron)).toEqual([]);
         expect(lane2_iron.build.notes.find(n => n.entity_number === 7 && n.code === "drill:onto-belt")?.reason)
             .toMatch(/stated item on lane 2/i);
 
@@ -501,7 +502,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         // 4. GEARS with both lanes of belt 31 stated empty -> belt 31 and inserter 12 notes name stated empty lanes
         const gears = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const gears_empty = readOf(editBelt(gears, 31, { lane_1: { item: null }, lane_2: { item: null } }));
-        expect(gears_empty.unused).toEqual([]);
+        expect(unusedOf(gears_empty)).toEqual([]);
         expect(gears_empty.build.notes.find(n => n.entity_number === 31 && n.code === "belt-left-out:no-item")?.reason)
             .toMatch(/stated as empty/i);
         expect(gears_empty.build.notes.find(n => n.entity_number === 12 && n.code === "inserter-left-out:pickup")?.reason)
@@ -622,10 +623,10 @@ describe("named repair 1: stated values that take a belt drill out count as used
         const drill_base = drillOntoBeltLayout();
         const matching_ore = readyOf(editEntity(drill_base, 7, { ore: STONE }));
         expect(findStated(matching_ore, 7, "ore")).toMatchObject({ state: "used", calculated: { kind: "none" } });
-        expect(matching_ore.unused).toEqual([]);
+        expect(unusedOf(matching_ore)).toEqual([]);
         const wrong_ore = readyOf(editEntity(drill_base, 7, { ore: COPPER_ORE }));
         expect(findStated(wrong_ore, 7, "ore")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
-        expect(wrong_ore.unused).toContainEqual({ entity_number: 7, field: "ore" });
+        expect(unusedOf(wrong_ore)).toContainEqual({ entity_number: 7, field: "ore" });
 
         // Agreeing unasked lane items (taker-inferred belt 31 lane 1 and proven drop belt 41 lane 2) -> used
         const gears = savedBlueprinted(GEARS, { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
@@ -635,7 +636,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         ]));
         expect(findLineStated(matching_items, 31, "item", 1)).toMatchObject({ state: "used", calculated: { kind: "none" } });
         expect(findLineStated(matching_items, 41, "item", 2)).toMatchObject({ state: "used", calculated: { kind: "none" } });
-        expect(matching_items.unused).toEqual([]);
+        expect(unusedOf(matching_items)).toEqual([]);
 
         // Agreeing unasked burner fuel (coal supplied by infinity chest) -> used
         const coal_furnace = savedBlueprinted([
@@ -647,7 +648,7 @@ describe("named repair 1: stated values that take a belt drill out count as used
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const matching_fuel = readyOf(editEntity(coal_furnace, 1, { fuel: COAL }));
         expect(findStated(matching_fuel, 1, "fuel")).toMatchObject({ state: "used", calculated: { kind: "none" } });
-        expect(matching_fuel.unused).toEqual([]);
+        expect(unusedOf(matching_fuel)).toEqual([]);
     });
 });
 
@@ -717,7 +718,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
         expect(beltByLine(edited, 10).lanes.every(l => l.sharing === undefined)).toBe(true);
         expect(findLineStated(edited, 10, "sharing", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
         expect(findLineStated(edited, 10, "sharing", 2)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
-        expect(edited.unused).toEqual(expect.arrayContaining([
+        expect(unusedOf(edited)).toEqual(expect.arrayContaining([
             { entity_number: 10, field: "sharing", lane: 1 },
             { entity_number: 10, field: "sharing", lane: 2 },
         ]));
@@ -755,7 +756,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
         expect(cut_read.build.notes).toContainEqual(expect.objectContaining({ code: "inserter-left-out:unused-supply", entity_number: 53 }));
         // Chosen section wins: inserter 53 is left out in chosen, so enable_control is unused!
         expect(findStated(cut_read, 53, "enable_control")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
-        expect(cut_read.unused).toContainEqual({ entity_number: 53, field: "enable_control" });
+        expect(unusedOf(cut_read)).toContainEqual({ entity_number: 53, field: "enable_control" });
     });
 
     it("handles agreeing values, multi-tile agreed values, beaten values, and cut-out entities", () => {
@@ -769,7 +770,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
             entity_number: 1, field: "crafting_speed", value: calc_speed,
             state: "used", calculated: { kind: "calculated", value: calc_speed },
         });
-        expect(agreeing.unused).toEqual([]);
+        expect(unusedOf(agreeing)).toEqual([]);
 
         // Same non-default field stated on two tiles of one line -> both tiles appear in stated as used and report the line's calculated value (4), matching clearing the line
         const two_tiles: StoredBuild = {
@@ -803,7 +804,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
         const cut_edited = readyOf(editEntity(cut_u2, 1, { crafting_speed: 10 }));
         expect(cut_edited.build.removed_entities).toContain(1);
         expect(findStated(cut_edited, 1, "crafting_speed")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: calc_speed } });
-        expect(cut_edited.unused).toEqual([]);
+        expect(unusedOf(cut_edited)).toEqual([]);
     });
 
     it("discards speculative marks from rejected flow solves and section retries", () => {
@@ -817,7 +818,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const wagon_read = readyOf(editEntity(wagon_build, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
         expect(findStated(wagon_read, 50, "contents")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
-        expect(wagon_read.unused).toContainEqual({ entity_number: 50, field: "contents" });
+        expect(unusedOf(wagon_read)).toContainEqual({ entity_number: 50, field: "contents" });
 
         // Section retry with a single-product sectionProduct (assemble.ts retries without sectionProduct)
         const sec_build = savedBlueprinted([
@@ -828,7 +829,7 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
         ], { selection: [1], section_product: GEAR, setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const sec_read = readyOf(editEntity(sec_build, 1, { crafting_speed: 6 }));
         expect(findStated(sec_read, 1, "crafting_speed")).toMatchObject({ state: "used" });
-        expect(sec_read.unused).toEqual([]);
+        expect(unusedOf(sec_read)).toEqual([]);
     });
 });
 
@@ -871,7 +872,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
 
         const stated_build = setOutputLaneStacks(stored, out_lanes, 3);
         const stated_read = readyOf(stated_build);
-        expect(stated_read.unused).toEqual([]);
+        expect(unusedOf(stated_read)).toEqual([]);
         for (const { line, lane } of out_lanes) {
             expect(findLineStated(stated_read, line, "stack_size", lane)).toMatchObject({
                 state: "used",
@@ -901,7 +902,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
 
         const stated_build = setOutputLaneStacks(r3_stored, out_lanes, 4);
         const stated_read = readyOf(stated_build);
-        expect(stated_read.unused).toEqual([]);
+        expect(unusedOf(stated_read)).toEqual([]);
         for (const { line, lane } of out_lanes) {
             expect(findLineStated(stated_read, line, "stack_size", lane)).toMatchObject({
                 state: "used",
@@ -927,7 +928,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         // 1. Speed at a tenth
         const speed_build = editAll(stored, m => ({ crafting_speed: m.crafting_speed * 0.1 }));
         const speed_read = readyOf(speed_build);
-        expect(speed_read.unused).toEqual([]);
+        expect(unusedOf(speed_read)).toEqual([]);
         for (const { entity_number, row } of machines) {
             expect(findStated(speed_read, entity_number, "crafting_speed")).toMatchObject({
                 state: "used",
@@ -939,7 +940,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         // 2. Productivity 0 alone
         const prod_build = editAll(stored, () => ({ productivity: 0 }));
         const prod_read = readyOf(prod_build);
-        expect(prod_read.unused).toEqual([]);
+        expect(unusedOf(prod_read)).toEqual([]);
         for (const { entity_number, row } of machines) {
             expect(findStated(prod_read, entity_number, "productivity")).toMatchObject({
                 state: "used",
@@ -951,7 +952,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         // 3. Both speed and productivity
         const both_build = editAll(stored, m => ({ crafting_speed: m.crafting_speed * 0.1, productivity: 0 }));
         const both_read = readyOf(both_build);
-        expect(both_read.unused).toEqual([]);
+        expect(unusedOf(both_read)).toEqual([]);
         for (const { entity_number, row } of machines) {
             expect(findStated(both_read, entity_number, "crafting_speed")).toMatchObject({
                 state: "used",
@@ -1271,7 +1272,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
                         if (!c.stated) continue;
                         const entry = findStated(read, c.stated.entity_number, c.stated.field, c.stated.lane);
                         expect(entry?.state, `${label} stage ${stage} stated ${c.id}`).toBe("used");
-                        expect(read.unused, `${label} stage ${stage} unused ${c.id}`).not.toContainEqual(expect.objectContaining(c.stated));
+                        expect(unusedOf(read), `${label} stage ${stage} unused ${c.id}`).not.toContainEqual(expect.objectContaining(c.stated));
                     }
                 }
                 // Check calculated values for every stated override in `remaining` against clearing only that one statement
@@ -1490,7 +1491,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
         }
     });
 
-    it("reports inserter override_stack_size in read.stated without adding it to read.unused", () => {
+    it("reports inserter override_stack_size in read.stated without adding it to unusedOf(read)", () => {
         const stored = drillOntoBeltLayout();
         const ins_num = stored.entities.find(e => e.kind === "inserter" && e.prototype === "stack-inserter")!.entity_number;
 
@@ -1506,7 +1507,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
             state: "used",
             calculated: { kind: "calculated", value: 16 },
         });
-        expect(capped.unused).not.toContainEqual(expect.objectContaining({ field: "override_stack_size" }));
+        expect(unusedOf(capped)).not.toContainEqual(expect.objectContaining({ field: "override_stack_size" }));
         // Clearing restores 16
         const clear_out = setValues([ins_num], { override_stack_size: undefined })(set_out.build, EDIT_DATA);
         if (clear_out.kind !== "edited") throw new Error(clear_out.reason);

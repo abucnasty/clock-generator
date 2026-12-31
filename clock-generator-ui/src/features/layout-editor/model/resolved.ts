@@ -68,8 +68,8 @@ export type ResolvedBeltField = 'flow_direction';
 export type ResolvedLaneField = LaneField;
 export type ResolvedField = ResolvedEntityField | ResolvedBeltField | ResolvedLaneField;
 
-type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial<Pick<BuildFacts, 'read_entity_type_of' | 'inserter_hands'>>;
-type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'read_entity_type_of' | 'inserter_hands'>>;
+type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial<Pick<BuildFacts, 'held_back_belts' | 'belt_line_of' | 'read_entity_type_of' | 'inserter_hands'>>;
+type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'held_back_belts' | 'read_entity_type_of' | 'inserter_hands'>>;
 
 /** True when the last read had a different entity prototype at this entity number (reused highest number or type change). */
 const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
@@ -90,13 +90,19 @@ function wholeRowOf<Entity extends EditorEntity>(entity: Entity, whole_row_index
     }
 }
 
-/** O(1) lookup of an entity's held-back row (open question / waiting drill). */
-function heldBackRowOf<Entity extends EditorEntity>(entity: Entity, held_back_rows: BuildFacts['held_back_rows']): Entity['row'] {
-    if (held_back_rows === null || entity.id === null) return null;
+/** O(1) lookup of an entity's held-back row (open question / waiting drill; belts keyed by `line.first`). */
+function heldBackRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts): Entity['row'] {
+    if (entity.kind === 'belt') {
+        const line = facts.belt_line_of?.get(entity.entity_number);
+        if (line !== undefined && facts.held_back_belts !== undefined) {
+            return (facts.held_back_belts.get(line) ?? null) as Entity['row'];
+        }
+        return (entity.id === null ? null : facts.held_back_rows?.belts.get(entity.id) ?? null) as Entity['row'];
+    }
+    if (facts.held_back_rows === null || entity.id === null) return null;
     switch (entity.kind) {
-        case 'drill': return (held_back_rows.drills.get(entity.id) ?? null) as Entity['row'];
-        case 'inserter': return (held_back_rows.inserters.get(entity.id) ?? null) as Entity['row'];
-        case 'belt': return (held_back_rows.belts.get(entity.id) ?? null) as Entity['row'];
+        case 'drill': return (facts.held_back_rows.drills.get(entity.id) ?? null) as Entity['row'];
+        case 'inserter': return (facts.held_back_rows.inserters.get(entity.id) ?? null) as Entity['row'];
         default: return null;
     }
 }
@@ -105,7 +111,7 @@ function heldBackRowOf<Entity extends EditorEntity>(entity: Entity, held_back_ro
 export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts): Entity['row'] {
     if (hasStaleReadType(entity, facts)) return null;
     if (entity.row !== null) return entity.row;
-    return (heldBackRowOf(entity, facts.held_back_rows) ?? wholeRowOf(entity, facts.whole_row_index)) as Entity['row'];
+    return (heldBackRowOf(entity, facts) ?? wholeRowOf(entity, facts.whole_row_index)) as Entity['row'];
 }
 
 /** Stated-entry map key matching `buildStatedMap` in `model/facts.ts`. */
@@ -187,7 +193,7 @@ function laneRowValueOf(entity: EditorEntity, facts: ResolvedFacts, field: Resol
     const belt_row = entityRowOf(entity, facts) as BeltFormData | null;
     if (belt_row === null) return { found: false };
     const stated_belt = facts.beltOf(entity);
-    const from_held_back = entity.row === null && heldBackRowOf(entity, facts.held_back_rows) !== null;
+    const from_held_back = entity.row === null && heldBackRowOf(entity, facts) !== null;
     // Held-back belt rows always store physical lanes in [1, 2] order (`assemble-build.ts`).
     const at = stated_belt?.lanes[lane - 1].at ?? (from_held_back ? lane - 1 : null);
     if (at === null) return { found: false };

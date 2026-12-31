@@ -7,6 +7,7 @@ import { CABLE, CIRCUITS, GEAR, GEARS, IRON, ORE, outputAt, ROCKET, STICKS, STOR
 import { ConfigSchema } from "../config/schema";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { itemRef, recipeRef } from "../data/item-ref";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const BURNER = [at(130, "stone-furnace", 30.5, -9.5), arm(131, 30.5, -11.5), at(132, "infinity-chest", 30.5, -12.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } })];
 
@@ -44,7 +45,8 @@ describe("what the user added", () => {
         const read = readStored(EVERYTHING);
         expect(read.status).toBe("ready");
         if (read.status !== "ready") throw new Error("expected ready");
-        const { build, config, unused, questions, numbers } = read;
+        const { build, config, questions, numbers } = read;
+        const unused = unusedOf(read);
         expect({ unused, questions }).toEqual({ unused: [], questions: [] });
         // the gears are the chosen section, and the other units are in the whole blueprint only
         const all = build.whole!;
@@ -80,8 +82,10 @@ describe("what the user added", () => {
     it("gives each lane its own sharing before the entrances of the lane are calculated", () => {
         const under = [...GEARS, at(35, "turbo-underground-belt", 3.5, -1.5, { direction: 4, type: "input" }), at(36, "turbo-underground-belt", 6.5, -1.5, { direction: 4, type: "output" })];
         const lanesOf = (one: "shared" | "per_copy", two: "shared" | "per_copy") => {
-            const { build, questions, unused } = readStored(buildOf(under, { setpoint: { item: GEAR, items_per_second: 10, copies: 2 },
+            const read = readStored(buildOf(under, { setpoint: { item: GEAR, items_per_second: 10, copies: 2 },
                 additions: { belts: { 31: { lane_1: { sharing: one }, lane_2: { sharing: two } }, 41: { lane_1: { sharing: "shared" }, lane_2: { sharing: "shared" } } } } }));
+            const { build, questions } = read;
+            const unused = unusedOf(read);
             expect({ questions, unused }).toEqual({ questions: [], unused: [] });
             return build.belts[0].lanes.map(({ sharing, underground_entrances }) => [sharing, underground_entrances]);
         };
@@ -100,7 +104,7 @@ describe("what the user added", () => {
             setpoint: { item: GEAR, items_per_second: 10, copies: 1 }, section: { entities: [103], ...product }, additions: { entities: { 109: { output_end: "shut" } } } }));
         const with_product = section({ product: GEAR });
         const without_product = section({});
-        expect(with_product.unused).toEqual([]);
+        expect(unusedOf(with_product)).toEqual([]);
         expect(with_product.status).toBe("ready");
         expect(without_product.status).toBe("ready");
         if (with_product.status === "ready" && without_product.status === "ready") expect(with_product.config).toEqual(without_product.config);
@@ -118,8 +122,8 @@ describe("what the user added", () => {
 
     it("replaces the item that the import finds on a lane, also with nothing", () => {
         const itemsOf = (lane_1: { item: typeof IRON | null; supply_rate?: number }) => {
-            const { build, unused } = readStored(buildOf(GEARS, { additions: { belts: { 31: { lane_1, lane_2: { item: IRON } } } } }));
-            return { items: build.belts[0].lanes.map(({ ingredient }) => ingredient), unused };
+            const read = readStored(buildOf(GEARS, { additions: { belts: { 31: { lane_1, lane_2: { item: IRON } } } } }));
+            return { items: read.build.belts[0].lanes.map(({ ingredient }) => ingredient), unused: unusedOf(read) };
         };
         expect(readStored(buildOf(GEARS)).build.belts[0].lanes.map(({ ingredient }) => ingredient)).toEqual([IRON, IRON]);
         expect(itemsOf({ item: null })).toEqual({ items: [null, IRON], unused: [] });
@@ -144,7 +148,9 @@ describe("what the user added", () => {
     });
 
     it("answers how an output line ends, and gives no supply length to a lane that each copy has to itself", () => {
-        const { build, unused } = readStored(buildOf(outputAt(0, 3), { additions: { entities: { 9: { output_end: "shut" } } } }));
+        const read = readStored(buildOf(outputAt(0, 3), { additions: { entities: { 9: { output_end: "shut" } } } }));
+        const { build } = read;
+        const unused = unusedOf(read);
         expect(unused).toEqual([]);
         expect(build.output_lines).toMatchObject({ lines: expect.arrayContaining([expect.objectContaining({ id: "9/2", end: "shut" })]) });
 
@@ -175,9 +181,10 @@ describe("what the user added", () => {
 
     it("puts a front-end supply only on a pickup at the end of a straight belt", () => {
         const suppliesOf = (entities: NonNullable<CaseBuild["additions"]>["entities"]) => {
-            const { build, unused } = readStored(buildOf(STICKS, { additions: { entities } }));
+            const read = readStored(buildOf(STICKS, { additions: { entities } }));
+            const { build } = read;
             const supplies = build.inserters.map(({ source }) => "front_end_supply" in source ? source.front_end_supply : undefined);
-            return { supplies, unused, assumed: build.notes.filter(({ code }) => code === "default:front-end-supply").map(({ entity_number }) => entity_number) };
+            return { supplies, unused: unusedOf(read), assumed: build.notes.filter(({ code }) => code === "default:front-end-supply").map(({ entity_number }) => entity_number) };
         };
         expect(suppliesOf({})).toEqual({ supplies: ["kept_fed", undefined], unused: [], assumed: [125] });
         // what the user states is not assumed, whether or not it is what the import assumes
@@ -188,7 +195,9 @@ describe("what the user added", () => {
 
     it("sets whether the cargo of a rocket silo is taken out, over what the import found", () => {
         const siloOf = (entities: typeof ROCKET, addition?: boolean) => {
-            const { build, unused } = readStored(buildOf(entities, { additions: { entities: { 20: { ore: ORE }, 26: addition === undefined ? {} : { remove_cargo: addition } } } }));
+            const read = readStored(buildOf(entities, { additions: { entities: { 20: { ore: ORE }, 26: addition === undefined ? {} : { remove_cargo: addition } } } }));
+            const { build } = read;
+            const unused = unusedOf(read);
             expect(unused).toEqual([]);
             const { remove_cargo } = build.chests.find(({ type }) => type === "rocket-silo") as { remove_cargo?: boolean };
             return remove_cargo;
@@ -209,7 +218,7 @@ describe("what the user added", () => {
         expect(read.status).toBe("ready");
         expect(read.build.machines[0]).not.toHaveProperty("fuel");
         expect(read.build.machines[0]).not.toHaveProperty("energy_consumption_bonus");
-        expect(read.unused).toEqual([{ entity_number: 1, field: "energy_consumption_bonus" }, { entity_number: 1, field: "fuel" }, { entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
+        expect(unusedOf(read)).toEqual([{ entity_number: 1, field: "energy_consumption_bonus" }, { entity_number: 1, field: "fuel" }, { entity_number: 12, field: "front_end_supply" }, { entity_number: 43, field: "export_rate", lane: 1 }]);
     });
 });
 
@@ -226,7 +235,7 @@ describe("the additions of joined belts", () => {
     ])("ask for %s that they do not agree on, in place of the import's own question", (_, belts, question) => {
         const read = joined(belts);
         expect(read.questions).toEqual([{ kind: "belt-addition", ...question }]);
-        expect({ status: read.status, unused: read.unused }).toEqual({ status: "partial", unused: [] });
+        expect({ status: read.status, unused: unusedOf(read) }).toEqual({ status: "partial", unused: [] });
         if (read.status === "partial") expect(read.missing).toContainEqual(expect.objectContaining({ kind: "belt-conflict", key: (question as { key: string }).key }));
     });
 
@@ -238,7 +247,9 @@ describe("the additions of joined belts", () => {
     });
 
     it("ask nothing for the same value twice", () => {
-        const { questions, unused } = joined({ 53: { lane_1: { item: IRON } }, 31: { flow_direction: 12 } });
+        const read = joined({ 53: { lane_1: { item: IRON } }, 31: { flow_direction: 12 } });
+        const { questions } = read;
+        const unused = unusedOf(read);
         expect({ questions, unused }).toEqual({ questions: [], unused: [] });
     });
 });
@@ -271,7 +282,7 @@ it("leaves empty starting contents off a rocket silo's configuration while keepi
     });
 
     const empty_read = readStored(siloBuild([]));
-    expect(empty_read.unused).toEqual([]);
+    expect(unusedOf(empty_read)).toEqual([]);
     expect(empty_read.status).toBe("ready");
     if (empty_read.status !== "ready") throw new Error("expected ready");
     const import_silo = empty_read.build.chests.find(({ type }) => type === "rocket-silo");

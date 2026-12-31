@@ -674,7 +674,7 @@ it('shows an unused-fuel note beside the picture for an electric machine while k
     await act(async () => {
         editor().edit(setEntityAdditions([machine], { fuel: itemRef('coal') }));
     });
-    await waitFor(() => expect(page.layout?.read?.kind === 'read' && page.layout.read.unused.length > 0).toBe(true), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind === 'read' && page.layout.read.stated.some(entry => entry.state === 'unused' && entry.field !== 'override_stack_size')).toBe(true), SLOW);
     expect(generateButton().disabled).toBe(false);
     const show_notes = within(issuesBox()!).queryByRole('button', { name: /Show .*note/i });
     if (show_notes !== null) await click(show_notes);

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { inEachList, inPasteNumbers, readStored, saved, settle, takenOf, withoutLabels } from "../../tests/import/layout-builds";
 import type { LayoutBuildRead } from "./read";
 import type { ImportBuild, ImportInputs, ImportList, ImportNumbers } from "../import";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const SAMPLES = path.resolve(__dirname, "../../resources/config-samples");
 
@@ -35,7 +36,7 @@ function expectSameBuild(text: string, change: Partial<ImportInputs>, known: Imp
     expect(withoutLabels(taken)).toEqual(withoutLabels(takenOf(build)));
     // a question of a paste counts the belts that inserters reach, and one of a build has the number of the row
     for (const { place, belt } of read.build.layout.lines) if (belt !== null) expect(place).toBe(belt);
-    expect(read.unused).toEqual([]);
+    expect(unusedOf(read)).toEqual([]);
     expectItemsOfRows(read);
     expect(read.numbers).toEqual(inEachList(stored.numbers));
     // the first table is the same without the answers, the section and the setpoint, and with none stored

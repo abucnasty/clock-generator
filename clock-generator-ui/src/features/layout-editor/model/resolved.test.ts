@@ -396,7 +396,7 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             calculated: { kind: 'calculated', value: 16 },
             state: 'used',
         });
-        expect(state.read.unused).not.toContainEqual(expect.objectContaining({ field: 'override_stack_size' }));
+        expect(state.read.stated).not.toContainEqual(expect.objectContaining({ field: 'override_stack_size', state: 'unused' }));
     });
 
     it('uses the new stated hand (capped by researched capacity) during a deferred edit instead of the old row value', () => {

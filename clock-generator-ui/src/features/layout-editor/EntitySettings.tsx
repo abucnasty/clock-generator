@@ -8,6 +8,7 @@ import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { tabProps } from '@/utils/tabIds';
 import { countOf } from '@/utils/undoSnapshot';
+import { beltOverridesOf } from './belts/beltState';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { LookOnly } from './LookOnly';
@@ -22,15 +23,19 @@ const CHIP = { px: 1, minHeight: 26, borderRadius: 1, bgcolor: 'var(--studio-pan
 
 /** The number of values set in place of calculated ones, with the way to the field of each */
 function OverrideCount({ entity }: { entity: EditorEntity }) {
-    const { openTab } = useEditor();
+    const { openTab, facts } = useEditor();
     const crafting_machines = useCraftingMachines();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [wanted, setWanted] = useState<string | null>(null);
-    const overrides = overridesOf(entity, crafting_machines);
-    if (overrides.length === 0) return null;
+    const items = entity.kind === 'belt'
+        ? beltOverridesOf(entity, facts)
+        : overridesOf(entity, crafting_machines).map(({ name, label, tab }) => ({
+            key: name, label, tab, field_id: overrideFieldId(name),
+        }));
+    if (items.length === 0) return null;
     return <>
         <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>
-            {countOf(overrides.length, 'override', 'overrides')}
+            {countOf(items.length, 'override', 'overrides')}
         </ButtonBase>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             // the field takes the focus once the popover has given it back
@@ -38,7 +43,7 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
                 if (wanted !== null) document.getElementById(wanted)?.querySelector<HTMLElement>('input, [role="combobox"], button')?.focus();
                 setWanted(null);
             } } }}>
-            {overrides.map(({ name, label, tab }) => <ButtonBase key={name} onClick={() => { openTab(entity.kind, tab); setWanted(overrideFieldId(name)); setAnchor(null); }}
+            {items.map(({ key, label, tab, field_id }) => <ButtonBase key={key} onClick={() => { openTab(entity.kind, tab); setWanted(field_id); setAnchor(null); }}
                 sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 0.75, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{label}</ButtonBase>)}
         </Popover>
     </>;

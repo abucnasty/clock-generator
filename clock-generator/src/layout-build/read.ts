@@ -18,7 +18,6 @@ import { contextOf, resolve } from "../resolve/resolve";
 import {
     missingOf,
     statedValuesOf,
-    unusedOfStated,
     type BeltAdditionQuestion,
     type PartialResult,
     type ReadyResult,
@@ -155,7 +154,6 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             inserter_hands,
         },
     );
-    const unused = unusedOfStated(stated);
     const missing = missingOf(build, questions, setpoint.item);
     const loader_fed_chests = [...new Set(
         world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
@@ -200,7 +198,6 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
         stated,
-        unused,
     };
     return missing.length === 0
         ? { ...common, status: "ready", config: configOf(build, build_of_records) }

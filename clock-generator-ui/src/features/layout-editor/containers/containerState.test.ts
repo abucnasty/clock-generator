@@ -61,6 +61,7 @@ function emptyFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         whole_rows: null,
         whole_row_index: null,
         held_back_rows: null,
+        held_back_belts: new Map(),
         stated_map: new Map(),
         belt_line_of: new Map(),
         inserter_hands: new Map(),
@@ -75,6 +76,7 @@ function emptyFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         reached_by: new Map(),
         speedPartsOf: () => null,
         beltOf: () => null,
+        unpaired_output_entrances: new Set(),
         ...overrides,
     };
 }
