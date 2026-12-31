@@ -918,6 +918,8 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(unpriced.textContent).toContain('+0.003 ticks/min');
 
         const limits_region = screen.getByRole('region', { name: 'What Prism does not know' });
+        const limits_list = within(limits_region).getByRole('list');
+        expect(within(limits_list).getAllByRole('listitem')).toHaveLength(6);
         const cost_region = screen.getByRole('region', { name: 'Estimated cost details' });
         const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
         for (const region of [reasons, cost_region, limits_region]) {

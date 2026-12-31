@@ -377,7 +377,8 @@ export function PrismCostDetails({
             )}
 
             <Box
-                sx={{
+                data-prism-disclosures=""
+                sx={theme => ({
                     bgcolor: 'var(--studio-panel)',
                     border: '1px solid var(--studio-frame)',
                     borderRadius: '6px',
@@ -385,7 +386,11 @@ export function PrismCostDetails({
                     py: 0.25,
                     display: 'grid',
                     gridTemplateColumns: 'minmax(0, 1fr)',
-                }}
+                    maxHeight: 'clamp(140px, 32vh, 290px)',
+                    overflowY: 'auto',
+                    overscrollBehavior: 'contain',
+                    [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
+                })}
             >
                 <Disclosure
                     summary="Estimated cost"
@@ -401,17 +406,13 @@ export function PrismCostDetails({
                         role="region"
                         aria-label="Estimated cost details"
                         tabIndex={0}
-                        sx={theme => ({
+                        sx={{
                             pb: 1,
                             pt: 0.35,
                             display: 'grid',
                             gap: 1.25,
-                            maxHeight: 'min(42vh, 360px)',
-                            overflowY: 'auto',
-                            overscrollBehavior: 'contain',
                             ...SCROLL_REGION_FOCUS_SX,
-                            [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
-                        })}
+                        }}
                     >
                         {source_estimate === null ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
@@ -640,30 +641,27 @@ export function PrismCostDetails({
                     }}
                 >
                     {limits_open && <Box
-                        component="ul"
                         role="region"
                         aria-label="What Prism does not know"
                         data-prism-scroll-region=""
                         tabIndex={0}
-                        sx={theme => ({
-                            m: 0,
-                            pb: 0.85,
-                            pt: 0.25,
-                            pl: 2.25,
-                            display: 'grid',
-                            gap: 0.35,
-                            fontSize: 12,
-                            color: 'var(--studio-detail)',
-                            maxHeight: 'min(30vh, 220px)',
-                            overflowY: 'auto',
-                            overscrollBehavior: 'contain',
-                            ...SCROLL_REGION_FOCUS_SX,
-                            [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
-                        })}
+                        sx={{ pb: 0.85, pt: 0.25, ...SCROLL_REGION_FOCUS_SX }}
                     >
-                        {PRISM_LIMITS.map(line => (
-                            <li key={line}>{line}</li>
-                        ))}
+                        <Box
+                            component="ul"
+                            sx={{
+                                m: 0,
+                                pl: 2.25,
+                                display: 'grid',
+                                gap: 0.35,
+                                fontSize: 12,
+                                color: 'var(--studio-detail)',
+                            }}
+                        >
+                            {PRISM_LIMITS.map(line => (
+                                <li key={line}>{line}</li>
+                            ))}
+                        </Box>
                     </Box>}
                 </Disclosure>
             </Box>
