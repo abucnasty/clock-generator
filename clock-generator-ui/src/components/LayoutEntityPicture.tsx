@@ -33,10 +33,12 @@ interface LayoutEntityPictureProps {
     answers?: ReadonlyMap<number, RouteAnswer>;
     /** What is shown of the entities. Keep the object while it stays the same: a new one is drawn anew */
     look?: PictureLook;
-    height: number;
+    height: number | string;
     /** The camera, where the owner keeps it (null: Fit); absent, the picture keeps its own */
     view?: RouteCamera | null;
     onViewChange?(view: RouteCamera | null): void;
+    /** Called with the measured view size whenever it changes */
+    onSizeChange?(size: { width: number; height: number }): void;
     /** The camera while the picture fits the build, for what the owner lays over it. Keep the function while it stays the same */
     onFitted?(camera: RouteCamera): void;
     zoom_slot?: HTMLElement | null;
@@ -117,10 +119,10 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
-    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize });
-    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered } = at;
+    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize });
+    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, frame_shift_seq_ref } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
@@ -385,15 +387,21 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         return () => cancelAnimationFrame(request);
     }, [has_moving]);
 
-    // what the ring is on stays in view, whatever moved the camera or the size; a view too small for it is left as it is after one try
-    const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize } | null>(null);
+    // what the ring is on stays in view when focus, zoom, or the window size changes; a non-window frame change keeps squares in place
+    const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize; shift_seq: number } | null>(null);
     useLayoutEffect(() => {
+        const shift_seq = frame_shift_seq_ref.current;
         if (ring === null || (ring === kept.current?.ring && camera === kept.current.camera && size === kept.current.size)) return;
+        const frame_only_change = ring === kept.current?.ring && shift_seq !== kept.current?.shift_seq;
+        if (frame_only_change) {
+            kept.current = { ring, camera, size, shift_seq };
+            return;
+        }
         const inside = panToShow(camera, ring, size, RING_ROOM);
         const clear = uncovered(inside, ring);
         if (clear === camera) return;
         const next = inside === camera ? clear : uncovered(panToShow(camera, ring, size, PAN_MARGIN), ring);
-        kept.current = { ring, camera: next, size };
+        kept.current = { ring, camera: next, size, shift_seq };
         setView(next);
     // `uncovered` follows from the scene, the camera and the size
     // eslint-disable-next-line react-hooks/exhaustive-deps

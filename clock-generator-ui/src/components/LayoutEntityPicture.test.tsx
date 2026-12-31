@@ -31,9 +31,17 @@ beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
     vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
     vi.stubGlobal('ResizeObserver', class {
-        constructor(run: (entries: unknown[]) => void) { resize = (width, height) => run([{ contentRect: { width, height } }]); }
-        observe() {}
-        disconnect() {}
+        targets: Element[] = [];
+        run: (entries: unknown[]) => void;
+        constructor(run: (entries: unknown[]) => void) {
+            this.run = run;
+            resize = (width, height) => {
+                const target = this.targets.find(el => el.hasAttribute('data-route-diagram')) ?? this.targets[0];
+                this.run([{ target, contentRect: { width, height } }]);
+            };
+        }
+        observe(target: Element) { this.targets.push(target); }
+        disconnect() { this.targets = []; }
     });
 });
 afterEach(() => {
@@ -216,8 +224,80 @@ describe('the entity in focus', () => {
             fireEvent(page.diagram, wheel);
         }
         expect(isInView(page, FOURTH, 800, 400)).toBe(true);
-        act(() => resize!(330, 260));
-        expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        try {
+            Object.assign(window, { innerWidth: 330, innerHeight: 260 });
+            act(() => resize!(330, 260));
+            expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+        }
+    });
+
+    it('keeps squares at the same screen place and zoom on non-window frame changes, rapid shifts, and scroll', () => {
+        const rect = { left: 408, top: 93, width: 872, height: 631 };
+        const scroll = { height: 800 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        const orig_scroll_height = Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight');
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => scroll.height });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        try {
+            const page = open({ view: null });
+            act(() => resize!(rect.width, rect.height));
+            const initial = page.picture.current!.camera();
+            const screen_x = rect.left + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.x;
+            const screen_y = rect.top + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.y;
+
+            // Two rapid non-window frame shifts before React commits do not double-count
+            act(() => {
+                rect.top = 133; rect.height = 591;
+                resize!(rect.width, rect.height);
+                rect.top = 185; rect.height = 539;
+                resize!(rect.width, rect.height);
+            });
+            const shifted = page.picture.current!.camera();
+            expect(shifted.zoom).toBe(initial.zoom);
+            expect(rect.left + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.x).toBeCloseTo(screen_x, 5);
+            expect(rect.top + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.y).toBeCloseTo(screen_y, 5);
+
+            // Keyboard cursor ring visible while frame shrinks does not auto-pan
+            page.press('ArrowRight');
+            const before_shrink = page.picture.current!.camera();
+            act(() => {
+                rect.top = 240; rect.height = 120;
+                resize!(rect.width, rect.height);
+            });
+            const after_shrink = page.picture.current!.camera();
+            expect(after_shrink.zoom).toBe(before_shrink.zoom);
+            expect(rect.top + 1.5 * after_shrink.zoom * LAYOUT_TILE_PX + after_shrink.y)
+                .toBeCloseTo(240 - 55 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
+
+            // User scroll (scrollHeight unchanged) moves the square with the page without shifting camera
+            const before_scroll = page.picture.current!.camera();
+            rect.top = 140;
+            fireEvent.scroll(document);
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual(before_scroll);
+
+            // Height-clamped scroll (scrollHeight changed) does not cancel real frame shift
+            scroll.height = 760;
+            rect.top = 180;
+            fireEvent.scroll(document);
+            act(() => resize!(rect.width, rect.height));
+            const after_clamp = page.picture.current!.camera();
+            expect(after_clamp.y).toBeCloseTo(before_scroll.y - 40, 5);
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+            if (orig_scroll_height) Object.defineProperty(document.documentElement, 'scrollHeight', orig_scroll_height);
+            else Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+        }
     });
 
     it('comes into view with each step, also one after a step that moved the view', () => {

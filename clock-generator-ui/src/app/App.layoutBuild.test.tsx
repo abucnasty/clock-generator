@@ -148,6 +148,10 @@ it('opens a file of a build saved as its entities under its name, takes it back,
     expect(Object.keys(JSON.parse(written) as object).slice(0, 2)).toEqual(['format', 'name']);
 
     // an edit ends the offer to put the build before the file back: the build has its own Undo from here on
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
     await openFile(JSON.stringify(cableBuild(2)));
     await offeredUndo();
     await setSpeed(99);
@@ -232,14 +236,26 @@ it('lets Generate ask again for a read that failed, once its message is gone', a
     expect(message()).not.toContain('could not be read');
 });
 
-it('takes the name back also when the opened file holds the same build', async () => {
+it('takes the name back on Undo, and opens a second layout file beside the first', async () => {
     await openPage();
-    for (const name of ['Cable one', 'Cable two']) {
-        await openFile(JSON.stringify({ ...cableBuild(), name }));
-        await waitFor(() => expect(header().getByText(name)).toBeTruthy(), SLOW);
-    }
-    await click(await offeredUndo());
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable one' }));
     await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+    const first_id = tabBuild();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable two' }));
+    await waitFor(() => expect(header().getByText('Cable two')).toBeTruthy(), SLOW);
+    expect(tabBuild()).not.toBe(first_id);
+    expect(message()).toContain('Opened as a new build.');
+    // Fresh untouched page: opening a named layout file and undoing restores the previous build name
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const before_name = header().queryByText('Cable one');
+    expect(before_name).toBeNull();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable one' }));
+    await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(header().queryByText('Cable one')).toBeNull(), SLOW);
 });
 
 it.each([['saved as its entities', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
@@ -1557,6 +1573,108 @@ it('warns about the example (not a file) when the build is edited while a Layout
     expect(message()).not.toMatch(/\bfile\b/i);
     expect(message()).not.toMatch(/\breplace\b/i);
     expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
+});
+
+it('keeps a touched Layout build beside every incoming build, replaces an untouched one with Undo, and keeps form over form as on master', async () => {
+    const form_file = withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    });
+    const layout_file = { ...cableBuild(2), name: 'Second layout' };
+    const manifest = [{
+        id: 'copper-cable',
+        file: 'copper-cable.json',
+        item: itemRef('copper-cable'),
+        items_per_second: 4,
+        copies: 1,
+        machines: 1,
+        inserters: 2,
+        belts: 2,
+        chests: 0,
+        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+    }];
+    const files: Record<string, string> = {
+        '/examples/index.json': JSON.stringify(manifest),
+        '/examples/copper-cable.json': JSON.stringify(form_file),
+        '/examples/copper-cable-layout.json': JSON.stringify(layout_file),
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    const openExample = async (mode: 'Form' | 'Layout view') => {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Try an example…'));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
+        await within(dialog).findByRole('button', { name: /Copper cable/ });
+        if (mode === 'Layout view') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+    };
+
+    // Touched Layout build stays in the builds list with its edit for every incoming kind
+    const openTouchedLayout = async () => {
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+        await openCable();
+        await act(async () => { page.updateSetpoint!('items_per_second', 77); });
+        const id = tabBuild();
+        const text = localStorage.getItem(buildKey(id))!;
+        expect(text).toContain('77');
+        return { id, text };
+    };
+
+    const ways: Array<[string, () => Promise<void>]> = [
+        ['layout file', () => openFile(JSON.stringify(layout_file))],
+        ['form file', () => openFile(JSON.stringify(form_file))],
+        ['layout example', () => openExample('Layout view')],
+        ['form example', () => openExample('Form')],
+        ['paste in Layout', async () => {
+            await click(header().getByText('Paste from Factorio'));
+            const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+            await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+            await click(edit());
+        }],
+        ['empty layout', async () => {
+            const switcher = document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!;
+            await click(switcher);
+            await click(menuItem('New build in the Layout view'));
+        }],
+    ];
+    for (const [label, trigger] of ways) {
+        const before = await openTouchedLayout();
+        await trigger();
+        await waitFor(() => expect(tabBuild(), label).not.toBe(before.id), SLOW);
+        expect(localStorage.getItem(buildKey(before.id)), label).toBe(before.text);
+        if (label !== 'empty layout') {
+            expect(message(), label).toContain('Opened as a new build.');
+        }
+    }
+
+    // Touched form over incoming form still replaces with Undo (master behavior)
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    const touched_form = await openTouchedForm();
+    await openFile(JSON.stringify(form_file));
+    await waitFor(() => expect(message()).toContain('Configuration file opened.'), SLOW);
+    expect(tabBuild()).toBe(touched_form.id);
+    await click(await offeredUndo());
+    await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
+
+    // Untouched Layout build is replaced with Undo by a form file, layout file, and examples
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const untouched_id = tabBuild();
+    await openFile(JSON.stringify(form_file));
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    expect(tabBuild()).toBe(untouched_id);
+    expect(message()).toContain('Configuration file opened.');
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
 });
 
 it('shows the engine refusal when a Layout example is refused, and connection error only when fetch fails', async () => {

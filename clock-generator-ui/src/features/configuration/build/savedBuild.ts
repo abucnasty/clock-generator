@@ -2,7 +2,7 @@ import { canonicalRate, ChestType, isItemRef, isRatePair, retiredPeriodSettingsO
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
-import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
 import { formatProblemOf } from '@/utils/formatProblem';
 import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
@@ -165,6 +165,13 @@ const inOrder = (text: string): string => JSON.stringify(JSON.parse(text), (_key
 /** Whether a form is saved as a fresh one is, so that nothing of the user's is lost when another build takes its place */
 export function isUntouchedForm(form: ConfigFormData): boolean {
     return form._layout === undefined && inOrder(serializeConfig(form)) === inOrder(serializeConfig(createDefaultConfig()));
+}
+
+/** Whether a Layout build is empty and unchanged from a fresh one with the given starting research */
+export function isUntouchedLayout(form: ConfigFormData, empty_research: LayoutBuild['research']): boolean {
+    const build = form._layout?.build;
+    if (build === undefined || build.entities.length > 0 || build.setpoint.item !== null) return false;
+    return inOrder(serializeConfig(form)) === inOrder(serializeConfig(emptyLayoutForm(empty_research)));
 }
 
 
